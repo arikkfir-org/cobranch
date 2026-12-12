@@ -17,7 +17,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform;
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
 
 -- CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
 -- a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
@@ -34,6 +34,32 @@ ORDER BY r.job_id, r.number DESC;
 -- name: AwaitDeliveryJobs :exec
 UPDATE deliveries SET lease_until = now() + make_interval(secs => @wait_seconds::float8), reason = @reason
 WHERE id = @id AND state = 'queued';
+
+-- SetDeliveryDryRun marks a claimed delivery dry: it observes its environment's roots and applies nothing.
+-- name: SetDeliveryDryRun :exec
+UPDATE deliveries SET dry_run = true WHERE id = @id;
+
+-- SetEnvironmentDryRun records whether the delivery an environment's claim just started is dry, before it changes
+-- anything: a teardown destroys nothing of an environment whose last delivery was.
+-- name: SetEnvironmentDryRun :exec
+UPDATE environments SET dry_run = @dry_run WHERE id = @id AND dry_run <> @dry_run;
+
+-- PlannedTerraformRoots lists the Terraform roots of a delivery whose plan holds changes, by name.
+-- name: PlannedTerraformRoots :many
+SELECT name FROM delivery_terraform_roots WHERE delivery_id = @delivery_id AND state = 'planned' ORDER BY name;
+
+-- SetEnvironmentDryDrifted records drift the schedule found in an environment in dry mode, whose deliveries apply
+-- nothing: Out of sync, and due one delivery of its branch's head, which lists what differs, only as it leaves Synced,
+-- so that drift nobody applies isn't delivered again at every look. terraform is whether a look at its Terraform roots
+-- found it.
+-- name: SetEnvironmentDryDrifted :exec
+UPDATE environments SET retry_at = CASE WHEN sync_status = 'synced' THEN now() ELSE retry_at END, sync_status = 'out_of_sync',
+    terraform_observed_at = CASE WHEN @terraform::boolean THEN now() ELSE terraform_observed_at END
+WHERE id = @id;
+
+-- EnvironmentDryRun is whether an environment's last delivery was dry.
+-- name: EnvironmentDryRun :one
+SELECT dry_run FROM environments WHERE id = @id;
 
 -- SetDeliveryTerraform keeps what a claimed delivery of a commit runs of Terraform, as its claim planned it.
 -- name: SetDeliveryTerraform :exec
@@ -59,7 +85,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform;
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
 
 -- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots.
 -- name: ReleaseDeliveryRoots :exec
@@ -209,7 +235,7 @@ WHERE d.id = @id AND e.id = d.environment_id AND t.principal_id = e.target_id
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster_secret_id,
-    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name;
+    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name, d.dry_run;
 
 -- name: DeliveryRender :one
 SELECT manifests FROM delivery_renders WHERE delivery_id = $1;
@@ -288,13 +314,16 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- SetEnvironmentDelivered records a delivery of a commit, or a resync, that succeeded: the environment's revision, its
 -- health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
 -- than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
+-- A dry delivery records the same, having applied nothing: dry_run says so, and drifted, that it found differences,
+-- leaves the environment Out of sync.
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
-    failure_count = 0, failure_reason = '', retry_at = NULL,
+    failure_count = 0, failure_reason = '', retry_at = NULL, dry_run = @dry_run::boolean,
     terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver'), e.terraform),
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
-    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+    sync_status = CASE WHEN NOT @drifted::boolean
+        AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = @revision::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END

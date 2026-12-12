@@ -313,8 +313,14 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Ro
 	if listed := valueOf(node, "roots"); listed != nil {
 		return t, &SettingsError{Line: listed.Line, Message: name + " lists roots, and an environment delivers every root: order them with their dependsOn"}
 	}
-	if err := onlyKeys(node, name, "branches", "kubernetes", "terraform"); err != nil {
+	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform"); err != nil {
 		return t, err
+	}
+	if dry := valueOf(node, "dryRun"); dry != nil {
+		if dry.Kind != yaml.ScalarNode || dry.Tag != "!!bool" {
+			return t, &SettingsError{Line: dry.Line, Message: name + "'s dryRun must be true or false"}
+		}
+		t.DryRun = dry.Value == "true"
 	}
 	branches := valueOf(node, "branches")
 	if branches == nil {

@@ -52,6 +52,9 @@ func (s *Service) outcome(ctx context.Context, a Apply) (Outcome, error) {
 	if !a.Rendered {
 		return failure(a, a.Inventory, "no delivery of a commit to this environment succeeded, so there is no render to apply again"), nil
 	}
+	if a.DryRun {
+		return s.observed(ctx, a)
+	}
 	if a.Namespace == "" {
 		// An environment of Terraform roots alone renders nothing: its pod applied them, and there is no cluster to open.
 		return Outcome{Apply: a, Inventory: a.Inventory, Health: code.Healthy, State: code.DeliverySucceeded,
@@ -66,6 +69,39 @@ func (s *Service) outcome(ctx context.Context, a Apply) (Outcome, error) {
 		return failure(a, a.Inventory, why), nil
 	}
 	return s.deliver(ctx, target, a), nil
+}
+
+// observed is the outcome of a dry delivery, which applies nothing: it compares a's render with its environment's
+// cluster, as the schedule does, and succeeds saying what an apply would change, with the Terraform roots whose plans
+// hold changes; the environment then keeps what it held. A cluster it can't open or compare with fails it.
+func (s *Service) observed(ctx context.Context, a Apply) (Outcome, error) {
+	differences := make([]string, 0, len(a.PlannedTerraformRoots))
+	for _, name := range a.PlannedTerraformRoots {
+		differences = append(differences, "Terraform root "+name+" would change")
+	}
+	health := code.Healthy
+	if a.Namespace != "" {
+		health = a.Health
+		target, why, err := s.open(ctx, a.environment())
+		switch {
+		case err != nil:
+			return Outcome{}, err
+		case why != "":
+			return failure(a, a.Inventory, why), nil
+		}
+		found, err := target.Drift(ctx, a.environment(), a.Manifests)
+		if err != nil {
+			return failure(a, a.Inventory, "comparing the render with the cluster failed: "+err.Error()), nil
+		}
+		differences = append(differences, found...)
+	}
+	o := Outcome{Apply: a, Inventory: a.Inventory, Health: health, State: code.DeliverySucceeded,
+		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run: nothing would change"}}
+	if len(differences) > 0 {
+		o.Drifted, o.Reason = true, "dry run: "+strings.TrimPrefix(driftReason(differences), "drift: ")
+		o.Report.Summary = capitalize(o.Reason)
+	}
+	return o, nil
 }
 
 // deliver applies a's render to its environment's namespace, which it prepares first, prunes what the render stopped

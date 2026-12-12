@@ -195,6 +195,7 @@ type Delivery struct {
 	Version       int64
 	Terraform     []byte
 	RootsPlanned  bool
+	DryRun        bool
 }
 
 type DeliveryTerraformRoot struct {
@@ -236,6 +237,7 @@ type Environment struct {
 	Terraform                     []byte
 	TerraformDriftIntervalSeconds *int32
 	TerraformObservedAt           *time.Time
+	DryRun                        bool
 }
 
 type EnvironmentObject struct {

@@ -45,6 +45,9 @@ type Delivery struct {
 	// Awaits is what it waits for when its commit's jobs haven't ended: its claim put it back in the queue, and
 	// nothing starts. Empty otherwise.
 	Awaits string
+	// DryRun is whether its environment was in dry mode when it was claimed: its Terraform roots only plan, its
+	// Kubernetes roots are only compared with the cluster, and nothing is applied.
+	DryRun bool
 }
 
 // environment is the environment d delivers to.
@@ -114,6 +117,10 @@ type Apply struct {
 	Rendered  bool
 	// Inventory is what the environment holds: its last inventory.
 	Inventory []Object
+	// DryRun is whether the delivery is dry: its render is compared with the cluster and nothing is applied.
+	// PlannedTerraformRoots then names its Terraform roots whose plans hold changes.
+	DryRun                bool
+	PlannedTerraformRoots []string
 }
 
 // environment is the environment a applies to.
@@ -147,6 +154,8 @@ type Outcome struct {
 	State     code.DeliveryState
 	Reason    string
 	Report    code.AnnotationInput
+	// Drifted is whether a dry delivery found its environment to differ from its commit.
+	Drifted bool
 }
 
 // Environment is a live environment: where it is, and whose.

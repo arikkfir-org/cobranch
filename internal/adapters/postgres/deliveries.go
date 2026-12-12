@@ -375,6 +375,11 @@ func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, di
 		if active || row.Environment.Paused || row.Environment.RetryAt != nil || derefString(row.Environment.Revision) != o.Revision {
 			return nil
 		}
+		if row.Environment.DryRun {
+			// Its deliveries apply nothing: one of its branch's head lists what differs, once.
+			queued = row.Environment.SyncStatus == string(code.Synced)
+			return wrapIf(q.SetEnvironmentDryDrifted(ctx, false, env.ID), "recording environment "+env.ID.String()+"'s drift")
+		}
 		_, err = enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: code.Resync, sha: o.Revision,
 			trigger: code.TriggeredByDrift, state: code.DeliveryQueued, reason: differences})
 		queued = err == nil

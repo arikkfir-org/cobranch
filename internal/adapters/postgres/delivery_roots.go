@@ -49,6 +49,9 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 		}
 		d = claimedDelivery(row)
 		claimed = true
+		if err := settleDryRun(ctx, q, &d); err != nil {
+			return err
+		}
 		var roots []plannedRoot
 		switch {
 		case d.Kind == code.DeliverCommit:
@@ -102,7 +105,31 @@ func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) e
 func claimedDelivery(row queries.ClaimDeliveryRow) deliverer.Delivery {
 	return deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
 		Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
-		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace}
+		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, DryRun: row.DryRun}
+}
+
+// settleDryRun marks claimed delivery d of a commit, or its resync, dry when the default branch's /cobranch.yaml has
+// its environment in dry mode by now: it then observes the environment's roots and applies nothing, until it ends.
+// The environment keeps whether its newest delivery of a commit is dry, from before that delivery changes anything.
+func settleDryRun(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) error {
+	if d.Kind == code.Teardown || d.DryRun {
+		return nil
+	}
+	main, err := mainSettings(ctx, q, d.RepoID)
+	if err != nil {
+		return err
+	}
+	target, _ := delivery.Target(main.Delivery, d.Target) // a target that is gone is no environment in dry mode
+	if d.Kind == code.DeliverCommit {
+		if err := q.SetEnvironmentDryRun(ctx, target.DryRun, d.EnvironmentID); err != nil {
+			return fmt.Errorf("recording whether environment %s is in dry mode: %w", d.EnvironmentID, err)
+		}
+	}
+	if !target.DryRun {
+		return nil
+	}
+	d.DryRun = true
+	return wrapIf(q.SetDeliveryDryRun(ctx, d.ID), "marking delivery "+d.ID.String()+" dry")
 }
 
 // planCommit plans the roots of a claimed delivery of a commit, d, and keeps what it runs of Terraform on d and on

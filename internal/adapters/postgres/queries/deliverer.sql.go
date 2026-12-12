@@ -39,7 +39,7 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
 `
 
 type ClaimDeliveryRow struct {
@@ -58,6 +58,7 @@ type ClaimDeliveryRow struct {
 	RepoSlug        string
 	OrgSlug         string
 	Terraform       []byte
+	DryRun          bool
 }
 
 // ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
@@ -83,6 +84,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.RepoSlug,
 		&i.OrgSlug,
 		&i.Terraform,
+		&i.DryRun,
 	)
 	return i, err
 }
@@ -453,6 +455,18 @@ func (q *Queries) EndEnvironment(ctx context.Context, iD uuid.UUID, teardownID u
 	return result.RowsAffected(), nil
 }
 
+const environmentDryRun = `-- name: EnvironmentDryRun :one
+SELECT dry_run FROM environments WHERE id = $1
+`
+
+// EnvironmentDryRun is whether an environment's last delivery was dry.
+func (q *Queries) EnvironmentDryRun(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, environmentDryRun, id)
+	var dry_run bool
+	err := row.Scan(&dry_run)
+	return dry_run, err
+}
+
 const environmentObjects = `-- name: EnvironmentObjects :many
 SELECT environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message, readiness, created_at, root FROM environment_objects WHERE environment_id = $1 ORDER BY position
 `
@@ -537,7 +551,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
 `
 
 type HoldDeliveryRootsRow struct {
@@ -556,6 +570,7 @@ type HoldDeliveryRootsRow struct {
 	RepoSlug        string
 	OrgSlug         string
 	Terraform       []byte
+	DryRun          bool
 }
 
 // HoldDeliveryRoots holds a rendering delivery whose roots are planned for a controller until lease_until, once no
@@ -579,6 +594,7 @@ func (q *Queries) HoldDeliveryRoots(ctx context.Context, leaseUntil time.Time, i
 		&i.RepoSlug,
 		&i.OrgSlug,
 		&i.Terraform,
+		&i.DryRun,
 	)
 	return i, err
 }
@@ -851,6 +867,31 @@ func (q *Queries) PlanDeliveryRoots(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const plannedTerraformRoots = `-- name: PlannedTerraformRoots :many
+SELECT name FROM delivery_terraform_roots WHERE delivery_id = $1 AND state = 'planned' ORDER BY name
+`
+
+// PlannedTerraformRoots lists the Terraform roots of a delivery whose plan holds changes, by name.
+func (q *Queries) PlannedTerraformRoots(ctx context.Context, deliveryID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, plannedTerraformRoots, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const progressingEnvironments = `-- name: ProgressingEnvironments :many
 SELECT e.id, e.org_id, e.repo_id, e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
@@ -920,6 +961,16 @@ func (q *Queries) RootRendersLength(ctx context.Context, deliveryID uuid.UUID) (
 	return column_1, err
 }
 
+const setDeliveryDryRun = `-- name: SetDeliveryDryRun :exec
+UPDATE deliveries SET dry_run = true WHERE id = $1
+`
+
+// SetDeliveryDryRun marks a claimed delivery dry: it observes its environment's roots and applies nothing.
+func (q *Queries) SetDeliveryDryRun(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDeliveryDryRun, id)
+	return err
+}
+
 const setDeliveryTerraform = `-- name: SetDeliveryTerraform :exec
 UPDATE deliveries SET terraform = $1 WHERE id = $2
 `
@@ -932,34 +983,67 @@ func (q *Queries) SetDeliveryTerraform(ctx context.Context, terraform []byte, iD
 
 const setEnvironmentDelivered = `-- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::text, observed_at = now(),
-    failure_count = 0, failure_reason = '', retry_at = NULL,
-    terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = $3 AND p.kind = 'deliver'), e.terraform),
-    terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $3 AND p.terraform IS NOT NULL)
+    failure_count = 0, failure_reason = '', retry_at = NULL, dry_run = $3::boolean,
+    terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = $4 AND p.kind = 'deliver'), e.terraform),
+    terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
-    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+    sync_status = CASE WHEN NOT $5::boolean
+        AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = $1::text)
-        AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $3
+        AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $4
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
-WHERE e.id = $4
+WHERE e.id = $6
 `
 
 type SetEnvironmentDeliveredParams struct {
 	Revision   string
 	Health     string
+	DryRun     bool
 	DeliveryID uuid.UUID
+	Drifted    bool
 	ID         uuid.UUID
 }
 
 // SetEnvironmentDelivered records a delivery of a commit, or a resync, that succeeded: the environment's revision, its
 // health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
 // than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
+// A dry delivery records the same, having applied nothing: dry_run says so, and drifted, that it found differences,
+// leaves the environment Out of sync.
 func (q *Queries) SetEnvironmentDelivered(ctx context.Context, arg SetEnvironmentDeliveredParams) error {
 	_, err := q.db.Exec(ctx, setEnvironmentDelivered,
 		arg.Revision,
 		arg.Health,
+		arg.DryRun,
 		arg.DeliveryID,
+		arg.Drifted,
 		arg.ID,
 	)
+	return err
+}
+
+const setEnvironmentDryDrifted = `-- name: SetEnvironmentDryDrifted :exec
+UPDATE environments SET retry_at = CASE WHEN sync_status = 'synced' THEN now() ELSE retry_at END, sync_status = 'out_of_sync',
+    terraform_observed_at = CASE WHEN $1::boolean THEN now() ELSE terraform_observed_at END
+WHERE id = $2
+`
+
+// SetEnvironmentDryDrifted records drift the schedule found in an environment in dry mode, whose deliveries apply
+// nothing: Out of sync, and due one delivery of its branch's head, which lists what differs, only as it leaves Synced,
+// so that drift nobody applies isn't delivered again at every look. terraform is whether a look at its Terraform roots
+// found it.
+func (q *Queries) SetEnvironmentDryDrifted(ctx context.Context, terraform bool, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setEnvironmentDryDrifted, terraform, iD)
+	return err
+}
+
+const setEnvironmentDryRun = `-- name: SetEnvironmentDryRun :exec
+UPDATE environments SET dry_run = $1 WHERE id = $2 AND dry_run <> $1
+`
+
+// SetEnvironmentDryRun records whether the delivery an environment's claim just started is dry, before it changes
+// anything: a teardown destroys nothing of an environment whose last delivery was.
+func (q *Queries) SetEnvironmentDryRun(ctx context.Context, dryRun bool, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setEnvironmentDryRun, dryRun, iD)
 	return err
 }
 
@@ -1070,7 +1154,7 @@ WHERE d.id = $2 AND e.id = d.environment_id AND t.principal_id = e.target_id
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster_secret_id,
-    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name
+    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name, d.dry_run
 `
 
 type TakeDeliveryApplyRow struct {
@@ -1088,6 +1172,7 @@ type TakeDeliveryApplyRow struct {
 	EnvironmentHealth string
 	TargetID          uuid.UUID
 	TargetName        string
+	DryRun            bool
 }
 
 // TakeDeliveryApply marks a delivery applying for a controller until lease_until: one that rendered, a queued resync,
@@ -1112,6 +1197,7 @@ func (q *Queries) TakeDeliveryApply(ctx context.Context, leaseUntil time.Time, i
 		&i.EnvironmentHealth,
 		&i.TargetID,
 		&i.TargetName,
+		&i.DryRun,
 	)
 	return i, err
 }

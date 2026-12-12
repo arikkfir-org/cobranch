@@ -121,13 +121,13 @@ func (s *Service) DeliveryIDToken(ctx context.Context, repoID uuid.UUID, number 
 }
 
 // IDTokenAction is what a delivery of kind does with its Terraform roots, as its token says it: a resync only plans,
-// a teardown destroys, and a delivery of a commit plans and applies.
-func IDTokenAction(kind DeliveryKind) idtokens.Action {
-	switch kind {
-	case Resync:
-		return idtokens.ActionPlan
-	case Teardown:
+// and so does a dry delivery, a teardown destroys, and any other delivery of a commit plans and applies.
+func IDTokenAction(kind DeliveryKind, dryRun bool) idtokens.Action {
+	switch {
+	case kind == Teardown:
 		return idtokens.ActionDestroy
+	case kind == Resync || dryRun:
+		return idtokens.ActionPlan
 	}
 	return idtokens.ActionApply
 }

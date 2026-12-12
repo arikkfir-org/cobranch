@@ -52,16 +52,19 @@ func TestRootTerraform(t *testing.T) {
 	tests := []struct {
 		name       string
 		kind       code.DeliveryKind
+		dry        bool
 		wantAction plans.TerraformAction
 		wantSHA    string
 	}{
 		{name: "a delivery of a commit applies", kind: code.DeliverCommit, wantAction: plans.TerraformDeliver, wantSHA: strings.Repeat("a", 40)},
+		{name: "a dry delivery of a commit only plans it", kind: code.DeliverCommit, dry: true, wantAction: plans.TerraformLook,
+			wantSHA: strings.Repeat("a", 40)},
 		{name: "a look plans the commit the environment holds", kind: code.Resync, wantAction: plans.TerraformLook, wantSHA: strings.Repeat("b", 40)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w, d := newWorld(), delivery()
-			d.Terraform, d.Kind = terraform(), tt.kind
+			d.Terraform, d.Kind, d.DryRun = terraform(), tt.kind, tt.dry
 			w.kubeconfigs[stateKeyID] = []byte("s3cret")
 			network := deliverer.Root{ID: uuid.New(), Name: "network", Terraform: true}
 			hold(w, d, network, deliverer.Root{ID: uuid.New(), Name: "dns", Terraform: true, DependsOn: []string{"network"}})
