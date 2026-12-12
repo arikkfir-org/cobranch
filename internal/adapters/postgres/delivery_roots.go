@@ -15,6 +15,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/delivery"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // The kinds of a delivery's root, by what runs it.
@@ -51,6 +52,9 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 		var roots []plannedRoot
 		switch {
 		case d.Kind == code.DeliverCommit:
+			if err = awaitJobs(ctx, q, &d); err != nil || d.Problem != "" || d.Awaits != "" {
+				return err
+			}
 			if roots, err = planCommit(ctx, q, &d); err != nil || d.Problem != "" {
 				return err
 			}
@@ -66,6 +70,31 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 		return keepRoots(ctx, q, d, roots)
 	})
 	return d, claimed, err
+}
+
+// jobsWaitSeconds is how long a delivery whose commit's jobs haven't ended stays out of the queue before its next
+// claim looks at them again.
+const jobsWaitSeconds = 10
+
+// awaitJobs holds claimed delivery d of a commit to its commit's jobs (deliverer.CommitJobs): it sets d's Problem
+// when one failed or was cancelled, which fails it, and while one has yet to end it sets d's Awaits and puts the
+// delivery back in the queue, saying what it waits for. A commit the environment already holds isn't held: a
+// redelivery or found drift delivers what its jobs once let through.
+func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) error {
+	rows, err := q.CommitJobRuns(ctx, d.RepoID, d.SHA, d.EnvironmentID)
+	if err != nil {
+		return fmt.Errorf("listing the job runs of delivery %s's commit: %w", d.ID, err)
+	}
+	runs := make([]deliverer.JobRun, 0, len(rows))
+	for _, r := range rows {
+		runs = append(runs, deliverer.JobRun{Job: r.Name, State: jobs.State(r.State)})
+	}
+	d.Awaits, d.Problem = deliverer.CommitJobs(runs)
+	if d.Awaits == "" {
+		return nil
+	}
+	err = q.AwaitDeliveryJobs(ctx, jobsWaitSeconds, d.Awaits, d.ID)
+	return wrapIf(err, "putting delivery "+d.ID.String()+" back to wait for its commit's jobs")
 }
 
 // claimedDelivery is the domain's view of a delivery ClaimDelivery, or HoldDeliveryRoots, answered, but what it runs

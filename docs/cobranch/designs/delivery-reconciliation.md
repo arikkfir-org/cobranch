@@ -2,10 +2,10 @@
 
 > **Snapshot.** This design lives in its [delivery reconciliation
 > page](https://claude.ai/artifact/GJCGxU3sktnyPQPzAiUGdA), linked with Cobranch's other designs; this file is generated
-> from it, with its diagrams, as of 2026-12-10, and synced again once Cobranch's shape settles.
+> from it, with its diagrams, as of 2026-12-12, and synced again once Cobranch's shape settles.
 
-**Status**: Agreed 2026-12-10 · v6 · roots as a graph in progress · Reworks [delivery](delivery.md#applying) · Uses [run
-ID tokens](run-id-tokens.md) · Four slices
+**Status**: Agreed 2026-12-12 · v8 · a commit’s jobs come first · Reworks [delivery](delivery.md#applying) · Uses [run
+ID tokens](run-id-tokens.md) · Five slices
 
 An environment names the branches it serves and runs every root the file declares, of any kind, Terraform, Kustomize,
 Helm or plain manifests, each after the roots it depends on. It is always in one of four states, sync, drift, error or
@@ -204,6 +204,29 @@ before its apply starts, which changed nothing.
 - **Every apply is a delivery,** listed on the environment with its roots and reason, and what queued it (a push, a
   member, found drift or a retry); observations that find nothing are not listed, only their time.
 
+## A commit's jobs come first
+
+**A commit is delivered once its jobs succeeded**
+
+![A commit is delivered once its jobs succeeded](delivery-reconciliation/jobs.svg)
+
+The chain is commit, push, jobs, delivery, and a step that failed stops it. A commit the environment already holds is
+not held again: a redelivery or found drift delivers what its jobs once let through.
+
+- **Every job the commit ran gates its delivery,** whatever it does: a formatter, a scan, tests. The controller reads
+  the newest run of each [job](jobs.md) at the commit before it plans anything, so a job that was run again counts by
+  its last run.
+- **While one has yet to end, the delivery stays queued,** with the reason `waits for job <names>`, and is looked at
+  again every ten seconds. A run that waits for a member to start it holds the delivery the same way.
+- **Once one failed or was cancelled, the delivery fails,**
+  `job <name> failed: a commit is delivered once its jobs succeeded`, with nothing rendered, planned or applied. It
+  backs off like any delivery that failed before its apply, so a job run again with success delivers on the next try;
+  after the last try the environment is in error until Sync now.
+- **A commit that ran no jobs is delivered at once,** as before.
+- **A commit the environment already holds is not held again:** a redelivery and found drift deliver the commit its jobs
+  let through the first time. A teardown and a look for drift deliver no commit, and wait for nothing.
+- **Any kind of root:** the gate sits before the roots, so it holds Kubernetes and Terraform alike.
+
 ## Kubernetes roots
 
 **Kubernetes drift: what a forced apply would change, asked of the cluster**
@@ -347,7 +370,8 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | 1 · Environments and the state machine | The new file shape (`options`, named roots, `environments`) with today's `targets` still read; states sync, drift, error, paused; the reconcile loop with backoff and error; Sync now; Kubernetes observing by dry-run; `driftInterval`; the Console's states and controls |
 | 2 · Terraform roots | The driver; the pod; workspaces; destroy on branch deletion; `vars`, `env`; plan summaries |
 | 3 · ID tokens for deliveries | Tokens with `environment`, `workspace` and `action` for a delivery's Terraform roots ([above](#id-tokens)) |
-| 4 · Roots as a graph (building) | `dependsOn` across kinds; roots in any order; independent roots in parallel, a pod per root; a failure stops only its dependents; destroy in reverse |
+| 4 · Roots as a graph | `dependsOn` across kinds; roots in any order; independent roots in parallel, a pod per root; a failure stops only its dependents; destroy in reverse |
+| 5 · A commit's jobs come first | A delivery of a commit waits for the commit's jobs and fails when one failed or was cancelled ([above](#a-commits-jobs-come-first)) |
 
 ## Decided
 
@@ -358,6 +382,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | Deleting a branch | Destroys its environment: its roots in the reverse of the order they deliver in, a Kubernetes root's objects deleted and a Terraform root destroyed with its workspace, the namespace with the last Kubernetes root. `main`'s environments are never destroyed; destroying one on a member's confirmation comes later |
 | A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
 | Plan-only environments | None: every environment applies, and its delivery's log shows the plan and the apply |
+| Jobs and delivery | Per commit, all jobs must run and succeed before any delivery is applied: commit, push, jobs, delivery, and a failed step stops the chain |
 
 ## Open questions
 

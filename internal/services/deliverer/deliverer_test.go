@@ -435,15 +435,17 @@ func hold(w *world, d deliverer.Delivery, roots ...deliverer.Root) {
 // everyRoot is the one root of a delivery to a target that lists none.
 func everyRoot() deliverer.Root { return deliverer.Root{ID: uuid.New(), Name: deliverer.EveryRoot} }
 
-// TestDispatch marks a claimed delivery rendering, for Follow to run its roots, or ends it, saying why it can't
-// render.
+// TestDispatch marks a claimed delivery rendering, for Follow to run its roots, ends it, saying why it can't
+// render, or leaves one that waits for its commit's jobs as its claim put it back.
 func TestDispatch(t *testing.T) {
 	tests := []struct {
 		name     string
 		settings func(*deliverer.Settings)
 		problem  string
+		awaits   string
 		want     []string
 	}{
+		{name: "a commit whose jobs haven't ended", awaits: "waits for job ci/build", want: []string{"claimed #7 until 09:02:00"}},
 		{name: "a commit its claim couldn't plan", problem: "root network: it is a Terraform root, and branch Default's workspace would be default",
 			want: []string{"claimed #7 until 09:02:00", "failed: root network: it is a Terraform root, and branch Default's workspace would be default"}},
 		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "rendering"}},
@@ -459,7 +461,7 @@ func TestDispatch(t *testing.T) {
 				tt.settings(&s)
 			}
 			d := delivery()
-			d.Problem = tt.problem
+			d.Problem, d.Awaits = tt.problem, tt.awaits
 			w.queued = []deliverer.Delivery{d}
 			started, err := service(w, s, false).Dispatch(context.Background())
 			if err != nil || !started {

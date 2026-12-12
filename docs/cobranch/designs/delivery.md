@@ -232,12 +232,12 @@ annotation, since neither delivers a commit.
 | Delivery | `delivery/<target>` | When |
 | --- | --- | --- |
 | Waiting | Pending: `waits for a member to start it` | The branch's tip was pushed from outside the organization and `main`'s `repository.outsidePushes` is `wait`, the default ([the gate](jobs.md#the-outside-push-gate)): a member with `delivery.run` starts it |
-| Queued | Pending | Waiting for the controller, or for the environment's running delivery to end |
+| Queued | Pending | Waiting for the controller, for the environment's running delivery to end, or for its commit's jobs: `waits for job <names>` |
 | Rendering | In progress | Its roots' pods run |
 | Applying | In progress | The controller applies, prunes and records |
 | Deleting | None | A teardown deletes what its environment holds, looking again until it is gone |
 | Succeeded | In progress until Healthy, then Successful | Applied and pruned; the environment is Synced at the commit |
-| Failed | Failed, with the reason | A render that failed or timed out, an object refused, an apply the cluster refused, a secret the target may not read |
+| Failed | Failed, with the reason | A job of its commit that failed or was cancelled, a render that failed or timed out, an object refused, an apply the cluster refused, a secret the target may not read |
 | Superseded | Failed: `superseded by #n` | A newer delivery of the same environment was queued while it waited, queued or rendered |
 
 - **One at a time per environment.** A controller replica claims a queued delivery `FOR UPDATE SKIP LOCKED` under a
@@ -247,6 +247,10 @@ annotation, since neither delivers a commit.
   delivery, and pauses an environment, which then takes no delivery and is not compared with its cluster until resumed; resuming delivers the
   head. A teardown still runs on a paused environment. A push to a paused environment's branch queues nothing: its
   target's annotation on the commit is Pending, `the environment is paused`, and the environment turns Out of sync.
+- **A commit's jobs come first.** A delivery of a commit starts once every [job](jobs.md) the commit ran succeeded, by
+  each job's newest run: it stays queued while one has yet to end, and fails, with nothing rendered or applied, once
+  one failed or was cancelled. A commit that ran no jobs, and one the environment already holds, is delivered at once
+  ([delivery reconciliation](delivery-reconciliation.md#a-commits-jobs-come-first)).
 - **What a tip holds decides what it delivers.** A tip whose `/cobranch.yaml` doesn't parse fails its deliveries with
   the file's error; a tip without the file, or without `roots`, renders nothing, so its environments hold nothing.
 - **Each delivery has a number** in its repository, `#17`, for the Console and the reasons.

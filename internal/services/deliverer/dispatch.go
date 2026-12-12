@@ -48,6 +48,8 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	switch {
 	case d.Problem != "":
 		return true, s.fail(ctx, d.ID, d.Problem)
+	case d.Awaits != "":
+		return true, nil
 	case d.Kind == code.Resync && d.Terraform == nil:
 		_, err := s.apply(ctx, Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind, State: code.DeliveryQueued})
 		return true, err
