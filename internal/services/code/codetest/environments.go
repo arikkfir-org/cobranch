@@ -298,7 +298,7 @@ func (s *Store) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, numb
 	}
 	tokenID, err := sign(idtokens.Delivery{ID: d.ID, RepoID: repoID, EnvironmentID: d.EnvironmentID, OrgSlug: s.SlugList[repoID][0],
 		RepoSlug: s.SlugList[repoID][1], Environment: d.Target, Ref: "refs/heads/" + d.Branch, SHA: d.SHA, Workspace: "default",
-		Action: code.IDTokenAction(d.Kind), Number: d.Number})
+		Action: code.IDTokenAction(d.Kind, false), Number: d.Number})
 	if err != nil {
 		return err
 	}

@@ -4,8 +4,8 @@
 > page](https://claude.ai/artifact/GJCGxU3sktnyPQPzAiUGdA), linked with Cobranch's other designs; this file is generated
 > from it, with its diagrams, as of 2026-12-12, and synced again once Cobranch's shape settles.
 
-**Status**: Agreed 2026-12-12 · v8 · a commit’s jobs come first · Reworks [delivery](delivery.md#applying) · Uses [run
-ID tokens](run-id-tokens.md) · Five slices
+**Status**: Agreed 2026-12-12 · v9 · dry mode · Reworks [delivery](delivery.md#applying) · Uses [run ID
+tokens](run-id-tokens.md) · Six slices
 
 An environment names the branches it serves and runs every root the file declares, of any kind, Terraform, Kustomize,
 Helm or plain manifests, each after the roots it depends on. It is always in one of four states, sync, drift, error or
@@ -72,6 +72,7 @@ delivery:
   environments:                              # from main only
     production:
       branches: [main]
+      dryRun: true                           # optional: observe only, apply nothing
       kubernetes:
         namespace: acme-api
     preview:
@@ -92,6 +93,7 @@ delivery:
   them run at the same time.
 - **Every environment runs every root.** An environment lists none: only `dependsOn` orders them, and roots that name
   none run at the same time (decided 2026-12-10).
+- **`dryRun: true`** puts an environment in [dry mode](#dry-mode): its deliveries observe its roots and apply nothing.
 - **`kubernetes.namespace`** is required for an environment that lists a Kubernetes root.
 - **Variables** are today's, plus `${environment}`: `${branch}`, `${branch.slug}`, `${commit}`, `${namespace}`,
   `${repository}`, `${organization}`.
@@ -219,13 +221,40 @@ not held again: a redelivery or found drift delivers what its jobs once let thro
 - **While one has yet to end, the delivery stays queued,** with the reason `waits for job <names>`, and is looked at
   again every ten seconds. A run that waits for a member to start it holds the delivery the same way.
 - **Once one failed or was cancelled, the delivery fails,**
-  `job <name> failed: a commit is delivered once its jobs succeeded`, with nothing rendered, planned or applied. It
-  backs off like any delivery that failed before its apply, so a job run again with success delivers on the next try;
-  after the last try the environment is in error until Sync now.
+  `job <name> failed: a commit is delivered once its jobs succeeded` (`was cancelled` for a cancelled run), with nothing
+  rendered, planned or applied. It backs off like any delivery that failed before its apply, so a job run again with
+  success delivers on the next try; after the last try the environment is in error until Sync now.
 - **A commit that ran no jobs is delivered at once,** as before.
 - **A commit the environment already holds is not held again:** a redelivery and found drift deliver the commit its jobs
   let through the first time. A teardown and a look for drift deliver no commit, and wait for nothing.
 - **Any kind of root:** the gate sits before the roots, so it holds Kubernetes and Terraform alike.
+
+## Dry mode
+
+**Dry mode: every root is observed, nothing is applied**
+
+![Dry mode: every root is observed, nothing is applied](delivery-reconciliation/dry.svg)
+
+A dry delivery changes nothing: no apply, no prune, no destroy. Removing dryRun from the environment makes its next
+delivery apply.
+
+- **`dryRun: true` on an environment** makes each of its deliveries observe and nothing more. It is read from `main` as
+  a delivery is claimed and holds for that delivery, so every instance of the environment, one per branch it serves, is
+  dry or not together.
+- **A Terraform root only plans,** at the delivery's commit, in its workspace. Its ID token says `action: plan`, so a
+  cloud can give a dry environment an identity that can't change anything.
+- **A Kubernetes root renders, and its render is compared with the cluster,** by the dry run of the apply that drift
+  detection already uses. Nothing is applied or pruned, and no namespace is made.
+- **The delivery succeeds saying what would change:**
+  `dry run: Terraform root cloud would change; Deployment/web differs`. The environment is then in drift at that commit,
+  or in sync when nothing would change. Nothing is queued to apply the difference.
+- **The timers still look,** in sync and in drift alike. Drift a look finds queues one more dry delivery, which lists
+  it, as the environment leaves sync; while it stays in drift, later looks queue nothing. Once a look at its Terraform
+  roots plans no changes and its cluster matches its render, the environment is in sync again.
+- **A teardown destroys nothing,** since the environment applied nothing: deleting its branch removes the environment
+  and leaves its target as it was.
+- **Removing `dryRun`** is a commit to `main`, whose delivery applies as any other does. Jobs gate a dry delivery like
+  any other.
 
 ## Kubernetes roots
 
@@ -314,7 +343,7 @@ trades it for its own credentials.
 | `sub` | The repository's ID, the ref and the environment | `repo:0193b7…:ref:refs/heads/main:environment:production` |
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID | `production`, `0193e2…` |
 | `workspace` | The Terraform workspace the roots run in | `default` |
-| `action` | `plan` for a look for drift, `apply` for a delivery of a commit, `destroy` for a teardown | `apply` |
+| `action` | `plan` for a look for drift and for a delivery in [dry mode](#dry-mode), `apply` for any other delivery of a commit, `destroy` for a teardown | `apply` |
 | `ref`, `ref_type`, `sha` | The environment's branch, `branch`, and the commit whose roots run | `refs/heads/main`, `branch`, `4f2a…` |
 | `delivery_id`, `delivery_number` | The delivery | `0193d4…`, `42` |
 | `iss`, `aud`, `iat`, `nbf`, `exp`, `jti`, `org_id`, `org`, `repo_id`, `repo` | As a run's token | |
@@ -372,6 +401,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | 3 · ID tokens for deliveries | Tokens with `environment`, `workspace` and `action` for a delivery's Terraform roots ([above](#id-tokens)) |
 | 4 · Roots as a graph | `dependsOn` across kinds; roots in any order; independent roots in parallel, a pod per root; a failure stops only its dependents; destroy in reverse |
 | 5 · A commit's jobs come first | A delivery of a commit waits for the commit's jobs and fails when one failed or was cancelled ([above](#a-commits-jobs-come-first)) |
+| 6 · Dry mode | An environment with `dryRun: true` observes its roots and applies nothing ([above](#dry-mode)) |
 
 ## Decided
 
@@ -381,7 +411,8 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | A new commit while in error | It resets the environment to drift and triggers a reconcile |
 | Deleting a branch | Destroys its environment: its roots in the reverse of the order they deliver in, a Kubernetes root's objects deleted and a Terraform root destroyed with its workspace, the namespace with the last Kubernetes root. `main`'s environments are never destroyed; destroying one on a member's confirmation comes later |
 | A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
-| Plan-only environments | None: every environment applies, and its delivery's log shows the plan and the apply |
+| Plan-only environments | Per environment: one with `dryRun: true` observes and applies nothing; any other applies, and its delivery's log shows the plan and the apply |
+| Dry mode | A setting on the environment, `dryRun`, so each environment observes or applies by itself |
 | Jobs and delivery | Per commit, all jobs must run and succeed before any delivery is applied: commit, push, jobs, delivery, and a failed step stops the chain |
 
 ## Open questions

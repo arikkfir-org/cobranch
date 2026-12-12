@@ -44,6 +44,8 @@ type Target struct {
 	EveryRoot       bool              `json:"everyRoot,omitempty"`
 	DriftInterval   time.Duration     `json:"driftInterval,omitempty"`
 	Terraform       *TerraformOptions `json:"terraform,omitempty"`
+	// DryRun is whether the environment is in dry mode: its deliveries observe its roots and apply nothing.
+	DryRun bool `json:"dryRun,omitempty"`
 }
 
 // UnmarshalJSON reads a target as a push recorded it. One recorded while environments listed the roots they

@@ -176,9 +176,13 @@ func (s *Service) applyRoot(ctx context.Context, d Delivery, root *Root) (bool, 
 	if !ok {
 		return false, nil
 	}
-	applied, reason, err := s.deliverRoot(ctx, a)
-	if err != nil {
-		return true, err
+	var applied []Object
+	reason := ""
+	if !d.DryRun {
+		// A dry delivery applies nothing: its whole render is compared with the cluster once every root rendered.
+		if applied, reason, err = s.deliverRoot(ctx, a); err != nil {
+			return true, err
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		// The controller stops: whoever takes the apply once its lease lapses applies it again.

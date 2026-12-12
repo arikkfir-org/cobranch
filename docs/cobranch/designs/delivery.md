@@ -251,6 +251,10 @@ annotation, since neither delivers a commit.
   each job's newest run: it stays queued while one has yet to end, and fails, with nothing rendered or applied, once
   one failed or was cancelled. A commit that ran no jobs, and one the environment already holds, is delivered at once
   ([delivery reconciliation](delivery-reconciliation.md#a-commits-jobs-come-first)).
+- **Dry mode.** An environment with `dryRun: true` is only observed: its deliveries plan its Terraform roots, compare
+  its Kubernetes roots' render with the cluster, and apply, prune and destroy nothing; they succeed saying what would
+  change, and the environment is in drift until nothing would ([delivery
+  reconciliation](delivery-reconciliation.md#dry-mode)).
 - **What a tip holds decides what it delivers.** A tip whose `/cobranch.yaml` doesn't parse fails its deliveries with
   the file's error; a tip without the file, or without `roots`, renders nothing, so its environments hold nothing.
 - **Each delivery has a number** in its repository, `#17`, for the Console and the reasons.

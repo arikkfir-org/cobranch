@@ -113,7 +113,7 @@ func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, 
 		}
 		tokenID, err := sign(idtokens.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID,
 			OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, Environment: row.TargetName, Ref: "refs/heads/" + row.Branch, SHA: terraform.Commit,
-			Workspace: terraform.Workspace, Action: code.IDTokenAction(code.DeliveryKind(row.Kind)), Number: row.Number})
+			Workspace: terraform.Workspace, Action: code.IDTokenAction(code.DeliveryKind(row.Kind), row.DryRun), Number: row.Number})
 		if err != nil {
 			return err
 		}

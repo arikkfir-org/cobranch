@@ -213,6 +213,11 @@ func (s store) Drifted(_ context.Context, o deliverer.Observation, differences s
 	return !s.superseded, nil
 }
 
+func (s store) Matched(_ context.Context, o deliverer.Observation) error {
+	s.log("%s at %s matches", o.Environment.Namespace, o.Revision)
+	return nil
+}
+
 func (s store) TakeApply(_ context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Apply, bool, error) {
 	a, ok := s.applies[deliveryID]
 	if ok {
@@ -544,6 +549,48 @@ func TestFollowApplies(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, tt.run)
+	}
+}
+
+// TestFollowObservesDry compares a dry delivery's render with its cluster and applies nothing: it succeeds saying
+// what would change, with the Terraform roots whose plans hold changes, and fails when the cluster can't be compared.
+func TestFollowObservesDry(t *testing.T) {
+	rendered := func(w *deliverer.Working) { w.Rendered = true }
+	tests := []followCase{
+		{name: "a dry delivery that finds nothing to change", working: rendered, taken: true, world: dry(nil, nil),
+			want:      applying(`compared website-x with "kind: ConfigMap"`, `recorded succeeded, healthy: successful "Dry run: nothing would change"`),
+			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
+		{name: "a dry delivery that finds differences", working: rendered, taken: true,
+			world: dry([]string{"network"}, []string{"ConfigMap/site differs", "ConfigMap/settings is missing"}),
+			want: applying(`compared website-x with "kind: ConfigMap"`,
+				`recorded succeeded, healthy: successful "Dry run: Terraform root network would change; ConfigMap/site differs; ConfigMap/settings is missing"`),
+			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
+		{name: "a dry delivery whose cluster can't be compared", working: rendered, taken: true,
+			world: func(w *world) {
+				dry(nil, nil)(w)
+				for id, a := range w.applies {
+					a.Namespace = "unreachable"
+					w.applies[id] = a
+				}
+			},
+			want: applying(`compared unreachable with "kind: ConfigMap"`,
+				`recorded failed, healthy: failed "Comparing the render with the cluster failed: no route to host"`),
+			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, tt.run)
+	}
+}
+
+// dry makes the world's applies dry: their Terraform roots named planned hold changes, and the cluster differs from
+// their render by differences.
+func dry(planned, differences []string) func(*world) {
+	return func(w *world) {
+		for id, a := range w.applies {
+			a.DryRun, a.PlannedTerraformRoots = true, planned
+			w.applies[id] = a
+		}
+		w.differences = map[string][]string{"website-x": differences}
 	}
 }
 

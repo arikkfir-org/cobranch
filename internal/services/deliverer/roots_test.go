@@ -36,8 +36,10 @@ type rootsCase struct {
 	pods       map[string]runner.Pod
 	startedAgo time.Duration
 	kind       code.DeliveryKind
-	world      func(*world)
-	want       []string
+	// dry is whether the delivery is dry.
+	dry   bool
+	world func(*world)
+	want  []string
 }
 
 // run follows the case's delivery once and checks what it did.
@@ -48,6 +50,7 @@ func (tt rootsCase) run(t *testing.T) {
 	if tt.kind != "" {
 		d.Kind = tt.kind
 	}
+	d.DryRun = tt.dry
 	w.applied = []deliverer.Object{object("site")}
 	w.pods[d.OrgID] = map[uuid.UUID]runner.Pod{}
 	for i := range roots {
@@ -109,6 +112,11 @@ func rootsThatRun() []rootsCase {
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "prepared namespace website-x", `applied "kind: crds" to website-x`,
 				`recorded root crds succeeded, holding ["ConfigMap/site:unknown@crds"]: `}, keptLogs, []string{"removed render pod", "started render pod",
 				"root app running"})},
+		{name: "a dry delivery's Kubernetes root applies nothing",
+			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": running}, rendered: []string{"crds"},
+			pods: map[string]runner.Pod{"crds": done}, dry: true,
+			want: slices.Concat([]string{"applying root crds until 09:02:00", "recorded root crds succeeded, holding []: "}, keptLogs,
+				[]string{"removed render pod", "started render pod", "root app running"})},
 		{name: "an apply a controller left is applied again",
 			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": rootApplying},
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "prepared namespace website-x", `applied "kind: crds" to website-x`,

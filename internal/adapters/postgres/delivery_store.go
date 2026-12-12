@@ -163,7 +163,12 @@ func (s *DeliveryStore) TakeApply(ctx context.Context, deliveryID uuid.UUID, lea
 		a = deliverer.Apply{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
 			Number: row.Number, Kind: kind, Target: row.TargetName, SHA: row.Sha, Namespace: row.Namespace, NamespaceLabels: labels,
 			Cluster: row.ClusterSecretID, Revision: derefString(row.Revision), Health: code.Health(row.EnvironmentHealth), Manifests: manifests, Rendered: rendered,
-			Inventory: inventory}
+			Inventory: inventory, DryRun: row.DryRun}
+		if a.DryRun {
+			if a.PlannedTerraformRoots, err = q.PlannedTerraformRoots(ctx, deliveryID); err != nil {
+				return fmt.Errorf("listing delivery %s's Terraform roots that would change: %w", deliveryID, err)
+			}
+		}
 		taken = true
 		if kind != code.DeliverCommit {
 			return nil
@@ -216,7 +221,8 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 		}
 		if o.State == code.DeliverySucceeded {
 			err = q.SetEnvironmentDelivered(ctx, queries.SetEnvironmentDeliveredParams{Revision: a.SHA, Health: string(o.Health),
-				DeliveryID: a.ID, ID: a.EnvironmentID})
+				DryRun: a.DryRun, DeliveryID: a.ID, TerraformDrifted: o.TerraformDrifted, KubernetesDrifted: o.KubernetesDrifted,
+				ID: a.EnvironmentID})
 		} else {
 			err = s.failed(ctx, q, a.EnvironmentID, a.ID, o.Reason)
 		}
@@ -253,6 +259,14 @@ func (s *DeliveryStore) TakeTeardown(ctx context.Context, deliveryID uuid.UUID, 
 		}
 		if t.Terraform, err = terraformOf(row.Terraform); err != nil {
 			return fmt.Errorf("reading teardown %s's Terraform roots: %w", deliveryID, err)
+		}
+		dry, err := q.EnvironmentDryRun(ctx, row.EnvironmentID)
+		if err != nil {
+			return fmt.Errorf("reading environment %s: %w", row.EnvironmentID, err)
+		}
+		if dry {
+			// An environment in dry mode applied nothing, so its teardown destroys and deletes nothing.
+			t.Inventory, t.Terraform, t.Environment.Namespace = nil, nil, ""
 		}
 		if !row.RootsPlanned {
 			if err := planTeardown(ctx, q, t); err != nil {
@@ -356,13 +370,23 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 }
 
 // looked records a look at an environment's Terraform roots that ended well: in sync when no root's plan holds
-// changes, and otherwise in drift and due a delivery of its branch's head, which the schedule queues next.
+// changes, and otherwise in drift and due a delivery of its branch's head, which the schedule queues next. One in dry
+// mode is due that delivery only as it leaves sync, and is in sync again only when its cluster matches too.
 func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID uuid.UUID) error {
 	plannedCount, err := q.TerraformRootsPlanned(ctx, deliveryID)
 	if err != nil {
 		return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
 	}
-	if plannedCount > 0 {
+	dry, err := q.EnvironmentDryRun(ctx, environmentID)
+	switch {
+	case err != nil:
+		return fmt.Errorf("reading environment %s: %w", environmentID, err)
+	case dry:
+		// Nothing applies what a look at an environment in dry mode finds, so the look itself says where it stands.
+		terraformDrifted := plannedCount > 0
+		_, err := q.SetEnvironmentDryObserved(ctx, &terraformDrifted, nil, environmentID)
+		return wrapIf(err, "recording environment "+environmentID.String()+"'s look")
+	case plannedCount > 0:
 		return wrapIf(q.SetEnvironmentTerraformDrifted(ctx, environmentID), "recording environment "+environmentID.String()+"'s drift")
 	}
 	return wrapIf(q.SetEnvironmentLooked(ctx, deliveryID, environmentID), "recording environment "+environmentID.String()+"'s look")

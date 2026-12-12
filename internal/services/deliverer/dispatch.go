@@ -91,8 +91,11 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 			return Render{}, "the delivery planned no Terraform root of that name", nil
 		}
 		action := delivery.TerraformDeliver
-		if d.Kind == code.Resync {
+		switch {
+		case d.Kind == code.Resync:
 			action, sha = delivery.TerraformLook, d.Terraform.Commit
+		case d.DryRun:
+			action = delivery.TerraformLook
 		}
 		pod, masked, why, err := s.terraformPod(ctx, d.environment(), planned, action, deliveryURL)
 		if err != nil || why != "" {

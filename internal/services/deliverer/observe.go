@@ -36,7 +36,7 @@ func (s *Service) Schedule(ctx context.Context) (err error) {
 }
 
 // observe compares one environment with its cluster and, when they differ, queues its resync, saying how; it answers
-// whether it did. An environment whose cluster this installation can't open is left as it stands: its next delivery
+// whether it did. One in dry mode that matches is recorded so. An environment whose cluster this installation can't open is left as it stands: its next delivery
 // says why.
 func (s *Service) observe(ctx context.Context, o Observation) (bool, error) {
 	target, why, err := s.open(ctx, o.Environment)
@@ -48,7 +48,11 @@ func (s *Service) observe(ctx context.Context, o Observation) (bool, error) {
 		return false, fmt.Errorf("comparing environment %s with its cluster: %w", o.Environment.ID, err)
 	}
 	if len(differences) == 0 {
-		return false, nil
+		if !o.DryRun {
+			return false, nil
+		}
+		// Nothing delivers to an environment in dry mode, so nothing else would say that it matches again.
+		return false, wrapIf(s.store.Matched(ctx, o), "recording that environment "+o.Environment.ID.String()+" matches its render")
 	}
 	drifted, err := s.store.Drifted(ctx, o, driftReason(differences))
 	if err != nil {

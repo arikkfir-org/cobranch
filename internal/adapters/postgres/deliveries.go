@@ -301,10 +301,13 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	return scheduled{observation: o}, err
 }
 
-// terraformDue reports whether env's Terraform roots are due a look: it holds some at a revision, it is in sync, and
-// they were last planned its Terraform drift interval ago or longer, every where its target sets none.
+// terraformDue reports whether env's Terraform roots are due a look: it holds some at a revision, it is in sync, or in
+// drift in dry mode, and they were last planned its Terraform drift interval ago or longer, every where its target sets
+// none.
 func terraformDue(env queries.Environment, every time.Duration) bool {
-	if env.Terraform == nil || env.Revision == nil || code.Sync(env.SyncStatus) != code.Synced {
+	// Nothing applies the drift of an environment in dry mode, so its roots are looked at while it is in drift too.
+	dryDrift := env.DryRun && code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt == nil
+	if env.Terraform == nil || env.Revision == nil || (code.Sync(env.SyncStatus) != code.Synced && !dryDrift) {
 		return false
 	}
 	interval := every
@@ -347,7 +350,8 @@ func observationOf(ctx context.Context, q *queries.Queries, row queries.Environm
 		return nil, fmt.Errorf("reading environment %s's last render: %w", env.ID, err)
 	}
 	return &deliverer.Observation{Environment: deliverer.Environment{ID: env.ID, OrgID: env.OrgID, RepoID: env.RepoID, TargetID: env.TargetID,
-		Target: row.TargetName, Cluster: env.ClusterSecretID, Namespace: env.Namespace}, Revision: derefString(env.Revision), Manifests: manifests}, nil
+		Target: row.TargetName, Cluster: env.ClusterSecretID, Namespace: env.Namespace}, Revision: derefString(env.Revision), Manifests: manifests,
+		DryRun: env.DryRun}, nil
 }
 
 // Drifted queues the resync of an environment whose cluster differs from its render, with how as its reason, which
@@ -375,12 +379,48 @@ func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, di
 		if active || row.Environment.Paused || row.Environment.RetryAt != nil || derefString(row.Environment.Revision) != o.Revision {
 			return nil
 		}
+		if row.Environment.DryRun {
+			// Its deliveries apply nothing: one of its branch's head lists what differs, once.
+			kubernetesDrifted := true
+			queued, err = q.SetEnvironmentDryObserved(ctx, nil, &kubernetesDrifted, env.ID)
+			return wrapIf(err, "recording environment "+env.ID.String()+"'s drift")
+		}
 		_, err = enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: code.Resync, sha: o.Revision,
 			trigger: code.TriggeredByDrift, state: code.DeliveryQueued, reason: differences})
 		queued = err == nil
 		return err
 	})
 	return queued, err
+}
+
+// Matched records that the cluster of an environment in dry mode holds its render, in a transaction that holds the
+// repository's delivery queue (deliverer.Store): in sync again, unless its Terraform roots' plans hold changes. It
+// records nothing when the environment ended, left dry mode, is paused, holds another revision by now, waits for the
+// next try of a failed delivery, or a delivery of it works or waits.
+func (s *DeliveryStore) Matched(ctx context.Context, o deliverer.Observation) error {
+	env := o.Environment
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording that environment "+env.ID.String()+" matches its render", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockDeliveryQueue(ctx, env.RepoID); err != nil {
+			return fmt.Errorf("locking the repository's deliveries: %w", err)
+		}
+		row, err := q.EnvironmentForUpdate(ctx, env.RepoID, env.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("reading environment %s: %w", env.ID, err)
+		}
+		active, err := q.HasActiveDelivery(ctx, env.ID)
+		if err != nil {
+			return fmt.Errorf("finding environment %s's deliveries: %w", env.ID, err)
+		}
+		if active || !row.Environment.DryRun || row.Environment.Paused || row.Environment.RetryAt != nil || derefString(row.Environment.Revision) != o.Revision {
+			return nil
+		}
+		kubernetesDrifted := false
+		_, err = q.SetEnvironmentDryObserved(ctx, nil, &kubernetesDrifted, env.ID)
+		return wrapIf(err, "recording that environment "+env.ID.String()+" matches its render")
+	})
 }
 
 // lockDeliveries takes the repository's delivery queue for a push, in its transaction, when the default branch's

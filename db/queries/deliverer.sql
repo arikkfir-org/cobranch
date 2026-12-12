@@ -17,7 +17,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform;
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
 
 -- CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
 -- a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
@@ -34,6 +34,45 @@ ORDER BY r.job_id, r.number DESC;
 -- name: AwaitDeliveryJobs :exec
 UPDATE deliveries SET lease_until = now() + make_interval(secs => @wait_seconds::float8), reason = @reason
 WHERE id = @id AND state = 'queued';
+
+-- SetDeliveryDryRun marks a claimed delivery dry: it observes its environment's roots and applies nothing.
+-- name: SetDeliveryDryRun :exec
+UPDATE deliveries SET dry_run = true WHERE id = @id;
+
+-- SetEnvironmentDryRun records whether the delivery an environment's claim just started is dry, before it changes
+-- anything: a teardown destroys nothing of an environment whose last delivery was.
+-- name: SetEnvironmentDryRun :exec
+UPDATE environments SET dry_run = @dry_run WHERE id = @id AND dry_run <> @dry_run;
+
+-- PlannedTerraformRoots lists the Terraform roots of a delivery whose plan holds changes, by name.
+-- name: PlannedTerraformRoots :many
+SELECT name FROM delivery_terraform_roots WHERE delivery_id = @delivery_id AND state = 'planned' ORDER BY name;
+
+-- SetEnvironmentDryObserved records what a look at an environment in dry mode found: whether its Terraform roots'
+-- plans hold changes (a look at them), or whether its cluster differs from its render (a comparison); the side it
+-- doesn't name keeps what was last found of it. The environment is in sync when neither side drifted, its revision is
+-- still its branch's head and no delivery of it works or waits. Drift found while neither side had drifted makes a
+-- delivery of its branch's head due, which lists what differs and applies nothing; it answers whether one is due.
+-- name: SetEnvironmentDryObserved :one
+UPDATE environments e SET
+    terraform_drifted = coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted),
+    kubernetes_drifted = coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted),
+    terraform_observed_at = CASE WHEN sqlc.narg(terraform_drifted)::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
+    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted)
+            AND (coalesce(sqlc.narg(terraform_drifted)::boolean, false) OR coalesce(sqlc.narg(kubernetes_drifted)::boolean, false))
+        THEN now() ELSE e.retry_at END,
+    sync_status = CASE WHEN NOT coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted)
+            AND NOT coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted)
+            AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+                AND b.head = e.revision)
+            AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
+                AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
+WHERE e.id = @id
+RETURNING (e.retry_at IS NOT NULL)::boolean AS due;
+
+-- EnvironmentDryRun is whether an environment's last delivery was dry.
+-- name: EnvironmentDryRun :one
+SELECT dry_run FROM environments WHERE id = @id;
 
 -- SetDeliveryTerraform keeps what a claimed delivery of a commit runs of Terraform, as its claim planned it.
 -- name: SetDeliveryTerraform :exec
@@ -59,7 +98,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform;
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
 
 -- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots.
 -- name: ReleaseDeliveryRoots :exec
@@ -209,7 +248,7 @@ WHERE d.id = @id AND e.id = d.environment_id AND t.principal_id = e.target_id
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster_secret_id,
-    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name;
+    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name, d.dry_run;
 
 -- name: DeliveryRender :one
 SELECT manifests FROM delivery_renders WHERE delivery_id = $1;
@@ -288,13 +327,17 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- SetEnvironmentDelivered records a delivery of a commit, or a resync, that succeeded: the environment's revision, its
 -- health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
 -- than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
+-- A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
+-- (terraform_drifted, kubernetes_drifted) leaves the environment Out of sync when either differs.
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
-    failure_count = 0, failure_reason = '', retry_at = NULL,
+    failure_count = 0, failure_reason = '', retry_at = NULL, dry_run = @dry_run::boolean,
     terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver'), e.terraform),
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
-    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+    terraform_drifted = @terraform_drifted::boolean, kubernetes_drifted = @kubernetes_drifted::boolean,
+    sync_status = CASE WHEN NOT (@terraform_drifted::boolean OR @kubernetes_drifted::boolean)
+        AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = @revision::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
@@ -378,11 +421,11 @@ ORDER BY e.id;
 
 -- DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 -- deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
--- down at once; those whose failed delivery is due its next try, unless paused; those in sync whose Terraform roots
--- were last planned their Terraform drift interval ago or longer, unless paused; and the others last looked at their
--- drift interval ago or longer. Either interval is the installation's (@interval_seconds) where their target sets
--- none. One that waits for its next try is not looked at before it: a comparison would queue a resync of its last
--- render in the try's place.
+-- down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
+-- whose Terraform roots were last planned their Terraform drift interval ago or longer, unless paused; and the others
+-- last looked at their drift interval ago or longer. Either interval is the installation's (@interval_seconds) where
+-- their target sets none. One that waits for its next try is not looked at before it: a comparison would queue a resync
+-- of its last render in the try's place.
 -- name: DueEnvironments :many
 SELECT e.id, e.repo_id
 FROM environments e JOIN organizations o ON o.id = e.org_id
@@ -392,7 +435,8 @@ WHERE e.deleted_at IS NULL
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
       ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
-        OR (NOT e.paused AND e.sync_status = 'synced' AND e.terraform IS NOT NULL
+        OR (NOT e.paused AND e.terraform IS NOT NULL
+          AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
           AND coalesce(e.terraform_observed_at, e.created_at)
             <= now() - make_interval(secs => coalesce(e.terraform_drift_interval_seconds, @interval_seconds::double precision)))
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
