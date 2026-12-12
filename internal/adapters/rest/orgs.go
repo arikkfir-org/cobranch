@@ -142,6 +142,8 @@ var conflicts = map[error]string{
 	code.ErrNotRunningTerraform:  "delivery.not_running_terraform",
 	code.ErrRunActive:            "run.active",
 	code.ErrNotManual:            "job.not_manual",
+
+	repos.ErrTerraformEnvironments: "repository.terraform_environments",
 }
 
 // fail maps the domain's errors to problems: kind names what wasn't found. Any other error stays one, which the

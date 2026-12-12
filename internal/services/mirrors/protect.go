@@ -152,7 +152,8 @@ func (s *Syncer) remove(ctx context.Context, c Claimed) Outcome {
 }
 
 // release has GitHub drop c's rulesets and where c's description said the repository lives, and archive the
-// repository, saying where it came from, when c's organization is being deleted.
+// repository, saying where it came from, when the repository c mirrors is being deleted, by itself or with its
+// organization.
 func (s *Syncer) release(ctx context.Context, c Claimed) error {
 	app, err := s.github.app(ctx)
 	if err != nil {
@@ -160,7 +161,7 @@ func (s *Syncer) release(ctx context.Context, c Claimed) error {
 	}
 	r := GitHubRelease{}
 	r.Description, r.Homepage = s.about(c)
-	if c.OrgDeleting {
+	if c.RepoDeleting {
 		r.Archived, r.ArchivedDescription = true, "Archived mirror of "+s.origin(c)+", which was deleted."
 	}
 	if err := s.github.github.Release(ctx, app, c.GitHubInstallationID, c.GitHubRepositoryID, r); err != nil {

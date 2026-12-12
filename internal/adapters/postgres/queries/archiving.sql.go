@@ -125,6 +125,7 @@ WITH policies AS (
         CASE WHEN f.settings ? 'archive' THEN (f.settings #>> '{archive,inactiveAfterSeconds}')::bigint END AS inactive_after_seconds
     FROM branches m
     JOIN organizations o ON o.id = m.org_id AND o.deleting_at IS NULL
+    JOIN repositories r ON r.id = m.repo_id AND r.deleting_at IS NULL
     LEFT JOIN settings_files f ON f.repo_id = m.repo_id AND f.blob = m.settings_blob
     WHERE m.name = 'main' AND m.archived_at IS NULL AND coalesce(f.error, '') = ''
 ), candidates AS (
@@ -161,7 +162,7 @@ type DueBranchesRow struct {
 	Cause  string
 }
 
-// DueBranches lists at most @per_repository of the live branches of each repository of a live organization that its
+// DueBranches lists at most @per_repository of the live branches of each live repository of a live organization that its
 // archive policy names at @now, those due longest first in each repository, with why: a branch merged at its head is
 // due the policy's mergedAfterSeconds after its merge, any other its inactiveAfterSeconds after the last push to it,
 // message in its conversation or review of its head; a wait of null is never. A repository's policy is the archive key

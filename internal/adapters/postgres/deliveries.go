@@ -237,13 +237,13 @@ type scheduled struct {
 }
 
 // scheduleEnvironment looks at one environment, as Schedule says, unless it ended or a delivery of it started
-// meanwhile: it queues its teardown, whatever its branch says when its organization is being deleted, or the next try
-// of its failed delivery, or a look at its Terraform roots once they are due one (terraformDue), or answers it to be
+// meanwhile: it queues its teardown, whatever its branch says when its repository or organization is being deleted,
+// or the next try of its failed delivery, or a look at its Terraform roots once they are due one (terraformDue), or answers it to be
 // compared, if it has a namespace, which one that waits for its next try never is: the resync a comparison queues
-// would take the try's place. It holds the organization first, so a deletion either came
+// would take the try's place. It holds the repository and organization first, so a deletion either came
 // before and gets the teardown, or waits and cancels what was queued.
 func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID uuid.UUID, every time.Duration) (scheduled, error) {
-	live, err := liveOrganization(ctx, q, repoID)
+	live, err := liveRepository(ctx, q, repoID)
 	if err != nil {
 		return scheduled{}, err
 	}
@@ -675,10 +675,10 @@ type queuedDelivery struct {
 // enqueue numbers and records a delivery, superseding the environment's deliveries that haven't started applying. A
 // commit's sets the target's annotation on the commit, failing it, and the delivery, when another principal holds it
 // there. The environment turns Out of sync, or is in error when the delivery failed as it was queued (reconciling). It
-// answers the delivery's number. An organization being deleted gets teardowns only: another delivery there is repos.ErrNotFound.
+// answers the delivery's number. A repository or organization being deleted gets teardowns only: another delivery there is repos.ErrNotFound.
 func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, error) {
 	if d.kind != code.Teardown {
-		live, err := liveOrganization(ctx, q, d.env.RepoID)
+		live, err := liveRepository(ctx, q, d.env.RepoID)
 		if err != nil {
 			return 0, err
 		}

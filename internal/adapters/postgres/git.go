@@ -372,10 +372,10 @@ func (s *GitStore) Process(ctx context.Context, retry func(attempts int) time.Du
 	return push.ID, err
 }
 
-// follow attributes the claimed push's commits and does what the push brings (followPush), unless its organization is
-// being deleted: the push then brings nothing, since its organization's work is cancelled.
+// follow attributes the claimed push's commits and does what the push brings (followPush), unless its repository or
+// organization is being deleted: the push then brings nothing, since their work is cancelled.
 func (s *GitStore) follow(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
-	live, err := liveOrganization(ctx, q, push.RepoID)
+	live, err := liveRepository(ctx, q, push.RepoID)
 	if err != nil || !live {
 		return err
 	}

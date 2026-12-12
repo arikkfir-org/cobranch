@@ -15,13 +15,14 @@ SELECT organizations_per_user, repositories_per_organization, git_data_per_organ
 -- name: OrganizationLimits :one
 SELECT max_repositories, max_git_data_bytes FROM organization_limits WHERE org_id = $1;
 
--- CountRepositories counts the organization's repositories.
+-- CountRepositories counts the organization's repositories, but those being deleted.
 -- name: CountRepositories :one
-SELECT count(*) FROM repositories WHERE org_id = $1;
+SELECT count(*) FROM repositories WHERE org_id = $1 AND deleting_at IS NULL;
 
--- GitData sums the bytes of the organization's repositories' active packs.
+-- GitData sums the bytes of the organization's repositories' active packs, but those of repositories being deleted.
 -- name: GitData :one
-SELECT coalesce(sum(size), 0)::bigint FROM packs WHERE org_id = $1 AND state = 'active';
+SELECT coalesce(sum(p.size), 0)::bigint FROM packs p WHERE p.org_id = $1 AND p.state = 'active'
+  AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL);
 
 -- PackActive reports whether the repository lists the pack, active: a push that brings it again adds no Git data.
 -- name: PackActive :one
@@ -46,10 +47,12 @@ SET max_repositories = sqlc.narg(max_repositories), max_git_data_bytes = sqlc.na
 WHERE org_id = @org_id AND version = @version
 RETURNING *;
 
--- OrganizationUsage counts the organization's repositories and sums the bytes of their active packs.
+-- OrganizationUsage counts the organization's repositories and sums the bytes of their active packs, but those of
+-- repositories being deleted.
 -- name: OrganizationUsage :one
-SELECT (SELECT count(*) FROM repositories r WHERE r.org_id = @org_id::uuid)::bigint AS repositories,
-       (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = @org_id::uuid AND p.state = 'active')::bigint AS git_data;
+SELECT (SELECT count(*) FROM repositories r WHERE r.org_id = @org_id::uuid AND r.deleting_at IS NULL)::bigint AS repositories,
+       (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = @org_id::uuid AND p.state = 'active'
+          AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data;
 
 -- RepositoriesGitData sums the bytes of the active packs of each of ids that is the organization's repository; one
 -- without any has no row.

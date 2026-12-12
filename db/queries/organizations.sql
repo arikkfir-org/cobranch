@@ -135,14 +135,14 @@ SELECT EXISTS (SELECT 1 FROM grants WHERE principal_id = $1 AND role_id = $2 AND
 -- name: LockOrganizationVersion :one
 SELECT version FROM organizations WHERE id = $1 AND deleting_at IS NULL FOR NO KEY UPDATE;
 
--- HoldRepositoryOrganization holds the organization of a repository against its deletion until the transaction ends,
--- since a deletion takes its row FOR NO KEY UPDATE first, and answers whether it is live: false once it is being
--- deleted. A deletion that waited for the hold then cancels what was queued under it.
+-- HoldRepositoryOrganization holds a repository and its organization against their deletion until the transaction
+-- ends, since a deletion of either takes its row FOR NO KEY UPDATE first, and answers whether both are live: false once
+-- either is being deleted. A deletion that waited for the hold then cancels what was queued under it.
 -- name: HoldRepositoryOrganization :one
-SELECT (o.deleting_at IS NULL)::boolean AS live
+SELECT (o.deleting_at IS NULL AND r.deleting_at IS NULL)::boolean AS live
 FROM repositories r JOIN organizations o ON o.id = r.org_id
 WHERE r.id = $1
-FOR SHARE OF o;
+FOR SHARE OF o, r;
 
 -- HoldOrganization holds a live organization against its deletion until the transaction ends, as
 -- HoldRepositoryOrganization does a repository's, and answers whether it is live.

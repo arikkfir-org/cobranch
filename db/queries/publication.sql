@@ -1,7 +1,7 @@
 -- LockCheckedRepository locks the organization's repository to the end of the transaction, so two checks started at
--- once are made one after the other: no row when the repository isn't the organization's.
+-- once are made one after the other: no row when the repository isn't the organization's, or is being deleted.
 -- name: LockCheckedRepository :one
-SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id FOR NO KEY UPDATE;
+SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id AND deleting_at IS NULL FOR NO KEY UPDATE;
 
 -- LockCheckedOrganization locks the organization to the end of the transaction, so two checks of its own content
 -- started at once are made one after the other.

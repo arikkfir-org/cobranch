@@ -18,13 +18,14 @@ import (
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/system/buildinfo"
 	"cobranch.dev/internal/system/config"
 	"cobranch.dev/internal/system/telemetry"
 )
 
 // runMaintenance deletes what expired, sign-in flows, sessions, invitations and join requests, purges the deleted
-// organizations whose environments are torn down, archives the branches the repositories' policies name, starts the
+// organizations and repositories whose environments are torn down, archives the branches the repositories' policies name, starts the
 // publication checks public mirrors wait for that nothing started, and, given a
 // number of packs to compact at, deletes the packs nobody lists any more and compacts the repositories that have too
 // many, and, while objects move between stores, copies the old store over, and, given a retention, deletes the runs'
@@ -45,7 +46,8 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("connecting to the database: %w", err)
 	}
 	defer pool.Close()
-	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), archiveBranches(ctx, pool), checkPublicMirrors(ctx, pool))
+	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), purgeRepositories(ctx, pool), archiveBranches(ctx, pool),
+		checkPublicMirrors(ctx, pool))
 	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 {
 		return expireErr
 	}
@@ -60,6 +62,18 @@ func purgeOrganizations(ctx context.Context, pool *pgxpool.Pool) error {
 	slog.InfoContext(ctx, "Purged the deleted organizations", "organizations", purged)
 	if err != nil {
 		return fmt.Errorf("purging deleted organizations: %w", err)
+	}
+	return nil
+}
+
+// purgeRepositories deletes the rows of the deleted repositories whose environments are torn down and GitHub mirrors
+// let go, or that waited for them long enough: before the store's upkeep, which then deletes their packs and logs.
+func purgeRepositories(ctx context.Context, pool *pgxpool.Pool) error {
+	orgStore := postgres.NewOrgStore(pool)
+	purged, err := repos.NewService(postgres.NewRepoStore(pool), auth.NewAuthorizer(orgStore)).Purge(ctx)
+	slog.InfoContext(ctx, "Purged the deleted repositories", "repositories", purged)
+	if err != nil {
+		return fmt.Errorf("purging deleted repositories: %w", err)
 	}
 	return nil
 }

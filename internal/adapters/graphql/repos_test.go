@@ -62,6 +62,27 @@ func TestRepositoryMutations(t *testing.T) {
 				return `mutation { updateRepository(id: "` + f.website.ID.String() + `", input: {slug: "www"}) { slug } }`
 			},
 			wantCode: notFound, wantReason: "repository.not_found"},
+		{name: "a Maintainer deletes it", viewer: olivia,
+			document: func(f *orgFixture) string {
+				return `mutation { deleteRepository(id: "` + f.website.ID.String() + `") }`
+			},
+			want: []string{`"deleteRepository":true`},
+			check: func(t *testing.T, f *orgFixture, _ string) {
+				if _, ok := f.repoStore.Repos[f.website.ID]; ok {
+					t.Error("website is still there")
+				}
+			}},
+		{name: "delete while its environments hold Terraform roots", viewer: olivia,
+			before: func(f *orgFixture) { f.repoStore.TerraformEnvironments[f.website.ID] = 1 },
+			document: func(f *orgFixture) string {
+				return `mutation { deleteRepository(id: "` + f.website.ID.String() + `") }`
+			},
+			wantCode: "CONFLICT", wantReason: "repository.terraform_environments"},
+		{name: "a Member may not see it to delete it", viewer: maxim,
+			document: func(f *orgFixture) string {
+				return `mutation { deleteRepository(id: "` + f.website.ID.String() + `") }`
+			},
+			wantCode: notFound, wantReason: "repository.not_found"},
 		{name: "grant a Member Reader", viewer: olivia,
 			document: func(f *orgFixture) string {
 				return `mutation { grantRepositoryRole(repositoryID: "` + f.website.ID.String() + `", principalID: "` + f.max.User.ID.String() + `", roleID: "` + auth.RoleReader.String() + `") }`

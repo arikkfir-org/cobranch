@@ -145,6 +145,7 @@ WHERE id = (
     WHERE m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
         AND (m.state = 'deleting' OR (m.state = 'active' AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
             AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = m.org_id AND o.deleting_at IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM repositories r WHERE r.id = m.repo_id AND r.deleting_at IS NOT NULL)
             AND (m.visibility = 'private' OR publication_check_clean(m.repo_id))))
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
@@ -154,7 +155,8 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
     wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs,
     (SELECT o.slug FROM organizations o WHERE o.id = mirrors.org_id)::text AS org_slug,
     (SELECT r.slug FROM repositories r WHERE r.id = mirrors.repo_id)::text AS repo_slug,
-    EXISTS (SELECT 1 FROM organizations o WHERE o.id = mirrors.org_id AND o.deleting_at IS NOT NULL) AS org_deleting
+    (EXISTS (SELECT 1 FROM organizations o WHERE o.id = mirrors.org_id AND o.deleting_at IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM repositories r WHERE r.id = mirrors.repo_id AND r.deleting_at IS NOT NULL))::boolean AS repo_deleting
 `
 
 type ClaimMirrorRow struct {
@@ -194,14 +196,14 @@ type ClaimMirrorRow struct {
 	RemoteRefs           []byte
 	OrgSlug              string
 	RepoSlug             string
-	OrgDeleting          bool
+	RepoDeleting         bool
 }
 
 // ClaimMirror claims the mirror that has been due longest and that no worker holds, an active one or one being
 // deleted, for lease_seconds, and answers it with the generation its repository is at, which its sync will have
-// carried, the slugs that name the repository in the Console's paths, and whether its organization is being deleted.
-// Mirrors other workers are claiming are skipped, and so are active ones while the installation forbids mirrors or
-// their organization is being deleted, and active public ones whose repository's newest publication check isn't clean:
+// carried, the slugs that name the repository in the Console's paths, and whether its repository is being deleted, by
+// itself or with its organization. Mirrors other workers are claiming are skipped, and so are active ones while the
+// installation forbids mirrors or their repository is being deleted, and active public ones whose repository's newest publication check isn't clean:
 // they publish the repository. One being deleted is claimed all the same, to let its remote go.
 func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimMirrorRow, error) {
 	row := q.db.QueryRow(ctx, claimMirror, leaseSeconds)
@@ -243,7 +245,7 @@ func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimM
 		&i.RemoteRefs,
 		&i.OrgSlug,
 		&i.RepoSlug,
-		&i.OrgDeleting,
+		&i.RepoDeleting,
 	)
 	return i, err
 }
@@ -597,11 +599,11 @@ func (q *Queries) LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInst
 }
 
 const lockMirroredRepository = `-- name: LockMirroredRepository :one
-SELECT id FROM repositories WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE
+SELECT id FROM repositories WHERE id = $1 AND org_id = $2 AND deleting_at IS NULL FOR NO KEY UPDATE
 `
 
 // LockMirroredRepository locks the organization's repository to the end of the transaction, so two mirrors added at
-// once are counted one after the other: no row when the repository isn't the organization's.
+// once are counted one after the other: no row when the repository isn't the organization's, or is being deleted.
 func (q *Queries) LockMirroredRepository(ctx context.Context, repoID uuid.UUID, orgID uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockMirroredRepository, repoID, orgID)
 	var id uuid.UUID

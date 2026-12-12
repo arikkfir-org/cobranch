@@ -6,8 +6,10 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -30,9 +32,13 @@ type Store struct {
 	// RepoSummaries sum up the repositories; one missing sums up as none.
 	RepoSummaries map[uuid.UUID]repos.Summary
 	// Jobs are the job principals, the delivery targets and repositories' agents, by ID, each with its organization.
-	Jobs   map[uuid.UUID]Job
-	Events []string
-	Fail   error
+	Jobs map[uuid.UUID]Job
+	// Deleting are the repositories being deleted, gone from Repos and Slugs, each with when it was deleted.
+	Deleting map[uuid.UUID]repos.Purgeable
+	// TerraformEnvironments counts each repository's live environments that hold Terraform roots.
+	TerraformEnvironments map[uuid.UUID]int
+	Events                []string
+	Fail                  error
 }
 
 // Job is a job principal of an organization, or with Kind auth.KindTarget a delivery target.
@@ -47,7 +53,8 @@ var _ repos.Store = (*Store)(nil)
 
 // NewStore returns an empty Store over orgs.
 func NewStore(o *orgstest.Store) *Store {
-	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Slugs: map[[2]string]uuid.UUID{}, GitData: map[uuid.UUID]int64{}, RepoSummaries: map[uuid.UUID]repos.Summary{}, Jobs: map[uuid.UUID]Job{}}
+	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Slugs: map[[2]string]uuid.UUID{}, GitData: map[uuid.UUID]int64{}, RepoSummaries: map[uuid.UUID]repos.Summary{}, Jobs: map[uuid.UUID]Job{},
+		Deleting: map[uuid.UUID]repos.Purgeable{}, TerraformEnvironments: map[uuid.UUID]int{}}
 }
 
 func slugKey(orgID uuid.UUID, slug string) [2]string {
@@ -342,4 +349,50 @@ func (s *Store) PublicAccess(ctx context.Context) (orgs.PublicAccess, error) {
 		return "", fmt.Errorf("reading what the installation allows: %w", err)
 	}
 	return publicAccess, nil
+}
+
+// Delete makes the repository Deleting at the time: it leaves Repos, its slugs and every grant on it, unless
+// environments of its hold Terraform roots.
+func (s *Store) Delete(_ context.Context, _ uuid.UUID, repo repos.Repository, at time.Time) error {
+	if s.Fail != nil {
+		return s.Fail
+	}
+	if _, ok := s.Repos[repo.ID]; !ok {
+		return repos.ErrNotFound
+	}
+	if s.TerraformEnvironments[repo.ID] > 0 {
+		return repos.ErrTerraformEnvironments
+	}
+	delete(s.Repos, repo.ID)
+	delete(s.Orgs.Repos, repo.ID)
+	maps.DeleteFunc(s.Slugs, func(_ [2]string, id uuid.UUID) bool { return id == repo.ID })
+	s.Orgs.Grants = slices.DeleteFunc(s.Orgs.Grants, func(g orgstest.Grant) bool {
+		return g.Scope == auth.ScopeRepository && g.ScopeID == repo.ID
+	})
+	s.Deleting[repo.ID] = repos.Purgeable{ID: repo.ID, OrgID: repo.OrgID, DeletingAt: at}
+	return nil
+}
+
+// Purgeable lists the repositories being deleted before the time, the earliest first.
+func (s *Store) Purgeable(_ context.Context, before time.Time) ([]repos.Purgeable, error) {
+	var out []repos.Purgeable
+	for _, p := range s.Deleting {
+		if p.DeletingAt.Before(before) {
+			out = append(out, p)
+		}
+	}
+	slices.SortFunc(out, func(a, b repos.Purgeable) int { return a.DeletingAt.Compare(b.DeletingAt) })
+	return out, nil
+}
+
+// Purge forgets a repository being deleted.
+func (s *Store) Purge(_ context.Context, p repos.Purgeable) (bool, error) {
+	if s.Fail != nil {
+		return false, s.Fail
+	}
+	if _, ok := s.Deleting[p.ID]; !ok {
+		return false, nil
+	}
+	delete(s.Deleting, p.ID)
+	return true, nil
 }

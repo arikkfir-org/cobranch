@@ -110,12 +110,13 @@ LIMIT 1;
 -- name: NextAttempt :one
 SELECT (max(attempt) + 1)::integer FROM job_runs WHERE id = @first_run_id OR rerun_of = @first_run_id;
 
--- ScheduledSettings lists the repositories of live organizations whose default branch's /cobranch.yaml declares a job
--- with a schedule, with that branch's head and what the file says.
+-- ScheduledSettings lists the live repositories of live organizations whose default branch's /cobranch.yaml declares a
+-- job with a schedule, with that branch's head and what the file says.
 -- name: ScheduledSettings :many
 SELECT b.repo_id, b.org_id, b.head, f.settings
 FROM branches b JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
     JOIN organizations o ON o.id = b.org_id AND o.deleting_at IS NULL
+    JOIN repositories r ON r.id = b.repo_id AND r.deleting_at IS NULL
 WHERE b.name = @branch AND b.archived_at IS NULL AND jsonb_path_exists(f.settings, '$.jobs[*].on.schedule');
 
 -- InsertScheduleSlot records that a job's schedule fired for a slot, unless a controller recorded it first: no row

@@ -158,7 +158,21 @@ var (
 	ErrGranted = errors.New("the principal already holds this role on the repository")
 	// ErrOrganizationPrivate is a repository turned public while its organization is private.
 	ErrOrganizationPrivate = errors.New("the repository's organization is private: turn it public first")
+	// ErrTerraformEnvironments is a repository deleted while environments of its hold Terraform roots, or a delivery
+	// may be applying some, whose destroy clones the repository and so can't run once it is gone.
+	ErrTerraformEnvironments = errors.New("the repository's environments hold Terraform roots, which can't be torn down once it is deleted: " +
+		"let their deliveries end, then tear them down, by deleting their branches or taking their targets out of main's /cobranch.yaml")
 )
+
+// Purgeable is a repository being deleted whose rows may go: its organization, when it was deleted, and how many of
+// its environments live still, which a teardown that failed, or one that didn't end within PurgeWait, leaves in their
+// clusters.
+type Purgeable struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	DeletingAt       time.Time
+	LiveEnvironments int64
+}
 
 // slugPattern is a letter or digit, then letters, digits, hyphens, dots and underscores.
 var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)

@@ -77,7 +77,71 @@ A rename, in either state, keeps the old slug as a redirect until another reposi
   names `refs/heads/main` from the start, whatever the first push creates.
 - **SHA-1 for now.** The schema keeps SHAs as `bytea` and each repository's object format, so SHA-256 repositories
   arrive without a migration of the data.
-- **Deleting one** comes later, with its packs' clean-up.
+- **Deleting one** takes `repo.manage` there, through the API alone ([below](#deleting-one)).
+
+### Deleting one
+
+**Proposed** ([ENG-366](https://linear.app/arikkfir/issue/ENG-366)): whoever manages a repository deletes it through the
+API, as an Owner [deletes an organization](sign-in-and-organizations.md#deleting-one). It is gone for everyone at once;
+its rows go once what it runs elsewhere is torn down. The Console has no button for it yet.
+
+**Deleting a repository takes it from everyone at once, and its rows once its environments are torn down**
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as REST or GraphQL
+    participant PG as PostgreSQL
+    participant D as Deliverer's schedule
+    participant M as Hourly maintenance
+    C->>API: DELETE /v1/orgs/{org}/repos/{repo}, If-Match
+    API->>PG: hold the organization, lock the repository
+    alt an environment holds Terraform roots, or a delivery may be applying some
+        API-->>C: 409 repository.terraform_environments
+    else
+        PG->>PG: Deleting; slugs and grants gone; runs, tasks, unstarted deliveries cancelled; GitHub mirrors deleting
+        API-->>C: 204
+        D->>PG: queue a teardown of each live environment
+        M->>PG: once teardowns and mirrors ended, or a day later: DELETE the row, its principals and events
+        M->>M: delete the packs no row lists, a day later
+    end
+```
+
+**A repository is Live, then Deleting until its environments are torn down, then gone**
+
+```mermaid
+stateDiagram-v2
+    Live --> Deleting: DELETE (repo.manage)
+    Deleting --> Gone: purge, once teardowns end or a day passed
+```
+
+There is no undo, and a Deleting repository's slug is free at once: a new repository may take it.
+
+- **Who.** `repo.manage` on the repository: its Maintainers and the organization's Owners. REST's
+  `DELETE /v1/orgs/{org}/repos/{repo}` takes its ETag in `If-Match` (`*` for any; `428` without one, `412` once it
+  changed) and answers `204`; GraphQL's `deleteRepository(id)` answers `true`. Whoever may not read it gets `404`.
+- **At once, in one transaction** that holds its organization first and then locks its row, the repository becomes
+  Deleting: its slug and old slugs are free, every grant on it goes, its waiting, queued and running runs and tasks are
+  cancelled, and its deliveries that haven't started applying. From here on nothing reaches it: every check of a
+  repository's permissions finds none, its lists, usage and quotas leave it out, and what would start work there (the
+  push worker, a run, a review, a task, a delivery other than a teardown, a mirror's sync, archiving) holds it first and
+  finds it Deleting. A deletion that comes after such a hold waits for it, then cancels what was queued under it.
+- **Its environments are torn down first,** by the deliverer's schedule, as an organization's are
+  ([teardown](delivery.md#teardown)). A teardown that fails leaves what it couldn't delete in its cluster, and the purge
+  logs it.
+- **Not while Terraform roots stay behind.** A Terraform root's destroy clones the repository, which a teardown can't
+  once the repository is gone. So a repository whose live environments hold Terraform roots, or whose delivery's pod may
+  be applying some, is refused with `409` (`repository.terraform_environments`): its owner tears those environments
+  down first, by deleting their branches or taking their targets out of `main`'s `/cobranch.yaml`.
+- **Its GitHub mirrors archive their repositories** ([remote mirrors](remote-mirrors.md#security-and-failure-modes)),
+  as when its organization is deleted.
+- **The purge** is the hourly maintenance's: once nothing of the repository delivers, its environments' teardowns ended
+  and no mirror of its is still being deleted, or a day after the deletion whatever they do, one `DELETE` of its row,
+  whose `ON DELETE CASCADE`s reach every table that carries `repo_id`, with the grants on it, the principals it owns (its
+  jobs', agents', targets' and mirrors') and its organization's events about it. Maintenance then deletes its packs'
+  files, which no row lists any more, a day after they were written ([below](#storage-and-clean-up)).
+- **Who did it.** The audit log names whoever deleted it on the repository's row as it became Deleting; the purge's
+  deletes are Cobranch's own.
 
 ### Who reaches a repository
 
@@ -415,6 +479,7 @@ Nothing of an installation is in the product: an operator routes the Git server 
 | SSH keys act as their user unnarrowed; the operator exposes the SSH Service | A key is a session's equal; exposure differs per cluster | Agreed |
 | SSH takes any user name, as HTTPS does, rather than only `git` | The key alone names its user, so a name could only refuse a client the key admits | Changed |
 | Deleting repositories, public repositories, signature checks, merge requirements, path rules and `/cobranch.yaml` come later | Keeps this slice to its issue; [ENG-199](https://linear.app/arikkfir/issue/ENG-199) and settings follow | Agreed |
+| Deleting a repository is an organization's deletion in small, refused while Terraform roots would stay behind ([ENG-366](https://linear.app/arikkfir/issue/ENG-366)) | One model of Deleting, holds and purge; a teardown can't destroy Terraform roots without the repository it clones | Proposed |
 
 ## Open questions
 
