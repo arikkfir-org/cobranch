@@ -79,9 +79,10 @@ func (s *Service) observed(ctx context.Context, a Apply) (Outcome, error) {
 	for _, name := range a.PlannedTerraformRoots {
 		differences = append(differences, "Terraform root "+name+" would change")
 	}
-	health := code.Healthy
+	o := Outcome{Apply: a, Inventory: a.Inventory, Health: code.Healthy, State: code.DeliverySucceeded, TerraformDrifted: len(differences) > 0,
+		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run: nothing would change"}}
 	if a.Namespace != "" {
-		health = a.Health
+		o.Health = a.Health
 		target, why, err := s.open(ctx, a.environment())
 		switch {
 		case err != nil:
@@ -93,12 +94,11 @@ func (s *Service) observed(ctx context.Context, a Apply) (Outcome, error) {
 		if err != nil {
 			return failure(a, a.Inventory, "comparing the render with the cluster failed: "+err.Error()), nil
 		}
+		o.KubernetesDrifted = len(found) > 0
 		differences = append(differences, found...)
 	}
-	o := Outcome{Apply: a, Inventory: a.Inventory, Health: health, State: code.DeliverySucceeded,
-		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run: nothing would change"}}
 	if len(differences) > 0 {
-		o.Drifted, o.Reason = true, "dry run: "+strings.TrimPrefix(driftReason(differences), "drift: ")
+		o.Reason = "dry run: " + strings.TrimPrefix(driftReason(differences), "drift: ")
 		o.Report.Summary = capitalize(o.Reason)
 	}
 	return o, nil

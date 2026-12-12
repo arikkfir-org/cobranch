@@ -373,7 +373,8 @@ WHERE e.deleted_at IS NULL
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
       ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
-        OR (NOT e.paused AND e.sync_status = 'synced' AND e.terraform IS NOT NULL
+        OR (NOT e.paused AND e.terraform IS NOT NULL
+          AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
           AND coalesce(e.terraform_observed_at, e.created_at)
             <= now() - make_interval(secs => coalesce(e.terraform_drift_interval_seconds, $1::double precision)))
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
@@ -390,8 +391,8 @@ type DueEnvironmentsRow struct {
 
 // DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 // deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
-// down at once; those whose failed delivery is due its next try, unless paused; those in sync whose Terraform roots
-// were last planned their Terraform drift interval ago or longer, unless paused; and the others last looked at their
+// down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
+// whose Terraform roots were last planned their Terraform drift interval ago or longer, unless paused; and the others last looked at their
 // drift interval ago or longer. Either interval is the installation's (@interval_seconds) where their target sets
 // none. One that waits for its next try is not looked at before it: a comparison would queue a resync of its last
 // render in the try's place.
@@ -987,53 +988,71 @@ UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::t
     terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = $4 AND p.kind = 'deliver'), e.terraform),
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
-    sync_status = CASE WHEN NOT $5::boolean
+    terraform_drifted = $5::boolean, kubernetes_drifted = $6::boolean,
+    sync_status = CASE WHEN NOT ($5::boolean OR $6::boolean)
         AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = $1::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $4
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
-WHERE e.id = $6
+WHERE e.id = $7
 `
 
 type SetEnvironmentDeliveredParams struct {
-	Revision   string
-	Health     string
-	DryRun     bool
-	DeliveryID uuid.UUID
-	Drifted    bool
-	ID         uuid.UUID
+	Revision          string
+	Health            string
+	DryRun            bool
+	DeliveryID        uuid.UUID
+	TerraformDrifted  bool
+	KubernetesDrifted bool
+	ID                uuid.UUID
 }
 
 // SetEnvironmentDelivered records a delivery of a commit, or a resync, that succeeded: the environment's revision, its
 // health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
 // than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
-// A dry delivery records the same, having applied nothing: dry_run says so, and drifted, that it found differences,
-// leaves the environment Out of sync.
+// A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
+// (terraform_drifted, kubernetes_drifted) leaves the environment Out of sync when either differs.
 func (q *Queries) SetEnvironmentDelivered(ctx context.Context, arg SetEnvironmentDeliveredParams) error {
 	_, err := q.db.Exec(ctx, setEnvironmentDelivered,
 		arg.Revision,
 		arg.Health,
 		arg.DryRun,
 		arg.DeliveryID,
-		arg.Drifted,
+		arg.TerraformDrifted,
+		arg.KubernetesDrifted,
 		arg.ID,
 	)
 	return err
 }
 
-const setEnvironmentDryDrifted = `-- name: SetEnvironmentDryDrifted :exec
-UPDATE environments SET retry_at = CASE WHEN sync_status = 'synced' THEN now() ELSE retry_at END, sync_status = 'out_of_sync',
-    terraform_observed_at = CASE WHEN $1::boolean THEN now() ELSE terraform_observed_at END
-WHERE id = $2
+const setEnvironmentDryObserved = `-- name: SetEnvironmentDryObserved :one
+UPDATE environments e SET
+    terraform_drifted = coalesce($1::boolean, e.terraform_drifted),
+    kubernetes_drifted = coalesce($2::boolean, e.kubernetes_drifted),
+    terraform_observed_at = CASE WHEN $1::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
+    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted)
+            AND (coalesce($1::boolean, false) OR coalesce($2::boolean, false))
+        THEN now() ELSE e.retry_at END,
+    sync_status = CASE WHEN NOT coalesce($1::boolean, e.terraform_drifted)
+            AND NOT coalesce($2::boolean, e.kubernetes_drifted)
+            AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+                AND b.head = e.revision)
+            AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
+                AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
+WHERE e.id = $3
+RETURNING (e.retry_at IS NOT NULL)::boolean AS due
 `
 
-// SetEnvironmentDryDrifted records drift the schedule found in an environment in dry mode, whose deliveries apply
-// nothing: Out of sync, and due one delivery of its branch's head, which lists what differs, only as it leaves Synced,
-// so that drift nobody applies isn't delivered again at every look. terraform is whether a look at its Terraform roots
-// found it.
-func (q *Queries) SetEnvironmentDryDrifted(ctx context.Context, terraform bool, iD uuid.UUID) error {
-	_, err := q.db.Exec(ctx, setEnvironmentDryDrifted, terraform, iD)
-	return err
+// SetEnvironmentDryObserved records what a look at an environment in dry mode found: whether its Terraform roots'
+// plans hold changes (a look at them), or whether its cluster differs from its render (a comparison); the side it
+// doesn't name keeps what was last found of it. The environment is in sync when neither side drifted, its revision is
+// still its branch's head and no delivery of it works or waits. Drift found while neither side had drifted makes a
+// delivery of its branch's head due, which lists what differs and applies nothing; it answers whether one is due.
+func (q *Queries) SetEnvironmentDryObserved(ctx context.Context, terraformDrifted *bool, kubernetesDrifted *bool, iD uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, setEnvironmentDryObserved, terraformDrifted, kubernetesDrifted, iD)
+	var due bool
+	err := row.Scan(&due)
+	return due, err
 }
 
 const setEnvironmentDryRun = `-- name: SetEnvironmentDryRun :exec

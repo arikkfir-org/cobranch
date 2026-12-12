@@ -221,7 +221,8 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 		}
 		if o.State == code.DeliverySucceeded {
 			err = q.SetEnvironmentDelivered(ctx, queries.SetEnvironmentDeliveredParams{Revision: a.SHA, Health: string(o.Health),
-				DryRun: a.DryRun, DeliveryID: a.ID, Drifted: o.Drifted, ID: a.EnvironmentID})
+				DryRun: a.DryRun, DeliveryID: a.ID, TerraformDrifted: o.TerraformDrifted, KubernetesDrifted: o.KubernetesDrifted,
+				ID: a.EnvironmentID})
 		} else {
 			err = s.failed(ctx, q, a.EnvironmentID, a.ID, o.Reason)
 		}
@@ -369,7 +370,8 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 }
 
 // looked records a look at an environment's Terraform roots that ended well: in sync when no root's plan holds
-// changes, and otherwise in drift and due a delivery of its branch's head, which the schedule queues next.
+// changes, and otherwise in drift and due a delivery of its branch's head, which the schedule queues next. One in dry
+// mode is due that delivery only as it leaves sync, and is in sync again only when its cluster matches too.
 func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID uuid.UUID) error {
 	plannedCount, err := q.TerraformRootsPlanned(ctx, deliveryID)
 	if err != nil {
@@ -379,8 +381,11 @@ func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID u
 	switch {
 	case err != nil:
 		return fmt.Errorf("reading environment %s: %w", environmentID, err)
-	case plannedCount > 0 && dry:
-		return wrapIf(q.SetEnvironmentDryDrifted(ctx, true, environmentID), "recording environment "+environmentID.String()+"'s drift")
+	case dry:
+		// Nothing applies what a look at an environment in dry mode finds, so the look itself says where it stands.
+		terraformDrifted := plannedCount > 0
+		_, err := q.SetEnvironmentDryObserved(ctx, &terraformDrifted, nil, environmentID)
+		return wrapIf(err, "recording environment "+environmentID.String()+"'s look")
 	case plannedCount > 0:
 		return wrapIf(q.SetEnvironmentTerraformDrifted(ctx, environmentID), "recording environment "+environmentID.String()+"'s drift")
 	}

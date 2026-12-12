@@ -213,6 +213,11 @@ func (s store) Drifted(_ context.Context, o deliverer.Observation, differences s
 	return !s.superseded, nil
 }
 
+func (s store) Matched(_ context.Context, o deliverer.Observation) error {
+	s.log("%s at %s matches", o.Environment.Namespace, o.Revision)
+	return nil
+}
+
 func (s store) TakeApply(_ context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Apply, bool, error) {
 	a, ok := s.applies[deliveryID]
 	if ok {

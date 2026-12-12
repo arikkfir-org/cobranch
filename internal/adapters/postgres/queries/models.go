@@ -238,6 +238,8 @@ type Environment struct {
 	TerraformDriftIntervalSeconds *int32
 	TerraformObservedAt           *time.Time
 	DryRun                        bool
+	TerraformDrifted              bool
+	KubernetesDrifted             bool
 }
 
 type EnvironmentObject struct {

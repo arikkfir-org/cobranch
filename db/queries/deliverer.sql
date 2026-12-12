@@ -48,14 +48,27 @@ UPDATE environments SET dry_run = @dry_run WHERE id = @id AND dry_run <> @dry_ru
 -- name: PlannedTerraformRoots :many
 SELECT name FROM delivery_terraform_roots WHERE delivery_id = @delivery_id AND state = 'planned' ORDER BY name;
 
--- SetEnvironmentDryDrifted records drift the schedule found in an environment in dry mode, whose deliveries apply
--- nothing: Out of sync, and due one delivery of its branch's head, which lists what differs, only as it leaves Synced,
--- so that drift nobody applies isn't delivered again at every look. terraform is whether a look at its Terraform roots
--- found it.
--- name: SetEnvironmentDryDrifted :exec
-UPDATE environments SET retry_at = CASE WHEN sync_status = 'synced' THEN now() ELSE retry_at END, sync_status = 'out_of_sync',
-    terraform_observed_at = CASE WHEN @terraform::boolean THEN now() ELSE terraform_observed_at END
-WHERE id = @id;
+-- SetEnvironmentDryObserved records what a look at an environment in dry mode found: whether its Terraform roots'
+-- plans hold changes (a look at them), or whether its cluster differs from its render (a comparison); the side it
+-- doesn't name keeps what was last found of it. The environment is in sync when neither side drifted, its revision is
+-- still its branch's head and no delivery of it works or waits. Drift found while neither side had drifted makes a
+-- delivery of its branch's head due, which lists what differs and applies nothing; it answers whether one is due.
+-- name: SetEnvironmentDryObserved :one
+UPDATE environments e SET
+    terraform_drifted = coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted),
+    kubernetes_drifted = coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted),
+    terraform_observed_at = CASE WHEN sqlc.narg(terraform_drifted)::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
+    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted)
+            AND (coalesce(sqlc.narg(terraform_drifted)::boolean, false) OR coalesce(sqlc.narg(kubernetes_drifted)::boolean, false))
+        THEN now() ELSE e.retry_at END,
+    sync_status = CASE WHEN NOT coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted)
+            AND NOT coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted)
+            AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+                AND b.head = e.revision)
+            AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
+                AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
+WHERE e.id = @id
+RETURNING (e.retry_at IS NOT NULL)::boolean AS due;
 
 -- EnvironmentDryRun is whether an environment's last delivery was dry.
 -- name: EnvironmentDryRun :one
@@ -314,15 +327,16 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- SetEnvironmentDelivered records a delivery of a commit, or a resync, that succeeded: the environment's revision, its
 -- health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
 -- than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
--- A dry delivery records the same, having applied nothing: dry_run says so, and drifted, that it found differences,
--- leaves the environment Out of sync.
+-- A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
+-- (terraform_drifted, kubernetes_drifted) leaves the environment Out of sync when either differs.
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
     failure_count = 0, failure_reason = '', retry_at = NULL, dry_run = @dry_run::boolean,
     terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver'), e.terraform),
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
-    sync_status = CASE WHEN NOT @drifted::boolean
+    terraform_drifted = @terraform_drifted::boolean, kubernetes_drifted = @kubernetes_drifted::boolean,
+    sync_status = CASE WHEN NOT (@terraform_drifted::boolean OR @kubernetes_drifted::boolean)
         AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = @revision::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
@@ -407,11 +421,11 @@ ORDER BY e.id;
 
 -- DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 -- deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
--- down at once; those whose failed delivery is due its next try, unless paused; those in sync whose Terraform roots
--- were last planned their Terraform drift interval ago or longer, unless paused; and the others last looked at their
--- drift interval ago or longer. Either interval is the installation's (@interval_seconds) where their target sets
--- none. One that waits for its next try is not looked at before it: a comparison would queue a resync of its last
--- render in the try's place.
+-- down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
+-- whose Terraform roots were last planned their Terraform drift interval ago or longer, unless paused; and the others
+-- last looked at their drift interval ago or longer. Either interval is the installation's (@interval_seconds) where
+-- their target sets none. One that waits for its next try is not looked at before it: a comparison would queue a resync
+-- of its last render in the try's place.
 -- name: DueEnvironments :many
 SELECT e.id, e.repo_id
 FROM environments e JOIN organizations o ON o.id = e.org_id
@@ -421,7 +435,8 @@ WHERE e.deleted_at IS NULL
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
       ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
-        OR (NOT e.paused AND e.sync_status = 'synced' AND e.terraform IS NOT NULL
+        OR (NOT e.paused AND e.terraform IS NOT NULL
+          AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
           AND coalesce(e.terraform_observed_at, e.created_at)
             <= now() - make_interval(secs => coalesce(e.terraform_drift_interval_seconds, @interval_seconds::double precision)))
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)

@@ -154,8 +154,10 @@ type Outcome struct {
 	State     code.DeliveryState
 	Reason    string
 	Report    code.AnnotationInput
-	// Drifted is whether a dry delivery found its environment to differ from its commit.
-	Drifted bool
+	// TerraformDrifted and KubernetesDrifted are what a dry delivery found: whether a Terraform root's plan holds
+	// changes, and whether the cluster differs from the render.
+	TerraformDrifted  bool
+	KubernetesDrifted bool
 }
 
 // Environment is a live environment: where it is, and whose.
@@ -177,6 +179,8 @@ type Observation struct {
 	Environment Environment
 	Revision    string
 	Manifests   []byte
+	// DryRun is whether the environment is in dry mode: one that matches its render again is recorded so.
+	DryRun bool
 }
 
 // Backoff is how a failed delivery is tried again: after Initial, doubled for each failure before it, Retries times,
@@ -298,6 +302,10 @@ type Store interface {
 	// Drifted queues the resync of an environment whose cluster differs from its render, saying how, and turns it Out
 	// of sync; false when a delivery of it works or waits by now, it is paused, or it holds another revision.
 	Drifted(ctx context.Context, o Observation, differences string) (bool, error)
+	// Matched records that the cluster of an environment in dry mode holds its render: in sync again, unless its
+	// Terraform roots' plans hold changes. It records nothing when a delivery of it works or waits by now, it is
+	// paused, or it holds another revision.
+	Matched(ctx context.Context, o Observation) error
 	// Finish ends a delivery that hasn't ended, in state with reason, sets its target's annotation to match and deletes
 	// its token; false when it had ended already.
 	Finish(ctx context.Context, deliveryID uuid.UUID, state code.DeliveryState, reason string) (bool, error)

@@ -320,7 +320,9 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Ro
 		if dry.Kind != yaml.ScalarNode || dry.Tag != "!!bool" {
 			return t, &SettingsError{Line: dry.Line, Message: name + "'s dryRun must be true or false"}
 		}
-		t.DryRun = dry.Value == "true"
+		if err := dry.Decode(&t.DryRun); err != nil {
+			return t, &SettingsError{Line: dry.Line, Message: name + "'s dryRun must be true or false"}
+		}
 	}
 	branches := valueOf(node, "branches")
 	if branches == nil {

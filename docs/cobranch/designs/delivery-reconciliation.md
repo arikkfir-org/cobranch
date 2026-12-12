@@ -248,8 +248,9 @@ delivery apply.
 - **The delivery succeeds saying what would change:**
   `dry run: Terraform root cloud would change; Deployment/web differs`. The environment is then in drift at that commit,
   or in sync when nothing would change. Nothing is queued to apply the difference.
-- **The timers still look.** Drift a look finds queues one more dry delivery, which lists it, as the environment leaves
-  sync; while it stays in drift, later looks add nothing.
+- **The timers still look,** in sync and in drift alike. Drift a look finds queues one more dry delivery, which lists
+  it, as the environment leaves sync; while it stays in drift, later looks queue nothing. Once a look at its Terraform
+  roots plans no changes and its cluster matches its render, the environment is in sync again.
 - **A teardown destroys nothing,** since the environment applied nothing: deleting its branch removes the environment
   and leaves its target as it was.
 - **Removing `dryRun`** is a commit to `main`, whose delivery applies as any other does. Jobs gate a dry delivery like

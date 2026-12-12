@@ -48,7 +48,7 @@ func (f *deliveryFixture) observeDry(t *testing.T) deliverer.Delivery {
 	if err != nil || !ok || !a.DryRun || !slices.Equal(a.PlannedTerraformRoots, []string{"network"}) {
 		t.Fatalf("TakeApply() = %+v, %t, %v, want a dry apply whose root network would change", a, ok, err)
 	}
-	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Health: code.Healthy, State: code.DeliverySucceeded, Drifted: true,
+	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Health: code.Healthy, State: code.DeliverySucceeded, TerraformDrifted: true,
 		Reason: "dry run: Terraform root network would change",
 		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run: Terraform root network would change"}}); err != nil {
 		t.Fatalf("Record() = %v", err)
@@ -73,11 +73,16 @@ func TestDeliveryStoreObservesADryEnvironment(t *testing.T) {
 	if next, ok, err := f.d.Claim(ctx, time.Now().Add(time.Hour)); ok || err != nil {
 		t.Fatalf("Claim() after a dry delivery = %+v, %t, %v, want none: nothing applies what it found", next, ok, err)
 	}
-	o := deliverer.Observation{Environment: deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID}, Revision: shaA}
+	o := deliverer.Observation{Environment: deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID}, Revision: shaA, DryRun: true}
 	if queued, err := f.d.Drifted(ctx, o, "drift: ConfigMap/site differs"); queued || err != nil {
 		t.Fatalf("Drifted() of a dry environment already in drift = %t, %v, want nothing queued", queued, err)
 	}
-	exec(ctx, t, f.pool, "UPDATE environments SET sync_status = 'synced' WHERE id = $1", d.EnvironmentID)
+	if err := f.d.Matched(ctx, o); err != nil {
+		t.Fatalf("Matched() = %v", err)
+	}
+	f.wantState(t, d.EnvironmentID, code.Drift, "while its Terraform root would still change")
+	f.lookDry(t, code.TerraformUnchanged)
+	f.wantState(t, d.EnvironmentID, code.InSync, "once neither its roots nor its cluster differ")
 	if queued, err := f.d.Drifted(ctx, o, "drift: ConfigMap/site differs"); !queued || err != nil {
 		t.Fatalf("Drifted() of a dry environment in sync = %t, %v, want its next delivery due", queued, err)
 	}
@@ -87,6 +92,58 @@ func TestDeliveryStoreObservesADryEnvironment(t *testing.T) {
 	if again := f.claim(t); !again.DryRun || again.Kind != code.DeliverCommit || again.SHA != shaA {
 		t.Errorf("Claim() = %+v, want a dry delivery of the branch's head", again)
 	}
+}
+
+// lookDry has the schedule look at the Terraform roots of the one environment in dry mode that is due a look, whose
+// pod reports root network in state, and ends the look well.
+func (f *deliveryFixture) lookDry(t *testing.T, state code.TerraformRootState) deliverer.Delivery {
+	t.Helper()
+	ctx := context.Background()
+	exec(ctx, t, f.pool, "UPDATE environments SET terraform_observed_at = now() - interval '2 days', observed_at = now() - interval '2 days'")
+	if n, _ := f.schedule(t, time.Hour); n != 1 {
+		t.Fatalf("Schedule() queued %d deliveries, want the look at the environment's Terraform roots", n)
+	}
+	look := f.claim(t)
+	if look.Kind != code.Resync || look.Terraform == nil {
+		t.Fatalf("Claim() = %+v, want a look at the environment's Terraform roots", look)
+	}
+	if marked, err := f.d.MarkRendering(ctx, look.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	f.report(t, look, "network", state)
+	f.report(t, look, "dns", code.TerraformUnchanged)
+	if finished, err := f.d.Finish(ctx, look.ID, code.DeliverySucceeded, ""); !finished || err != nil {
+		t.Fatalf("Finish() of the look = %t, %v", finished, err)
+	}
+	return look
+}
+
+// TestDeliveryStoreLooksAtADryEnvironment has the timer's look at the Terraform roots of an environment in dry mode
+// that is in sync find a plan with changes: the environment is in drift and due one dry delivery of its branch's
+// head, which lists what would change, and a later look that finds none brings it back in sync.
+func TestDeliveryStoreLooksAtADryEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", dryTerraformFile))
+	d := f.observeDry(t)
+	f.lookDry(t, code.TerraformUnchanged)
+	f.wantState(t, d.EnvironmentID, code.InSync, "after a look that found nothing to change")
+	f.lookDry(t, code.TerraformPlanned)
+	f.wantState(t, d.EnvironmentID, code.Drift, "after a look whose plan holds changes")
+	if n, _ := f.schedule(t, time.Hour); n != 1 {
+		t.Fatalf("Schedule() queued %d deliveries, want the dry delivery that lists what the look found", n)
+	}
+	if again := f.observeDry(t); again.SHA != shaA {
+		t.Errorf("the delivery after the look = %+v, want one of the branch's head", again)
+	}
+	f.wantState(t, d.EnvironmentID, code.Drift, "after the dry delivery that listed the drift")
+	f.lookDry(t, code.TerraformPlanned)
+	if n, _ := f.schedule(t, time.Hour); n != 0 {
+		t.Fatalf("Schedule() queued %d deliveries, want none: the drift was listed already", n)
+	}
+	f.lookDry(t, code.TerraformUnchanged)
+	f.wantState(t, d.EnvironmentID, code.InSync, "after a look that found the drift gone")
 }
 
 // TestDeliveryStoreTearsDownADryEnvironment destroys nothing of an environment in dry mode, which applied nothing.
