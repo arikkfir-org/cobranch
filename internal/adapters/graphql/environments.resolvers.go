@@ -180,6 +180,38 @@ func (r *repositoryResolver) Delivery(ctx context.Context, obj *Repository, numb
 	return delivery(d), nil
 }
 
+// DeliveryRoots is the resolver for the deliveryRoots field.
+func (r *repositoryResolver) DeliveryRoots(ctx context.Context, obj *Repository, number int) ([]*DeliveryRoot, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.Code.DeliveryRoots(ctx, v, repoID, int64(number))
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fail(ctx, err, "repository", "reading the delivery's roots")
+	}
+	return mapAll(list, deliveryRoot), nil
+}
+
+// DeliveryLogs is the resolver for the deliveryLogs field.
+func (r *repositoryResolver) DeliveryLogs(ctx context.Context, obj *Repository, number int) ([]*DeliveryLog, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.Code.DeliveryLogs(ctx, v, repoID, int64(number))
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fail(ctx, err, "repository", "reading the delivery's logs")
+	}
+	return mapAll(list, deliveryLog), nil
+}
+
 // ArchivedBranchDeliveries is the resolver for the archivedBranchDeliveries field.
 func (r *repositoryResolver) ArchivedBranchDeliveries(ctx context.Context, obj *Repository, id string, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error) {
 	v, repoID, err := repoOf(ctx, obj)

@@ -11,7 +11,13 @@ import { follows } from "./state.js";
 // how it stands as Badge/Quiet, its facts as Fact rows, its objects in a table, and its deliveries, resyncs left out.
 
 // quiet is a Badge/Quiet of word in tone.
-const quiet = (tone, word) => h("span", { class: "badge-quiet tone-" + tone }, word);
+export const quiet = (tone, word) => h("span", { class: "badge-quiet tone-" + tone }, word);
+
+// dryBadge marks an environment in dry mode, and a delivery that ran in it: it observed its roots and applied nothing.
+export const dryBadge = () => h("span", { class: "badge-quiet tone-info", title: "Plans and compares, and applies nothing" }, "Dry run");
+
+// wouldChange is what a dry delivery that succeeded found: what would change, or that nothing would.
+export const wouldChange = (d) => (d.reason ? d.reason.replace(/^dry run: /i, "") : "nothing would change");
 
 // healths are an environment's or an object's healths, as Badge/Quiet draws them.
 const healths = {
@@ -31,18 +37,21 @@ const states = {
   error: ["danger", "Error"],
   paused: ["warning", "Paused"],
 };
-const stateBadge = (e) => quiet(...(states[e.state] || states.drift));
+const stateBadge = (e) => [quiet(...(states[e.state] || states.drift)), e.dryRun ? dryBadge() : null];
+
+// tries is when the controller tries e again after a failed delivery, in minutes from now, or null when it doesn't.
+export const tries = (e) => (e.state === "drift" && e.retryAt ? Math.ceil((new Date(e.retryAt) - Date.now()) / 60000) : null);
 
 // retrying is what e's status line adds after a failed delivery: when the controller tries again, or that it gave up.
 function retrying(e) {
   if (e.state === "error") return " · gave up retrying";
-  if (e.state !== "drift" || !e.retryAt) return "";
-  const minuteCount = Math.ceil((new Date(e.retryAt) - Date.now()) / 60000);
+  const minuteCount = tries(e);
+  if (minuteCount === null) return "";
   return " · tries again " + (minuteCount < 1 ? "now" : "in " + plural(minuteCount, "minute"));
 }
 
 // glyphs are each delivery state's icon and tone in a Delivery row.
-const glyphs = {
+export const deliveryGlyphs = {
   waiting: ["clock", null, "Waiting"],
   queued: ["circle-dashed", null, "Queued"],
   rendering: ["loader-circle", "info", "Rendering"],
@@ -52,18 +61,18 @@ const glyphs = {
   failed: ["circle-x", "danger", "Failed"],
   cancelled: ["ban", null, "Cancelled"],
 };
-const ended = (d) => ["succeeded", "failed", "cancelled"].includes(d.state);
+export const ended = (d) => ["succeeded", "failed", "cancelled"].includes(d.state);
 const running = (d) => ["rendering", "applying", "deleting"].includes(d.state);
 
 // took is how long from one moment to another, or to now, as a delivery's line says it: 48 s, 3 min, 2 h.
-function took(from, to) {
+export function took(from, to) {
   const s = Math.max(0, Math.round(((to ? new Date(to) : new Date()) - new Date(from)) / 1000));
   return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h";
 }
 
 // sha links a commit, in Code/Small; with no at.commit, for a viewer who can't read the commits it would link, it shows
 // the SHA alone.
-const sha = (at, commit) => at.commit ? h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSHA(commit))
+export const sha = (at, commit) => at.commit ? h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSHA(commit))
   : h("span", { class: "environment-sha environment-sha-plain" }, shortSHA(commit));
 
 // standing says how a delivery stands, as an environment's status line says it, and whether it says a failure.
@@ -75,6 +84,7 @@ function standing(d) {
   if (d.state === "waiting") return [n + " " + (d.reason || "waits to start"), false];
   if (d.state === "queued") return [n + " queued" + (d.sha ? " for " + shortSHA(d.sha) : ""), false];
   if (running(d)) return [n + " " + d.state + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
+  if (d.dryRun) return [n + " dry run " + fromNow(d.endedAt), false];
   return [n + (d.kind === "resync" ? " resynced " : " delivered ") + fromNow(d.endedAt), false];
 }
 
@@ -98,7 +108,10 @@ function statusText(e, list, head) {
     [text] = standing(pending);
     const busy = pending.state === "queued" && list.find((d) => d !== pending && running(d));
     if (busy) text += ", waiting for #" + busy.number + " to finish " + busy.state;
-  } else if (last) text = "#" + last.number + " delivered " + fromNow(last.endedAt) + " in " + took(last.startedAt || last.queuedAt, last.endedAt);
+  } else if (last) {
+    text = "#" + last.number + (last.dryRun ? " dry run " : " delivered ") + fromNow(last.endedAt) + " in " + took(last.startedAt || last.queuedAt, last.endedAt) +
+      (last.dryRun ? ": " + wouldChange(last) : "");
+  }
   else text = "Nothing delivered yet";
   if (e.paused && e.sync === "out_of_sync" && !pending) {
     text += " · " + (head && head !== e.revision ? shortSHA(head) + " was pushed since and waits" : "a push since waits") + " until the environment resumes";
@@ -142,12 +155,14 @@ function tornDown(e, list, live) {
 const fact = (label, value, code) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label),
   h("span", { class: "fact-value" + (code ? " environment-code" : "") }, value));
 
-// facts are e's cluster, but to a visitor, its namespace, what its branch's head renders, and when it is torn down.
+// facts are e's cluster, but to a visitor, its namespace, what its branch's head renders, when it is torn down, and,
+// in dry mode, that its deliveries apply nothing.
 const facts = (e, list, live, visitor) => h("div", { class: "facts environment-facts" },
   visitor ? null : fact("Cluster", clusterName(e, "This installation’s cluster")),
   fact("Namespace", e.namespace, true),
   fact("Renders", e.renders.length ? e.renders.map((r) => r.kind + " " + r.path).join(" · ") : h("span", { class: "environment-quiet" }, "Nothing: no root renders for it"), e.renders.length > 0),
-  fact("Torn down", tornDown(e, list, live)));
+  fact("Torn down", tornDown(e, list, live)),
+  e.dryRun ? fact("Mode", "Dry run: deliveries plan and compare, and apply nothing") : null);
 
 // section is a card's Section line: a title and, at its end, what it holds.
 const section = (title, meta, cls) => h("div", { class: "environment-section" + (cls ? " " + cls : "") }, h("h3", {}, title),
@@ -172,7 +187,7 @@ function objectsTable(objects) {
 
 // deliveryAside is the end of a Delivery row: when it ended and how long it took, why it failed, or what it waits on.
 function deliveryAside(d) {
-  if (d.state === "succeeded") return [fromNow(d.endedAt) + " · " + took(d.startedAt || d.queuedAt, d.endedAt), false];
+  if (d.state === "succeeded") return [fromNow(d.endedAt) + " · " + took(d.startedAt || d.queuedAt, d.endedAt) + (d.dryRun ? " · " + wouldChange(d) : ""), false];
   if (d.state === "failed") return [fromNow(d.endedAt || d.queuedAt) + " · failed" + (d.reason ? ": " + d.reason : ""), true];
   if (d.state === "cancelled") return [fromNow(d.endedAt || d.queuedAt) + " · cancelled" + (d.reason ? ": " + d.reason : ""), false];
   if (d.state === "waiting") return ["pushed " + fromNow(d.queuedAt) + " · waiting for a member", false];
@@ -180,10 +195,10 @@ function deliveryAside(d) {
   return ["started " + fromNow(d.startedAt || d.queuedAt) + " · " + d.state, false];
 }
 
-// deliveryRow is one of e's deliveries: its state's icon, its number, its commit and the commit's subject, or what
-// tears it down, and how it went; Start while it waits, for a viewer holding delivery.run.
+// deliveryRow is one of e's deliveries: its state's icon, its number, linking to its page, its commit and the commit's
+// subject, or what tears it down, Dry run when it applied nothing, and how it went; Start while it waits, for a viewer holding delivery.run.
 function deliveryRow({ path, at, can, fail }, e, d, live) {
-  const [glyph, tone, word] = d.kind === "teardown" && d.state !== "failed" ? ["trash-2", null, "Teardown"] : glyphs[d.state];
+  const [glyph, tone, word] = d.kind === "teardown" && d.state !== "failed" ? ["trash-2", null, "Teardown"] : deliveryGlyphs[d.state];
   const mark = icon(glyph, word + (d.reason ? ": " + d.reason : ""));
   if (tone) mark.classList.add("tone-" + tone);
   const what = d.kind === "teardown" ? h("span", { class: "delivery-subject" }, "Teardown: " + why(live))
@@ -194,8 +209,9 @@ function deliveryRow({ path, at, can, fail }, e, d, live) {
       start.disabled = true;
       api("POST", path + "/deliveries/" + d.number + "/start").then(render).catch((err) => { start.disabled = false; fail(err); });
     } }, icon("play"), "Start") : null;
-  return h("li", { class: "delivery-row" }, mark, h("span", { class: "delivery-number" }, "#" + d.number), what,
-    h("span", { class: "delivery-aside" + (danger ? " tone-danger" : ""), title: whenExactly(d.endedAt || d.startedAt || d.queuedAt) }, aside), start);
+  return h("li", { class: "delivery-row" }, mark,
+    h("a", { class: "delivery-number", href: at.delivery(d.environmentID, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number), what,
+    d.dryRun ? dryBadge() : null, h("span", { class: "delivery-aside" + (danger ? " tone-danger" : ""), title: whenExactly(d.endedAt || d.startedAt || d.queuedAt) }, aside), start);
 }
 
 // deliveriesList is e's deliveries of commits and teardowns, newest first, with a button that lists older ones; the

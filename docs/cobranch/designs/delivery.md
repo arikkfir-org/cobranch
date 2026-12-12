@@ -424,7 +424,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `GET /environments/{id}/objects`, `/deliveries` | `Environment.objects`, `Environment.deliveries` | `repo.read` |
 | `GET /archived-branches/{id}/deliveries` | `Repository.archivedBranchDeliveries` | `repo.read` |
 | `GET /targets` | `Repository.deliveryTargets` | `repo.read` |
-| `GET /deliveries/{n}`, `/manifests`, `/logs` | `Delivery.manifests`, `Delivery.logs` | `repo.read` |
+| `GET /deliveries/{n}`, `/manifests` | `Repository.delivery`, `Delivery.manifests` | `repo.read` |
+| `GET /deliveries/{n}/roots`, `/logs`, `/logs/{root}/{container}` | `Repository.deliveryRoots`, `Repository.deliveryLogs` | `repo.read`; a visitor reads none |
 | `POST /environments/{id}/redeliver`, `/pause`, `/resume` | `redeliver`, `pauseEnvironment`, `resumeEnvironment` | `delivery.run` |
 | `POST /deliveries/{n}/start` | `startDelivery` | `delivery.run` |
 | `POST /deliveries/{n}/manifests` | None | The delivery's own `cbd_…` token, while it renders |
@@ -443,7 +444,15 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   with their health, readiness and age; its deliveries of commits and teardowns, each with its commit's subject, and
   Start on a waiting one; and Open, Sync now (a redelivery), or Resume while it is paused, with Pause in its menu. Its
   badge says its state, Synced, Drift, Error or Paused, and its line when a failed delivery is tried again. A render's
-  manifests and its pod's logs stay in the APIs.
+  manifests stay in the APIs. An environment in dry mode says Dry run beside its state and in its facts, and so does
+  each of its deliveries that applied nothing, which reads "dry run", with what would change, where another reads
+  "delivered".
+- **A delivery's page** opens from its number: its target, number and state, Dry run when it applied nothing, its
+  branch, commit and what queued it, and a banner that says why it failed, and when its environment tries again, or
+  what a dry run found. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
+  one selected, numbered, with Raw to open it as text; the root that failed is the one shown. A root's log is read
+  from its pod while it runs and from the object store once it ended, without the escape sequences a terminal reads.
+  Members read roots and logs; a visitor reads neither.
 - **The Delivery tab** lists the repository's environments, each with its branch, URL and newest delivery, and the
   targets `main`'s file declares. A branch's header opens its environment's URL when exactly one of its environments
   has one.
@@ -538,6 +547,8 @@ grants the chart’s delivery RBAC.
 | The upload is a `POST` of a delivery's number, creating its render once | The API's routes name deliveries by number, and a `PUT` would need `If-Match` for a resource the token can't read | Proposed |
 | The render pod's token also reads its repository | The checkout fetches the commit with it, as a run's token does; one token per pod | Proposed |
 | A failed render's reason is the last line its failed container logged | `cobranch render` and the checkout end with their error, which then reads on the commit's annotation | Proposed |
+| A failed root's reason is plain text that names the command's error | The last line that says something, without a terminal's colours; a Terraform command that failed is named with the first `Error:` it wrote, as `terraform plan exited 1: Invalid provider configuration` | Built |
+| A delivery's logs are read by root, in the Console and both APIs | A root runs in a pod of its own, so its log says what that root did; the logs are kept as runs' are, and closed to visitors, since they say what a cluster or a cloud answered | Built |
 | Resync re-applies the last render once the cluster drifted from it, looked for every 10 minutes | Self-healing, as GitOps promises, without rendering again, and without a delivery when nothing differs ([reconciliation](delivery-reconciliation.md)) | Built |
 | Teardowns queued by the push that deletes a branch or drops a target, and by the schedule for any environment left without one | Queued with the change, as every reaction is; the schedule catches environments made before teardowns, and retries a failed teardown | Proposed |
 | A teardown whose branch came back ends with its environment live and empty, and the new delivery waits for it | Nothing the new delivery applies is deleted, and its namespace is made anew | Proposed |

@@ -237,7 +237,8 @@ func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, poo
 		closeBucket()
 		return nil, fmt.Errorf("reading running runs' logs: %w", err)
 	}
-	svc.WithRunLogs(blob.Logs{Bucket: bucket}, jobcluster.New(client, jobcluster.Config{Prefix: cfg.JobsNamespacePrefix}), int64(cfg.JobsLogsMaxBytes))
+	cluster := jobcluster.New(client, jobcluster.Config{Prefix: cfg.JobsNamespacePrefix})
+	svc.WithRunLogs(blob.Logs{Bucket: bucket}, cluster, int64(cfg.JobsLogsMaxBytes)).WithRootLogs(cluster)
 	return closeBucket, nil
 }
 

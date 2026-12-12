@@ -164,7 +164,9 @@ type Environment struct {
 	ObservedAt *time.Time
 	Health     Health
 	// Paused environments take no delivery until resumed.
-	Paused    bool
+	Paused bool
+	// DryRun is whether it is in dry mode: its deliveries observe its roots and apply nothing.
+	DryRun    bool
 	CreatedAt time.Time
 	// Version counts its changes from 1: with a digest of how it reads, its ETag.
 	Version int64
@@ -227,8 +229,10 @@ type Delivery struct {
 	// PushID is the push that queued it, for one a push queued.
 	PushID *uuid.UUID
 	State  DeliveryState
-	// Reason says why it waits, failed or was cancelled.
+	// Reason says why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change.
 	Reason string
+	// DryRun is whether it observes its roots and applies nothing, as its environment's dry mode had it.
+	DryRun bool
 	// StartedBy is who redelivered it, resumed its environment or started it from Waiting; nil for one a push queued
 	// that never waited.
 	StartedBy *Principal
@@ -282,6 +286,9 @@ type EnvironmentStore interface {
 	ClusterSecrets(ctx context.Context, repoID uuid.UUID, ids []uuid.UUID) ([]ClusterSecret, error)
 	// Delivery finds one of the repository's deliveries by number, or repos.ErrNotFound.
 	Delivery(ctx context.Context, repoID uuid.UUID, number int64) (Delivery, error)
+	// DeliveryRoots lists the roots of the repository's delivery with the number, in the order it planned them; none
+	// before it planned them, or without it.
+	DeliveryRoots(ctx context.Context, repoID uuid.UUID, number int64) ([]DeliveryRoot, error)
 	// Redeliver queues, for actor, a delivery of the head of a live environment's branch, superseding its deliveries
 	// that haven't started applying, in one transaction that appends event delivery.redelivered: repos.ErrNotFound
 	// without it, ErrEnvironmentPaused while it is paused.

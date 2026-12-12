@@ -253,6 +253,9 @@ delivery apply.
   roots plans no changes and its cluster matches its render, the environment is in sync again.
 - **A teardown destroys nothing,** since the environment applied nothing: deleting its branch removes the environment
   and leaves its target as it was.
+- **The Console says a delivery was dry.** A dry environment reads Dry run beside its state, and a dry delivery reads
+  "dry run", with what would change, where another reads "delivered". The delivery's page lists its roots and shows each
+  root's log, which holds Terraform's plan.
 - **Removing `dryRun`** is a commit to `main`, whose delivery applies as any other does. Jobs gate a dry delivery like
   any other.
 

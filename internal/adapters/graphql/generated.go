@@ -437,6 +437,7 @@ type ComplexityRoot struct {
 
 	Delivery struct {
 		Branch        func(childComplexity int) int
+		DryRun        func(childComplexity int) int
 		EndedAt       func(childComplexity int) int
 		EnvironmentID func(childComplexity int) int
 		ID            func(childComplexity int) int
@@ -455,9 +456,26 @@ type ComplexityRoot struct {
 		Version       func(childComplexity int) int
 	}
 
+	DeliveryLog struct {
+		Container func(childComplexity int) int
+		Live      func(childComplexity int) int
+		Root      func(childComplexity int) int
+		Text      func(childComplexity int) int
+	}
+
 	DeliveryPage struct {
 		Deliveries func(childComplexity int) int
 		NextCursor func(childComplexity int) int
+	}
+
+	DeliveryRoot struct {
+		DependsOn func(childComplexity int) int
+		EndedAt   func(childComplexity int) int
+		Kind      func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Reason    func(childComplexity int) int
+		StartedAt func(childComplexity int) int
+		State     func(childComplexity int) int
 	}
 
 	DeliveryTarget struct {
@@ -512,6 +530,7 @@ type ComplexityRoot struct {
 		ClusterSecretID func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
 		Deliveries      func(childComplexity int, first int, after *string, kinds []DeliveryKind) int
+		DryRun          func(childComplexity int) int
 		FailureReason   func(childComplexity int) int
 		Health          func(childComplexity int) int
 		ID              func(childComplexity int) int
@@ -1323,6 +1342,8 @@ type ComplexityRoot struct {
 		CreatedByID              func(childComplexity int) int
 		DeletedBranch            func(childComplexity int, name string) int
 		Delivery                 func(childComplexity int, number int) int
+		DeliveryLogs             func(childComplexity int, number int) int
+		DeliveryRoots            func(childComplexity int, number int) int
 		DeliveryTargets          func(childComplexity int) int
 		Description              func(childComplexity int) int
 		Environment              func(childComplexity int, id string) int
@@ -1852,6 +1873,8 @@ type RepositoryResolver interface {
 	Environments(ctx context.Context, obj *Repository) ([]*Environment, error)
 	Environment(ctx context.Context, obj *Repository, id string) (*Environment, error)
 	Delivery(ctx context.Context, obj *Repository, number int) (*Delivery, error)
+	DeliveryRoots(ctx context.Context, obj *Repository, number int) ([]*DeliveryRoot, error)
+	DeliveryLogs(ctx context.Context, obj *Repository, number int) ([]*DeliveryLog, error)
 	ArchivedBranchDeliveries(ctx context.Context, obj *Repository, id string, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error)
 	DeliveryTargets(ctx context.Context, obj *Repository) ([]*DeliveryTarget, error)
 	Runs(ctx context.Context, obj *Repository, sha *string, job *string, branch *string, branchID *string, states []RunState, query *string, first int, after *string) (*RunPage, error)
@@ -3552,6 +3575,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Delivery.Branch(childComplexity), true
+	case "Delivery.dryRun":
+		if e.ComplexityRoot.Delivery.DryRun == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Delivery.DryRun(childComplexity), true
 	case "Delivery.endedAt":
 		if e.ComplexityRoot.Delivery.EndedAt == nil {
 			break
@@ -3649,6 +3678,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Delivery.Version(childComplexity), true
 
+	case "DeliveryLog.container":
+		if e.ComplexityRoot.DeliveryLog.Container == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLog.Container(childComplexity), true
+	case "DeliveryLog.live":
+		if e.ComplexityRoot.DeliveryLog.Live == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLog.Live(childComplexity), true
+	case "DeliveryLog.root":
+		if e.ComplexityRoot.DeliveryLog.Root == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLog.Root(childComplexity), true
+	case "DeliveryLog.text":
+		if e.ComplexityRoot.DeliveryLog.Text == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLog.Text(childComplexity), true
+
 	case "DeliveryPage.deliveries":
 		if e.ComplexityRoot.DeliveryPage.Deliveries == nil {
 			break
@@ -3661,6 +3715,49 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryPage.NextCursor(childComplexity), true
+
+	case "DeliveryRoot.dependsOn":
+		if e.ComplexityRoot.DeliveryRoot.DependsOn == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.DependsOn(childComplexity), true
+	case "DeliveryRoot.endedAt":
+		if e.ComplexityRoot.DeliveryRoot.EndedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.EndedAt(childComplexity), true
+	case "DeliveryRoot.kind":
+		if e.ComplexityRoot.DeliveryRoot.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.Kind(childComplexity), true
+	case "DeliveryRoot.name":
+		if e.ComplexityRoot.DeliveryRoot.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.Name(childComplexity), true
+	case "DeliveryRoot.reason":
+		if e.ComplexityRoot.DeliveryRoot.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.Reason(childComplexity), true
+	case "DeliveryRoot.startedAt":
+		if e.ComplexityRoot.DeliveryRoot.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.StartedAt(childComplexity), true
+	case "DeliveryRoot.state":
+		if e.ComplexityRoot.DeliveryRoot.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.State(childComplexity), true
 
 	case "DeliveryTarget.branches":
 		if e.ComplexityRoot.DeliveryTarget.Branches == nil {
@@ -3871,6 +3968,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Environment.Deliveries(childComplexity, args["first"].(int), args["after"].(*string), args["kinds"].([]DeliveryKind)), true
+	case "Environment.dryRun":
+		if e.ComplexityRoot.Environment.DryRun == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.DryRun(childComplexity), true
 	case "Environment.failureReason":
 		if e.ComplexityRoot.Environment.FailureReason == nil {
 			break
@@ -8288,6 +8391,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.Delivery(childComplexity, args["number"].(int)), true
+	case "Repository.deliveryLogs":
+		if e.ComplexityRoot.Repository.DeliveryLogs == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_deliveryLogs_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.DeliveryLogs(childComplexity, args["number"].(int)), true
+	case "Repository.deliveryRoots":
+		if e.ComplexityRoot.Repository.DeliveryRoots == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_deliveryRoots_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.DeliveryRoots(childComplexity, args["number"].(int)), true
 	case "Repository.deliveryTargets":
 		if e.ComplexityRoot.Repository.DeliveryTargets == nil {
 			break
@@ -11582,6 +11707,10 @@ extend type Repository {
   environment(id: ID!): Environment @visitor
   "One of the repository's deliveries by number: null unless it is there; takes repo.read."
   delivery(number: Int!): Delivery @visitor
+  "The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them: null unless the delivery is there, empty before it planned them, and to a visitor, since a root's reason says what its command, or the target's cluster, answered; takes repo.read."
+  deliveryRoots(number: Int!): [DeliveryRoot!] @visitor
+  "The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and without the escape sequences a terminal reads: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read."
+  deliveryLogs(number: Int!): [DeliveryLog!] @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
   archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage @visitor
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
@@ -11638,6 +11767,8 @@ type Environment {
   health: EnvironmentHealth!
   "A paused environment takes no delivery until resumed."
   paused: Boolean!
+  "Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing."
+  dryRun: Boolean!
   "Its newest delivery; null before one."
   latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
@@ -11755,8 +11886,10 @@ type Delivery {
   "The push that queued it; null for any other."
   push: ID
   state: DeliveryState!
-  "Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
+  "Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
+  "Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started."
+  dryRun: Boolean!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
   startedBy: PrincipalRef
   queuedAt: Time!
@@ -11764,6 +11897,52 @@ type Delivery {
   endedAt: Time
   "Counts its changes from 1."
   version: Int!
+}
+
+"One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml."
+type DeliveryRoot {
+  "Its name in /cobranch.yaml; * for the one root of a delivery to a target that lists none."
+  name: String!
+  kind: DeliveryRootKind!
+  "The names of the roots that must succeed before it starts."
+  dependsOn: [String!]!
+  state: DeliveryRootState!
+  "Why it failed or was skipped; empty otherwise."
+  reason: String!
+  startedAt: Time
+  endedAt: Time
+}
+
+"What runs a root."
+enum DeliveryRootKind {
+  "Terraform, in the root's directory."
+  TERRAFORM
+  "A render of Kubernetes manifests."
+  KUBERNETES
+}
+
+"Where a delivery's root stands."
+enum DeliveryRootState {
+  "It waits for the roots it depends on, or for room."
+  WAITING
+  RUNNING
+  "A Kubernetes root whose render is in is applied."
+  APPLYING
+  SUCCEEDED
+  FAILED
+  "A root it depends on didn't succeed."
+  SKIPPED
+}
+
+"The log of one container of a delivery's root's pod, with the values the delivery masks hidden and without the escape sequences a terminal reads."
+type DeliveryLog {
+  "The root's name."
+  root: String!
+  container: String!
+  "The log, its bytes that aren't UTF-8 replaced."
+  text: String!
+  "Whether it was read from the running pod, and grows until the root ends."
+  live: Boolean!
 }
 
 "What a delivery does."
@@ -14380,6 +14559,8 @@ func (ec *executionContext) childFields_Delivery(ctx context.Context, field grap
 		return ec.fieldContext_Delivery_state(ctx, field)
 	case "reason":
 		return ec.fieldContext_Delivery_reason(ctx, field)
+	case "dryRun":
+		return ec.fieldContext_Delivery_dryRun(ctx, field)
 	case "startedBy":
 		return ec.fieldContext_Delivery_startedBy(ctx, field)
 	case "queuedAt":
@@ -14394,6 +14575,20 @@ func (ec *executionContext) childFields_Delivery(ctx context.Context, field grap
 	return nil, fmt.Errorf("no field named %q was found under type Delivery", field.Name)
 }
 
+func (ec *executionContext) childFields_DeliveryLog(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "root":
+		return ec.fieldContext_DeliveryLog_root(ctx, field)
+	case "container":
+		return ec.fieldContext_DeliveryLog_container(ctx, field)
+	case "text":
+		return ec.fieldContext_DeliveryLog_text(ctx, field)
+	case "live":
+		return ec.fieldContext_DeliveryLog_live(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeliveryLog", field.Name)
+}
+
 func (ec *executionContext) childFields_DeliveryPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "deliveries":
@@ -14402,6 +14597,26 @@ func (ec *executionContext) childFields_DeliveryPage(ctx context.Context, field 
 		return ec.fieldContext_DeliveryPage_nextCursor(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeliveryPage", field.Name)
+}
+
+func (ec *executionContext) childFields_DeliveryRoot(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_DeliveryRoot_name(ctx, field)
+	case "kind":
+		return ec.fieldContext_DeliveryRoot_kind(ctx, field)
+	case "dependsOn":
+		return ec.fieldContext_DeliveryRoot_dependsOn(ctx, field)
+	case "state":
+		return ec.fieldContext_DeliveryRoot_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_DeliveryRoot_reason(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_DeliveryRoot_startedAt(ctx, field)
+	case "endedAt":
+		return ec.fieldContext_DeliveryRoot_endedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeliveryRoot", field.Name)
 }
 
 func (ec *executionContext) childFields_DeliveryTarget(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -14534,6 +14749,8 @@ func (ec *executionContext) childFields_Environment(ctx context.Context, field g
 		return ec.fieldContext_Environment_health(ctx, field)
 	case "paused":
 		return ec.fieldContext_Environment_paused(ctx, field)
+	case "dryRun":
+		return ec.fieldContext_Environment_dryRun(ctx, field)
 	case "latestDelivery":
 		return ec.fieldContext_Environment_latestDelivery(ctx, field)
 	case "deliveries":
@@ -15916,6 +16133,10 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_environment(ctx, field)
 	case "delivery":
 		return ec.fieldContext_Repository_delivery(ctx, field)
+	case "deliveryRoots":
+		return ec.fieldContext_Repository_deliveryRoots(ctx, field)
+	case "deliveryLogs":
+		return ec.fieldContext_Repository_deliveryLogs(ctx, field)
 	case "archivedBranchDeliveries":
 		return ec.fieldContext_Repository_archivedBranchDeliveries(ctx, field)
 	case "deliveryTargets":
@@ -20841,6 +21062,34 @@ func (ec *executionContext) field_Repository_deletedBranch_args(ctx context.Cont
 		return nil, err
 	}
 	args["name"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_deliveryLogs_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_deliveryRoots_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg0
 	return args, nil
 }
 
@@ -28349,6 +28598,29 @@ func (ec *executionContext) fieldContext_Delivery_reason(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Delivery", field, false, false, "String")
 }
 
+func (ec *executionContext) _Delivery_dryRun(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Delivery_dryRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DryRun, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Delivery_dryRun(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Delivery", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Delivery_startedBy(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -28473,6 +28745,98 @@ func (ec *executionContext) fieldContext_Delivery_version(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Delivery", field, false, false, "Int")
 }
 
+func (ec *executionContext) _DeliveryLog_root(ctx context.Context, field graphql.CollectedField, obj *DeliveryLog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLog_root(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Root, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLog_root(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLog", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryLog_container(ctx context.Context, field graphql.CollectedField, obj *DeliveryLog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLog_container(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Container, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLog_container(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLog", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryLog_text(ctx context.Context, field graphql.CollectedField, obj *DeliveryLog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLog_text(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Text, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLog_text(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLog", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryLog_live(ctx context.Context, field graphql.CollectedField, obj *DeliveryLog) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLog_live(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Live, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLog_live(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLog", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _DeliveryPage_deliveries(ctx context.Context, field graphql.CollectedField, obj *DeliveryPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -28526,6 +28890,167 @@ func (ec *executionContext) _DeliveryPage_nextCursor(ctx context.Context, field 
 }
 func (ec *executionContext) fieldContext_DeliveryPage_nextCursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeliveryPage", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRoot_name(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRoot_kind(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DeliveryRootKind) graphql.Marshaler {
+			return ec.marshalNDeliveryRootKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "DeliveryRootKind")
+}
+
+func (ec *executionContext) _DeliveryRoot_dependsOn(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_dependsOn(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DependsOn, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_dependsOn(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRoot_state(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DeliveryRootState) graphql.Marshaler {
+			return ec.marshalNDeliveryRootState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "DeliveryRootState")
+}
+
+func (ec *executionContext) _DeliveryRoot_reason(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRoot_startedAt(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "Time")
+}
+
+func (ec *executionContext) _DeliveryRoot_endedAt(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_endedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EndedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_endedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "Time")
 }
 
 func (ec *executionContext) _DeliveryTarget_name(ctx context.Context, field graphql.CollectedField, obj *DeliveryTarget) (ret graphql.Marshaler) {
@@ -29628,6 +30153,29 @@ func (ec *executionContext) _Environment_paused(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_Environment_paused(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Environment", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Environment_dryRun(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_dryRun(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DryRun, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_dryRun(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Environment", field, false, false, "Boolean")
 }
 
@@ -47554,6 +48102,94 @@ func (ec *executionContext) fieldContext_Repository_delivery(ctx context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _Repository_deliveryRoots(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_deliveryRoots(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().DeliveryRoots(ctx, obj, fc.Args["number"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DeliveryRoot) graphql.Marshaler {
+			return ec.marshalODeliveryRoot2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_deliveryRoots(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryRoot(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_deliveryRoots_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_deliveryLogs(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_deliveryLogs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().DeliveryLogs(ctx, obj, fc.Args["number"].(int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DeliveryLog) graphql.Marshaler {
+			return ec.marshalODeliveryLog2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_deliveryLogs(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryLog(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_deliveryLogs_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Repository_archivedBranchDeliveries(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -58704,6 +59340,11 @@ func (ec *executionContext) _Delivery(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "dryRun":
+			out.Values[i] = ec._Delivery_dryRun(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "startedBy":
 			out.Values[i] = ec._Delivery_startedBy(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -58746,6 +59387,54 @@ func (ec *executionContext) _Delivery(ctx context.Context, sel ast.SelectionSet,
 	return out
 }
 
+var deliveryLogImplementors = []string{"DeliveryLog"}
+
+func (ec *executionContext) _DeliveryLog(ctx context.Context, sel ast.SelectionSet, obj *DeliveryLog) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deliveryLogImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeliveryLog")
+		case "root":
+			out.Values[i] = ec._DeliveryLog_root(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "container":
+			out.Values[i] = ec._DeliveryLog_container(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "text":
+			out.Values[i] = ec._DeliveryLog_text(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "live":
+			out.Values[i] = ec._DeliveryLog_live(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var deliveryPageImplementors = []string{"DeliveryPage"}
 
 func (ec *executionContext) _DeliveryPage(ctx context.Context, sel ast.SelectionSet, obj *DeliveryPage) graphql.Marshaler {
@@ -58764,6 +59453,69 @@ func (ec *executionContext) _DeliveryPage(ctx context.Context, sel ast.Selection
 			}
 		case "nextCursor":
 			out.Values[i] = ec._DeliveryPage_nextCursor(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var deliveryRootImplementors = []string{"DeliveryRoot"}
+
+func (ec *executionContext) _DeliveryRoot(ctx context.Context, sel ast.SelectionSet, obj *DeliveryRoot) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deliveryRootImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeliveryRoot")
+		case "name":
+			out.Values[i] = ec._DeliveryRoot_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._DeliveryRoot_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dependsOn":
+			out.Values[i] = ec._DeliveryRoot_dependsOn(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._DeliveryRoot_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._DeliveryRoot_reason(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._DeliveryRoot_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "endedAt":
+			out.Values[i] = ec._DeliveryRoot_endedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -59191,6 +59943,11 @@ func (ec *executionContext) _Environment(ctx context.Context, sel ast.SelectionS
 			}
 		case "paused":
 			out.Values[i] = ec._Environment_paused(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "dryRun":
+			out.Values[i] = ec._Environment_dryRun(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -64509,6 +65266,18 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_delivery(ctx, field, obj)
 				})
+		case "deliveryRoots":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_deliveryRoots(ctx, field, obj)
+				})
+		case "deliveryLogs":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_deliveryLogs(ctx, field, obj)
+				})
 		case "archivedBranchDeliveries":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -67465,12 +68234,48 @@ func (ec *executionContext) marshalNDeliveryKind2ᚕcobranchᚗdevᚋinternalᚋ
 	return ret
 }
 
+func (ec *executionContext) marshalNDeliveryLog2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLog(ctx context.Context, sel ast.SelectionSet, v *DeliveryLog) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DeliveryLog!")
+		return graphql.Null
+	}
+	return ec._DeliveryLog(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNDeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryPage(ctx context.Context, sel ast.SelectionSet, v *DeliveryPage) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "DeliveryPage!")
 		return graphql.Null
 	}
 	return ec._DeliveryPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDeliveryRoot2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRoot(ctx context.Context, sel ast.SelectionSet, v *DeliveryRoot) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DeliveryRoot!")
+		return graphql.Null
+	}
+	return ec._DeliveryRoot(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDeliveryRootKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootKind(ctx context.Context, v any) (DeliveryRootKind, error) {
+	var res DeliveryRootKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeliveryRootKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootKind(ctx context.Context, sel ast.SelectionSet, v DeliveryRootKind) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNDeliveryRootState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootState(ctx context.Context, v any) (DeliveryRootState, error) {
+	var res DeliveryRootState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeliveryRootState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootState(ctx context.Context, sel ast.SelectionSet, v DeliveryRootState) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNDeliveryState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryState(ctx context.Context, v any) (DeliveryState, error) {
@@ -70235,11 +71040,49 @@ func (ec *executionContext) marshalODelivery2ᚖcobranchᚗdevᚋinternalᚋadap
 	return ec._Delivery(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalODeliveryLog2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogᚄ(ctx context.Context, sel ast.SelectionSet, v []*DeliveryLog) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDeliveryLog2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLog(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalODeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryPage(ctx context.Context, sel ast.SelectionSet, v *DeliveryPage) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}
 	return ec._DeliveryPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalODeliveryRoot2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootᚄ(ctx context.Context, sel ast.SelectionSet, v []*DeliveryRoot) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDeliveryRoot2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRoot(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalODiff2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiff(ctx context.Context, sel ast.SelectionSet, v *Diff) graphql.Marshaler {

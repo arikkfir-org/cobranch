@@ -129,6 +129,8 @@ models:
       environments: { resolver: true }
       environment: { resolver: true }
       delivery: { resolver: true }
+      deliveryRoots: { resolver: true }
+      deliveryLogs: { resolver: true }
       archivedBranchDeliveries: { resolver: true }
       deliveryTargets: { resolver: true }
       secrets: { resolver: true }
