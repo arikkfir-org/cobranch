@@ -42,6 +42,9 @@ type Delivery struct {
 	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
 	// a commit that a push would have failed as it queued it. Empty otherwise.
 	Problem string
+	// Awaits is what it waits for when its commit's jobs haven't ended: its claim put it back in the queue, and
+	// nothing starts. Empty otherwise.
+	Awaits string
 }
 
 // environment is the environment d delivers to.

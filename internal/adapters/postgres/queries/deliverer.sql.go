@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const awaitDeliveryJobs = `-- name: AwaitDeliveryJobs :exec
+UPDATE deliveries SET lease_until = now() + make_interval(secs => $1::float8), reason = $2
+WHERE id = $3 AND state = 'queued'
+`
+
+// AwaitDeliveryJobs puts a claimed delivery back in the queue for wait_seconds, saying which of its commit's jobs it
+// waits for.
+func (q *Queries) AwaitDeliveryJobs(ctx context.Context, waitSeconds float64, reason string, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, awaitDeliveryJobs, waitSeconds, reason, iD)
+	return err
+}
+
 const claimDelivery = `-- name: ClaimDelivery :one
 WITH claimed AS (
     SELECT d.id FROM deliveries d
@@ -86,6 +98,42 @@ WHERE r.manifests IS NOT NULL AND d.id = r.delivery_id AND d.state NOT IN ('queu
 func (q *Queries) ClearEndedRootRenders(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, clearEndedRootRenders)
 	return err
+}
+
+const commitJobRuns = `-- name: CommitJobRuns :many
+SELECT DISTINCT ON (r.job_id) j.name, r.state FROM job_runs r
+JOIN jobs j ON j.principal_id = r.job_id
+WHERE r.repo_id = $1 AND r.sha = $2
+  AND NOT EXISTS (SELECT 1 FROM environments e WHERE e.id = $3 AND e.revision = $2)
+ORDER BY r.job_id, r.number DESC
+`
+
+type CommitJobRunsRow struct {
+	Name  string
+	State string
+}
+
+// CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
+// a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
+// it was first delivered.
+func (q *Queries) CommitJobRuns(ctx context.Context, repoID uuid.UUID, sha string, environmentID uuid.UUID) ([]CommitJobRunsRow, error) {
+	rows, err := q.db.Query(ctx, commitJobRuns, repoID, sha, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommitJobRunsRow
+	for rows.Next() {
+		var i CommitJobRunsRow
+		if err := rows.Scan(&i.Name, &i.State); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteDeadDeliveryTokens = `-- name: DeleteDeadDeliveryTokens :execrows

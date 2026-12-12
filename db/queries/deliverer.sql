@@ -19,6 +19,22 @@ WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.targe
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
     e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform;
 
+-- CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
+-- a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
+-- it was first delivered.
+-- name: CommitJobRuns :many
+SELECT DISTINCT ON (r.job_id) j.name, r.state FROM job_runs r
+JOIN jobs j ON j.principal_id = r.job_id
+WHERE r.repo_id = @repo_id AND r.sha = @sha
+  AND NOT EXISTS (SELECT 1 FROM environments e WHERE e.id = @environment_id AND e.revision = @sha)
+ORDER BY r.job_id, r.number DESC;
+
+-- AwaitDeliveryJobs puts a claimed delivery back in the queue for wait_seconds, saying which of its commit's jobs it
+-- waits for.
+-- name: AwaitDeliveryJobs :exec
+UPDATE deliveries SET lease_until = now() + make_interval(secs => @wait_seconds::float8), reason = @reason
+WHERE id = @id AND state = 'queued';
+
 -- SetDeliveryTerraform keeps what a claimed delivery of a commit runs of Terraform, as its claim planned it.
 -- name: SetDeliveryTerraform :exec
 UPDATE deliveries SET terraform = @terraform WHERE id = @id;

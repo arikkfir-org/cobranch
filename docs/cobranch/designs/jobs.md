@@ -237,6 +237,9 @@ next attempt.
   ceiling again, and a run of the job at that commit that hasn't ended refuses it.
 - **Each run has a number** in its repository, `#42`, for the Console and the reasons.
 
+A commit's runs also gate its deliveries: a [delivery](delivery.md#a-deliverys-life) of the commit starts once the
+newest run of every job it ran succeeded, and fails once one failed or was cancelled.
+
 ## The outside-push gate
 
 **Agreed** ([visibility](principals-and-permissions.md#visibility)): a repository setting, off by default, decides
