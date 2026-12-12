@@ -66,6 +66,11 @@ func TestRepositoriesAPI(t *testing.T) {
 			body: `{"slug":"www"}`, wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "an Owner's token without org.read finds no organization", viewer: oliviaToken("repo.read", "repo.push"), method: "GET", path: fixed("/v1/orgs/acme/repos"),
 			wantStatus: 404, wantCode: "organization.not_found"},
+	})
+}
+
+func TestRepositoryDeletionAPI(t *testing.T) {
+	runOrgCases(t, []orgCase{
 		{name: "a Maintainer deletes it at its tag", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website"),
 			headerFor: etagOf("/v1/orgs/acme/repos/website"), wantStatus: 204,
 			check: func(t *testing.T, f *orgFixture, _ []byte) {

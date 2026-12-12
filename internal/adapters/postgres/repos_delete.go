@@ -16,17 +16,14 @@ const repoDeletedReason = "its repository was deleted"
 
 // Delete makes the organization's repository Deleting at `at` for actor, if it is live, in one transaction that names
 // actor: it frees its slugs, deletes every grant on it, turns its GitHub mirrors deleting, and cancels its runs and
-// tasks that haven't ended and its deliveries that haven't started applying. It holds the organization first, so it
-// waits for the organization's deletion, or the organization's waits for it. A repository with live environments that
-// hold Terraform roots is refused with repos.ErrTerraformEnvironments (repos.Store).
+// tasks that haven't ended and its deliveries that haven't started applying. It locks the organization's row first, as
+// the organization's deletion does, so it waits for the work that holds it (liveRepository), and for the organization's
+// deletion, and they wait for it. A repository with live environments that hold Terraform roots is refused with
+// repos.ErrTerraformEnvironments (repos.Store).
 func (s *RepoStore) Delete(ctx context.Context, actor uuid.UUID, repo repos.Repository, at time.Time) error {
 	return s.transact(ctx, s.db.In(repo.OrgID), "deleting the repository", actor, func(ctx context.Context, q *queries.Queries) error {
-		live, err := liveOrg(ctx, q, repo.OrgID)
-		if err != nil {
-			return err
-		}
-		if !live {
-			return repos.ErrNotFound
+		if _, err := q.LockOrganizationVersion(ctx, repo.OrgID); err != nil {
+			return wrapRepo("locking the organization", err)
 		}
 		if _, err := q.LockLiveRepository(ctx, repo.ID, repo.OrgID); err != nil {
 			return wrapRepo("locking the repository", err)

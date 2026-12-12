@@ -11,7 +11,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -32,7 +34,7 @@ func TestRepoStoreDeletes(t *testing.T) {
 	var issue issues.Issue
 	f.deletingWithEnvironments(t, repoDeletedReason, func() error {
 		issue = f.linkedIssue(t, is)
-		return f.r.Delete(ctx, f.olivia, f.website, time.Now())
+		return f.r.Delete(context.Background(), f.olivia, f.website, time.Now())
 	})
 	if err := f.r.Delete(ctx, f.olivia, f.website, time.Now()); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Delete() again = %v, want %v", err, repos.ErrNotFound)
@@ -208,5 +210,48 @@ func TestRepoStoreDeleteRefuses(t *testing.T) {
 	}
 	if err := f.r.Delete(ctx, f.olivia, f.secret, time.Now()); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Delete() in an organization being deleted = %v, want %v", err, repos.ErrNotFound)
+	}
+}
+
+// TestRepoStoreDeleteWaitsForAHold deletes website while a transaction holds it to start work there: the deletion
+// waits for it, pushes into website are recorded meanwhile, and a hold after the deletion finds website gone.
+func TestRepoStoreDeleteWaitsForAHold(t *testing.T) {
+	t.Parallel()
+	f := newGitFixture(t)
+	ctx := context.Background()
+	hold := func() bool {
+		var live bool
+		err := f.r.db.In(f.acme.ID).Transact(ctx, "holding website", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+			var err error
+			live, err = liveRepository(ctx, q, f.website.ID)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return live
+	}
+	deleted := make(chan error, 1)
+	meanwhile := func() {
+		go func() { deleted <- f.r.Delete(context.Background(), f.olivia, f.website, time.Now()) }()
+		waitForLockWaiter(t, f.pool)
+	}
+	push := pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com")))
+	err := f.r.db.In(f.acme.ID).Transact(ctx, "starting work on website", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if live, err := liveRepository(ctx, q, f.website.ID); err != nil || !live {
+			return fmt.Errorf("liveRepository() = %t, %v, want website live", live, err)
+		}
+		meanwhile()
+		return f.g.Record(ctx, push)
+	})
+	if err != nil {
+		t.Fatalf("the held work = %v, want a push recorded beside the waiting deletion", err)
+	}
+	if err := <-deleted; err != nil {
+		t.Fatalf("Delete() = %v", err)
+	}
+	if hold() {
+		t.Error("liveRepository() after the deletion = true, want false")
 	}
 }

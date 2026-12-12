@@ -95,7 +95,7 @@ sequenceDiagram
     participant D as Deliverer's schedule
     participant M as Hourly maintenance
     C->>API: DELETE /v1/orgs/{org}/repos/{repo}, If-Match
-    API->>PG: hold the organization, lock the repository
+    API->>PG: lock the organization's row, then the repository's
     alt an environment holds Terraform roots, or a delivery may be applying some
         API-->>C: 409 repository.terraform_environments
     else
@@ -120,12 +120,13 @@ There is no undo, and a Deleting repository's slug is free at once: a new reposi
 - **Who.** `repo.manage` on the repository: its Maintainers and the organization's Owners. REST's
   `DELETE /v1/orgs/{org}/repos/{repo}` takes its ETag in `If-Match` (`*` for any; `428` without one, `412` once it
   changed) and answers `204`; GraphQL's `deleteRepository(id)` answers `true`. Whoever may not read it gets `404`.
-- **At once, in one transaction** that holds its organization first and then locks its row, the repository becomes
+- **At once, in one transaction** that locks its organization's row first, then its own, the repository becomes
   Deleting: its slug and old slugs are free, every grant on it goes, its waiting, queued and running runs and tasks are
   cancelled, and its deliveries that haven't started applying. From here on nothing reaches it: every check of a
   repository's permissions finds none, its lists, usage and quotas leave it out, and what would start work there (the
-  push worker, a run, a review, a task, a delivery other than a teardown, a mirror's sync, archiving) holds it first and
-  finds it Deleting. A deletion that comes after such a hold waits for it, then cancels what was queued under it.
+  push worker, a run, a review, a task, a delivery other than a teardown, a mirror's sync, archiving) holds its
+  organization's row first, then finds it Deleting. A deletion that comes after such a hold waits for it, then cancels
+  what was queued under it. Nothing holds the repository's own row, which a push being recorded locks.
 - **Its environments are torn down first,** by the deliverer's schedule, as an organization's are
   ([teardown](delivery.md#teardown)). A teardown that fails leaves what it couldn't delete in its cluster, and the purge
   logs it.

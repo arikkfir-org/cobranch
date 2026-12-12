@@ -1,5 +1,10 @@
--- LockLiveRepository locks one of the organization's live repositories for its deletion: FOR NO KEY UPDATE, which
--- waits for the holds HoldRepositoryOrganization takes, and which they wait for in turn. No row when it isn't the
+-- RepositoryLive answers whether the repository is live, once HoldRepositoryOrganization holds its organization: false
+-- once it is being deleted.
+-- name: RepositoryLive :one
+SELECT (deleting_at IS NULL)::boolean AS live FROM repositories WHERE id = $1;
+
+-- LockLiveRepository locks one of the organization's live repositories for its deletion, which locked the
+-- organization's row first: FOR NO KEY UPDATE, which waits for a push being recorded. No row when it isn't the
 -- organization's, or is being deleted.
 -- name: LockLiveRepository :one
 SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id AND deleting_at IS NULL FOR NO KEY UPDATE;

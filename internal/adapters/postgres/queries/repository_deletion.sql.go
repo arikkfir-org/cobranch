@@ -77,8 +77,8 @@ const lockLiveRepository = `-- name: LockLiveRepository :one
 SELECT id FROM repositories WHERE id = $1 AND org_id = $2 AND deleting_at IS NULL FOR NO KEY UPDATE
 `
 
-// LockLiveRepository locks one of the organization's live repositories for its deletion: FOR NO KEY UPDATE, which
-// waits for the holds HoldRepositoryOrganization takes, and which they wait for in turn. No row when it isn't the
+// LockLiveRepository locks one of the organization's live repositories for its deletion, which locked the
+// organization's row first: FOR NO KEY UPDATE, which waits for a push being recorded. No row when it isn't the
 // organization's, or is being deleted.
 func (q *Queries) LockLiveRepository(ctx context.Context, repoID uuid.UUID, orgID uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockLiveRepository, repoID, orgID)
@@ -162,6 +162,19 @@ func (q *Queries) RepositoriesToPurge(ctx context.Context, before time.Time) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const repositoryLive = `-- name: RepositoryLive :one
+SELECT (deleting_at IS NULL)::boolean AS live FROM repositories WHERE id = $1
+`
+
+// RepositoryLive answers whether the repository is live, once HoldRepositoryOrganization holds its organization: false
+// once it is being deleted.
+func (q *Queries) RepositoryLive(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, repositoryLive, id)
+	var live bool
+	err := row.Scan(&live)
+	return live, err
 }
 
 const repositoryPrincipals = `-- name: RepositoryPrincipals :many
