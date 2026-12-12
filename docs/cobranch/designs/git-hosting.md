@@ -138,8 +138,9 @@ There is no undo, and a Deleting repository's slug is free at once: a new reposi
   as when its organization is deleted.
 - **The purge** is the hourly maintenance's: once nothing of the repository delivers, its environments' teardowns ended
   and no mirror of its is still being deleted, or a day after the deletion whatever they do, one `DELETE` of its row,
-  whose `ON DELETE CASCADE`s reach every table that carries `repo_id`, with the grants on it, the principals it owns (its
-  jobs', agents', targets' and mirrors') and its organization's events about it. Maintenance then deletes its packs'
+  whose `ON DELETE CASCADE`s reach every table that carries `repo_id` but issues, with the grants on it, the principals
+  it owns (its jobs', agents', targets' and mirrors') and its organization's events about it. Its issues stay in the
+  organization, attached to no repository (`ON DELETE SET NULL`), with their chats. Maintenance then deletes its packs'
   files, which no row lists any more, a day after they were written ([below](#storage-and-clean-up)).
 - **Who did it.** The audit log names whoever deleted it on the repository's row as it became Deleting; the purge's
   deletes are Cobranch's own.

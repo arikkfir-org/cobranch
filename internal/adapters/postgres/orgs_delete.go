@@ -65,7 +65,11 @@ func liveRepository(ctx context.Context, q *queries.Queries, repoID uuid.UUID) (
 	if !live {
 		return false, nil
 	}
-	if live, err = q.RepositoryLive(ctx, repoID); err != nil {
+	live, err = q.RepositoryLive(ctx, repoID)
+	if errors.Is(err, pgx.ErrNoRows) { // purged since the hold, which a repository's purge doesn't wait for
+		return false, nil
+	}
+	if err != nil {
 		return false, fmt.Errorf("reading whether repository %s is live: %w", repoID, err)
 	}
 	return live, nil
