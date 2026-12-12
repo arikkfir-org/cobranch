@@ -247,7 +247,8 @@ function patterns() {
           tone ? toned(icon(glyph), tone) : icon(glyph), h("span", { class: "step-row-name" }, name), time ? h("span", { class: "step-row-time" }, time) : null))),
     h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "test"), h("span", { class: "card-meta" }, "2m 40s · exited 1"),
       h("span", { class: "badge-quiet tone-info" }, "Live"), h("a", { class: "btn btn-ghost btn-sm", href: "#" }, "Raw")),
-      h("div", { class: "log" }, [["0:14", "go test -race ./..."], ["0:27", "ok   cobranch.dev/internal/services/auth  1.204s"], ["1:32", "--- FAIL: TestAcknowledgeAfterStatus (0.42s)"]]
+      h("div", { class: "log" }, [["0:14", "go test -race ./..."], ["0:27", [h("span", { class: "tone-success" }, "ok"), "   cobranch.dev/internal/services/auth  1.204s"]],
+        ["1:32", h("span", { class: "tone-danger log-bold" }, "--- FAIL: TestAcknowledgeAfterStatus (0.42s)")]]
         .map(([time, text]) => h("div", { class: "log-line" }, h("span", { class: "log-time" }, time), h("span", { class: "log-text" }, text))))),
     h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "lint")),
       h("div", { class: "log" }, h("p", { class: "log-note" }, "This installation keeps no logs: it has no object store for them."))),

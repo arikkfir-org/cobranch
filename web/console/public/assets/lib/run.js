@@ -1,3 +1,4 @@
+import { ansiLines, spanClass } from "./ansi.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
@@ -276,15 +277,22 @@ function noLog(r, s, logs, log) {
 }
 
 // logLines are a log's lines, each with how long after its step started it was logged: m:ss, or h:mm:ss for every
-// line of a step that ran past an hour; a log kept before logs kept their times has none.
+// line of a step that ran past an hour; a log kept before logs kept their times has none. A line's text is drawn as
+// its ANSI codes style it.
 function logLines(log, s) {
-  const lines = log.text.replace(/\n$/, "").split("\n");
+  const lines = ansiLines(log.text.replace(/\n$/, ""));
   const times = log.times || [];
   const from = new Date(s.startedAt || times[0] || 0).getTime();
   const seconds = times.map((t) => Math.max(0, Math.floor((new Date(t).getTime() - from) / 1000)));
   const hours = seconds.some((n) => n >= 3600);
-  return lines.map((text, i) => h("div", { class: "log-line" },
-    h("span", { class: "log-time", title: times[i] ? whenExactly(times[i]) : null }, i < seconds.length ? clock(seconds[i], hours) : ""), h("span", { class: "log-text" }, text)));
+  return lines.map((runs, i) => h("div", { class: "log-line" },
+    h("span", { class: "log-time", title: times[i] ? whenExactly(times[i]) : null }, i < seconds.length ? clock(seconds[i], hours) : ""), h("span", { class: "log-text" }, runs.map(styledText))));
+}
+
+// styledText is a run of a log line's text: in a span of its style's class, or as it is when it has no style.
+function styledText({ text, style }) {
+  const className = spanClass(style);
+  return className ? h("span", { class: className }, text) : text;
 }
 
 // clock is a number of seconds as a log's line says it: m:ss, or h:mm:ss.
