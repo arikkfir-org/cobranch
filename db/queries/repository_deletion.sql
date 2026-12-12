@@ -79,6 +79,8 @@ DELETE FROM repositories WHERE id = @id::uuid AND deleting_at IS NOT NULL;
 DELETE FROM principals WHERE id = ANY (@ids::uuid[]);
 
 -- DeleteRepositoryEvents deletes the organization's events about the repository: those whose subject it is, and those
--- that name it.
+-- that name it by its ID, as repo or as repoId (an issue's branch links). Never by its slug, which another repository
+-- may have taken.
 -- name: DeleteRepositoryEvents :exec
-DELETE FROM events WHERE org_id = @org_id::uuid AND (subject_id = @repo_id::uuid OR details ->> 'repo' = sqlc.arg(repo_id)::uuid::text);
+DELETE FROM events WHERE org_id = @org_id::uuid AND (subject_id = @repo_id::uuid OR details ->> 'repo' = sqlc.arg(repo_id)::uuid::text
+    OR details ->> 'repoId' = sqlc.arg(repo_id)::uuid::text);

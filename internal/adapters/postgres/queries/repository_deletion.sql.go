@@ -61,11 +61,13 @@ func (q *Queries) DeleteRepositoryAccess(ctx context.Context, repoID uuid.UUID) 
 }
 
 const deleteRepositoryEvents = `-- name: DeleteRepositoryEvents :exec
-DELETE FROM events WHERE org_id = $1::uuid AND (subject_id = $2::uuid OR details ->> 'repo' = $2::uuid::text)
+DELETE FROM events WHERE org_id = $1::uuid AND (subject_id = $2::uuid OR details ->> 'repo' = $2::uuid::text
+    OR details ->> 'repoId' = $2::uuid::text)
 `
 
 // DeleteRepositoryEvents deletes the organization's events about the repository: those whose subject it is, and those
-// that name it.
+// that name it by its ID, as repo or as repoId (an issue's branch links). Never by its slug, which another repository
+// may have taken.
 func (q *Queries) DeleteRepositoryEvents(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRepositoryEvents, orgID, repoID)
 	return err

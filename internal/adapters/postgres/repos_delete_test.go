@@ -12,13 +12,15 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
 
 // TestRepoStoreDeletes deletes website, as Olivia, while its production holds what main delivered and its preview
 // waits for a member: website is gone for everyone at once and its slug free, its schedule tears both environments
-// down, and once they're down the purge takes its rows, its jobs' principals and its events, and keeps secret's.
+// down, and once they're down the purge takes its rows, its jobs' principals and its events, those of an issue that
+// name it included, and keeps secret's.
 func TestRepoStoreDeletes(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
@@ -26,7 +28,10 @@ func TestRepoStoreDeletes(t *testing.T) {
 	if err := f.r.Grant(ctx, f.olivia, f.website, f.max, auth.RoleDeveloper); err != nil {
 		t.Fatal(err)
 	}
+	is := NewIssueStore(f.pool)
+	var issue issues.Issue
 	f.deletingWithEnvironments(t, repoDeletedReason, func() error {
+		issue = f.linkedIssue(t, is)
 		return f.r.Delete(ctx, f.olivia, f.website, time.Now())
 	})
 	if err := f.r.Delete(ctx, f.olivia, f.website, time.Now()); !errors.Is(err, repos.ErrNotFound) {
@@ -60,8 +65,12 @@ func TestRepoStoreDeletes(t *testing.T) {
 	if n := count(t, f.pool, "SELECT count(*) FROM principals WHERE id = ANY($1)", jobPrincipals); n != 0 {
 		t.Errorf("website's jobs' principals after the purge = %d, want none", n)
 	}
-	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE subject_id = $1 OR details ->> 'repo' = $1::text", f.website.ID); n != 0 {
+	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE subject_id = $1 OR details ->> 'repo' = $1::text OR details ->> 'repoId' = $1::text",
+		f.website.ID); n != 0 {
 		t.Errorf("events about website after the purge = %d, want none", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE subject_id = $1", issue.ID); n == 0 {
+		t.Error("the issue's own events went with website, want them kept")
 	}
 	if _, err := f.r.ByID(ctx, f.secret.ID); err != nil {
 		t.Errorf("ByID(secret) after the purge = %v, want it kept", err)
@@ -69,6 +78,29 @@ func TestRepoStoreDeletes(t *testing.T) {
 	if n := count(t, f.pool, "SELECT count(*) FROM principals WHERE id = ANY($1)", []uuid.UUID{f.olivia, f.max, f.nia}); n != 3 {
 		t.Errorf("people after the purge = %d, want Olivia, Max and Nia", n)
 	}
+}
+
+// linkedIssue creates an issue of Olivia's and links feature/login to it, by hand, which records an event that names
+// website by its ID.
+func (f *deliveryFixture) linkedIssue(t *testing.T, is *IssueStore) issues.Issue {
+	t.Helper()
+	ctx := context.Background()
+	issue, err := is.Create(ctx, f.olivia, issues.Issue{ID: v7(), OrgID: f.acme.ID, Title: "Log in", State: issues.StateTodo,
+		CreatedBy: &issues.Principal{ID: f.olivia}, CreatedAt: now, UpdatedAt: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	login, err := is.Branch(ctx, f.acme.ID, f.website.ID, "feature/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := is.Link(ctx, f.olivia, login, &issue.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind = 'issue.branch_linked' AND details ->> 'repoId' = $1::text", f.website.ID); n != 1 {
+		t.Fatalf("link events naming website = %d, want 1", n)
+	}
+	return issue
 }
 
 // checkRepoDeleting checks that website is Deleting by Olivia, which the audit log says, gone for everyone with the

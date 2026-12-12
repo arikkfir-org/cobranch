@@ -298,6 +298,9 @@ one that times out fails, naming what remains.
 - **A deleted organization** ([ENG-261](https://linear.app/arikkfir/issue/ENG-261)) is torn down whole: within a minute,
   the schedule queues one teardown of each of its live environments, paused or not, and queues nothing else for it
   again; its rows go once those teardowns end ([deleting an organization](sign-in-and-organizations.md#deleting-one)).
+- **A deleted repository** ([ENG-366](https://linear.app/arikkfir/issue/ENG-366)) is torn down the same way, its
+  environments alone; its rows go once those teardowns end ([deleting a repository](git-hosting.md#deleting-one)). It
+  isn't deleted while an environment of its holds Terraform roots, whose destroy clones it.
 - **A merged branch** keeps its environment until it is deleted, as it keeps its other state.
 
 ## Health and revision
