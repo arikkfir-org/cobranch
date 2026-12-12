@@ -392,10 +392,10 @@ type DueEnvironmentsRow struct {
 // DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 // deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
 // down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
-// whose Terraform roots were last planned their Terraform drift interval ago or longer, unless paused; and the others last looked at their
-// drift interval ago or longer. Either interval is the installation's (@interval_seconds) where their target sets
-// none. One that waits for its next try is not looked at before it: a comparison would queue a resync of its last
-// render in the try's place.
+// whose Terraform roots were last planned their Terraform drift interval ago or longer, unless paused; and the others
+// last looked at their drift interval ago or longer. Either interval is the installation's (@interval_seconds) where
+// their target sets none. One that waits for its next try is not looked at before it: a comparison would queue a resync
+// of its last render in the try's place.
 func (q *Queries) DueEnvironments(ctx context.Context, intervalSeconds float64, lim int32) ([]DueEnvironmentsRow, error) {
 	rows, err := q.db.Query(ctx, dueEnvironments, intervalSeconds, lim)
 	if err != nil {

@@ -411,7 +411,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | A new commit while in error | It resets the environment to drift and triggers a reconcile |
 | Deleting a branch | Destroys its environment: its roots in the reverse of the order they deliver in, a Kubernetes root's objects deleted and a Terraform root destroyed with its workspace, the namespace with the last Kubernetes root. `main`'s environments are never destroyed; destroying one on a member's confirmation comes later |
 | A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
-| Plan-only environments | None: every environment applies, and its delivery's log shows the plan and the apply |
+| Plan-only environments | Per environment: one with `dryRun: true` observes and applies nothing; any other applies, and its delivery's log shows the plan and the apply |
 | Dry mode | A setting on the environment, `dryRun`, so each environment observes or applies by itself |
 | Jobs and delivery | Per commit, all jobs must run and succeed before any delivery is applied: commit, push, jobs, delivery, and a failed step stops the chain |
 
