@@ -73,6 +73,12 @@ func TestDeliveryStoreObservesADryEnvironment(t *testing.T) {
 	if next, ok, err := f.d.Claim(ctx, time.Now().Add(time.Hour)); ok || err != nil {
 		t.Fatalf("Claim() after a dry delivery = %+v, %t, %v, want none: nothing applies what it found", next, ok, err)
 	}
+	if read, err := f.c.Delivery(ctx, d.RepoID, 1); err != nil || !read.DryRun || read.Reason != "dry run: Terraform root network would change" {
+		t.Errorf("Delivery(#1) = %+v, %v, want it read as dry, with what would change", read, err)
+	}
+	if read, err := f.c.Environment(ctx, d.RepoID, d.EnvironmentID); err != nil || !read.DryRun || read.Latest == nil || !read.Latest.DryRun {
+		t.Errorf("Environment() = %+v, %v, want it and its newest delivery read as dry", read, err)
+	}
 	o := deliverer.Observation{Environment: deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID}, Revision: shaA, DryRun: true}
 	if queued, err := f.d.Drifted(ctx, o, "drift: ConfigMap/site differs"); queued || err != nil {
 		t.Fatalf("Drifted() of a dry environment already in drift = %t, %v, want nothing queued", queued, err)

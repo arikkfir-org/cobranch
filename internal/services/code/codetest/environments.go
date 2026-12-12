@@ -162,6 +162,17 @@ func (s *Store) Delivery(_ context.Context, repoID uuid.UUID, number int64) (cod
 	return s.DeliveryList[repoID][number-1], nil
 }
 
+// DeliveryRoots lists the roots RootList holds for the repository's delivery with the number, as code.Store does.
+func (s *Store) DeliveryRoots(_ context.Context, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	if number < 1 || number > int64(len(s.DeliveryList[repoID])) {
+		return nil, nil
+	}
+	return s.RootList[s.DeliveryList[repoID][number-1].ID], nil
+}
+
 // Redeliver queues a delivery of the environment's branch's head for actor, superseding the others that haven't
 // started applying, as code.Store does.
 func (s *Store) Redeliver(ctx context.Context, actor uuid.UUID, repoID, environmentID uuid.UUID) (code.Delivery, error) {

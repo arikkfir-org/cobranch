@@ -25,6 +25,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/delivery"
+	"cobranch.dev/internal/services/jobs"
 )
 
 var tracer = otel.Tracer("cobranch.dev/internal/adapters/terraform")
@@ -100,14 +101,14 @@ func (d Driver) plan(ctx context.Context, c command) (code.TerraformRootReport, 
 	}
 	planFile := filepath.Join(d.Scratch, c.root.Name+".tfplan")
 	args := append([]string{"plan", "-input=false", "-detailed-exitcode", "-out=" + planFile}, c.vars()...)
-	switch exit, err := c.run(ctx, d.Stdout, args...); {
+	switch exit, said, err := c.run(ctx, d.Stdout, args...); {
 	case err != nil:
 		return code.TerraformRootReport{}, "", fmt.Errorf("planning: %w", err)
 	case exit == 0:
 		report := code.TerraformRootReport{Name: c.root.Name, State: code.TerraformUnchanged}
 		return report, "", wrapIf(d.Report(ctx, report), "reporting its plan")
 	case exit != planChanges:
-		return code.TerraformRootReport{}, "", fmt.Errorf("planning failed: %s plan exited %d", c.name, exit)
+		return code.TerraformRootReport{}, "", fmt.Errorf("planning failed: %w", c.exited("plan", exit, said))
 	}
 	report, err := c.summary(ctx, planFile)
 	if err != nil {
@@ -183,22 +184,69 @@ func (c command) vars() []string {
 
 // succeed runs the command with args, its output going to the driver's, and fails unless it exits 0.
 func (c command) succeed(ctx context.Context, args ...string) error {
-	exit, err := c.run(ctx, c.driver.Stdout, args...)
+	exit, said, err := c.run(ctx, c.driver.Stdout, args...)
 	switch {
 	case err != nil:
 		return err
 	case exit != 0:
-		return fmt.Errorf("%s %s exited %d", c.name, args[0], exit)
+		return c.exited(args[0], exit, said)
 	}
 	return nil
 }
 
+// exited is the error of the command's subcommand that exited with code exit, with the error it said, if it said one:
+// the pod's log ends with it, and so the root's reason names what the command reported rather than its exit code alone.
+func (c command) exited(subcommand string, exit int, said string) error {
+	if said == "" {
+		return fmt.Errorf("%s %s exited %d", c.name, subcommand, exit)
+	}
+	return fmt.Errorf("%s %s exited %d: %s", c.name, subcommand, exit, said)
+}
+
+// errorKeptBytes is how much of the end of a command's standard error the driver keeps to find the error it said, and
+// errorSaidRunes the most of that error it repeats.
+const (
+	errorKeptBytes = 64 << 10
+	errorSaidRunes = 200
+)
+
+// lastBytes keeps the last limit bytes written to it.
+type lastBytes struct {
+	kept  []byte
+	limit int
+}
+
+// Write keeps p, dropping what came more than limit bytes before its end.
+func (l *lastBytes) Write(p []byte) (int, error) {
+	l.kept = append(l.kept, p...)
+	if len(l.kept) > l.limit {
+		l.kept = l.kept[len(l.kept)-l.limit:]
+	}
+	return len(p), nil
+}
+
+// errorSaid is the summary of the first error the command wrote to its standard error, as Terraform and OpenTofu write
+// one: a line that starts with "Error: ", inside the box they draw around a diagnostic. Empty when it wrote none.
+func errorSaid(stderr []byte) string {
+	for line := range strings.Lines(string(jobs.Plain(stderr))) {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "│"))
+		if summary, ok := strings.CutPrefix(line, "Error: "); ok && summary != "" {
+			if runes := []rune(summary); len(runes) > errorSaidRunes {
+				return string(runes[:errorSaidRunes]) + "…"
+			}
+			return summary
+		}
+	}
+	return ""
+}
+
 // run runs the command with args in the root's directory, its standard output going to stdout, and answers its exit
-// code; an error only when it couldn't run.
-func (c command) run(ctx context.Context, stdout io.Writer, args ...string) (int, error) {
+// code and, when that isn't 0, the error it said; an error only when it couldn't run.
+func (c command) run(ctx context.Context, stdout io.Writer, args ...string) (int, string, error) {
 	dir := filepath.Join(c.driver.Dir, filepath.FromSlash(c.root.Path))
 	cmd := exec.CommandContext(ctx, c.name, args...) //nolint:gosec // the command and its roots are the repository's own, run in its own pod
-	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, stdout, c.driver.Stderr
+	stderrEnd := &lastBytes{limit: errorKeptBytes}
+	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, stdout, io.MultiWriter(c.driver.Stderr, stderrEnd)
 	cmd.Env = append(slices.Clone(c.driver.Environ), "TF_IN_AUTOMATION=1", "TF_INPUT=0")
 	for _, name := range slices.Sorted(maps.Keys(c.root.Env)) {
 		cmd.Env = append(cmd.Env, name+"="+c.root.Env[name])
@@ -208,11 +256,11 @@ func (c command) run(ctx context.Context, stdout io.Writer, args ...string) (int
 	var exited *exec.ExitError
 	switch {
 	case errors.As(err, &exited):
-		return exited.ExitCode(), nil
+		return exited.ExitCode(), errorSaid(stderrEnd.kept), nil
 	case err != nil:
-		return 0, fmt.Errorf("running %s %s in %s: %w", c.name, args[0], c.root.Path, err)
+		return 0, "", fmt.Errorf("running %s %s in %s: %w", c.name, args[0], c.root.Path, err)
 	}
-	return 0, nil
+	return 0, "", nil
 }
 
 // shown is args as the log shows them: an input variable by its name alone, since its value may be a secret's.
@@ -229,12 +277,12 @@ func shown(args []string) []string {
 // summary reads the plan the root just made, as `show -json` prints it, and answers what it reports of it.
 func (c command) summary(ctx context.Context, planFile string) (code.TerraformRootReport, error) {
 	var shown bytes.Buffer
-	exit, err := c.run(ctx, &shown, "show", "-json", planFile)
+	exit, said, err := c.run(ctx, &shown, "show", "-json", planFile)
 	switch {
 	case err != nil:
 		return code.TerraformRootReport{}, fmt.Errorf("reading its plan: %w", err)
 	case exit != 0:
-		return code.TerraformRootReport{}, fmt.Errorf("reading its plan: %s show exited %d", c.name, exit)
+		return code.TerraformRootReport{}, fmt.Errorf("reading its plan: %w", c.exited("show", exit, said))
 	}
 	report, err := Summarize(shown.Bytes())
 	if err != nil {

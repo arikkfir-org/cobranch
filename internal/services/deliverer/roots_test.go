@@ -146,6 +146,15 @@ func rootsThatFail() []rootsCase {
 			world: func(w *world) { w.logs = map[string][]byte{"render": []byte("cobranch render: rendering: no chart\n")} },
 			want: []string{"kept render log", "root infra failed: rendering failed: rendering: no chart", "removed render pod",
 				"root crds skipped: it depends on root infra, which didn't succeed", "root app skipped: it depends on root crds, which didn't succeed"}},
+		{name: "a Terraform pod that failed fails its root with the last it wrote, without its colours or the blank lines after",
+			states: map[string]deliverer.RootState{"infra": running, "edge": running},
+			pods:   map[string]runner.Pod{"infra": {Outcome: runner.Failed, Reason: "container terraform exited 1"}, "edge": {}},
+			world: func(w *world) {
+				w.logs = map[string][]byte{"terraform": []byte("\x1b[31m│\x1b[0m \x1b[1m\x1b[31mError: \x1b[0mdenied\n" +
+					"cobranch terraform: running: root infra: planning failed: terraform plan exited 1: denied\n\x1b[0m\n \n")}
+			},
+			want: []string{"kept terraform log", "root infra failed: Terraform failed: root infra: planning failed: terraform plan exited 1: denied", "removed render pod",
+				"root crds skipped: it depends on root infra, which didn't succeed", "root app skipped: it depends on root crds, which didn't succeed"}},
 		{name: "a pod that vanished fails its root", states: map[string]deliverer.RootState{"infra": running, "edge": running}, startedAgo: 2 * time.Minute,
 			pods: map[string]runner.Pod{"edge": {}},
 			want: []string{"root infra failed: its pod vanished", "root crds skipped: it depends on root infra, which didn't succeed",

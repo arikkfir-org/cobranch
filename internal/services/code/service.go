@@ -110,6 +110,8 @@ type Service struct {
 	markdown Renderer
 	authz    *auth.Authorizer
 	logs     runLogs
+	// rootLogs reads running roots' logs; nil in a Service that reads none.
+	rootLogs LiveRootLogs
 	// idTokens signs the runs' ID tokens; nil in a Service that issues none.
 	idTokens IDTokenSigner
 	// notifier says when an organization's branches or activity may have changed, for those who follow them; nil,

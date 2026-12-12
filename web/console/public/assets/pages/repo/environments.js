@@ -1,18 +1,21 @@
 import { api } from "../../lib/api.js";
 import { branchSubject } from "../../lib/chat.js";
 import { h } from "../../lib/dom.js";
+import { deliveryPage as deliveryOf } from "../../lib/delivery.js";
 import { emptyCentred, environmentCard, environmentsCard, targetsCard } from "../../lib/environments.js";
 import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 
 export const nav = { label: "Delivery", order: 30 };
-export const accepts = (rest) => rest.length <= 1;
+export const accepts = (rest) => rest.length <= 2;
 export const heading = () => true;
-export const crumbs = ({ root, rest }) => [{ label: "Delivery", href: root + "/environments" }, ...(rest.length ? [{ label: "Environment" }] : [])];
-// subject is an environment's branch's conversation, on the environment's page.
+// crumbs name the Delivery tab, an environment under it, or one of its deliveries by its number.
+export const crumbs = ({ root, rest }) => (rest.length === 2 ? [{ label: "Delivery #" + rest[1] }]
+  : [{ label: "Delivery", href: root + "/environments" }, ...(rest.length ? [{ label: "Environment" }] : [])]);
+// subject is an environment's branch's conversation, on the environment's page and on its deliveries'.
 export const subject = ({ org, repo, path, at, rest, can }) => rest.length ? api("GET", path + "/environments/" + encodeURIComponent(rest[0]))
   .then((e) => (e.branch ? branchSubject(org, repo, path, at, e.branch, can) : null)) : null;
-export default (ctx) => ctx.rest.length ? environmentPage(ctx, ctx.rest[0]) : deliveryPage(ctx);
+export default (ctx) => ctx.rest.length === 2 ? deliveryOf(ctx) : ctx.rest.length ? environmentPage(ctx, ctx.rest[0]) : deliveryPage(ctx);
 
 // deliveryPage is the repository's Delivery tab: its environments and the targets main's /cobranch.yaml declares, or
 // how to declare them when it declares none. It follows both with follow(path, tag).

@@ -220,6 +220,21 @@ func (s *CodeStore) Delivery(ctx context.Context, repoID uuid.UUID, number int64
 	return deliveryView(row.Delivery, row.TargetName, row.Branch, row.StartedByName, row.Subject), nil
 }
 
+// DeliveryRoots lists the roots of the repository's delivery with the number, in the order it planned them
+// (code.EnvironmentStore).
+func (s *CodeStore) DeliveryRoots(ctx context.Context, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error) {
+	rows, err := s.db.Of(Repositories, repoID).DeliveryRootsByNumber(ctx, repoID, number)
+	if err != nil {
+		return nil, fmt.Errorf("listing delivery #%d's roots: %w", number, err)
+	}
+	roots := make([]code.DeliveryRoot, 0, len(rows))
+	for _, r := range rows {
+		roots = append(roots, code.DeliveryRoot{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: code.DeliveryRootKind(r.Kind),
+			DependsOn: r.DependsOn, State: code.DeliveryRootState(r.State), Reason: r.Reason, StartedAt: r.StartedAt, EndedAt: r.EndedAt})
+	}
+	return roots, nil
+}
+
 // Redeliver queues, for actor, a delivery of the head of a live environment's branch, superseding its deliveries
 // that haven't started applying, in one transaction that acts for actor and appends event delivery.redelivered
 // (code.Store).
@@ -396,7 +411,8 @@ func environmentView(e queries.Environment, target string) code.Environment {
 	sync := code.Sync(e.SyncStatus)
 	out := code.Environment{ID: e.ID, Target: code.Principal{ID: e.TargetID, DisplayName: target}, Branch: e.Branch,
 		ClusterSecretID: e.ClusterSecretID, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: sync, State: code.StateOf(sync, e.Paused),
-		RetryAt: e.RetryAt, ObservedAt: e.ObservedAt, Health: code.Health(e.Health), Paused: e.Paused, CreatedAt: e.CreatedAt, Version: e.Version}
+		RetryAt: e.RetryAt, ObservedAt: e.ObservedAt, Health: code.Health(e.Health), Paused: e.Paused, DryRun: e.DryRun,
+		CreatedAt: e.CreatedAt, Version: e.Version}
 	if sync == code.SyncError {
 		// Whoever reads Sync alone reads an environment that isn't in sync.
 		out.Sync = code.OutOfSync
@@ -416,7 +432,7 @@ func deliveryView(d queries.Delivery, target, branch string, startedBy *string, 
 	out := code.Delivery{ID: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: target, Branch: branch,
 		Subject: subject, Kind: code.DeliveryKind(d.Kind), Trigger: code.DeliveryTrigger(d.Trigger), PushID: d.PushID,
 		State: code.DeliveryState(d.State), Reason: d.Reason, StartedBy: principalOf(d.StartedBy, startedBy),
-		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version}
+		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version, DryRun: d.DryRun}
 	if d.Sha != nil {
 		out.SHA = *d.Sha
 	}

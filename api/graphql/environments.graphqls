@@ -9,6 +9,10 @@ extend type Repository {
   environment(id: ID!): Environment @visitor
   "One of the repository's deliveries by number: null unless it is there; takes repo.read."
   delivery(number: Int!): Delivery @visitor
+  "The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them: null unless the delivery is there, empty before it planned them, and to a visitor, since a root's reason says what its command, or the target's cluster, answered; takes repo.read."
+  deliveryRoots(number: Int!): [DeliveryRoot!] @visitor
+  "The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and without the escape sequences a terminal reads: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read."
+  deliveryLogs(number: Int!): [DeliveryLog!] @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
   archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage @visitor
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
@@ -65,6 +69,8 @@ type Environment {
   health: EnvironmentHealth!
   "A paused environment takes no delivery until resumed."
   paused: Boolean!
+  "Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing."
+  dryRun: Boolean!
   "Its newest delivery; null before one."
   latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
@@ -182,8 +188,10 @@ type Delivery {
   "The push that queued it; null for any other."
   push: ID
   state: DeliveryState!
-  "Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
+  "Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
+  "Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started."
+  dryRun: Boolean!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
   startedBy: PrincipalRef
   queuedAt: Time!
@@ -191,6 +199,52 @@ type Delivery {
   endedAt: Time
   "Counts its changes from 1."
   version: Int!
+}
+
+"One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml."
+type DeliveryRoot {
+  "Its name in /cobranch.yaml; * for the one root of a delivery to a target that lists none."
+  name: String!
+  kind: DeliveryRootKind!
+  "The names of the roots that must succeed before it starts."
+  dependsOn: [String!]!
+  state: DeliveryRootState!
+  "Why it failed or was skipped; empty otherwise."
+  reason: String!
+  startedAt: Time
+  endedAt: Time
+}
+
+"What runs a root."
+enum DeliveryRootKind {
+  "Terraform, in the root's directory."
+  TERRAFORM
+  "A render of Kubernetes manifests."
+  KUBERNETES
+}
+
+"Where a delivery's root stands."
+enum DeliveryRootState {
+  "It waits for the roots it depends on, or for room."
+  WAITING
+  RUNNING
+  "A Kubernetes root whose render is in is applied."
+  APPLYING
+  SUCCEEDED
+  FAILED
+  "A root it depends on didn't succeed."
+  SKIPPED
+}
+
+"The log of one container of a delivery's root's pod, with the values the delivery masks hidden and without the escape sequences a terminal reads."
+type DeliveryLog {
+  "The root's name."
+  root: String!
+  container: String!
+  "The log, its bytes that aren't UTF-8 replaced."
+  text: String!
+  "Whether it was read from the running pod, and grows until the root ends."
+  live: Boolean!
 }
 
 "What a delivery does."

@@ -58,6 +58,8 @@ type Store struct {
 	// and root.
 	RootNames   map[uuid.UUID][]string
 	RootRenders map[uuid.UUID]map[string][]byte
+	// RootList holds the roots each delivery planned, in order, by delivery ID.
+	RootList map[uuid.UUID][]code.DeliveryRoot
 	// TerraformReports holds what deliveries' pods reported of their Terraform roots, by delivery ID, and
 	// TerraformRootNames the roots each delivery runs: a report of any other is refused.
 	TerraformReports   map[uuid.UUID][]code.TerraformRootReport
@@ -95,6 +97,7 @@ func NewStore() *Store {
 		ReviewList: map[uuid.UUID][]code.Review{}, Submitted: map[uuid.UUID]code.ReviewInput{}, Names: map[uuid.UUID]string{},
 		NotPeople: map[uuid.UUID]bool{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
 		DeliveryList: map[uuid.UUID][]code.Delivery{}, Renders: map[uuid.UUID][]byte{}, RootNames: map[uuid.UUID][]string{}, RootRenders: map[uuid.UUID]map[string][]byte{},
+		RootList:           map[uuid.UUID][]code.DeliveryRoot{},
 		TerraformReports:   map[uuid.UUID][]code.TerraformRootReport{},
 		TerraformRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
 		Targets: map[uuid.UUID][]code.Target{},

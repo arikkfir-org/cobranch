@@ -11,7 +11,7 @@ import (
 func environment(repositoryID string, e code.Environment) *Environment {
 	out := &Environment{ID: e.ID.String(), Target: commitPrincipal(&e.Target), Branch: e.Branch, Namespace: e.Namespace,
 		Revision: nonEmpty(e.Revision), SyncedAt: utc(e.SyncedAt), Sync: EnvironmentSync(strings.ToUpper(string(e.Sync))),
-		Health: EnvironmentHealth(strings.ToUpper(string(e.Health))), Paused: e.Paused, CreatedAt: e.CreatedAt.UTC(),
+		Health: EnvironmentHealth(strings.ToUpper(string(e.Health))), Paused: e.Paused, DryRun: e.DryRun, CreatedAt: e.CreatedAt.UTC(),
 		Version: int(e.Version), RepositoryID: repositoryID}
 	if e.ClusterSecretID != nil {
 		cluster := e.ClusterSecretID.String()
@@ -71,7 +71,7 @@ func delivery(d code.Delivery) *Delivery {
 	out := &Delivery{ID: d.ID.String(), Number: int(d.Number), EnvironmentID: d.EnvironmentID.String(), Target: d.Target,
 		Branch: d.Branch, Kind: DeliveryKind(strings.ToUpper(string(d.Kind))), Sha: nonEmpty(d.SHA), Subject: d.Subject,
 		Trigger: DeliveryTrigger(strings.ToUpper(string(d.Trigger))), State: DeliveryState(strings.ToUpper(string(d.State))),
-		Reason: d.Reason, StartedBy: commitPrincipal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
+		Reason: d.Reason, DryRun: d.DryRun, StartedBy: commitPrincipal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
 		EndedAt: utc(d.EndedAt), Version: int(d.Version)}
 	if d.PushID != nil {
 		out.Push = idOf(*d.PushID)
@@ -87,4 +87,19 @@ func deliveryPage(page code.DeliveryPage) *DeliveryPage {
 		out.NextCursor = &next
 	}
 	return out
+}
+
+// deliveryRoot is one of a delivery's roots as the API shows it.
+func deliveryRoot(r code.DeliveryRoot) *DeliveryRoot {
+	dependsOn := r.DependsOn
+	if dependsOn == nil {
+		dependsOn = []string{}
+	}
+	return &DeliveryRoot{Name: r.Name, Kind: DeliveryRootKind(strings.ToUpper(string(r.Kind))), DependsOn: dependsOn,
+		State: DeliveryRootState(strings.ToUpper(string(r.State))), Reason: r.Reason, StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt)}
+}
+
+// deliveryLog is the log of one container of a delivery's root as the API shows it, as UTF-8 text.
+func deliveryLog(l code.DeliveryLog) *DeliveryLog {
+	return &DeliveryLog{Root: l.Root, Container: l.Container, Text: strings.ToValidUTF8(string(l.Text), "\uFFFD"), Live: l.Live}
 }

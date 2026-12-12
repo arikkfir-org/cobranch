@@ -21,14 +21,18 @@ import (
 
 // fakeCommand stands in for the Terraform command: it appends the root's directory, its arguments and the variables
 // SECRET and COBRANCH_TOKEN as it got them to $FAKE/log, prints $FAKE/show.json for show, and exits with the code in
-// $FAKE/<subcommand>.<root directory>.exit, or in $FAKE/<subcommand>.exit, or 0.
+// $FAKE/<subcommand>.<root directory>.exit, or in $FAKE/<subcommand>.exit, or 0; before it exits with such a code, it
+// writes $FAKE/stderr, when there is one, to its standard error.
 const fakeCommand = `#!/bin/sh
 set -eu
 root="$(basename "$PWD")"
 echo "$root: $* [SECRET=${SECRET:-} TOKEN=${COBRANCH_TOKEN:-} AUTOMATION=${TF_IN_AUTOMATION:-}]" >> "$FAKE/log"
 if [ "$1" = show ]; then cat "$FAKE/show.json"; fi
 for f in "$FAKE/$1.$root.exit" "$FAKE/$1.exit"; do
-  if [ -f "$f" ]; then exit "$(cat "$f")"; fi
+  if [ -f "$f" ]; then
+    if [ -f "$FAKE/stderr" ]; then cat "$FAKE/stderr" >&2; fi
+    exit "$(cat "$f")"
+  fi
 done
 `
 
@@ -169,6 +173,40 @@ func TestDriver(t *testing.T) {
 				if got := f.log(t); !slices.Equal(got, tt.wantLog) {
 					t.Errorf("ran\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tt.wantLog, "\n"))
 				}
+			}
+		})
+	}
+}
+
+// TestDriverSaysTheError has a command that failed named with the error it wrote, in plain text and no longer than a
+// reason reads, and without one when it wrote none.
+func TestDriverSaysTheError(t *testing.T) {
+	t.Parallel()
+	const box = "\x1b[31m│\x1b[0m "
+	tests := []struct {
+		name, stderr, want string
+	}{
+		{name: "the summary of the error Terraform drew", want: "/terraform plan exited 1: Invalid provider configuration",
+			stderr: "\x1b[31m╷\x1b[0m\n" + box + "\x1b[1m\x1b[31mError: \x1b[0m\x1b[1mInvalid provider configuration\x1b[0m\n" + box + "\n" + box +
+				"Provider \"example\" requires explicit configuration.\n\x1b[31m╵\x1b[0m\n\x1b[0m"},
+		{name: "the first of several", want: "/terraform plan exited 1: Unsupported argument",
+			stderr: "Warning: Deprecated\n\nError: Unsupported argument\n\nError: Missing required argument\n"},
+		{name: "a long one, cut", want: "/terraform plan exited 1: " + strings.Repeat("é", 200) + "…", stderr: "Error: " + strings.Repeat("é", 300) + "\n"},
+		{name: "nothing that says what failed", want: "/terraform plan exited 1", stderr: "\x1b[0m\nsomething went wrong\n"},
+		{name: "no output at all", want: "/terraform plan exited 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, map[string]string{"plan.network": "1"})
+			if tt.stderr != "" {
+				if err := os.WriteFile(filepath.Join(f.fake, "stderr"), []byte(tt.stderr), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err := f.driver.Do(context.Background(), f.run(delivery.TerraformLook, "default"))
+			if err == nil || !strings.HasSuffix(err.Error(), tt.want) || strings.ContainsRune(err.Error(), '\x1b') {
+				t.Errorf("Do() = %q, want it to end with %q", err, tt.want)
 			}
 		})
 	}

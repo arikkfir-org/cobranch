@@ -135,7 +135,34 @@ func TestDeliveryStoreRunsRoots(t *testing.T) {
 	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1", d.EnvironmentID); n != 2 {
 		t.Errorf("the environment holds %d objects, want what both roots applied", n)
 	}
+	f.checkRootsRead(t, d)
 	f.joinRenders(t, d, "kind: Namespace\n---\nkind: ConfigMap\n")
+}
+
+// checkRootsRead holds what a member reads of delivery d's two roots, both applied, to each root's kind, state, times
+// and what it depends on, in the order planned, and another repository to none of them.
+func (f *deliveryFixture) checkRootsRead(t *testing.T, d deliverer.Delivery) {
+	t.Helper()
+	ctx := context.Background()
+	read, err := f.c.DeliveryRoots(ctx, f.website.ID, 1)
+	if err != nil || len(read) != 2 {
+		t.Fatalf("DeliveryRoots(#1) = %+v, %v, want its two roots", read, err)
+	}
+	for i, want := range []code.DeliveryRoot{{Name: "extra", DependsOn: []string{}}, {Name: "app", DependsOn: []string{"extra"}}} {
+		got := read[i]
+		if got.Name != want.Name || got.Kind != code.RootKubernetes || got.State != code.RootSucceeded || got.Reason != "" || got.OrgID != d.OrgID ||
+			!slices.Equal(got.DependsOn, want.DependsOn) || got.StartedAt == nil || got.EndedAt == nil || got.ID == uuid.Nil {
+			t.Errorf("DeliveryRoots(#1)[%d] = %+v, want Kubernetes root %s, succeeded, after %v", i, got, want.Name, want.DependsOn)
+		}
+	}
+	for name, at := range map[string]struct {
+		repoID uuid.UUID
+		number int64
+	}{"another repository's": {f.secret.ID, 1}, "a delivery that isn't": {f.website.ID, 9}} {
+		if read, err := f.c.DeliveryRoots(ctx, at.repoID, at.number); err != nil || len(read) != 0 {
+			t.Errorf("%s DeliveryRoots() = %+v, %v, want none", name, read, err)
+		}
+	}
 }
 
 // joinRenders joins the renders of rendering delivery d's two roots, which must read want, takes its apply, and

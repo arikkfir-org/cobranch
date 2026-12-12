@@ -9162,6 +9162,100 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/deliveries/{number}/roots:
+    get:
+      operationId: listDeliveryRoots
+      x-visitor: true
+      summary: >-
+        The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them; takes
+        repo.read. A delivery that hasn't planned its roots yet has none, and a visitor reads none, since a root's reason
+        says what its command, or the target's cluster, answered.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+      responses:
+        "200":
+          description: The delivery's roots.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryRoots"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/deliveries/{number}/logs:
+    get:
+      operationId: getDeliveryLogs
+      x-visitor: true
+      summary: >-
+        The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each
+        root's preparation first and its own container last, with the values the delivery masks hidden and without the
+        escape sequences a terminal reads: as the controller kept them once the root ended, from its pod while it runs,
+        when they are live and grow; takes repo.read. A root that never started a pod has none, and a visitor reads none.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+      responses:
+        "200":
+          description: The delivery's roots' logs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryLogs"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/deliveries/{number}/logs/{root}/{container}:
+    get:
+      operationId: getDeliveryLog
+      x-visitor: true
+      summary: >-
+        The log of one container of one of a delivery's roots as text, bytes that aren't UTF-8 read as U+FFFD, as
+        getDeliveryLogs reads them; takes repo.read. A container that hasn't logged answers 404, as every one does to a
+        visitor.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+        - name: root
+          in: path
+          required: true
+          description: The root's name among the delivery's roots; `*` for the one root of a delivery to a target that lists none.
+          schema:
+            type: string
+        - name: container
+          in: path
+          required: true
+          description: The container's name, such as terraform for a Terraform root's command, render for a Kubernetes root's render, or cobranch-checkout for the checkout's.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The log.
+          headers:
+            X-Content-Type-Options:
+              description: nosniff, so no browser takes the log for another type.
+              required: true
+              schema:
+                type: string
+          content:
+            "text/plain; charset=utf-8":
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/deliveries/{number}/start:
     post:
       operationId: startDelivery
@@ -12430,7 +12524,7 @@ components:
     Environment:
       type: object
       description: A target of the repository and one of its live branches, delivered to the target's cluster in a namespace of its own. Its sync and health are as the controller last read them.
-      required: [id, target, branch, namespace, renders, sync, state, health, paused, createdAt, version]
+      required: [id, target, branch, namespace, renders, sync, state, health, paused, dryRun, createdAt, version]
       properties:
         id:
           type: string
@@ -12486,6 +12580,9 @@ components:
         paused:
           type: boolean
           description: A paused environment takes no delivery until resumed.
+        dryRun:
+          type: boolean
+          description: Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it. Its deliveries observe its roots and apply nothing.
         latestDelivery:
           $ref: "#/components/schemas/Delivery"
         createdAt:
@@ -12662,7 +12759,7 @@ components:
     Delivery:
       type: object
       description: One delivery of an environment, numbered in its repository. Its target's annotation on its commit, delivery/<target>, says how it goes.
-      required: [id, number, environmentID, target, branch, kind, subject, trigger, state, reason, queuedAt, version]
+      required: [id, number, environmentID, target, branch, kind, subject, trigger, state, reason, dryRun, queuedAt, version]
       properties:
         id:
           type: string
@@ -12701,7 +12798,10 @@ components:
           $ref: "#/components/schemas/DeliveryState"
         reason:
           type: string
-          description: Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
+          description: Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
+        dryRun:
+          type: boolean
+          description: Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started.
         startedBy:
           $ref: "#/components/schemas/Principal"
         queuedAt:
@@ -12721,6 +12821,68 @@ components:
       type: string
       description: Where a delivery stands. Waiting deliveries wait for a member to start them; queued ones for the controller. A teardown is deleting until what its environment held is gone. A superseded one is cancelled, saying by which.
       enum: [waiting, queued, rendering, applying, deleting, succeeded, failed, cancelled]
+    DeliveryRoots:
+      type: object
+      required: [roots]
+      properties:
+        roots:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryRoot"
+    DeliveryRoot:
+      type: object
+      description: One of the roots a delivery runs, each in a pod of its own, a root of its commit's /cobranch.yaml.
+      required: [name, kind, dependsOn, state, reason]
+      properties:
+        name:
+          type: string
+          description: Its name in /cobranch.yaml; `*` for the one root of a delivery to a target that lists none.
+        kind:
+          type: string
+          description: What runs it. Terraform runs in the root's directory; kubernetes is a render of manifests.
+          enum: [terraform, kubernetes]
+        dependsOn:
+          type: array
+          description: The names of the roots that must succeed before it starts.
+          items:
+            type: string
+        state:
+          type: string
+          description: Where it stands. It waits for the roots it depends on, or for room; runs in its pod; applies, for a Kubernetes root whose render is in; and is skipped when a root it depends on didn't succeed.
+          enum: [waiting, running, applying, succeeded, failed, skipped]
+        reason:
+          type: string
+          description: Why it failed or was skipped; empty otherwise.
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+    DeliveryLogs:
+      type: object
+      required: [logs]
+      properties:
+        logs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryLog"
+    DeliveryLog:
+      type: object
+      description: The log of one container of a delivery's root's pod, with the values the delivery masks hidden and without the escape sequences a terminal reads.
+      required: [root, container, text, live]
+      properties:
+        root:
+          type: string
+          description: The root's name.
+        container:
+          type: string
+        text:
+          type: string
+          description: The log, its bytes that aren't UTF-8 replaced.
+        live:
+          type: boolean
+          description: Whether it was read from the running pod, and grows until the root ends.
     AnnotationStatus:
       type: string
       description: Where an annotation stands, in any order its principal sets them.
