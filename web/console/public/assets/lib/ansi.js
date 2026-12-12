@@ -18,17 +18,19 @@ const colourTone = (n) => (n === 8 ? "muted" : n >= 0 && n < 16 ? basicTones[n %
 const plain = { tone: null, bold: false, dim: false, italic: false, underline: false };
 
 // styled is the style after an SGR sequence's parameters, applied in order. A parameter it doesn't draw (a background,
-// inverse, blink) leaves the style as it is; an extended colour's own parameters are read past.
+// inverse, blink) leaves the style as it is. A parameter's colon sub-parameters belong to it (4:3 is a curly
+// underline, 38:2::255:0:0 a colour of 24 bits); an extended colour written with semicolons has its own parameters
+// read past.
 function styled(style, parameters) {
-  const codes = parameters === "" ? [0] : parameters.split(/[;:]/).map((p) => (p === "" ? 0 : Number(p)));
+  const codes = parameters.split(";").map((p) => p.split(":").map((n) => (n === "" ? 0 : Number(n))));
   const next = { ...style };
   for (let i = 0; i < codes.length; i++) {
-    const code = codes[i];
+    const [code, ...subs] = codes[i];
     if (code === 0) Object.assign(next, plain);
     else if (code === 1) next.bold = true;
     else if (code === 2) next.dim = true;
     else if (code === 3) next.italic = true;
-    else if (code === 4) next.underline = true;
+    else if (code === 4) next.underline = subs[0] !== 0;
     else if (code === 22) Object.assign(next, { bold: false, dim: false });
     else if (code === 23) next.italic = false;
     else if (code === 24) next.underline = false;
@@ -36,10 +38,9 @@ function styled(style, parameters) {
     else if (code === 39) next.tone = null;
     else if (code >= 90 && code <= 97) next.tone = colourTone(code - 90 + 8);
     else if (code === 38 || code === 48) {
-      const kind = codes[i + 1];
-      const colour = kind === 5 ? colourTone(codes[i + 2]) : null;
-      if (code === 38) next.tone = colour;
-      i += kind === 5 ? 2 : kind === 2 ? 4 : 1;
+      const colour = subs.length ? subs : codes.slice(i + 1, i + 3).map(([n]) => n);
+      if (code === 38) next.tone = colour[0] === 5 ? colourTone(colour[1]) : null;
+      if (!subs.length) i += colour[0] === 5 ? 2 : colour[0] === 2 ? 4 : 1;
     }
   }
   return next;

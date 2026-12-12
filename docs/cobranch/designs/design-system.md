@@ -138,8 +138,9 @@ code, a name or an id. Both are open-source (SIL Open Font License) and served w
 | Code/Large | JetBrains Mono Medium | 20 / 28 | Branch name as a page title |
 | Code/Medium | JetBrains Mono Regular | 13 / 20 | Branch names in rows, code blocks |
 | Code/Small | JetBrains Mono Regular | 12 / 16 | SHAs, issue keys, file paths, environments |
+| Code/Small Strong | JetBrains Mono Bold | 12 / 16 | Bold text in a log line, where the log's own ANSI codes ask for it |
 
-Weights stop at Semi Bold: hierarchy comes from size and colour (`fg/default` against `fg/muted`), not from bold text.
+Weights stop at Semi Bold: hierarchy comes from size and colour (`fg/default` against `fg/muted`), not from bold text. Code/Small Strong is the one exception, and it is not hierarchy: it draws the bold a tool asked for in its own log.
 
 ## Spacing, radii and elevation
 
