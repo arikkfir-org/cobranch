@@ -113,6 +113,8 @@ var conflicts = map[error]string{
 	code.ErrDeliveryNotWaiting:   "delivery.not_waiting",
 	code.ErrRunActive:            "run.active",
 	code.ErrNotManual:            "job.not_manual",
+
+	repos.ErrTerraformEnvironments: "repository.terraform_environments",
 }
 
 // refuse is a field's error with a code and, when reason is set, a stable reason beside it.

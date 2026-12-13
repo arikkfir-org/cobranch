@@ -52,10 +52,10 @@ func (q *Queries) ChangeOwnLimits(ctx context.Context, arg ChangeOwnLimitsParams
 }
 
 const countRepositories = `-- name: CountRepositories :one
-SELECT count(*) FROM repositories WHERE org_id = $1
+SELECT count(*) FROM repositories WHERE org_id = $1 AND deleting_at IS NULL
 `
 
-// CountRepositories counts the organization's repositories.
+// CountRepositories counts the organization's repositories, but those being deleted.
 func (q *Queries) CountRepositories(ctx context.Context, orgID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countRepositories, orgID)
 	var count int64
@@ -64,10 +64,11 @@ func (q *Queries) CountRepositories(ctx context.Context, orgID uuid.UUID) (int64
 }
 
 const gitData = `-- name: GitData :one
-SELECT coalesce(sum(size), 0)::bigint FROM packs WHERE org_id = $1 AND state = 'active'
+SELECT coalesce(sum(p.size), 0)::bigint FROM packs p WHERE p.org_id = $1 AND p.state = 'active'
+  AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL)
 `
 
-// GitData sums the bytes of the organization's repositories' active packs.
+// GitData sums the bytes of the organization's repositories' active packs, but those of repositories being deleted.
 func (q *Queries) GitData(ctx context.Context, orgID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, gitData, orgID)
 	var column_1 int64
@@ -162,8 +163,9 @@ func (q *Queries) OrganizationLimits(ctx context.Context, orgID uuid.UUID) (Orga
 }
 
 const organizationUsage = `-- name: OrganizationUsage :one
-SELECT (SELECT count(*) FROM repositories r WHERE r.org_id = $1::uuid)::bigint AS repositories,
-       (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = $1::uuid AND p.state = 'active')::bigint AS git_data
+SELECT (SELECT count(*) FROM repositories r WHERE r.org_id = $1::uuid AND r.deleting_at IS NULL)::bigint AS repositories,
+       (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = $1::uuid AND p.state = 'active'
+          AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data
 `
 
 type OrganizationUsageRow struct {
@@ -171,7 +173,8 @@ type OrganizationUsageRow struct {
 	GitData      int64
 }
 
-// OrganizationUsage counts the organization's repositories and sums the bytes of their active packs.
+// OrganizationUsage counts the organization's repositories and sums the bytes of their active packs, but those of
+// repositories being deleted.
 func (q *Queries) OrganizationUsage(ctx context.Context, orgID uuid.UUID) (OrganizationUsageRow, error) {
 	row := q.db.QueryRow(ctx, organizationUsage, orgID)
 	var i OrganizationUsageRow

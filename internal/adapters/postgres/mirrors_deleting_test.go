@@ -111,7 +111,7 @@ func TestMirrorStoreRemove(t *testing.T) {
 	}
 	exec(ctx, t, f.pool, "UPDATE installation_settings SET mirrors = 'forbidden'")
 	removal := f.claimDue(t, site.ID)
-	if removal.State != mirrors.StateDeleting || removal.OrgDeleting {
+	if removal.State != mirrors.StateDeleting || removal.RepoDeleting {
 		t.Errorf("Claim() = %+v, want the mirror deleting, its organization live", removal)
 	}
 	if held, err := f.store.Finish(ctx, removal, mirrors.Outcome{Reason: "GitHub refused", DueAt: time.Now().Add(time.Minute)}); err != nil || !held {
@@ -168,7 +168,7 @@ func TestOrgStoreDeleteMirrors(t *testing.T) {
 		t.Errorf("Purgeable() = %+v, %v, want none: a mirror is being deleted", due, err)
 	}
 	removal, found, err := f.store.Claim(ctx, time.Minute)
-	if err != nil || !found || removal.ID != site.ID || !removal.OrgDeleting {
+	if err != nil || !found || removal.ID != site.ID || !removal.RepoDeleting {
 		t.Fatalf("Claim() = %+v, %v, %v, want the GitHub mirror, its organization being deleted", removal, found, err)
 	}
 	if c, found, err := f.store.Claim(ctx, time.Minute); found || err != nil {

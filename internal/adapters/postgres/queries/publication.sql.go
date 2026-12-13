@@ -382,11 +382,11 @@ func (q *Queries) LockCheckedOrganization(ctx context.Context, orgID uuid.UUID) 
 }
 
 const lockCheckedRepository = `-- name: LockCheckedRepository :one
-SELECT id FROM repositories WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE
+SELECT id FROM repositories WHERE id = $1 AND org_id = $2 AND deleting_at IS NULL FOR NO KEY UPDATE
 `
 
 // LockCheckedRepository locks the organization's repository to the end of the transaction, so two checks started at
-// once are made one after the other: no row when the repository isn't the organization's.
+// once are made one after the other: no row when the repository isn't the organization's, or is being deleted.
 func (q *Queries) LockCheckedRepository(ctx context.Context, repoID uuid.UUID, orgID uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockCheckedRepository, repoID, orgID)
 	var id uuid.UUID

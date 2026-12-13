@@ -145,11 +145,11 @@ func removeCases() []removeCase {
 	const refused = "GitHub refused deleting the repository's rulesets: an organization's policy keeps them."
 	return []removeCase{
 		{name: "a deleted mirror lets its repository go", wantRemoved: true, wantRelease: released},
-		{name: "a deleted organization's mirror archives its repository", set: func(r *protectRun) { r.claimed.OrgDeleting = true },
+		{name: "a deleted organization's mirror archives its repository", set: func(r *protectRun) { r.claimed.RepoDeleting = true },
 			wantRemoved: true, wantRelease: &mirrors.GitHubRelease{Description: released.Description, Homepage: released.Homepage, Archived: true,
 				ArchivedDescription: "Archived mirror of https://cobranch.example/acme/site, which was deleted."}},
 		{name: "without the Console's URL the archive names the repository's path", set: func(r *protectRun) {
-			r.claimed.OrgDeleting, r.settings.ConsoleURL = true, ""
+			r.claimed.RepoDeleting, r.settings.ConsoleURL = true, ""
 		}, wantRemoved: true, wantRelease: &mirrors.GitHubRelease{Description: "Mirror of acme/site on Cobranch; changes go there.", Archived: true,
 			ArchivedDescription: "Archived mirror of acme/site on Cobranch, which was deleted."}},
 		{name: "without a GitHub App the repository keeps its rulesets", set: func(r *protectRun) { r.app = nil }, wantRemoved: true,

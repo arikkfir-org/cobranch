@@ -7,9 +7,10 @@ SELECT
     coalesce((SELECT array_agg(p.name ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::text[] AS packs,
     coalesce((SELECT array_agg(p.upload_id ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::uuid[] AS pack_uploads;
 
--- LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time.
+-- LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time: no row once
+-- it is being deleted, which waits for the push it holds.
 -- name: LockRepository :one
-SELECT org_id FROM repositories WHERE id = $1 FOR UPDATE;
+SELECT org_id FROM repositories WHERE id = $1 AND deleting_at IS NULL FOR UPDATE;
 
 -- name: PushRecorded :one
 SELECT EXISTS (SELECT 1 FROM pushes WHERE id = $1);
@@ -112,9 +113,10 @@ UPDATE pushes SET processed_at = now(), error = '' WHERE id = $1;
 UPDATE pushes SET attempts = attempts + 1, error = @message, retry_at = now() + make_interval(secs => @delay::float8)
 WHERE id = @id AND processed_at IS NULL;
 
--- CrowdedRepositories lists the repositories that have at least threshold active packs, for compaction.
+-- CrowdedRepositories lists the live repositories that have at least threshold active packs, for compaction.
 -- name: CrowdedRepositories :many
-SELECT repo_id FROM packs WHERE state = 'active' GROUP BY repo_id HAVING count(*) >= @threshold::bigint ORDER BY repo_id;
+SELECT p.repo_id FROM packs p JOIN repositories r ON r.id = p.repo_id AND r.deleting_at IS NULL
+WHERE p.state = 'active' GROUP BY p.repo_id HAVING count(*) >= @threshold::bigint ORDER BY p.repo_id;
 
 -- SupersedePacks marks the repository's active packs named superseded, once compaction listed the pack that holds
 -- their objects.

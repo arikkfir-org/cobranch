@@ -61,6 +61,16 @@ type Store interface {
 	PublicEntries(ctx context.Context, withoutIDs []uuid.UUID, after *HomeCursor, limit int) ([]HomeEntry, error)
 	// PublicAccess reads what the installation allows of public access.
 	PublicAccess(ctx context.Context) (orgs.PublicAccess, error)
+	// Delete makes the repository Deleting at the time for actor, if it and its organization are live: it frees its
+	// slugs, deletes every grant on it, turns its GitHub mirrors deleting and cancels its unfinished work. ErrNotFound
+	// once either is being deleted; ErrTerraformEnvironments while environments of its hold Terraform roots.
+	Delete(ctx context.Context, actor uuid.UUID, repo Repository, at time.Time) error
+	// Purgeable lists the repositories being deleted whose rows may go: those whose teardowns and mirrors' releases all
+	// ended, and those deleted before the time.
+	Purgeable(ctx context.Context, before time.Time) ([]Purgeable, error)
+	// Purge deletes a repository being deleted with every row of it and the principals it owns, naming nobody; false
+	// when it isn't one.
+	Purge(ctx context.Context, p Purgeable) (bool, error)
 }
 
 // The permissions this slice checks.
@@ -480,7 +490,8 @@ func wrap(what string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted), errors.Is(err, ErrOrganizationPrivate):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted), errors.Is(err, ErrOrganizationPrivate),
+		errors.Is(err, ErrTerraformEnvironments):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

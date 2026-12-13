@@ -342,7 +342,7 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt, PublicationCleared: r.PublicationCleared}),
 			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
 			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger), OrgSlug: r.OrgSlug, RepoSlug: r.RepoSlug,
-			OrgDeleting: r.OrgDeleting}, true
+			RepoDeleting: r.RepoDeleting}, true
 		if r.RemoteRefs != nil {
 			if err := json.Unmarshal(r.RemoteRefs, &claimed.RemoteRefs); err != nil {
 				return fmt.Errorf("decoding what the remote of mirror %s held: %w", r.ID, err)
@@ -415,7 +415,7 @@ func (s *MirrorStore) remove(ctx context.Context, c mirrors.Claimed, o mirrors.O
 		if held = rowCount > 0; !held {
 			return nil
 		}
-		details := map[string]any{"repo": c.RepoID, "url": c.URL, "released": o.Reason == "", "archived": o.Reason == "" && c.OrgDeleting}
+		details := map[string]any{"repo": c.RepoID, "url": c.URL, "released": o.Reason == "", "archived": o.Reason == "" && c.RepoDeleting}
 		if o.Reason != "" {
 			details["reason"] = o.Reason
 		}

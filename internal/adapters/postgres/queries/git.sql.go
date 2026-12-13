@@ -93,10 +93,11 @@ func (q *Queries) ClaimPush(ctx context.Context) (ClaimPushRow, error) {
 }
 
 const crowdedRepositories = `-- name: CrowdedRepositories :many
-SELECT repo_id FROM packs WHERE state = 'active' GROUP BY repo_id HAVING count(*) >= $1::bigint ORDER BY repo_id
+SELECT p.repo_id FROM packs p JOIN repositories r ON r.id = p.repo_id AND r.deleting_at IS NULL
+WHERE p.state = 'active' GROUP BY p.repo_id HAVING count(*) >= $1::bigint ORDER BY p.repo_id
 `
 
-// CrowdedRepositories lists the repositories that have at least threshold active packs, for compaction.
+// CrowdedRepositories lists the live repositories that have at least threshold active packs, for compaction.
 func (q *Queries) CrowdedRepositories(ctx context.Context, threshold int64) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, crowdedRepositories, threshold)
 	if err != nil {
@@ -271,10 +272,11 @@ func (q *Queries) ListenPushes(ctx context.Context) error {
 }
 
 const lockRepository = `-- name: LockRepository :one
-SELECT org_id FROM repositories WHERE id = $1 FOR UPDATE
+SELECT org_id FROM repositories WHERE id = $1 AND deleting_at IS NULL FOR UPDATE
 `
 
-// LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time.
+// LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time: no row once
+// it is being deleted, which waits for the push it holds.
 func (q *Queries) LockRepository(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, lockRepository, id)
 	var org_id uuid.UUID

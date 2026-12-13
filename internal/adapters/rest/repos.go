@@ -25,6 +25,7 @@ type Repositories interface {
 	OfRun(ctx context.Context, orgSlug, slug string) (repos.Repository, error)
 	ByID(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (repos.Repository, []string, error)
 	Update(ctx context.Context, v repos.Viewer, repoID uuid.UUID, in repos.Input) (repos.Repository, error)
+	Delete(ctx context.Context, v repos.Viewer, repoID uuid.UUID) error
 	SetVisibility(ctx context.Context, v repos.Viewer, repoID uuid.UUID, visibility repos.Visibility) (repos.Repository, error)
 	Preview(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (auth.Preview, error)
 	Access(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]repos.Access, error)
@@ -188,6 +189,29 @@ func (a api) UpdateRepository(ctx context.Context, req UpdateRepositoryRequestOb
 		return nil, fail(err, "repository")
 	}
 	return UpdateRepository200JSONResponse(repository(updatedRepository, permissions)), nil
+}
+
+// DeleteRepository deletes the repository the slugs name, once If-Match names its ETag as the caller reads it, or *.
+func (a api) DeleteRepository(ctx context.Context, req DeleteRepositoryRequestObject) (DeleteRepositoryResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, permissions, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	current, err := bodyTag("repository", repository(repo, permissions), nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := tagMatch(req.Params.IfMatch, current, "repository"); err != nil {
+		return nil, err
+	}
+	if err := a.repos.Delete(ctx, v, repo.ID); err != nil {
+		return nil, fail(err, "repository")
+	}
+	return DeleteRepository204Response{}, nil
 }
 
 // ListRepositoryRoles lists the roles the repository grants.

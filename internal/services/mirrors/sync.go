@@ -42,9 +42,9 @@ type Claimed struct {
 	RemoteRefs map[string]string
 	// OrgSlug and RepoSlug name its repository in the Console's paths, which a GitHub mirror's description points to.
 	OrgSlug, RepoSlug string
-	// OrgDeleting is whether its organization is being deleted, with the repository: a GitHub mirror being deleted
-	// then archives its repository, rather than only let it go.
-	OrgDeleting bool
+	// RepoDeleting is whether its repository is being deleted, by itself or with its organization: a GitHub mirror
+	// being deleted then archives its repository, rather than only let it go.
+	RepoDeleting bool
 }
 
 // Trigger is what made a mirror due its sync.

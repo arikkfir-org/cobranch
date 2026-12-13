@@ -22,6 +22,7 @@ type Repositories interface {
 	Visits(ctx context.Context, v repos.Viewer, repo repos.Repository) (bool, error)
 	VisitorByID(ctx context.Context, v repos.Viewer, id uuid.UUID) (bool, error)
 	Update(ctx context.Context, v repos.Viewer, repoID uuid.UUID, in repos.Input) (repos.Repository, error)
+	Delete(ctx context.Context, v repos.Viewer, repoID uuid.UUID) error
 	SetVisibility(ctx context.Context, v repos.Viewer, repoID uuid.UUID, visibility repos.Visibility) (repos.Repository, error)
 	Preview(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (auth.Preview, error)
 	Access(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]repos.Access, error)
