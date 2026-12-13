@@ -420,20 +420,20 @@ WHERE e.deleted_at IS NULL AND e.health = 'progressing' AND e.revision IS NOT NU
 ORDER BY e.id;
 
 -- DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
--- deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
--- down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
+-- deliveries is working or waits: those of repositories or organizations being deleted that had no teardown since,
+-- which tears them down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
 -- whose Terraform roots were last planned their Terraform drift interval ago or longer, unless paused; and the others
 -- last looked at their drift interval ago or longer. Either interval is the installation's (@interval_seconds) where
 -- their target sets none. One that waits for its next try is not looked at before it: a comparison would queue a resync
 -- of its last render in the try's place.
 -- name: DueEnvironments :many
 SELECT e.id, e.repo_id
-FROM environments e JOIN organizations o ON o.id = e.org_id
+FROM environments e JOIN organizations o ON o.id = e.org_id JOIN repositories r ON r.id = e.repo_id
 WHERE e.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
       AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'))
-  AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
-          AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
+  AND CASE WHEN o.deleting_at IS NOT NULL OR r.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t
+          WHERE t.environment_id = e.id AND t.kind = 'teardown' AND t.queued_at >= least(o.deleting_at, r.deleting_at))
       ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
         OR (NOT e.paused AND e.terraform IS NOT NULL
           AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
@@ -442,5 +442,5 @@ WHERE e.deleted_at IS NULL
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
           <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, @interval_seconds::double precision)))
       END
-ORDER BY o.deleting_at IS NULL, coalesce(e.observed_at, e.created_at), e.id
+ORDER BY o.deleting_at IS NULL AND r.deleting_at IS NULL, coalesce(e.observed_at, e.created_at), e.id
 LIMIT @lim;

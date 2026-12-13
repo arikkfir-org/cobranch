@@ -133,7 +133,7 @@ func queueRuns(ctx context.Context, q *queries.Queries, e jobs.Event) ([]int64, 
 	if err != nil {
 		return nil, fmt.Errorf("finding commit %s: %w", e.SHA, err)
 	}
-	if live, err := liveOrganization(ctx, q, e.RepoID); err != nil || !live {
+	if live, err := liveRepository(ctx, q, e.RepoID); err != nil || !live {
 		return nil, err
 	}
 	if err := q.LockRunQueue(ctx, e.RepoID); err != nil {

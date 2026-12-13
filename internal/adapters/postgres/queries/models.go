@@ -482,6 +482,8 @@ type Repository struct {
 	CreatedBy    *uuid.UUID
 	CreatedAt    time.Time
 	Public       bool
+	DeletingAt   *time.Time
+	DeletedBy    *uuid.UUID
 }
 
 type Review struct {

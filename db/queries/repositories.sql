@@ -18,16 +18,16 @@ SELECT * FROM repositories WHERE id = $1;
 
 -- name: UpdateRepository :execrows
 UPDATE repositories SET slug = @slug, name = @name, description = @description
-WHERE id = @id;
+WHERE id = @id AND deleting_at IS NULL;
 
--- RepositoriesAmong lists those of ids that are the organization's repositories, by slug.
+-- RepositoriesAmong lists those of ids that are the organization's live repositories, by slug.
 -- name: RepositoriesAmong :many
-SELECT * FROM repositories WHERE org_id = @org_id AND id = ANY (@ids::uuid[]) ORDER BY slug;
+SELECT * FROM repositories WHERE org_id = @org_id AND id = ANY (@ids::uuid[]) AND deleting_at IS NULL ORDER BY slug;
 
 -- RepositoryPermissions lists the permissions the principal holds at the repository: those of the roles its grants
 -- there give, those of its roles at the repository's organization, and, for an agent the repository's main
 -- /cobranch.yaml declares, those it declares there until it is retired, each kept to the repository's own, which
--- repo_permissions lists.
+-- repo_permissions lists. A repository being deleted gives nobody anything.
 -- name: RepositoryPermissions :many
 SELECT DISTINCT p.permission::text AS permission FROM (
     SELECT unnest(r.permissions) AS permission FROM grants g JOIN roles r ON r.id = g.role_id
@@ -39,13 +39,14 @@ SELECT DISTINCT p.permission::text AS permission FROM (
     SELECT unnest(a.permissions) FROM agents a
     WHERE a.principal_id = @principal_id AND a.repo_id = @repo_id::uuid AND a.retired_at IS NULL
 ) p WHERE p.permission = ANY (@repo_permissions::text[])
+  AND EXISTS (SELECT 1 FROM repositories l WHERE l.id = @repo_id::uuid AND l.deleting_at IS NULL)
 ORDER BY 1;
 
 -- RepositoriesWith lists the IDs of the organization's repositories where the principal holds the permission,
 -- through a grant on the repository, a role at the organization, or what a repository's agent declares there: every
--- one of them when a role at the organization holds it.
+-- one of them when a role at the organization holds it. A repository being deleted is none of them.
 -- name: RepositoriesWith :many
-SELECT rp.id FROM repositories rp WHERE rp.org_id = @org_id AND (
+SELECT rp.id FROM repositories rp WHERE rp.org_id = @org_id AND rp.deleting_at IS NULL AND (
     EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
             WHERE g.principal_id = @principal_id AND g.scope = 'organization' AND g.scope_id = rp.org_id
               AND @permission::text = ANY (r.permissions))
@@ -64,7 +65,7 @@ ORDER BY rp.slug;
 -- name: PublicRepositoryPermissions :many
 SELECT DISTINCT unnest(r.permissions)::text AS permission FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
 JOIN repositories rp ON rp.id = g.scope_id
-WHERE g.scope = 'repository' AND g.scope_id = @repo_id::uuid
+WHERE g.scope = 'repository' AND g.scope_id = @repo_id::uuid AND rp.deleting_at IS NULL
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
   AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
 ORDER BY 1;
@@ -73,7 +74,7 @@ ORDER BY 1;
 -- to everyone, as PublicRepositoryPermissions answers at each.
 -- name: PublicRepositoriesWith :many
 SELECT rp.id FROM repositories rp
-WHERE rp.org_id = @org_id::uuid AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+WHERE rp.org_id = @org_id::uuid AND rp.deleting_at IS NULL AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
   AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
   AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
               WHERE g.scope = 'repository' AND g.scope_id = rp.id
@@ -96,7 +97,7 @@ SELECT v.id, v.public FROM (
                  AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id))
                  AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = @owner_role_id
                                    AND o.scope = 'organization' AND o.scope_id = rp.org_id)) AS shared
-    FROM repositories rp WHERE rp.org_id = @org_id
+    FROM repositories rp WHERE rp.org_id = @org_id AND rp.deleting_at IS NULL
 ) v WHERE v.public OR v.shared;
 
 -- RepositoryGrants lists the roles that reach the repository, with who holds them and since when, by display name:
@@ -171,7 +172,7 @@ SELECT r.id, o.slug AS org_slug, o.name AS org_name, r.slug, r.name, r.descripti
 FROM repositories r
 JOIN organizations o ON o.id = r.org_id
 JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC, p.id DESC LIMIT 1)
-WHERE r.public AND o.public AND o.deleting_at IS NULL AND r.id <> ALL (@without_ids::uuid[])
+WHERE r.public AND o.public AND o.deleting_at IS NULL AND r.deleting_at IS NULL AND r.id <> ALL (@without_ids::uuid[])
   AND (NOT @paged::boolean
     OR lp.committed_at < @after_pushed_at::timestamptz
     OR (lp.committed_at = @after_pushed_at::timestamptz AND (o.slug, r.slug) > (@after_org_slug::text, @after_slug::text)))

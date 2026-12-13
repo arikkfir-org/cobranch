@@ -405,12 +405,12 @@ func findTask(ctx context.Context, q *queries.Queries, orgID uuid.UUID, number i
 }
 
 // Assign numbers the task in its organization and records it for actor, Queued, and answers it; orgs.ErrNotFound
-// once the organization is being deleted. Called with the context of another store's transaction, it records the task
-// in that transaction (agents.Store).
+// once the organization, or the repository the task works in, is being deleted. Called with the context of another
+// store's transaction, it records the task in that transaction (agents.Store).
 func (s *AgentStore) Assign(ctx context.Context, actor uuid.UUID, t agents.Task) (agents.Task, error) {
 	var out agents.Task
 	err := s.db.In(t.OrgID).Transact(ctx, "recording the task", actor, func(ctx context.Context, q *queries.Queries) error {
-		live, err := liveOrg(ctx, q, t.OrgID)
+		live, err := liveTaskScope(ctx, q, t)
 		if err != nil {
 			return err
 		}
@@ -437,6 +437,15 @@ func (s *AgentStore) Assign(ctx context.Context, actor uuid.UUID, t agents.Task)
 		return err
 	})
 	return out, err
+}
+
+// liveTaskScope holds what a task works in against its deletion, as liveRepository does, and answers whether it is
+// live: its repository and organization for a task in a repository, its organization for any other.
+func liveTaskScope(ctx context.Context, q *queries.Queries, t agents.Task) (bool, error) {
+	if t.RepoID != uuid.Nil {
+		return liveRepository(ctx, q, t.RepoID)
+	}
+	return liveOrg(ctx, q, t.OrgID)
 }
 
 // orEmpty is *s, or empty for nil.

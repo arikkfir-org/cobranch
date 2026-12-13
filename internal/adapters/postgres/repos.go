@@ -30,7 +30,7 @@ var _ repos.Store = (*RepoStore)(nil)
 
 // repoConflicts maps the constraints a unique violation names to the domain's errors.
 var repoConflicts = map[string]error{
-	"repositories_org_id_slug_key": repos.ErrSlugTaken,
+	"repositories_live_slug": repos.ErrSlugTaken,
 }
 
 // transact runs fn in a transaction that acts for actor (transact), mapping a conflict to the domain's error.
@@ -144,11 +144,14 @@ func (s *RepoStore) ByPath(ctx context.Context, orgSlug, slug string) (repos.Rep
 	return repository(row.Repository, visibilities), nil
 }
 
-// ByID finds a repository.
+// ByID finds a repository, unless it is being deleted.
 func (s *RepoStore) ByID(ctx context.Context, id uuid.UUID) (repos.Repository, error) {
 	row, err := s.db.Of(Repositories, id).RepositoryByID(ctx, id)
 	if err != nil {
 		return repos.Repository{}, wrapRepo("finding the repository", err)
+	}
+	if row.DeletingAt != nil {
+		return repos.Repository{}, repos.ErrNotFound
 	}
 	visibilities, err := s.visibilities(ctx, row.OrgID)
 	if err != nil {

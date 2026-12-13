@@ -5107,6 +5107,38 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteRepository
+      summary: >-
+        Deletes a repository, with everything it holds; takes repo.manage. It is gone for everyone at once: its slug
+        and old slugs are free, every grant on it is gone, and its runs, tasks and deliveries that haven't started
+        applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its
+        data, its Git data among it, deleted once they are, within a day; its issues stay in the organization, attached
+        to no repository. It can't be undone. While environments of its
+        hold Terraform roots, which can't be torn down once it is gone, it is refused (409
+        repository.terraform_environments). The deletion names the ETag of the repository it was decided on in
+        If-Match; without it, the answer is 428, and 412 once the repository changed.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/ifMatchRepository"
+      responses:
+        "204":
+          description: The repository is deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/visibility:
     put:
       operationId: setRepositoryVisibility
@@ -10094,7 +10126,7 @@ components:
     ifMatchRepository:
       name: If-Match
       in: header
-      description: The ETag of the repository the change was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
+      description: The ETag of the repository the change or deletion was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
       schema:
         type: string
     ifMatchSecret:

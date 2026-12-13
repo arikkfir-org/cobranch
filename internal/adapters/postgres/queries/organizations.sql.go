@@ -222,9 +222,11 @@ WHERE r.id = $1
 FOR SHARE OF o
 `
 
-// HoldRepositoryOrganization holds the organization of a repository against its deletion until the transaction ends,
-// since a deletion takes its row FOR NO KEY UPDATE first, and answers whether it is live: false once it is being
-// deleted. A deletion that waited for the hold then cancels what was queued under it.
+// HoldRepositoryOrganization holds the organization of a repository against its deletion, and against the deletion of
+// any of its repositories, until the transaction ends, since either deletion takes the organization's row FOR NO KEY
+// UPDATE first, and answers whether it is live: false once it is being deleted. A deletion that waited for the hold
+// then cancels what was queued under it. RepositoryLive, a statement of its own, then sees a repository's deletion the
+// hold waited for.
 func (q *Queries) HoldRepositoryOrganization(ctx context.Context, id uuid.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, holdRepositoryOrganization, id)
 	var live bool
