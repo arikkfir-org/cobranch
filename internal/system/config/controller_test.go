@@ -92,6 +92,20 @@ func TestLoadControllerDelivery(t *testing.T) {
 			}},
 		{name: "delivery into this cluster without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER": "true"}),
 			wantErr: "COBRANCH_DELIVERY_ACCOUNT"},
+		{name: "repositories that deliver into this cluster", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"platform","name":"deliverer"}}]`}),
+			check: func(c Controller) bool {
+				listed := c.InClusterRepositories.Value
+				return !c.InCluster && len(listed) == 1 && listed[0].ID.String() == "0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90" &&
+					listed[0].ServiceAccount.Namespace == "platform" && listed[0].ServiceAccount.Name == "deliverer"
+			}},
+		{name: "a listed repository without its ID", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"serviceAccount":{"namespace":"platform","name":"deliverer"}}]`}),
+			wantErr: "entry 1 has no id"},
+		{name: "a listed repository without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"name":"deliverer"}}]`}),
+			wantErr: "needs its serviceAccount's namespace and name"},
+		{name: "a repository listed twice", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"a","name":"b"}},{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"c","name":"d"}}]`}),
+			wantErr: "twice"},
+		{name: "listed repositories without pods", env: controllerEnv(map[string]string{"COBRANCH_JOBS_PODS_ENABLED": "false", "COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"a","name":"b"}}]`}),
+			wantErr: "COBRANCH_JOBS_PODS_ENABLED"},
 		{name: "no render timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDER_TIMEOUT": "0s"}), wantErr: "must be positive"},
 		{name: "no Terraform timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_TERRAFORM_TIMEOUT": "0s"}), wantErr: "must be positive"},
 		{name: "other clusters", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_DRIFT_INTERVAL": "1h", "COBRANCH_DELIVERY_TEARDOWN_TIMEOUT": "30m",

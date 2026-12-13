@@ -312,7 +312,7 @@ func TestPrepareWithoutLeaveToMakeNamespaces(t *testing.T) {
 	t.Parallel()
 	needServer(t)
 	err := open(t, stranger).Prepare(context.Background(), environment())
-	if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "the kubeconfig may not make it") {
+	if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "the delivery's credentials may not make it") {
 		t.Errorf("Prepare() as a stranger = %v, want refused", err)
 	}
 }

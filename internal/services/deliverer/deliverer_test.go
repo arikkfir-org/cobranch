@@ -23,6 +23,8 @@ var now = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 // them, in order.
 type world struct {
 	events []string
+	// listedRepositoryIDs are the repositories the operator lets into the installation's own cluster.
+	listedRepositoryIDs []uuid.UUID
 	// The store's: the queued deliveries, those that work, the applies TakeApply answers, where each stands, the
 	// tokens, the Progressing environments and their objects, and what was recorded.
 	queued      []deliverer.Delivery
@@ -406,14 +408,19 @@ var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, Timeou
 	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
 	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute, TerraformTimeout: time.Hour}
 
-// service is a Service over w, at now, delivering into a cluster of its own unless noCluster, and into others.
+// service is a Service over w, at now, delivering into a cluster of its own unless noCluster, where only w's listed
+// repositories do, and into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
 	var t deliverer.Target = target{w}
 	if noCluster {
 		t = nil
 	}
-	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Target: t, Clusters: clusters{w}, Secrets: vault{w},
-		Archive: archive{w}}, s)
+	repositoryTargets := map[uuid.UUID]deliverer.Target{}
+	for _, id := range w.listedRepositoryIDs {
+		repositoryTargets[id] = target{w}
+	}
+	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Target: t, RepositoryTargets: repositoryTargets,
+		Clusters: clusters{w}, Secrets: vault{w}, Archive: archive{w}}, s)
 	svc.SetClock(func() time.Time { return now })
 	return svc
 }
@@ -544,8 +551,10 @@ func TestFollowApplies(t *testing.T) {
 			want:      applying(`recorded failed, healthy: failed "Preparing namespace website-x failed: namespace website-x exists, and isn't this environment's"`),
 			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
 		{name: "no cluster any more", noCluster: true, working: rendered, taken: true,
-			want:      applying(`recorded failed, healthy: failed "This installation delivers to no cluster of its own"`),
+			want:      applying(`recorded failed, healthy: failed "This installation requires a clusterSecretID on every target"`),
 			inventory: []string{"ConfigMap/site:unknown", "ConfigMap/old:unknown"}},
+		{name: "a listed repository, where no other delivers into the installation's cluster", noCluster: true, listed: true, working: rendered, taken: true,
+			want: applied(`recorded succeeded, healthy: successful "Healthy"`), inventory: []string{"ConfigMap/site:healthy", "ConfigMap/settings:healthy"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, tt.run)
@@ -640,6 +649,8 @@ type followCase struct {
 	working   func(*deliverer.Working)
 	pod       *runner.Pod
 	noCluster bool
+	// listed is whether the operator listed the delivery's repository.
+	listed    bool
 	taken     bool
 	world     func(*world)
 	want      []string
@@ -667,6 +678,9 @@ func (tt followCase) run(t *testing.T) {
 	}
 	if tt.world != nil {
 		tt.world(w)
+	}
+	if tt.listed {
+		w.listedRepositoryIDs = []uuid.UUID{d.RepoID}
 	}
 	if err := service(w, settings, tt.noCluster).Follow(context.Background()); err != nil {
 		t.Fatalf("Follow() = %v", err)

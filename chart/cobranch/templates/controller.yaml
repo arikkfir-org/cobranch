@@ -59,6 +59,10 @@ controller's defaults stand in for what is unset. */}}
   "BACKOFF_RETRIES" ($delivery.backoff | default dict).retries
   "TEARDOWN_TIMEOUT" $delivery.teardownTimeout
   "CLUSTERS_ALLOWED_CIDRS" (join "," (dig "clusters" "allowedCIDRs" list $delivery)) }}
+{{- $inClusterRepositories := include "cobranch.inClusterRepositories" . }}
+{{- if ne $inClusterRepositories "[]" }}
+{{- $_ := set $deliveryEnv "IN_CLUSTER_REPOSITORIES" $inClusterRepositories }}
+{{- end }}
 {{- if $inCluster }}
 {{- $_ := merge $deliveryEnv (dict
   "POD_SECURITY" $deliveryInCluster.podSecurity

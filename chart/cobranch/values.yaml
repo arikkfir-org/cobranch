@@ -524,8 +524,8 @@ delivery:
     # the controller makes, labels and fences, applying as the delivery account, a ServiceAccount <release>-delivery
     # that a RoleBinding there alone lets do what <namespace>-<release>-delivery allows. It needs jobs.podsEnabled, and grants
     # the controller more cluster-wide: it creates the environments' namespaces, which an uninstall leaves behind, and
-    # binds roles there. False renders none of it, and those targets' deliveries fail with "this installation delivers
-    # to no cluster of its own". Turn it on only where every organization may make namespaces of the names its
+    # binds roles there. False renders none of it, and those targets' deliveries fail with "this installation requires a
+    # clusterSecretID on every target". Turn it on only where every organization may make namespaces of the names its
     # repositories' targets give.
     enabled: false
     # The Pod Security Standard the environments' namespaces enforce: restricted, baseline or privileged.
@@ -550,6 +550,16 @@ delivery:
     # may hold, such as cert-manager's Certificates. Never NetworkPolicies, LimitRanges or ResourceQuotas: the
     # controller keeps those, and the admission policy refuses the account them.
     rules: []
+    # The repositories you let deliver into this installation's cluster, whatever enabled says, such as your own:
+    # [{id: <the repository's ID>, serviceAccount: {namespace: platform, name: deliverer}}]. For a listed repository,
+    # targets without a clusterSecretID apply as that ServiceAccount, which the controller impersonates. The account,
+    # its namespace and everything it may do are yours to make: Cobranch makes, labels and fences nothing for it, uses
+    # an environment's namespace as it is, and makes a missing one only where the account may. What the cluster's
+    # RBAC grants the account is all its repository can deliver. It needs jobs.podsEnabled. A repository that isn't
+    # listed delivers as enabled says: when false, it is told only that its target needs a clusterSecretID, and
+    # taking a repository off the list ends its delivery into this cluster; when true, it delivers into a namespace
+    # Cobranch fences, like any other.
+    repositories: []
 
 # The Job that migrates the database before the servers of a new version roll out.
 migrate:

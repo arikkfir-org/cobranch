@@ -162,3 +162,43 @@ spec:
   validationActions: [Deny]
 {{- end }}
 {{- end }}
+{{- /* The repositories the operator lets deliver into this installation's cluster, each as a ServiceAccount of the
+operator's: the controller may act as each such account, and the cluster's RBAC for it, the operator's too, bounds what
+its repository delivers (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Listed
+repositories"). */}}
+{{- $impersonatedAccounts := dict }}
+{{- range include "cobranch.inClusterRepositories" . | fromJsonArray }}
+{{- $_ := set $impersonatedAccounts (printf "%s/%s" .serviceAccount.namespace .serviceAccount.name) .serviceAccount }}
+{{- end }}
+{{- range $impersonatedAccounts }}
+---
+# The controller may act as a listed repository's account, {{ .namespace }}/{{ .name }}.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "cobranch.installation" $ }}-impersonation-{{ .name }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "cobranch.labels" (dict "root" $ "component" "delivery") | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [impersonate]
+    resourceNames: [{{ .name }}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "cobranch.installation" $ }}-impersonation-{{ .name }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "cobranch.labels" (dict "root" $ "component" "delivery") | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "cobranch.installation" $ }}-impersonation-{{ .name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "cobranch.controllerAccount" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
