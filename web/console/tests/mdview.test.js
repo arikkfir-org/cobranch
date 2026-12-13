@@ -77,6 +77,6 @@ test("commentsNote", async (t) => {
 });
 
 test("markStyle draws every mark the API writes, with tokens alone", () => {
-  for (const mark of [".md-added", ".md-removed", ".md-changed", "ins.md-added", "del.md-removed", "a.md-changed"]) assert.ok(markStyle.includes(mark), mark);
+  for (const mark of [".md-added", ".md-removed", ".md-changed", "ins.md-added", "del.md-removed", "a.md-changed", "figure.diagram).md-added", "figure.diagram.md-changed"]) assert.ok(markStyle.includes(mark), mark);
   assert.doesNotMatch(markStyle, /#[0-9a-f]{3,8}\b|rgb\(/i);
 });

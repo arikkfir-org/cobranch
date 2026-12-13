@@ -83,7 +83,8 @@ const inlineOrCell = "ins,del,a,tr,td,th,thead,tbody,tfoot";
 // markStyle draws a rendered change in its frame, on top of a rendered document's style, as Commit · Markdown preview
 // does: each block a row, 24px in from the card's sides; an added block on status/success with its bar, a removed one
 // struck through in fg/muted on status/danger, a changed one under a status/info bar, with its added words on
-// status/success and its removed ones struck through on status/danger; a code block's lines, whole.
+// status/success and its removed ones struck through on status/danger; a code block's lines, whole; a drawn diagram
+// marked as the code block it was drawn from.
 export const markStyle = "html{overflow-x:clip}body{padding:var(--space-12) 0}" +
   "body>*{margin:0;padding:var(--space-4) var(--space-24)}body>*+*{margin-top:var(--space-4)}" +
   "body>:is(h1,h2,h3,h4,h5,h6){padding-top:var(--space-8)}" +
@@ -96,8 +97,9 @@ export const markStyle = "html{overflow-x:clip}body{padding:var(--space-12) 0}" 
   row("removed", "var(--color-status-danger-fg)", "var(--color-status-danger-bg)") +
   row("changed", "var(--color-status-info-fg)", "transparent") +
   ".md-removed{color:var(--color-fg-muted);text-decoration:line-through}.md-removed img{opacity:.5}" +
-  "pre.md-added,:is(tr,td,th).md-added,tr.md-added>*{background:var(--color-status-success-bg)}" +
-  "pre.md-removed,:is(tr,td,th).md-removed,tr.md-removed>*{background:var(--color-status-danger-bg)}" +
+  ":is(pre,figure.diagram).md-added,:is(tr,td,th).md-added,tr.md-added>*{background:var(--color-status-success-bg)}" +
+  ":is(pre,figure.diagram).md-removed,:is(tr,td,th).md-removed,tr.md-removed>*{background:var(--color-status-danger-bg)}" +
+  "figure.diagram{margin-inline:var(--space-24)}figure.diagram.md-changed{box-shadow:inset 3px 0 0 var(--color-status-info-fg)}" +
   ":is(td,th).md-changed{box-shadow:inset 3px 0 0 var(--color-status-info-fg)}" +
   ":is(ins,del,a):is(.md-added,.md-removed,.md-changed){padding:0 var(--space-2);border-radius:var(--radius-sm)}" +
   "ins.md-added{background:var(--color-status-success-bg);text-decoration:none}del.md-removed{background:var(--color-status-danger-bg)}" +
