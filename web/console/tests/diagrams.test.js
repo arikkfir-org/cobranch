@@ -1,0 +1,176 @@
+// Tests of lib/diagrams.js, which draws the Mermaid diagrams of a rendered document. Run with
+// `node --test web/console/tests/`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { clean, drawer, look, reason } from "../public/assets/lib/diagrams.js";
+
+// fakeTimers are timers a test fires by hand: fire(ms) runs the pending timeout that waits ms.
+function fakeTimers() {
+  const pending = new Map();
+  let lastID = 0;
+  return {
+    setTimeout: (run, ms) => { pending.set(++lastID, { run, ms }); return lastID; },
+    clearTimeout: (id) => { pending.delete(id); },
+    fire: (ms) => {
+      for (const [id, timeout] of pending) {
+        if (timeout.ms === ms) { pending.delete(id); timeout.run(); return; }
+      }
+      throw new Error("no timeout of " + ms + " ms is pending");
+    },
+    pendingCount: () => pending.size,
+  };
+}
+
+// fakeRenderers start renderers that keep what they were sent: started lists them, each with its posted messages,
+// whether it was stopped, and receive, which answers as its frame would.
+function fakeRenderers() {
+  const started = [];
+  const start = (receive) => {
+    const renderer = { posted: [], stopped: false, receive, post: (message) => renderer.posted.push(message), stop: () => { renderer.stopped = true; } };
+    started.push(renderer);
+    return renderer;
+  };
+  return { started, start };
+}
+
+test("drawer", async (t) => {
+  await t.test("starts no renderer until a diagram asks, then draws one at a time", async () => {
+    const timers = fakeTimers(), renderers = fakeRenderers();
+    const draw = drawer(renderers.start, { timers });
+    assert.equal(renderers.started.length, 0);
+    const first = draw({ source: "a" }), second = draw({ source: "b" });
+    const [renderer] = renderers.started;
+    assert.deepEqual(renderer.posted, [], "nothing is sent before the renderer is ready");
+    renderer.receive({ ready: true });
+    assert.deepEqual(renderer.posted, [{ source: "a", id: "diagram-1" }]);
+    renderer.receive({ id: "diagram-1", svg: "<svg>a</svg>" });
+    assert.deepEqual(await first, { svg: "<svg>a</svg>" });
+    assert.deepEqual(renderer.posted[1], { source: "b", id: "diagram-2" });
+    renderer.receive({ id: "diagram-2", error: "Parse error on line 2:" });
+    assert.deepEqual(await second, { error: "Parse error on line 2:" });
+    assert.equal(renderers.started.length, 1);
+    assert.equal(timers.pendingCount(), 0);
+  });
+
+  await t.test("ignores an answer to another diagram, and one with neither drawing nor error fails", async () => {
+    const timers = fakeTimers(), renderers = fakeRenderers();
+    const draw = drawer(renderers.start, { timers });
+    const answer = draw({ source: "a" });
+    const [renderer] = renderers.started;
+    renderer.receive({ ready: true });
+    renderer.receive({ id: "diagram-7", svg: "<svg>other</svg>" });
+    renderer.receive(null);
+    renderer.receive({ id: "diagram-1" });
+    assert.deepEqual(await answer, { error: "Mermaid gave no drawing" });
+  });
+
+  await t.test("gives up a diagram that takes too long, and the next starts another renderer", async () => {
+    const timers = fakeTimers(), renderers = fakeRenderers();
+    const draw = drawer(renderers.start, { timers, drawTimeoutMs: 10, loadTimeoutMs: 30 });
+    const slow = draw({ source: "slow" }), quick = draw({ source: "quick" });
+    renderers.started[0].receive({ ready: true });
+    timers.fire(10);
+    assert.deepEqual(await slow, { error: "it took too long to draw" });
+    assert.equal(renderers.started[0].stopped, true);
+    assert.equal(renderers.started.length, 2);
+    renderers.started[0].receive({ id: "diagram-2", svg: "<svg>late</svg>" });
+    renderers.started[1].receive({ ready: true });
+    renderers.started[1].receive({ id: "diagram-2", svg: "<svg>quick</svg>" });
+    assert.deepEqual(await quick, { svg: "<svg>quick</svg>" });
+  });
+
+  await t.test("fails every diagram once the renderer couldn't load", async () => {
+    const timers = fakeTimers(), renderers = fakeRenderers();
+    const draw = drawer(renderers.start, { timers, drawTimeoutMs: 10, loadTimeoutMs: 30 });
+    const first = draw({ source: "a" }), second = draw({ source: "b" });
+    timers.fire(30);
+    assert.deepEqual(await first, { error: "Mermaid couldn't be loaded" });
+    assert.deepEqual(await second, { error: "Mermaid couldn't be loaded" });
+    assert.deepEqual(await draw({ source: "c" }), { error: "Mermaid couldn't be loaded" });
+    assert.equal(renderers.started.length, 1);
+    assert.equal(renderers.started[0].stopped, true);
+    assert.equal(timers.pendingCount(), 0);
+  });
+});
+
+test("reason", async (t) => {
+  const cases = [
+    { name: "a parse error loses its colon and the lines it quoted", error: "Parse error on line 3:\n...A --> \n-------^\nExpecting 'NODE'", want: "parse error on line 3" },
+    { name: "an error object reads as its message", error: new Error("No diagram type detected matching given configuration for text: hello"), want: "no diagram type detected matching given configuration for text: hello" },
+    { name: "Mermaid's name keeps its capital", error: "Mermaid couldn't be loaded", want: "Mermaid couldn't be loaded" },
+    { name: "a sentence loses its period", error: "Maximum text size in diagram exceeded.", want: "maximum text size in diagram exceeded" },
+    { name: "an error's type goes", error: "UnknownDiagramError: Nope", want: "nope" },
+    { name: "an acronym keeps its capitals", error: "SVG is too large", want: "SVG is too large" },
+    { name: "our own reasons stay as they are", error: "it took too long to draw", want: "it took too long to draw" },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(reason(c.error), c.want));
+  }
+});
+
+test("look", async (t) => {
+  const token = (name) => "<" + name + ">";
+  const cases = [
+    { name: "light", dark: false },
+    { name: "dark", dark: true },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const drawn = look(token, c.dark);
+      assert.equal(drawn.dark, c.dark);
+      assert.equal(drawn.fontFamily, "<--font-sans>");
+      assert.equal(drawn.variables.background, "<--color-bg-surface>");
+      assert.equal(drawn.variables.primaryTextColor, "<--color-fg-default>");
+      assert.equal(drawn.variables.lineColor, "<--color-fg-muted>");
+      for (const [name, value] of Object.entries(drawn.variables)) {
+        assert.ok(value === "14px" || /^<--[a-z-]+>$/.test(value), name + " is a token's value, not a colour of its own: " + value);
+      }
+      assert.ok(drawn.css.includes("<--color-bg-surface>"));
+    });
+  }
+});
+
+// element is a stand-in for a DOM element with what clean reads: its name, attributes and children. removed says
+// whether clean took it out, and unwrapped whether its children took its place.
+function element(localName, attributes = {}, children = []) {
+  const el = {
+    localName, children, removed: false, unwrapped: false,
+    attributeMap: new Map(Object.entries(attributes)),
+    get attributes() { return [...el.attributeMap].map(([name, value]) => ({ name, value })); },
+    removeAttribute: (name) => { el.attributeMap.delete(name); },
+    remove: () => { el.removed = true; },
+    replaceWith: () => { el.unwrapped = true; },
+    get childNodes() { return el.children; },
+    descendants: () => el.children.flatMap((child) => [child, ...child.descendants()]),
+    querySelectorAll: (selector) => {
+      const names = selector === "*" ? null : selector.split(",").map((name) => name.trim());
+      return el.descendants().filter((child) => !names || names.includes(child.localName));
+    },
+  };
+  return el;
+}
+
+test("clean", async (t) => {
+  const cases = [
+    { name: "a script goes", el: element("script"), removed: true },
+    { name: "embedded HTML goes", el: element("foreignObject"), removed: true },
+    { name: "an animation goes", el: element("animate", { attributeName: "href" }), removed: true },
+    { name: "a set goes", el: element("set"), removed: true },
+    { name: "an event handler goes", el: element("rect", { onclick: "alert(1)", width: "10" }), attributes: { width: "10" } },
+    { name: "a handler goes whatever its case", el: element("rect", { ONLOAD: "x()" }), attributes: {} },
+    { name: "a link's address goes and its content stays", el: element("a", { href: "https://example.com", "xlink:href": "javascript:alert(1)" }), attributes: {}, unwrapped: true },
+    { name: "a reference to another document goes", el: element("use", { href: "https://example.com/sprite.svg#x" }), attributes: {} },
+    { name: "a reference to a part of the drawing stays", el: element("use", { "xlink:href": "#arrowhead" }), attributes: { "xlink:href": "#arrowhead" } },
+    { name: "a shape stays as it is", el: element("path", { d: "M0 0L1 1", class: "edge" }), attributes: { d: "M0 0L1 1", class: "edge" } },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const svg = element("svg", { onload: "x()", viewBox: "0 0 1 1" }, [element("g", {}, [c.el])]);
+      assert.equal(clean(svg), svg);
+      assert.deepEqual(Object.fromEntries(svg.attributeMap), { viewBox: "0 0 1 1" });
+      assert.equal(c.el.removed, Boolean(c.removed));
+      assert.equal(c.el.unwrapped, Boolean(c.unwrapped));
+      if (c.attributes) assert.deepEqual(Object.fromEntries(c.el.attributeMap), c.attributes);
+    });
+  }
+});
