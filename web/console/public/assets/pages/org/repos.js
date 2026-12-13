@@ -16,11 +16,11 @@ export const mainStatuses = {
   none: { word: "No pipelines", tone: "neutral" },
 };
 
-// nav puts Repositories in the sidebar, with the repositories the viewer may read under it, each with main's status as
-// its dot, and follows them.
-export const nav = { label: "Repositories", order: 20, icon: "folder-git-2",
+// nav puts Repositories in the sidebar, with the repositories the viewer may read under it in alphabetical order, ten of
+// them around the one the page shows, each with main's status as its dot, and follows them.
+export const nav = { label: "Repositories", order: 20, icon: "folder-git-2", windowItemCount: 10,
   items: ({ org }) => readTagged(reposPath(org)).then(({ data: d, tag }) => ({ whole: true, count: d.repositories.length,
-    items: d.repositories.map((r) => {
+    items: [...d.repositories].sort((a, b) => a.slug.localeCompare(b.slug)).map((r) => {
       const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
       return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2",
         dot: main === mainStatuses.none ? null : main.tone, dotLabel: "main " + main.word.toLowerCase() };

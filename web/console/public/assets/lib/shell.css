@@ -32,12 +32,14 @@ body.app-body-shell { height: 100vh; overflow: hidden; }
 .nav-item-label, .nav-sub-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item-count { color: var(--color-fg-subtle); font: var(--text-caption); }
 
-/* Nav/Sub item: one of a section's five, indented past the section's icon. */
+/* Nav/Sub item: one of a section's items, indented past the section's icon. */
 .nav-sub-item { display: flex; align-items: center; gap: var(--space-8); flex: none; height: var(--size-control-sm);
   padding: 0 var(--space-8) 0 var(--space-32); border-radius: var(--radius-md);
   color: var(--color-fg-muted); font: var(--text-body-small); text-decoration: none; }
 .nav-sub-item:hover { background: var(--color-bg-hover); color: var(--color-fg-default); }
 .nav-sub-item[aria-current="page"] { background: var(--color-bg-selected); color: var(--color-fg-default); }
+/* State=More: the row at an end of a section's window that shows more of its items. */
+button.nav-sub-item { border: 0; background: none; cursor: pointer; text-align: start; }
 .nav-sub-item code.nav-sub-item-label { font: var(--text-code-small); color: inherit; }
 .nav-sub-item .avatar { width: var(--size-icon-sm); height: var(--size-icon-sm); flex: none; }
 .nav-sub-item .avatar svg { width: var(--space-12); height: var(--space-12); }

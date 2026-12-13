@@ -9,7 +9,6 @@ import { frame, pageHeading } from "./layout.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
 import { crumbsOf, subjectOf, visibilities, visibilityTag, visiting } from "./organization.js";
 import { go, render } from "./router.js";
-import { remember } from "./sidebar.js";
 import { base, carried, config, setCarried } from "./state.js";
 
 // A repository's slug in a form: 1 to 100 lowercase letters, digits, dots, underscores and hyphens, from a letter
@@ -52,7 +51,6 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   const tabOf = pageModule && pageModule.under !== undefined ? pageModule.under : sub;
   if (!tabs.some(([t]) => t === tabOf) || (pageModule.accepts && !pageModule.accepts(rest))) return go("/" + org.slug + "/" + repo.slug, true);
   const root = base + org.slug + "/" + repo.slug;
-  remember(org, "repos", { key: repo.slug, label: repo.slug, href: root, code: true, icon: "folder-git-2" });
   const path = "/orgs/" + org.slug + "/repos/" + repo.slug;
   const at = repoLinks(org, repo);
   const ctx = { org, repo, path, at, rest, can, orgCan, root };
