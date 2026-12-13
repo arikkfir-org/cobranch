@@ -1,7 +1,8 @@
 // A diff, as the Commit and Branch screens draw it: a line counting the files and lines it changes beside the Unified
 // and Split switch, then a card of each file's change (Diff card), its hunks' lines in one column, or the old beside
 // the new. A branch's lists its files first, and draws its chat's open threads under the lines they are on, and its
-// viewer's Viewed marks, which fold the files they hold.
+// viewer's Viewed marks, which fold the files they hold. A commit's lets its viewer collapse each file, and keeps which
+// in this browser.
 
 import { api } from "./api.js";
 import { markCode } from "./codemarks.js";
@@ -30,8 +31,9 @@ const longFile = 500;
 // ({ chat, post, moderate } as its subject has them), a card lists its files first, and the conversation's open
 // threads show under the lines they are on. With viewed, the URL of a signed-in viewer's Viewed marks on the branch,
 // each file's card has Viewed, which marks it and folds it. With missing, a diff the API answers 404 for shows what
-// missing answers in place of the failure.
-export async function diffView(url, at, drafting, chat, viewed, missing) {
+// missing answers in place of the failure. With folds, the files its viewer collapsed (lib/folds.js foldedFiles), each
+// file's card has Collapse, which folds it to its header, or expands it, and keeps which in folds.
+export async function diffView(url, at, drafting, chat, viewed, missing, folds) {
   let d, threads, marks;
   try {
     // Threads or marks that can't be read leave the diff without them, and say so.
@@ -54,7 +56,7 @@ export async function diffView(url, at, drafting, chat, viewed, missing) {
     marks.fails((err) => { problem.replaceChildren(banner("warning", null, "The Viewed mark couldn't change: " + err.message)); problem.hidden = false; });
     marks.listen(() => { problem.hidden = true; });
   }
-  const draw = () => cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks)));
+  const draw = () => cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks, folds)));
   const choose = (to) => () => {
     layout = to;
     try {
@@ -143,10 +145,30 @@ function viewedBox(f, card, marks) {
   return checkbox(box, "Viewed");
 }
 
-// diffCard is d's i-th file's change (Diff card): its path, what it adds and removes, Viewed with marks, and a menu to
-// its file, over its hunks, laid out as layout says, or why it shows none; threads draws the threads on its lines under
-// them.
-function diffCard(f, i, at, d, drafting, threads, layout, marks) {
+// foldButton is a file's Collapse button, first in its card's header: chevron-down while card shows the file's change,
+// chevron-right while it is folded to its header. Pressing it folds card, or expands it, and keeps which in folds.
+function foldButton(f, card, folds) {
+  const button = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button" });
+  const paint = () => {
+    const folded = folds.has(f.path);
+    card.classList.toggle("diff-card-folded", folded);
+    button.setAttribute("aria-expanded", String(!folded));
+    button.setAttribute("aria-label", (folded ? "Expand " : "Collapse ") + f.path);
+    button.title = folded ? "Expand" : "Collapse";
+    button.replaceChildren(icon(folded ? "chevron-right" : "chevron-down"));
+  };
+  button.onclick = () => {
+    folds.set(f.path, !folds.has(f.path));
+    paint();
+  };
+  paint();
+  return button;
+}
+
+// diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, what it adds and removes, Viewed with
+// marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows none; threads draws the
+// threads on its lines under them.
+function diffCard(f, i, at, d, drafting, threads, layout, marks, folds) {
   const file = f.status === "deleted" ? (d.base ? at.blob(d.base, f.path) : null) : at.blob(d.head, f.path);
   const more = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "More for " + f.path, title: "More", "aria-haspopup": "menu",
     onclick: () => fileMenu(more, f, file) }, icon("ellipsis"));
@@ -172,6 +194,7 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks) {
     body = wait;
   }
   const card = h("section", { class: "card diff-card", id: "file-" + (i + 1), "aria-label": f.path }, header, notes.map((n) => h("p", { class: "diff-note" }, n)), body);
+  if (folds) header.prepend(foldButton(f, card, folds));
   if (marks) header.append(viewedBox(f, card, marks));
   header.append(more);
   return card;

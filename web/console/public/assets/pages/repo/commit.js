@@ -3,6 +3,7 @@ import { plainText } from "../../lib/ansi.js";
 import { api, apiPage } from "../../lib/api.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
+import { foldedFiles } from "../../lib/folds.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { authorAvatar, icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
@@ -19,7 +20,8 @@ export default ({ org, path, at, rest, can, fail, follow }) => repositoryCommit(
 
 // repositoryCommit is a commit's page, as the Commit screens draw it: its subject beside Browse files and its SHA,
 // its message's body, who wrote, committed and pushed it, the branch that brought it, and its parents, the annotations
-// principals set on it and its jobs, then its changes, and the reviews of it, which a reviewer submits on its branch.
+// principals set on it and its jobs, then its changes, whose files its viewer collapses (kept in this browser for the
+// commit), and the reviews of it, which a reviewer submits on its branch.
 // It follows its annotations and its reviews with follow(path, tag). A visitor reads only the commits a live branch or
 // tag reaches, so one the API answers 404 for is not public to them, as far as they can tell.
 async function repositoryCommit(org, path, at, sha, can, fail, follow) {
@@ -44,8 +46,13 @@ async function repositoryCommit(org, path, at, sha, can, fail, follow) {
   const branch = (c.push.branches || [])[0]; // a REST server of the release before answers none, mid-upgrade
   const reviews = c.reviews.length ? commitReviews(path, c, (p) => p !== "reviews.submit" && can(p), fail, null) : null;
   if (reviews && branch) reviews.querySelector(".card-header").append(h("a", { class: "card-meta", href: at.changes(branch), "data-nav": "" }, "Review on " + branch));
-  return [header, ...await diffView(path + "/commits/" + c.sha + "/diff", at), reviews].filter(Boolean);
+  const folds = foldedFiles(foldsKeyPrefix + path + "/commits/" + c.sha);
+  return [header, ...await diffView(path + "/commits/" + c.sha + "/diff", at, null, null, null, null, folds), reviews].filter(Boolean);
 }
+
+// foldsKeyPrefix starts the key under which this browser keeps the files its viewer collapsed on a commit's page,
+// before the commit's API path, which names its organization, its repository and its SHA.
+const foldsKeyPrefix = "cobranch.diff.folded:";
 
 // noCommit is the Empty state a commit's page shows in place of a commit it can't read.
 const noCommit = (glyph, title, text) => h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon(glyph)),
