@@ -10,7 +10,6 @@ import (
 	"github.com/kelseyhightower/envconfig"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // JSON is a variable whose value is a JSON document, as the chart renders a value of its own that is a map or a list.
@@ -83,29 +82,12 @@ type InClusterRepository struct {
 }
 
 // Delivery are the installation's settings for deliveries, from the chart's delivery values: each renders in a pod of
-// its organization's job namespace, and those of targets without a cluster apply into this installation's, when
-// InCluster, in namespaces fenced as the job namespaces are, with jobs' egress.
+// its organization's job namespace, and those of targets without a cluster apply into this installation's only for
+// the repositories its operator listed.
 type Delivery struct {
-	// InCluster is whether targets without a cluster deliver into this installation's cluster.
-	InCluster bool `envconfig:"DELIVERY_IN_CLUSTER" default:"false"`
-	// InClusterRepositories are the repositories the operator lets deliver into this installation's cluster as a
-	// ServiceAccount of the operator's, whether or not InCluster: the chart's delivery.inCluster.repositories.
+	// InClusterRepositories are the repositories the operator lets deliver into this installation's cluster, each as
+	// a ServiceAccount of the operator's: the chart's delivery.inCluster.repositories.
 	InClusterRepositories JSON[[]InClusterRepository] `envconfig:"DELIVERY_IN_CLUSTER_REPOSITORIES"`
-	// DeliveryPodSecurity is the Pod Security Standard level the environments' namespaces enforce, and
-	// DeliveryLabels more labels they carry, the operator's.
-	DeliveryPodSecurity string                  `envconfig:"DELIVERY_POD_SECURITY" default:"restricted"`
-	DeliveryLabels      JSON[map[string]string] `envconfig:"DELIVERY_NAMESPACE_LABELS"`
-	// Account is the ServiceAccount the controller applies as, in its own namespace; DeliveryRole the ClusterRole it
-	// grants the account in each environment's namespace, and FenceRole the one it grants itself there.
-	Account      string `envconfig:"DELIVERY_ACCOUNT"`
-	DeliveryRole string `envconfig:"DELIVERY_ROLE"`
-	FenceRole    string `envconfig:"DELIVERY_FENCE_ROLE"`
-	// IngressFrom selects the namespaces whose pods may reach an environment's.
-	IngressFrom JSON[[]metav1.LabelSelector] `envconfig:"DELIVERY_INGRESS_FROM"`
-	// DeliveryResources are a container's defaults in an environment's namespace; DeliveryQuota the most one
-	// environment takes.
-	DeliveryResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_RESOURCES"`
-	DeliveryQuota     JSON[corev1.ResourceList]         `envconfig:"DELIVERY_QUOTA"`
 	// RenderTimeout is how long a render may take, and RenderResources its pod's container's requests and limits.
 	RenderTimeout   time.Duration                     `envconfig:"DELIVERY_RENDER_TIMEOUT" default:"10m"`
 	RenderResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_RENDER_RESOURCES"`
@@ -214,8 +196,6 @@ func LoadController() (Controller, error) {
 		return Controller{}, errors.New("COBRANCH_DELIVERY_BACKOFF_RETRIES must not be negative: 0 puts an environment in error on its first failed delivery")
 	case c.MaxKeptRenders < 1:
 		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDERS_MAX_KEPT must be positive: an environment keeps the render it delivered")
-	case c.InCluster && (c.Account == "" || c.DeliveryRole == "" || c.FenceRole == ""):
-		return Controller{}, errors.New("delivering into this installation's cluster needs COBRANCH_DELIVERY_ACCOUNT, COBRANCH_DELIVERY_ROLE and COBRANCH_DELIVERY_FENCE_ROLE")
 	}
 	if err := checkInClusterRepositories(c); err != nil {
 		return Controller{}, err

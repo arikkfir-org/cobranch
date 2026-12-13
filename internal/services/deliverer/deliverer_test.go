@@ -312,6 +312,20 @@ func (p pods) Namespaces(context.Context) ([]uuid.UUID, error) {
 }
 
 // target is the world's deliverer.Target.
+// ownCluster is the installation's own cluster, which takes every repository, or, when onlyListed, the world's listed
+// ones.
+type ownCluster struct {
+	*world
+	onlyListed bool
+}
+
+func (c ownCluster) Target(repoID uuid.UUID) (deliverer.Target, bool) {
+	if c.onlyListed && !slices.Contains(c.listedRepositoryIDs, repoID) {
+		return nil, false
+	}
+	return target{c.world}, true
+}
+
 type target struct{ *world }
 
 func (t target) Capabilities(context.Context) (string, []string, error) {
@@ -408,18 +422,10 @@ var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, Timeou
 	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
 	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute, TerraformTimeout: time.Hour}
 
-// service is a Service over w, at now, delivering into a cluster of its own unless noCluster, where only w's listed
-// repositories do, and into others.
+// service is a Service over w, at now, whose operator listed every repository for its own cluster, or, when
+// noCluster, only w's listed ones, and which delivers into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
-	var t deliverer.Target = target{w}
-	if noCluster {
-		t = nil
-	}
-	repositoryTargets := map[uuid.UUID]deliverer.Target{}
-	for _, id := range w.listedRepositoryIDs {
-		repositoryTargets[id] = target{w}
-	}
-	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Target: t, RepositoryTargets: repositoryTargets,
+	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Own: ownCluster{world: w, onlyListed: noCluster},
 		Clusters: clusters{w}, Secrets: vault{w}, Archive: archive{w}}, s)
 	svc.SetClock(func() time.Time { return now })
 	return svc

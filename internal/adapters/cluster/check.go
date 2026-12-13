@@ -96,18 +96,15 @@ func (c *Cluster) resolve(renderedObjects []*unstructured.Unstructured) ([]objec
 	return objs, refusals, nil
 }
 
-// check refuses what env can't take, naming each object, and makes the rest env's, which it returns: a namespaced
-// object without a namespace takes env's, and every object gets env's label. It takes the render's mark of a root that
-// adopts off each object, which the cluster never sees.
+// check makes the rendered objects env's, and returns them: a namespaced object without a namespace takes env's, and
+// every object gets env's label. It refuses only an object rendered twice, naming it: what a render may hold, and where,
+// is for the cluster's RBAC to say of the delivery's credentials. It takes the render's mark of a root that adopts off
+// each object, which the cluster never sees.
 func check(env Environment, objs []object) ([]object, []string) {
 	var refusals []string
 	acceptedObjects := make([]object, 0, len(objs))
 	seen := map[string]bool{}
 	for _, o := range objs {
-		if reason := refused(env, o); reason != "" {
-			refusals = append(refusals, o.String()+": "+reason)
-			continue
-		}
 		if o.namespaced && o.u.GetNamespace() == "" {
 			o.u.SetNamespace(env.Namespace)
 		}
@@ -132,18 +129,24 @@ func check(env Environment, objs []object) ([]object, []string) {
 	return acceptedObjects, refusals
 }
 
-// refused is why env can't take o, or "".
-func refused(env Environment, o object) string {
-	gvk := o.u.GroupVersionKind()
-	switch {
-	case gvk.Group == "" && gvk.Kind == "Namespace":
-		return "the environment's namespace is the environment's own; a render may not hold a Namespace"
-	case o.namespaced && o.u.GetNamespace() != "" && o.u.GetNamespace() != env.Namespace:
-		return "it names a namespace other than the environment's, " + env.Namespace
-	case !o.namespaced && env.Own:
-		return "it is cluster-scoped, and this installation's cluster takes namespaced objects only"
+// permitted asks the cluster whether the delivery's credentials may apply each of objs, with a dry run of its apply,
+// and names each object they may not: the cluster's RBAC is what bounds a delivery, and asking first keeps a render
+// with one such object from applying the others. It skips an object whose kind or namespace only the render makes,
+// which the cluster can't answer for yet.
+func (c *Cluster) permitted(ctx context.Context, objs []object) []string {
+	var refusals []string
+	for _, o := range objs {
+		if o.pending {
+			continue
+		}
+		_, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Apply(ctx, o.u.GetName(), o.u,
+			metav1.ApplyOptions{FieldManager: FieldManager, Force: true, DryRun: []string{metav1.DryRunAll}})
+		if apierrors.IsForbidden(err) {
+			refusals = append(refusals, o.String()+": the delivery's credentials may not apply it: "+err.Error())
+		}
+		// Anything else, the apply itself reports: an object that is invalid, or whose namespace isn't there yet.
 	}
-	return ""
+	return refusals
 }
 
 // unmarked takes delivery.AdoptAnnotation off u, and reports whether it said its root adopts.

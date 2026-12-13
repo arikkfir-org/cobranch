@@ -6,21 +6,15 @@ import (
 	"fmt"
 	"strings"
 
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 )
 
 // Target is what the deliverer's clusters share of deliverer.Target, on one Cluster: reading what it serves, applying,
-// pruning, reading health and tearing down. The in-cluster and remote adapters embed it, and add how each prepares an
-// environment's namespace and releases it.
+// pruning, reading health and tearing down. The remote adapter embeds it, and adds how it prepares an environment's
+// namespace and releases it.
 type Target struct {
 	Cluster *Cluster
-	// Own is whether the cluster is the installation's own, which refuses cluster-scoped objects.
-	Own bool
-	// Guard refuses a render before any of it applies, with deliverer.ErrRefused saying why; nil refuses nothing.
-	Guard func(renderedObjects []*unstructured.Unstructured) error
 }
 
 // Capabilities are the cluster's Kubernetes version and the API versions it serves (deliverer.Target).
@@ -32,17 +26,12 @@ func (t *Target) Capabilities(ctx context.Context) (string, []string, error) {
 	return version, apis, nil
 }
 
-// Apply applies manifests to env's namespace, refusing all of it when Guard does or when it holds an object the
-// namespace can't take (deliverer.Target).
+// Apply applies manifests for env, refusing all of it when it holds an object the cluster won't take from the
+// delivery's credentials (deliverer.Target).
 func (t *Target) Apply(ctx context.Context, env deliverer.Environment, manifests []byte) ([]deliverer.Object, error) {
 	renderedObjects, err := Decode(manifests)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", deliverer.ErrRefused, err)
-	}
-	if t.Guard != nil {
-		if err := t.Guard(renderedObjects); err != nil {
-			return nil, err
-		}
 	}
 	refs, err := t.Cluster.Apply(ctx, t.environment(env), renderedObjects)
 	objects := objectsOf(refs)
@@ -56,16 +45,11 @@ func (t *Target) Apply(ctx context.Context, env deliverer.Environment, manifests
 }
 
 // Drift lists how env's namespace differs from manifests, and nothing when applying them would change nothing
-// (deliverer.Target). Manifests Guard refuses, or that don't decode, differ, saying why: applying them would fail.
+// (deliverer.Target). Manifests that don't decode differ, saying why: applying them would fail.
 func (t *Target) Drift(ctx context.Context, env deliverer.Environment, manifests []byte) ([]string, error) {
 	renderedObjects, err := Decode(manifests)
 	if err != nil {
 		return []string{"the render doesn't decode: " + err.Error()}, nil
-	}
-	if t.Guard != nil {
-		if err := t.Guard(renderedObjects); err != nil {
-			return []string{"the cluster would refuse the render: " + strings.TrimPrefix(err.Error(), deliverer.ErrRefused.Error()+": ")}, nil
-		}
 	}
 	differences, err := t.Cluster.Drift(ctx, t.environment(env), renderedObjects)
 	if err != nil {
@@ -112,7 +96,7 @@ func (t *Target) Teardown(ctx context.Context, env deliverer.Environment, object
 
 // environment is env as the cluster applies for it.
 func (t *Target) environment(env deliverer.Environment) Environment {
-	return Environment{ID: env.ID.String(), Namespace: env.Namespace, Own: t.Own}
+	return Environment{ID: env.ID.String(), Namespace: env.Namespace}
 }
 
 // objectOf is the inventory's object of r, its health not read.

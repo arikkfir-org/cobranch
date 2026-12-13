@@ -266,7 +266,7 @@ func parsePlace(name string, node *yaml.Node, t *Target) error {
 			return &SettingsError{Line: n.Line, Message: "a URL starts with https:// or http://"}
 		}
 	}
-	t.NamespaceLabels, err = namespaceLabels(valueOf(node, "namespaceLabels"), t.ClusterSecretID)
+	t.NamespaceLabels, err = namespaceLabels(valueOf(node, "namespaceLabels"))
 	return err
 }
 
@@ -289,14 +289,10 @@ func reserved(key string) bool {
 }
 
 // namespaceLabels reads a target's namespaceLabels, node: a mapping of label keys to their values, each a string, or
-// none without the key. Only a target with a cluster takes them: in the installation's own cluster they would let a
-// repository lift the Pod Security level the installation sets on its namespace.
-func namespaceLabels(node *yaml.Node, cluster *uuid.UUID) (map[string]string, error) {
+// none without the key.
+func namespaceLabels(node *yaml.Node) (map[string]string, error) {
 	if node == nil || isNull(node) {
 		return nil, nil
-	}
-	if cluster == nil {
-		return nil, &SettingsError{Line: node.Line, Message: "namespaceLabels needs a clusterSecretID: the installation's own cluster labels its namespaces itself"}
 	}
 	if node.Kind != yaml.MappingNode || len(node.Content) == 0 {
 		return nil, &SettingsError{Line: node.Line, Message: "namespaceLabels must map one or more label keys to their values"}

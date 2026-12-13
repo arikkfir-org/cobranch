@@ -365,13 +365,13 @@ type Pods interface {
 // and the delivery fails, saying so.
 var ErrRefused = errors.New("refused")
 
-// Target is a cluster, as deliveries apply to it and teardowns delete from it: this installation's own, the in-cluster
-// adapter's, or another, which Clusters opens.
+// Target is a cluster, as deliveries apply to it and teardowns delete from it: this installation's own, as a listed
+// repository delivers into it, or another, which Clusters opens.
 type Target interface {
 	// Capabilities are the cluster's Kubernetes version and the API versions it serves, which a render renders for.
 	Capabilities(ctx context.Context) (string, []string, error)
-	// Prepare makes the environment's namespace, labels it and fences it, or refuses one that exists without its
-	// labels (ErrRefused).
+	// Prepare makes the environment's namespace when it is missing and the delivery's credentials may, labelled, and
+	// refuses one that is another environment's (ErrRefused).
 	Prepare(ctx context.Context, env Environment) error
 	// Apply applies the render to the environment's namespace, all of it or, when an object is refused (ErrRefused),
 	// none of it, and answers what it applied, in order: on an error partway too.
@@ -389,6 +389,14 @@ type Target interface {
 	// Release deletes the environment's namespace if Cobranch made it, and answers whether it is gone, or was never
 	// Cobranch's.
 	Release(ctx context.Context, env Environment) (bool, error)
+}
+
+// OwnCluster is this installation's own cluster, which takes only the repositories its operator listed: the in-cluster
+// adapter's.
+type OwnCluster interface {
+	// Target is the cluster as repository repoID delivers into it, an account of the operator's; false for a
+	// repository the operator didn't list.
+	Target(repoID uuid.UUID) (Target, bool)
 }
 
 // Clusters opens the other clusters, each through a kubeconfig: the remote adapter's.
@@ -435,40 +443,35 @@ type Settings struct {
 
 // Service delivers the deliveries.
 type Service struct {
-	store  Store
-	pods   Pods
-	target Target
-	// repositoryTargets are this installation's cluster as each listed repository delivers into it, by repository ID.
-	repositoryTargets map[uuid.UUID]Target
-	clusters          Clusters
-	secrets           Secrets
-	archive           Archive
-	settings          Settings
-	now               func() time.Time
+	store    Store
+	pods     Pods
+	own      OwnCluster
+	clusters Clusters
+	secrets  Secrets
+	archive  Archive
+	settings Settings
+	now      func() time.Time
 
 	mu sync.Mutex
 	// lastHealthRead is when each Progressing environment's health was last read.
 	lastHealthRead map[uuid.UUID]time.Time
 }
 
-// Ports are what a Service works through. An installation that delivers into no cluster of its own has no Target:
+// Ports are what a Service works through. An installation that lets no repository into its own cluster has no Own:
 // nil, and deliveries to it fail, saying so; one that runs no pods has NoPods.
 type Ports struct {
-	Store  Store
-	Pods   Pods
-	Target Target
-	// RepositoryTargets are this installation's cluster as the repositories its operator listed deliver into it, by
-	// repository ID: each applies as an account of the operator's, whether or not there is a Target.
-	RepositoryTargets map[uuid.UUID]Target
-	Clusters          Clusters
-	Secrets           Secrets
-	Archive           Archive
+	Store    Store
+	Pods     Pods
+	Own      OwnCluster
+	Clusters Clusters
+	Secrets  Secrets
+	Archive  Archive
 }
 
 // NewService returns a Service that renders the store's deliveries in pods and applies them to this installation's
 // cluster, or to the one a target's kubeconfig, a secret it reads, reaches, keeping the renders' logs in the archive.
 func NewService(p Ports, settings Settings) *Service {
-	return &Service{store: p.Store, pods: p.Pods, target: p.Target, repositoryTargets: p.RepositoryTargets, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
+	return &Service{store: p.Store, pods: p.Pods, own: p.Own, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
 		settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}}
 }
 

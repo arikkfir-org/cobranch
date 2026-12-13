@@ -292,7 +292,6 @@ func TestApplyRefuses(t *testing.T) {
 	f.create(t, configMap(f.env.Namespace, "another", nil, map[string]string{cluster.EnvironmentLabel: other}))
 	tests := []struct {
 		name     string
-		own      bool
 		stranger bool
 		docs     []string
 		want     string
@@ -311,16 +310,10 @@ func TestApplyRefuses(t *testing.T) {
 			want: "refused: Widget/w: the cluster serves no unserved.example.com/v2, Kind=Widget"},
 		{name: "an object the credentials may not read", stranger: true, docs: []string{"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: fresh"},
 			want: "refused: ConfigMap/fresh in namespace " + f.env.Namespace + ": the delivery's credentials may not read it"},
-		{name: "a Namespace", docs: []string{"apiVersion: v1\nkind: Namespace\nmetadata:\n  name: " + f.env.Namespace},
-			want: "refused: Namespace/" + f.env.Namespace + ": the environment's namespace is the environment's own; a render may not hold a Namespace"},
-		{name: "a cluster-scoped object in the installation's cluster", own: true,
-			docs: []string{"apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: reader-" + f.env.Namespace},
-			want: "refused: ClusterRole/reader-" + f.env.Namespace + ": it is cluster-scoped, and this installation's cluster takes namespaced objects only"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env, c := f.env, f.cluster
-			env.Own = tt.own
 			if tt.stranger {
 				c = asStranger(t)
 			}
@@ -521,5 +514,68 @@ func TestAdopt(t *testing.T) {
 	}
 	if got, want := f.configMapsIn(t), []string{"fresh"}; !slices.Equal(got, want) {
 		t.Errorf("after pruning, ConfigMaps = %v, want %v: what a delivery adopted is the environment's to prune", got, want)
+	}
+}
+
+// TestApplyBeyondTheNamespace applies whatever the delivery's credentials may: a Namespace, an object in it, an object
+// of a namespace other than the environment's and a cluster-scoped object, each the environment's.
+func TestApplyBeyondTheNamespace(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	extra := f.env.Namespace + "-extra"
+	refs, err := f.cluster.Apply(ctx, f.env, render(t,
+		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: there\n  namespace: "+extra,
+		"apiVersion: v1\nkind: Namespace\nmetadata:\n  name: "+extra,
+		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: elsewhere\n  namespace: default",
+		"apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: reader-"+f.env.Namespace))
+	if err != nil || len(refs) != 4 || refs[0].Kind != "Namespace" {
+		t.Fatalf("Apply() = %v, %v, want all four applied, the Namespace first", refs, err)
+	}
+	ns, err := f.dyn.Resource(namespaces).Get(ctx, extra, metav1.GetOptions{})
+	if err != nil || ns.GetLabels()[cluster.EnvironmentLabel] != f.env.ID {
+		t.Errorf("Namespace/%s = %v, %v, want it the environment's", extra, ns, err)
+	}
+	if err := f.cluster.Prune(ctx, f.env, refs, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.dyn.Resource(configMaps).Namespace("default").Get(ctx, "elsewhere", metav1.GetOptions{}); !apierrors.IsNotFound(err) {
+		t.Errorf("ConfigMap/elsewhere after pruning = %v, want it gone", err)
+	}
+}
+
+// TestApplyAsksTheCluster refuses a render, and applies none of it, when the delivery's credentials may read its
+// objects and may not apply one of them: the cluster's RBAC says what a delivery holds.
+func TestApplyAsksTheCluster(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	ns := f.env.Namespace
+	role := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "Role",
+		"metadata": map[string]any{"name": "limited"}, "rules": []any{
+			map[string]any{"apiGroups": []any{""}, "resources": []any{"configmaps"}, "verbs": []any{"get", "create", "patch"}},
+			map[string]any{"apiGroups": []any{""}, "resources": []any{"secrets"}, "verbs": []any{"get"}}}}}
+	binding := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "RoleBinding",
+		"metadata": map[string]any{"name": "limited"},
+		"roleRef":  map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "limited"},
+		"subjects": []any{map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "User", "name": "stranger"}}}}
+	rbac := schema.GroupVersion{Group: "rbac.authorization.k8s.io", Version: "v1"}
+	if _, err := f.dyn.Resource(rbac.WithResource("roles")).Namespace(ns).Create(ctx, role, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.dyn.Resource(rbac.WithResource("rolebindings")).Namespace(ns).Create(ctx, binding, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	refs, err := asStranger(t).Apply(ctx, f.env, render(t, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: allowed",
+		"apiVersion: v1\nkind: Secret\nmetadata:\n  name: denied"))
+	if want := "refused: Secret/denied in namespace " + ns + ": the delivery's credentials may not apply it: "; !errors.Is(err, cluster.ErrRefused) ||
+		!strings.HasPrefix(err.Error(), want) || refs != nil {
+		t.Fatalf("Apply() = %v, %v, want ErrRefused starting %q", refs, err, want)
+	}
+	if got := f.configMapsIn(t); len(got) != 0 {
+		t.Errorf("after the refusal, ConfigMaps = %v, want none: a refused render applies nothing", got)
+	}
+	if refs, err := asStranger(t).Apply(ctx, f.env, render(t, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: allowed")); err != nil || len(refs) != 1 {
+		t.Errorf("Apply(what it may) = %v, %v, want it applied", refs, err)
 	}
 }
