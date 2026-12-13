@@ -10,6 +10,7 @@ import { converse, leave, paneElement, paneToggle } from "./pane.js";
 import { previewBanner, previewing } from "./preview.js";
 import { bareSidebar, sidebar } from "./sidebar.js";
 import { base, config, me } from "./state.js";
+import { showPage } from "./swap.js";
 import { setTheme, theme, themes } from "./theme.js";
 
 export function showCard(...children) {
@@ -119,7 +120,8 @@ export function frame({ org, can, part, crumbs, subject, head }) {
   if (!shell) build();
   closeMenu();
   document.body.className = "app-body-shell";
-  if (!shell.root.isConnected) app.replaceChildren(shell.root);
+  const shown = shell.root.isConnected;
+  if (!shown) app.replaceChildren(shell.root);
   shell.root.classList.remove("app-sidebar-open");
   shell.root.querySelector(".app-sidebar-slot").replaceChildren(org ? sidebar(org, can, part) : bareSidebar());
   recrumb(crumbs);
@@ -128,8 +130,7 @@ export function frame({ org, can, part, crumbs, subject, head }) {
   const banner = previewing() && org ? previewBanner(org) : null;
   const header = banner && head ? head.querySelector(".page-header") : null;
   if (header) header.after(banner);
-  shell.content.replaceChildren(...[head, header ? null : banner, main].filter(Boolean));
-  shell.content.scrollTop = 0;
+  showPage(shell.content, [head, header ? null : banner, main].filter(Boolean), main, shown);
   converse(subject, can("agents.assign"));
   return main;
 }

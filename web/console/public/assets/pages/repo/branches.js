@@ -15,10 +15,12 @@ import { issueBadge } from "../../lib/issues.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
+import { busyUntil } from "../../lib/reads.js";
 import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
 import { base, me, setCarried } from "../../lib/state.js";
+import { countTabs } from "../../lib/tabs.js";
 import { mergeCard, repositoryBranches } from "./index.js";
 
 // branches/ shows a branch's page, and the repository's branches without a name: their address before they became
@@ -111,17 +113,20 @@ async function annotationPages({ path, at }, b, envs) {
 }
 
 // branchTabBar is b's tabs (Tab), each a link to its page, Files changed with the files its diff changes and Jobs with
-// the runs of its head, once counted.
+// the runs of its head, once counted: at once as they were counted last, and until they were counted once, the bar
+// stays hidden, so it draws once, with them (lib/tabs.js countTabs). A count that fails to arrive leaves the tab as it
+// was.
 function branchTabBar({ path, at }, b, shownTab) {
-  const tabs = Object.entries(branchTabs).filter(([t]) => b.base || t !== "changes");
-  return h("nav", { class: "tab-bar", "aria-label": b.name }, tabs.map(([t, { label }]) => {
-    const tab = h("a", { class: "tab", href: at.branchPage(b.name, t), "data-nav": "", "aria-current": t === shownTab ? "page" : null }, label);
-    const count = (n) => n && tab.append(h("span", { class: "tab-count" }, n));
-    // A count that fails to arrive leaves the tab without one.
-    if (t === "changes") api("GET", path + "/branches/" + encodeURIComponent(b.name) + "/diff-counts").then((c) => count(c.fileCount), () => {});
-    if (t === "jobs") api("GET", path + "/runs?" + new URLSearchParams({ sha: b.head, limit: "1" })).then((page) => count(page.total), () => {});
-    return tab;
-  }));
+  const tabs = Object.entries(branchTabs).filter(([t]) => b.base || t !== "changes")
+    .map(([t, { label }]) => [t, h("a", { class: "tab", href: at.branchPage(b.name, t), "data-nav": "", "aria-current": t === shownTab ? "page" : null }, label)]);
+  const loads = {
+    changes: () => api("GET", path + "/branches/" + encodeURIComponent(b.name) + "/diff-counts").then((c) => c.fileCount || null),
+    jobs: () => api("GET", path + "/runs?" + new URLSearchParams({ sha: b.head, limit: "1" })).then((page) => page.total || null),
+  };
+  const bar = h("nav", { class: "tab-bar", "aria-label": b.name }, tabs.map(([, a]) => a));
+  const { settled, reads } = countTabs(tabs.filter(([t]) => loads[t]).map(([t, a]) => [a, loads[t]]));
+  busyUntil(bar, settled, reads);
+  return bar;
 }
 
 // branchHeader is b's heading: its name and status, who wants to merge what into its base, when it was created and the

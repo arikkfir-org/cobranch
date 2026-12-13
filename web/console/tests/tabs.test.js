@@ -24,12 +24,12 @@ class Element {
   }
 }
 
-// drawnBar is the tab bar the page shows, which document.querySelector searches for recount.
+// drawnBar is the tab bar the page shows, which document.querySelectorAll searches for recount.
 let drawnBar = null;
 globalThis.document = {
   getElementById: () => null,
   createElement: (tag) => new Element(tag),
-  querySelector: (selector) => drawnBar?.children.find((a) => selector.includes('[data-tab="' + a.getAttribute("data-tab") + '"]')) || null,
+  querySelectorAll: (selector) => drawnBar?.children.filter((a) => selector.includes('[data-tab="' + a.getAttribute("data-tab") + '"]')) || [],
 };
 const { recount, tabBar } = await import("../public/assets/lib/tabs.js");
 
@@ -91,6 +91,15 @@ test("tabBar", async (t) => {
     const bar = draw("/e", () => Promise.reject(new Error("refused")));
     await settle();
     assert.equal(shown(bar), "3");
+  });
+
+  await t.test("a count answered none hides", async () => {
+    draw("/g", () => 3);
+    await settle();
+    const bar = draw("/g", () => null);
+    assert.equal(shown(bar), "3");
+    await settle();
+    assert.equal(shown(bar), "");
   });
 
   await t.test("recount shows its count and keeps it for the next draw", async () => {

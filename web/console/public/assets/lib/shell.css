@@ -12,6 +12,8 @@ body.app-body-shell { height: 100vh; overflow: hidden; }
 .app-body { display: flex; min-width: 0; min-height: 0; }
 .app-content { flex: 1; min-width: 0; overflow-y: auto; padding: var(--space-32); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-24); background: var(--color-bg-canvas); }
 .app-content > main.page { width: auto; margin: 0; padding: 0; grid-template-columns: minmax(0, 1fr); }
+/* The next page's parts, until it has drawn (lib/layout.js showPage): the page before shows in their place. */
+.app-content > .app-pending { display: none; }
 .app-scrim { display: none; }
 
 /* App/Sidebar. */
@@ -89,6 +91,8 @@ button.nav-sub-item { border: 0; background: none; cursor: pointer; text-align: 
 /* The heading a group of pages shares (a repository's, Settings'): B's Page header, a tag beside its title, and its
    tabs under it, with a preview's banner between them (lib/preview.js). */
 .app-page-heading { display: grid; }
+/* A heading whose counts were never read yet (lib/repository.js) keeps its place hidden, so it draws once, with them. */
+.app-page-heading[aria-busy="true"] { visibility: hidden; }
 .app-page-heading-title { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .app-page-heading-title .page-header-title { overflow-wrap: anywhere; }
 .app-page-heading .tab-bar { margin-top: var(--space-20); }

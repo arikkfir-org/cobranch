@@ -13,10 +13,12 @@ import { authorAvatar, icon, principalAvatar } from "../../lib/icons.js";
 import { nameCrumb } from "../../lib/layout.js";
 import { readTagged } from "../../lib/live.js";
 import { visiting } from "../../lib/organization.js";
+import { busyUntil } from "../../lib/reads.js";
 import { commitReviews } from "../../lib/reviews.js";
 import { go } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
 import { base } from "../../lib/state.js";
+import { countTabs } from "../../lib/tabs.js";
 import { branchTabs, tabShown } from "./branches.js";
 
 // archived/<id> shows an archived branch's page, as the Branch · Archived screens draw it. Its ID names it, since its
@@ -129,17 +131,20 @@ function deleteDialog({ path, root }, b) {
 }
 
 // archivedTabBar is b's tabs (Tab), each a link to its page, Files changed, which a branch with changes to show has,
-// with the files its diff changes and Jobs with the runs it had, once counted.
+// with the files its diff changes and Jobs with the runs it had, once counted: at once as they were counted last, and
+// until they were counted once, the bar stays hidden, so it draws once, with them (lib/tabs.js countTabs). A count that
+// fails to arrive leaves the tab as it was.
 function archivedTabBar({ path, at }, b, shownTab, changes) {
-  const tabs = Object.entries(branchTabs).filter(([t]) => changes || t !== "changes");
-  return h("nav", { class: "tab-bar", "aria-label": b.name }, tabs.map(([t, { label }]) => {
-    const tab = h("a", { class: "tab", href: at.archived(b.id, t), "data-nav": "", "aria-current": t === shownTab ? "page" : null }, label);
-    const count = (n) => n && tab.append(h("span", { class: "tab-count" }, n));
-    // A count that fails to arrive leaves the tab without one.
-    if (t === "changes") api("GET", path + "/archived-branches/" + b.id + "/diff-counts").then((c) => count(c.fileCount), () => {});
-    if (t === "jobs") api("GET", path + "/runs?" + new URLSearchParams({ branchID: b.id, limit: "1" })).then((page) => count(page.total), () => {});
-    return tab;
-  }));
+  const tabs = Object.entries(branchTabs).filter(([t]) => changes || t !== "changes")
+    .map(([t, { label }]) => [t, h("a", { class: "tab", href: at.archived(b.id, t), "data-nav": "", "aria-current": t === shownTab ? "page" : null }, label)]);
+  const loads = {
+    changes: () => api("GET", path + "/archived-branches/" + b.id + "/diff-counts").then((c) => c.fileCount || null),
+    jobs: () => api("GET", path + "/runs?" + new URLSearchParams({ branchID: b.id, limit: "1" })).then((page) => page.total || null),
+  };
+  const bar = h("nav", { class: "tab-bar", "aria-label": b.name }, tabs.map(([, a]) => a));
+  const { settled, reads } = countTabs(tabs.filter(([t]) => loads[t]).map(([t, a]) => [a, loads[t]]));
+  busyUntil(bar, settled, reads);
+  return bar;
 }
 
 // archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; who merged it into main, or
