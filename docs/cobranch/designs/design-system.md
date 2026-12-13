@@ -23,8 +23,8 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
-| Components | 58 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 73 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Components | 59 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
+| Screens | 75 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -241,7 +241,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 
 ## Components
 
-The Components page holds 58 components built only from the tokens above; screens are assembled from their instances,
+The Components page holds 59 components built only from the tokens above; screens are assembled from their instances,
 so a fix to a component reaches every screen. In the Console each maps to one class named after it (`Badge/Quiet` is
 `.badge-quiet`), in `components.css`, and a page composes those classes and styles no component of its own; the app
 shell's components (App/\*, Nav item, Nav/Sub item, Chat message and Brand/Credit) are drawn around every page by
@@ -275,6 +275,7 @@ plan.
 | Empty state, Tooltip | None | Icon, title, description, action; label | `.empty`, and `.empty-centred` on a card, a card's body or a screen that shows nothing else, which holds it at 480px with 48px above and below; `.tooltip`, or `data-tooltip` on what it labels |
 | App/Sidebar, App/Top bar | None | Organization, user; breadcrumb context and current page | `.app-sidebar`, `.app-topbar` (`lib/shell.css`) |
 | App/Conversation pane, App/User menu | None | Subject and scope; the user menu holds the theme | `.app-pane`, `.app-user-menu` (`lib/shell.css`) |
+| App/Page progress | None | None: a line along the top of the window while the next page loads | `.app-page-progress` (`lib/shell.css`) |
 | Commit row | None | Message, meta, SHA, Branch (boolean), Branch name, Branch icon (git-branch for a live branch, archive for an archived one); author avatar and annotation icons nested | `.commit-row` in a `.list`, its branch a `.row-branch`, shared with the Issue row and a blamed run |
 | Annotation row | Status (as Badge/Annotation) | Name, linking to its page (a job's run, a target's environment, else the annotation's link), description, duration; creator avatar nested | `.annotation-row` in a `.list`, a linked name `a.row-title` |
 | Branch row | None | Name, meta, message count; status badge and author avatar nested; Archive (a Small Ghost Icon button, archive) for a viewer who may archive the branch, never on main | `.branch-row` in a `.list`, Archive an `.icon-btn.icon-btn-ghost.icon-btn-sm` |
@@ -348,7 +349,7 @@ only cue.
 
 ## Screens
 
-Seventy-three screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+Seventy-five screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -419,6 +420,8 @@ Researcher waits for a task.
 | [Repository · Settings · Mirrors · Add mirror · SSH](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45200) | Adding one on an SSH remote, which also takes the host key the remote must present and a private key for a secret |
 | [Repository · Settings · Mirrors · Review plan](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45343) | What a waiting mirror's sync would overwrite, delete and create on its remote, confirmed with a Danger button |
 | [Repository · Settings · Mirrors · History](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45489) | A mirror's syncs: what made each due, how it ended, what it did and what it found that someone else wrote; a dialog with Close alone |
+| [Repository · Settings · Loading next page](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86295) | Access while the next page loads: it stays as it is, and the page-progress line grows from the left along the top of the window |
+| [Repository · Settings · Loading next page · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86363) | The same in dark |
 | [Repository · Issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16506) | The organization's issues about the repository, under tabs Open, Closed and All, filtered by assignee and label |
 | [Repository · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-39603) | The agents the repository's main `/cobranch.yaml` declares: model, image, secrets, permissions and tasks, and those retired |
 | [Repository · Artifacts](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=75-3941) | What agents generated for the repository: documents, diagrams, reports and pages |
