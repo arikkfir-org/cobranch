@@ -5324,7 +5324,7 @@ const (
 	PublicationCheckSourceJobs PublicationCheckSource = "JOBS"
 	// The issues attached to it, their labels and the messages of their chats.
 	PublicationCheckSourceIssues PublicationCheckSource = "ISSUES"
-	// Its reviews, and the messages of its branches' chats, their threads included.
+	// Its reviews, the messages of its branches' chats, their threads included, and its branches' descriptions.
 	PublicationCheckSourceReviews PublicationCheckSource = "REVIEWS"
 	// Its deliveries and environments.
 	PublicationCheckSourceDeliveries PublicationCheckSource = "DELIVERIES"

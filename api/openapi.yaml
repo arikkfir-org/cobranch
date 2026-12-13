@@ -13615,10 +13615,11 @@ components:
             tag its refs reach, and their names; repository its slug, name and description, and its archived branches'
             names; annotations the annotations on its commits;
             jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of
-            them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews
-            and the messages of its branches' chats, their threads included; deliveries its deliveries and environments;
-            artifacts the artifacts marked public, their titles and summaries and every version's body and note;
-            organization what the organization says of itself, its slug and name, all a check of its own content reads.
+            them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews,
+            the messages of its branches' chats, their threads included, and its branches' descriptions; deliveries
+            its deliveries and environments; artifacts the artifacts marked public, their titles and summaries and
+            every version's body and note; organization what the organization says of itself, its slug and name, all
+            a check of its own content reads.
           items:
             type: string
             enum: [git, repository, annotations, jobs, issues, reviews, deliveries, artifacts, organization]

@@ -12893,7 +12893,7 @@ enum PublicationCheckSource {
   JOBS
   "The issues attached to it, their labels and the messages of their chats."
   ISSUES
-  "Its reviews, and the messages of its branches' chats, their threads included."
+  "Its reviews, the messages of its branches' chats, their threads included, and its branches' descriptions."
   REVIEWS
   "Its deliveries and environments."
   DELIVERIES

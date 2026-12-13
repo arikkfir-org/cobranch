@@ -25,6 +25,9 @@ SELECT 2
 $$;
 -- +goose StatementEnd
 
+-- Every check made so far read no descriptions, which a check reads now: each scope that has one changed.
+SELECT publication_changed(scope.org_id, scope.repo_id) FROM (SELECT DISTINCT org_id, repo_id FROM publication_checks) scope;
+
 -- +goose Down
 -- Rolling back forgets every branch's description; the audit log keeps them.
 -- +goose StatementBegin

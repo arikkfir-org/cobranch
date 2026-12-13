@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/repos"
 )
@@ -89,5 +90,26 @@ func TestCodeStoreArchivedBranchDescription(t *testing.T) {
 				t.Errorf("got %+v at %s, %v, want %+v at %s, %v", got, head, err, tt.want, tt.wantHead, tt.wantErr)
 			}
 		})
+	}
+}
+
+// TestBranchDescriptionsMigrationMarksChecksStale checks that migrating 00110 up records every scope with a check as
+// changed after it: a check from before read no descriptions, so servers of either version find it stale.
+func TestBranchDescriptionsMigrationMarksChecksStale(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c := f.start(t)
+	f.finish(t, f.claim(t, c.ID))
+	schema := newSchema(t, f.pool, migrations.FS, migrations.Go...)
+	if _, err := schema.provider.DownTo(ctx, 109); err != nil {
+		t.Fatalf("rolling 00110 back = %v", err)
+	}
+	if err := schema.Migrate(ctx); err != nil {
+		t.Fatalf("migrating up again = %v", err)
+	}
+	if n := count(t, f.pool, `SELECT count(*) FROM publication_changes ch JOIN publication_checks c ON ch.org_id = c.org_id
+		AND ch.repo_id IS NOT DISTINCT FROM c.repo_id WHERE c.id = $1 AND ch.changed_at > c.finished_at`, c.ID); n != 1 {
+		t.Errorf("after migrating up again, %d changes to the check's repository after it, want 1", n)
 	}
 }
