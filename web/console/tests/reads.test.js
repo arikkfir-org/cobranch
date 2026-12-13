@@ -104,6 +104,15 @@ test("busyUntil", async (t) => {
     await shown;
   });
 
+  await t.test("a read that stalls shows el after longestMillis", async () => {
+    const el = element();
+    const stalled = deferred();
+    const shown = busyUntil(el, false, [stalled.promise], 20);
+    assert.equal(el.attributes.get("aria-busy"), "true");
+    await shown;
+    assert.equal(el.attributes.has("aria-busy"), false);
+  });
+
   const cases = [
     { name: "unsettled stays busy until its reads answer", settle: (d) => d.resolve() },
     { name: "unsettled stays busy until its reads fail", settle: (d) => d.reject(new Error("refused")) },

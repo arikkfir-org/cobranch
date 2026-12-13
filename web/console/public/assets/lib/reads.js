@@ -36,11 +36,20 @@ export function readStore(freshMillis, now = Date.now) {
   };
 }
 
+// busyLongestMillis is how long, in milliseconds, busyUntil waits for reads before it shows what it hides anyway: a read
+// that takes longer has stalled, and must not keep a page's navigation out of sight.
+const busyLongestMillis = 5000;
+
 // busyUntil marks el busy (aria-busy, which the stylesheet draws hidden) until every read of reads settles, when
-// settled is false: some part of el has never read what it draws. It answers once el shows, which it does however
-// the reads end.
-export function busyUntil(el, settled, reads) {
+// settled is false: some part of el has never read what it draws. It answers once el shows, which it does however the
+// reads end, and after longestMillis at most.
+export function busyUntil(el, settled, reads, longestMillis = busyLongestMillis) {
   if (settled) return Promise.resolve();
   el.setAttribute("aria-busy", "true");
-  return Promise.allSettled(reads).then(() => el.removeAttribute("aria-busy"));
+  let timer;
+  const longest = new Promise((resolve) => { timer = setTimeout(resolve, longestMillis); });
+  return Promise.race([Promise.allSettled(reads), longest]).then(() => {
+    clearTimeout(timer);
+    el.removeAttribute("aria-busy");
+  });
 }
