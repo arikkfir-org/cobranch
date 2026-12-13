@@ -680,6 +680,9 @@ type ArchivedBranch struct {
 	Commit    *Commit   `json:"commit,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 
+	// Description What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
+	Description *BranchDescription `json:"description,omitempty"`
+
 	// Head The object it was at when archived, which Cobranch keeps.
 	Head string             `json:"head"`
 	Id   openapi_types.UUID `json:"id"`
@@ -826,6 +829,9 @@ type Branch struct {
 	Commit    *Commit   `json:"commit,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 
+	// Description What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
+	Description *BranchDescription `json:"description,omitempty"`
+
 	// Head The object it is at.
 	Head string `json:"head"`
 
@@ -884,6 +890,24 @@ type BranchCheck struct {
 
 // BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
 type BranchCheckKind string
+
+// BranchDescription What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
+type BranchDescription struct {
+	// Description The description as written, in Markdown; empty for none.
+	Description string `json:"description"`
+
+	// DescriptionHTML The description rendered and sanitized, its relative links leading to the branch's files; empty for none.
+	DescriptionHTML string `json:"descriptionHTML"`
+
+	// Version Counts its changes, 0 for a branch never described; a change names it in If-Match, quoted, as the description's ETag does.
+	Version int64 `json:"version"`
+}
+
+// BranchDescriptionInput A branch's new description.
+type BranchDescriptionInput struct {
+	// Description The description in Markdown, at most 65,536 characters; empty to have none.
+	Description string `json:"description"`
+}
 
 // BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 type BranchIssue struct {
@@ -1684,6 +1708,9 @@ type Id = openapi_types.UUID
 // IfMatchArtifact defines model for ifMatchArtifact.
 type IfMatchArtifact = string
 
+// IfMatchDescription defines model for ifMatchDescription.
+type IfMatchDescription = string
+
 // IfNoneMatch defines model for ifNoneMatch.
 type IfNoneMatch = string
 
@@ -1942,6 +1969,12 @@ type ListChatUpdatesParams struct {
 	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
+// DescribeBranchParams defines parameters for DescribeBranch.
+type DescribeBranchParams struct {
+	// IfMatch The version of the description the change was made from, quoted, as its ETag; it refuses with 412 a change made meanwhile. * names whichever is there.
+	IfMatch *IfMatchDescription `json:"If-Match,omitempty"`
+}
+
 // GetBranchDiffParams defines parameters for GetBranchDiff.
 type GetBranchDiffParams struct {
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
@@ -2076,6 +2109,9 @@ type StartChatThreadJSONRequestBody = ChatThreadInput
 
 // PostChatMessageJSONRequestBody defines body for PostChatMessage for application/json ContentType.
 type PostChatMessageJSONRequestBody = ChatMessageInput
+
+// DescribeBranchJSONRequestBody defines body for DescribeBranch for application/json ContentType.
+type DescribeBranchJSONRequestBody = BranchDescriptionInput
 
 // SubmitReviewJSONRequestBody defines body for SubmitReview for application/json ContentType.
 type SubmitReviewJSONRequestBody = ReviewInput
@@ -2483,6 +2519,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 	ListChatUpdates(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DescribeBranchWithBody Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranchWithBody(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DescribeBranch Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranch(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBranchDiff The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
 	//
@@ -3427,6 +3477,40 @@ func (c *Client) PostChatMessage(ctx context.Context, org Org, repo Repo, branch
 // Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 func (c *Client) ListChatUpdates(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListChatUpdatesRequest(c.Server, org, repo, branchName, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DescribeBranchWithBody Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *Client) DescribeBranchWithBody(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDescribeBranchRequestWithBody(c.Server, org, repo, branchName, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DescribeBranch Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *Client) DescribeBranch(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDescribeBranchRequest(c.Server, org, repo, branchName, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6461,6 +6545,82 @@ func NewListChatUpdatesRequest(server string, org Org, repo Repo, branchName Bra
 	return req, nil
 }
 
+// NewDescribeBranchRequest calls the generic DescribeBranch builder with application/json body
+func NewDescribeBranchRequest(server string, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDescribeBranchRequestWithBody(server, org, repo, branchName, params, "application/json", bodyReader)
+}
+
+// NewDescribeBranchRequestWithBody constructs an http.Request for the DescribeBranch method, with any body, and a specified content type
+func NewDescribeBranchRequestWithBody(server string, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "branch", branchName, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/branches/%s/description", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetBranchDiffRequest constructs an http.Request for the GetBranchDiff method
 func NewGetBranchDiffRequest(server string, org Org, repo Repo, branchName BranchName, params *GetBranchDiffParams) (*http.Request, error) {
 	var err error
@@ -7872,6 +8032,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 	ListChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListChatUpdatesResponse, error)
+
+	// DescribeBranchWithBodyWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranchWithBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error)
+
+	// DescribeBranchWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+	DescribeBranchWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error)
 
 	// GetBranchDiffWithResponse The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
 	//
@@ -11402,6 +11576,103 @@ func (r ListChatUpdatesResponse) ContentType() string {
 	return ""
 }
 
+// DescribeBranchResponse200Headers the declared response headers of an HTTP 200 response for DescribeBranch
+type DescribeBranchResponse200Headers struct {
+	ETag string
+}
+
+type DescribeBranchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BranchDescription
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *Problem
+	// ApplicationproblemJSON428 the response for an HTTP 428 `application/problem+json` response
+	ApplicationproblemJSON428 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *DescribeBranchResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DescribeBranchResponse) GetJSON200() *BranchDescription {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON412() *Problem {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON428 returns the response for an HTTP 428 `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSON428() *Problem {
+	return r.ApplicationproblemJSON428
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DescribeBranchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DescribeBranchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DescribeBranchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DescribeBranchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DescribeBranchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetBranchDiffResponse200Headers the declared response headers of an HTTP 200 response for GetBranchDiff
 type GetBranchDiffResponse200Headers struct {
 	ETag string
@@ -13240,6 +13511,32 @@ func (c *ClientWithResponses) ListChatUpdatesWithResponse(ctx context.Context, o
 		return nil, err
 	}
 	return ParseListChatUpdatesResponse(rsp)
+}
+
+// DescribeBranchWithBodyWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *ClientWithResponses) DescribeBranchWithBodyWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error) {
+	rsp, err := c.DescribeBranchWithBody(ctx, org, repo, branchName, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDescribeBranchResponse(rsp)
+}
+
+// DescribeBranchWithResponse Replaces what the branch says of itself, its Markdown description, for the viewer, and answers it rendered; takes repo.push. The change names the version of the description it was made from in If-Match, or * for whichever is there: without it, the answer is 428, and once it changed, 412. main merges into nothing and has no description: 400 branch.default. An archived branch keeps its description, which reading it answers.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /orgs/{org}/repos/{repo}/branches/{branch}/description (the `DescribeBranch` operationId).
+func (c *ClientWithResponses) DescribeBranchWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, params *DescribeBranchParams, body DescribeBranchJSONRequestBody, reqEditors ...RequestEditorFn) (*DescribeBranchResponse, error) {
+	rsp, err := c.DescribeBranch(ctx, org, repo, branchName, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDescribeBranchResponse(rsp)
 }
 
 // GetBranchDiffWithResponse The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
@@ -16609,6 +16906,94 @@ func ParseListChatUpdatesResponse(rsp *http.Response) (*ListChatUpdatesResponse,
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseDescribeBranchResponse parses an HTTP response from a DescribeBranchWithResponse call
+func ParseDescribeBranchResponse(rsp *http.Response) (*DescribeBranchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DescribeBranchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BranchDescription
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers DescribeBranchResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
 	}
 
 	return response, nil

@@ -1,7 +1,7 @@
 import { commitAnnotations } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
 import { restoreButton } from "../../lib/archived.js";
-import { branchBadge } from "../../lib/branches.js";
+import { branchBadge, descriptionCard } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
 import { openDialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
@@ -86,7 +86,7 @@ async function tabContent(ctx, b, tab) {
   if (tab === "environment") return archivedDeliveries(codeShown(org, b) ? ctx : { ...ctx, at: { ...at, commit: null } }, b);
   // A head whose commit can't be read any more leaves the overview to the banner, which names it.
   const commit = await api("GET", path + "/commits/" + b.head).catch(() => null);
-  const head = commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : [];
+  const head = [descriptionCard(path, b, can, false), ...commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : []];
   return can("repo.manage") ? [...head, deleteCard(ctx, b)] : head;
 }
 

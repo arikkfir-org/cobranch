@@ -82,6 +82,9 @@ type Cobranch interface {
 	// ArchivedBranch reads one of the repository's archived branches by its ID, with its issue; ErrNotFound for none,
 	// a live branch's ID included.
 	ArchivedBranch(ctx context.Context, org, repo string, id uuid.UUID) (Branch, error)
+	// DescribeBranch replaces the description of one of the repository's live branches with markdown, whatever it holds
+	// now; ErrNotFound for no such branch.
+	DescribeBranch(ctx context.Context, org, repo, name, markdown string) error
 	// Commit reads one of the repository's commits by its full name, with its first push and the branch that brought
 	// it; ErrNotFound for none.
 	Commit(ctx context.Context, org, repo, sha string) (Commit, error)
@@ -126,6 +129,9 @@ type Branch struct {
 	Merge  *BranchMerge
 	// Issue is the issue it works on, which a branch read alone carries; nil for none, or in a list.
 	Issue *BranchIssue
+	// Description is what its people wrote it changes and why, in Markdown, which a branch read alone carries; empty
+	// for none, or in a list.
+	Description string
 }
 
 // BranchMerge is a branch's last merge into its base: the head it brought, by whom, nil once gone, and when.

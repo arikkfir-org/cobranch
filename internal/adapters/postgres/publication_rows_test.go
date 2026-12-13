@@ -15,8 +15,8 @@ import (
 
 // seedPublished gives f's website, beside the runs, deliveries and environments of its pushes, a description, a run's
 // step that ended with a reason, an environment's object, a deleted environment, a review, an issue with a label and an
-// old title, its chat with a deleted message, a thread of a branch's chat, an archived branch, an artifact marked public
-// with two versions, and one nobody marked public; and secret an issue of its own.
+// old title, its chat with a deleted message, a thread of a branch's chat, a branch's description, an archived branch
+// with one, an artifact marked public with two versions, and one nobody marked public; and secret an issue of its own.
 func seedPublished(t *testing.T, f *jobsFixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -52,8 +52,9 @@ func seedPublished(t *testing.T, f *jobsFixture) {
 		SELECT $1, $2, $3, id, $4, 'README.md', 1, 1 FROM branches WHERE repo_id = $3 AND name = 'feature/login'`, branchThread, f.acme.ID, repo, shaB)
 	exec(ctx, t, f.pool, "INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES ($1, $2, $3, $4, 'thread-secret')",
 		uuid.Must(uuid.NewV7()), branchThread, f.acme.ID, f.max)
-	exec(ctx, t, f.pool, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, archived_at, archive_cause)
-		VALUES ($1, $2, $3, 'archived-branch-secret', $4, now(), now(), now(), 'request')`, uuid.New(), f.acme.ID, repo, shaA)
+	exec(ctx, t, f.pool, "UPDATE branches SET description = 'description-secret' WHERE repo_id = $1 AND name = 'feature/login'", repo)
+	exec(ctx, t, f.pool, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, archived_at, archive_cause, description)
+		VALUES ($1, $2, $3, 'archived-branch-secret', $4, now(), now(), now(), 'request', 'archived-description-secret')`, uuid.New(), f.acme.ID, repo, shaA)
 	public, private := uuid.New(), uuid.New()
 	exec(ctx, t, f.pool, `INSERT INTO artifacts (id, org_id, repo_id, title, summary, kind, public_access) VALUES
 		($1, $3, $4, 'Release notes', 'artifact-summary-secret', 'document', 'view'), ($2, $3, $4, 'Draft', 'private-artifact-secret', 'document', 'none')`,
@@ -82,6 +83,8 @@ var publishedFields = []struct{ at, holds string }{
 	{"environment #0 main objects", "Deployment shop/web object-secret"},
 	{"environment #0 feature/login namespace", "shop-feature-login"},
 	{"branch #0  name", "archived-branch-secret"},
+	{"branch #0 feature/login description", "description-secret"},
+	{"branch #0  description", "archived-description-secret"},
 	{"artifact #0  title", "Release notes"},
 	{"artifact #0  summary", "artifact-summary-secret"},
 	{"artifact #1  body", "version-1-secret"},
@@ -129,9 +132,9 @@ func TestPublicationStoreWalk(t *testing.T) {
 	}
 	if counts[publication.ObjectComment] != 2 || counts[publication.ObjectIssue] != 1 || counts[publication.ObjectLabel] != 1 ||
 		counts[publication.ObjectEnvironment] != 2 || counts[publication.ObjectRepository] != 1 || counts[publication.ObjectReview] != 1 ||
-		counts[publication.ObjectArtifact] != 3 || counts[publication.ObjectBranch] != 1 {
-		t.Errorf("rows by kind = %v, want two comments, one issue, label, review and archived branch, two environments, and an artifact "+
-			"and its two versions", counts)
+		counts[publication.ObjectArtifact] != 3 || counts[publication.ObjectBranch] != 3 {
+		t.Errorf("rows by kind = %v, want two comments, one issue, label and review, two environments, an archived branch and two "+
+			"branches' descriptions, and an artifact and its two versions", counts)
 	}
 }
 

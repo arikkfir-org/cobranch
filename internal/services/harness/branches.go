@@ -439,6 +439,9 @@ func writeBranch(w *strings.Builder, b Branch) {
 		w.WriteString("Issue: " + i.Identifier + " " + quote(i.Title) + ", " + i.State + ", linked by " +
 			map[bool]string{true: "its name", false: "hand"}[i.LinkedBy == "name"] + ".\n")
 	}
+	if b.Description != "" {
+		w.WriteString("Description, in Markdown:\n" + b.Description + "\n")
+	}
 }
 
 // status is a live branch's status as a request to merge into main, with its commits ahead and behind once known;

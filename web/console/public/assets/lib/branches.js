@@ -1,10 +1,13 @@
 import { stateBadge, taskLink, taskTitle } from "./agent.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
+import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
+import { field, textarea } from "./forms.js";
 import { plural } from "./format.js";
 import { icon } from "./icons.js";
+import { renderedFrame } from "./markdown.js";
 
 // The branch statuses as the design system draws them, the same way.
 export const branchStatuses = {
@@ -127,4 +130,31 @@ export function broughtByLink(at, b, named = true) {
   const said = "Came in with " + b.name + (b.archived ? ", since archived" : "");
   return h("a", { class: "row-branch", href: b.archived ? at.archived(b.id) : at.branchPage(b.name), "data-nav": "", title: said, "aria-label": named ? null : said },
     icon(b.archived ? "archive" : "git-branch"), named ? b.name : null);
+}
+
+// descriptionCard is the Description card of a branch's overview: what b says of itself, as a pull request's
+// description does, rendered, with Edit for a viewer who may push to the repository while b is live, which opens Edit
+// description and, once saved, onSaved. For that viewer a branch without one says what Edit adds; for any other it has
+// no card. Main merges into nothing and has none.
+export function descriptionCard(path, b, can, live, onSaved) {
+  const d = b.description;
+  const editable = live && can("repo.push");
+  if (!d || (!d.description && !editable)) return null;
+  const edit = editable ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => editDescription(path, b, onSaved) }, icon("pencil"), "Edit") : null;
+  return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Description"), edit),
+    h("div", { class: "card-body" }, d.description ? renderedFrame(d.descriptionHTML) : h("p", {}, "No description yet. Edit adds one: what this branch changes and why.")));
+}
+
+// editDescription opens Edit description, which replaces b's description with the one it holds, from the version
+// the page shows: a change someone made meanwhile refuses it, with the reason.
+function editDescription(path, b, onSaved) {
+  const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
+  description.value = b.description.description;
+  openDialog({ title: "Edit description", action: "Save",
+    body: [field("Description", markCode(description), "Markdown. What this branch changes and why, for whoever reviews it.")],
+    submit: async () => {
+      await api("PUT", path + "/branches/" + encodeURIComponent(b.name) + "/description", { description: description.value },
+        { "If-Match": '"' + b.description.version + '"' });
+      onSaved();
+    } });
 }
