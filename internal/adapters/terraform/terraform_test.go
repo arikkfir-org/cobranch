@@ -3,6 +3,7 @@ package terraform_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -36,6 +37,31 @@ for f in "$FAKE/$1.$root.exit" "$FAKE/$1.exit"; do
 done
 `
 
+// fakeCommandPath is the fake command's file, which TestMain writes once, before any test starts a process: a fixture
+// that wrote it while a parallel test forked one couldn't run it ("text file busy"), as the forked process holds the
+// file open for writing until it runs its command (golang/go#22315).
+var fakeCommandPath string
+
+func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+// runTests writes the fake command to a directory of its own, runs the tests and removes the directory.
+func runTests(m *testing.M) int {
+	dir, err := os.MkdirTemp("", "terraform-fake")
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "creating the fake command's directory:", err) // stderr is gone; nothing to tell
+		return 1
+	}
+	defer func() { _ = os.RemoveAll(dir) }() // a temporary directory the system cleans up anyway
+	fakeCommandPath = filepath.Join(dir, "terraform")
+	if err := os.WriteFile(fakeCommandPath, []byte(fakeCommand), 0o700); err != nil { //nolint:gosec // the fake command must run
+		_, _ = fmt.Fprintln(os.Stderr, "writing the fake command:", err) // stderr is gone; nothing to tell
+		return 1
+	}
+	return m.Run()
+}
+
 // showJSON is a plan that creates one resource, updates one, replaces one and leaves one alone.
 const showJSON = `{"resource_changes":[
  {"address":"example_network.this","change":{"actions":["create"],"before":null,"after":{"name":"a"},"after_unknown":{"id":true,"tags":{}}}},
@@ -60,13 +86,13 @@ func newFixture(t *testing.T, exits map[string]string) *fixture {
 			t.Fatal(err)
 		}
 	}
-	f.command = filepath.Join(f.fake, "terraform")
-	files := map[string]string{"terraform": fakeCommand, "show.json": showJSON}
+	f.command = fakeCommandPath
+	files := map[string]string{"show.json": showJSON}
 	for name, exit := range exits {
 		files[name+".exit"] = exit
 	}
 	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(f.fake, name), []byte(content), 0o700); err != nil { //nolint:gosec // the fake command must run
+		if err := os.WriteFile(filepath.Join(f.fake, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
