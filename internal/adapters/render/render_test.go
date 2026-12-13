@@ -127,6 +127,13 @@ var renderTests = []struct {
 		"deploy/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a-${branch.slug}\ndata:\n  branch: ${branch}\n  literal: $${branch}\n",
 	}, roots: []delivery.PlannedRoot{{Path: "deploy", Kind: delivery.Manifests, Substitute: true}},
 		want: []string{"ConfigMap/a-feature-login"}, fields: map[string]any{"0:data.branch": "feature/Login", "0:data.literal": "${branch}"}},
+	{name: "a root that adopts, beside one that doesn't", files: map[string]string{
+		"taken/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  annotations:\n    team: shop\n---\napiVersion: v1\nkind: Secret\nmetadata:\n  name: b\n",
+		"made/c.yaml":  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: c\n",
+	}, roots: []delivery.PlannedRoot{{Path: "taken", Kind: delivery.Manifests, Adopt: true}, {Path: "made", Kind: delivery.Manifests}},
+		want: []string{"ConfigMap/a", "Secret/b", "ConfigMap/c"}, fields: map[string]any{
+			"0:metadata.annotations": map[string]any{"team": "shop", "cobranch.dev/adopt": "true"},
+			"1:metadata.annotations": map[string]any{"cobranch.dev/adopt": "true"}, "2:metadata.annotations": nil}},
 	{name: "a chart", files: chart, roots: []delivery.PlannedRoot{{Path: "chart", Kind: delivery.Helm, Release: "shop",
 		ValuesFiles: []string{"chart/values-previews.yaml"}, Values: map[string]any{"image": map[string]any{"tag": "3b7d0c4"}}, Substitute: true}},
 		opts: render.Options{KubeVersion: "v1.33.4", APIVersions: []string{"example.com/v1"}},
@@ -190,6 +197,8 @@ var refusals = []struct {
 	opts    render.Options
 	wantErr string
 }{
+	{name: "an object that says it adopts by itself", files: map[string]string{"d/a.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\n  annotations:\n    cobranch.dev/adopt: \"true\"\n"},
+		root: delivery.PlannedRoot{Path: "d", Kind: delivery.Manifests}, wantErr: "render failed: manifests root d: ConfigMap/a sets annotation cobranch.dev/adopt, which only a root's adopt sets"},
 	{name: "a missing directory", root: delivery.PlannedRoot{Path: "nope", Kind: delivery.Manifests},
 		wantErr: "render failed: manifests root nope: nope: no such file or directory"},
 	{name: "a file for a directory", files: map[string]string{"f.yaml": "a: b\n"}, root: delivery.PlannedRoot{Path: "f.yaml", Kind: delivery.Manifests},

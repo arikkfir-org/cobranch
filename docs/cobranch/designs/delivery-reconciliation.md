@@ -69,6 +69,7 @@ delivery:
       extra:
         path: deploy/extra
         dependsOn: [app]
+        adopt: true                          # optional: takes objects that exist and are no environment's
   environments:                              # from main only
     production:
       branches: [main]

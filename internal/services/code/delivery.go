@@ -68,7 +68,8 @@ func (t *Target) UnmarshalJSON(data []byte) error {
 // Root is a directory of the commit that a delivery renders: a Helm chart when Helm is set, a kustomization when
 // Kustomize is, and otherwise every manifest under it. Name is what the file declares it by, and DependsOn the names
 // of the roots a delivery ends before it starts this one, in a file that declares environments; Targets, when set,
-// limits it to those targets, in a file that declares targets; Substitute replaces Variables in its files too.
+// limits it to those targets, in a file that declares targets; Substitute replaces Variables in its files too, and
+// Adopt lets it take objects that already exist in the cluster and aren't any environment's.
 type Root struct {
 	Name       string         `json:"name,omitempty"`
 	DependsOn  []string       `json:"dependsOn,omitempty"`
@@ -78,6 +79,7 @@ type Root struct {
 	Terraform  *TerraformRoot `json:"terraform,omitempty"`
 	Targets    []string       `json:"targets,omitempty"`
 	Substitute bool           `json:"substitute,omitempty"`
+	Adopt      bool           `json:"adopt,omitempty"`
 }
 
 // HelmRoot renders a chart: its release's name (the root directory's own name when empty), the values files it reads
@@ -336,10 +338,11 @@ func parseRoots(node *yaml.Node) ([]Root, error) {
 	return roots, nil
 }
 
-// parseRoot reads one root: its path, how it renders, the targets it serves and whether its files take variables.
+// parseRoot reads one root: its path, how it renders, the targets it serves, whether its files take variables and
+// whether it adopts.
 func parseRoot(node *yaml.Node) (Root, error) {
 	var r Root
-	if err := onlyKeys(node, "a root", "path", "helm", "kustomize", "targets", "substitute"); err != nil {
+	if err := onlyKeys(node, "a root", "path", "helm", "kustomize", "targets", "substitute", "adopt"); err != nil {
 		return r, err
 	}
 	path := valueOf(node, "path")
@@ -358,18 +361,21 @@ func parseRoot(node *yaml.Node) (Root, error) {
 			return r, err
 		}
 	}
-	r.Substitute, err = substitute(valueOf(node, "substitute"))
+	if r.Substitute, err = flag(valueOf(node, "substitute"), "substitute"); err != nil {
+		return r, err
+	}
+	r.Adopt, err = flag(valueOf(node, "adopt"), "adopt")
 	return r, err
 }
 
-// substitute reads whether a root's files take variables from node: false without it.
-func substitute(node *yaml.Node) (bool, error) {
+// flag reads a root's setting key, true or false, from node: false without it.
+func flag(node *yaml.Node, key string) (bool, error) {
 	var on bool
 	if node == nil || isNull(node) {
 		return false, nil
 	}
 	if node.Kind != yaml.ScalarNode || node.Tag != "!!bool" || node.Decode(&on) != nil {
-		return false, &SettingsError{Line: node.Line, Message: "substitute must be true or false"}
+		return false, &SettingsError{Line: node.Line, Message: key + " must be true or false"}
 	}
 	return on, nil
 }
