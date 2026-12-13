@@ -129,7 +129,8 @@ own paths are the organization slugs no organization may take. A visitor, signed
   Activity and Quotas, and `pages/repo/settings/` a repository's Settings' General, Access, Secrets, Mirrors and Publication, at
   `/acme/website/settings` and `/acme/website/settings/<file>`. The shell names each such directory, one entry in `index.html` (a new tabbed page adds its own), and Caddy writes its files'
   names in beside the others; `lib/tabs.js` draws the tab bar from the modules' `tab` (`{ label, order }`),
-  `allowed` and `count`. A slice that adds a tab adds a file there, and no organization slug: the old addresses of
+  `allowed` and `count`, and keeps it hidden until its counts were read once, so it draws once, with them in place;
+  later bars draw at once with the counts read last, and read them again. A slice that adds a tab adds a file there, and no organization slug: the old addresses of
   Members, Roles, API keys and Secrets (`/acme/members`) stay files of `pages/org/` that open their tab, as a
   repository's Access and Secrets (`/acme/website/access`) do of `pages/repo/`.
   **Rejected: each tab a page `under` Settings** (`pages/org/members.js`): every new tab would take an organization
