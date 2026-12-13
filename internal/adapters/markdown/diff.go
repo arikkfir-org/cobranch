@@ -46,7 +46,8 @@ var blockAtoms = map[atom.Atom]bool{
 // RenderDiff renders oldSrc and newSrc, the Markdown of one file before and after a change, as one HTML document: the
 // new one, with the blocks only it holds marked added, the blocks only the old one holds marked removed where they
 // were, and the words that differ marked inside the blocks both hold (code.Renderer). It renders each as Render does,
-// sanitized, and compares the two results, so the marks are the only thing it adds.
+// sanitized, and compares the two results, so the marks, and the folds over what didn't change (fold), are the only
+// things it adds.
 func (r *Renderer) RenderDiff(ctx context.Context, oldSrc, newSrc []byte, oldDoc, newDoc code.Document) (code.RenderedDiff, error) {
 	ctx, span := tracer.Start(ctx, "markdown.Renderer.RenderDiff")
 	defer span.End()

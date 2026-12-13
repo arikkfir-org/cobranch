@@ -14497,8 +14497,9 @@ components:
           description: >-
             The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed
             on what only the old one held (a block, or a del around words), and md-changed on a block whose words
-            differ and on a link whose target does, its title naming the old one. A file only one commit holds has no
-            marks.
+            differ and on a link whose target does, its title naming the old one. A stretch of two or more blocks the
+            change left alone, past the one beside each change, is folded in a details element of class md-fold, whose
+            summary counts them. A file only one commit holds has no marks and no folds.
         changed:
           type: boolean
           description: >-

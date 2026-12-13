@@ -2,7 +2,7 @@
 // keeps the view its viewer last chose. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chosenView, commentsNote, draftsOn, isMarkdown, markStyle, previewable, previewURL, sidesOf } from "../public/assets/lib/mdview.js";
+import { chosenView, commentsNote, draftsOn, hasFolds, isMarkdown, markStyle, previewable, previewURL, sidesOf, sideStyle } from "../public/assets/lib/mdview.js";
 
 // memoryStorage is a Storage that keeps its items in a Map; with broken, every call throws, as a private window's or a
 // full quota's storage may.
@@ -77,7 +77,7 @@ test("commentsNote", async (t) => {
 });
 
 test("markStyle draws every mark the API writes, with tokens alone", () => {
-  for (const mark of [".md-added", ".md-removed", ".md-changed", "ins.md-added", "del.md-removed", "a.md-changed", "figure.diagram).md-added", "figure.diagram.md-changed"]) assert.ok(markStyle.includes(mark), mark);
+  for (const mark of [".md-added", ".md-removed", ".md-changed", "ins.md-added", "del.md-removed", "a.md-changed", "figure.diagram).md-added", "figure.diagram.md-changed", "details.md-fold>summary"]) assert.ok(markStyle.includes(mark), mark);
   assert.doesNotMatch(markStyle, /#[0-9a-f]{3,8}\b|rgb\(/i);
 });
 
@@ -106,4 +106,18 @@ test("chosenView keeps a choice made from either control", () => {
   const storage = memoryStorage({ "cobranch.diff.markdown": "preview" });
   chosenView(storage).set("source");
   assert.equal(chosenView(storage).get(), "source");
+});
+
+test("sideStyle hides the other side's marks", async (t) => {
+  const cases = [["old", ".md-added{display:none}"], ["new", ".md-removed{display:none}"]];
+  for (const [side, want] of cases) await t.test(side, () => assert.equal(sideStyle(side), want));
+});
+
+test("hasFolds", async (t) => {
+  const cases = [
+    { name: "a fold the API wrote", html: '<p>a</p>\n<details class="md-fold"><summary>2 unchanged blocks</summary>\n<p>b</p>\n<p>c</p>\n</details>', want: true },
+    { name: "a document's own details", html: "<details><summary>More</summary><p>b</p></details>", want: false },
+    { name: "no details", html: '<p class="md-added">a</p>', want: false },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.equal(hasFolds(c.html), c.want));
 });

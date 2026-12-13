@@ -344,7 +344,9 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
 - **A Markdown file, rendered,** in every diff: its card has Source, its lines, and Preview, the document rendered
   with what the change added, removed and changed marked on it ([Markdown diffs](markdown-diffs.md)). Source shows
   first, and the browser keeps the last choice for every Markdown file. Comments stay on Source's lines: Preview
-  counts the threads and drafted comments the file's lines carry and leads back to them.
+  counts the threads and drafted comments the file's lines carry and leads back to them. Preview folds the blocks
+  the change left alone, a row counting them that opens in place, and its Full file opens them all; with the page's
+  layout Split, it shows the old document beside the new.
 - **The requirements panel** names `main`'s required approvals and `ai`, and a Blocked branch says which failed, as
   [branch status](branch-status.md#the-console) lists its other checks.
 

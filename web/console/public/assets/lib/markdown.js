@@ -69,6 +69,8 @@ export function renderedFrame(html, extraStyle = "") {
     fit();
     doc.fonts.ready.then(fit);
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));
+    // A details element that opens or closes changes the document's height; its toggle doesn't bubble.
+    doc.addEventListener("toggle", fit, true);
     doc.addEventListener("click", (e) => (enlarge(e) ? undefined : follow(e, frame)));
     doc.addEventListener("keydown", enlarge);
     drawDiagrams(frame, fit);

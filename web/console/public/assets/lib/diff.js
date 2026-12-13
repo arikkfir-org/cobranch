@@ -14,7 +14,7 @@ import { plural } from "./format.js";
 import { banner, checkbox } from "./forms.js";
 import { icon } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
-import { chosenView, commentsNote, draftsOn, markStyle, previewable, previewURL, sidesOf } from "./mdview.js";
+import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle } from "./mdview.js";
 import { popover } from "./menu.js";
 
 // layoutKey is where this browser keeps how its viewer last read a diff, split or unified, on every page.
@@ -209,7 +209,8 @@ function foldButton(f, card, folds) {
 // threads draws the threads on its lines under them. With ex (expansion), each hunk's header row, and a row after the
 // last hunk while the file goes on, show more of the unchanged lines around the changes, and Full file shows them all,
 // or the changes alone again. With preview (a Markdown file's rendered change and its viewer's chosen view), its header
-// has Source and Preview, and Preview shows the document in place of the lines.
+// has Source and Preview, and Preview shows the document in place of the lines, the old beside the new when layout is
+// split, with a Full file of its own, which opens the document's folds.
 function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, preview) {
   const file = f.status === "deleted" ? (d.base ? at.blob(d.base, f.path) : null) : at.blob(d.head, f.path);
   const more = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "More for " + f.path, title: "More", "aria-haspopup": "menu",
@@ -234,29 +235,34 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
     source || [problem, body]);
   if (folds) header.prepend(foldButton(f, card, folds));
   if (marks) header.append(viewedBox(f, card, marks));
-  if (preview) header.append(viewSwitch(f, d, preview, card, [source, fullButton], { threads, drafting }));
+  if (preview) header.append(...viewSwitch(f, d, preview, card, [source, fullButton], { threads, drafting }, layout));
   if (fullButton) header.append(fullButton);
   header.append(more);
   return card;
 }
 
-// viewSwitch is a Markdown file's Source and Preview switch in its card's header (View). Source shows the file's lines,
-// which are source (the elements that hold its hunks and Full file). Preview hides them and shows, at the
-// card's end, the document as the API rendered its change (preview.read), with the marks drawn on it, under a line
-// that counts the threads and drafted comments its lines carry (comments: the diff's threads and drafting), which only
-// Source shows. A change that leaves the document as it was says so, and one that couldn't be rendered says why and
-// goes back to Source. Its viewer's choice is kept for every Markdown file (preview.view).
-function viewSwitch(f, d, preview, card, source, comments) {
+// viewSwitch is a Markdown file's Source and Preview switch in its card's header (View), with Preview's own Full file
+// after it. Source shows the file's lines, which are source (the elements that hold its hunks and Full file). Preview
+// hides them and shows, at the card's end, the document as the API rendered its change (preview.read), with the marks
+// drawn on it, laid out as layout says, under a line that counts the threads and drafted comments its lines carry
+// (comments: the diff's threads and drafting), which only Source shows. While the document folds blocks, Full file
+// opens every fold, or closes them again. A change that leaves the document as it was says so, and one that couldn't
+// be rendered says why and goes back to Source. Its viewer's choice is kept for every Markdown file (preview.view).
+function viewSwitch(f, d, preview, card, source, comments, layout) {
   const pane = h("div", { class: "diff-preview", hidden: true });
   // Why the preview didn't show, once it didn't.
   const failed = h("p", { class: "diff-note", hidden: true });
   card.append(failed, pane);
   const button = (value, label) => h("button", { type: "button", value, "aria-pressed": "false", onclick: () => choose(value) }, label);
   const switcher = h("div", { class: "segmented diff-view", role: "group", "aria-label": "View of " + f.path }, button("source", "Source"), button("preview", "Preview"));
+  // folds are the document's folds as the pane shows them, set once it shows a document that has any.
+  let folds = null;
+  const fullButton = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", hidden: true, onclick: () => folds.toggle() });
   const paint = (value) => {
     for (const b of switcher.children) b.setAttribute("aria-pressed", String(b.value === value));
     for (const el of source) if (el) el.hidden = value === "preview";
     pane.hidden = value !== "preview";
+    fullButton.hidden = value !== "preview" || !folds;
   };
   // choose keeps the view its viewer asked for, from the header or from Preview's own way to Source, and shows it.
   const choose = (value) => { preview.view.set(value); show(value); };
@@ -264,13 +270,18 @@ function viewSwitch(f, d, preview, card, source, comments) {
   let shown = "source";
   const show = async (value) => {
     shown = value;
+    folds = null;
     paint(value);
     if (value !== "preview") return;
     failed.hidden = true;
     pane.replaceChildren(h("p", { class: "diff-note" }, "Rendering…"));
     try {
       const rendered = await preview.read();
-      if (shown === "preview") pane.replaceChildren(...previewContent(f, d, rendered, comments, () => choose("source")));
+      if (shown !== "preview") return;
+      const documents = rendered.changed ? renderedChange(rendered.html, layout) : null;
+      if (documents && hasFolds(rendered.html)) folds = foldsOf(documents.frames, (on) => paintFullButton(fullButton, f, on));
+      pane.replaceChildren(...previewContent(f, d, documents, comments, () => choose("source")));
+      paint(value);
     } catch (err) {
       if (shown !== "preview") return;
       failed.textContent = "The preview couldn't be made: " + err.message;
@@ -279,20 +290,59 @@ function viewSwitch(f, d, preview, card, source, comments) {
     }
   };
   show(preview.view.get());
-  return switcher;
+  return [switcher, fullButton];
 }
 
-// previewContent is what a Markdown file's Preview shows of rendered, file f of diff d's change as the API rendered it: how
-// many threads and drafted comments its lines carry, with a way to Source (toSource), which shows them; then the
-// document in a frame that draws its marks, or, for a change that leaves the document as it was, a line that says so.
-function previewContent(f, d, rendered, comments, toSource) {
+// renderedChange is a rendered change's HTML in the frames that draw its marks, laid out as layout says: one document
+// with everything the change added and removed, or, split, the old document beside the new. It answers the element
+// that holds them and the frames.
+function renderedChange(html, layout) {
+  if (layout !== "split") {
+    const frame = renderedFrame(html, markStyle);
+    return { element: frame, frames: [frame] };
+  }
+  const frames = ["old", "new"].map((side) => renderedFrame(html, markStyle + sideStyle(side)));
+  frames[0].title = "Rendered document, before";
+  frames[1].title = "Rendered document, after";
+  return { element: h("div", { class: "diff-preview-split" }, frames), frames };
+}
+
+// foldsOf are the folds of a rendered change that frames show, each frame the same document: toggle() opens them all,
+// or closes them once all are open, and a fold its viewer opens or closes in one frame does the same in the others, so
+// the sides of a split stay in step. painted(on) hears whether all are open, at first and after each change.
+function foldsOf(frames, painted) {
+  const all = () => frames.map((frame) => [...(frame.contentDocument ? frame.contentDocument.querySelectorAll("details.md-fold") : [])]);
+  const allOpen = () => all().every((folds) => folds.every((fold) => fold.open));
+  for (const frame of frames) frame.addEventListener("load", () => {
+    // A toggle doesn't bubble, so the document hears it on its way down.
+    frame.contentDocument.addEventListener("toggle", (e) => {
+      const mine = [...frame.contentDocument.querySelectorAll("details.md-fold")], n = mine.indexOf(e.target);
+      if (n < 0) return;
+      for (const folds of all()) if (folds[n]) folds[n].open = e.target.open;
+      painted(allOpen());
+    }, true);
+  });
+  painted(false);
+  return {
+    toggle() {
+      const open = !allOpen();
+      for (const folds of all()) for (const fold of folds) fold.open = open;
+      painted(open);
+    },
+  };
+}
+
+// previewContent is what a Markdown file's Preview shows of file f of diff d's change: how many threads and drafted
+// comments its lines carry, with a way to Source (toSource), which shows them; then documents, the change as the API
+// rendered it, in its frames, or, for a change that leaves the document as it was (none), a line that says so.
+function previewContent(f, d, documents, comments, toSource) {
   const sides = sidesOf(d, f);
   const threadCount = comments.threads ? sides.reduce((n, [sha, path]) => n + comments.threads.countAt(sha, path), 0) : 0;
   const draftCount = comments.drafting ? draftsOn(comments.drafting.comments, sides) : 0;
   const sourceLink = () => h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: toSource }, "Show Source");
   const note = commentsNote(threadCount, draftCount);
   return [...(note ? [h("p", { class: "diff-note" }, h("span", {}, note), sourceLink())] : []),
-    rendered.changed ? renderedFrame(rendered.html, markStyle) : h("p", { class: "diff-note" }, h("span", {}, "No visible changes. See Source."))];
+    documents ? documents.element : h("p", { class: "diff-note" }, h("span", {}, "No visible changes. See Source."))];
 }
 
 // hunksView is the lines of file f's hunks, laid out as layout says, rowsOf drawing lines in it, with what ex (its
