@@ -39,7 +39,9 @@ page. Each page module says what the shell shows for it, so the shell holds no l
 
 ![A shell, shared modules, and a module per page that the Console finds by its file’s name](console/files.svg)
 
-Native ES modules, as browsers load them: no bundler, no build step, and the image still copies `public/` as it is. A
+Native ES modules, as browsers load them: no bundler, no build step, and the image still copies `public/` as it is,
+beside Mermaid's own built modules, which it takes from npm at the version `package-lock.json` pins and serves under
+`assets/vendor/mermaid/` ([Mermaid diagrams](mermaid-diagrams.md)). A
 new page is a new file in `pages/org/` or `pages/repo/`, with its stylesheet beside it when it has styles of its own.
 
 | Path under `web/console/public/` | Holds |
