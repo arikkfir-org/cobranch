@@ -167,7 +167,7 @@ func (d *differ) words(dst *html.Node, olds, news []*html.Node, lines bool) {
 	if !lines {
 		runs = joined(runs)
 	}
-	w := &writer{root: dst}
+	w := &writer{root: dst, differ: d}
 	for _, s := range runs {
 		if s.same {
 			for i, t := range s.news {
@@ -188,6 +188,8 @@ func (d *differ) words(dst *html.Node, olds, news []*html.Node, lines bool) {
 // follow each other share, and inside an ins or a del when it was added or removed.
 type writer struct {
 	root *html.Node
+	// differ copies the tokens' nodes as the document it writes holds them.
+	differ *differ
 	// source are the elements the open copies were made of, outermost first; removed tells which are the old
 	// document's, and open are the copies.
 	source  []*html.Node
@@ -205,7 +207,7 @@ func (w *writer) write(t token, kind opKind, before []*html.Node) {
 	w.enter(t, kind, before)
 	parent := w.marked(kind)
 	if t.node != nil {
-		c := clone(t.node, true)
+		c := w.differ.copyOf(t.node, true)
 		if old {
 			dropIDs(c)
 		}
@@ -231,12 +233,12 @@ func (w *writer) enter(t token, kind opKind, before []*html.Node) {
 		w.source, w.removed, w.open, w.mark = w.source[:shared], w.removed[:shared], w.open[:shared], nil
 	}
 	for _, e := range t.path[shared:] {
-		c := clone(e, false)
+		c := w.differ.copyOf(e, false)
 		if old {
 			dropIDs(c)
 		}
 		if kind == opSame && e.DataAtom == atom.A {
-			retarget(c, before)
+			w.differ.retarget(c, before)
 		}
 		w.innermost().AppendChild(c)
 		w.source, w.removed, w.open = append(w.source, e), append(w.removed, old), append(w.open, c)
@@ -280,8 +282,8 @@ func (w *writer) shares(i int, e *html.Node, old bool) bool {
 }
 
 // retarget marks link, a copy of a link that stays, as changed when the link the same text had in the old document,
-// the first among before, had another target, and titles it with that target.
-func retarget(link *html.Node, before []*html.Node) {
+// the first among before, had another target, and titles it with that target, as it was where the old document is.
+func (d *differ) retarget(link *html.Node, before []*html.Node) {
 	for _, e := range before {
 		if e.DataAtom != atom.A {
 			continue
@@ -291,6 +293,8 @@ func retarget(link *html.Node, before []*html.Node) {
 		if was == is {
 			return
 		}
+		// The title names the old target as it was at the old commit.
+		was, _ = attr(d.copyOf(e, false), "href")
 		addClass(link, classChanged)
 		removeAttr(link, "title")
 		link.Attr = append(link.Attr, html.Attribute{Key: "title", Val: "Was " + was})

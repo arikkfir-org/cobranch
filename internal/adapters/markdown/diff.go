@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -64,7 +65,20 @@ func (r *Renderer) RenderDiff(ctx context.Context, oldSrc, newSrc []byte, oldDoc
 	if err != nil {
 		return fail(fmt.Errorf("rendering %s after the change: %w", newDoc.Path, err))
 	}
-	oldBody, err := parseBody(oldHTML)
+	// The old document is compared as it renders where the new one is, at its ref and commit, so that a relative link
+	// or image the change left alone reads the same on both sides; what was removed is written as it renders where
+	// it was.
+	comparedDoc := oldDoc
+	comparedDoc.Ref, comparedDoc.Commit = newDoc.Ref, newDoc.Commit
+	comparedHTML, err := r.Render(ctx, oldSrc, comparedDoc)
+	if err != nil {
+		return fail(fmt.Errorf("rendering %s before the change, at %s: %w", oldDoc.Path, newDoc.Commit, err))
+	}
+	oldBody, err := parseBody(comparedHTML)
+	if err != nil {
+		return fail(fmt.Errorf("parsing the HTML of %s before the change: %w", oldDoc.Path, err))
+	}
+	writtenBody, err := parseBody(oldHTML)
 	if err != nil {
 		return fail(fmt.Errorf("parsing the HTML of %s before the change: %w", oldDoc.Path, err))
 	}
@@ -72,7 +86,8 @@ func (r *Renderer) RenderDiff(ctx context.Context, oldSrc, newSrc []byte, oldDoc
 	if err != nil {
 		return fail(fmt.Errorf("parsing the HTML of %s after the change: %w", newDoc.Path, err))
 	}
-	d := &differ{}
+	d := &differ{written: map[*html.Node][]html.Attribute{}}
+	d.pairUp(oldBody, writtenBody)
 	out := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
 	d.blocks(out, oldBody, newBody)
 	if !d.changed {
@@ -103,6 +118,39 @@ func parseBody(rendered string) (*html.Node, error) {
 // differ compares two rendered documents, and records whether it marked anything.
 type differ struct {
 	changed bool
+	// written are the attributes each element of the old document is written with, where they differ from those it
+	// is compared with: a relative link's or image's address at the old commit.
+	written map[*html.Node][]html.Attribute
+}
+
+// pairUp records, for compared and each element under it, the attributes of the element in its place under written,
+// the same document rendered where it was, when they differ. Two renderings of one source have one shape; where they
+// don't, the compared one stands.
+func (d *differ) pairUp(compared, written *html.Node) {
+	if compared.Type != written.Type || compared.Data != written.Data {
+		return
+	}
+	if compared.Type == html.ElementNode && !slices.Equal(compared.Attr, written.Attr) {
+		d.written[compared] = written.Attr
+	}
+	for c, w := compared.FirstChild, written.FirstChild; c != nil && w != nil; c, w = c.NextSibling, w.NextSibling {
+		d.pairUp(c, w)
+	}
+}
+
+// copyOf is a copy of n for the document the differ writes, with its children when deep: as clone's, with each
+// element of the old document as it renders where it was.
+func (d *differ) copyOf(n *html.Node, deep bool) *html.Node {
+	c := clone(n, false)
+	if attrs, ok := d.written[n]; ok {
+		c.Attr = append([]html.Attribute(nil), attrs...)
+	}
+	if deep {
+		for k := n.FirstChild; k != nil; k = k.NextSibling {
+			c.AppendChild(d.copyOf(k, true))
+		}
+	}
+	return c
 }
 
 // item is one thing a block's content compares as: a block element, or a run of the text and inline elements between
@@ -280,7 +328,7 @@ func (d *differ) blocks(dst, oldParent, newParent *html.Node) {
 		default:
 			flush()
 			for _, n := range news[op.new].nodes {
-				dst.AppendChild(clone(n, true))
+				dst.AppendChild(d.copyOf(n, true))
 			}
 			newline(dst)
 		}
@@ -413,7 +461,7 @@ func (d *differ) whole(dst *html.Node, it item, wrapper atom.Atom, class string)
 		dst.AppendChild(parent)
 	}
 	for _, n := range it.nodes {
-		c := clone(n, true)
+		c := d.copyOf(n, true)
 		if class == classRemoved {
 			dropIDs(c)
 		}
@@ -435,7 +483,7 @@ func (d *differ) pair(dst *html.Node, before, after item) {
 		return
 	}
 	a, b := before.nodes[0], after.nodes[0]
-	e := clone(b, false)
+	e := d.copyOf(b, false)
 	dst.AppendChild(e)
 	newline(dst)
 	if holdsBlocks(a) || holdsBlocks(b) {

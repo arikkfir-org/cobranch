@@ -107,6 +107,43 @@ func holds(t *testing.T, html string, parts []string, should bool) {
 	}
 }
 
+// TestRenderDiffRelative checks that a relative link and a relative image the change left alone, which resolve at each
+// side's ref and commit, aren't marked, and that a relative link whose target changed names the old one where it was.
+func TestRenderDiffRelative(t *testing.T) {
+	t.Parallel()
+	r := markdown.New(mustURL(t, "https://console.example.com"), mustURL(t, "https://api.example.com"))
+	base := strings.Repeat("b", 40)
+	before := code.Document{Org: "acme", Repo: "website", Ref: "v1", Commit: base, Path: "docs/guide.md"}
+	const kept = "See [setup](setup.md).\n\n![logo](logo.png)\n"
+	tests := []struct {
+		name      string
+		old, new  string
+		unchanged bool
+		want      []string
+		wantNot   []string
+	}{
+		{name: "nothing changed", old: kept, new: kept, unchanged: true, wantNot: []string{"md-"}},
+		{name: "a paragraph added beside them", old: kept, new: kept + "\nNew.\n", want: []string{`<p class="md-added">New.</p>`},
+			wantNot: []string{"md-changed", "md-removed", base, "/v1/docs"}},
+		{name: "a link's target changed", old: "See [setup](setup.md).\n", new: "See [setup](install.md).\n",
+			want: []string{`class="md-changed"`, `title="Was https://console.example.com/acme/website/blob/v1/docs/setup.md"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := r.RenderDiff(t.Context(), []byte(tt.old), []byte(tt.new), before, doc)
+			if err != nil {
+				t.Fatalf("RenderDiff: %v", err)
+			}
+			if got.Changed == tt.unchanged {
+				t.Errorf("Changed = %v, want %v:\n%s", got.Changed, !tt.unchanged, got.HTML)
+			}
+			holds(t, got.HTML, tt.want, true)
+			holds(t, got.HTML, tt.wantNot, false)
+		})
+	}
+}
+
 // TestRenderDiffSides checks that each side of a change resolves its relative links and images where it is: what was
 // removed at the old commit and path, what was added at the new.
 func TestRenderDiffSides(t *testing.T) {
