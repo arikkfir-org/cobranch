@@ -105,11 +105,11 @@ func TestDeliveryLogs(t *testing.T) {
 		return r
 	}
 	tests := []deliveryLogsCase{
-		{name: "an ended root's logs come from the archive, its preparation first, without a terminal's escapes", viewer: "max",
+		{name: "an ended root's logs come from the archive, its preparation first, with a terminal's escapes as written", viewer: "max",
 			roots: []code.DeliveryRoot{root("network", code.RootTerraform, code.RootFailed, true)},
 			kept: map[int]map[string][]byte{0: {"terraform": []byte("\x1b[31mError: \x1b[0mdenied\n"), "cobranch-tools": []byte("Installed.\n"),
 				"cobranch-checkout": []byte("checked out\n")}},
-			want:      []string{"network/cobranch-checkout: checked out\n", "network/cobranch-tools: Installed.\n", "network/terraform: Error: denied\n"},
+			want:      []string{"network/cobranch-checkout: checked out\n", "network/cobranch-tools: Installed.\n", "network/terraform: \x1b[31mError: \x1b[0mdenied\n"},
 			wantRoots: []string{"network failed"}},
 		{name: "a running root's come from its pod, and roots stay in the order planned", viewer: "max",
 			roots: []code.DeliveryRoot{root("network", code.RootTerraform, code.RootSucceeded, true), root("app", code.RootKubernetes, code.RootRunning, true),

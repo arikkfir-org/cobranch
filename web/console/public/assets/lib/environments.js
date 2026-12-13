@@ -1,3 +1,4 @@
+import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
 import { h } from "./dom.js";
 import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
@@ -17,7 +18,7 @@ export const quiet = (tone, word) => h("span", { class: "badge-quiet tone-" + to
 export const dryBadge = () => h("span", { class: "badge-quiet tone-info", title: "Plans and compares, and applies nothing" }, "Dry run");
 
 // wouldChange is what a dry delivery that succeeded found: what would change, or that nothing would.
-export const wouldChange = (d) => (d.reason ? d.reason.replace(/^dry run: /i, "") : "nothing would change");
+export const wouldChange = (d) => (d.reason ? plainText(d.reason).replace(/^dry run: /i, "") : "nothing would change");
 
 // healths are an environment's or an object's healths, as Badge/Quiet draws them.
 const healths = {
@@ -78,10 +79,10 @@ export const sha = (at, commit) => at.commit ? h("a", { class: "environment-sha"
 // standing says how a delivery stands, as an environment's status line says it, and whether it says a failure.
 function standing(d) {
   const n = "#" + d.number;
-  const reason = d.reason ? ": " + d.reason : "";
+  const reason = d.reason ? ": " + plainText(d.reason) : "";
   if (d.state === "failed") return [n + " failed " + fromNow(d.endedAt || d.queuedAt) + reason, true];
   if (d.state === "cancelled") return [n + " cancelled " + fromNow(d.endedAt || d.queuedAt) + reason, false];
-  if (d.state === "waiting") return [n + " " + (d.reason || "waits to start"), false];
+  if (d.state === "waiting") return [n + " " + (plainText(d.reason) || "waits to start"), false];
   if (d.state === "queued") return [n + " queued" + (d.sha ? " for " + shortSHA(d.sha) : ""), false];
   if (running(d)) return [n + " " + d.state + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
   if (d.dryRun) return [n + " dry run " + fromNow(d.endedAt), false];
@@ -188,8 +189,8 @@ function objectsTable(objects) {
 // deliveryAside is the end of a Delivery row: when it ended and how long it took, why it failed, or what it waits on.
 function deliveryAside(d) {
   if (d.state === "succeeded") return [fromNow(d.endedAt) + " · " + took(d.startedAt || d.queuedAt, d.endedAt) + (d.dryRun ? " · " + wouldChange(d) : ""), false];
-  if (d.state === "failed") return [fromNow(d.endedAt || d.queuedAt) + " · failed" + (d.reason ? ": " + d.reason : ""), true];
-  if (d.state === "cancelled") return [fromNow(d.endedAt || d.queuedAt) + " · cancelled" + (d.reason ? ": " + d.reason : ""), false];
+  if (d.state === "failed") return [fromNow(d.endedAt || d.queuedAt) + " · failed" + (d.reason ? ": " + plainText(d.reason) : ""), true];
+  if (d.state === "cancelled") return [fromNow(d.endedAt || d.queuedAt) + " · cancelled" + (d.reason ? ": " + plainText(d.reason) : ""), false];
   if (d.state === "waiting") return ["pushed " + fromNow(d.queuedAt) + " · waiting for a member", false];
   if (d.state === "queued") return ["queued " + fromNow(d.queuedAt), false];
   return ["started " + fromNow(d.startedAt || d.queuedAt) + " · " + d.state, false];
@@ -199,7 +200,7 @@ function deliveryAside(d) {
 // subject, or what tears it down, Dry run when it applied nothing, and how it went; Start while it waits, for a viewer holding delivery.run.
 function deliveryRow({ path, at, can, fail }, e, d, live) {
   const [glyph, tone, word] = d.kind === "teardown" && d.state !== "failed" ? ["trash-2", null, "Teardown"] : deliveryGlyphs[d.state];
-  const mark = icon(glyph, word + (d.reason ? ": " + d.reason : ""));
+  const mark = icon(glyph, word + (d.reason ? ": " + plainText(d.reason) : ""));
   if (tone) mark.classList.add("tone-" + tone);
   const what = d.kind === "teardown" ? h("span", { class: "delivery-subject" }, "Teardown: " + why(live))
     : [sha(at, d.sha), h("span", { class: "delivery-subject", title: d.subject }, d.subject)];

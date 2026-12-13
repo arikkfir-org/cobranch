@@ -77,3 +77,7 @@ export function spanClass(style) {
   if (style.underline) classes.push("log-underline");
   return classes.join(" ");
 }
+
+// plainText is text without its escape sequences, for a line of prose that quotes a log, such as a delivery's reason;
+// text that holds none, or none at all, is as it was.
+export const plainText = (text) => (text ? ansiLines(text).map((runs) => runs.map((run) => run.text).join("")).join("\n") : text);

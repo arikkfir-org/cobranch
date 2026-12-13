@@ -454,7 +454,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   branch, commit and what queued it, and a banner that says why it failed, and when its environment tries again, or
   what a dry run found. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
   one selected, numbered, with Raw to open it as text; the root that failed is the one shown. A root's log is read
-  from its pod while it runs and from the object store once it ended, without the escape sequences a terminal reads.
+  from its pod while it runs and from the object store once it ended, and drawn as a run's log is: its colours and
+  emphasis as its escape sequences say, which Raw keeps as written.
   Members read roots and logs; a visitor reads neither.
 - **The Delivery tab** lists the repository's environments, each with its branch, URL and newest delivery, and the
   targets `main`'s file declares. A branch's header opens its environment's URL when exactly one of its environments

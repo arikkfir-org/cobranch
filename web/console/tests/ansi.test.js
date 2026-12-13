@@ -2,7 +2,7 @@
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ansiLines, spanClass } from "../public/assets/lib/ansi.js";
+import { ansiLines, plainText, spanClass } from "../public/assets/lib/ansi.js";
 
 const E = "\x1b";
 
@@ -45,5 +45,18 @@ test("ansiLines", async (t) => {
   ];
   for (const c of cases) {
     await t.test(c.name, () => assert.deepEqual(drawn(c.text), c.want));
+  }
+});
+
+test("plainText", async (t) => {
+  const cases = [
+    { name: "a reason that quotes a reset", text: `Terraform failed: ${E}[0m.`, want: "Terraform failed: ." },
+    { name: "colours dropped, lines kept", text: `${E}[31mError:${E}[0m denied\nnext`, want: "Error: denied\nnext" },
+    { name: "text without escapes", text: "it depends on root network", want: "it depends on root network" },
+    { name: "no text", text: undefined, want: undefined },
+    { name: "empty text", text: "", want: "" },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(plainText(c.text), c.want));
   }
 });

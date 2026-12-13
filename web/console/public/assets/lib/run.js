@@ -1,4 +1,4 @@
-import { ansiLines, spanClass } from "./ansi.js";
+import { ansiLines } from "./ansi.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
@@ -6,6 +6,7 @@ import { capitalized, fromNow, shortSHA, subject, whenExactly } from "./format.j
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
+import { logText } from "./logtext.js";
 import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
 import { duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
@@ -286,13 +287,7 @@ function logLines(log, s) {
   const seconds = times.map((t) => Math.max(0, Math.floor((new Date(t).getTime() - from) / 1000)));
   const hours = seconds.some((n) => n >= 3600);
   return lines.map((runs, i) => h("div", { class: "log-line" },
-    h("span", { class: "log-time", title: times[i] ? whenExactly(times[i]) : null }, i < seconds.length ? clock(seconds[i], hours) : ""), h("span", { class: "log-text" }, runs.map(styledText))));
-}
-
-// styledText is a run of a log line's text: in a span of its style's class, or as it is when it has no style.
-function styledText({ text, style }) {
-  const className = spanClass(style);
-  return className ? h("span", { class: className }, text) : text;
+    h("span", { class: "log-time", title: times[i] ? whenExactly(times[i]) : null }, i < seconds.length ? clock(seconds[i], hours) : ""), logText(runs)));
 }
 
 // clock is a number of seconds as a log's line says it: m:ss, or h:mm:ss.

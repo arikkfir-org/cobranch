@@ -10,7 +10,6 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 
-	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -55,8 +54,8 @@ type DeliveryRoot struct {
 }
 
 // DeliveryLog is the log of one of the containers of a delivery's root's pod, with the values the delivery masks
-// hidden and without the escape sequences a terminal reads: as the controller kept it once the root ended, or so far
-// while the root runs.
+// hidden and the escape sequences a terminal reads as the command wrote them: as the controller kept it once the root
+// ended, or so far while the root runs.
 type DeliveryLog struct {
 	// Root is the root's name.
 	Root      string
@@ -133,7 +132,7 @@ func (s *Service) DeliveryLogs(ctx context.Context, v Viewer, repoID uuid.UUID, 
 		}
 		of := make([]DeliveryLog, 0, len(logs))
 		for container, log := range logs {
-			of = append(of, DeliveryLog{Root: root.Name, Container: container, Text: jobs.Plain(log), Live: live})
+			of = append(of, DeliveryLog{Root: root.Name, Container: container, Text: log, Live: live})
 		}
 		slices.SortFunc(of, func(a, b DeliveryLog) int {
 			return cmp.Or(cmp.Compare(rootLogRank(a.Container), rootLogRank(b.Container)), cmp.Compare(a.Container, b.Container))
