@@ -54,6 +54,14 @@ export function sizeEnd(gaps, count) {
 // hiddenLines is how many of gap g's lines don't show: null while its size is unknown.
 export const hiddenLines = (g) => g.size === null ? null : g.size - g.top - g.bottom;
 
+// rowShows tells whether a gap's row shows, the gap before hunk i of a file's count hunks, or after them all for i
+// equal to count: before a hunk, its header, until every line of a gap that had some shows and the change joins the
+// one above it, or the file's start; after them all, while any line is left to show.
+export function rowShows(g, i, count) {
+  const hidden = hiddenLines(g);
+  return i < count ? !(g.size > 0 && hidden === 0) : hidden !== 0;
+}
+
 // gapControls names what a gap's row offers, the gap before hunk i of a file's count hunks, or after them all for i
 // equal to count: none once every line shows; all of them at once when no more than a step is left between changes;
 // otherwise more over the change below it ("up"), and, between two changes, more under the change above it ("down").

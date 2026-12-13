@@ -2,7 +2,7 @@
 // them. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileGaps, fileLines, gapControls, hiddenLines, showLines, shownLines, sizeEnd, step } from "../public/assets/lib/context.js";
+import { fileGaps, fileLines, gapControls, hiddenLines, rowShows, showLines, shownLines, sizeEnd, step } from "../public/assets/lib/context.js";
 
 // hunk is a hunk of a diff with its ranges and lines, each given as its kind's sign and its text.
 const hunk = (oldStart, oldLines, newStart, newLines, lines) => ({
@@ -85,6 +85,24 @@ test("gapControls", async (t) => {
   ];
   for (const tt of cases) {
     await t.test(tt.name, () => assert.deepEqual(gapControls(tt.g, tt.i, tt.count), tt.want));
+  }
+});
+
+test("rowShows", async (t) => {
+  const gap = (size, top = 0, bottom = 0) => ({ newFrom: 1, oldFrom: 1, size, top, bottom });
+  const cases = [
+    { name: "a hunk's header shows while lines above it are hidden", g: gap(50, 20, 20), i: 1, count: 2, want: true },
+    { name: "a hunk's header goes once every line between it and the change above shows", g: gap(50, 30, 20), i: 1, count: 2, want: false },
+    { name: "the first hunk's header goes once every line above it shows", g: gap(9, 9), i: 0, count: 2, want: false },
+    { name: "the header of a hunk at the file's start shows", g: gap(0), i: 0, count: 2, want: true },
+    { name: "a binary file's hunk header shows", g: gap(0), i: 1, count: 2, want: true },
+    { name: "the row after the last change shows while its size is unknown", g: gap(null), i: 2, count: 2, want: true },
+    { name: "the row after the last change shows while lines are left", g: gap(5, 2), i: 2, count: 2, want: true },
+    { name: "the row after the last change goes once every line shows", g: gap(5, 5), i: 2, count: 2, want: false },
+    { name: "a file that ends at its last change has no row after it", g: gap(0), i: 2, count: 2, want: false },
+  ];
+  for (const tt of cases) {
+    await t.test(tt.name, () => assert.equal(rowShows(tt.g, tt.i, tt.count), tt.want));
   }
 });
 
