@@ -1,4 +1,5 @@
 import { annotationStatuses } from "../../lib/annotations.js";
+import { plainText } from "../../lib/ansi.js";
 import { api, apiPage } from "../../lib/api.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
@@ -106,7 +107,7 @@ function commitJobs(path, at, c, can, fail) {
   const badge = (a) => {
     const s = annotationStatuses[a.status];
     const label = a.name + " " + annotationWords[a.status];
-    const title = (a.summary ? a.summary + " · " : "") + (a.principal ? "Set by " + a.principal.displayName : "Set by a principal since gone");
+    const title = (a.summary ? plainText(a.summary) + " · " : "") + (a.principal ? "Set by " + a.principal.displayName : "Set by a principal since gone");
     if (!a.link && !deletable(a)) return h("span", { class: "badge-quiet tone-" + s.tone, title }, label);
     const button = h("button", { class: "badge-quiet commit-annotation tone-" + s.tone, type: "button", title, "aria-haspopup": "menu" }, label);
     button.onclick = () => popover(button, "start", (close) => [
