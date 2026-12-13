@@ -58,14 +58,14 @@ export async function diffView(url, at, drafting, chat, viewed, missing, folds) 
     marks.listen(() => { problem.hidden = true; });
   }
   // How far each file's gaps show, kept while the layout changes: the n-th file's under n.
-  const repo = url.slice(0, url.indexOf("/", url.indexOf("/repos/") + "/repos/".length));
+  const repo = url.split("/").slice(0, 5).join("/");
   const expansions = new Map();
   const expansionOf = (f, i) => {
     if (!expansions.has(i)) expansions.set(i, expansion(f, repo, d.head));
     return expansions.get(i);
   };
   const draw = () => cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks, folds,
-    f.hunks.length && !f.binary && !f.truncated ? expansionOf(f, i) : null)));
+    f.hunks.length ? expansionOf(f, i) : null)));
   const choose = (to) => () => {
     layout = to;
     try {
@@ -91,6 +91,8 @@ export async function diffView(url, at, drafting, chat, viewed, missing, folds) 
 // is tried again.
 function expansion(f, repo, head) {
   const ex = { gaps: fileGaps(f.hunks), file: null, reading: null };
+  // A binary or cut-short file's text can't fill its gaps, so it shows its hunks alone.
+  if (f.binary || f.truncated) for (const g of ex.gaps) g.size = 0;
   ex.read = () => ex.reading ??= api("GET", repo + "/blob?ref=" + encodeURIComponent(head) + "&path=" + encodeURIComponent(f.path)).then((b) => {
     if (b.binary || b.truncated || typeof b.text !== "string") throw new Error("it is too large to show here");
     ex.file = fileLines(b.text);
@@ -236,7 +238,7 @@ function hunksView(f, ex, layout, rowsOf) {
   // hunks' lines show yet.
   let gapRows = [], drawn = false, body, fullButton = null;
   const count = f.hunks.length;
-  const shows = (n) => hiddenLines(ex.gaps[n]) !== 0 || (n < count && ex.gaps[n].top + ex.gaps[n].bottom === 0);
+  const shows = (n) => n < count || hiddenLines(ex.gaps[n]) !== 0;
   const paintGap = (n) => {
     if (shows(n)) gapRows[n].gutter.replaceChildren(...gapControls(ex.gaps[n], n, count).map((kind) => expandButton(f, ex.gaps[n], kind, () => showMore(n, kind))));
     else {
