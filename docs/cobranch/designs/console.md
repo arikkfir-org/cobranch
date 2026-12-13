@@ -41,7 +41,8 @@ page. Each page module says what the shell shows for it, so the shell holds no l
 
 Native ES modules, as browsers load them: no bundler, no build step, and the image still copies `public/` as it is,
 beside Mermaid's own built modules, which it takes from npm at the version `package-lock.json` pins and serves under
-`assets/vendor/mermaid/` ([Mermaid diagrams](mermaid-diagrams.md)). A
+`assets/vendor/mermaid/` ([Mermaid diagrams](mermaid-diagrams.md)); the script of the frame Mermaid runs in is in
+`frames/`, which the shell doesn't list, so no page loads it, or Mermaid, before a diagram asks. A
 new page is a new file in `pages/org/` or `pages/repo/`, with its stylesheet beside it when it has styles of its own.
 
 | Path under `web/console/public/` | Holds |

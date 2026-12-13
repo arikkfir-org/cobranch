@@ -22,8 +22,8 @@ The Figma screen. The diagram is the one that shows as code in `kfirs/infra` tod
   changes.
 - **No controls on it.** It sits in the text like an image.
 - **Every diagram type Mermaid has**: flowcharts, sequence, state, class and entity diagrams, Gantt charts and the rest.
-- **In Figma:** File · Markdown · Diagram, its Dark, Diagram can't be drawn and Diagram at full size, on the [design
-  system](design-system.md)'s Screens page.
+- **In Figma:** File · Markdown · Diagram, its Dark and Diagram can't be drawn, on the [design
+  system](design-system.md)'s Screens page. Diagram at full size joins them with slice 2.
 
 **The same in the dark theme**
 

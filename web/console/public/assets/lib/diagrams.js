@@ -70,7 +70,8 @@ export function drawer(start, { drawTimeoutMs = 10000, loadTimeoutMs = 30000, ti
 
 // startFrame starts the renderer frame: sandboxed with scripts alone, so its origin is no one's, under a policy that
 // loads script, styles and typefaces from the Console's files and nothing else, off screen but laid out, since
-// Mermaid measures the text it draws.
+// Mermaid measures the text it draws. Its script is in frames/, which the shell doesn't list, so a page loads it, and
+// Mermaid with it, only once a diagram asks.
 function startFrame(receive) {
   const policy = `default-src 'none'; script-src ${assets.href}; style-src 'unsafe-inline' ${assets.href}; font-src ${assets.href}`;
   const frame = document.createElement("iframe");
@@ -79,7 +80,7 @@ function startFrame(receive) {
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
   frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
-    '<link rel="stylesheet" href="' + new URL("fonts.css", assets).href + '"><body><script type="module" src="' + new URL("lib/diagramframe.js", assets).href + '"></script>';
+    '<link rel="stylesheet" href="' + new URL("fonts.css", assets).href + '"><body><script type="module" src="' + new URL("frames/diagram.js", assets).href + '"></script>';
   const listen = (e) => { if (e.source === frame.contentWindow && e.data && typeof e.data === "object") receive(e.data); };
   addEventListener("message", listen);
   document.body.append(frame);
