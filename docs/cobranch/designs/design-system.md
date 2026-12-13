@@ -23,8 +23,8 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
-| Components | 59 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 77 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Components | 60 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
+| Screens | 80 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -241,7 +241,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 
 ## Components
 
-The Components page holds 59 components built only from the tokens above; screens are assembled from their instances,
+The Components page holds 60 components built only from the tokens above; screens are assembled from their instances,
 so a fix to a component reaches every screen. In the Console each maps to one class named after it (`Badge/Quiet` is
 `.badge-quiet`), in `components.css`, and a page composes those classes and styles no component of its own; the app
 shell's components (App/\*, Nav item, Nav/Sub item, Chat message and Brand/Credit) are drawn around every page by
@@ -282,6 +282,7 @@ plan.
 | Archived branch row | None | An archive icon, name (linking to the archived branch's page), meta (who archived it and when, and who merged it or that it never merged); Badge Merged or Tag Not merged and the archiver's avatar nested; Restore (a Small Ghost Button, archive-restore) for a viewer who may push, which opens the Restore dialog | `.archived-branch-row` in a `.list`, Restore a `.btn.btn-ghost.btn-sm` (`restoreButton()` in `lib/archived.js`) |
 | Chat message | Author: Person, Agent | Name, time, body, code reference; on hover Copy, Edit and Delete; Cobranch's own status reply is a Machine avatar and a muted body | `.chat-message`, `.chat-message-status` (`lib/shell.css`) |
 | Pattern/Inline code | None | Text in backticks within written text, in Code/Medium on `bg/code`, never in a file's contents; a Markdown text box marks it as it is typed, its backticks kept | `.inline-code`, `code` in a `.chat-message-body` or rendered Markdown; `markCode` (`lib/codemarks.js`) around a textarea |
+| Pattern/Diagram | State: Drawn, Can't be drawn | A Mermaid diagram in rendered Markdown. Drawn: the drawing, centred and never wider than its document, its nodes on `bg/sunken` with `border/strong`, its lines in `fg/muted` and its text in `fg/default`. Can't be drawn: the reason in Body/Medium, `status/danger/fg`, over the diagram's source as a code block | `figure.diagram` and `p.diagram-error` in a rendered document's frame (`lib/markdown.js`), drawn by `lib/diagrams.js` |
 | Repository row, Issue row, Member row | None | Name or title, description or email, meta; tags, avatars and role nested | `.repository-row`, `.issue-row`, `.member-row` in a `.list` |
 | Filters, Section header | None | A 320px search Input, count; title, description, a Secondary action | `.filters`, `.filters-count`; `.section-header` |
 | Card/Row, Card/Footer | Row: State Default, Hover, Selected; Meta Line, Wrapped | Icon, title, meta, a small Ghost action; Primary and Secondary actions | `.card-row` in a `.card` (`.card-row-label` for a 200px label column, `.card-row-wrapped` for a meta that wraps); `.card-footer` |
@@ -349,7 +350,7 @@ only cue.
 
 ## Screens
 
-Seventy-seven screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+Eighty screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -368,6 +369,7 @@ Researcher waits for a task.
 | [Repository · Branches · Archived](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-41903) | The Branches tab switched to its archived branches, newest first: the switch with both counts, a filter by name, by merged or not, by person, issue number and the dates it was archived between, and Older branches; with none archived ([Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-42634)), with none the filters keep ([No match](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-43163), which clears them) and in the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-43689) mode beside it |
 | [Files](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=117-9579) | A directory at a ref: its latest commit, each entry beside the commit that last changed it, the README; Go to file |
 | [File](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=117-10012) | A file as numbered lines with Raw, Blame and History; its Markdown, binary, image, symlink, threads, empty and unreadable states beside it |
+| [File · Markdown · Diagram](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=427-89202) | A Markdown file's Preview with a `mermaid` block drawn as its diagram, in the theme's colours ([Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=427-89513)); a diagram with a mistake stays as its source under the reason ([Diagram can't be drawn](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=427-89824)) |
 | [Commits](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-13176) | A ref's history: the commits a card per day beside a graph of their lines, a filter and the count; a path's history, filtered, empty and unknown-ref states beside it |
 | [Commit](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-13670) | One commit: its message, who wrote and pushed it, its annotations and jobs, its diff Unified or Split, each file collapsible, each hunk's header and the row after a file's last hunk showing more of the lines around the change, and Full file showing the whole file; files collapsed to their headers, and more lines and a whole file shown ([Expanded context](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=413-84904), [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=413-85777)), and a file's header pinned at the top of the content while its lines scroll under it ([Pinned file header](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=417-86126), [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=417-86631)), beside it |
 | [Branch](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=18-1149) | Its description, rendered Markdown in the Description card at the top of the Overview, with Edit for a viewer who may push; why it is blocked, merge requirements, commits, annotations, reviews; the branch chat in the pane |

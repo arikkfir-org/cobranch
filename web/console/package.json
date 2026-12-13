@@ -1,0 +1,9 @@
+{
+  "name": "cobranch-console",
+  "description": "What the Console's image takes from npm: Mermaid, which draws the diagrams of rendered Markdown (Dockerfile).",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "mermaid": "12.4.1"
+  }
+}
