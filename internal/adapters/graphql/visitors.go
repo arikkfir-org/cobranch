@@ -25,10 +25,11 @@ var anyoneReaches = []string{"Query.version", "Query.viewer"}
 const visitorDirective = "visitor"
 
 // costlyReads are the fields visitors read that take the most of a server and of what it calls, by their object and
-// name, each of which draws on its address's costly reads (server.CostlyReads): diffs, blame, a tree's last commits and
-// runs' logs.
+// name, each of which draws on its address's costly reads (server.CostlyReads): diffs, a Markdown file's rendered
+// change, blame, a tree's last commits and runs' logs.
 var costlyReads = []string{"Repository.branchDiff", "Repository.branchDiffCounts", "Repository.archivedBranchDiff",
-	"Repository.archivedBranchDiffCounts", "Repository.commitDiff", "Repository.blame", "Repository.treeCommits", "Run.logs"}
+	"Repository.archivedBranchDiffCounts", "Repository.commitDiff", "Repository.blame", "Repository.markdownDiff",
+	"Repository.treeCommits", "Run.logs"}
 
 // rateLimited is the code of the error that refuses a visitor's field past their address's allowances.
 const rateLimited = "RATE_LIMITED"

@@ -1294,6 +1294,22 @@ type LogFindingPatch struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
+// The change of a Markdown file between two commits, rendered as one document: the new one, sanitized as a file's html, with what the change added, removed and changed marked by classes no document's own HTML keeps.
+type MarkdownDiff struct {
+	// The commit base resolved to; null when base was left out or its commit doesn't hold the file.
+	BaseSha *string `json:"baseSHA,omitempty"`
+	// The commit head resolved to; null when its commit doesn't hold the file.
+	HeadSha *string `json:"headSHA,omitempty"`
+	// The file's path at head from the repository's root.
+	Path string `json:"path"`
+	// The file's path at base; path's unless the change renamed the file.
+	OldPath string `json:"oldPath"`
+	// The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed on what only the old one held (a block, or a del around words), and md-changed on a block whose words differ and on a link whose target does, its title naming the old one. A file only one commit holds has no marks.
+	HTML string `json:"html"`
+	// Whether the rendered document changed: false when the change shows only in the file's source, such as rewrapped lines.
+	Changed bool `json:"changed"`
+}
+
 // A user who belongs to an organization, with the roles they hold there.
 type Member struct {
 	UserID      string    `json:"userID"`
@@ -2078,6 +2094,8 @@ type Repository struct {
 	Blob *File `json:"blob,omitempty"`
 	// Which commit last changed each line of the file at path of the commit ref names, as tree takes them, as git blame tells it, for the file's page to show beside its lines; takes repo.read. Only a file whose text blob shows has one: a symlink, a binary file or one over 1 MiB is a BAD_USER_INPUT error whose reason is path.text. A ref or a path that finds nothing is an error, as for blob.
 	Blame *Blame `json:"blame,omitempty"`
+	// The change of the Markdown file at path between the commits base and head name, as ref names one, rendered as one document with what was added, removed and changed marked on it, for a diff to show beside the file's lines; takes repo.read. oldPath is the file's path at base, for a file the change renamed. Without a base, or when one commit doesn't hold the file, the other's file renders whole, without marks; a file neither holds is a NOT_FOUND error. A path that isn't a Markdown file's is a BAD_USER_INPUT error whose reason is path.markdown, and a symlink, a binary file or one over 1 MiB one whose reason is path.text. An installation without a Git server, or one that renders no Markdown, answers UNAVAILABLE.
+	MarkdownDiff *MarkdownDiff `json:"markdownDiff,omitempty"`
 	// A branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. It reads the Git server: an installation without one answers UNAVAILABLE.
 	BranchDiff *Diff `json:"branchDiff,omitempty"`
 	// How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE.

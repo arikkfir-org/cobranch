@@ -9884,6 +9884,76 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/markdown-diff:
+    get:
+      operationId: getMarkdownDiff
+      x-visitor: true
+      summary: >-
+        The change of the Markdown file at a path between two commits, rendered as one document with what was added,
+        removed and changed marked on it, for a diff to show beside the file's lines; takes repo.read. A file only one
+        of the commits holds renders whole, without marks, and one neither holds is a 404. Only a Markdown file whose
+        text blob shows has one: another file's path is a 400 whose code is path.markdown, and a symlink, a binary file
+        or one over 1 MiB a 400 whose code is path.text. It reads the Git server: an installation without one, or one
+        that renders no Markdown, answers 503.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - name: base
+          in: query
+          description: >-
+            The commit the change starts from, as ref names one; left out for a file added against nothing, such as a
+            first commit's.
+          schema:
+            type: string
+        - name: head
+          in: query
+          required: true
+          description: The commit the change ends at, as ref names one.
+          schema:
+            type: string
+        - name: path
+          in: query
+          required: true
+          description: The file's path at head from the repository's root, as names separated by /.
+          schema:
+            type: string
+        - name: oldPath
+          in: query
+          description: The file's path at base, for a file the change renamed; left out for the same path.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The file's change, rendered.
+          headers:
+            ETag:
+              description: A strong entity tag of the answer, which its commits and paths fix.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkdownDiff"
+        "304":
+          description: The answer is still the one If-None-Match names.
+          headers:
+            ETag:
+              description: A strong entity tag of the answer, which its commits and paths fix.
+              required: true
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/raw:
     get:
       operationId: getRaw
@@ -14323,6 +14393,37 @@ components:
         lines:
           type: integer
           description: How many lines the run holds.
+    MarkdownDiff:
+      type: object
+      description: >-
+        The change of a Markdown file between two commits, rendered as one document: the new one, sanitized as a file's
+        html, with what the change added, removed and changed marked by classes no document's own HTML keeps.
+      required: [path, oldPath, html, changed]
+      properties:
+        baseSHA:
+          type: string
+          description: The commit base resolved to; absent when base was left out or its commit doesn't hold the file.
+        headSHA:
+          type: string
+          description: The commit head resolved to; absent when its commit doesn't hold the file.
+        path:
+          type: string
+          description: The file's path at head from the repository's root.
+        oldPath:
+          type: string
+          description: The file's path at base; path's unless the change renamed the file.
+        html:
+          type: string
+          description: >-
+            The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed
+            on what only the old one held (a block, or a del around words), and md-changed on a block whose words
+            differ and on a link whose target does, its title naming the old one. A file only one commit holds has no
+            marks.
+        changed:
+          type: boolean
+          description: >-
+            Whether the rendered document changed: false when the change shows only in the file's source, such as
+            rewrapped lines.
     TreeEntry:
       type: object
       description: One of a directory's entries.

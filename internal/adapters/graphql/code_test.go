@@ -168,6 +168,17 @@ func TestPathQueries(t *testing.T) {
 			}),
 			want: []string{`"blame":{"commitSHA":"` + shaOf("c") + `","path":"docs/guide.md","ranges":[{"start":1,"lines":2,"sha":"` + shaOf("b") +
 				`","commit":{"sha":"` + shaOf("b") + `"}},{"start":3,"lines":1,"sha":"` + shaOf("z") + `","commit":null}]}`}},
+		{name: "a Markdown file's rendered change, marked",
+			document: repo(`markdownDiff(base: "main", head: "edit", path: "README.md") { baseSHA headSHA path oldPath html changed }`),
+			viewer: oliviaAfter(func(f *orgFixture) {
+				f.objects.Commit(shaOf("f"), map[string]string{"README.md": "# Website\n\nHello.\n"}, "edit")
+			}),
+			want: []string{`"markdownDiff":{"baseSHA":"` + shaOf("c") + `","headSHA":"` + shaOf("f") + `","path":"README.md","oldPath":"README.md",` +
+				`"html":"\u003ch1 id=\"user-content-website\"\u003eWebsite\u003c/h1\u003e\n\u003cp class=\"md-added\"\u003eHello.\u003c/p\u003e\n","changed":true}`}},
+		{name: "a file's rendered change without a base", viewer: olivia, document: repo(`markdownDiff(head: "main", path: "docs/guide.md") { baseSHA html }`),
+			want: []string{`"markdownDiff":{"baseSHA":null,"html":"\u003cp\u003eRead me.\u003c/p\u003e\n"}`}},
+		{name: "the rendered change of a file that isn't Markdown's", viewer: olivia, document: repo(`markdownDiff(head: "main", path: "logo.png") { html }`),
+			wantCode: badUserInput, wantReason: "path.markdown"},
 		{name: "a binary file's blame", viewer: olivia, document: repo(`blame(path: "logo.png") { commitSHA }`), wantCode: badUserInput, wantReason: "path.text"},
 	})
 }

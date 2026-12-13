@@ -115,6 +115,7 @@ models:
       treeCommits: { resolver: true }
       paths: { resolver: true }
       blame: { resolver: true }
+      markdownDiff: { resolver: true }
       blob: { resolver: true }
       runs: { resolver: true }
       run: { resolver: true }
