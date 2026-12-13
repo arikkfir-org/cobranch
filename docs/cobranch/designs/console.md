@@ -129,7 +129,7 @@ own paths are the organization slugs no organization may take. A visitor, signed
   Activity and Quotas, and `pages/repo/settings/` a repository's Settings' General, Access, Secrets, Mirrors and Publication, at
   `/acme/website/settings` and `/acme/website/settings/<file>`. The shell names each such directory, one entry in `index.html` (a new tabbed page adds its own), and Caddy writes its files'
   names in beside the others; `lib/tabs.js` draws the tab bar from the modules' `tab` (`{ label, order }`),
-  `allowed` and `count`, and keeps it hidden until its counts were read once, so it draws once, with them in place;
+  `allowed` and `count`, and keeps it hidden until its counts were read once (or 5 s at most, when a read stalls), so it draws once, with them in place;
   later bars draw at once with the counts read last, and read them again. A slice that adds a tab adds a file there, and no organization slug: the old addresses of
   Members, Roles, API keys and Secrets (`/acme/members`) stay files of `pages/org/` that open their tab, as a
   repository's Access and Secrets (`/acme/website/access`) do of `pages/repo/`.
@@ -153,7 +153,7 @@ at a phone’s width the sidebar goes off-canvas.
   puts it first. A section whose `nav` names a `windowItemCount` shows its items in their own order instead, that many
   around the one the page shows, which it highlights in place, with a More... row at either end beyond which there
   are more: Repositories shows its repositories in alphabetical order, 10 at a time. Until every section has its items, a page
-  load keeps the sidebar's places hidden, so they draw once, as they are, never one set of items and then another.
+  load keeps the sidebar's places hidden (5 s at most, when a read stalls), so they draw once, as they are, never one set of items and then another.
 - **The top bar** draws the page's `crumbs` after the organization's (and the repository's), the last one in mono; then
   the pane's toggle and the avatar menu: Account, Theme (Light, Dark, System), Preferences and Log out.
 - **The pane** shows the page's `subject`: the branch's chat on a branch and its commits, files, changes, runs and
