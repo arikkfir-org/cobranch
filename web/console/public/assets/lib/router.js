@@ -1,7 +1,7 @@
 import { consolePages, orgPages, repoPages } from "./assets.js";
 import { showConsolePage, showOrganization } from "./organization.js";
 import { inPreview, leavePreview, previewing } from "./preview.js";
-import { currentMove, endProgress, startProgress } from "./progress.js";
+import { drawnProgress, startProgress } from "./progress.js";
 import { base, config, me, unfollow } from "./state.js";
 import { pagePending } from "./swap.js";
 import { showHome } from "../pages/home.js";
@@ -26,12 +26,11 @@ const views = [];
 // show draws the page for the path as a page view: timed from the browser's navigation start for the Console's
 // first load, from now for a move inside it. A move that starts while another is in flight, as a redirect does,
 // continues that one's wait. A page that fails to draw reports nothing. A move inside the Console shows a line until
-// the next page shows (lib/progress.js): the shell ends it as it shows the page, and the last render ends it for a page
-// drawn outside the shell, or none.
+// its page shows (lib/progress.js): the last render ends it, or the shell as it shows the page it still holds back.
 export function show(navigation) {
   const v = view || (view = { navigation, started: navigation === "load" ? 0 : performance.now(), reads: 0 });
   const n = ++drawing;
-  const move = navigation === "load" ? currentMove() : startProgress();
+  const move = navigation === "load" ? 0 : startProgress();
   let drawn;
   try {
     drawn = Promise.resolve(render());
@@ -40,7 +39,7 @@ export function show(navigation) {
   }
   drawn.then(() => {
     if (n !== drawing) return;
-    if (!pagePending()) endProgress(move);
+    drawnProgress(move, pagePending());
     view = null;
     const durationMs = Math.round(performance.now() - v.started);
     if (durationMs > 600000) return; // a tab left in the background
@@ -49,7 +48,7 @@ export function show(navigation) {
   }, (err) => {
     if (n === drawing) {
       view = null;
-      endProgress(move);
+      drawnProgress(move, false);
     }
     throw err;
   });
