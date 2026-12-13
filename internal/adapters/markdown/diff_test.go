@@ -127,6 +127,12 @@ func TestRenderDiffRelative(t *testing.T) {
 			wantNot: []string{"md-changed", "md-removed", base, "/v1/docs"}},
 		{name: "a link's target changed", old: "See [setup](setup.md).\n", new: "See [setup](install.md).\n",
 			want: []string{`class="md-changed"`, `title="Was https://console.example.com/acme/website/blob/v1/docs/setup.md"`}},
+		{name: "a link's leading word changed", old: "See [quick start](setup.md).\n", new: "See [slow start](setup.md).\n",
+			want: []string{`<del class="md-removed">quick</del><ins class="md-added">slow</ins> start</a>`}, wantNot: []string{"/blob/v1/", "Was "}},
+		{name: "a link's leading word removed", old: "See [quick start](setup.md).\n", new: "See [start](setup.md).\n",
+			want: []string{`<del class="md-removed">quick </del>start</a>`}, wantNot: []string{"/blob/v1/", "Was "}},
+		{name: "a linked image's source changed", old: "[![logo](a.png)](setup.md)\n", new: "[![logo](b.png)](setup.md)\n",
+			want: []string{"a.png&amp;ref=" + base, "b.png"}, wantNot: []string{"/blob/v1/", "Was "}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

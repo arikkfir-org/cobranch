@@ -222,11 +222,18 @@ func (w *writer) write(t token, kind opKind, before []*html.Node) {
 }
 
 // enter leaves the open copies t doesn't sit in and opens a copy of each inline element it does that isn't open yet;
-// kind and before are write's.
+// kind and before are write's. A copy that the old document's tokens and the new one's share is the new document's
+// element, whichever opened it.
 func (w *writer) enter(t token, kind opKind, before []*html.Node) {
 	old := kind == opRemoved
 	shared := 0
 	for shared < len(w.source) && shared < len(t.path) && w.shares(shared, t.path[shared], old) {
+		if e := t.path[shared]; w.removed[shared] && !old {
+			// A copy opened for removed words now holds the new document's too: it reads as the new document's
+			// element, so a link in it leads where the new one does.
+			w.open[shared].Attr = append([]html.Attribute(nil), e.Attr...)
+			w.source[shared], w.removed[shared] = e, false
+		}
 		shared++
 	}
 	if shared < len(w.source) || shared < len(t.path) {
