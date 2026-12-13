@@ -58,11 +58,11 @@ func TestDeliveryRootsAPI(t *testing.T) {
 
 func TestDeliveryLogsAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
-		{name: "a Reader reads its roots' logs, the checkout's first, as plain text", viewer: withRoots(maxReading), method: http.MethodGet,
+		{name: "a Reader reads its roots' logs, the checkout's first, as written", viewer: withRoots(maxReading), method: http.MethodGet,
 			path: fixed(deliveriesPath + "/1/logs"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[DeliveryLogs](t, body).Logs
 				if len(got) != 2 || got[0] != (DeliveryLog{Root: "network", Container: "cobranch-checkout", Text: "checked out\n"}) ||
-					got[1] != (DeliveryLog{Root: "network", Container: "terraform", Text: "Error: denied �\n"}) {
+					got[1] != (DeliveryLog{Root: "network", Container: "terraform", Text: "\x1b[31mError: \x1b[0mdenied �\n"}) {
 					t.Errorf("logs = %s", body)
 				}
 			}},
@@ -78,7 +78,7 @@ func TestDeliveryLogsAPI(t *testing.T) {
 		{name: "a root's container's, as UTF-8", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1/logs/network/terraform"),
 			wantStatus: 200, wantHeader: http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Content-Type-Options": {"nosniff"}},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if string(body) != "Error: denied �\n" {
+				if string(body) != "\x1b[31mError: \x1b[0mdenied �\n" {
 					t.Errorf("log = %q", body)
 				}
 			}},

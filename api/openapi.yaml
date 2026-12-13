@@ -9162,9 +9162,9 @@ paths:
       x-visitor: true
       summary: >-
         The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each
-        root's preparation first and its own container last, with the values the delivery masks hidden and without the
-        escape sequences a terminal reads: as the controller kept them once the root ended, from its pod while it runs,
-        when they are live and grow; takes repo.read. A root that never started a pod has none, and a visitor reads none.
+        root's preparation first and its own container last, with the values the delivery masks hidden and the escape
+        sequences a terminal reads as the command wrote them: as the controller kept them once the root ended, from its
+        pod while it runs, when they are live and grow; takes repo.read. A root that never started a pod has none, and a visitor reads none.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -12838,7 +12838,7 @@ components:
             $ref: "#/components/schemas/DeliveryLog"
     DeliveryLog:
       type: object
-      description: The log of one container of a delivery's root's pod, with the values the delivery masks hidden and without the escape sequences a terminal reads.
+      description: The log of one container of a delivery's root's pod, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them.
       required: [root, container, text, live]
       properties:
         root:

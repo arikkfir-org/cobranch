@@ -11709,7 +11709,7 @@ extend type Repository {
   delivery(number: Int!): Delivery @visitor
   "The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them: null unless the delivery is there, empty before it planned them, and to a visitor, since a root's reason says what its command, or the target's cluster, answered; takes repo.read."
   deliveryRoots(number: Int!): [DeliveryRoot!] @visitor
-  "The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and without the escape sequences a terminal reads: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read."
+  "The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read."
   deliveryLogs(number: Int!): [DeliveryLog!] @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
   archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage @visitor
@@ -11934,7 +11934,7 @@ enum DeliveryRootState {
   SKIPPED
 }
 
-"The log of one container of a delivery's root's pod, with the values the delivery masks hidden and without the escape sequences a terminal reads."
+"The log of one container of a delivery's root's pod, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them."
 type DeliveryLog {
   "The root's name."
   root: String!

@@ -1,9 +1,11 @@
+import { ansiLines, plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
 import { capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
+import { logText } from "./logtext.js";
 import { render } from "./router.js";
 import { duration } from "./runs.js";
 import { config, follows } from "./state.js";
@@ -76,7 +78,7 @@ export async function deliveryPage(ctx) {
 // stateBadge is a delivery's state as a Badge draws it, why in its tooltip.
 function stateBadge(d) {
   const [glyph, tone, word] = d.kind === "teardown" && !ended(d) ? ["trash-2", "info", "Deleting"] : deliveryGlyphs[d.state];
-  return h("span", { class: "badge tone-" + (tone || "neutral"), title: d.reason ? capitalized(d.reason) : null }, icon(glyph), word);
+  return h("span", { class: "badge tone-" + (tone || "neutral"), title: d.reason ? capitalized(plainText(d.reason)) : null }, icon(glyph), word);
 }
 
 // metaLine is the line under a delivery's title: its branch and its commit, linked, then the commit's subject, or that
@@ -101,13 +103,13 @@ const sentence = (text) => (/[.!?]$/.test(text) ? text : text + ".");
 // environment tries again or that it gave up; why it was cancelled; or, for a dry run that succeeded, what would
 // change, and that nothing was applied.
 function outcome(d, e) {
-  if (d.state === "cancelled") return banner("danger", null, sentence(capitalized(d.reason || "cancelled")));
+  if (d.state === "cancelled") return banner("danger", null, sentence(capitalized(plainText(d.reason) || "cancelled")));
   if (d.state === "failed") {
     const newest = e && e.latestDelivery && e.latestDelivery.number === d.number;
     const minuteCount = newest ? tries(e) : null;
     const next = !newest ? "" : e.state === "error" ? " The environment gave up retrying; a new commit or Sync now tries again."
       : minuteCount === null ? "" : " The environment tries again " + (minuteCount < 1 ? "now" : "in " + plural(minuteCount, "minute")) + ".";
-    return banner("danger", null, sentence("Failed: " + (d.reason || "it ended with an error")) + next);
+    return banner("danger", null, sentence("Failed: " + (plainText(d.reason) || "it ended with an error")) + next);
   }
   if (d.state === "succeeded" && d.dryRun) {
     return banner("info", null, sentence("Dry run: " + wouldChange(d)) + " Terraform roots were planned and Kubernetes roots compared with the cluster; nothing was applied.");
@@ -132,7 +134,7 @@ function deliveryBody(path, view, visitor, select) {
 // as one that ended before it planned them, or before deliveries kept their roots.
 function noRoots(d) {
   if (!ended(d)) return emptyCentred("clock", "No roots yet", "The delivery plans its roots once the controller takes it; they and their logs appear here.");
-  return emptyCentred("ban", "No roots", "The delivery ended without running a root" + (d.reason ? ": " + d.reason : "") + ".");
+  return emptyCentred("ban", "No roots", "The delivery ended without running a root" + (d.reason ? ": " + plainText(d.reason) : "") + ".");
 }
 
 // pick is the root a delivery's page shows unless the address names one: the first that failed, else the one running,
@@ -143,7 +145,7 @@ const pick = (roots) => roots.find((r) => r.state === "failed") || roots.find((r
 // and for how long; a link to its log.
 function rootRow(r, selected, open) {
   const st = rootStates[r.state] || rootStates.waiting;
-  const glyph = icon(st.icon, st.word + (r.reason ? ": " + r.reason : ""));
+  const glyph = icon(st.icon, st.word + (r.reason ? ": " + plainText(r.reason) : ""));
   if (st.tone) glyph.classList.add("tone-" + st.tone);
   return h("a", { class: "step-row" + (st.quiet ? " step-row-quiet" : ""), href: "?root=" + encodeURIComponent(r.name), "aria-current": String(selected),
     onclick: (e) => { e.preventDefault(); open(); } },
@@ -167,15 +169,15 @@ function rootLog(path, d, r, logs) {
     h("div", { class: "log" }, log && log.text ? logLines(log.text) : h("p", { class: "log-note" }, noLog(d, r, logs, log))));
 }
 
-// logLines are a log's lines, numbered.
-const logLines = (text) => text.replace(/\n$/, "").split("\n").map((line, i) => h("div", { class: "log-line" },
-  h("span", { class: "log-time" }, String(i + 1)), h("span", { class: "log-text" }, line)));
+// logLines are a log's lines, numbered, each as its ANSI codes style it.
+const logLines = (text) => ansiLines(text.replace(/\n$/, "")).map((runs, i) => h("div", { class: "log-line" },
+  h("span", { class: "log-time" }, String(i + 1)), logText(runs)));
 
 // noLog says why a root shows no log.
 function noLog(d, r, logs, log) {
   if (logs instanceof Error) return "The logs couldn't be read: " + logs.message;
   if (log) return log.live ? "Nothing logged yet." : "It logged nothing.";
-  if (r.state === "skipped") return "It was skipped" + (r.reason ? ": " + r.reason : "") + ".";
+  if (r.state === "skipped") return "It was skipped" + (r.reason ? ": " + plainText(r.reason) : "") + ".";
   if (r.state === "waiting") return ended(d) ? "It never started." : "It hasn't started yet.";
   if (r.state === "running" || r.state === "applying") return "Nothing logged yet.";
   return "No log was kept for this root.";

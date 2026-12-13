@@ -42,10 +42,10 @@ func TestDeliveryRootsAndLogs(t *testing.T) {
 		{name: "none of a delivery that planned none", viewer: reader, document: repo(`deliveryRoots(number: 2) { name }`), want: []string{`"deliveryRoots":[]`}},
 		{name: "null for a delivery that isn't there", viewer: reader, document: repo(`deliveryRoots(number: 9) { name } deliveryLogs(number: 9) { root }`),
 			want: []string{`"deliveryRoots":null`, `"deliveryLogs":null`}},
-		{name: "a Reader reads its roots' logs, the checkout's first, as plain text", viewer: reader,
+		{name: "a Reader reads its roots' logs, the checkout's first, as written", viewer: reader,
 			document: repo(`deliveryLogs(number: 1) { root container text live }`),
 			want: []string{`"deliveryLogs":[{"root":"network","container":"cobranch-checkout","text":"checked out","live":false},` +
-				`{"root":"network","container":"terraform","text":"Error: denied �","live":false}]`}},
+				`{"root":"network","container":"terraform","text":"\u001B[31mError: \u001B[0mdenied �","live":false}]`}},
 		{name: "no logs of a delivery whose roots haven't started", viewer: reader, document: repo(`deliveryLogs(number: 2) { root }`), want: []string{`"deliveryLogs":[]`}},
 		{name: "a dry delivery and its environment say so", viewer: reader,
 			document: repo(`dry: delivery(number: 1) { dryRun } applies: delivery(number: 3) { dryRun } environments { dryRun latestDelivery { number } }`),
