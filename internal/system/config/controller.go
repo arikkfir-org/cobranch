@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/kelseyhightower/envconfig"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
@@ -68,12 +69,28 @@ type Agents struct {
 	ProviderURLs JSON[map[string]string] `envconfig:"PROVIDER_URLS"`
 }
 
+// InClusterRepository is a repository whose targets without a cluster deliver into this installation's cluster, and
+// the ServiceAccount the controller applies as for it.
+type InClusterRepository struct {
+	// ID is the repository's.
+	ID uuid.UUID `json:"id"`
+	// ServiceAccount is the account the controller impersonates to apply, prune and read for the repository: what
+	// the cluster's RBAC grants it bounds what the repository delivers.
+	ServiceAccount struct {
+		Namespace string `json:"namespace"`
+		Name      string `json:"name"`
+	} `json:"serviceAccount"`
+}
+
 // Delivery are the installation's settings for deliveries, from the chart's delivery values: each renders in a pod of
 // its organization's job namespace, and those of targets without a cluster apply into this installation's, when
 // InCluster, in namespaces fenced as the job namespaces are, with jobs' egress.
 type Delivery struct {
 	// InCluster is whether targets without a cluster deliver into this installation's cluster.
 	InCluster bool `envconfig:"DELIVERY_IN_CLUSTER" default:"false"`
+	// InClusterRepositories are the repositories the operator lets deliver into this installation's cluster as a
+	// ServiceAccount of the operator's, whether or not InCluster: the chart's delivery.inCluster.repositories.
+	InClusterRepositories JSON[[]InClusterRepository] `envconfig:"DELIVERY_IN_CLUSTER_REPOSITORIES"`
 	// DeliveryPodSecurity is the Pod Security Standard level the environments' namespaces enforce, and
 	// DeliveryLabels more labels they carry, the operator's.
 	DeliveryPodSecurity string                  `envconfig:"DELIVERY_POD_SECURITY" default:"restricted"`
@@ -200,6 +217,9 @@ func LoadController() (Controller, error) {
 	case c.InCluster && (c.Account == "" || c.DeliveryRole == "" || c.FenceRole == ""):
 		return Controller{}, errors.New("delivering into this installation's cluster needs COBRANCH_DELIVERY_ACCOUNT, COBRANCH_DELIVERY_ROLE and COBRANCH_DELIVERY_FENCE_ROLE")
 	}
+	if err := checkInClusterRepositories(c); err != nil {
+		return Controller{}, err
+	}
 	if c.Agents.Image == "" {
 		c.Agents.Image = c.CheckoutImage
 	}
@@ -210,6 +230,29 @@ func LoadController() (Controller, error) {
 		}
 	}
 	return c, nil
+}
+
+// checkInClusterRepositories refuses a list of the repositories that deliver into this installation's cluster that
+// names a repository twice or without its ID or its ServiceAccount, or that an installation without pods has.
+func checkInClusterRepositories(c Controller) error {
+	const name = "COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES"
+	listed := c.InClusterRepositories.Value
+	if len(listed) > 0 && !c.PodsEnabled {
+		return errors.New(name + " needs COBRANCH_JOBS_PODS_ENABLED: a delivery renders in a pod")
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, r := range listed {
+		switch {
+		case r.ID == uuid.Nil:
+			return fmt.Errorf("%s: entry %d has no id, a repository's ID", name, i+1)
+		case r.ServiceAccount.Namespace == "" || r.ServiceAccount.Name == "":
+			return fmt.Errorf("%s: repository %s needs its serviceAccount's namespace and name", name, r.ID)
+		case seen[r.ID]:
+			return fmt.Errorf("%s names repository %s twice", name, r.ID)
+		}
+		seen[r.ID] = true
+	}
+	return nil
 }
 
 // Checkout configures checkout, which fetches a run's commit into its workspace, from the run's variables.

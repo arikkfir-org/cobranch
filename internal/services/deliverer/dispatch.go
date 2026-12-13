@@ -23,7 +23,9 @@ const tokenSlack = 15 * time.Minute
 
 // Why a claimed delivery can't render, each a reason it fails with.
 const (
-	noCluster = "this installation delivers to no cluster of its own"
+	// noCluster says only what the target lacks: whether the installation lets other repositories into its own
+	// cluster is the operator's to tell.
+	noCluster = "this installation requires a clusterSecretID on every target"
 	noPods    = "this installation runs no pods, and a delivery renders in one"
 	noGit     = "this installation serves no Git over HTTPS to check the commit out from"
 )

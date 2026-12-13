@@ -17,7 +17,7 @@ import (
 )
 
 // Prepare makes env's namespace when it is missing, labelled as the installation's and the environment's and with its
-// target's labels, or uses the one that is there as it is, unless another environment's label says it is that one's (deliverer.Target). A kubeconfig that
+// target's labels, or uses the one that is there as it is, unless another environment's label says it is that one's (deliverer.Target). An identity that
 // may not make a missing namespace fails the delivery, saying so.
 func (t *Target) Prepare(ctx context.Context, env deliverer.Environment) (err error) {
 	ctx, span := tracer.Start(ctx, "remote.Target.Prepare", envAttrs(env))
@@ -34,14 +34,14 @@ func (t *Target) Prepare(ctx context.Context, env deliverer.Environment) (err er
 	case !apierrors.IsNotFound(err) && !apierrors.IsForbidden(err):
 		return fmt.Errorf("reading namespace %s: %w", env.Namespace, err)
 	}
-	// Missing, or the kubeconfig may not read namespaces: making it tells which.
+	// Missing, or the identity may not read namespaces: making it tells which.
 	_, err = namespaces.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: env.Namespace, Labels: t.labels(env)}},
 		metav1.CreateOptions{FieldManager: cluster.FieldManager})
 	switch {
 	case err == nil, apierrors.IsAlreadyExists(err):
 		return nil
 	case apierrors.IsForbidden(err):
-		return fmt.Errorf("%w: namespace %s is missing, and the kubeconfig may not make it", deliverer.ErrRefused, env.Namespace)
+		return fmt.Errorf("%w: namespace %s is missing, and the delivery's credentials may not make it", deliverer.ErrRefused, env.Namespace)
 	}
 	return fmt.Errorf("creating namespace %s: %w", env.Namespace, err)
 }

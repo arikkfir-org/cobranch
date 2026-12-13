@@ -378,6 +378,17 @@ fails the render without jobs.podsEnabled, since a delivery renders in a pod. */
 {{- if $enabled }}true{{ end -}}
 {{- end -}}
 
+{{/* The repositories that deliver into this installation's cluster as ServiceAccounts of the operator's, as a JSON
+list: delivery.inCluster.repositories, which fails the render without jobs.podsEnabled, since a delivery renders in a
+pod. */}}
+{{- define "cobranch.inClusterRepositories" -}}
+{{- $repositories := ((.Values.delivery | default dict).inCluster | default dict).repositories | default list -}}
+{{- if and $repositories (not .Values.jobs.podsEnabled) -}}
+{{- fail "delivery.inCluster.repositories needs jobs.podsEnabled: a delivery renders in a pod" -}}
+{{- end -}}
+{{- toJson $repositories -}}
+{{- end -}}
+
 {{/* What starts every job namespace's name: the value's, or the release's namespace's and -jobs-. Fails the render
 when a namespace's name, the prefix and an organization's ID of 36 characters, would pass Kubernetes's 63. */}}
 {{- define "cobranch.jobsPrefix" -}}
