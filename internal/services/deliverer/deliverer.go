@@ -435,14 +435,16 @@ type Settings struct {
 
 // Service delivers the deliveries.
 type Service struct {
-	store    Store
-	pods     Pods
-	target   Target
-	clusters Clusters
-	secrets  Secrets
-	archive  Archive
-	settings Settings
-	now      func() time.Time
+	store  Store
+	pods   Pods
+	target Target
+	// repositoryTargets are this installation's cluster as each listed repository delivers into it, by repository ID.
+	repositoryTargets map[uuid.UUID]Target
+	clusters          Clusters
+	secrets           Secrets
+	archive           Archive
+	settings          Settings
+	now               func() time.Time
 
 	mu sync.Mutex
 	// lastHealthRead is when each Progressing environment's health was last read.
@@ -452,18 +454,21 @@ type Service struct {
 // Ports are what a Service works through. An installation that delivers into no cluster of its own has no Target:
 // nil, and deliveries to it fail, saying so; one that runs no pods has NoPods.
 type Ports struct {
-	Store    Store
-	Pods     Pods
-	Target   Target
-	Clusters Clusters
-	Secrets  Secrets
-	Archive  Archive
+	Store  Store
+	Pods   Pods
+	Target Target
+	// RepositoryTargets are this installation's cluster as the repositories its operator listed deliver into it, by
+	// repository ID: each applies as an account of the operator's, whether or not there is a Target.
+	RepositoryTargets map[uuid.UUID]Target
+	Clusters          Clusters
+	Secrets           Secrets
+	Archive           Archive
 }
 
 // NewService returns a Service that renders the store's deliveries in pods and applies them to this installation's
 // cluster, or to the one a target's kubeconfig, a secret it reads, reaches, keeping the renders' logs in the archive.
 func NewService(p Ports, settings Settings) *Service {
-	return &Service{store: p.Store, pods: p.Pods, target: p.Target, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
+	return &Service{store: p.Store, pods: p.Pods, target: p.Target, repositoryTargets: p.RepositoryTargets, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
 		settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}}
 }
 

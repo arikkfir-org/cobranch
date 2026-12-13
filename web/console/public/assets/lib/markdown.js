@@ -1,3 +1,4 @@
+import { drawDiagrams } from "./diagrams.js";
 import { h } from "./dom.js";
 import { go } from "./router.js";
 import { base } from "./state.js";
@@ -17,7 +18,8 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "table{display:block;max-width:100%;overflow:auto;border-collapse:collapse}th,td{padding:var(--space-6) var(--space-12);border:1px solid var(--color-border-default)}" +
   "blockquote{margin-left:0;padding:0 var(--space-16);color:var(--color-fg-muted);border-left:4px solid var(--color-border-default)}" +
   "hr{border:0;border-top:1px solid var(--color-border-default)}li>input[type=checkbox]{margin:0 .4em 0 -1.3em}kbd{font:var(--text-code-small);" +
-  "padding:0 var(--space-4);border:1px solid var(--color-border-default);border-radius:var(--radius-sm)}";
+  "padding:0 var(--space-4);border:1px solid var(--color-border-default);border-radius:var(--radius-sm)}" +
+  "figure.diagram{margin:0 0 var(--space-12);overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto}p.diagram-error{color:var(--color-status-danger-fg)}";
 
 // frameTokens are the tokens frameStyle draws with.
 const frameTokens = [...new Set(frameStyle.match(/--[a-z0-9-]+/g))];
@@ -25,12 +27,15 @@ const frameTokens = [...new Set(frameStyle.match(/--[a-z0-9-]+/g))];
 // fonts is the Console's typefaces' stylesheet, which a frame loads from where the Console's modules come from.
 const fonts = new URL("../fonts.css", import.meta.url);
 
-// frames are the rendered documents' frames on the page, which draw again in the theme's colours when it changes.
-const frames = new Set();
-onThemeChange(() => frames.forEach((frame) => {
+// frames are the rendered documents' frames on the page, each with what sizes it to its content, which draw again in
+// the theme's colours when it changes, their diagrams too.
+const frames = new Map();
+onThemeChange(() => frames.forEach((fit, frame) => {
   const style = frame.isConnected && frame.contentDocument && frame.contentDocument.getElementById("tokens");
-  if (style) style.textContent = tokens();
-  else if (!frame.isConnected) frames.delete(frame);
+  if (style) {
+    style.textContent = tokens();
+    drawDiagrams(frame, fit);
+  } else if (!frame.isConnected) frames.delete(frame);
 }));
 
 // tokens are the frame's tokens, as the page has them now, and its colour scheme.
@@ -41,19 +46,20 @@ function tokens() {
 
 // renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
 // only images, the REST API's and other hosts', and the Console's typefaces: sandboxed without scripts and under its
-// own Content Security Policy, as a second guard behind the sanitizer. The Console sizes the frame to its content and
-// follows its links: its own pages within the Console, anchors by scrolling to them, anything else in a new tab.
+// own Content Security Policy, as a second guard behind the sanitizer. The Console sizes the frame to its content,
+// draws its mermaid blocks as their diagrams (lib/diagrams.js) and follows its links: its own pages within the
+// Console, anchors by scrolling to them, anything else in a new tab.
 export function renderedFrame(html) {
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
     srcdoc: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
       '<link rel="stylesheet" href="' + fonts.href + '"><style id="tokens">' + tokens() + "</style><style>" + frameStyle + "</style><body>" + html });
-  frames.add(frame);
   let width = 0;
   const fit = () => {
     const doc = frame.contentDocument;
     if (doc && doc.body) frame.style.height = doc.documentElement.scrollHeight + "px";
   };
+  frames.set(frame, fit);
   frame.addEventListener("load", () => {
     const doc = frame.contentDocument;
     if (!doc) return;
@@ -61,6 +67,7 @@ export function renderedFrame(html) {
     doc.fonts.ready.then(fit);
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));
     doc.addEventListener("click", (e) => follow(e, frame));
+    drawDiagrams(frame, fit);
     if (location.hash) reveal(frame, location.hash.slice(1), "auto");
   });
   new ResizeObserver(([entry]) => {
@@ -71,7 +78,7 @@ export function renderedFrame(html) {
 
 // follow follows a click on a link in a rendered document's frame: the Console's own pages within the Console, with
 // the anchor they name, which their frame scrolls to once it loads; an anchor of the document by scrolling to it;
-// anything else in a new tab.
+// any other web or mail address in a new tab, and nothing else, whatever the document holds.
 function follow(e, frame) {
   const a = e.target.closest ? e.target.closest("a[href]") : null;
   if (!a) return;
@@ -79,6 +86,7 @@ function follow(e, frame) {
   const href = a.getAttribute("href");
   if (href.startsWith("#")) return reveal(frame, href.slice(1), "smooth");
   const url = new URL(href, location.href);
+  if (!/^(https?|mailto):$/.test(url.protocol)) return;
   if (url.origin === location.origin && url.pathname.startsWith(base) && !e.metaKey && !e.ctrlKey) return go(url.pathname.slice(base.length - 1) + url.hash);
   open(url.href, "_blank", "noopener");
 }

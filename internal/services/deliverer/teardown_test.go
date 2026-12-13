@@ -50,7 +50,7 @@ func TestTeardown(t *testing.T) {
 		{name: "no cluster, and nothing applied there", noCluster: true, world: func(w *world) { w.inventory = nil },
 			want: []string{gone, `teardown succeeded "", holding []`}},
 		{name: "no cluster, with what it holds", noCluster: true,
-			want: []string{`teardown failed "this installation delivers to no cluster of its own", ` +
+			want: []string{`teardown failed "this installation requires a clusterSecretID on every target", ` +
 				`holding ["ConfigMap/site:unknown" "ConfigMap/old:unknown"]`}},
 	}
 	for _, tt := range tests {

@@ -224,10 +224,10 @@ func TestDeliveryStoreFails(t *testing.T) {
 	if n, err := f.d.DropTokens(ctx); n != 0 || err != nil {
 		t.Errorf("DropTokens() = %d, %v, want none: the delivery is queued", n, err)
 	}
-	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "this installation delivers to no cluster of its own"); !finished || err != nil {
+	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "this installation requires a clusterSecretID on every target"); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}
-	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != "failed: This installation delivers to no cluster of its own by production" {
+	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != "failed: This installation requires a clusterSecretID on every target by production" {
 		t.Errorf("annotation of a failed delivery = %q", got)
 	}
 	if got := f.environments(t, d.RepoID, "main"); !slices.Equal(got, []string{"production main shop out_of_sync"}) {

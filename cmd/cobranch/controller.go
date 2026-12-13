@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -109,7 +110,7 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 		return nil, nil, fmt.Errorf("configuring other clusters: %w", err)
 	}
 	deliveryService := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool, deliverer.Backoff{Initial: d.BackoffInitial, Retries: d.BackoffRetries}), Pods: c.renders, Target: c.target,
-		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
+		RepositoryTargets: c.repositoryTargets, Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
 		Timeout: d.RenderTimeout, TerraformTimeout: d.TerraformTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace,
 		HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout})
 	// A store closed as the controller exits has nothing left to flush.
@@ -125,10 +126,13 @@ type kube struct {
 	tasks   taskrunner.Cluster
 	renders deliverer.Pods
 	target  deliverer.Target
+	// repositoryTargets are the cluster as each repository the operator listed delivers into it, by repository ID.
+	repositoryTargets map[uuid.UUID]deliverer.Target
 }
 
 // clusterOf is the cluster the controller runs in, through its pod's token, or, for an installation that runs no
-// pods, whose controller mounts no token, none. Without in-cluster delivery it has no target.
+// pods, whose controller mounts no token, none. Without in-cluster delivery it has no target, but each listed
+// repository's.
 func clusterOf(cfg config.Controller) (kube, error) {
 	j := cfg.Jobs
 	if !j.PodsEnabled {
@@ -146,11 +150,19 @@ func clusterOf(cfg config.Controller) (kube, error) {
 		RenderResources: cfg.RenderResources.Value, TerraformResources: cfg.TerraformResources.Value,
 		AgentImage: cfg.Agents.Image, AgentResources: cfg.Agents.Resources.Value,
 		ImagePullSecrets: j.ImagePullSecrets, ProviderURLs: cfg.Agents.ProviderURLs.Value})
-	k := kube{runs: jobs, tasks: jobs, renders: jobs}
+	d := cfg.Delivery
+	k := kube{runs: jobs, tasks: jobs, renders: jobs, repositoryTargets: map[uuid.UUID]deliverer.Target{}}
+	for _, listed := range d.InClusterRepositories.Value {
+		account := listed.ServiceAccount
+		target, err := incluster.As(rc, j.Installation, account.Namespace, account.Name)
+		if err != nil {
+			return kube{}, fmt.Errorf("delivering repository %s into the cluster: %w", listed.ID, err)
+		}
+		k.repositoryTargets[listed.ID] = target
+	}
 	if !cfg.InCluster {
 		return k, nil
 	}
-	d := cfg.Delivery
 	target, err := incluster.New(rc, incluster.Config{Installation: j.Installation, JobsPrefix: j.NamespacePrefix, PodSecurity: d.DeliveryPodSecurity,
 		Labels: d.DeliveryLabels.Value, Home: j.ReleaseNamespace, Controller: j.ServiceAccount, Account: d.Account, DeliveryRole: d.DeliveryRole,
 		FenceRole: d.FenceRole, IngressFrom: d.IngressFrom.Value, EgressExcept: j.EgressExcept, DNS: j.EgressDNS.Value,

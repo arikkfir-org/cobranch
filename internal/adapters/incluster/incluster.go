@@ -22,6 +22,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"cobranch.dev/internal/adapters/cluster"
+	"cobranch.dev/internal/adapters/remote"
 	"cobranch.dev/internal/services/deliverer"
 )
 
@@ -80,8 +81,7 @@ func New(kube *rest.Config, cfg Config) (*Target, error) {
 	if err != nil {
 		return nil, fmt.Errorf("making the cluster's client: %w", err)
 	}
-	accountConfig := rest.CopyConfig(kube)
-	accountConfig.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + cfg.Home + ":" + cfg.Account}
+	accountConfig := impersonating(kube, cfg.Home, cfg.Account)
 	account, err := kubernetes.NewForConfig(accountConfig)
 	if err != nil {
 		return nil, fmt.Errorf("making the delivery account's client: %w", err)
@@ -92,6 +92,26 @@ func New(kube *rest.Config, cfg Config) (*Target, error) {
 	}
 	return &Target{Target: &cluster.Target{Cluster: c, Own: true, Guard: guarded}, client: client, account: account, cfg: cfg,
 		now: time.Now}, nil
+}
+
+// As is the cluster kube reaches as a repository its operator listed delivers into it: the controller applies, prunes,
+// reads and tears down as ServiceAccount name of namespace, which it impersonates, so the cluster's RBAC for that
+// account bounds what the repository delivers. It fences nothing: it uses an environment's namespace as it is, and
+// makes a missing one, labelled as installation's, only where the account may
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Listed repositories").
+func As(kube *rest.Config, installation, namespace, name string) (deliverer.Target, error) {
+	target, err := remote.NewTarget(impersonating(kube, namespace, name), installation)
+	if err != nil {
+		return nil, fmt.Errorf("reaching the cluster as ServiceAccount %s/%s: %w", namespace, name, err)
+	}
+	return target, nil
+}
+
+// impersonating is kube with every request made as ServiceAccount name of namespace.
+func impersonating(kube *rest.Config, namespace, name string) *rest.Config {
+	accountConfig := rest.CopyConfig(kube)
+	accountConfig.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + namespace + ":" + name}
+	return accountConfig
 }
 
 // Release deletes env's namespace, which the controller made, and answers whether it is gone (deliverer.Target).

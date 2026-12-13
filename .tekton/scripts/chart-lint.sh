@@ -5,7 +5,8 @@
 # database into an S3 bucket,
 # one host with a path per workload, SSH with the operator's host key, another provider, an autoscaled push worker, no
 # traces, its own limits, the demo data with its seed Job, job pods placed, bounded by a quota and held by the
-# cluster's own policies, and agents in an image of their own, pulled with a pull secret. Writes the bundled
+# cluster's own policies, agents in an image of their own, pulled with a pull secret, and a repository listed to
+# deliver into the cluster as an account of the operator's. Writes the bundled
 # PostgreSQL's image to .ci/postgresql-image, for the cluster to load.
 set -eu
 chart=chart/cobranch
@@ -46,6 +47,7 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranc
   --set-json 'jobs.egress.dns=[{"namespaceSelector":{},"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]' \
   --set agents.image=registry.example.com/agents:1.0 --set-json 'agents.resources={"requests":{"cpu":"1","memory":"2Gi"}}' \
   --set agents.maxTurns=100 --set 'imagePullSecrets[0].name=registry' \
+  --set-json 'delivery.inCluster.repositories=[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"platform","name":"deliverer"}}]' \
   --set httpRoute.enabled=true --set 'httpRoute.parentRefs[0].name=gateway' >"$out/external.yaml"
 kubeconform -strict -summary -kubernetes-version 1.37.0 -schema-location default \
   -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \

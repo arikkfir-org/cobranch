@@ -21,6 +21,8 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
+	# Compressed for the browsers that take it: the modules and stylesheets are text, Mermaid's most of all.
+	encode zstd gzip
 	handle /healthz {
 		respond "ok" 200
 	}
@@ -35,12 +37,15 @@
 	# its own release's, so while a rollout runs two releases, a load never takes one release's modules into another's,
 	# and one that reaches the other release's servers fails and loads again under paths the browser never asked for
 	# (index.html). No directory is listed: the page names the files. Browsers check every file again before they use it
-	# (no-cache).
+	# (no-cache). Any origin may read them, as anyone may: the frame Mermaid draws diagrams in has no origin, so that
+	# what it draws can reach nothing of the viewer's, and loads its modules and the typefaces from here
+	# (assets/lib/diagrams.js).
 	@release expression path_regexp('release', '^/assets/@([^/~]*)(?:~[0-9]+)?(/.*)$') && {re.release.1} == {env.COBRANCH_RELEASE}
 	rewrite @release /assets{re.release.2}
 	handle /assets/* {
 		root * /srv
 		header Cache-Control no-cache
+		header Access-Control-Allow-Origin *
 		file_server
 	}
 	handle {

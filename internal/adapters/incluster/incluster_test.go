@@ -36,6 +36,9 @@ const (
 	account      = "cobranch-delivery"
 	deliveryRole = "cobranch-cobranch-delivery"
 	fenceRole    = "cobranch-cobranch-environments"
+	// listedAccount is the ServiceAccount of a repository the operator listed, in namespace listedHome.
+	listedHome    = "platform"
+	listedAccount = "deliverer"
 )
 
 // admin is the throwaway API server's administrator, and asController its configuration as the controller, granted
@@ -124,6 +127,24 @@ func grant(ctx context.Context, cfg *rest.Config) error {
 	if _, err := client.RbacV1().RoleBindings(home).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "impersonate"},
 		RoleRef: rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: "impersonate"}, Subjects: subject}, metav1.CreateOptions{}); err != nil {
 		return fmt.Errorf("binding the impersonation role: %w", err)
+	}
+	return grantListed(ctx, client, subject)
+}
+
+// grantListed makes the listed repository's namespace, and lets the controller, subject, impersonate its account
+// there, as the chart does.
+func grantListed(ctx context.Context, client kubernetes.Interface, subject []rbacv1.Subject) error {
+	if _, err := client.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: listedHome}}, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("creating namespace %s: %w", listedHome, err)
+	}
+	if _, err := client.RbacV1().Roles(listedHome).Create(ctx, &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: "impersonate"}, Rules: []rbacv1.PolicyRule{
+		{APIGroups: []string{""}, Resources: []string{"serviceaccounts"}, Verbs: []string{"impersonate"}, ResourceNames: []string{listedAccount}},
+	}}, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("creating the listed account's impersonation role: %w", err)
+	}
+	if _, err := client.RbacV1().RoleBindings(listedHome).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "impersonate"},
+		RoleRef: rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: "impersonate"}, Subjects: subject}, metav1.CreateOptions{}); err != nil {
+		return fmt.Errorf("binding the listed account's impersonation role: %w", err)
 	}
 	return nil
 }
@@ -402,5 +423,55 @@ func TestRelease(t *testing.T) {
 	ns, err := f.admin.CoreV1().Namespaces().Get(ctx, f.env.Namespace, metav1.GetOptions{})
 	if err != nil || ns.DeletionTimestamp == nil {
 		t.Errorf("the namespace = %+v, %v, want it deleting", ns, err)
+	}
+}
+
+// TestAs delivers a listed repository as its account: into a namespace the operator made and granted it, which it
+// uses as it is, where the cluster's RBAC alone says what it applies; and nowhere the operator granted it nothing.
+func TestAs(t *testing.T) {
+	f := newFixture(t, incluster.Config{})
+	ctx := context.Background()
+	target, err := incluster.As(asController, "cobranch-cobranch", listedHome, listedAccount)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The operator's side: a namespace of its own making, where the account may read the namespace and write ConfigMaps, and nothing else.
+	if _, err := f.admin.CoreV1().Namespaces().Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: f.env.Namespace}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	all := []string{"get", "list", "watch", "create", "update", "patch", "delete"}
+	if _, err := f.admin.RbacV1().Roles(f.env.Namespace).Create(ctx, &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: "deliverer"},
+		Rules: []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"configmaps"}, Verbs: all},
+			{APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{"get"}}}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.admin.RbacV1().RoleBindings(f.env.Namespace).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "deliverer"},
+		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: "deliverer"},
+		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: listedHome, Name: listedAccount}}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := target.Prepare(ctx, f.env); err != nil {
+		t.Fatalf("Prepare() = %v, want the operator's namespace used as it is", err)
+	}
+	ns, err := f.admin.CoreV1().Namespaces().Get(ctx, f.env.Namespace, metav1.GetOptions{})
+	if err != nil || len(ns.Labels) != 1 { // kubernetes.io/metadata.name alone
+		t.Errorf("the namespace's labels = %v, %v, want them left as the operator's", ns.Labels, err)
+	}
+	policies, err := f.admin.NetworkingV1().NetworkPolicies(f.env.Namespace).List(ctx, metav1.ListOptions{})
+	if err != nil || len(policies.Items) != 0 {
+		t.Errorf("the namespace's NetworkPolicies = %d, %v, want none: the fences are the operator's", len(policies.Items), err)
+	}
+	applied, err := target.Apply(ctx, f.env, []byte(configMaps("site")))
+	if err != nil || !slices.Equal(names(applied), []string{"ConfigMap/site"}) {
+		t.Fatalf("Apply() = %v, %v, want ConfigMap/site applied", names(applied), err)
+	}
+	service := "apiVersion: v1\nkind: Service\nmetadata:\n  name: site\nspec:\n  ports:\n    - port: 80\n"
+	if applied, err := target.Apply(ctx, f.env, []byte(service)); !errors.Is(err, deliverer.ErrRefused) || len(applied) > 0 {
+		t.Errorf("Apply(a Service) = %v, %v, want refused: the account may not read Services", names(applied), err)
+	}
+	elsewhere := f.env
+	elsewhere.ID, elsewhere.Namespace = uuid.New(), "elsewhere-"+uuid.NewString()[:8]
+	if err := target.Prepare(ctx, elsewhere); !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "may not make it") {
+		t.Errorf("Prepare(a missing namespace) = %v, want refused: the account may not make namespaces", err)
 	}
 }

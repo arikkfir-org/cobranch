@@ -159,6 +159,9 @@ through.
 
 - **GitHub-flavoured.** goldmark with GFM's tables, task lists, strikethrough and autolinks, and footnotes. Code blocks
   keep their language as a `language-…` class; colouring them waits for a later slice.
+- **A `mermaid` block draws as its diagram.** The API answers it as code, like any block; the Console draws it with
+  Mermaid in a frame of its own and places the drawing in the document's frame, which still runs nothing
+  ([Mermaid diagrams](mermaid-diagrams.md)).
 - **Raw HTML is kept, then sanitized.** An allow-list in the spirit of GitHub's: headings, paragraphs, lists, tables
   with `align`, `details` and `summary`, `img` with `width` and `height`, `kbd`, `sup`, `sub` and the like. No `script`,
   `style`, `iframe`, `object`, `form` or `input` but a task list's disabled checkbox; no event handlers, no `style`

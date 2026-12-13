@@ -81,7 +81,7 @@ func (c *Clusters) Open(ctx context.Context, kubeconfig []byte) (deliverer.Targe
 	if err != nil {
 		return nil, err
 	}
-	t, err := newTarget(cfg, c.installation)
+	t, err := NewTarget(cfg, c.installation)
 	if err != nil {
 		return nil, err
 	}
@@ -185,8 +185,8 @@ func checkUser(u *clientcmdapi.AuthInfo) error {
 	return nil
 }
 
-// Target is deliverer.Target in another cluster: what it applies, prunes, reads and tears down, the embedded
-// cluster.Target does as the kubeconfig's identity.
+// Target is deliverer.Target in a cluster whose RBAC is the boundary: what it applies, prunes, reads and tears down,
+// the embedded cluster.Target does as its configuration's identity, a kubeconfig's or an impersonated account's.
 type Target struct {
 	*cluster.Target
 	client       kubernetes.Interface
@@ -195,8 +195,9 @@ type Target struct {
 
 var _ deliverer.Target = (*Target)(nil)
 
-// newTarget is the cluster cfg reaches.
-func newTarget(cfg *rest.Config, installation string) (*Target, error) {
+// NewTarget is the cluster cfg reaches, as cfg's identity, whose namespaces it labels as installation's when it makes
+// them: another cluster, through its kubeconfig, or the installation's own, as an account the operator names.
+func NewTarget(cfg *rest.Config, installation string) (*Target, error) {
 	client, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("making the cluster's client: %w", err)
