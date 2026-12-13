@@ -23,7 +23,11 @@
 .diff-files-viewed[hidden] { display: none; }
 .diff-card { scroll-margin-top: var(--space-16); }
 
-.diff-card-header { display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); background: var(--color-bg-sunken); }
+/* A file's header stays at the top of the content, over its padding, while its lines scroll under it, until the card
+   ends and the next file's header takes its place. A card clips rather than hides what overflows it, which would make
+   it the header's scroll container and keep the header from sticking. */
+.card.diff-card { overflow: clip; }
+.diff-card-header { position: sticky; top: calc(-1 * var(--app-content-padding, 0px)); z-index: 2; display: flex; align-items: center; gap: var(--space-8); min-width: 0; padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); background: var(--color-bg-sunken); }
 .diff-card-header > .icon { color: var(--color-fg-muted); }
 .diff-card-path { min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-code-medium); text-overflow: ellipsis; white-space: nowrap; }
 .diff-card-header :is(.diff-added, .diff-removed) { flex: none; font: var(--text-code-small); }
