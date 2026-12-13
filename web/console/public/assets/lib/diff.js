@@ -6,7 +6,7 @@
 
 import { api } from "./api.js";
 import { markCode } from "./codemarks.js";
-import { fileGaps, fileLines, gapControls, hiddenLines, showLines, shownLines, sizeEnd, step } from "./context.js";
+import { fileGaps, fileLines, gapControls, hiddenLines, rowShows, showLines, shownLines, sizeEnd, step } from "./context.js";
 import { lineThreads } from "./diffthreads.js";
 import { h } from "./dom.js";
 import { plural } from "./format.js";
@@ -230,7 +230,8 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex) {
 // on, show more of them, in place, so the rest of the card and comments being written in it stay. It answers the body
 // (the lines, or a long change folded until its viewer asks), problem (why more of the file didn't show, once it
 // didn't) and fullButton (Full file, which shows the whole file or the changes alone again, while the file has lines
-// outside its hunks).
+// outside its hunks). A hunk's header goes once every line between it and the change above, or the file's start,
+// shows, so the two read as one.
 function hunksView(f, ex, layout, rowsOf) {
   // Why more of the file didn't show, once it didn't.
   const problem = h("p", { class: "diff-note", hidden: true });
@@ -238,7 +239,7 @@ function hunksView(f, ex, layout, rowsOf) {
   // hunks' lines show yet.
   let gapRows = [], drawn = false, body, fullButton = null;
   const count = f.hunks.length;
-  const shows = (n) => n < count || hiddenLines(ex.gaps[n]) !== 0;
+  const shows = (n) => rowShows(ex.gaps[n], n, count);
   const paintGap = (n) => {
     if (shows(n)) gapRows[n].gutter.replaceChildren(...gapControls(ex.gaps[n], n, count).map((kind) => expandButton(f, ex.gaps[n], kind, () => showMore(n, kind))));
     else {

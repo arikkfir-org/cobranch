@@ -334,7 +334,8 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
 - **A commit's page** shows its diff against its parent and its reviews, read-only: reviewers review on its branch.
 - **More of the file, on request,** in every diff: each hunk's header, and a row after a file's last hunk while the
   file goes on, show 20 more of the unchanged lines over the change below or under the change above (all that are left
-  of a gap of 20 or fewer, at once), and each file's Full file shows the whole file, its changes in place, or the
+  of a gap of 20 or fewer, at once), until every line of a gap shows and its hunk's header goes, the changes on
+  either side reading as one, and each file's Full file shows the whole file, its changes in place, or the
   changes alone again. The Console reads the file's text at the diff's head through the API's `blob` once its viewer
   first asks, so a diff costs nothing more until then; a file the API doesn't answer the text of (past 1 MiB) says so.
 - **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, what it
