@@ -20,7 +20,8 @@ const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
 
 // lineThreads reads the open threads on lines of conversation c ({ chat, post, moderate }, as the branch's subject has
 // them) and answers what draws them: under(anchor) is the views of those on the line anchor names, each drawn once and
-// kept, so that a view moves with its line when the diff's layout changes.
+// kept, so that a view moves with its line when the diff's layout changes; countAt(sha, path) is how many are on the
+// lines of the file at path in the commit sha names.
 export async function lineThreads(c) {
   const byLine = new Map();
   let page = await apiPage(c.chat + "?limit=100");
@@ -38,7 +39,8 @@ export async function lineThreads(c) {
     if (!views.has(t.id)) views.set(t.id, threadView(t, c));
     return views.get(t.id);
   };
-  return { under: (anchor) => (byLine.get(lineKey(anchor)) || []).map(view) };
+  const countAt = (sha, path) => [...byLine].reduce((n, [key, threads]) => key.startsWith(sha + "\n" + path + "\n") ? n + threads.length : n, 0);
+  return { under: (anchor) => (byLine.get(lineKey(anchor)) || []).map(view), countAt };
 }
 
 // threadView is thread t of conversation c under its line: its messages and actions in a Comment, or, once resolved
