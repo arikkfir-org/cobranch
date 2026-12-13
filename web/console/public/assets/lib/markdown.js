@@ -1,4 +1,4 @@
-import { drawDiagrams } from "./diagrams.js";
+import { drawDiagrams, drawingWidth, markShrunkDiagrams, shrunkDiagram } from "./diagrams.js";
 import { h } from "./dom.js";
 import { go } from "./router.js";
 import { base } from "./state.js";
@@ -19,7 +19,8 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "blockquote{margin-left:0;padding:0 var(--space-16);color:var(--color-fg-muted);border-left:4px solid var(--color-border-default)}" +
   "hr{border:0;border-top:1px solid var(--color-border-default)}li>input[type=checkbox]{margin:0 .4em 0 -1.3em}kbd{font:var(--text-code-small);" +
   "padding:0 var(--space-4);border:1px solid var(--color-border-default);border-radius:var(--radius-sm)}" +
-  "figure.diagram{margin:0 0 var(--space-12);overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto}p.diagram-error{color:var(--color-status-danger-fg)}";
+  "figure.diagram{margin:0 0 var(--space-12);overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto}p.diagram-error{color:var(--color-status-danger-fg)}" +
+  "figure.diagram-shrunk{cursor:zoom-in;border-radius:var(--radius-sm)}figure.diagram-shrunk:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}";
 
 // frameTokens are the tokens frameStyle draws with.
 const frameTokens = [...new Set(frameStyle.match(/--[a-z0-9-]+/g))];
@@ -66,14 +67,33 @@ export function renderedFrame(html) {
     fit();
     doc.fonts.ready.then(fit);
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));
-    doc.addEventListener("click", (e) => follow(e, frame));
+    doc.addEventListener("click", (e) => (enlarge(e) ? undefined : follow(e, frame)));
+    doc.addEventListener("keydown", enlarge);
     drawDiagrams(frame, fit);
     if (location.hash) reveal(frame, location.hash.slice(1), "auto");
   });
   new ResizeObserver(([entry]) => {
-    if (entry.contentRect.width !== width) { width = entry.contentRect.width; fit(); }
+    if (entry.contentRect.width !== width) { width = entry.contentRect.width; fit(); markShrunkDiagrams(frame); }
   }).observe(frame);
   return frame;
+}
+
+// enlarge opens the shrunk diagram a click or a key press in a rendered document asks for at full size, and says
+// whether it did: over the page, in a frame of its own that runs nothing, as its document's does, in a panel that
+// scrolls when the drawing is larger than the window. Escape or a click outside the panel closes it.
+function enlarge(e) {
+  const figure = shrunkDiagram(e);
+  if (!figure) return false;
+  e.preventDefault();
+  const svg = figure.querySelector("svg");
+  const full = renderedFrame('<figure class="diagram">' + svg.outerHTML + "</figure>");
+  full.title = "Diagram at full size";
+  full.style.width = Math.ceil(drawingWidth(svg.getAttribute("viewBox"))) + "px";
+  const el = h("dialog", { class: "dialog diagram-dialog", "aria-label": "Diagram at full size", onclose: () => el.remove(),
+    onclick: (click) => { if (click.target === el) el.close(); } }, h("div", { class: "diagram-dialog-body" }, full));
+  document.body.append(el);
+  el.showModal();
+  return true;
 }
 
 // follow follows a click on a link in a rendered document's frame: the Console's own pages within the Console, with

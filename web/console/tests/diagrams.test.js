@@ -2,7 +2,7 @@
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clean, drawer, look, reason } from "../public/assets/lib/diagrams.js";
+import { clean, drawer, drawingWidth, look, reason, shrunkDiagram } from "../public/assets/lib/diagrams.js";
 
 // fakeTimers are timers a test fires by hand: fire(ms) runs the pending timeout that waits ms.
 function fakeTimers() {
@@ -172,5 +172,38 @@ test("clean", async (t) => {
       assert.equal(c.el.unwrapped, Boolean(c.unwrapped));
       if (c.attributes) assert.deepEqual(Object.fromEntries(c.el.attributeMap), c.attributes);
     });
+  }
+});
+
+test("drawingWidth", async (t) => {
+  const cases = [
+    { name: "a viewBox's third number", viewBox: "0 0 823.5 402", want: 823.5 },
+    { name: "commas and an offset", viewBox: "-8,-8,1200,640", want: 1200 },
+    { name: "spaces around it", viewBox: "  0 0 300 200 ", want: 300 },
+    { name: "none", viewBox: null, want: 0 },
+    { name: "too few numbers", viewBox: "0 0 300", want: 0 },
+    { name: "not numbers", viewBox: "0 0 wide 200", want: 0 },
+    { name: "no width", viewBox: "0 0 0 200", want: 0 },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(drawingWidth(c.viewBox), c.want));
+  }
+});
+
+test("shrunkDiagram", async (t) => {
+  const figure = { closest: (selector) => (selector === "figure.diagram-shrunk" ? figure : null) };
+  const inside = { closest: figure.closest };
+  const elsewhere = { closest: () => null };
+  const cases = [
+    { name: "a click on a shrunk diagram", e: { type: "click", target: inside }, want: figure },
+    { name: "a click elsewhere", e: { type: "click", target: elsewhere }, want: null },
+    { name: "a click on text, which has no closest", e: { type: "click", target: {} }, want: null },
+    { name: "Enter on a focused diagram", e: { type: "keydown", key: "Enter", target: figure }, want: figure },
+    { name: "Space on a focused diagram", e: { type: "keydown", key: " ", target: figure }, want: figure },
+    { name: "another key", e: { type: "keydown", key: "a", target: figure }, want: null },
+    { name: "Enter inside a diagram that hasn't the focus", e: { type: "keydown", key: "Enter", target: inside }, want: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(shrunkDiagram(c.e), c.want));
   }
 });
