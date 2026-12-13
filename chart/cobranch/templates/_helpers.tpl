@@ -362,22 +362,6 @@ name, as two releases of one name in two namespaces share a cluster. */}}
 {{ include "cobranch.fullname" . }}-controller
 {{- end -}}
 
-{{/* The delivery account: the ServiceAccount the controller impersonates to apply into this installation's cluster. */}}
-{{- define "cobranch.deliveryAccount" -}}
-{{ include "cobranch.fullname" . }}-delivery
-{{- end -}}
-
-{{/* Whether targets without a cluster deliver into this installation's cluster: delivery.inCluster.enabled, which
-fails the render without jobs.podsEnabled, since a delivery renders in a pod. */}}
-{{- define "cobranch.inCluster" -}}
-{{- /* An upgrade with --reuse-values keeps an older version's values, which have no delivery. */ -}}
-{{- $enabled := ((.Values.delivery | default dict).inCluster | default dict).enabled -}}
-{{- if and $enabled (not .Values.jobs.podsEnabled) -}}
-{{- fail "delivery.inCluster.enabled needs jobs.podsEnabled: a delivery renders in a pod" -}}
-{{- end -}}
-{{- if $enabled }}true{{ end -}}
-{{- end -}}
-
 {{/* The repositories that deliver into this installation's cluster as ServiceAccounts of the operator's, as a JSON
 list: delivery.inCluster.repositories, which fails the render without jobs.podsEnabled, since a delivery renders in a
 pod. */}}

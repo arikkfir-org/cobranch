@@ -144,6 +144,21 @@ func names(objects []deliverer.Object) []string {
 	return out
 }
 
+// grant binds the listed account, in the environment's namespace, to a Role of the given name and rules, as the
+// cluster's operator would.
+func (f *fixture) grant(t *testing.T, name string, rules ...rbacv1.PolicyRule) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := f.admin.RbacV1().Roles(f.env.Namespace).Create(ctx, &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: name}, Rules: rules}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.admin.RbacV1().RoleBindings(f.env.Namespace).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: name},
+		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: name},
+		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: listedHome, Name: listedAccount}}}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestAs delivers a listed repository as its account: into a namespace the operator made and granted it, which it
 // uses as it is, where the cluster's RBAC alone says what it applies; and nowhere the operator granted it nothing.
 func TestAs(t *testing.T) {
@@ -155,16 +170,8 @@ func TestAs(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := []string{"get", "list", "watch", "create", "update", "patch", "delete"}
-	if _, err := f.admin.RbacV1().Roles(f.env.Namespace).Create(ctx, &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: "deliverer"},
-		Rules: []rbacv1.PolicyRule{{APIGroups: []string{""}, Resources: []string{"configmaps"}, Verbs: all},
-			{APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{"get"}}}}, metav1.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.admin.RbacV1().RoleBindings(f.env.Namespace).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "deliverer"},
-		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: "deliverer"},
-		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: listedHome, Name: listedAccount}}}, metav1.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
+	f.grant(t, "deliverer", rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"configmaps"}, Verbs: all},
+		rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"namespaces"}, Verbs: []string{"get"}})
 	if err := target.Prepare(ctx, f.env); err != nil {
 		t.Fatalf("Prepare() = %v, want the operator's namespace used as it is", err)
 	}
@@ -185,15 +192,7 @@ func TestAs(t *testing.T) {
 		t.Errorf("Apply(a Service) = %v, %v, want refused: the account may not read Services", names(applied), err)
 	}
 	policy := "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata:\n  name: open\nspec:\n  podSelector: {}\n"
-	if _, err := f.admin.RbacV1().Roles(f.env.Namespace).Create(ctx, &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: "policies"},
-		Rules: []rbacv1.PolicyRule{{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"networkpolicies"}, Verbs: all}}}, metav1.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.admin.RbacV1().RoleBindings(f.env.Namespace).Create(ctx, &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: "policies"},
-		RoleRef:  rbacv1.RoleRef{APIGroup: "rbac.authorization.k8s.io", Kind: "Role", Name: "policies"},
-		Subjects: []rbacv1.Subject{{Kind: "ServiceAccount", Namespace: listedHome, Name: listedAccount}}}, metav1.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
+	f.grant(t, "policies", rbacv1.PolicyRule{APIGroups: []string{"networking.k8s.io"}, Resources: []string{"networkpolicies"}, Verbs: all})
 	// The grant takes a moment to reach the API server's authorizer.
 	var policyErr error
 	for range 50 {
