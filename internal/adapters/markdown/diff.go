@@ -93,6 +93,7 @@ func (r *Renderer) RenderDiff(ctx context.Context, oldSrc, newSrc []byte, oldDoc
 	if !d.changed {
 		return code.RenderedDiff{HTML: newHTML}, nil
 	}
+	fold(out)
 	var buf strings.Builder
 	for n := out.FirstChild; n != nil; n = n.NextSibling {
 		if err := html.Render(&buf, n); err != nil {
