@@ -76,6 +76,8 @@ type Store struct {
 	Tasks       int64
 	// Viewed holds each principal's Viewed marks on a repository's branch, by path.
 	Viewed map[string][]code.ViewedFile
+	// Descriptions are the branches' descriptions, by branch ID; a branch without one has none.
+	Descriptions map[uuid.UUID]code.BranchDescription
 	// AtWork holds the agent tasks at work on each branch, live or archived, by its ID.
 	AtWork map[uuid.UUID][]TaskAtWork
 	// Policies holds each repository's archive policy; one left out archives nothing.
@@ -101,7 +103,8 @@ func NewStore() *Store {
 		TerraformReports:   map[uuid.UUID][]code.TerraformRootReport{},
 		TerraformRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
 		Targets: map[uuid.UUID][]code.Target{},
-		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{}}
+		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{},
+		Descriptions: map[uuid.UUID]code.BranchDescription{}}
 }
 
 // Add records commits in the repository, as push brought them.

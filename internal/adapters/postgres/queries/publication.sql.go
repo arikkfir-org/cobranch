@@ -954,6 +954,45 @@ func (q *Queries) PublishedBranchComments(ctx context.Context, repoID *uuid.UUID
 	return items, nil
 }
 
+const publishedBranchDescriptions = `-- name: PublishedBranchDescriptions :many
+SELECT id, name, (archived_at IS NOT NULL)::boolean AS archived, description FROM branches
+WHERE repo_id = $1 AND description <> '' AND id > $2 ORDER BY id LIMIT $3
+`
+
+type PublishedBranchDescriptionsRow struct {
+	ID          uuid.UUID
+	Name        string
+	Archived    bool
+	Description string
+}
+
+// PublishedBranchDescriptions lists a page of the repository's branches, live and archived, that have a description,
+// by ID, each with its name and whether it is archived.
+func (q *Queries) PublishedBranchDescriptions(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedBranchDescriptionsRow, error) {
+	rows, err := q.db.Query(ctx, publishedBranchDescriptions, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedBranchDescriptionsRow
+	for rows.Next() {
+		var i PublishedBranchDescriptionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Archived,
+			&i.Description,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const publishedDeliveries = `-- name: PublishedDeliveries :many
 SELECT id, number, trigger, reason FROM deliveries WHERE repo_id = $1 AND number > $2 ORDER BY number LIMIT $3
 `

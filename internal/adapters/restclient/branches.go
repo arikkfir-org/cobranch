@@ -207,6 +207,9 @@ func liveBranch(b Branch) harness.Branch {
 		out.Status = string(*b.Status)
 	}
 	out.Merged = out.Status == "merged"
+	if b.Description != nil {
+		out.Description = b.Description.Description
+	}
 	return out
 }
 
@@ -217,6 +220,9 @@ func archivedBranch(b ArchivedBranch) harness.Branch {
 		Merge: branchMerge(b.Merge), Issue: branchIssue(b.Issue)}
 	if b.Commit != nil {
 		out.Commit = commit(*b.Commit)
+	}
+	if b.Description != nil {
+		out.Description = b.Description.Description
 	}
 	return out
 }
@@ -249,4 +255,19 @@ func principal(p *Principal) *agents.Principal {
 		return nil
 	}
 	return &agents.Principal{ID: p.Id, DisplayName: p.DisplayName}
+}
+
+// DescribeBranch replaces the description of one of the repository's live branches with markdown, whatever it holds
+// now; harness.ErrNotFound for no such branch (harness.Cobranch).
+func (c *API) DescribeBranch(ctx context.Context, org, repo, name, markdown string) error {
+	anyVersion := IfMatchDescription("*")
+	resp, err := c.api.DescribeBranchWithResponse(ctx, org, repo, name, &DescribeBranchParams{IfMatch: &anyVersion},
+		BranchDescriptionInput{Description: markdown})
+	if err != nil {
+		return fmt.Errorf("describing branch %s: %w", name, err)
+	}
+	if resp.JSON200 == nil {
+		return harnessNotFound(refused("describing branch "+name, resp.StatusCode(), resp.Body), resp.StatusCode())
+	}
+	return nil
 }

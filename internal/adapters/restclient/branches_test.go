@@ -2,6 +2,7 @@ package restclient
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -38,6 +39,8 @@ func (branchesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, map[string]any{"branches": []Branch{tidy(false)}})
 	case "branches/tidy":
 		answer(w, http.StatusOK, tidy(true))
+	case "branches/tidy/description":
+		describe(w, r)
 	case "archived-branches":
 		if q.Get("name") == "footer" {
 			footerNamesakes(w, q)
@@ -95,12 +98,24 @@ func footerNamesakes(w http.ResponseWriter, q url.Values) {
 	answer(w, http.StatusOK, map[string]any{"branches": branches, "archivedCount": 6})
 }
 
-// tidy is branch tidy as the API answers it, with its issue when read alone.
+// describe answers a change to tidy's description: one of whatever version it is, to "Sweeps.".
+func describe(w http.ResponseWriter, r *http.Request) {
+	var in BranchDescriptionInput
+	if r.Method != http.MethodPut || r.Header.Get("If-Match") != "*" || json.NewDecoder(r.Body).Decode(&in) != nil || in.Description != "Sweeps." {
+		problem(w, http.StatusBadRequest, "request.invalid", "Unexpected change "+r.Method+" "+r.Header.Get("If-Match"))
+		return
+	}
+	w.Header().Set("ETag", `"3"`)
+	answer(w, http.StatusOK, BranchDescription{Description: in.Description, DescriptionHTML: "<p>Sweeps.</p>", Version: 3})
+}
+
+// tidy is branch tidy as the API answers it, with its issue and description when read alone.
 func tidy(withIssue bool) Branch {
 	b := Branch{Id: tidyID, Name: "tidy", Head: strings.Repeat("a", 40), CreatedAt: branchesAt, UpdatedAt: branchesAt, Checks: []BranchCheck{},
 		Status: ptr(BranchStatus("merged")), Ahead: ptr(0), Behind: ptr(1), Merge: &BranchMerge{Head: strings.Repeat("a", 40), At: branchesAt}}
 	if withIssue {
 		b.Issue = &BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", State: "done", Priority: "low", LinkedBy: "hand"}
+		b.Description = &BranchDescription{Description: "Sweeps.", DescriptionHTML: "<p>Sweeps.</p>", Version: 1}
 	}
 	return b
 }
@@ -132,6 +147,10 @@ func TestBranchesReads(t *testing.T) {
 		Ahead: ptr(0), Behind: ptr(1), Merged: true, Merge: &harness.BranchMerge{Head: strings.Repeat("a", 40), At: branchesAt}}
 	archivedFooter := harness.Branch{ID: footerID, Name: "footer", Archived: true, Head: footerSHA, Commit: commit, CreatedAt: branchesAt,
 		ArchivedAt: branchesAt.Add(time.Hour), ArchivedBy: olivia, Cause: "push", Base: strings.Repeat("8", 40), Ahead: ptr(3)}
+	described := func(b harness.Branch) harness.Branch {
+		b.Description = "Sweeps."
+		return b
+	}
 	withIssue := func(b harness.Branch, linkedBy string) harness.Branch {
 		b.Issue = &harness.BranchIssue{Number: 42, Identifier: "ACME-42", Title: "Sweep", State: "done", LinkedBy: linkedBy}
 		return b
@@ -144,7 +163,8 @@ func TestBranchesReads(t *testing.T) {
 		want any
 	}{
 		{"live branches", func() (any, error) { return c.Branches(ctx, "acme", "website") }, []harness.Branch{liveTidy}},
-		{"a live branch, with its issue", func() (any, error) { return c.Branch(ctx, "acme", "website", "tidy") }, withIssue(liveTidy, "hand")},
+		{"a live branch, with its issue and description", func() (any, error) { return c.Branch(ctx, "acme", "website", "tidy") }, described(withIssue(liveTidy, "hand"))},
+		{"a description", func() (any, error) { return nil, c.DescribeBranch(ctx, "acme", "website", "tidy", "Sweeps.") }, nil},
 		{"archived branches, one more than asked for", func() (any, error) {
 			b, more, err := c.ArchivedBranches(ctx, "acme", "website", harness.ArchivedBranchQuery{Name: "foot", Person: noahID, Issue: 42, Limit: 1})
 			return []any{b, more}, err
@@ -202,6 +222,7 @@ func TestBranchesNotFound(t *testing.T) {
 		call func() error
 	}{
 		{"a live branch", func() error { _, err := c.Branch(ctx, "acme", "website", "gone"); return err }},
+		{"a live branch to describe", func() error { return c.DescribeBranch(ctx, "acme", "website", "gone", "Sweeps.") }},
 		{"an archived branch", func() error { _, err := c.ArchivedBranch(ctx, "acme", "website", tidyID); return err }},
 		{"a commit", func() error { _, err := c.Commit(ctx, "acme", "website", strings.Repeat("0", 40)); return err }},
 		{"an issue", func() error { _, err := c.IssueBranches(ctx, "acme", 7); return err }},

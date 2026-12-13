@@ -396,6 +396,13 @@ Branch names carry `/`; the Console takes the rest of the path after `branches/`
   (`…/branches/<branch>?tab=…`). Its **Merge** button merges it for a principal with `repo.merge` once it is Ready, and
   its menu offers a principal with `repo.bypass` to merge it anyway, by a merge commit or a fast-forward, whichever its
   base allows; it sends the head the page shows, so a branch that moved meanwhile isn't merged.
+- **A branch's description** ([ENG-379](https://linear.app/arikkfir/issue/ENG-379)) says what it changes and why, as a pull
+  request's description does: one Markdown document per branch, rendered as an issue's is, in the Description card at the top of
+  its Overview tab. Whoever may push to the repository edits it (Edit opens Edit description, which saves from the version
+  the page shows, so a change made meanwhile is refused, not lost), and so does an agent working on the branch, with its
+  `describe_branch` tool; whoever reads the branch reads it, visitors too. Each change is audited. An archived branch keeps
+  it, read-only, and a new branch pushed under the same name starts without one. `main` merges into nothing and has none.
+  A viewer who can't edit a branch without one sees no card.
 - **A commit's page** shows its annotations as badges, each with its status, its summary and principal in its
   tooltip, and a menu that opens its link and deletes it for a viewer who may. History rows show their commits'
   annotations as icons.
@@ -411,6 +418,7 @@ Branch names carry `/`; the Console takes the rest of the path after `branches/`
 | `DELETE /commits/{sha}/annotations/{name}` | `deleteAnnotation` | `annotations.write`, or `annotations.delete_any` for another's |
 | `GET /branches`, `GET /branches/{branch}` | `Repository.branches`, `Repository.branch` | `repo.read` |
 | `POST /branches/{branch}/merge` | `mergeBranch` | `repo.merge`, and `repo.bypass` unless Ready |
+| `PUT /branches/{branch}/description`, `If-Match` its version | `describeBranch`, `expectedVersion` | `repo.push` |
 | `DELETE /branches/{branch}` | `archiveBranch`; `deleteBranch`, deprecated | `repo.push`, and `repo.bypass` for a branch `/cobranch.yaml` names |
 | `GET /archived-branches`, `GET /archived-branches/{id}` | `Repository.archivedBranches`, `Repository.archivedBranch` | `repo.read` |
 | `GET /archived-branches/{id}/diff`, `/diff-counts`, `/deliveries` | `Repository.archivedBranchDiff`, `archivedBranchDiffCounts`, `archivedBranchDeliveries` | `repo.read` |
@@ -418,7 +426,8 @@ Branch names carry `/`; the Console takes the rest of the path after `branches/`
 | `GET /deleted-branches/{branch}`, deprecated | `Repository.deletedBranch`, deprecated | `repo.read` |
 
 A name or a branch with a `/` travels escaped in a path, as `ci%2Fbuild`. A branch carries its base, status, checks,
-ahead and behind counts, and its merge: who, when and which head; `main` carries its merge requirements instead. A
+ahead and behind counts, and its merge: who, when and which head, and, read alone, its description; `main` carries its
+merge requirements instead. A
 deleted branch carries its head and that commit, when it was created, its merge, and when it was deleted and by whom;
 its base, status, checks and counts went with it.
 
@@ -428,7 +437,8 @@ its base, status, checks and counts went with it.
 
 ![This slice’s tables: annotations and merge requirements, and what branches and pushes gain](branch-status/er.svg)
 
-`annotations` carries trigger `audit()`; `merge_requirements` is a parsed copy of `/cobranch.yaml`, whose history is
+`branches` gains `description` and `description_version`, which counts its changes and is its ETag; trigger
+`audit_description` logs each change of it. `annotations` carries trigger `audit()`; `merge_requirements` is a parsed copy of `/cobranch.yaml`, whose history is
 Git’s. Every new row carries `org_id`.
 
 ## Rollout

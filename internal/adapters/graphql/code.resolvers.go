@@ -16,6 +16,39 @@ import (
 	"github.com/google/uuid"
 )
 
+// Description is the resolver for the description field.
+func (r *archivedBranchResolver) Description(ctx context.Context, obj *ArchivedBranch) (*BranchDescription, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	branchID, err := parseID(ctx, obj.ID, "branch")
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Code.ArchivedDescription(ctx, v.User, obj.repoID, branchID)
+	if err != nil {
+		return nil, codeFail(ctx, err, "reading the archived branch's description")
+	}
+	return branchDescription(d), nil
+}
+
+// Description is the resolver for the description field.
+func (r *branchResolver) Description(ctx context.Context, obj *Branch) (*BranchDescription, error) {
+	if obj.Base == nil {
+		return nil, nil
+	}
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Code.Description(ctx, v.User, obj.repoID, obj.Name)
+	if err != nil {
+		return nil, codeFail(ctx, err, "reading the branch's description")
+	}
+	return branchDescription(d), nil
+}
+
 // SetAnnotation is the resolver for the setAnnotation field.
 func (r *mutationResolver) SetAnnotation(ctx context.Context, repositoryID string, sha string, name string, input AnnotationInput, expectedVersion *int) (*Annotation, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
@@ -166,6 +199,29 @@ func (r *mutationResolver) UpdateViewedFiles(ctx context.Context, repositoryID s
 		return nil, viewedFail(ctx, err, "changing the Viewed marks")
 	}
 	return viewedFiles(marks), nil
+}
+
+// DescribeBranch is the resolver for the describeBranch field.
+func (r *mutationResolver) DescribeBranch(ctx context.Context, repositoryID string, branch string, description string, expectedVersion *int) (*BranchDescription, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	version := code.AnyDescription
+	if expectedVersion != nil {
+		if *expectedVersion < 0 {
+			return nil, refuse(ctx, badUserInput, "version.invalid", "expectedVersion is a description's version, 0 or more")
+		}
+		version = int64(*expectedVersion)
+	}
+	d, err := r.Code.Describe(ctx, v, repoID, branch, version, description)
+	if errors.Is(err, code.ErrDescriptionChanged) {
+		return nil, refuse(ctx, conflict, "precondition.failed", "the branch's description changed since it was read: read it again")
+	}
+	if err != nil {
+		return nil, fail(ctx, err, "branch", "describing the branch")
+	}
+	return branchDescription(d), nil
 }
 
 // Attention is the resolver for the attention field.

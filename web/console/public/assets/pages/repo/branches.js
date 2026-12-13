@@ -1,7 +1,7 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
-import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
+import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { dialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
@@ -95,7 +95,7 @@ async function tabContent(ctx, b, tab, envs) {
   }
   const annotations = b.commit ? commitAnnotations(path, b.commit, can, fail, await annotationPages(ctx, b, envs)) : null;
   if (!b.status) return [await recentCommits(ctx, b), mergeCard(ctx, b), annotations];
-  return [b.status === "merged" ? null : await branchCommits(ctx, b), annotations,
+  return [descriptionCard(path, b, can, true, render), b.status === "merged" ? null : await branchCommits(ctx, b), annotations,
     b.commit ? commitReviews(path, b.commit, can, fail, reviewDrafting(path, b, can)) : null];
 }
 

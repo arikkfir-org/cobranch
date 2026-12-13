@@ -33,7 +33,7 @@ var rowReaders = map[publication.Source][]rowReader{
 	publication.SourceAnnotations:  {annotationRows},
 	publication.SourceJobs:         {runRows},
 	publication.SourceIssues:       {issueRows, labelRows, issueCommentRows},
-	publication.SourceReviews:      {reviewRows, branchCommentRows},
+	publication.SourceReviews:      {reviewRows, branchCommentRows, branchDescriptionRows},
 	publication.SourceDeliveries:   {deliveryRows, environmentRows},
 	publication.SourceArtifacts:    {artifactRows, artifactVersionRows},
 }
@@ -210,6 +210,20 @@ func branchCommentRows(ctx context.Context, q Scope, repoID uuid.UUID, visit fun
 		return q.PublishedBranchComments(ctx, &repoID, after, rowPage)
 	}, func(r queries.PublishedBranchCommentsRow) uuid.UUID { return r.ID }, func(r queries.PublishedBranchCommentsRow) publication.Row {
 		return publication.Row{Kind: publication.ObjectComment, ID: r.ID, Commit: derefString(r.Sha), Path: r.BranchName, Fields: fields("body", r.Body)}
+	}, visit)
+}
+
+// branchDescriptionRows reads the branches' descriptions: a live branch's by its name, an archived one's by its ID
+// alone, as archivedBranchRows reads its name.
+func branchDescriptionRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
+	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedBranchDescriptionsRow, error) {
+		return q.PublishedBranchDescriptions(ctx, repoID, after, rowPage)
+	}, func(r queries.PublishedBranchDescriptionsRow) uuid.UUID { return r.ID }, func(r queries.PublishedBranchDescriptionsRow) publication.Row {
+		row := publication.Row{Kind: publication.ObjectBranch, ID: r.ID, Fields: fields("description", r.Description)}
+		if !r.Archived {
+			row.Path = r.Name
+		}
+		return row
 	}, visit)
 }
 

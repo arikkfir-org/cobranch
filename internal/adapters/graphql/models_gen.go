@@ -440,6 +440,16 @@ type BranchCheck struct {
 	Met    bool    `json:"met"`
 }
 
+// What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown.
+type BranchDescription struct {
+	// The description as written, in Markdown; empty for none.
+	Description string `json:"description"`
+	// The description rendered and sanitized, its relative links leading to the branch's files; empty for none.
+	DescriptionHTML string `json:"descriptionHTML"`
+	// Counts its changes, 0 for a branch never described; describeBranch names it in expectedVersion.
+	Version int `json:"version"`
+}
+
 // The issue a branch works on, and how the branch was linked to it.
 type BranchIssue struct {
 	Issue    *Issue   `json:"issue"`
@@ -1973,7 +1983,7 @@ type PublicationFinding struct {
 	Field *string `json:"field,omitempty"`
 	// The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit a REF names when one of the refs is a branch, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, for refs that are all tags, and for other rows.
 	CommitSha *string `json:"commitSHA,omitempty"`
-	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, or a branch comment's or an environment's branch; null for a COMMIT.
+	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, a branch comment's or an environment's branch, or a live branch's name for its description; null for a COMMIT.
 	Path *string `json:"path,omitempty"`
 	// The line of its first match, from 1.
 	Line *int `json:"line,omitempty"`
@@ -5571,7 +5581,7 @@ const (
 	PublicationFindingObjectRef PublicationFindingObject = "REF"
 	// What the repository says of itself.
 	PublicationFindingObjectRepository PublicationFindingObject = "REPOSITORY"
-	// An archived branch's name.
+	// A branch: an archived one's name, or a branch's description.
 	PublicationFindingObjectBranch PublicationFindingObject = "BRANCH"
 	// An annotation on one of its commits.
 	PublicationFindingObjectAnnotation PublicationFindingObject = "ANNOTATION"

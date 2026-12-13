@@ -447,7 +447,7 @@ func kindCases() []harnessCase {
 				for _, s := range m.requests[0].Tools {
 					names = append(names, s.Name)
 				}
-				if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "branches", "echo", "stamp", "finish"}) ||
+				if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "branches", "describe_branch", "echo", "stamp", "finish"}) ||
 					!strings.HasSuffix(m.requests[0].System, "Be brief.\n\nStamp it.") {
 					t.Errorf("the model is offered %v, with %q", names, m.requests[0].System)
 				}
@@ -534,7 +534,7 @@ func firstTask(t *testing.T, c *cobranch, m *model, e *echo) {
 	for _, s := range first.Tools {
 		names = append(names, s.Name)
 	}
-	if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "branches", "echo", "finish"}) {
+	if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "branches", "describe_branch", "echo", "finish"}) {
 		t.Errorf("the model is offered %v", names)
 	}
 	second := m.requests[1].Messages

@@ -110,6 +110,9 @@ type Branch struct {
 	// nil when the policy archives nothing. Nil when the policy doesn't apply: for the default branch, one main's
 	// /cobranch.yaml names under branches, and every branch while main's file doesn't parse.
 	ArchivePolicy *ArchivePolicy
+	// Description is what it says of itself, rendered, which only reading one branch answers; the default branch has
+	// none.
+	Description BranchDescription
 }
 
 // Merge is a merge of a branch into its base that a push made: the head it brought in, the base's tip it was made

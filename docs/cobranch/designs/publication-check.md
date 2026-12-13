@@ -57,7 +57,7 @@ content names `organization` alone.
 | `annotations` | The annotations on its commits: their names, summaries and links | Built |
 | `jobs` | Its runs, each with what triggered it, its job's definition then, why it ended and its steps' reasons; and the log kept of each of a run's containers, from the object store | Built |
 | `issues` | The issues attached to it, their titles, descriptions and activity (what their events kept, their titles before among it); the labels they bear; the messages of their chats | Built |
-| `reviews` | Its reviews' bodies, and the messages of its branches' chats, their threads included | Built |
+| `reviews` | Its reviews' bodies, the messages of its branches' chats, their threads included, and its branches' descriptions | Built |
 | `deliveries` | Its deliveries' triggers and reasons; its environments' branches, namespaces, revisions and objects, what a visitor's environment URL is made of | Built |
 | `organization` | What an organization says of itself: its URL name (slug) and name, all a public organization shows of itself beside its repositories; the only source of an organization's own check | Built |
 | `artifacts` | The artifacts its owners marked public, which a visitor of the public repository reads: their titles and summaries, and every version's body and note | Built |

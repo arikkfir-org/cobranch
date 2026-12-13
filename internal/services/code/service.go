@@ -100,6 +100,7 @@ type Store interface {
 	EnvironmentStore
 	TerraformStore
 	ViewedStore
+	DescriptionStore
 }
 
 // Service serves a repository's code to the viewers who read it: every operation checks repo.read through the
@@ -236,6 +237,9 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 	b, err := s.store.Branch(ctx, repoID, name)
 	if err == nil {
 		err = s.readCommits(ctx, repoID, visiting, headsOf(b))
+	}
+	if err == nil && b.Base != "" {
+		b.Description, err = s.liveDescription(ctx, repoID, name)
 	}
 	found := []Branch{b}
 	if err == nil {

@@ -370,6 +370,10 @@ adapters stay the same.
   threads, and a thread's messages. It reads through the task's token and writes nothing. The prompt says when: before
   the model answers why something is as it is, or how it came to be, it traces the lines to their commits with Git and
   those to their branches, reads their conversations, and cites the branches it read.
+- **Describing its branch.** A task on a live branch, other than a review or a job's run, gets `describe_branch`,
+  which writes the branch's [description](branch-status.md#the-console), the one its page shows first, as a pull
+  request's description does. It replaces the whole description, whatever it holds, so the model reads the branch first
+  with `branches` and keeps what people wrote that still holds.
 
 ### The transcript
 
