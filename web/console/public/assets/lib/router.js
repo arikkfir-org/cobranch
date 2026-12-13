@@ -1,7 +1,7 @@
 import { consolePages, orgPages, repoPages } from "./assets.js";
 import { showConsolePage, showOrganization } from "./organization.js";
 import { inPreview, leavePreview, previewing } from "./preview.js";
-import { endProgress, startProgress } from "./progress.js";
+import { currentMove, endProgress, startProgress } from "./progress.js";
 import { base, config, me, unfollow } from "./state.js";
 import { pagePending } from "./swap.js";
 import { showHome } from "../pages/home.js";
@@ -31,7 +31,7 @@ const views = [];
 export function show(navigation) {
   const v = view || (view = { navigation, started: navigation === "load" ? 0 : performance.now(), reads: 0 });
   const n = ++drawing;
-  if (navigation !== "load") startProgress();
+  const move = navigation === "load" ? currentMove() : startProgress();
   let drawn;
   try {
     drawn = Promise.resolve(render());
@@ -40,7 +40,7 @@ export function show(navigation) {
   }
   drawn.then(() => {
     if (n !== drawing) return;
-    if (!pagePending()) endProgress();
+    if (!pagePending()) endProgress(move);
     view = null;
     const durationMs = Math.round(performance.now() - v.started);
     if (durationMs > 600000) return; // a tab left in the background
@@ -49,7 +49,7 @@ export function show(navigation) {
   }, (err) => {
     if (n === drawing) {
       view = null;
-      endProgress();
+      endProgress(move);
     }
     throw err;
   });

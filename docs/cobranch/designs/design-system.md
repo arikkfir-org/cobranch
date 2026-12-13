@@ -23,7 +23,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
-| Components | 58 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
+| Components | 59 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
 | Screens | 73 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
@@ -241,7 +241,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 
 ## Components
 
-The Components page holds 58 components built only from the tokens above; screens are assembled from their instances,
+The Components page holds 59 components built only from the tokens above; screens are assembled from their instances,
 so a fix to a component reaches every screen. In the Console each maps to one class named after it (`Badge/Quiet` is
 `.badge-quiet`), in `components.css`, and a page composes those classes and styles no component of its own; the app
 shell's components (App/\*, Nav item, Nav/Sub item, Chat message and Brand/Credit) are drawn around every page by
@@ -275,6 +275,7 @@ plan.
 | Empty state, Tooltip | None | Icon, title, description, action; label | `.empty`, and `.empty-centred` on a card, a card's body or a screen that shows nothing else, which holds it at 480px with 48px above and below; `.tooltip`, or `data-tooltip` on what it labels |
 | App/Sidebar, App/Top bar | None | Organization, user; breadcrumb context and current page | `.app-sidebar`, `.app-topbar` (`lib/shell.css`) |
 | App/Conversation pane, App/User menu | None | Subject and scope; the user menu holds the theme | `.app-pane`, `.app-user-menu` (`lib/shell.css`) |
+| App/Page progress | None | None: a line along the top of the window while the next page loads | `.app-page-progress` (`lib/shell.css`) |
 | Commit row | None | Message, meta, SHA, Branch (boolean), Branch name, Branch icon (git-branch for a live branch, archive for an archived one); author avatar and annotation icons nested | `.commit-row` in a `.list`, its branch a `.row-branch`, shared with the Issue row and a blamed run |
 | Annotation row | Status (as Badge/Annotation) | Name, linking to its page (a job's run, a target's environment, else the annotation's link), description, duration; creator avatar nested | `.annotation-row` in a `.list`, a linked name `a.row-title` |
 | Branch row | None | Name, meta, message count; status badge and author avatar nested; Archive (a Small Ghost Icon button, archive) for a viewer who may archive the branch, never on main | `.branch-row` in a `.list`, Archive an `.icon-btn.icon-btn-ghost.icon-btn-sm` |

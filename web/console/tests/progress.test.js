@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { endProgress, startProgress } from "../public/assets/lib/progress.js";
-import { showPage } from "../public/assets/lib/swap.js";
+import { pagePending, showPage } from "../public/assets/lib/swap.js";
 
 // Element is as much of a DOM element as progress.js and swap.js use.
 class Element {
@@ -82,6 +82,25 @@ test("progress", async (t) => {
     await settle();
     assert.equal(lines().length, 1);
     main.append(new Element("table"));
+    await settle();
+    assert.equal(lines().length, 0);
+  });
+
+  await t.test("a page of an older move that shows late leaves the newer move's line", async () => {
+    const content = new Element("content");
+    content.append(new Element("shown main"));
+    startProgress();
+    const older = new Element("older main");
+    showPage(content, [older], older, true);
+    startProgress(); // a second click, whose page has yet to reach the shell
+    assert.equal(pagePending(), false);
+    older.append(new Element("table"));
+    await settle();
+    assert.equal(lines().length, 1);
+    const newer = new Element("newer main");
+    showPage(content, [newer], newer, true);
+    assert.equal(pagePending(), true);
+    newer.append(new Element("table"));
     await settle();
     assert.equal(lines().length, 0);
   });
