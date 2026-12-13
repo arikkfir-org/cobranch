@@ -1,6 +1,6 @@
 // What reads answered, by key, for the parts of a page the Console draws again on every page, such as the sidebar's
-// sections (lib/sidebar.js): a part draws at once what its read last answered, and, until a read of its own first
-// settles, nothing, so it draws once, as it is, never one thing and then another.
+// sections (lib/sidebar.js) and a tab bar's counts (lib/tabs.js): a part draws at once what its read last answered,
+// and, until a read of its own first settles, nothing, so it draws once, as it is, never one thing and then another.
 //
 // It imports nothing of the browser's, so its tests run in Node (web/console/tests/reads.test.js).
 
@@ -29,14 +29,27 @@ export function readStore(freshMillis, now = Date.now) {
       entries.set(key, { ...entry, at: now(), reading });
       return reading;
     },
+    // keep sets key's value as a part learnt it without a read, as a tab does once it changes what it counts.
+    keep(key, value) {
+      entries.set(key, { ...entries.get(key), value, settled: true, failed: false, at: now() });
+    },
   };
 }
 
+// busyLongestMillis is how long, in milliseconds, busyUntil waits for reads before it shows what it hides anyway: a read
+// that takes longer has stalled, and must not keep a page's navigation out of sight.
+const busyLongestMillis = 5000;
+
 // busyUntil marks el busy (aria-busy, which the stylesheet draws hidden) until every read of reads settles, when
-// settled is false: some part of el has never read what it draws. It answers once el shows, which it does however
-// the reads end.
-export function busyUntil(el, settled, reads) {
+// settled is false: some part of el has never read what it draws. It answers once el shows, which it does however the
+// reads end, and after longestMillis at most.
+export function busyUntil(el, settled, reads, longestMillis = busyLongestMillis) {
   if (settled) return Promise.resolve();
   el.setAttribute("aria-busy", "true");
-  return Promise.allSettled(reads).then(() => el.removeAttribute("aria-busy"));
+  let timer;
+  const longest = new Promise((resolve) => { timer = setTimeout(resolve, longestMillis); });
+  return Promise.race([Promise.allSettled(reads), longest]).then(() => {
+    clearTimeout(timer);
+    el.removeAttribute("aria-busy");
+  });
 }

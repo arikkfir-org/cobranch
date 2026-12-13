@@ -1,5 +1,5 @@
-// Tests of lib/reads.js, which keeps what the sidebar's sections read, and hides a part of the page until its first
-// reads settle. Run with `node --test web/console/tests/`.
+// Tests of lib/reads.js, which keeps what the sidebar's sections and a tab bar's counts read, and hides a part of the
+// page until its first reads settle. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { busyUntil, readStore } from "../public/assets/lib/reads.js";
@@ -79,6 +79,14 @@ test("readStore", async (t) => {
     assert.deepEqual({ value: store.entry("k").value, failed: store.entry("k").failed }, { value: 2, failed: false });
   });
 
+  await t.test("keep sets a value without a read, and settles it", async () => {
+    const store = readStore(0);
+    store.keep("k", 4);
+    assert.deepEqual({ value: store.entry("k").value, settled: store.settled("k") }, { value: 4, settled: true });
+    await store.read("k", () => Promise.reject(new Error("refused")));
+    assert.equal(store.entry("k").value, 4);
+  });
+
   await t.test("keys are their own", async () => {
     const store = readStore(60000);
     await store.read("a", () => 1);
@@ -94,6 +102,15 @@ test("busyUntil", async (t) => {
     const shown = busyUntil(el, true, [pending.promise]);
     assert.equal(el.attributes.has("aria-busy"), false);
     await shown;
+  });
+
+  await t.test("a read that stalls shows el after longestMillis", async () => {
+    const el = element();
+    const stalled = deferred();
+    const shown = busyUntil(el, false, [stalled.promise], 20);
+    assert.equal(el.attributes.get("aria-busy"), "true");
+    await shown;
+    assert.equal(el.attributes.has("aria-busy"), false);
   });
 
   const cases = [
