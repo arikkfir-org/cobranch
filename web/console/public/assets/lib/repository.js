@@ -8,8 +8,10 @@ import { icon } from "./icons.js";
 import { frame, pageHeading } from "./layout.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
 import { crumbsOf, subjectOf, visibilities, visibilityTag, visiting } from "./organization.js";
+import { busyUntil, readStore } from "./reads.js";
 import { go, render } from "./router.js";
 import { base, carried, config, setCarried } from "./state.js";
+import { countTabs } from "./tabs.js";
 
 // A repository's slug in a form: 1 to 100 lowercase letters, digits, dots, underscores and hyphens, from a letter
 // or digit. The API refuses the rest: a slug ending in .git, and the organization's own pages.
@@ -53,38 +55,32 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   const path = "/orgs/" + org.slug + "/repos/" + repo.slug;
   const at = repoLinks(org, repo);
   const ctx = { org, repo, path, at, rest, can, orgCan, root };
-  const counts = [];
-  const tab = ([t, m]) => {
-    const el = h("a", { class: "tab", href: root + (t ? "/" + t : ""), "data-nav": "", "aria-current": t === tabOf ? "page" : null }, m.nav.label);
-    // A count that fails to arrive leaves its tab as it was.
-    const count = () => Promise.resolve(m.count(ctx)).then((n) => {
-      el.querySelector(".tab-count")?.remove();
-      if (n) el.append(h("span", { class: "tab-count" }, String(n)));
-    }, () => {});
-    if (m.count) {
-      counts.push(count);
-      count();
-    }
-    return el;
-  };
   const visibility = visibilities[repo.visibility];
   const headed = pageModule.heading === undefined || (typeof pageModule.heading === "function" ? pageModule.heading(rest) : pageModule.heading);
+  const tabLinks = headed ? tabs.map(([t, m]) => [h("a", { class: "tab", href: root + (t ? "/" + t : ""), "data-nav": "", "aria-current": t === tabOf ? "page" : null }, m.nav.label), m]) : [];
+  // A tab's count draws at once as it was read last, none for 0, and a count that fails to arrive leaves it so; a page
+  // without the heading reads none.
+  const counted = countTabs(tabLinks.filter(([, m]) => m.count).map(([a, m]) => [a, () => Promise.resolve(m.count(ctx)).then((n) => n || null)]));
   const clone = h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: () => cloneMenu(clone, org, repo, can("repo.push")) },
     "Clone", icon("chevron-down"));
-  // The heading says how many mirrors the repository has, once it has any, and links to them. Each draw counts them
-  // and follows their list with the page's, so the count changes as they do; a count that fails to arrive leaves the
-  // heading as it was.
+  // The heading says how many mirrors the repository has, once it has any, and links to them: at once as it counted
+  // them last (mirrorCounts), then as each draw counts them again, following their list with the page's, so the count
+  // changes as they do; a count that fails to arrive leaves the heading as it was.
   const mirrored = h("a", { class: "tag tone-neutral", href: root + "/settings/mirrors", "data-nav": "", hidden: true, title: "Exact copies of this repository on other Git hosts" });
   const mirrorList = path + "/mirrors";
-  const countMirrors = (follow) => readTagged(mirrorList).then(({ data, tag }) => {
-    mirrored.textContent = plural(data.mirrors.length, "mirror");
-    mirrored.hidden = !data.mirrors.length;
+  const showMirrors = (n) => {
+    mirrored.textContent = plural(n, "mirror");
+    mirrored.hidden = !n;
+  };
+  if (mirrorCounts.entry(mirrorList)?.value !== undefined) showMirrors(mirrorCounts.entry(mirrorList).value);
+  const countMirrors = (follow) => mirrorCounts.read(mirrorList, () => readTagged(mirrorList).then(({ data, tag }) => {
     follow(mirrorList, tag);
-  }, () => {});
+    return data.mirrors.length;
+  }), true, showMirrors);
   // A public repository's Tag says so in the tone and icon its lists give it; a private or an internal one's is quiet.
   const visibilityShown = repo.visibility === "public" ? visibilityTag("public") : h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name);
   const head = headed ? pageHeading({ title: repo.name, tag: [visibilityShown, mirrored],
-    description: repo.description, actions: clone, tabs: tabs.map(tab) }) : null;
+    description: repo.description, actions: clone, tabs: tabLinks.map(([a]) => a) }) : null;
   const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(pageModule, ctx)],
     subject: subjectOf(pageModule, ctx, repoSubject(org, repo, orgCan)), head });
   const error = h("p", { class: "alert", hidden: true });
@@ -111,16 +107,23 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
       lists.set(at, [path, tag]);
       if (drawn) followAll();
     };
-    if (headed && !visiting(org)) countMirrors(follow); // a visitor reads no mirror
+    const mirrorsCounted = headed && !visiting(org); // a visitor reads no mirror
+    const settled = counted.settled && (!mirrorsCounted || mirrorCounts.settled(mirrorList));
+    const mirrorsRead = mirrorsCounted ? countMirrors(follow) : null;
+    // A repository's first page keeps its heading hidden until its counts were read, so it draws once, with them.
+    if (!again && head) busyUntil(head, settled, [...counted.reads, mirrorsRead].filter(Boolean));
     const sections = await pageModule.default({ ...ctx, fail, follow });
     if (!still() || generation !== drawing) return;
     main.replaceChildren(error, ...sections.filter(Boolean));
-    if (again) counts.forEach((count) => count());
+    if (again) counted.again();
     drawn = true;
     if (lists.size) followAll();
   };
   await draw(false);
 }
+
+// mirrorCounts holds how many mirrors each repository had when its heading last counted them, by their list's API path.
+const mirrorCounts = readStore(0);
 
 // repoLinks makes the links of a repository's code: to the history of a ref, through every parent or along first
 // parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to an archived branch's page and to one of its tabs, to a commit, to the runs at a commit, to a run, to an

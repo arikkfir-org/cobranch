@@ -39,15 +39,18 @@ async function repositoryCommit(org, path, at, sha, can, fail, follow) {
   }
   const [first, ...rest] = c.message.split("\n");
   const body = rest.filter((line) => !coAuthor.test(line)).join("\n").trim();
+  const jobs = commitJobs(path, at, c, can, fail);
   const header = h("header", { class: "commit-header" },
     h("div", { class: "commit-title-line" }, h("h1", { class: "commit-title" }, first || "(no message)"),
       h("a", { class: "btn", href: at.tree(c.sha, ""), "data-nav": "" }, icon("folder"), "Browse files"), shaButton(c.sha)),
-    body ? h("p", { class: "commit-body" }, body) : null, commitMeta(at, c), commitJobs(path, at, c, can, fail));
+    body ? h("p", { class: "commit-body" }, body) : null, commitMeta(at, c), jobs.line);
   const branch = (c.push.branches || [])[0]; // a REST server of the release before answers none, mid-upgrade
   const reviews = c.reviews.length ? commitReviews(path, c, (p) => p !== "reviews.submit" && can(p), fail, null) : null;
   if (reviews && branch) reviews.querySelector(".card-header").append(h("a", { class: "card-meta", href: at.changes(branch), "data-nav": "" }, "Review on " + branch));
   const folds = foldedFiles(foldsKeyPrefix + path + "/commits/" + c.sha);
-  return [header, ...await diffView(path + "/commits/" + c.sha + "/diff", at, null, null, null, null, folds), reviews].filter(Boolean);
+  // The page draws once its jobs are counted too, so its jobs line draws with them.
+  const [diff] = await Promise.all([diffView(path + "/commits/" + c.sha + "/diff", at, null, null, null, null, folds), jobs.counted]);
+  return [header, ...diff, reviews].filter(Boolean);
 }
 
 // foldsKeyPrefix starts the key under which this browser keeps the files its viewer collapsed on a commit's page,
@@ -105,7 +108,7 @@ const annotationWords = { pending: "pending", in_progress: "running", failed: "f
 
 // commitJobs is the line of a commit's annotations, each a badge whose menu opens its details and deletes it for a
 // viewer who may (its principal with annotations.write, anyone with annotations.delete_any), then the jobs that ran
-// on it, once counted; with neither, it hides.
+// on it, once counted; with neither, it hides. It answers the line and the promise of its count, which never rejects.
 function commitJobs(path, at, c, can, fail) {
   const deletable = (a) => can("annotations.delete_any") || (can("annotations.write") && a.principal && a.principal.id === me.id);
   // It deletes the version it shows: one changed meanwhile is refused, saying so.
@@ -127,12 +130,12 @@ function commitJobs(path, at, c, can, fail) {
   const jobs = h("a", { class: "commit-jobs-link", href: at.runs(c.sha), "data-nav": "", hidden: true });
   const line = h("div", { class: "commit-jobs", hidden: !c.annotations.length }, c.annotations.map(badge), jobs);
   // A count that fails to arrive leaves the line without one.
-  apiPage(path + "/runs?" + new URLSearchParams({ sha: c.sha })).then((page) => {
+  const counted = apiPage(path + "/runs?" + new URLSearchParams({ sha: c.sha })).then((page) => {
     const n = page.data.runs.length;
     if (!n) return;
     jobs.textContent = (page.next ? n + "+ jobs" : plural(n, "job")) + " on this commit";
     jobs.hidden = false;
     line.hidden = false;
   }, () => {});
-  return line;
+  return { line, counted };
 }
