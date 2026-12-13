@@ -4,8 +4,9 @@
 // foldedFiles reads the paths of the files kept collapsed under key in storage and answers what keeps them: has(path)
 // tells whether the file at path is collapsed, and set(path, on) collapses it, or expands it, and writes the paths
 // back, removing key once none is left. Storage that can't be read keeps nothing collapsed, and storage that can't be
-// written (a private window, a full quota) keeps them only while the page is open.
-export function foldedFiles(key, storage = globalThis.localStorage) {
+// written (a private window, a full quota) keeps them only while the page is open. Without storage, it keeps them in
+// this browser's local storage.
+export function foldedFiles(key, storage = localStorageOrNone()) {
   const paths = new Set(read(key, storage));
   return {
     has: (path) => paths.has(path),
@@ -30,5 +31,15 @@ function read(key, storage) {
     return Array.isArray(paths) ? paths.filter((p) => typeof p === "string") : [];
   } catch {
     return [];
+  }
+}
+
+// localStorageOrNone is this browser's local storage, or null where reading it throws, as a browser that may not keep
+// data for the page does (storage disabled, cookies blocked, an opaque origin).
+function localStorageOrNone() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
   }
 }

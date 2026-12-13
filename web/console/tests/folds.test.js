@@ -48,4 +48,17 @@ test("foldedFiles", async (t) => {
     folds.set("a.go", false);
     assert.equal(folds.has("a.go"), false);
   });
+  await t.test("a browser that refuses its local storage keeps collapsed files while the page is open", () => {
+    const own = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, get: () => { throw new Error("SecurityError"); } });
+    try {
+      const folds = foldedFiles(key);
+      assert.equal(folds.has("a.go"), false);
+      folds.set("a.go", true);
+      assert.equal(folds.has("a.go"), true);
+    } finally {
+      if (own) Object.defineProperty(globalThis, "localStorage", own);
+      else delete globalThis.localStorage;
+    }
+  });
 });
