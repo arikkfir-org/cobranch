@@ -60,6 +60,8 @@ func terraformCases() []terraformCase {
 			wantErr: "/cobranch.yaml: line 3: command must be the command the image runs, such as terraform or tofu"},
 		{name: "an image with a space", settings: terraformFile("    terraform: {image: a b}\n", terraformRoots, ""),
 			wantErr: "/cobranch.yaml: line 3: image must be the image its Terraform roots run in"},
+		{name: "a Terraform root that adopts", settings: terraformFile("", "    terraform:\n      cloud: {path: infra, adopt: true}\n", ""),
+			wantErr: `/cobranch.yaml: line 5: cloud takes no "adopt"`},
 		{name: "a Terraform root that substitutes", settings: terraformFile("", "    terraform:\n      cloud: {path: infra, substitute: true}\n", ""),
 			wantErr: `/cobranch.yaml: line 5: cloud takes no "substitute"`},
 		{name: "a var that is a list", settings: terraformFile("", "    terraform:\n      cloud: {path: infra, vars: {zones: [a, b]}}\n", ""),

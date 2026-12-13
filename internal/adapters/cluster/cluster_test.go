@@ -299,7 +299,10 @@ func TestApplyRefuses(t *testing.T) {
 	}{
 		{name: "an object Cobranch didn't create", docs: []string{"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: fresh",
 			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: theirs"},
-			want: "refused: ConfigMap/theirs in namespace " + f.env.Namespace + ": it already exists, and Cobranch didn't create it"},
+			want: "refused: ConfigMap/theirs in namespace " + f.env.Namespace + ": it already exists, and Cobranch didn't create it: a root that sets adopt takes it"},
+		{name: "another environment's object, in a root that adopts",
+			docs: []string{"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: another\n  annotations:\n    cobranch.dev/adopt: \"true\""},
+			want: "refused: ConfigMap/another in namespace " + f.env.Namespace + ": it belongs to another environment, " + other},
 		{name: "another environment's object", docs: []string{"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: another"},
 			want: "refused: ConfigMap/another in namespace " + f.env.Namespace + ": it belongs to another environment, " + other},
 		{name: "a kind the cluster doesn't serve", docs: []string{"apiVersion: example.com/v1\nkind: Widget\nmetadata:\n  name: w"},
@@ -462,5 +465,61 @@ func TestDrift(t *testing.T) {
 	}
 	if got, err := f.cluster.Drift(ctx, f.env, rendered()); err != nil || len(got) != 0 {
 		t.Errorf("Drift() after applying %d objects again = %v, %v, want nothing", len(again), got, err)
+	}
+}
+
+// TestAdopt lets a root that adopts take an object that exists and is no environment's: a dry look says so and what
+// of it would change, the apply makes it the environment's without recreating it or passing the render's mark on, and
+// a later apply that drops it prunes it.
+func TestAdopt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	f.create(t, configMap(f.env.Namespace, "theirs", map[string]any{"mode": "theirs", "kept": "yes"}, map[string]string{"app": "shop"}))
+	before, err := f.dyn.Resource(configMaps).Namespace(f.env.Namespace).Get(ctx, "theirs", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	adopting := func() []*unstructured.Unstructured {
+		return render(t, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: theirs\n  annotations:\n    cobranch.dev/adopt: \"true\"\ndata:\n  mode: ours",
+			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: fresh\n  annotations:\n    cobranch.dev/adopt: \"true\"")
+	}
+	in := " in namespace " + f.env.Namespace
+	differences, err := f.cluster.Drift(ctx, f.env, adopting())
+	if want := []string{"ConfigMap/theirs" + in + " would be adopted, changing data.mode", "ConfigMap/fresh" + in + " is missing"}; err != nil || !slices.Equal(differences, want) {
+		t.Fatalf("Drift() = %v, %v, want %v", differences, err, want)
+	}
+	if mode := f.mode(t, "theirs"); mode != "theirs" {
+		t.Fatalf("after Drift, ConfigMap/theirs's mode = %q, want it left alone", mode)
+	}
+	refs, err := f.cluster.Apply(ctx, f.env, adopting())
+	if err != nil || len(refs) != 2 {
+		t.Fatalf("Apply() = %v, %v, want both applied", refs, err)
+	}
+	after, err := f.dyn.Resource(configMaps).Namespace(f.env.Namespace).Get(ctx, "theirs", metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, _, _ := unstructured.NestedString(after.Object, "data", "kept") // missing is "", which the test reports
+	if after.GetUID() != before.GetUID() || after.GetLabels()[cluster.EnvironmentLabel] != f.env.ID || after.GetLabels()["app"] != "shop" ||
+		f.mode(t, "theirs") != "ours" || kept != "yes" {
+		t.Errorf("ConfigMap/theirs = UID %s, labels %v, data %v; want the same object, the environment's, its mode ours and the rest kept",
+			after.GetUID(), after.GetLabels(), after.Object["data"])
+	}
+	if _, marked := after.GetAnnotations()["cobranch.dev/adopt"]; marked {
+		t.Error("ConfigMap/theirs carries the render's mark, which the cluster never sees")
+	}
+	if differences, err := f.cluster.Drift(ctx, f.env, adopting()); err != nil || len(differences) != 0 {
+		t.Errorf("Drift() once adopted = %v, %v, want nothing", differences, err)
+	}
+	current, err := f.cluster.Apply(ctx, f.env, render(t, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: fresh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.cluster.Prune(ctx, f.env, refs, current); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := f.configMapsIn(t), []string{"fresh"}; !slices.Equal(got, want) {
+		t.Errorf("after pruning, ConfigMaps = %v, want %v: what a delivery adopted is the environment's to prune", got, want)
 	}
 }

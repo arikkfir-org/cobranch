@@ -91,7 +91,13 @@ type PlannedRoot struct {
 	ValuesFiles []string
 	Values      map[string]any
 	Substitute  bool
+	// Adopt is whether the root takes objects that already exist in the cluster and aren't any environment's.
+	Adopt bool
 }
+
+// AdoptAnnotation is the annotation a render sets, "true", on every object of a root that adopts, which the cluster
+// reads and removes before it applies: such an object may exist already without being any environment's.
+const AdoptAnnotation = "cobranch.dev/adopt"
 
 // Match reports whether branch matches pattern: '*' matches within one segment, '**' across them, '?' one character
 // other than '/', and anything else itself.
@@ -340,7 +346,7 @@ func planRoot(r code.Root, vars map[string]string) (PlannedRoot, error) {
 	if err != nil {
 		return PlannedRoot{}, err
 	}
-	p := PlannedRoot{Path: dir, Kind: Manifests, Substitute: r.Substitute}
+	p := PlannedRoot{Path: dir, Kind: Manifests, Substitute: r.Substitute, Adopt: r.Adopt}
 	switch {
 	case r.Kustomize != nil:
 		p.Kind = Kustomize

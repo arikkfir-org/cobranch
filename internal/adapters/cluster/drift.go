@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -78,10 +79,62 @@ func (c *Cluster) difference(ctx context.Context, o object) (string, error) {
 	case err != nil:
 		return "", fmt.Errorf("applying %s as a dry run: %w", o, err)
 	}
+	if o.adopted {
+		return o.String() + " would be adopted" + adoptionChanges(compared(live), compared(appliedObject)), nil
+	}
 	if apiequality.Semantic.DeepEqual(compared(live), compared(appliedObject)) {
 		return "", nil
 	}
 	return o.String() + " differs", nil
+}
+
+// maxChangedPaths is the most fields an adoption's difference names.
+const maxChangedPaths = 8
+
+// adoptionChanges says what adopting an object changes of it beside making it the environment's: the fields that
+// differ between live, as it is, and applied, as the apply would leave it, for a person to read before they let a
+// delivery take what another tool applied.
+func adoptionChanges(live, applied map[string]any) string {
+	paths := changedPaths("", live, applied)
+	paths = slices.DeleteFunc(paths, func(p string) bool { return p == "metadata.labels."+EnvironmentLabel })
+	if len(paths) == 0 {
+		return ", unchanged otherwise"
+	}
+	slices.Sort(paths)
+	more := ""
+	if len(paths) > maxChangedPaths {
+		more = fmt.Sprintf(" and %d more", len(paths)-maxChangedPaths)
+		paths = paths[:maxChangedPaths]
+	}
+	return ", changing " + strings.Join(paths, ", ") + more
+}
+
+// changedPaths are the fields under prefix that differ between a and b, each named by its path: it descends into
+// mappings, and names a list or a value that differs whole.
+func changedPaths(prefix string, a, b map[string]any) []string {
+	var paths []string
+	keys := map[string]bool{}
+	for k := range a {
+		keys[k] = true
+	}
+	for k := range b {
+		keys[k] = true
+	}
+	for k := range keys {
+		path := k
+		if prefix != "" {
+			path = prefix + "." + k
+		}
+		am, aIsMap := a[k].(map[string]any)
+		bm, bIsMap := b[k].(map[string]any)
+		switch {
+		case aIsMap && bIsMap:
+			paths = append(paths, changedPaths(path, am, bm)...)
+		case !apiequality.Semantic.DeepEqual(a[k], b[k]):
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
 
 // compared is what of u an apply that changes nothing leaves as it was: u without its status, which the cluster

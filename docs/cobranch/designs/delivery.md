@@ -70,6 +70,7 @@ delivery:
     - path: deploy/extra                      # plain manifests: every .yaml, .yml and .json under it
       targets: [preview]                      # only these targets; every target by default
       substitute: true                        # ${…} in its files too
+      adopt: true                             # takes objects that exist and are no environment's
 ```
 
 **Where a branch may deliver comes from main; what it delivers comes from the branch**
@@ -202,8 +203,9 @@ objects that still carry the environment’s label, and never a CRD.
   is an object of a kind the cluster doesn't serve, or one rendered twice, and a render with a refused object applies
   nothing.
 - **Ownership.** Every object carries the label `cobranch.dev/environment` with the environment's ID. An object that
-  already exists without it, or with another environment's, is refused: Cobranch never adopts what it didn't create. So
-  is one the delivery's credentials may not read, since Cobranch can't tell whose it is.
+  already exists with another environment's is refused, always. One that exists without the label is refused too,
+  unless its root adopts ([Adoption](#adoption)). So is one the delivery's credentials may not read, since Cobranch
+  can't tell whose it is.
 - **Order.** Objects apply in Helm's install order by kind, CRDs first, and kinds Helm doesn't order last, by kind; the
   controller waits up to a minute in all for the CRDs to be Established before applying the rest.
 - **Server-side apply,** field manager `cobranch`, forcing conflicts: what the repository declares is what the
@@ -220,6 +222,42 @@ objects that still carry the environment’s label, and never a CRD.
   in drift and a resync is queued, saying what differs: it applies that render, prunes against the inventory, and reads
   its health again, so a change made by hand is put back. It renders nothing, reports no annotation, and a push
   supersedes it as it supersedes any queued delivery ([reconciliation](delivery-reconciliation.md)).
+
+### Adoption
+
+**A root that sets `adopt: true` takes objects another tool applied, without recreating them**
+
+```mermaid
+flowchart LR
+  O["A rendered object<br/>already exists"] --> W{"Whose is it?"}
+  W -- "this environment's" --> A["Applied"]
+  W -- "another environment's" --> R["Refused, always"]
+  W -- "nobody's: no label" --> Q{"Does its root<br/>set adopt?"}
+  Q -- no --> R2["Refused: a root that<br/>sets adopt takes it"]
+  Q -- yes --> T["Applied in place: labelled,<br/>recorded, pruned later"]
+```
+
+Workloads that `kubectl`, Helm or another GitOps tool applied move to Cobranch as they run: the other tool lets go of
+them without deleting them, and a root that renders the same objects adopts them
+([ENG-385](https://linear.app/arikkfir/issue/ENG-385)).
+
+- **Opt-in, per root:** `adopt: true` on a Kubernetes root, false by default. A Terraform root takes no `adopt`.
+- **An adopted object is the environment's from then on:** the apply labels it, server-side applies the render over it
+  as field manager `cobranch`, forcing conflicts, and records it in the inventory with its UID, which stays the same: it
+  is never deleted and created again. A later delivery that no longer renders it prunes it, like any object the
+  environment created.
+- **Another environment's object is never adopted,** whatever the root says.
+- **A dry delivery says what it would adopt,** and what of each object would change: `Deployment/web would be adopted,
+  changing spec.replicas, spec.template`, or `unchanged otherwise` when only the label is new. Read it before turning
+  dry mode off: it is the difference between what the other tool applied and what the repository declares.
+- **How a render says so:** `cobranch render` sets the annotation `cobranch.dev/adopt: "true"` on each object of an
+  adopting root, which the controller reads and removes before it applies. A manifest that sets the annotation by
+  itself fails the render: only the root's setting says so.
+- **Fields the other tool set and the repository doesn't declare stay,** owned by that tool's field manager, as with any
+  server-side apply. Declare a field to take it; a field the repository later drops is removed only if `cobranch` owned
+  it.
+- **Stop the other tool first.** One that still reconciles the object takes its fields back, and the two fight until it
+  lets go.
 
 ## A delivery's life
 
@@ -585,7 +623,7 @@ grants the chart’s delivery RBAC.
 | Targets name a cluster and a namespace by branch pattern; an environment is a target and a live branch | The product's environment per branch and target clusters by branch pattern | Agreed |
 | Rendering in a pod in the organization's job namespace, uploading through REST with a delivery-scoped token | Charts and kustomizations are repository code; the controller holds cluster credentials | Proposed |
 | Server-side apply with field manager `cobranch`, forcing conflicts, in Helm's kind order | Git is the source of truth; no client-side three-way merge to keep | Proposed |
-| Ownership by label; never adopt an object another environment or nobody of Cobranch's created | Two environments, or an operator's objects, are never overwritten | Proposed |
+| Ownership by label; never take another environment's object, and one nobody of Cobranch's created only when its root sets `adopt` | Two environments are never overwritten, and an operator's objects only by a root that says so, so workloads another tool applied move to Cobranch without downtime; rejected: adopting by default (a typo'd name would take an operator's object), and an environment-wide switch (one root's migration would open every root) | Agreed ([ENG-385](https://linear.app/arikkfir/issue/ENG-385)) |
 | An inventory per environment, written after a whole apply; pruning and teardown from it; CRDs never deleted | Deletes exactly what Cobranch made, and stays safe after a crash | Proposed |
 | Health by kstatus' rules; the environment takes the worst | Rules Kubernetes' tools already share, for every kind | Proposed |
 | Each delivery reports `delivery/<target>` on its commit, as the target's principal | Merge requirements and job triggers can follow delivery, with no new mechanism | Proposed |
