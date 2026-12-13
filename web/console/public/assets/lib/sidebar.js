@@ -12,6 +12,7 @@ import { h } from "./dom.js";
 import { avatar, icon } from "./icons.js";
 import { watchLists } from "./live.js";
 import { popover } from "./menu.js";
+import { busyUntil, readStore } from "./reads.js";
 import { go } from "./router.js";
 import { base, me, orgs } from "./state.js";
 import { revealedRange, shownRange } from "./subwindow.js";
@@ -21,9 +22,9 @@ const subItemCount = 5;
 // freshMillis is how long a section's items stay as the sidebar last read them, in milliseconds, before a page that draws it
 // reads them again.
 const freshMillis = 60000;
-// sectionItems holds each section's items as last read, with the lists they came from, by the organization's slug and the
+// sections holds each section's items as last read, with the lists they came from, by the organization's slug and the
 // section's part.
-const sectionItems = new Map();
+const sections = readStore(freshMillis);
 // watching stops the followers of the sections the sidebar follows, by the organization's slug and the section's part.
 const watching = new Map();
 // shownRanges holds the part of its items each section that shows a window of them showed last, { start, end }, by
@@ -62,7 +63,7 @@ export function remember(org, part, item) {
 // now, then the section's items. A section whose items are all of them (whole) drops what the viewer opened that is
 // gone; one that reads only its newest keeps them.
 function subItems(org, part) {
-  const entry = sectionItems.get(org.slug + "/" + part);
+  const entry = sections.entry(org.slug + "/" + part)?.value;
   const items = entry ? entry.items : [];
   const byKey = new Map(items.map((i) => [i.key, i]));
   const recentItems = recent(org, part).filter((i) => !entry || !entry.whole || byKey.has(i.key)).map((i) => byKey.get(i.key) || i);
@@ -109,7 +110,7 @@ function windowItems(org, part, section, entry) {
 
 // drawItems draws a section's sub items, and its count when its items know it.
 function drawItems(org, part, section) {
-  const entry = sectionItems.get(org.slug + "/" + part);
+  const entry = sections.entry(org.slug + "/" + part)?.value;
   const count = section.querySelector(".nav-item-count");
   if (count) count.textContent = entry && entry.count !== undefined && entry.count !== null ? String(entry.count) : "";
   const rows = entry && entry.windowItemCount ? windowItems(org, part, section, entry) : subItems(org, part).map(subItem);
@@ -118,33 +119,25 @@ function drawItems(org, part, section) {
 
 // readItems reads a section's items from its module's nav.items, unless the sidebar read them less than a minute ago
 // and again is false, and draws them again once they arrive where the section shows; a section that fails to read
-// keeps those it showed. It answers once they arrived, or the read failed, the read started before included. nav.items answers the items, their count, whether they are all of them (whole), and the lists
-// they came from (follow), each an API path and the ETag of what it read; nav.windowItemCount, when there is one, how
-// many of them the section shows around the one the page shows.
+// keeps those it showed, and stops following its lists. It answers once they arrived, or the read failed, the read
+// started before included. nav.items answers the items, their count, whether they are all of them (whole), and the
+// lists they came from (follow), each an API path and the ETag of what it read; nav.windowItemCount, when there is
+// one, how many of them the section shows around the one the page shows.
 function readItems(org, can, part, m, again = false) {
-  const key = org.slug + "/" + part;
-  const entry = sectionItems.get(key);
-  if (!again && entry && Date.now() - entry.at < freshMillis) return entry.reading || Promise.resolve();
-  const reading = read(org, can, part, m);
-  sectionItems.set(key, { ...(entry || { items: [] }), at: Date.now(), reading });
-  return reading;
+  const load = async () => {
+    const r = await m.nav.items({ org, can });
+    return { items: r.items, count: r.count, whole: !!r.whole, follow: r.follow || [], windowItemCount: m.nav.windowItemCount };
+  };
+  return sections.read(org.slug + "/" + part, load, again, () => {
+    const section = document.querySelector('.app-sidebar [data-section="' + part + '"]');
+    if (section && section.dataset.org === org.slug) drawItems(org, part, section);
+  });
 }
 
-// read reads a section's items for readItems, keeps them and draws them where the section shows; either way, the
-// section is settled: the sidebar knows what it draws.
-async function read(org, can, part, m) {
-  const key = org.slug + "/" + part;
-  try {
-    const r = await m.nav.items({ org, can });
-    sectionItems.set(key, { items: r.items, count: r.count, whole: !!r.whole, follow: r.follow || [],
-      windowItemCount: m.nav.windowItemCount, settled: true, at: Date.now() });
-  } catch {
-    // The section keeps what it showed, and stops following what it read; the next page reads and follows it again.
-    sectionItems.set(key, { ...sectionItems.get(key), follow: [], reading: null, settled: true });
-    return;
-  }
-  const section = document.querySelector('.app-sidebar [data-section="' + part + '"]');
-  if (section && section.dataset.org === org.slug) drawItems(org, part, section);
+// followed is the lists a section read, none once its read failed: the next page reads and follows it again.
+function followed(key) {
+  const entry = sections.entry(key);
+  return entry && !entry.failed && entry.value ? entry.value.follow : [];
 }
 
 // stopWatching stops following the sections of every organization but the one whose slug is kept.
@@ -165,7 +158,7 @@ async function watch(org, can, part, m) {
   if (watching.has(key)) return;
   const stop = new AbortController();
   watching.set(key, stop);
-  while (!stop.signal.aborted && await watchLists(sectionItems.get(key)?.follow || [], () => true, stop.signal)) await readItems(org, can, part, m, true);
+  while (!stop.signal.aborted && await watchLists(followed(key), () => true, stop.signal)) await readItems(org, can, part, m, true);
   if (watching.get(key) === stop) watching.delete(key);
 }
 
@@ -203,7 +196,7 @@ export function sidebar(org, can, part) {
   const nav = h("nav", { class: "app-sidebar-nav", "aria-label": org.name });
   let divided = false;
   const reads = [];
-  const unsettledParts = [];
+  let settled = true;
   for (const [p, m] of places.filter(([, m]) => m.nav.place !== "foot")) {
     if (m.nav.items && !divided) {
       nav.append(h("hr", { class: "app-sidebar-divider" }));
@@ -215,7 +208,7 @@ export function sidebar(org, can, part) {
     }
     const section = h("div", { class: "app-sidebar-section", "data-section": p, "data-org": org.slug }, navItem(org, p, m, p === part), h("div", { class: "nav-sub-items" }));
     nav.append(section);
-    if (!sectionItems.get(org.slug + "/" + p)?.settled) unsettledParts.push(p);
+    settled &&= sections.settled(org.slug + "/" + p);
     drawItems(org, p, section);
     const reading = readItems(org, can, p, m);
     reads.push(reading);
@@ -223,10 +216,7 @@ export function sidebar(org, can, part) {
   }
   // Until every section settled once, the sidebar hides its places, so it draws them once, as they are, rather
   // than one set of items and then another.
-  if (unsettledParts.length) {
-    nav.setAttribute("aria-busy", "true");
-    Promise.all(reads).finally(() => nav.removeAttribute("aria-busy"));
-  }
+  busyUntil(nav, settled, reads);
   const foot = places.filter(([, m]) => m.nav.place === "foot").map(([p, m]) => navItem(org, p, m, p === part));
   return h("aside", { class: "app-sidebar" },
     h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo()),
