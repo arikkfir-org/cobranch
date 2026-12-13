@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 59 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 73 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 75 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -349,7 +349,7 @@ only cue.
 
 ## Screens
 
-Seventy-three screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+Seventy-five screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -420,6 +420,8 @@ Researcher waits for a task.
 | [Repository · Settings · Mirrors · Add mirror · SSH](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45200) | Adding one on an SSH remote, which also takes the host key the remote must present and a private key for a secret |
 | [Repository · Settings · Mirrors · Review plan](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45343) | What a waiting mirror's sync would overwrite, delete and create on its remote, confirmed with a Danger button |
 | [Repository · Settings · Mirrors · History](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45489) | A mirror's syncs: what made each due, how it ended, what it did and what it found that someone else wrote; a dialog with Close alone |
+| [Repository · Settings · Loading next page](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86295) | Access while the next page loads: it stays as it is, and the page-progress line grows from the left along the top of the window |
+| [Repository · Settings · Loading next page · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86363) | The same in dark |
 | [Repository · Issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16506) | The organization's issues about the repository, under tabs Open, Closed and All, filtered by assignee and label |
 | [Repository · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-39603) | The agents the repository's main `/cobranch.yaml` declares: model, image, secrets, permissions and tasks, and those retired |
 | [Repository · Artifacts](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=75-3941) | What agents generated for the repository: documents, diagrams, reports and pages |
