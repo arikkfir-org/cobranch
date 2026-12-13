@@ -29,8 +29,7 @@ const repoSubject = (org, repo, orgCan) => privateSubject("repo:" + org.slug + "
 // the repository, and its subject the conversation the pane shows (lib/pane.js); its count(ctx), when it has one,
 // answers how many its tab holds, which the tab shows once it arrives. A page follows the lists it read with
 // ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js). Any
-// other route opens the repository's branches, its first tab. Opening one of its pages puts the repository first in
-// the sidebar's Repositories.
+// other route opens the repository's branches, its first tab.
 export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, sub, rest) {
   let repo;
   try {
