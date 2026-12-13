@@ -556,7 +556,9 @@ delivery:
     # its namespace and everything it may do are yours to make: Cobranch makes, labels and fences nothing for it, uses
     # an environment's namespace as it is, and makes a missing one only where the account may. What the cluster's
     # RBAC grants the account is all its repository can deliver. It needs jobs.podsEnabled. A repository that isn't
-    # listed is told only that its target needs a clusterSecretID.
+    # listed delivers as enabled says: when false, it is told only that its target needs a clusterSecretID, and
+    # taking a repository off the list ends its delivery into this cluster; when true, it delivers into a namespace
+    # Cobranch fences, like any other.
     repositories: []
 
 # The Job that migrates the database before the servers of a new version roll out.

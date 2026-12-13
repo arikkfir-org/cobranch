@@ -196,8 +196,9 @@ Every check runs before the first apply, so a render with one refused object cha
 objects that still carry the environment’s label, and never a CRD.
 
 - **Every object is checked before any is applied.** A namespaced object without a namespace takes the environment's;
-  one naming another is refused. A cluster-scoped object is refused in this installation's cluster; in another, the
-  kubeconfig's RBAC decides. A `Namespace` is refused everywhere: the environment's namespace is the environment's. So
+  one naming another is refused. A cluster-scoped object is refused in a namespace Cobranch fences in this
+  installation's cluster; for a [listed repository](#listed-repositories) and in another cluster, the RBAC of the
+  delivery's credentials decides. A `Namespace` is refused everywhere: the environment's namespace is the environment's. So
   is an object of a kind the cluster doesn't serve, or one rendered twice, and a render with a refused object applies
   nothing.
 - **Ownership.** Every object carries the label `cobranch.dev/environment` with the environment's ID. An object that
@@ -365,7 +366,7 @@ renders none of it.
 - **Namespaces outlive an uninstall:** an environment's namespace is the environment's, not the release's, and its
   teardown deletes it.
 - **`delivery.inCluster.enabled: false`,** the default, renders none of it, and targets without a `clusterSecretID` fail with
-  `this installation requires a clusterSecretID on every target`. An installation that hosts many organizations, such as a hosted
+  `this installation requires a clusterSecretID on every target`, but those of [listed repositories](#listed-repositories). An installation that hosts many organizations, such as a hosted
   service, leaves it off: any organization's target could then make namespaces of any free name.
 
 ### Listed repositories
@@ -396,15 +397,18 @@ cluster for them: `delivery.inCluster.repositories` lists those repositories, by
   environment's namespace as it is, which the account must be able to read, and makes a missing one only where the
   account may make namespaces, as it does in [other clusters](#other-clusters). The cluster's RBAC for the account is
   the whole boundary: cluster-scoped objects apply where it allows them.
-- **The list is the operator's alone.** No API, page or message shows it. A repository that isn't listed, on an
-  installation with `delivery.inCluster.enabled: false`, fails as it always did, with
-  `this installation requires a clusterSecretID on every target`: the message says what the target lacks, not that
-  other repositories are let in.
+- **The list is the operator's alone.** No API, page or message shows it. A repository that isn't listed delivers as
+  `delivery.inCluster.enabled` says: on, into a namespace Cobranch fences, as every repository does; off, it fails as
+  it always did, with `this installation requires a clusterSecretID on every target`. The message says what the
+  target lacks, not that other repositories are let in.
 - **Listing is trusting:** a listed repository's branches deliver whatever the account may apply. List only
   repositories whose members the operator trusts with that account, and grant it no more than they need.
-- **A repository taken off the list** fails its next deliveries, and its teardowns of environments that still hold
-  objects, with the same message: what it delivered stays in the cluster, the operator's to remove. Tear its
-  environments down first, while it is still listed.
+- **A repository taken off the list** delivers as one that was never listed. With `delivery.inCluster.enabled: false`
+  its next deliveries fail, and its teardowns of environments that still hold objects, with the same message: what it
+  delivered stays in the cluster, the operator's to remove, so tear its environments down first, while it is still
+  listed. With `delivery.inCluster.enabled: true` it goes on delivering, as the delivery account in a namespace
+  Cobranch fences, which refuses a namespace Cobranch didn't make: taking a repository off the list revokes its
+  delivery into this cluster only where `enabled` is off.
 
 ### Other clusters
 
