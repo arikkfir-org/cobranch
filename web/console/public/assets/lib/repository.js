@@ -9,7 +9,6 @@ import { frame, pageHeading } from "./layout.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
 import { crumbsOf, subjectOf, visibilities, visibilityTag, visiting } from "./organization.js";
 import { go, render } from "./router.js";
-import { remember } from "./sidebar.js";
 import { base, carried, config, setCarried } from "./state.js";
 
 // A repository's slug in a form: 1 to 100 lowercase letters, digits, dots, underscores and hyphens, from a letter
@@ -30,8 +29,7 @@ const repoSubject = (org, repo, orgCan) => privateSubject("repo:" + org.slug + "
 // the repository, and its subject the conversation the pane shows (lib/pane.js); its count(ctx), when it has one,
 // answers how many its tab holds, which the tab shows once it arrives. A page follows the lists it read with
 // ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js). Any
-// other route opens the repository's branches, its first tab. Opening one of its pages puts the repository first in
-// the sidebar's Repositories.
+// other route opens the repository's branches, its first tab.
 export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, sub, rest) {
   let repo;
   try {
@@ -52,7 +50,6 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   const tabOf = pageModule && pageModule.under !== undefined ? pageModule.under : sub;
   if (!tabs.some(([t]) => t === tabOf) || (pageModule.accepts && !pageModule.accepts(rest))) return go("/" + org.slug + "/" + repo.slug, true);
   const root = base + org.slug + "/" + repo.slug;
-  remember(org, "repos", { key: repo.slug, label: repo.slug, href: root, code: true, icon: "folder-git-2" });
   const path = "/orgs/" + org.slug + "/repos/" + repo.slug;
   const at = repoLinks(org, repo);
   const ctx = { org, repo, path, at, rest, can, orgCan, root };

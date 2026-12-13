@@ -148,8 +148,10 @@ at a phone’s width the sidebar goes off-canvas.
 - **Everything in the shell comes from the page modules.** The sidebar lists the organization's pages whose `nav` places
   them there, in `nav.order`; a page whose `nav` names another page it is `under` is a tab of that page, and Settings draws its tabs from its own directory; `place: "foot"` puts Settings at the sidebar's foot. A page
   with `nav.items` is a section, which shows five sub items: those the viewer opened last in this browser, as the
-  section's items have them now, then its own newest. A page that shows one of them (a repository, an issue, an agent)
-  puts it first.
+  section's items have them now, then its own newest. A page that shows one of them (an issue, an agent)
+  puts it first. A section whose `nav` names a `windowItemCount` shows its items in their own order instead, that many
+  around the one the page shows, which it highlights in place, with a More... row at either end beyond which there
+  are more: Repositories shows its repositories in alphabetical order, 10 at a time.
 - **The top bar** draws the page's `crumbs` after the organization's (and the repository's), the last one in mono; then
   the pane's toggle and the avatar menu: Account, Theme (Light, Dark, System), Preferences and Log out.
 - **The pane** shows the page's `subject`: the branch's chat on a branch and its commits, files, changes, runs and
@@ -183,7 +185,7 @@ exports `default`, `tab`, `allowed`, `count` and `view`; its `default` draws int
 | Export | Of | Means | Without it |
 | --- | --- | --- | --- |
 | `default(ctx)` | Both | Draws the page: an organization's into the frame's main element, a repository's as the sections under its tabs | Required |
-| `nav` | Both | `{ label, order }`: its link in the sidebar or the repository's tabs, sorted by `order`. An organization's page adds `icon`; `items({ org, can })`, its section's sub items (`{ items, count, whole }`); `under`, the page whose tab it is, with `tab` the parent's own tab's label and `description` the heading's line; and `place: "foot"` | No link; opened from other pages |
+| `nav` | Both | `{ label, order }`: its link in the sidebar or the repository's tabs, sorted by `order`. An organization's page adds `icon`; `items({ org, can })`, its section's sub items (`{ items, count, whole }`); `windowItemCount`, how many of them its section shows around the one the page shows, in their own order; `under`, the page whose tab it is, with `tab` the parent's own tab's label and `description` the heading's line; and `place: "foot"` | No link; opened from other pages |
 | `crumbs` | Both | Its breadcrumbs after the organization's and the repository's: a list of `{ label, href }`, or a function of what the page shows that returns one | Only the organization's and the repository's |
 | `subject(ctx)` | Both | The conversation the pane shows: `{ key, title, scope, chat, … }`, or a promise of one | The organization's, or the repository's |
 | `heading` | Both | A repository's: whether the repository's heading and tabs draw above it, or a function of the rest of the path. An organization's: a function of `{ org, can, sub, rest, root }` that returns the page's heading, its tab bar included, whose actions slot the page's tab fills | A repository's draw; an organization's page has the heading of its tabs, or none |
@@ -340,7 +342,7 @@ labels) are read with each draw, not followed.
 | Files' names in the shell | Public, and harmless: the names of files anyone may fetch anyway. No directory is listed over HTTP |
 | A failed load's console | Every preload of a release that isn't there logs its 404, about sixty lines, before the shell loads again |
 | A page's subject fails to arrive | The pane shows the organization's or the repository's conversation instead |
-| A browser without storage | The sections show their own newest items instead of those the viewer opened last; the pane starts closed |
+| A browser without storage | The sections show their own newest items instead of those the viewer opened last (Repositories shows its own order anyway); the pane starts closed |
 | Many open pages that follow | Each list a page shows holds one request at a time, for at most 15 seconds, and a server one listening connection whatever the number; a notification wakes only the requests that follow its IDs, and each reads its list once and answers nothing when it didn't change |
 | A notification lost while a server's listener reconnects | The next ask reads the list first, and answers the change then |
 | A Content Security Policy | None today, and none added. Modules and stylesheets are files of the Console's own origin, so a policy of `script-src 'self'` would need only the shell's bootstrap allowed by its hash; the JSON Caddy writes in is data (`application/json`), not a script, and its values are escaped as JSON escapes `<`, `>` and `&` |

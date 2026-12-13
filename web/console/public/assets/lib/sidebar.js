@@ -1,8 +1,10 @@
 // The app shell's sidebar (App/Sidebar): the logo, which opens the Console's home, the organization's
 // places, the switcher between the viewer's organizations, and Settings at its foot. No list here names a page: each
 // place is an organization page whose module's nav puts it there (lib/assets.js), and a section's five sub items are
-// those the viewer opened last in this browser, topped up from the section's own items. The sidebar follows the lists
-// its sections read, across pages, and draws a section again once its list changes (lib/live.js).
+// those the viewer opened last in this browser, topped up from the section's own items, unless its nav names a
+// windowItemCount: then it shows its items in their own order, that many around the one the page shows, with More...
+// rows (lib/subwindow.js). The sidebar follows the lists its sections read, across pages, and draws a section again
+// once its list changes (lib/live.js).
 
 import { orgPages } from "./assets.js";
 import { logo } from "./brand.js";
@@ -12,6 +14,7 @@ import { watchLists } from "./live.js";
 import { popover } from "./menu.js";
 import { go } from "./router.js";
 import { base, me, orgs } from "./state.js";
+import { revealedRange, shownRange } from "./subwindow.js";
 
 // subItemCount is how many sub items a section shows.
 const subItemCount = 5;
@@ -23,6 +26,9 @@ const freshMillis = 60000;
 const sectionItems = new Map();
 // watching stops the followers of the sections the sidebar follows, by the organization's slug and the section's part.
 const watching = new Map();
+// shownRanges holds the part of its items each section that shows a window of them showed last, { start, end }, by
+// the organization's slug and the section's part, so opening one of them, or another page, keeps the window in place.
+const shownRanges = new Map();
 // drawn is the slug of the organization whose sidebar was drawn last, so a section read for another starts no follower.
 let drawn = "";
 
@@ -39,10 +45,10 @@ function recent(org, part) {
   }
 }
 
-// remember puts item, a sub item of an organization's section (the page part that opens the section: "repos",
-// "issues", "agents"), first among those its viewer opened last, as a page that shows the item does: a repository's
-// pages, an issue's. An item is { key, label, href, code, icon }, with avatar "agent" for an agent's, and the sidebar
-// draws it again at once when it shows the section.
+// remember puts item, a sub item of an organization's section (the page part that opens the section: "issues",
+// "agents"), first among those its viewer opened last, as a page that shows the item does: an issue's, an agent's. An
+// item is { key, label, href, code, icon }, with avatar "agent" for an agent's, and the sidebar draws it again at once
+// when it shows the section.
 export function remember(org, part, item) {
   const list = [item, ...recent(org, part).filter((i) => i.key !== item.key)].slice(0, subItemCount * 2);
   try {
@@ -79,18 +85,42 @@ function subItem(i) {
     i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot, role: "img", "aria-label": i.dotLabel || null }) : null);
 }
 
+// moreItem is the row at either end of a section's window (Nav/Sub item, State=More) that shows more of its items.
+const moreItem = (onclick) => h("button", { class: "nav-sub-item", type: "button", onclick },
+  icon("ellipsis"), h("span", { class: "nav-sub-item-label" }, "More..."));
+
+// windowItems are the rows of a section that shows a window of its items, as many as entry's windowItemCount: those of
+// its shownRange, between a More... row at each end beyond which there are more, which reveals more of them that way
+// and moves the focus to the one it reveals next to the row.
+function windowItems(org, part, section, entry) {
+  const key = org.slug + "/" + part;
+  const items = entry.items;
+  const range = shownRange(items.length, items.findIndex((i) => current(i.href)), shownRanges.get(key), entry.windowItemCount);
+  shownRanges.set(key, range);
+  const reveal = (before) => () => {
+    shownRanges.set(key, revealedRange(items.length, range, entry.windowItemCount, before));
+    drawItems(org, part, section);
+    const first = items[before ? range.start - 1 : range.end];
+    [...section.querySelectorAll("a.nav-sub-item")].find((a) => a.getAttribute("href") === first.href)?.focus();
+  };
+  return [range.start > 0 ? moreItem(reveal(true)) : null, ...items.slice(range.start, range.end).map(subItem),
+    range.end < items.length ? moreItem(reveal(false)) : null].filter(Boolean);
+}
+
 // drawItems draws a section's sub items, and its count when its items know it.
 function drawItems(org, part, section) {
   const entry = sectionItems.get(org.slug + "/" + part);
   const count = section.querySelector(".nav-item-count");
   if (count) count.textContent = entry && entry.count !== undefined && entry.count !== null ? String(entry.count) : "";
-  section.querySelector(".nav-sub-items").replaceChildren(...subItems(org, part).map(subItem));
+  const rows = entry && entry.windowItemCount ? windowItems(org, part, section, entry) : subItems(org, part).map(subItem);
+  section.querySelector(".nav-sub-items").replaceChildren(...rows);
 }
 
 // readItems reads a section's items from its module's nav.items, unless the sidebar read them less than a minute ago
 // and again is false, and draws them again once they arrive where the section shows; a section that fails to read
 // keeps those it showed. nav.items answers the items, their count, whether they are all of them (whole), and the lists
-// they came from (follow), each an API path and the ETag of what it read.
+// they came from (follow), each an API path and the ETag of what it read; nav.windowItemCount, when there is one, how
+// many of them the section shows around the one the page shows.
 async function readItems(org, can, part, m, again = false) {
   const key = org.slug + "/" + part;
   const entry = sectionItems.get(key);
@@ -98,7 +128,8 @@ async function readItems(org, can, part, m, again = false) {
   sectionItems.set(key, { ...(entry || { items: [] }), at: Date.now() });
   try {
     const r = await m.nav.items({ org, can });
-    sectionItems.set(key, { items: r.items, count: r.count, whole: !!r.whole, follow: r.follow || [], at: Date.now() });
+    sectionItems.set(key, { items: r.items, count: r.count, whole: !!r.whole, follow: r.follow || [],
+      windowItemCount: m.nav.windowItemCount, at: Date.now() });
   } catch {
     // The section keeps what it showed, and stops following what it read; the next page reads and follows it again.
     sectionItems.set(key, { ...sectionItems.get(key), follow: [] });
