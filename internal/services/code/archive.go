@@ -47,6 +47,8 @@ type ArchivedBranch struct {
 	// it out.
 	Ahead *int
 	Merge *Merge
+	// Description is what it said of itself, rendered at its head, which only reading one archived branch answers.
+	Description BranchDescription
 }
 
 // Merged reports whether b merged at the head it was archived at.
@@ -293,6 +295,13 @@ func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, id uuid.
 	b, err := s.store.ArchivedBranch(ctx, repoID, id)
 	if err == nil && visiting {
 		err = s.hideUnreached(ctx, repoID, &b)
+	}
+	if err == nil {
+		var head string
+		b.Description, head, err = s.store.ArchivedBranchDescription(ctx, repoID, id)
+		if err == nil {
+			b.Description, err = s.renderDescription(ctx, repoID, b.Description, head, head)
+		}
 	}
 	if err != nil {
 		return ArchivedBranch{}, recordFailure(span, "reading the archived branch", err)

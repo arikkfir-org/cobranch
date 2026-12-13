@@ -191,19 +191,20 @@ type ComplexityRoot struct {
 	}
 
 	ArchivedBranch struct {
-		AheadCount func(childComplexity int) int
-		ArchivedAt func(childComplexity int) int
-		ArchivedBy func(childComplexity int) int
-		Base       func(childComplexity int) int
-		Cause      func(childComplexity int) int
-		Commit     func(childComplexity int) int
-		CreatedAt  func(childComplexity int) int
-		Head       func(childComplexity int) int
-		ID         func(childComplexity int) int
-		Issue      func(childComplexity int) int
-		Merge      func(childComplexity int) int
-		Merged     func(childComplexity int) int
-		Name       func(childComplexity int) int
+		AheadCount  func(childComplexity int) int
+		ArchivedAt  func(childComplexity int) int
+		ArchivedBy  func(childComplexity int) int
+		Base        func(childComplexity int) int
+		Cause       func(childComplexity int) int
+		Commit      func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		Description func(childComplexity int) int
+		Head        func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Issue       func(childComplexity int) int
+		Merge       func(childComplexity int) int
+		Merged      func(childComplexity int) int
+		Name        func(childComplexity int) int
 	}
 
 	ArchivedBranchPage struct {
@@ -306,6 +307,7 @@ type ComplexityRoot struct {
 		Checks        func(childComplexity int) int
 		Commit        func(childComplexity int) int
 		CreatedAt     func(childComplexity int) int
+		Description   func(childComplexity int) int
 		Environments  func(childComplexity int) int
 		Head          func(childComplexity int) int
 		ID            func(childComplexity int) int
@@ -328,6 +330,12 @@ type ComplexityRoot struct {
 		Reason   func(childComplexity int) int
 		Required func(childComplexity int) int
 		Status   func(childComplexity int) int
+	}
+
+	BranchDescription struct {
+		Description     func(childComplexity int) int
+		DescriptionHTML func(childComplexity int) int
+		Version         func(childComplexity int) int
 	}
 
 	BranchIssue struct {
@@ -998,6 +1006,7 @@ type ComplexityRoot struct {
 		DeleteRole                func(childComplexity int, organizationID string, id string) int
 		DeleteSSHKey              func(childComplexity int, id string) int
 		DeleteSecret              func(childComplexity int, organizationID string, id string, expectedVersion *int) int
+		DescribeBranch            func(childComplexity int, repositoryID string, branch string, description string, expectedVersion *int) int
 		EditChatMessage           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, body string, expectedVersion *int) int
 		EditConversationMessage   func(childComplexity int, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) int
 		EditIssueChatMessage      func(childComplexity int, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) int
@@ -1670,6 +1679,7 @@ type AgentResolver interface {
 	Conversation(ctx context.Context, obj *Agent, first int, after *string) (*ChatPage, error)
 }
 type ArchivedBranchResolver interface {
+	Description(ctx context.Context, obj *ArchivedBranch) (*BranchDescription, error)
 	Issue(ctx context.Context, obj *ArchivedBranch) (*BranchIssue, error)
 }
 type ArtifactResolver interface {
@@ -1678,6 +1688,7 @@ type ArtifactResolver interface {
 	Access(ctx context.Context, obj *Artifact) (*ArtifactAccess, error)
 }
 type BranchResolver interface {
+	Description(ctx context.Context, obj *Branch) (*BranchDescription, error)
 	Environments(ctx context.Context, obj *Branch) ([]*Environment, error)
 	Issue(ctx context.Context, obj *Branch) (*BranchIssue, error)
 }
@@ -1744,6 +1755,7 @@ type MutationResolver interface {
 	SubmitReview(ctx context.Context, repositoryID string, sha string, input ReviewInput) (*Review, error)
 	RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error)
 	UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) (*ViewedFiles, error)
+	DescribeBranch(ctx context.Context, repositoryID string, branch string, description string, expectedVersion *int) (*BranchDescription, error)
 	StartConversationThread(ctx context.Context, scope ConversationScope, input ChatThreadInput) (*ChatThread, error)
 	PostConversationMessage(ctx context.Context, scope ConversationScope, threadID string, input ChatMessageInput) (*ChatMessage, error)
 	EditConversationMessage(ctx context.Context, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error)
@@ -2574,6 +2586,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArchivedBranch.CreatedAt(childComplexity), true
+	case "ArchivedBranch.description":
+		if e.ComplexityRoot.ArchivedBranch.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArchivedBranch.Description(childComplexity), true
 	case "ArchivedBranch.head":
 		if e.ComplexityRoot.ArchivedBranch.Head == nil {
 			break
@@ -3040,6 +3058,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.CreatedAt(childComplexity), true
+	case "Branch.description":
+		if e.ComplexityRoot.Branch.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.Description(childComplexity), true
 	case "Branch.environments":
 		if e.ComplexityRoot.Branch.Environments == nil {
 			break
@@ -3155,6 +3179,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchCheck.Status(childComplexity), true
+
+	case "BranchDescription.description":
+		if e.ComplexityRoot.BranchDescription.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchDescription.Description(childComplexity), true
+	case "BranchDescription.descriptionHTML":
+		if e.ComplexityRoot.BranchDescription.DescriptionHTML == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchDescription.DescriptionHTML(childComplexity), true
+	case "BranchDescription.version":
+		if e.ComplexityRoot.BranchDescription.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchDescription.Version(childComplexity), true
 
 	case "BranchIssue.issue":
 		if e.ComplexityRoot.BranchIssue.Issue == nil {
@@ -6227,6 +6270,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteSecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.describeBranch":
+		if e.ComplexityRoot.Mutation.DescribeBranch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_describeBranch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DescribeBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["description"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.editChatMessage":
 		if e.ComplexityRoot.Mutation.EditChatMessage == nil {
 			break
@@ -11201,6 +11255,28 @@ extend type Mutation {
   requestReview(repositoryID: ID!, branch: String!): AIReview!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
+  "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
+  describeBranch(repositoryID: ID!, branch: String!, description: String!, expectedVersion: Int): BranchDescription!
+}
+
+"What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown."
+type BranchDescription {
+  "The description as written, in Markdown; empty for none."
+  description: String!
+  "The description rendered and sanitized, its relative links leading to the branch's files; empty for none."
+  descriptionHTML: String!
+  "Counts its changes, 0 for a branch never described; describeBranch names it in expectedVersion."
+  version: Int!
+}
+
+extend type Branch {
+  "What it says of itself; null for main, which merges into nothing."
+  description: BranchDescription @visitor
+}
+
+extend type ArchivedBranch {
+  "What it said of itself when it was archived, which it keeps."
+  description: BranchDescription! @visitor
 }
 
 "The review a principal submits."
@@ -12894,7 +12970,7 @@ enum PublicationCheckSource {
   JOBS
   "The issues attached to it, their labels and the messages of their chats."
   ISSUES
-  "Its reviews, and the messages of its branches' chats, their threads included."
+  "Its reviews, the messages of its branches' chats, their threads included, and its branches' descriptions."
   REVIEWS
   "Its deliveries and environments."
   DELIVERIES
@@ -12924,7 +13000,7 @@ enum PublicationFindingObject {
   REF
   "What the repository says of itself."
   REPOSITORY
-  "An archived branch's name."
+  "A branch: an archived one's name, or a branch's description."
   BRANCH
   "An annotation on one of its commits."
   ANNOTATION
@@ -13060,7 +13136,7 @@ type PublicationFinding {
   field: String
   "The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit a REF names when one of the refs is a branch, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, for refs that are all tags, and for other rows."
   commitSHA: String
-  "The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, or a branch comment's or an environment's branch; null for a COMMIT."
+  "The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, a branch comment's or an environment's branch, or a live branch's name for its description; null for a COMMIT."
   path: String
   "The line of its first match, from 1."
   line: Int
@@ -14161,6 +14237,8 @@ func (ec *executionContext) childFields_ArchivedBranch(ctx context.Context, fiel
 		return ec.fieldContext_ArchivedBranch_merged(ctx, field)
 	case "merge":
 		return ec.fieldContext_ArchivedBranch_merge(ctx, field)
+	case "description":
+		return ec.fieldContext_ArchivedBranch_description(ctx, field)
 	case "issue":
 		return ec.fieldContext_ArchivedBranch_issue(ctx, field)
 	}
@@ -14385,6 +14463,8 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_manualJobs(ctx, field)
 	case "archivePolicy":
 		return ec.fieldContext_Branch_archivePolicy(ctx, field)
+	case "description":
+		return ec.fieldContext_Branch_description(ctx, field)
 	case "environments":
 		return ec.fieldContext_Branch_environments(ctx, field)
 	case "issue":
@@ -14413,6 +14493,18 @@ func (ec *executionContext) childFields_BranchCheck(ctx context.Context, field g
 		return ec.fieldContext_BranchCheck_met(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type BranchCheck", field.Name)
+}
+
+func (ec *executionContext) childFields_BranchDescription(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "description":
+		return ec.fieldContext_BranchDescription_description(ctx, field)
+	case "descriptionHTML":
+		return ec.fieldContext_BranchDescription_descriptionHTML(ctx, field)
+	case "version":
+		return ec.fieldContext_BranchDescription_version(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BranchDescription", field.Name)
 }
 
 func (ec *executionContext) childFields_BranchIssue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -18214,6 +18306,44 @@ func (ec *executionContext) field_Mutation_deleteSecret_args(ctx context.Context
 		return nil, err
 	}
 	args["expectedVersion"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_describeBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branch"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "description",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["description"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg3
 	return args, nil
 }
 
@@ -24426,6 +24556,38 @@ func (ec *executionContext) fieldContext_ArchivedBranch_merge(_ context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _ArchivedBranch_description(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArchivedBranch_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.ArchivedBranch().Description(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *BranchDescription) graphql.Marshaler {
+			return ec.marshalNBranchDescription2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchDescription(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ArchivedBranch_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ArchivedBranch",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchDescription(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ArchivedBranch_issue(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26444,6 +26606,38 @@ func (ec *executionContext) fieldContext_Branch_archivePolicy(_ context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _Branch_description(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Branch().Description(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *BranchDescription) graphql.Marshaler {
+			return ec.marshalOBranchDescription2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchDescription(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Branch",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchDescription(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Branch_environments(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26690,6 +26884,75 @@ func (ec *executionContext) _BranchCheck_met(ctx context.Context, field graphql.
 }
 func (ec *executionContext) fieldContext_BranchCheck_met(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _BranchDescription_description(ctx context.Context, field graphql.CollectedField, obj *BranchDescription) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchDescription_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchDescription_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchDescription", field, false, false, "String")
+}
+
+func (ec *executionContext) _BranchDescription_descriptionHTML(ctx context.Context, field graphql.CollectedField, obj *BranchDescription) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchDescription_descriptionHTML(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DescriptionHTML, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchDescription_descriptionHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchDescription", field, false, false, "String")
+}
+
+func (ec *executionContext) _BranchDescription_version(ctx context.Context, field graphql.CollectedField, obj *BranchDescription) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchDescription_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BranchDescription_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchDescription", field, false, false, "Int")
 }
 
 func (ec *executionContext) _BranchIssue_issue(ctx context.Context, field graphql.CollectedField, obj *BranchIssue) (ret graphql.Marshaler) {
@@ -39111,6 +39374,50 @@ func (ec *executionContext) fieldContext_Mutation_updateViewedFiles(ctx context.
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateViewedFiles_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_describeBranch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_describeBranch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DescribeBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["description"].(string), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *BranchDescription) graphql.Marshaler {
+			return ec.marshalNBranchDescription2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchDescription(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_describeBranch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BranchDescription(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_describeBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -58174,6 +58481,12 @@ func (ec *executionContext) _ArchivedBranch(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "description":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._ArchivedBranch_description(ctx, field, obj)
+				})
 		case "issue":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -58881,6 +59194,12 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "description":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Branch_description(ctx, field, obj)
+				})
 		case "environments":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -58958,6 +59277,49 @@ func (ec *executionContext) _BranchCheck(ctx context.Context, sel ast.SelectionS
 			}
 		case "met":
 			out.Values[i] = ec._BranchCheck_met(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var branchDescriptionImplementors = []string{"BranchDescription"}
+
+func (ec *executionContext) _BranchDescription(ctx context.Context, sel ast.SelectionSet, obj *BranchDescription) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, branchDescriptionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BranchDescription")
+		case "description":
+			out.Values[i] = ec._BranchDescription_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "descriptionHTML":
+			out.Values[i] = ec._BranchDescription_descriptionHTML(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._BranchDescription_version(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -63345,6 +63707,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateViewedFiles":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateViewedFiles(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "describeBranch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_describeBranch(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -68513,6 +68882,14 @@ func (ec *executionContext) marshalNBranchCheckKind2cobranchᚗdevᚋinternalᚋ
 	return v
 }
 
+func (ec *executionContext) marshalNBranchDescription2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchDescription(ctx context.Context, sel ast.SelectionSet, v *BranchDescription) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "BranchDescription!")
+		return graphql.Null
+	}
+	return ec._BranchDescription(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNBranchIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssue(ctx context.Context, sel ast.SelectionSet, v *BranchIssue) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "BranchIssue!")
@@ -71386,6 +71763,13 @@ func (ec *executionContext) marshalOBranch2ᚖcobranchᚗdevᚋinternalᚋadapte
 		return graphql.Null
 	}
 	return ec._Branch(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOBranchDescription2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchDescription(ctx context.Context, sel ast.SelectionSet, v *BranchDescription) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._BranchDescription(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOBranchIssue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBranchIssue(ctx context.Context, sel ast.SelectionSet, v *BranchIssue) graphql.Marshaler {

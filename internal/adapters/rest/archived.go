@@ -196,6 +196,8 @@ func (a api) GetArchivedBranch(ctx context.Context, req GetArchivedBranchRequest
 			issue := branchIssue(*branchView.link)
 			out.Issue = &issue
 		}
+		description := branchDescription(branchView.branch.Description)
+		out.Description = &description
 		digest, err := bodyTag("archived branch", out, nil)
 		if err != nil {
 			return nil, false, err

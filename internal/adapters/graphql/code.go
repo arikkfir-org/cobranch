@@ -69,6 +69,9 @@ type Code interface {
 	CommitDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Diff, error)
 	Viewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.ViewedFile, error)
 	UpdateViewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, tag string, changes []code.ViewedChange) ([]code.ViewedFile, error)
+	Describe(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, markdown string) (code.BranchDescription, error)
+	Description(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.BranchDescription, error)
+	ArchivedDescription(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.BranchDescription, error)
 	RerunRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	RunJob(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, job string) (code.Run, error)
 	PostEvent(ctx context.Context, v code.Viewer, repoID uuid.UUID, in code.EventInput) ([]code.Run, error)
@@ -616,4 +619,9 @@ func seconds(wait *int64) *int {
 	}
 	n := int(*wait)
 	return &n
+}
+
+// branchDescription is what a branch says of itself as the schema shows it.
+func branchDescription(d code.BranchDescription) *BranchDescription {
+	return &BranchDescription{Description: d.Markdown, DescriptionHTML: d.HTML, Version: int(d.Version)}
 }

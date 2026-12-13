@@ -38,7 +38,7 @@ const (
 	// SourceIssues is the issues attached to it: their titles, descriptions and activity, their labels and their
 	// comments.
 	SourceIssues Source = "issues"
-	// SourceReviews is its reviews, their threads and its branches' chats.
+	// SourceReviews is its reviews, their threads, its branches' chats and its branches' descriptions.
 	SourceReviews Source = "reviews"
 	// SourceDeliveries is its deliveries and environments: why each delivery ran and how it ended, and each
 	// environment's branch, namespace and objects.
@@ -71,7 +71,7 @@ func SourcesOf(repoID uuid.UUID) []Source {
 // its sources as it is started, and a worker from before a change, which a rolling upgrade keeps running beside the
 // servers that start checks, reads less of them than they name: such a check records the older version, and reads only
 // part of what would be published. Bump it with every such change.
-const ReaderVersion = 1
+const ReaderVersion = 2
 
 // State is where a check stands.
 type State string
@@ -196,7 +196,8 @@ const (
 const (
 	// ObjectRepository is the repository itself: its name, slug or description.
 	ObjectRepository ObjectKind = "repository"
-	// ObjectBranch is an archived branch, which no ref names any more: its name.
+	// ObjectBranch is a branch: an archived one's name, which no ref names any more, or a branch's description, a live
+	// one's by its name (Path).
 	ObjectBranch ObjectKind = "branch"
 	// ObjectAnnotation is an annotation on a commit: its name, summary or link.
 	ObjectAnnotation ObjectKind = "annotation"

@@ -150,6 +150,12 @@ SELECT slug, name, description FROM repositories WHERE id = @repo_id;
 -- name: PublishedArchivedBranches :many
 SELECT id, name FROM branches WHERE repo_id = @repo_id AND archived_at IS NOT NULL AND id > @after_id ORDER BY id LIMIT @row_limit;
 
+-- PublishedBranchDescriptions lists a page of the repository's branches, live and archived, that have a description,
+-- by ID, each with its name and whether it is archived.
+-- name: PublishedBranchDescriptions :many
+SELECT id, name, (archived_at IS NOT NULL)::boolean AS archived, description FROM branches
+WHERE repo_id = @repo_id AND description <> '' AND id > @after_id ORDER BY id LIMIT @row_limit;
+
 -- PublishedAnnotations lists a page of the annotations on the repository's commits, by ID.
 -- name: PublishedAnnotations :many
 SELECT id, sha, name, summary, link FROM annotations WHERE repo_id = @repo_id AND id > @after_id ORDER BY id LIMIT @row_limit;

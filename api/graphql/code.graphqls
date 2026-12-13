@@ -348,6 +348,28 @@ extend type Mutation {
   requestReview(repositoryID: ID!, branch: String!): AIReview!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
+  "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
+  describeBranch(repositoryID: ID!, branch: String!, description: String!, expectedVersion: Int): BranchDescription!
+}
+
+"What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown."
+type BranchDescription {
+  "The description as written, in Markdown; empty for none."
+  description: String!
+  "The description rendered and sanitized, its relative links leading to the branch's files; empty for none."
+  descriptionHTML: String!
+  "Counts its changes, 0 for a branch never described; describeBranch names it in expectedVersion."
+  version: Int!
+}
+
+extend type Branch {
+  "What it says of itself; null for main, which merges into nothing."
+  description: BranchDescription @visitor
+}
+
+extend type ArchivedBranch {
+  "What it said of itself when it was archived, which it keeps."
+  description: BranchDescription! @visitor
 }
 
 "The review a principal submits."
