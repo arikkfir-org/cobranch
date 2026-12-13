@@ -29,6 +29,9 @@
 .diff-card-header .checkbox { flex: none; }
 /* A file marked Viewed folds to its header. */
 .diff-card-viewed > :not(.diff-card-header) { display: none; }
+/* A file its viewer collapsed folds to its header, which then ends the card without a line under it. */
+.diff-card-folded > :not(.diff-card-header) { display: none; }
+.diff-card-folded > .diff-card-header { border-bottom: 0; }
 .diff-note { display: flex; align-items: center; gap: var(--space-12); margin: 0; padding: var(--space-12) var(--space-16); color: var(--color-fg-muted); font: var(--text-body-small); }
 .diff-note + .diff-note { padding-top: 0; }
 
