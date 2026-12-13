@@ -127,6 +127,13 @@ func changedPaths(prefix string, a, b map[string]any) []string {
 		}
 		am, aIsMap := a[k].(map[string]any)
 		bm, bIsMap := b[k].(map[string]any)
+		// A mapping only one side holds differs by its fields, as it would from an empty one.
+		if a[k] == nil && bIsMap {
+			am, aIsMap = map[string]any{}, true
+		}
+		if b[k] == nil && aIsMap {
+			bm, bIsMap = map[string]any{}, true
+		}
 		switch {
 		case aIsMap && bIsMap:
 			paths = append(paths, changedPaths(path, am, bm)...)

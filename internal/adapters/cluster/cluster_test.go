@@ -485,6 +485,15 @@ func TestAdopt(t *testing.T) {
 	if mode := f.mode(t, "theirs"); mode != "theirs" {
 		t.Fatalf("after Drift, ConfigMap/theirs's mode = %q, want it left alone", mode)
 	}
+	f.create(t, configMap(f.env.Namespace, "bare", map[string]any{"mode": "theirs"}, nil))
+	bare := render(t, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: bare\n  annotations:\n    cobranch.dev/adopt: \"true\"\ndata:\n  mode: theirs")
+	differences, err = f.cluster.Drift(ctx, f.env, bare)
+	if want := []string{"ConfigMap/bare" + in + " would be adopted, unchanged otherwise"}; err != nil || !slices.Equal(differences, want) {
+		t.Fatalf("Drift() of an object without labels = %v, %v, want %v", differences, err, want)
+	}
+	if err := f.dyn.Resource(configMaps).Namespace(f.env.Namespace).Delete(ctx, "bare", metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
 	refs, err := f.cluster.Apply(ctx, f.env, adopting())
 	if err != nil || len(refs) != 2 {
 		t.Fatalf("Apply() = %v, %v, want both applied", refs, err)
