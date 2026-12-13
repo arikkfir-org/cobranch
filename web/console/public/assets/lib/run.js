@@ -333,7 +333,7 @@ function downloadButton(runPath, r, fail) {
 // its state changes, and while it runs, its line, its steps and their logs draw again from what it reads.
 function follow(org, runPath, view, header, draw) {
   const stop = new AbortController();
-  follows(stop);
+  follows(stop, "own");
   (async () => {
     while (!stop.signal.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 5000));

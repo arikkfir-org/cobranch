@@ -1,7 +1,7 @@
 import { consolePages, orgPages, repoPages } from "./assets.js";
 import { showConsolePage, showOrganization } from "./organization.js";
 import { inPreview, leavePreview, previewing } from "./preview.js";
-import { base, config, follows, me } from "./state.js";
+import { base, config, me, unfollow } from "./state.js";
 import { showHome } from "../pages/home.js";
 import { showSignIn } from "../pages/sign-in.js";
 import { showWelcome } from "../pages/welcome.js";
@@ -95,7 +95,7 @@ document.addEventListener("click", (e) => {
 const visitable = (parts) => parts.length === 0 || (parts[0] !== "new" && !consolePages.has(parts[0]) && !reserved.includes(parts[0]));
 
 export function render() {
-  follows(null);
+  unfollow();
   const parts = route();
   if (previewing() && !inPreview(parts)) return leavePreview();
   if (!me && !visitable(parts)) return showSignIn();

@@ -11,10 +11,14 @@ export let orgs = [];
 export let roles = []; // the roles the organization shown grants
 export let permissions = []; // what a role at an organization may hold
 export let agents = new Set(); // the IDs of the agents of the organization shown, as its sidebar last read them
-let pagePoll = null; // stops what the page follows live, once the Console draws another
-// follows makes stop the one way to stop what the page follows live (a run's progress, its lists), stopping the one before: null
-// when it follows nothing. The conversation pane follows its own, across pages (lib/pane.js).
-export const follows = (stop) => { if (pagePoll) pagePoll.abort(); pagePoll = stop; };
+const pageStops = { lists: null, own: null }; // stop what the page follows live, by its kind, once the Console draws another
+// follows makes stop the one way to stop what the page follows live of a kind, stopping the one before of that kind: null
+// when it follows none. A page follows two kinds at once: its lists (lib/live.js), and what it reads of its own
+// every few seconds (a run's progress, a delivery's), which goes on while the page follows its lists anew. The
+// conversation pane follows its own, across pages (lib/pane.js).
+export const follows = (stop, kind = "lists") => { if (pageStops[kind]) pageStops[kind].abort(); pageStops[kind] = stop; };
+// unfollow stops everything the page follows live: the Console draws another.
+export const unfollow = () => Object.keys(pageStops).forEach((kind) => follows(null, kind));
 export let carried = null; // what the next repository page says went wrong, once: a step that failed after the step before it re-rendered
 
 export const setBase = (b) => { base = b; };

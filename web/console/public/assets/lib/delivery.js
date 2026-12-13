@@ -185,7 +185,7 @@ function noLog(d, r, logs, log) {
 // once its state changes, and until then its roots and their logs draw again from what it reads.
 function follow(deliveryPath, view, visitor, header, draw) {
   const stop = new AbortController();
-  follows(stop);
+  follows(stop, "own");
   (async () => {
     while (!stop.signal.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 5000));
