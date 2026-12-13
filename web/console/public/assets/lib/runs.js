@@ -1,4 +1,5 @@
 import { annotationStatuses } from "./annotations.js";
+import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
 import { h } from "./dom.js";
 import { capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
@@ -150,7 +151,7 @@ async function pushCard(path, at, b, sha, can, fail) {
   const head = sha === b.head;
   // A commit that can't be read leaves its rows without what their annotations found.
   const [list, found] = await Promise.all([api("GET", path + "/runs?" + new URLSearchParams({ sha, ...runsOf(b), limit: "100" })),
-    api("GET", path + "/commits/" + sha).then((c) => new Map(c.annotations.map((a) => [a.name, a.summary])), () => new Map())]);
+    api("GET", path + "/commits/" + sha).then((c) => new Map(c.annotations.map((a) => [a.name, plainText(a.summary)])), () => new Map())]);
   const runs = [];
   for (const r of list.runs) if (!runs.some((o) => o.job.id === r.job.id)) runs.push(r);
   const queuedAt = list.runs.reduce((first, r) => (!first || r.queuedAt < first ? r.queuedAt : first), null);

@@ -1,3 +1,4 @@
+import { plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
 import { whenExactly } from "./format.js";
@@ -45,7 +46,7 @@ export function commitAnnotations(path, c, can, fail, pageOf = () => null) {
   const row = (a) => {
     const s = annotationStatuses[a.status];
     return h("li", { class: "annotation-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon, s.word)),
-      annotationName(a, pageOf), h("span", { class: "row-description", title: a.summary || null }, a.summary || ""),
+      annotationName(a, pageOf), h("span", { class: "row-description", title: plainText(a.summary) || null }, plainText(a.summary) || ""),
       a.principal ? principalAvatar(a.principal) : null,
       h("span", { class: "row-aside", title: (a.principal ? a.principal.displayName : "A principal since gone") + " · started " + whenExactly(a.startedAt) }, took(a)),
       deletable(a) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Delete " + a.name, title: "Delete " + a.name,
