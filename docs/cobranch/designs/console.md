@@ -151,7 +151,8 @@ at a phone’s width the sidebar goes off-canvas.
   section's items have them now, then its own newest. A page that shows one of them (an issue, an agent)
   puts it first. A section whose `nav` names a `windowItemCount` shows its items in their own order instead, that many
   around the one the page shows, which it highlights in place, with a More... row at either end beyond which there
-  are more: Repositories shows its repositories in alphabetical order, 10 at a time.
+  are more: Repositories shows its repositories in alphabetical order, 10 at a time. Until every section has its items, a page
+  load keeps the sidebar's places hidden, so they draw once, as they are, never one set of items and then another.
 - **The top bar** draws the page's `crumbs` after the organization's (and the repository's), the last one in mono; then
   the pane's toggle and the avatar menu: Account, Theme (Light, Dark, System), Preferences and Log out.
 - **The pane** shows the page's `subject`: the branch's chat on a branch and its commits, files, changes, runs and
