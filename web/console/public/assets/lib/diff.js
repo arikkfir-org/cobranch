@@ -1,11 +1,12 @@
 // A diff, as the Commit and Branch screens draw it: a line counting the files and lines it changes beside the Unified
 // and Split switch, then a card of each file's change (Diff card), its hunks' lines in one column, or the old beside
-// the new. A branch's lists its files first, and draws its chat's open threads under the lines they are on, and its
-// viewer's Viewed marks, which fold the files they hold. A commit's lets its viewer collapse each file, and keeps which
-// in this browser.
+// the new, with more of the unchanged lines around them, or the whole file, on its viewer's request. A branch's lists
+// its files first, and draws its chat's open threads under the lines they are on, and its viewer's Viewed marks, which
+// fold the files they hold. A commit's lets its viewer collapse each file, and keeps which in this browser.
 
 import { api } from "./api.js";
 import { markCode } from "./codemarks.js";
+import { fileGaps, fileLines, gapControls, hiddenLines, showLines, shownLines, sizeEnd, step } from "./context.js";
 import { lineThreads } from "./diffthreads.js";
 import { h } from "./dom.js";
 import { plural } from "./format.js";
@@ -56,7 +57,15 @@ export async function diffView(url, at, drafting, chat, viewed, missing, folds) 
     marks.fails((err) => { problem.replaceChildren(banner("warning", null, "The Viewed mark couldn't change: " + err.message)); problem.hidden = false; });
     marks.listen(() => { problem.hidden = true; });
   }
-  const draw = () => cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks, folds)));
+  // How far each file's gaps show, kept while the layout changes: the n-th file's under n.
+  const repo = url.split("/").slice(0, 5).join("/");
+  const expansions = new Map();
+  const expansionOf = (f, i) => {
+    if (!expansions.has(i)) expansions.set(i, expansion(f, repo, d.head));
+    return expansions.get(i);
+  };
+  const draw = () => cards.replaceChildren(...d.files.map((f, i) => diffCard(f, i, at, d, drafting, threads, layout, marks, folds,
+    f.hunks.length ? expansionOf(f, i) : null)));
   const choose = (to) => () => {
     layout = to;
     try {
@@ -74,6 +83,26 @@ export async function diffView(url, at, drafting, chat, viewed, missing, folds) 
   draw();
   return [stats, unread, unmarked, problem, chat && d.files.length ? filesCard(d, cards, marks) : null, d.files.length ? cards : null,
     d.filesLeftOut ? h("p", { class: "diff-left-out" }, plural(d.filesLeftOut, "more file") + " changed past the 3,000 a diff shows.") : null];
+}
+
+// expansion is how far the gaps of file f of a diff show (lib/context.js), and its text at the diff's head, read from
+// repository repo (the API's path) once its viewer first asks for more: read() answers the text, as fileLines splits
+// it, and sizes the gap after the last hunk; a file whose text the API doesn't answer rejects, and a read that failed
+// is tried again.
+function expansion(f, repo, head) {
+  const ex = { gaps: fileGaps(f.hunks), file: null, reading: null };
+  // A binary or cut-short file's text can't fill its gaps, so it shows its hunks alone.
+  if (f.binary || f.truncated) for (const g of ex.gaps) g.size = 0;
+  ex.read = () => ex.reading ??= api("GET", repo + "/blob?ref=" + encodeURIComponent(head) + "&path=" + encodeURIComponent(f.path)).then((b) => {
+    if (b.binary || b.truncated || typeof b.text !== "string") throw new Error("it is too large to show here");
+    ex.file = fileLines(b.text);
+    sizeEnd(ex.gaps, ex.file.lines.length);
+    return ex.file;
+  }).catch((err) => {
+    ex.reading = null;
+    throw err;
+  });
+  return ex;
 }
 
 // pathOf is how a file's change names it: its path, after the one it had for a renamed file.
@@ -165,10 +194,12 @@ function foldButton(f, card, folds) {
   return button;
 }
 
-// diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, what it adds and removes, Viewed with
-// marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows none; threads draws the
-// threads on its lines under them.
-function diffCard(f, i, at, d, drafting, threads, layout, marks, folds) {
+// diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, what it adds and removes, Full file
+// with ex, Viewed with marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows none;
+// threads draws the threads on its lines under them. With ex (expansion), each hunk's header row, and a row after the
+// last hunk while the file goes on, show more of the unchanged lines around the changes, and Full file shows them all,
+// or the changes alone again.
+function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex) {
   const file = f.status === "deleted" ? (d.base ? at.blob(d.base, f.path) : null) : at.blob(d.head, f.path);
   const more = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "More for " + f.path, title: "More", "aria-haspopup": "menu",
     onclick: () => fileMenu(more, f, file) }, icon("ellipsis"));
@@ -184,20 +215,146 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds) {
   const drafter = drafting ? lineDrafter(f, d, drafting) : null;
   // What shows under a line: the threads on it, then the comments drafted on it.
   const below = (l) => [...(threads ? threads.under(anchorOf(f, d, l), at) : []), ...(drafter ? drafter.drafted(l) : [])];
-  const lines = () => layout === "split" ? splitLines(f.hunks, drafter, below) : unifiedLines(f.hunks, drafter, below);
-  const count = f.hunks.reduce((n, hk) => n + hk.lines.length, 0);
-  let body = null;
-  if (f.hunks.length && count <= longFile) body = lines();
-  else if (f.hunks.length) {
-    const show = h("button", { class: "btn btn-sm", type: "button", onclick: () => wait.replaceWith(lines()) }, "Show " + plural(count, "line"));
-    const wait = h("div", { class: "diff-note" }, h("span", {}, "A long change, folded."), show);
-    body = wait;
-  }
-  const card = h("section", { class: "card diff-card", id: "file-" + (i + 1), "aria-label": f.path }, header, notes.map((n) => h("p", { class: "diff-note" }, n)), body);
+  const rowsOf = (lines) => layout === "split" ? splitRows(lines, drafter, below) : unifiedRows(lines, drafter, below);
+  const { body, problem, fullButton } = f.hunks.length ? hunksView(f, ex, layout, rowsOf) : {};
+  const card = h("section", { class: "card diff-card", id: "file-" + (i + 1), "aria-label": f.path }, header, notes.map((n) => h("p", { class: "diff-note" }, n)), problem, body);
   if (folds) header.prepend(foldButton(f, card, folds));
   if (marks) header.append(viewedBox(f, card, marks));
+  if (fullButton) header.append(fullButton);
   header.append(more);
   return card;
+}
+
+// hunksView is the lines of file f's hunks, laid out as layout says, rowsOf drawing lines in it, with what ex (its
+// expansion) shows of the lines around them: each hunk's header row, and a row after the last hunk while the file goes
+// on, show more of them, in place, so the rest of the card and comments being written in it stay. It answers the body
+// (the lines, or a long change folded until its viewer asks), problem (why more of the file didn't show, once it
+// didn't) and fullButton (Full file, which shows the whole file or the changes alone again, while the file has lines
+// outside its hunks).
+function hunksView(f, ex, layout, rowsOf) {
+  // Why more of the file didn't show, once it didn't.
+  const problem = h("p", { class: "diff-note", hidden: true });
+  // gapRows are the rows of the gaps that show, the n-th gap's under n, each { row, gutter }; drawn tells whether the
+  // hunks' lines show yet.
+  let gapRows = [], drawn = false, body, fullButton = null;
+  const count = f.hunks.length;
+  const shows = (n) => n < count || hiddenLines(ex.gaps[n]) !== 0;
+  const paintGap = (n) => {
+    if (shows(n)) gapRows[n].gutter.replaceChildren(...gapControls(ex.gaps[n], n, count).map((kind) => expandButton(f, ex.gaps[n], kind, () => showMore(n, kind))));
+    else {
+      gapRows[n].row.remove();
+      gapRows[n] = null;
+    }
+  };
+  const gapRow = (n) => {
+    gapRows[n] = gapHead(layout, n < count ? hunkHead(f.hunks[n]) : "");
+    paintGap(n);
+    return gapRows[n].row;
+  };
+  // rows are the hunks' lines between their gaps, each gap's lines that show around its row.
+  const rows = () => {
+    gapRows = [];
+    drawn = true;
+    const out = [];
+    for (let n = 0; n <= count; n++) {
+      const g = ex.gaps[n];
+      out.push(...rowsOf(shownLines(g, ex.file, "top")));
+      if (shows(n)) out.push(gapRow(n));
+      out.push(...rowsOf(shownLines(g, ex.file, "bottom")));
+      if (n < count) out.push(...rowsOf(f.hunks[n].lines));
+    }
+    return layout === "split" ? h("div", { class: "diff-lines diff-split" }, out) : h("div", { class: "diff-lines" }, h("div", { class: "diff-rows" }, out));
+  };
+  const redraw = () => {
+    const next = rows();
+    body.replaceWith(next);
+    body = next;
+  };
+  // allShown tells whether every unchanged line of the file shows, its whole file.
+  const allShown = () => !!ex.file && ex.gaps.every((g) => hiddenLines(g) === 0);
+  const paintFull = () => { if (fullButton) paintFullButton(fullButton, f, allShown()); };
+  const read = (controls) => readFile(ex, controls, problem);
+  // showMore shows more of the n-th gap's lines: a step over the change below it (up), under the change above it
+  // (down), or all that are left (all), in place, so the rest of the card, and comments being written in it, stay.
+  const showMore = async (n, kind) => {
+    const head = gapRows[n];
+    if (!await read([...head.gutter.children]) || gapRows[n] !== head) return;
+    const g = ex.gaps[n];
+    if (kind === "up") head.row.after(...rowsOf(showLines(g, ex.file, "bottom", step)));
+    else head.row.before(...rowsOf(showLines(g, ex.file, "top", kind === "all" ? hiddenLines(g) : step)));
+    paintGap(n);
+    paintFull();
+  };
+  // toggleFull shows the whole file, or, when it shows, the changes alone again.
+  const toggleFull = async () => {
+    if (allShown()) {
+      for (const g of ex.gaps) g.top = g.bottom = 0;
+      redraw();
+    } else if (await read([fullButton])) {
+      for (let n = 0; n <= count; n++) {
+        const g = ex.gaps[n], hidden = hiddenLines(g);
+        if (!hidden) continue;
+        const lines = showLines(g, ex.file, "top", hidden);
+        if (drawn && gapRows[n]) gapRows[n].row.before(...rowsOf(lines));
+      }
+      if (drawn) gapRows.forEach((head, n) => { if (head) paintGap(n); });
+      else redraw();
+    }
+    paintFull();
+  };
+  const lineCount = f.hunks.reduce((n, hk) => n + hk.lines.length, 0);
+  body = lineCount <= longFile ? rows() : h("div", { class: "diff-note" }, h("span", {}, "A long change, folded."),
+    h("button", { class: "btn btn-sm", type: "button", onclick: redraw }, "Show " + plural(lineCount, "line")));
+  if (ex.gaps.some((g) => g.size !== 0)) {
+    fullButton = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", onclick: toggleFull });
+    paintFull();
+  }
+  return { body, problem, fullButton };
+}
+
+// readFile reads the text of the file whose expansion is ex, once, with controls disabled meanwhile, and answers
+// whether it could; problem says why it couldn't, and hides once it could.
+async function readFile(ex, controls, problem) {
+  controls.forEach((b) => { b.disabled = true; });
+  try {
+    await ex.read();
+    problem.hidden = true;
+    return true;
+  } catch (err) {
+    problem.textContent = "More of the file couldn't be read: " + err.message;
+    problem.hidden = false;
+    return false;
+  } finally {
+    controls.forEach((b) => { b.disabled = false; });
+  }
+}
+
+// gapHead is the row of a gap, as layout lays it out: its gutter, which holds its buttons over the number columns
+// (Expand gutter), then text, the header of the hunk after it; in two halves, text in each and the gutter in the old.
+function gapHead(layout, text) {
+  const gutter = h("span", { class: "diff-expand" });
+  const row = layout === "split" ? h("div", { class: "diff-split-row" }, h("div", { class: "diff-half diff-hunk" }, gutter, h("span", { class: "diff-text" }, text)),
+    h("div", { class: "diff-half diff-hunk" }, h("span", { class: "diff-expand" }), h("span", { class: "diff-text" }, text)))
+    : h("div", { class: "diff-line diff-hunk" }, gutter, h("span", { class: "diff-text" }, text));
+  return { row, gutter };
+}
+
+// expandButtons are the icons and labels of a gap's buttons, by what each shows (lib/context.js gapControls).
+const expandButtons = { up: ["chevron-up", "Show more lines above"], down: ["chevron-down", "Show more lines below"], all: ["unfold-vertical"] };
+
+// expandButton is the button of gap g of file f that shows what kind names of its lines when pressed.
+function expandButton(f, g, kind, press) {
+  const label = kind === "all" ? "Show " + plural(hiddenLines(g), "hidden line") : expandButtons[kind][1];
+  return h("button", { class: "diff-expand-button", type: "button", title: label, "aria-label": label + " in " + f.path, onclick: press }, icon(expandButtons[kind][0]));
+}
+
+// paintFullButton draws file f's Full file button as whether its whole file shows: unfold-vertical, which shows it,
+// or fold-vertical, which shows its changes alone again.
+function paintFullButton(button, f, on) {
+  button.setAttribute("aria-pressed", String(on));
+  button.setAttribute("aria-label", (on ? "Show changes only in " : "Show full file of ") + f.path);
+  button.title = on ? "Show changes only" : "Show full file";
+  button.replaceChildren(icon(on ? "fold-vertical" : "unfold-vertical"));
 }
 
 // fileMenu opens a file's menu under anchor: View file, at the commit that holds it, and Copy path.
@@ -217,42 +374,36 @@ const hunkHead = (hk) => "@@ -" + hk.oldStart + "," + hk.oldLines + " +" + hk.ne
 // lineText is a line's text, and the mark of a last line without a newline.
 const lineText = (l) => h("span", { class: "diff-text" }, l.text, l.noNewline ? h("span", { class: "diff-no-newline" }, "  No newline at end of file") : null);
 
-// unifiedLines are hunks in one column: each line under its numbers in the old file and the new, then its sign, and
+// unifiedRows are lines in one column: each line under its numbers in the old file and the new, then its sign, and
 // below(line) beneath it; with drafter, a line takes a comment.
-function unifiedLines(hunks, drafter, below) {
-  const rows = hunks.flatMap((hk) => [h("div", { class: "diff-line diff-hunk" }, h("span", { class: "diff-text" }, hunkHead(hk))),
-    hk.lines.flatMap((l) => [h("div", { class: "diff-line diff-" + l.kind }, drafter ? drafter.button(l) : null,
-      h("span", { class: "diff-num" }, l.oldLine || ""), h("span", { class: "diff-num" }, l.newLine || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l)),
-    below(l)])]);
-  return h("div", { class: "diff-lines" }, h("div", { class: "diff-rows" }, rows));
+function unifiedRows(lines, drafter, below) {
+  return lines.flatMap((l) => [h("div", { class: "diff-line diff-" + l.kind }, drafter ? drafter.button(l) : null,
+    h("span", { class: "diff-num" }, l.oldLine || ""), h("span", { class: "diff-num" }, l.newLine || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l)),
+  ...below(l)]);
 }
 
-// splitLines are hunks with the old beside the new: context on both sides, and each run of removed lines beside the
-// run of added lines after it, the shorter side padded with filler; each half repeats the hunk's header, and what
-// shows below a line spans both. With drafter, a removed line takes a comment on the old side and every other line on
-// the new.
-function splitLines(hunks, drafter, below) {
+// splitRows are lines with the old beside the new: context on both sides, and each run of removed lines beside the
+// run of added lines after it, the shorter side padded with filler; what shows below a line spans both. With drafter,
+// a removed line takes a comment on the old side and every other line on the new.
+function splitRows(lines, drafter, below) {
   const half = (l, side) => l ? h("div", { class: "diff-half diff-" + l.kind }, drafter && (side === "old") === (l.kind === "removed") ? drafter.button(l) : null,
     h("span", { class: "diff-num" }, (side === "old" ? l.oldLine : l.newLine) || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l))
     : h("div", { class: "diff-half diff-filler" });
   const row = (old, now) => [h("div", { class: "diff-split-row" }, half(old, "old"), half(now, "new")),
-    old && old.kind === "removed" ? below(old) : [], now ? below(now) : []];
-  const rows = hunks.flatMap((hk) => {
-    const out = [h("div", { class: "diff-split-row" }, [0, 1].map(() => h("div", { class: "diff-half diff-hunk" }, h("span", { class: "diff-text" }, hunkHead(hk)))))];
-    for (let i = 0; i < hk.lines.length;) {
-      if (hk.lines[i].kind === "context") {
-        out.push(row(hk.lines[i], hk.lines[i]));
-        i++;
-        continue;
-      }
-      const removedLines = [], addedLines = [];
-      while (i < hk.lines.length && hk.lines[i].kind === "removed") removedLines.push(hk.lines[i++]);
-      while (i < hk.lines.length && hk.lines[i].kind === "added") addedLines.push(hk.lines[i++]);
-      for (let j = 0; j < Math.max(removedLines.length, addedLines.length); j++) out.push(row(removedLines[j], addedLines[j]));
+    ...(old && old.kind === "removed" ? below(old) : []), ...(now ? below(now) : [])];
+  const out = [];
+  for (let i = 0; i < lines.length;) {
+    if (lines[i].kind === "context") {
+      out.push(...row(lines[i], lines[i]));
+      i++;
+      continue;
     }
-    return out;
-  });
-  return h("div", { class: "diff-lines diff-split" }, rows);
+    const removedLines = [], addedLines = [];
+    while (i < lines.length && lines[i].kind === "removed") removedLines.push(lines[i++]);
+    while (i < lines.length && lines[i].kind === "added") addedLines.push(lines[i++]);
+    for (let j = 0; j < Math.max(removedLines.length, addedLines.length); j++) out.push(...row(removedLines[j], addedLines[j]));
+  }
+  return out;
 }
 
 // anchorOf is where line l of file f of diff d is: an added or unchanged line at its number in d's head, a removed one

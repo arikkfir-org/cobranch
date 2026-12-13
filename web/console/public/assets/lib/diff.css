@@ -1,5 +1,6 @@
 /* A diff (lib/diff.js): its counts and layout switch, a branch's card of its files, and each file's Diff card, its
-   lines unified or split, with threads and draft comments between them (lib/diffthreads.js). */
+   lines unified or split, with more of the file around them on request, and threads and draft comments between them
+   (lib/diffthreads.js). */
 .diff-stats { display: flex; align-items: center; gap: var(--space-8); min-height: 30px; color: var(--color-fg-default); font: var(--text-body-medium); }
 .diff-stats .spacer, .diff-card-header .spacer, .draft-comment-header .spacer, .diff-files-row .spacer, .diff-thread-resolved .spacer { flex: 1; }
 .diff-layout { flex: none; width: 240px; }
@@ -40,7 +41,7 @@
 .diff-lines { overflow-x: auto; font: var(--text-code-small); font-variant-ligatures: none; }
 .diff-rows { display: grid; width: max-content; min-width: 100%; }
 .diff-line, .diff-half { position: relative; display: flex; align-items: center; min-height: 22px; }
-.diff-hunk { padding-left: var(--space-16); background: var(--color-bg-selected); color: var(--color-fg-muted); }
+.diff-hunk { background: var(--color-bg-selected); color: var(--color-fg-muted); }
 .diff-hunk .diff-text { color: inherit; }
 .diff-num { flex: none; width: 44px; color: var(--color-fg-subtle); text-align: right; user-select: none; }
 .diff-sign { flex: none; width: 24px; color: var(--color-fg-subtle); text-align: center; user-select: none; }
@@ -63,6 +64,19 @@
 .diff-split .diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-split .diff-hunk .diff-text { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
 .diff-filler { background: var(--color-bg-sunken); }
+
+/* Expand gutter: a hunk's header, and the row after a file's last hunk, hold over the number columns the buttons that
+   show more of the lines around the change, each an icon in fg/muted on the row's bg/selected, as wide as a number
+   column (44px), or half a split half's numbers and sign (36px); hovered, bg/hover and fg/default. The header's text
+   starts at the sign column. */
+.diff-expand { display: flex; flex: none; align-self: stretch; width: 88px; }
+.diff-split .diff-expand { width: 72px; }
+.diff-split .diff-half > .diff-expand { padding-block: 0; }
+.diff-expand-button { display: grid; place-items: center; width: 44px; min-height: 22px; padding: 0; border: 0; background: none; color: var(--color-fg-muted); cursor: pointer; }
+.diff-split .diff-expand-button { width: 36px; }
+.diff-expand-button:hover { background: var(--color-bg-hover); color: var(--color-fg-default); }
+.diff-expand-button:disabled { cursor: default; opacity: 0.4; }
+.diff-expand-button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--color-border-focus); }
 
 /* Drafting: a line's comment button over its gutter, shown on hover, and the drafts beneath their lines. */
 .diff-comment {
