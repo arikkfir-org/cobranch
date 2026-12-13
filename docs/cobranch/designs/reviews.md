@@ -337,6 +337,9 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   of a gap of 20 or fewer, at once), and each file's Full file shows the whole file, its changes in place, or the
   changes alone again. The Console reads the file's text at the diff's head through the API's `blob` once its viewer
   first asks, so a diff costs nothing more until then; a file the API doesn't answer the text of (past 1 MiB) says so.
+- **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, what it
+  adds and removes, Viewed, Full file and its menu) stays at the top of the content, and when the file ends, the next
+  file's header takes its place.
 - **The requirements panel** names `main`'s required approvals and `ai`, and a Blocked branch says which failed, as
   [branch status](branch-status.md#the-console) lists its other checks.
 
