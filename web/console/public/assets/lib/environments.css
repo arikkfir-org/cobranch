@@ -55,6 +55,8 @@ a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underlin
 .environment-row .card-row-title > .icon { color: var(--color-fg-muted); }
 .environment-meta { display: flex; align-items: center; gap: var(--space-6); }
 .environment-meta > .environment-sha { padding-top: 0; }
+.environment-delivery { color: var(--color-fg-link); text-decoration: none; }
+.environment-delivery:hover { text-decoration: underline; }
 .targets-table { table-layout: fixed; }
 .targets-table th:nth-child(1) { width: 162px; }
 .targets-table th:nth-child(2) { width: 232px; }

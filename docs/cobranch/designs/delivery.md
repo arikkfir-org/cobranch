@@ -457,8 +457,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   from its pod while it runs and from the object store once it ended, and drawn as a run's log is: its colours and
   emphasis as its escape sequences say, which Raw keeps as written.
   Members read roots and logs; a visitor reads neither.
-- **The Delivery tab** lists the repository's environments, each with its branch, URL and newest delivery, and the
-  targets `main`'s file declares. A branch's header opens its environment's URL when exactly one of its environments
+- **The Delivery tab** lists the repository's environments, each with its branch, URL and newest delivery, whose number opens
+  its page, and the targets `main`'s file declares. A branch's header opens its environment's URL when exactly one of its environments
   has one.
 
 ## The chart
