@@ -59,6 +59,23 @@ spec:
         - name: {{ $fullname }}-{{ $component }}
           port: 80
     {{- end }}
+    {{- if and (eq $component "mcp-server") $prefix }}
+    # Clients find the MCP server's protected resource metadata with the well-known path before its own (RFC 9728): at
+    # the host's root, which the prefix's rule doesn't reach.
+    - matches:
+        - path:
+            type: Exact
+            value: {{ printf "/.well-known/oauth-protected-resource%s" $prefix | quote }}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /.well-known/oauth-protected-resource
+      backendRefs:
+        - name: {{ $fullname }}-{{ $component }}
+          port: 80
+    {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

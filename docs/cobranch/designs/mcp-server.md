@@ -89,8 +89,8 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
 - **The MCP server only points the way:** it answers `401` with the address of its protected resource metadata, which
   names the Auth server. It issues nothing and stores nothing.
 - **Clients find the Auth server's metadata** at `/.well-known/oauth-authorization-server` followed by the Auth server's
-  path, at its host's root. When the Auth server sits under a path, as on a single host, the chart routes that address
-  to it.
+  path, at its host's root, and the MCP server's at `/.well-known/oauth-protected-resource` followed by its path. When
+  either sits under a path, as on a single host, the chart routes that address to it.
 
 ### With an API key
 

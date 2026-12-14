@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
-// metadataPath is where the server publishes its protected resource metadata (RFC 9728), below its own URL.
+// metadataPath is where the server publishes its protected resource metadata (RFC 9728), as it serves alone. Under a
+// path, the chart routes the metadata's public URL here.
 const metadataPath = "/.well-known/oauth-protected-resource"
 
 // OAuth is where a client signs in with OAuth to use the server: Resource, the server's own public URL, which a client
@@ -27,7 +29,15 @@ func (o OAuth) challenge() string {
 	if !o.offered() {
 		return `Bearer realm="cobranch"`
 	}
-	return `Bearer realm="cobranch", resource_metadata="` + o.Resource.String() + metadataPath + `"`
+	return `Bearer realm="cobranch", resource_metadata="` + o.metadataURL() + `"`
+}
+
+// metadataURL is the public URL of the server's metadata: the well-known path inserted between the host of the server's
+// URL and its path (RFC 9728, section 3.1), where a client also finds it without the 401's pointer.
+func (o OAuth) metadataURL() string {
+	u := *o.Resource
+	u.Path, u.RawPath = metadataPath+strings.TrimSuffix(o.Resource.Path, "/"), ""
+	return u.String()
 }
 
 // serveMetadata answers the server's protected resource metadata: itself as the resource, and the Auth server as its one

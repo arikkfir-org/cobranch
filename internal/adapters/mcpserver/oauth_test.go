@@ -16,14 +16,18 @@ func TestOAuthPointsTheWay(t *testing.T) {
 	t.Parallel()
 	resource, _ := url.Parse("https://cobranch.example.com/mcp")    // a constant
 	authServer, _ := url.Parse("https://cobranch.example.com/auth") // a constant
+	ownHost, _ := url.Parse("https://mcp.cobranch.example.com")     // a constant
 	tests := []struct {
 		name          string
 		oauth         OAuth
 		wantChallenge string
 		wantMetadata  bool
 	}{
-		{name: "with OAuth", oauth: OAuth{Resource: resource, AuthServer: authServer},
-			wantChallenge: `Bearer realm="cobranch", resource_metadata="https://cobranch.example.com/mcp/.well-known/oauth-protected-resource"`,
+		{name: "with OAuth, under a path", oauth: OAuth{Resource: resource, AuthServer: authServer},
+			wantChallenge: `Bearer realm="cobranch", resource_metadata="https://cobranch.example.com/.well-known/oauth-protected-resource/mcp"`,
+			wantMetadata:  true},
+		{name: "with OAuth, on its own host", oauth: OAuth{Resource: ownHost, AuthServer: authServer},
+			wantChallenge: `Bearer realm="cobranch", resource_metadata="https://mcp.cobranch.example.com/.well-known/oauth-protected-resource"`,
 			wantMetadata:  true},
 		{name: "without", wantChallenge: `Bearer realm="cobranch"`},
 		{name: "with a resource but no Auth server", oauth: OAuth{Resource: resource}, wantChallenge: `Bearer realm="cobranch"`},
@@ -41,7 +45,7 @@ func TestOAuthPointsTheWay(t *testing.T) {
 			if recorder.Code != http.StatusUnauthorized || recorder.Header().Get("WWW-Authenticate") != tt.wantChallenge {
 				t.Errorf("no credential: %d, WWW-Authenticate %q; want 401, %q", recorder.Code, recorder.Header().Get("WWW-Authenticate"), tt.wantChallenge)
 			}
-			checkMetadata(t, handler, tt.wantMetadata, resource, authServer)
+			checkMetadata(t, handler, tt.wantMetadata, tt.oauth.Resource, authServer)
 		})
 	}
 }
