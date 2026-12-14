@@ -35,6 +35,10 @@ func TestArchivedBranchDiffAPI(t *testing.T) {
 					t.Errorf("diff = %s, want the change from c to a", body)
 				}
 			}},
+		{name: "one held to a file", viewer: withArchived(olivia), method: "GET", path: fixed(archivedPath(1, "/diff?path=README.md")),
+			wantStatus: 200, check: files(shaOf("c"), shaOf("c"), shaOf("a"), []string{"modified:README.md:+1-1"})},
+		{name: "a path up from the root", viewer: withArchived(olivia), method: "GET", path: fixed(archivedPath(1, "/diff?path=../secret")),
+			wantStatus: 400, wantCode: "path.invalid"},
 		{name: "its counts", viewer: withArchived(olivia), method: "GET", path: fixed(archivedPath(1, "/diff-counts")), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if c := decode[DiffCounts](t, body); text(c.Base) != shaOf("c") || c.Head != shaOf("a") || c.FileCount == 0 {

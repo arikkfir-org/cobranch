@@ -6399,6 +6399,7 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/diffPaths"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -6879,6 +6880,7 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/diffPaths"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -8467,6 +8469,7 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/sha"
+        - $ref: "#/components/parameters/diffPaths"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -9249,6 +9252,8 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/deliveryNumber"
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The delivery's roots' logs.
@@ -9256,6 +9261,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeliveryLogs"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9286,6 +9293,8 @@ paths:
           description: The container's name, such as terraform for a Terraform root's command, render for a Kubernetes root's render, or cobranch-checkout for the checkout's.
           schema:
             type: string
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The log.
@@ -9299,6 +9308,8 @@ paths:
             "text/plain; charset=utf-8":
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9546,6 +9557,8 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/runNumber"
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The run's logs.
@@ -9553,6 +9566,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RunLogs"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9576,6 +9591,8 @@ paths:
           description: The container's name, such as main for a script's, or cobranch-checkout for the checkout's.
           schema:
             type: string
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The log.
@@ -9589,6 +9606,8 @@ paths:
             "text/plain; charset=utf-8":
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -10120,6 +10139,24 @@ components:
         type: integer
         format: int64
         minimum: 1
+    fromLine:
+      name: fromLine
+      in: query
+      description: >-
+        The number of the first line to answer of the log, or of each log, counted from 1; without it the answer ends at
+        the log's last line.
+      schema:
+        type: integer
+        minimum: 1
+    lineCount:
+      name: lineCount
+      in: query
+      description: >-
+        How many lines to answer of the log, or of each log, at most: from fromLine, or else its last ones; every line
+        when left out.
+      schema:
+        type: integer
+        minimum: 1
     jobName:
       name: job
       in: path
@@ -10395,6 +10432,20 @@ components:
       description: The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
       schema:
         type: string
+    diffPaths:
+      name: path
+      in: query
+      description: >-
+        Holds the diff to these paths, as path=src&path=README.md: each a file's or a directory's, which holds every
+        file under it, from the repository's root and taken as it is, not as a pattern; at most 100. A file renamed into
+        them from elsewhere shows as added, and one renamed out of them as deleted. The whole diff when left out.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 100
+        items:
+          type: string
     waitForChange:
       name: waitSeconds
       in: query

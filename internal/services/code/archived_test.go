@@ -54,7 +54,7 @@ func TestArchivedBranchDiff(t *testing.T) {
 			if tt.live {
 				id = codetest.BranchID(f.repo, "feature/x")
 			}
-			got, err := f.service.ArchivedBranchDiff(t.Context(), viewer, f.repo, id)
+			got, err := f.service.ArchivedBranchDiff(t.Context(), viewer, f.repo, id, nil)
 			counts, countsErr := f.service.ArchivedBranchDiffCounts(t.Context(), viewer, f.repo, id)
 			if !sameError(err, tt.wantErr) || !sameError(countsErr, tt.wantErr) {
 				t.Fatalf("ArchivedBranchDiff error = %v, ArchivedBranchDiffCounts error = %v; want %v", err, countsErr, tt.wantErr)

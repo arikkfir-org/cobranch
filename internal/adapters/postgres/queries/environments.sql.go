@@ -485,6 +485,23 @@ func (q *Queries) EnvironmentForUpdate(ctx context.Context, repoID uuid.UUID, iD
 	return i, err
 }
 
+const environmentNamespace = `-- name: EnvironmentNamespace :one
+SELECT cluster_secret_id, namespace FROM environments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+`
+
+type EnvironmentNamespaceRow struct {
+	ClusterSecretID *uuid.UUID
+	Namespace       string
+}
+
+// EnvironmentNamespace reads a live environment's cluster secret and namespace, locking the environment.
+func (q *Queries) EnvironmentNamespace(ctx context.Context, id uuid.UUID) (EnvironmentNamespaceRow, error) {
+	row := q.db.QueryRow(ctx, environmentNamespace, id)
+	var i EnvironmentNamespaceRow
+	err := row.Scan(&i.ClusterSecretID, &i.Namespace)
+	return i, err
+}
+
 const environmentsOf = `-- name: EnvironmentsOf :many
 SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
@@ -576,6 +593,20 @@ func (q *Queries) FailEnvironment(ctx context.Context, arg FailEnvironmentParams
 		arg.ID,
 	)
 	return err
+}
+
+const forgetEnvironmentCluster = `-- name: ForgetEnvironmentCluster :one
+UPDATE environments SET cluster_secret_id = NULL WHERE id = $1 AND cluster_secret_id IS NOT NULL AND deleted_at IS NULL
+RETURNING namespace
+`
+
+// ForgetEnvironmentCluster has an environment that delivers through a cluster secret deliver into the installation's
+// own cluster from now on, in the namespace it has. It answers that namespace; no row for one that has no secret.
+func (q *Queries) ForgetEnvironmentCluster(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, forgetEnvironmentCluster, id)
+	var namespace string
+	err := row.Scan(&namespace)
+	return namespace, err
 }
 
 const hasActiveDelivery = `-- name: HasActiveDelivery :one

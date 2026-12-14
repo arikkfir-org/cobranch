@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, takes branches from push to merge, and files and tracks issues. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them; and it files and tracks issues. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -21,7 +21,7 @@ sequenceDiagram
 | --- | --- |
 | The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. Under the Console's host its path is `/mcp`, which no organization's slug may be. |
 | A credential | An API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
-| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, `repos.create`, to create repositories, and `issues.read` and `issues.write`, to file and change issues; deleting issues and managing labels take `issues.manage`, which Owner gives; reading a repository's code takes `repo.read` there, which Developer gives. |
+| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, `repos.create`, to create repositories, and `issues.read` and `issues.write`, to file and change issues; deleting issues and managing labels take `issues.manage`, which Owner gives; reading a repository's code takes `repo.read` there, which Developer gives, and so does starting, rerunning and cancelling runs, `jobs.run`, and redelivering, pausing and resuming environments, `delivery.run`. |
 
 ## In Claude's apps
 
@@ -66,6 +66,18 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
 | `delete_archived_branch` | Deletes an archived branch for good |
 | `list_annotations`, `set_annotation`, `delete_annotation` | A commit's annotations, its checks; sets or deletes the caller's own |
+| `list_jobs` | A repository's jobs that have run |
+| `list_runs`, `get_run`, `list_run_steps` | A repository's runs, by branch, commit, job or state; one; its steps, with how each ended |
+| `read_run_log`, `read_run_logs` | One container's log of a run, or every container's |
+| `run_job`, `start_run` | Starts a job that has a manual trigger, at a branch's head; starts a run that waits for a member |
+| `rerun_run`, `cancel_run` | Runs an ended run again; cancels a run that hasn't ended |
+| `post_event` | Posts an event, which runs the jobs that follow its name |
+| `list_environments`, `get_environment`, `list_environment_objects` | A repository's environments; one; what it holds |
+| `list_delivery_targets` | The targets main's `/cobranch.yaml` declares |
+| `list_deliveries`, `get_delivery`, `list_archived_branch_deliveries` | An environment's deliveries; one; an archived branch's |
+| `list_delivery_roots`, `list_delivery_terraform_roots` | A delivery's roots, with how each ended; what its Terraform roots change |
+| `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or every one's |
+| `redeliver_environment`, `pause_environment`, `resume_environment`, `start_delivery` | Delivers the head of an environment's branch again; pauses it; resumes it; starts a delivery that waits for a member |
 | `list_issues`, `get_issue` | An organization's issues, by state, assignee, repository, labels or text; one of them |
 | `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
 | `list_issue_branches`, `list_issue_activity` | The branches linked to an issue; what happened to it |
@@ -73,6 +85,10 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_labels`, `get_label`, `create_label`, `update_label`, `delete_label` | An organization's labels |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
+
+A diff, a branch's, an archived branch's or a commit's, is whole unless `path` names the files or directories to hold it to, such as `["src/auth", "README.md"]`: a directory holds every file under it, and a path is taken as it is, not as a pattern.
+
+A log tool answers a log's last 200 lines as `text`, or 200 from line `fromLine`, counted from 1; `lineCount` asks for another number.
 
 ### Conversation and reviews
 
@@ -83,15 +99,17 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 | `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, a page of threads newest first; one thread with its messages; one message |
 | `start_branch_thread`, `post_branch_message` | Starts a thread, on lines of a file at a commit with `anchor`; replies in one |
 | `list_branch_chat_updates` | The chat's changes after `updatesCursor`, which a list's page answers, to follow it |
+| `resolve_branch_thread` | Resolves a thread, or with `resolved` false opens it again |
+| `edit_branch_message`, `delete_branch_message` | Changes the body of one of the caller's messages; deletes a message, which keeps its place marked deleted |
 | `…_archived_branch_…` | The same for an archived branch's chat, by its `archivedBranchID` |
 | `…_issue_…` | The same for an issue's chat, by its `number` |
 | `…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…` | The same for the caller's own conversations; a thread with an agent asks it |
 | `list_reviews`, `get_review` | The reviews of a commit, such as a branch's head; one review |
 | `submit_review` | Reviews a commit: approved, changes_requested or neutral, with comments on lines that open threads on the branch's chat |
 | `request_review` | Asks the organization's AI reviewer to review a branch's head again |
-| `get_viewed_files` | The files of a branch the caller marked Viewed |
+| `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks files or, with `null`, takes their marks off |
 
-A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Reading a branch's chat takes `repo.read` and writing in it `messages.post`; an issue's takes `issues.read` and `issues.write`; submitting a review takes `reviews.submit`.
+A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Resolving a thread and editing or deleting a message take `ifMatch`: its `version`, as a list of threads shows it, or its `etag`. Reading a branch's chat takes `repo.read` and writing in it `messages.post`, and resolving another's thread or deleting another's message `messages.moderate`; an issue's takes `issues.read`, `issues.write` and `issues.manage`; submitting a review takes `reviews.submit`.
 
 ## Changing what was read, and waiting for a change
 

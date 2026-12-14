@@ -1361,7 +1361,7 @@ type ComplexityRoot struct {
 		CreatedByID              func(childComplexity int) int
 		DeletedBranch            func(childComplexity int, name string) int
 		Delivery                 func(childComplexity int, number int) int
-		DeliveryLogs             func(childComplexity int, number int) int
+		DeliveryLogs             func(childComplexity int, number int, fromLine *int, lineCount *int) int
 		DeliveryRoots            func(childComplexity int, number int) int
 		DeliveryTargets          func(childComplexity int) int
 		Description              func(childComplexity int) int
@@ -1457,7 +1457,7 @@ type ComplexityRoot struct {
 		IDTokenAudiences func(childComplexity int) int
 		IDTokensIssued   func(childComplexity int) int
 		Job              func(childComplexity int) int
-		Logs             func(childComplexity int) int
+		Logs             func(childComplexity int, fromLine *int, lineCount *int) int
 		Number           func(childComplexity int) int
 		QueuedAt         func(childComplexity int) int
 		Reason           func(childComplexity int) int
@@ -1899,7 +1899,7 @@ type RepositoryResolver interface {
 	Environment(ctx context.Context, obj *Repository, id string) (*Environment, error)
 	Delivery(ctx context.Context, obj *Repository, number int) (*Delivery, error)
 	DeliveryRoots(ctx context.Context, obj *Repository, number int) ([]*DeliveryRoot, error)
-	DeliveryLogs(ctx context.Context, obj *Repository, number int) ([]*DeliveryLog, error)
+	DeliveryLogs(ctx context.Context, obj *Repository, number int, fromLine *int, lineCount *int) ([]*DeliveryLog, error)
 	ArchivedBranchDeliveries(ctx context.Context, obj *Repository, id string, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error)
 	DeliveryTargets(ctx context.Context, obj *Repository) ([]*DeliveryTarget, error)
 	Runs(ctx context.Context, obj *Repository, sha *string, job *string, branch *string, branchID *string, states []RunState, query *string, first int, after *string) (*RunPage, error)
@@ -1914,7 +1914,7 @@ type RepositoryResolver interface {
 	JobPrincipals(ctx context.Context, obj *Repository) ([]*Grantee, error)
 }
 type RunResolver interface {
-	Logs(ctx context.Context, obj *Run) ([]*RunLog, error)
+	Logs(ctx context.Context, obj *Run, fromLine *int, lineCount *int) ([]*RunLog, error)
 	Steps(ctx context.Context, obj *Run) ([]*RunStep, error)
 }
 type SecretResolver interface {
@@ -8516,7 +8516,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Repository.DeliveryLogs(childComplexity, args["number"].(int)), true
+		return e.ComplexityRoot.Repository.DeliveryLogs(childComplexity, args["number"].(int), args["fromLine"].(*int), args["lineCount"].(*int)), true
 	case "Repository.deliveryRoots":
 		if e.ComplexityRoot.Repository.DeliveryRoots == nil {
 			break
@@ -9036,7 +9036,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			break
 		}
 
-		return e.ComplexityRoot.Run.Logs(childComplexity), true
+		args, err := ec.field_Run_logs_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Run.Logs(childComplexity, args["fromLine"].(*int), args["lineCount"].(*int)), true
 	case "Run.number":
 		if e.ComplexityRoot.Run.Number == nil {
 			break
@@ -11875,8 +11880,8 @@ extend type Repository {
   delivery(number: Int!): Delivery @visitor
   "The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them: null unless the delivery is there, empty before it planned them, and to a visitor, since a root's reason says what its command, or the target's cluster, answered; takes repo.read."
   deliveryRoots(number: Int!): [DeliveryRoot!] @visitor
-  "The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read."
-  deliveryLogs(number: Int!): [DeliveryLog!] @visitor
+  "The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and the escape sequences a terminal reads as the command wrote them: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow, each held to lineCount lines from fromLine, counted from 1, or to its last lineCount lines without fromLine, or to every line from fromLine without lineCount. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read."
+  deliveryLogs(number: Int!, fromLine: Int, lineCount: Int): [DeliveryLog!] @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
   archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage @visitor
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
@@ -12549,9 +12554,10 @@ type Run {
   """
   Its logs, the checkout's first and then by container, with the values the run masks hidden: as the controller kept
   them once it ended, from its pod while it runs, when they are live and grow. None for a run that never started a pod,
-  such as a webhook's or an agent's.
+  such as a webhook's or an agent's. Each is held to lineCount lines from fromLine, counted from 1, or to its last
+  lineCount lines without fromLine, or to every line from fromLine without lineCount.
   """
-  logs: [RunLog!]! @visitor
+  logs(fromLine: Int, lineCount: Int): [RunLog!]! @visitor
   """
   Its steps, its pod's containers in the order they run (the checkout's, the job's init containers', then its
   containers'): as the controller kept them once it ended, from its pod while it runs. None for a run that never started
@@ -21332,6 +21338,22 @@ func (ec *executionContext) field_Repository_deliveryLogs_args(ctx context.Conte
 		return nil, err
 	}
 	args["number"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "fromLine",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["fromLine"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "lineCount",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["lineCount"] = arg2
 	return args, nil
 }
 
@@ -21746,6 +21768,28 @@ func (ec *executionContext) field_Repository_viewedFiles_args(ctx context.Contex
 		return nil, err
 	}
 	args["branch"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Run_logs_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "fromLine",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["fromLine"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "lineCount",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["lineCount"] = arg1
 	return args, nil
 }
 
@@ -48853,7 +48897,7 @@ func (ec *executionContext) _Repository_deliveryLogs(ctx context.Context, field 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Repository().DeliveryLogs(ctx, obj, fc.Args["number"].(int))
+			return ec.Resolvers.Repository().DeliveryLogs(ctx, obj, fc.Args["number"].(int), fc.Args["fromLine"].(*int), fc.Args["lineCount"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*DeliveryLog) graphql.Marshaler {
@@ -50639,7 +50683,8 @@ func (ec *executionContext) _Run_logs(ctx context.Context, field graphql.Collect
 			return ec.fieldContext_Run_logs(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Run().Logs(ctx, obj)
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Run().Logs(ctx, obj, fc.Args["fromLine"].(*int), fc.Args["lineCount"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*RunLog) graphql.Marshaler {
@@ -50649,7 +50694,7 @@ func (ec *executionContext) _Run_logs(ctx context.Context, field graphql.Collect
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Run_logs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Run_logs(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Run",
 		Field:      field,
@@ -50658,6 +50703,17 @@ func (ec *executionContext) fieldContext_Run_logs(_ context.Context, field graph
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_RunLog(ctx, field)
 		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Run_logs_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }

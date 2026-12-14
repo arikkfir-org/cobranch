@@ -236,15 +236,26 @@ that guesses.
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_jobs` | The repository's jobs | `repo.read` |
-| `list_runs`, `get_run` | Runs by branch, commit, job or state; one, with its steps | `repo.read` |
-| `read_run_log` | A run's log, one container's tail or a range | `repo.read` |
-| `start_run` | Starts a job that has a manual trigger, at a branch's head | `jobs.run` |
+| `list_jobs` | The repository's jobs that have run | `repo.read` |
+| `list_runs`, `get_run` | Runs by branch, commit, job or state; one | `repo.read` |
+| `list_run_steps` | A run's steps, its containers, with how each ended | `repo.read` |
+| `read_run_log`, `read_run_logs` | One container's log of a run, or each one's: its last 200 lines unless a range is asked for | `repo.read` |
+| `run_job` | Starts a job that has a manual trigger, at a branch's head | `jobs.run` |
+| `start_run` | Starts a run that waits for a member, its commit pushed from outside the organization | `jobs.run` |
 | `rerun_run`, `cancel_run` | Runs a finished run again; cancels a live one | `jobs.run` |
-| `list_environments`, `get_environment` | A repository's environments; one, with its state and objects | `repo.read` |
-| `list_deliveries`, `get_delivery` | An environment's deliveries; one, with its roots | `repo.read` |
-| `read_delivery_log` | A delivery's log, by root and container | `repo.read` |
-| `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the environment's commit again; pauses or resumes it | `delivery.run` |
+| `post_event` | Posts an event, which runs the jobs that follow its name | `jobs.run` |
+| `list_environments`, `get_environment` | A repository's environments; one, with its state | `repo.read` |
+| `list_environment_objects` | What an environment holds, each object with its health | `repo.read` |
+| `list_delivery_targets` | The targets main's `/cobranch.yaml` declares | `repo.read` |
+| `list_deliveries`, `get_delivery` | An environment's deliveries; one | `repo.read` |
+| `list_archived_branch_deliveries` | An archived branch's deliveries | `repo.read` |
+| `list_delivery_roots`, `list_delivery_terraform_roots` | A delivery's roots, with how each ended; what its Terraform roots change | `repo.read` |
+| `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or each one's: its last 200 lines unless a range is asked for | `repo.read` |
+| `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the head of the environment's branch again; pauses or resumes it | `delivery.run` |
+| `start_delivery` | Starts a delivery that waits for a member, its commit pushed from outside the organization | `delivery.run` |
+
+A log tool answers the log as `text`, a field of data. The REST API and GraphQL take the same range: `lineCount` lines
+from `fromLine`, or a log's last `lineCount` lines without it.
 
 ### Issues
 
@@ -282,9 +293,9 @@ A branch is linked to an issue with `link_branch_issue` and unlinked with `unlin
   documents, the Console's page-view counter, and deprecated operations whose replacements have tools. A second list
   names the operations whose tools are still to come, and ends empty with slice 7. A pull request that adds an operation
   adds its tool.
-- **Fewer tools than operations.** The API has 269 operations, and many differ only in where they apply: a thread is
-  posted the same way in a branch, an issue, a repository or an agent's conversation. One tool with a `where` argument
-  covers each such family, so a model sees about half as many tools as there are operations.
+- **One tool per operation.** Each REST operation has its own tool, named for what it does and where: a thread is posted
+  with `post_branch_message` in a branch and `post_issue_message` in an issue. A model picks a tool by its name without
+  guessing a `where`, and a client that loads tools as it needs them pays nothing for the rest.
 - **Clients that load tools on demand,** as Claude does, pay nothing for the breadth.
 - **Dangerous tools are marked destructive,** such as deleting a repository or an organization, so a client asks its
   person first.
@@ -388,7 +399,7 @@ Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can 
 | A grant is read only or read and write, optionally held to organizations | Enough to make a safe grant easy; finer limits are what roles are for | Agreed 2026-12-14 |
 | Code is written with Git; no tool writes files, and the server says so | Git for Git, MCP for operations | Decided 2026-12-14 |
 | The tools cover the whole REST API, kept complete by a test | If it's doable through the API, it's doable through MCP | Decided 2026-12-14 |
-| Tools are shaped by hand, each naming the operations it performs | One tool per operation would be twice as many, most of them near copies | Agreed 2026-12-14 |
+| One tool per REST operation, its arguments and results read from the API's contract | Coverage is checked operation by operation and a tool can't drift from the API; a client loads the tools it needs, so their number, about 260, costs little. Replaces the first draft's tools shaped by hand | Decided 2026-12-14 |
 | Cobranch starts Claude through webhooks for events, a product feature of its own | Works with what Claude can receive today, and with any other receiver | Agreed 2026-12-14 |
 | Stateless Streamable HTTP on MCP 2026-07-28, with earlier revisions answered | The current revision; no sessions to store, so any replica serves any call | Agreed 2026-12-14 |
 | The official Go SDK, pinned | It tracks the protocol's revisions | Agreed 2026-12-14 |

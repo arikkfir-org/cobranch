@@ -69,6 +69,16 @@ SELECT e.id, e.repo_id, e.branch, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.cluster_secret_id IS NOT DISTINCT FROM sqlc.narg(cluster_secret_id)::uuid AND e.namespace = @namespace AND e.deleted_at IS NULL;
 
+-- ForgetEnvironmentCluster has an environment that delivers through a cluster secret deliver into the installation's
+-- own cluster from now on, in the namespace it has. It answers that namespace; no row for one that has no secret.
+-- name: ForgetEnvironmentCluster :one
+UPDATE environments SET cluster_secret_id = NULL WHERE id = @id AND cluster_secret_id IS NOT NULL AND deleted_at IS NULL
+RETURNING namespace;
+
+-- EnvironmentNamespace reads a live environment's cluster secret and namespace, locking the environment.
+-- name: EnvironmentNamespace :one
+SELECT cluster_secret_id, namespace FROM environments WHERE id = @id AND deleted_at IS NULL FOR UPDATE;
+
 -- MarkOutOfSync turns a paused environment Out of sync while a newer commit waits.
 -- name: MarkOutOfSync :exec
 UPDATE environments SET sync_status = 'out_of_sync' WHERE id = @id AND sync_status <> 'out_of_sync';
