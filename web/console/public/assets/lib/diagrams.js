@@ -151,6 +151,13 @@ function parse(text, doc) {
   return doc.importNode(clean(svg), true);
 }
 
+// diagramSource is the source of the Mermaid diagram a block of a message's HTML holds, or null for any other
+// element: a pre whose one child is code marked language-mermaid, as the API answers a fenced mermaid block.
+export function diagramSource(node) {
+  const code = node.tagName === "PRE" && node.children.length === 1 ? node.children[0] : null;
+  return code && code.tagName === "CODE" && code.className === "language-mermaid" ? code.textContent : null;
+}
+
 // drawingWidth is the width a drawing has at full size, in pixels, as its viewBox says it ("minX minY width
 // height"), or 0 when it says none: Mermaid sizes a drawing to its viewBox and lets its document shrink it.
 export function drawingWidth(viewBox) {
