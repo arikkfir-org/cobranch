@@ -14996,6 +14996,7 @@ components:
           description: One of the organization's own agents, by name in any case.
         required:
           type: boolean
+          description: Whether its agent's approval is required wherever it reviews.
         repositories:
           type: [array, "null"]
           description: At most 100 distinct patterns of repositories' slugs; null for every repository.

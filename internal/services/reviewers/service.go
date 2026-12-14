@@ -229,8 +229,12 @@ func (s *Service) OfRepository(ctx context.Context, v Viewer, orgID, repoID uuid
 		return nil, fmt.Errorf("reading the viewer's own permissions: %w", err)
 	}
 	if !slices.Contains(own, repos.PermRead) {
-		if err := s.authz.Can(ctx, v.ID, repos.PermRead, auth.ScopeRepository, repoID); err != nil {
+		err := s.authz.Can(ctx, v.ID, repos.PermRead, auth.ScopeRepository, repoID)
+		if errors.Is(err, auth.ErrForbidden) {
 			return nil, repos.ErrNotFound
+		}
+		if err != nil {
+			return nil, fmt.Errorf("checking the viewer may read the repository: %w", err)
 		}
 		return nil, fmt.Errorf("%w: a repository's reviewers are its readers' of their own", auth.ErrForbidden)
 	}
