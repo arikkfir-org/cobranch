@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,7 +25,8 @@ const reasonRetired = "Cancelled: the agent is retired, since main's /" + git.Se
 // syncAgents brings the repository's agents in line with the /cobranch.yaml the push leaves at the default branch's
 // tip, in the push's transaction, when the push moves that branch: it records each agent the file declares, bringing a
 // retired one back, and retires the others, cancelling their tasks
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.md, "Repository agents"). It
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/repo-agents.md, "Repository agents"); then
+// it works out again the status of the organization's branches that require a username the agents left or took. It
 // refuses the push, naming the line, with a *git.RefusedError for an agent that lists a permission beyond the ceiling
 // or names a model the organization doesn't have. A file that doesn't parse never reaches the tip: the push is refused
 // before.
@@ -57,7 +59,30 @@ func syncAgents(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 		}
 		names = append(names, d.Name)
 	}
-	return retireAgents(ctx, q, orgID, push, names)
+	if err := retireAgents(ctx, q, orgID, push, names); err != nil {
+		return err
+	}
+	held := make([]string, 0, len(current))
+	for _, r := range current {
+		if u := derefString(r.Username); u != "" {
+			held = append(held, u)
+		}
+	}
+	return restatusNaming(ctx, q, movedUsernames(held, names)...)
+}
+
+// movedUsernames are the usernames that one of before and after holds and the other doesn't, in any case: those a
+// change of a repository's agents left or took.
+func movedUsernames(before, after []string) []string {
+	var out []string
+	for _, pair := range [][2][]string{{before, after}, {after, before}} {
+		for _, u := range pair[0] {
+			if !slices.ContainsFunc(pair[1], func(v string) bool { return strings.EqualFold(u, v) }) {
+				out = append(out, u)
+			}
+		}
+	}
+	return out
 }
 
 // mainAgents reads the agents the push's /cobranch.yaml at the default branch's tip declares, and the ceiling it

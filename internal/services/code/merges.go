@@ -114,7 +114,9 @@ func reviewerBlocked(c Check, short string) string {
 	case ReviewerNotReviewing:
 		return "none of " + c.Name + "'s reviewers takes " + short
 	case ReviewerMissing:
-		return "no agent is named " + c.Name
+		return "no one has the username " + c.Name
+	case ReviewerCannotApprove:
+		return c.Name + " can't approve " + short + ": " + c.Reason
 	}
 	return c.Name + " didn't approve " + short
 }

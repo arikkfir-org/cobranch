@@ -314,6 +314,42 @@ func TestRestatusNaming(t *testing.T) {
 	}
 }
 
+// TestRepositoryAgentUsernames checks that another repository's main, declaring an agent and then dropping it, works
+// out again the status of the branches that require the username it takes and then frees.
+func TestRepositoryAgentUsernames(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	olivia := person("Olivia", "olivia@example.com")
+	s := reviewing{f: f, t: t}
+	s.requires(git.ReviewRequirements{Reviewers: []string{"writer"}})
+	secretMain := func(old, sha, file string) func() {
+		return func() {
+			p := refs(f.secret.ID, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: old, New: sha}}, commit(sha, olivia))
+			settings := git.TipSettings{Branch: "main"}
+			if file != "" {
+				settings = tip(t, "main", "blob-"+sha[:1], file)
+			}
+			f.push(t, p, settings)
+		}
+	}
+	steps := []struct {
+		name string
+		do   func()
+		want string
+	}{
+		{name: "nobody has the username", do: s.push(git.ZeroSHA, shaC, 1), want: "blocked writer:missing"},
+		{name: "secret's main declares writer", do: secretMain(git.ZeroSHA, shaA, "agents:\n  writer:\n    description: Writes\n"),
+			want: "blocked writer:cannot_approve: lacks reviews.submit on this repository"},
+		{name: "secret's main drops writer, which frees the username", do: secretMain(shaA, shaB, ""), want: "blocked writer:missing"},
+	}
+	for _, step := range steps {
+		step.do()
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
 // TestRequiredOrganizationReviewer checks that an organization's required reviewer is required wherever it reviews,
 // that its approval counts toward approvals, and that changes requested by a reviewer nobody requires don't block.
 func TestRequiredOrganizationReviewer(t *testing.T) {

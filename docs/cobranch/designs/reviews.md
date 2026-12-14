@@ -279,9 +279,10 @@ Comments drafted on lines stay in the browser until the review is submitted, so 
 words, icons and tones are [the design system’s](design-system.md#status-language).
 
 - **A branch's page** shows each reviewer's latest verdict on the head, earlier heads' reviews folded, and each agent's
-  review task: Waiting, Queued, Running, Failed with its reason, or its review. Its Review agents card asks an agent
-  reviewing it for another review, or starts one that waits; the organization's and the repository's settings list the
-  reviewers ([review agents](review-agents.md#the-console)).
+  review task: Waiting, Queued, Running, Failed with its reason, or its review. Its Reviewers card lists each agent
+  reviewing it and each person its base requires, how they stand and why one can't approve, and asks an agent for
+  another review, or starts one that waits; a person's row has no button. The organization's and the repository's
+  settings list the reviewers ([review agents](review-agents.md#the-console)).
 - **Its Files changed tab** (`…/branches/<branch>?tab=changes`: a query, since a branch's name may hold `/`;
   `…/changes/<branch>` sends there), its tab counting the files the diff changes, shows the branch's diff against
   `main`: a card listing its files, then file by
