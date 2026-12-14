@@ -125,16 +125,19 @@ The MCP server keeps nothing between calls, so any replica answers any call.
 - **It holds no database connection, no secrets key and no cluster access.** Its only upstream is the REST server's URL.
   A break-in at the MCP server reaches nothing a caller couldn't already call.
 - **Arguments and results are REST's,** unchanged: a tool takes its operation's path and query parameters and the
-  properties of its body, by their names, and answers the operation's object, with the same camelCase fields, typed IDs
-  and timestamps, as structured content. Both schemas are read from the API's document when the server starts, so the
-  document stays the one place that says them. A model that has seen a branch from one tool recognizes it from another.
+  properties of its body, by their names, and its headers, named in camel case (`ifMatch`, `ifNoneMatch`), and answers
+  the operation's object, with the same camelCase fields, typed IDs and timestamps, as structured content. Both schemas
+  are read from the API's document when the server starts, so the document stays the one place that says them. A model
+  that has seen a branch from one tool recognizes it from another.
 - **Results stay small.** A list is one page, and a page with one after it answers `nextCursor` beside its items, to
   pass back as `cursor`, alone: it holds the page's filters and size too; a log is its tail unless a range is asked for;
   a diff can be held to named paths. A file is its text up to 1 MiB today, and a line range once the REST API takes one.
 - **A refusal is a tool error Claude can act on:** the REST problem's `code` and detail, such as `branch.not_ready` with
   what the merge still needs. An object the key can't see is `not_found`, as in REST.
-- **Writes carry the version they were decided on.** A tool that changes an object takes the `version` its read
-  returned, and a stale one is refused, as `If-Match` is in REST.
+- **Writes carry the version they were decided on.** A result carries its answer's ETag as `etag`, as REST's `ETag`
+  header gives it. A tool that changes an object takes that `etag` as `ifMatch`, or the object's bare version where its
+  ETag is that number, and a stale one is refused, as `If-Match` is in REST. Where REST refuses a change without
+  `If-Match`, the tool requires `ifMatch`.
 - **Tools say what they do:** each is marked read-only, changing or destructive, so Claude's own tool permissions can
   ask before a merge or a delete.
 - **Every tool is listed to every caller.** Whether a call is allowed is decided when it is made, by the caller's
@@ -161,15 +164,17 @@ guessing.
 | Files changed | The branch's diff against its base | `get_branch_diff` |
 | Checks and commit statuses | [Annotations](branch-status.md#annotations) and [runs](jobs.md) | `list_annotations`, `list_runs`, `read_run_log` |
 | Reviews | [Reviews](reviews.md) of a commit | `list_reviews`, `submit_review` |
-| Review comments and the conversation | The branch's [chat](agents.md) threads | `list_threads`, `read_thread`, `post_message`, `resolve_thread` |
+| Review comments and the conversation | The branch's [chat](agents.md) threads | `list_branch_threads`, `get_branch_thread`, `post_branch_message`, `resolve_branch_thread` |
 | Merge | Merge | `merge_branch` |
 | Deployments | [Environments and deliveries](delivery.md) | `get_environment`, `get_delivery` |
 | Writing files through the API | Git, always | none |
 | Code search | Finding files by path; full-text search isn't built yet | `find_files` |
 
 - **Following without polling.** A tool that reads something that changes (a branch, a run, a commit's reviews, a
-  thread) takes the `version` of the last answer and `waitSeconds`, up to 50: it answers when the object changes, or
-  says it hasn't. This is the REST API's own wait, passed through.
+  thread) takes the `etag` of the last answer as `ifNoneMatch`, and `waitSeconds`, up to 50: it answers when the object
+  changes, or `unchanged: true` with the same `etag` once the time is up. The MCP server waits in the REST API's own
+  waits, of up to 15 seconds each, asking again until the time is up, and its bound stays under the minute MCP clients
+  give a call by default.
 
 ## Tools
 
@@ -195,13 +200,16 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_branches` | Live branches, or archived ones, with each one's status | `repo.read` |
+| `list_branches` | Live branches, with each one's status | `repo.read` |
 | `get_branch` | One branch: head, status, what a merge needs, description, issue | `repo.read` |
-| `get_branch_diff` | Its diff against its base, whole or for named paths | `repo.read` |
+| `get_branch_diff`, `count_branch_changes` | Its diff against its base, whole or for named paths; how many files and lines it changes | `repo.read` |
+| `get_markdown_diff` | A Markdown file's change between two commits, rendered with its changes marked | `repo.read` |
 | `set_branch_description` | Writes the branch's description | `repo.push` |
 | `link_branch_issue` | Sets or clears the issue the branch works on | `issues.write` |
 | `merge_branch` | Merges a branch that is ready | `repo.merge` |
 | `delete_branch`, `restore_branch` | Deletes a branch, which archives it; restores an archived one | `repo.push` |
+| `list_archived_branches`, `get_archived_branch`, `get_archived_branch_diff`, `count_archived_branch_changes` | Archived branches, by name, person, issue or merge; one by its ID; its diff as archived; its counts | `repo.read` |
+| `delete_archived_branch` | Deletes an archived branch for good | `repo.manage` |
 | `list_annotations` | A commit's annotations | `repo.read` |
 | `set_annotation`, `delete_annotation` | Sets or removes the key's own annotation on a commit | `annotations.write` |
 
@@ -209,12 +217,20 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_threads` | The threads of a branch's chat, an issue's, or the repository's conversation | `repo.read` or `issues.read` |
-| `read_thread` | One thread's messages | The same |
-| `post_message` | Starts a thread, on a file's line where the chat is a branch's, or replies in one | `messages.post` |
-| `resolve_thread` | Resolves a thread, or reopens it | `messages.post` |
-| `list_reviews`, `get_review` | The reviews of a commit; one, with its findings | `repo.read` |
-| `submit_review` | Submits the key's review of a commit, with comments that open threads | `reviews.submit` |
+| `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, its review comments and discussion; one thread, with its messages; one message | `repo.read` |
+| `start_branch_thread`, `post_branch_message` | Starts a thread, on lines of a file at a commit with `anchor`; replies in one. `askedAgentID` asks one of the organization's agents, whose task answers in the thread | `messages.post` |
+| `resolve_branch_thread` | Resolves a thread, or reopens it | `messages.post`, or `messages.moderate` for another's |
+| `edit_branch_message`, `delete_branch_message` | Changes the caller's own message; deletes one, which keeps its place | `messages.post`, or `messages.moderate` to delete another's |
+| `list_branch_chat_updates` | The chat's changes after a cursor, to follow it | `repo.read` |
+| The same nine for an archived branch's chat (`…_archived_branch_…`) and an issue's (`…_issue_…`) | An archived branch's chat stays open; an issue's chat is its comments | `repo.read` and `messages.post`; `issues.read` and `issues.write` |
+| The same nine for the caller's own conversations (`…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…`) | Which only the caller reads; a thread with an agent asks it | `repo.read` or `org.read` |
+| `list_reviews`, `get_review` | The reviews of a commit; one | `repo.read` |
+| `submit_review` | Submits the caller's review of a commit, with comments that open threads on the branch's chat | `reviews.submit` |
+| `request_review` | Asks the organization's AI reviewer to review a branch's head again | `repo.push` |
+| `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks them, or takes the marks off | `repo.read` |
+
+One tool per operation: where two operations differ only by what holds the chat, each has its own tool rather than one
+that guesses.
 
 ### Jobs and delivery
 
@@ -257,8 +273,9 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 - **Complete by test, not by promise.** Every tool names the REST operations it performs. A test walks the API's
   document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
   one list: those that serve a run's, a task's or a delivery's own token, those only a session may call, the public OIDC
-  documents, and the Console's page-view counter. A second list names the operations whose tools are still to come, and
-  ends empty with slice 7. A pull request that adds an operation adds its tool.
+  documents, the Console's page-view counter, and deprecated operations whose replacements have tools. A second list
+  names the operations whose tools are still to come, and ends empty with slice 7. A pull request that adds an operation
+  adds its tool.
 - **Fewer tools than operations.** The API has 269 operations, and many differ only in where they apply: a thread is
   posted the same way in a branch, an issue, a repository or an agent's conversation. One tool with a `where` argument
   covers each such family, so a model sees about half as many tools as there are operations.

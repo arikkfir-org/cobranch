@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, and creates repositories. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -56,20 +56,68 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `blame_file` | Which commit last changed each line of a file |
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
+| `list_branches`, `get_branch` | A repository's live branches; one of them, Cobranch's pull request: its head, status, checks, what a merge still needs, description and issue |
+| `get_branch_diff`, `count_branch_changes` | A branch's change against `main`, file by file; how many files and lines it changes |
+| `get_markdown_diff` | A Markdown file's change between two commits, rendered with what changed marked |
+| `set_branch_description` | Writes a branch's description, as a pull request's |
+| `merge_branch` | Merges a Ready branch into `main` |
+| `delete_branch`, `restore_branch` | Deletes a branch's ref, which archives it; brings an archived branch back |
+| `list_archived_branches`, `get_archived_branch` | A repository's archived branches; one of them, by its ID |
+| `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
+| `delete_archived_branch` | Deletes an archived branch for good |
+| `list_annotations`, `set_annotation`, `delete_annotation` | A commit's annotations, its checks; sets or deletes the caller's own |
+
+A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
+
+### Conversation and reviews
+
+A branch's chat is its review comments and discussion, and an issue's chat is its comments: threads of Markdown messages, some on lines of a file. Each person also has conversations of their own, about an organization, a repository or with an agent, which only they read. Each holder of a chat has its own tools, by the same names.
+
+| Tool | What it does |
+| --- | --- |
+| `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, a page of threads newest first; one thread with its messages; one message |
+| `start_branch_thread`, `post_branch_message` | Starts a thread, on lines of a file at a commit with `anchor`; replies in one |
+| `list_branch_chat_updates` | The chat's changes after `updatesCursor`, which a list's page answers, to follow it |
+| `…_archived_branch_…` | The same for an archived branch's chat, by its `archivedBranchID` |
+| `…_issue_…` | The same for an issue's chat, by its `number` |
+| `…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…` | The same for the caller's own conversations; a thread with an agent asks it |
+| `list_reviews`, `get_review` | The reviews of a commit, such as a branch's head; one review |
+| `submit_review` | Reviews a commit: approved, changes_requested or neutral, with comments on lines that open threads on the branch's chat |
+| `request_review` | Asks the organization's AI reviewer to review a branch's head again |
+| `get_viewed_files` | The files of a branch the caller marked Viewed |
+
+A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Reading a branch's chat takes `repo.read` and writing in it `messages.post`; an issue's takes `issues.read` and `issues.write`; submitting a review takes `reviews.submit`.
+
+### Webhooks
+
+| Tool | What it does |
+| --- | --- |
 | `list_webhooks`, `list_repository_webhooks`, `get_webhook` | An organization's or a repository's webhooks; one of them. Never a signing secret or a header's value |
 | `create_webhook`, `create_repository_webhook` | Adds a webhook, and answers its signing secret, this once |
 | `replace_webhook`, `delete_webhook` | Changes a webhook, keeping a header's value where the header is given without one; deletes it |
 | `replace_webhook_signing_secret` | Replaces a webhook's signing secret, and answers the new one, this once |
 | `list_webhook_deliveries` | A webhook's deliveries, newest first, with how each ended |
 
-A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
+Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too.
+
+## Changing what was read, and waiting for a change
+
+An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.
+
+| To | Pass | And the tool |
+| --- | --- | --- |
+| Change an object only while it is the one you read | The read's `etag` as `ifMatch` | Answers the changed object, or the REST API's `412` once it changed meanwhile. Where the REST API refuses a change without `If-Match`, the tool requires `ifMatch`; `*` changes whichever is there. |
+| Wait for an object or a list to change | The last answer's `etag` as `ifNoneMatch`, and `waitSeconds`, up to 50 | Answers as soon as it changes, or `{"etag": …, "unchanged": true}` once the time is up. Ask again with the same `etag` to wait on. |
+| Know whether you still hold the latest | The last answer's `etag` as `ifNoneMatch` alone | Answers it again if it changed, or `unchanged` at once. |
+
+The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
 
 ## Starting Claude when something happens
 
-A webhook posts an event to an HTTPS address when it happens, so Claude can start on it instead of asking. Managing webhooks takes `webhooks.manage`, which Owner gives in the organization and Maintainer in a repository.
+A webhook posts an event to an HTTPS address when it happens, so Claude can start on it instead of asking.
 
 1. In Claude Code, give a routine an API trigger, and keep its URL and token.
-2. In Cobranch, add a webhook to the organization or a repository, in the Console's settings or with `create_webhook`: the trigger's URL, the events to start on, such as `review.submitted`, body format `text`, and two headers, `Authorization` as `Bearer <token>` and `anthropic-version` as `2023-06-01`. The headers' values are sealed, and never shown again.
+2. In Cobranch, add a webhook to the organization or a repository, with `create_webhook` or `create_repository_webhook`: the trigger's URL, the events to start on, such as `review.submitted`, body format `text`, and two headers, `Authorization` as `Bearer <token>` and `anthropic-version` as `2023-06-01`. The headers' values are sealed, and never shown again.
 3. Write the routine's prompt to say what to do with the event it is given, which names what happened and where, and connect the routine to Cobranch as above, so it reads the rest through the tools.
 
 The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `review.submitted`, `message.posted`, `issue.changed` and `delivery.ended`. A post that fails is tried again for a day, and `list_webhook_deliveries` shows how each ended.
@@ -82,3 +130,4 @@ The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `r
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
 | A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
+| A tool's error with `precondition.failed` | The object changed since the read whose `etag` the call passed as `ifMatch`: read it again, and decide again. |
