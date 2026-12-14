@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
@@ -271,7 +272,7 @@ func reviewStateOf(state ReviewState) code.ReviewState {
 
 func review(r code.Review) *Review {
 	return &Review{ID: r.ID.String(), Sha: r.SHA, State: reviewStates[r.State], Body: r.Body, HTML: r.HTML, Reviewer: commitPrincipal(r.Reviewer),
-		ByPerson: r.ByPerson, SubmittedAt: r.SubmittedAt.UTC()}
+		ByPerson: r.ReviewerKind == auth.KindUser, ReviewerKind: string(r.ReviewerKind), SubmittedAt: r.SubmittedAt.UTC()}
 }
 
 // annotationStatuses maps the domain's annotation statuses to the schema's, and back.

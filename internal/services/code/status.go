@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 )
 
@@ -37,7 +38,7 @@ const (
 	CheckAnnotation CheckKind = "annotation"
 	// CheckLinearHistory is the base requiring that no commit to merge is a merge.
 	CheckLinearHistory CheckKind = "linear_history"
-	// CheckApprovals is the base requiring approvals of the branch's head, people's and the AI reviewer's.
+	// CheckApprovals is the base requiring approvals of the branch's head, people's, agents' and API keys'.
 	CheckApprovals CheckKind = "approvals"
 	// CheckChangesRequested is a reviewer whose latest review of the branch's head requests changes, where the base
 	// requires reviews.
@@ -102,8 +103,8 @@ type Check struct {
 	Met      bool
 }
 
-// AIReviewer is what the AI reviewer's check of a branch follows from: the reviewer, why it reviews none of the
-// branch's pushes (ErrNoReviewer, ErrReviewerNoModel, ErrReviewerSuspended or ErrReviewOff; nil when it reviews
+// AIReviewer is what the AI reviewer's checks of a branch follow from, its own approval and the approvals its approval
+// counts toward: the reviewer, why it reviews none of the branch's pushes (ErrNoReviewer, ErrReviewerNoModel, ErrReviewerSuspended or ErrReviewOff; nil when it reviews
 // them), and its latest review task of the branch's head, nil without one.
 type AIReviewer struct {
 	ID     uuid.UUID
@@ -114,7 +115,8 @@ type AIReviewer struct {
 // Standing is what a branch's status follows from: whether it waits for the push worker, its base's requirements,
 // what Git's objects say of it against its base, the annotations on its head, the reviews of its head in the order
 // they were submitted and who is behind it (its author and the pusher who first brought it, whose approvals don't
-// count), the AI reviewer where its base requires its approval, and whether a merge took its head into its base.
+// count), the AI reviewer where its base requires its approval or approvals, and whether a merge took its head into
+// its base.
 type Standing struct {
 	Waiting      bool
 	Requirements git.Requirements
@@ -197,15 +199,14 @@ func reviewChecks(requirements git.ReviewRequirements, reviews []Review, authors
 	return checks
 }
 
-// approvalsCheck is how a head's approvals meet required, counting each person's latest review that approves it,
-// besides those of authors, and the AI reviewer's: an approval is an approval. Other agents' and API keys' don't
-// count, since a branch's author may direct them. While the approvals fall short, the reviewer's open review task of
-// the head keeps the check pending, with the task's state.
+// approvalsCheck is how a head's approvals meet required, counting each latest review that approves it by a person,
+// an agent or an API key, besides those of authors: an approval is an approval. Jobs' don't count, since a job runs
+// the branch's own code. While the approvals fall short, the AI reviewer's open review task of the head keeps the
+// check pending, with the task's state.
 func approvalsCheck(required int, latest []Review, authors []uuid.UUID, reviewer AIReviewer) Check {
 	approvals := 0
 	for _, r := range latest {
-		counted := r.ByPerson || isReviewer(r, reviewer.ID)
-		if r.State == ReviewApproved && counted && !slices.Contains(authors, r.Reviewer.ID) {
+		if r.State == ReviewApproved && approves(r.ReviewerKind) && !slices.Contains(authors, r.Reviewer.ID) {
 			approvals++
 		}
 	}
@@ -245,6 +246,12 @@ func aiCheck(latest []Review, reviewer AIReviewer) Check {
 		c.AI = AIUnreviewed
 	}
 	return c
+}
+
+// approves reports whether an approval by a principal of kind counts towards a branch's required approvals: a
+// person's, an agent's or an API key's does.
+func approves(kind auth.Kind) bool {
+	return kind == auth.KindUser || kind == auth.KindAgent || kind == auth.KindAPIKey
 }
 
 // isReviewer reports whether r is the AI reviewer's review.

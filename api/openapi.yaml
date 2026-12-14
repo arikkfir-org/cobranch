@@ -12413,8 +12413,8 @@ components:
           type: string
           description: >-
             annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to
-            merge; approvals, approvals of its head, people's besides its author's and its pusher's, and the AI
-            reviewer's; changes_requested,
+            merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its
+            pusher's; changes_requested,
             a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of
             its head; up_to_date, its base's tip in it.
           enum: [annotation, linear_history, approvals, changes_requested, ai, up_to_date]
@@ -12468,9 +12468,8 @@ components:
       type: object
       description: >-
         The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review
-        requesting changes, at least approvals latest reviews approving it, people's besides its author's and its
-        pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving
-        it.
+        requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its
+        author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
       required: [approvals, requiresAIReview]
       properties:
         approvals:
@@ -13857,7 +13856,7 @@ components:
     Review:
       type: object
       description: A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
-      required: [id, sha, state, body, html, byPerson, submittedAt]
+      required: [id, sha, state, body, html, byPerson, reviewerKind, submittedAt]
       properties:
         id:
           type: string
@@ -13879,7 +13878,13 @@ components:
           $ref: "#/components/schemas/Principal"
         byPerson:
           type: boolean
-          description: Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't.
+          description: Whether its reviewer is a person.
+        reviewerKind:
+          type: string
+          description: >-
+            Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people,
+            agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's;
+            jobs' don't.
         submittedAt:
           type: string
           format: date-time

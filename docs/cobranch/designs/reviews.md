@@ -72,7 +72,7 @@ branches:
     requires:
       annotations: [ci/build]
       reviews:
-        approvals: 1   # approvals of the head, a person's or the AI reviewer's; 0 by default
+        approvals: 1   # approvals of the head, a person's, an agent's or an API key's; 0 by default
         ai: true       # the AI reviewer's own approval is required; false by default
 ```
 
@@ -86,10 +86,11 @@ status](branch-status.md#branch-status), in the same order of rules: Processing 
 - **Of the head only.** A review is of a commit, so a branch's new head starts with none: people approve again, and the
   AI reviewer reviews the new head on its own. A person's approval doesn't survive a push, for now ([question
   1](#open-questions)).
-- **`approvals` counts people and the AI reviewer.** Users whose latest review of the head approves it, except the user
-  who pushed the head first and the user who authored it, and the AI reviewer when its latest review of the head approves
-  it: an approval is an approval, so with `approvals: 1` a person's or the reviewer's is enough. Other agents' and jobs'
-  reviews show, but don't count. At most 10.
+- **`approvals` counts every approval but a job's.** An approval is an approval: each principal whose latest review of
+  the head approves it counts, a person, an agent (the AI reviewer or any other) or an API key (an outside agent acting
+  through one), except whoever pushed the head first and whoever authored it. With `approvals: 1`, any one of them is
+  enough. A job's review shows but doesn't count: a job runs the branch's own code, so a branch could approve itself. At
+  most 10.
 - **The count waits for the reviewer.** While it falls short and the AI reviewer's task for the head is waiting, queued
   or running, the branch is Processing, as it is while a required annotation runs, rather than Blocked.
 - **Changes requested blocks.** Where the base requires reviews, any reviewer whose latest review of the head requests
@@ -106,7 +107,7 @@ status](branch-status.md#branch-status), in the same order of rules: Processing 
 
 | A Blocked branch says | When |
 | --- | --- |
-| `main requires 2 approvals of its head, and it has 1` | The head has fewer approvals, people's and the AI reviewer's, than `approvals` |
+| `main requires 2 approvals of its head, and it has 1` | The head has fewer approvals than `approvals` |
 | `Dana requested changes on its head` | A reviewer's latest review of the head requests changes |
 | `The AI reviewer requested changes on its head` | `ai` is required and its latest review of the head requests changes |
 | `The AI reviewer reviewed its head without approving it` | `ai` is required and its latest review of the head, or its task for it, ended without approving it |
@@ -458,7 +459,7 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 | Change requests resolved one by one, approvals that survive a push, reviews of `main`'s own pushes and path rules naming reviewers come later | Keeps this slice to its issue | Proposed |
 | A person's approval doesn't survive a push | A review is of a commit; question 1 | Proposed |
 | The reviewer reviews every repository once its organization gave it a model, unless the repository's file says `enabled: false` | The model is the organization's decision to pay; question 2 | Proposed |
-| The AI reviewer's approval counts toward `approvals` as a person's does, in every repository; other agents' and jobs' don't | The owner, 2026-12-14: "approval is approval", the norm, not an option a repository turns on. The reviewer is the organization's own, which no author steers; an agent or job a branch's author can direct would let them approve their own work. Question 3 | Agreed 2026-12-14 |
+| Every approval counts toward `approvals`, a person's, an agent's or an API key's, in every repository; not its pusher's or author's, nor a job's | The owner, 2026-12-14: "approval is approval", the norm, not an option a repository turns on, and agents reviewing is the point of AI review. A job runs the branch's own code, so a branch could approve itself through one. Question 3 | Agreed 2026-12-14 |
 
 ## Open questions
 
@@ -470,7 +471,7 @@ Proposed among the [decisions](#decisions):
 2. **The reviewer reviews every repository once its organization gave it a model,** and a repository turns it off with
    `enabled: false`. The model choice is the organization's decision to pay for reviews.
 3. **Only people's approvals count toward `approvals`.** An agent's verdict counts only where a requirement names it, as
-   `ai` names the reviewer, so automation can't stand in for people's eyes. Overturned by the owner on 2026-12-14: the
-   AI reviewer's approval counts as a person's, everywhere.
+   `ai` names the reviewer, so automation can't stand in for people's eyes. Overturned by the owner on 2026-12-14: every
+   approval counts but a job's, everywhere.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

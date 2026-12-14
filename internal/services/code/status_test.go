@@ -2,10 +2,12 @@ package code_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 )
@@ -69,7 +71,7 @@ func TestEvaluate(t *testing.T) {
 func TestEvaluateReviews(t *testing.T) {
 	alice, bob, carol, agent := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	by := func(id uuid.UUID, name string, state code.ReviewState) code.Review {
-		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ByPerson: id != agent}
+		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ReviewerKind: kindOf(id, agent)}
 	}
 	two := git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 2}}
 	none := git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{}}
@@ -92,14 +94,14 @@ func TestEvaluateReviews(t *testing.T) {
 			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), by(bob, "Bob", code.ReviewApproved), by(carol, "Carol", code.ReviewApproved)},
 			Authors: []uuid.UUID{alice, bob}},
 			want: code.StatusBlocked, wantChecks: []code.Check{approvals(1), upToDate}},
-		{name: "an agent's approval doesn't count", in: code.Standing{Requirements: two, Facts: git.Facts{Ahead: 1},
+		{name: "an agent's approval counts", in: code.Standing{Requirements: two, Facts: git.Facts{Ahead: 1},
 			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), by(agent, "AI reviewer", code.ReviewApproved)}},
-			want: code.StatusBlocked, wantChecks: []code.Check{approvals(1), upToDate}},
+			want: code.StatusReady, wantChecks: []code.Check{approvals(2), upToDate}},
 		{name: "a reviewer's latest review counts", in: code.Standing{Requirements: two, Facts: git.Facts{Ahead: 1},
 			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), by(bob, "Bob", code.ReviewApproved), by(alice, "Alice", code.ReviewNeutral)}},
 			want: code.StatusBlocked, wantChecks: []code.Check{approvals(1), upToDate}},
 		{name: "a gone reviewer's approval doesn't count", in: code.Standing{Requirements: two, Facts: git.Facts{Ahead: 1},
-			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), {ID: uuid.New(), State: code.ReviewApproved, ByPerson: true}}},
+			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), {ID: uuid.New(), State: code.ReviewApproved, ReviewerKind: auth.KindUser}}},
 			want: code.StatusBlocked, wantChecks: []code.Check{approvals(1), upToDate}},
 		{name: "changes requested by anyone block, an agent's too", in: code.Standing{Requirements: none, Facts: git.Facts{Ahead: 1},
 			Reviews: []code.Review{by(agent, "AI reviewer", code.ReviewChangesRequested), by(alice, "Alice", code.ReviewChangesRequested)}},
@@ -131,7 +133,7 @@ func TestEvaluateReviews(t *testing.T) {
 func TestEvaluateAI(t *testing.T) {
 	alice, reviewer := uuid.New(), uuid.New()
 	by := func(id uuid.UUID, name string, state code.ReviewState) code.Review {
-		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ByPerson: id == alice}
+		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ReviewerKind: kindOf(id, reviewer)}
 	}
 	approved, changes := by(reviewer, "AI reviewer", code.ReviewApproved), by(reviewer, "AI reviewer", code.ReviewChangesRequested)
 	task := func(state code.ReviewTaskState, reason string) code.AIReviewer {
@@ -204,7 +206,7 @@ func checkEvaluate(t *testing.T, in code.Standing, want code.BranchStatus, wantC
 func TestEvaluateReviewerApproval(t *testing.T) {
 	alice, bob, reviewer := uuid.New(), uuid.New(), uuid.New()
 	by := func(id uuid.UUID, name string, state code.ReviewState) code.Review {
-		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ByPerson: id == alice}
+		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ReviewerKind: kindOf(id, reviewer, bob)}
 	}
 	approved := by(reviewer, "AI reviewer", code.ReviewApproved)
 	task := func(state code.ReviewTaskState) code.AIReviewer {
@@ -234,9 +236,9 @@ func TestEvaluateReviewerApproval(t *testing.T) {
 			want: code.StatusReady, wantChecks: []code.Check{approvals(2, 2, ""), upToDate}},
 		{name: "the reviewer's approval counts once", requirements: reviews(2, false), reviews: []code.Review{approved, approved},
 			reviewer: task(code.ReviewSucceeded), want: code.StatusBlocked, wantChecks: []code.Check{approvals(1, 2, ""), upToDate}},
-		{name: "another agent's approval doesn't count", requirements: reviews(1, false),
+		{name: "another agent's approval counts while the reviewer reviews", requirements: reviews(1, false),
 			reviews:  []code.Review{by(bob, "Bot", code.ReviewApproved)},
-			reviewer: task(code.ReviewSucceeded), want: code.StatusBlocked, wantChecks: []code.Check{approvals(0, 1, ""), upToDate}},
+			reviewer: task(code.ReviewRunning), want: code.StatusReady, wantChecks: []code.Check{approvals(1, 1, ""), upToDate}},
 		{name: "the reviewer still reviewing keeps the branch processing", requirements: reviews(1, false),
 			reviewer: task(code.ReviewRunning), want: code.StatusProcessing, wantChecks: []code.Check{approvals(0, 1, code.AIRunning), upToDate}},
 		{name: "a review task waiting for a member keeps the branch processing", requirements: reviews(1, false),
@@ -261,4 +263,43 @@ func TestEvaluateReviewerApproval(t *testing.T) {
 			checkEvaluate(t, code.Standing{Requirements: tt.requirements, Facts: git.Facts{Ahead: 1}, Reviews: tt.reviews, Reviewer: tt.reviewer}, tt.want, tt.wantChecks)
 		})
 	}
+}
+
+func TestEvaluateApprovalKinds(t *testing.T) {
+	one := git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}
+	tests := []struct {
+		name      string
+		kind      auth.Kind
+		authored  bool
+		want      code.BranchStatus
+		wantCount int
+	}{
+		{name: "a person's approval counts", kind: auth.KindUser, want: code.StatusReady, wantCount: 1},
+		{name: "an agent's approval counts", kind: auth.KindAgent, want: code.StatusReady, wantCount: 1},
+		{name: "an API key's approval counts", kind: auth.KindAPIKey, want: code.StatusReady, wantCount: 1},
+		{name: "a job's approval doesn't count", kind: auth.KindJob, want: code.StatusBlocked},
+		{name: "a delivery target's approval doesn't count", kind: auth.KindTarget, want: code.StatusBlocked},
+		{name: "an agent behind the head doesn't count", kind: auth.KindAgent, authored: true, want: code.StatusBlocked},
+		{name: "an API key behind the head doesn't count", kind: auth.KindAPIKey, authored: true, want: code.StatusBlocked},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id := uuid.New()
+			in := code.Standing{Requirements: one, Facts: git.Facts{Ahead: 1},
+				Reviews: []code.Review{{ID: uuid.New(), State: code.ReviewApproved, Reviewer: &code.Principal{ID: id}, ReviewerKind: tt.kind}}}
+			if tt.authored {
+				in.Authors = []uuid.UUID{id}
+			}
+			checkEvaluate(t, in, tt.want, []code.Check{{Kind: code.CheckApprovals, Count: tt.wantCount, Required: 1, Met: tt.wantCount == 1},
+				{Kind: code.CheckUpToDate, Met: true}})
+		})
+	}
+}
+
+// kindOf is the kind of the principal id: an agent where agents hold it, a person otherwise.
+func kindOf(id uuid.UUID, agents ...uuid.UUID) auth.Kind {
+	if slices.Contains(agents, id) {
+		return auth.KindAgent
+	}
+	return auth.KindUser
 }
