@@ -139,6 +139,7 @@ var RolePermissionLabels = []PermissionLabel{
 	{ID: "agents.create", Group: "Agents", Label: "Create agents"},
 	{ID: "secrets.read", Group: "Secrets", Label: "Read secrets"},
 	{ID: "secrets.manage", Group: "Secrets", Label: "Manage secrets"},
+	{ID: "webhooks.manage", Group: "Webhooks", Label: "Manage webhooks"},
 	{ID: "artifacts.create", Group: "Artifacts", Label: "Create artifacts"},
 	{ID: "artifacts.list", Group: "Artifacts", Label: "List artifacts"},
 	{ID: "artifacts.read", Group: "Artifacts", Label: "Read artifacts"},

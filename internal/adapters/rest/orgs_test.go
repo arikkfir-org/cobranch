@@ -38,6 +38,8 @@ import (
 	"cobranch.dev/internal/services/repos/repostest"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/secrets/secretstest"
+	"cobranch.dev/internal/services/webhooks"
+	"cobranch.dev/internal/services/webhooks/webhookstest"
 )
 
 // emptyOrgs returns the organizations' service over an empty store.
@@ -83,6 +85,8 @@ type orgFixture struct {
 	artifacts        *artifacts.Service
 	overviewStore    *overviewtest.Store
 	overview         *overview.Service
+	webhookStore     *webhookstest.Store
+	webhooks         *webhooks.Service
 	// providerKey and deployKey are Acme's own secret and website's, as the agents' store knows them.
 	providerKey, deployKey uuid.UUID
 }
@@ -120,6 +124,7 @@ func newOrgFixture(t *testing.T) *orgFixture {
 	f.codeStore, f.objects = codetest.NewStore(), codetest.NewObjects()
 	f.code = code.NewService(f.codeStore, f.objects, markdown.New(nil, nil), auth.NewAuthorizer(store))
 	f.setUpSecrets(store)
+	f.setUpWebhooks(store)
 	f.artifactStore = artifactstest.NewStore(store)
 	f.artifactStore.Now, f.artifactStore.RepoSlugs[f.website.ID] = now, "website"
 	f.artifacts = artifacts.NewService(f.artifactStore, auth.NewAuthorizer(store), markdown.New(nil, nil))
@@ -240,7 +245,8 @@ func (f *orgFixture) callWith(viewer *auth.Authentication, method, path, body st
 		req.Header[k] = v
 	}
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview,
+		WithWebhooks(f.webhooks))).ServeHTTP(rec, req)
 	return rec
 }
 

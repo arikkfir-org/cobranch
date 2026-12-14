@@ -194,6 +194,14 @@ func (s *IssueStore) Update(ctx context.Context, actor uuid.UUID, issue issues.I
 	return out, nil
 }
 
+// issueRepo is the ID of the repository issue is about; nil, which JSON writes as null, for none.
+func issueRepo(issue issues.Issue) *uuid.UUID {
+	if issue.Repository == nil {
+		return nil
+	}
+	return &issue.Repository.ID
+}
+
 // gone is why an issue's write found no row: issues.ErrNotFound when it was deleted, issues.ErrChanged when it is at
 // another version.
 func gone(ctx context.Context, q *queries.Queries, issue issues.Issue) error {
@@ -219,9 +227,10 @@ func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.I
 		if err := q.DeleteIssueEvents(ctx, &issue.ID); err != nil {
 			return fmt.Errorf("deleting the issue's activity: %w", err)
 		}
-		// Its subject is the organization's, not the issue's: the issue's activity went with it.
+		// Its subject is the organization's, not the issue's: the issue's activity went with it. Its repository is for
+		// the repository's webhooks.
 		return orgEvent(ctx, q, &issue.OrgID, actor, "issue.deleted", issue.OrgID,
-			map[string]any{"issue": issue.ID, "number": issue.Number, "title": issue.Title})
+			map[string]any{"issue": issue.ID, "number": issue.Number, "title": issue.Title, "repo": issueRepo(issue)})
 	})
 }
 

@@ -6,7 +6,7 @@ import "slices"
 // coverage test as one no outside client calls or one still to come, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, conversationTools, jobTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -246,3 +246,24 @@ var jobTools = []Tool{
 // in pages rather than all at once.
 var logLines = map[string]Default{"lineCount": {Value: 200,
 	Description: "How many lines to read of the log, or of each log, at most: from fromLine, or else its last ones. 200 when left out, with or without fromLine: ask for more, or read on from a later fromLine."}}
+
+// webhookTools manage the webhooks Cobranch posts an organization's or a repository's events to, such as a Claude
+// routine's API trigger, and read how each post went.
+var webhookTools = []Tool{
+	{Name: "list_webhooks", Operation: "listWebhooks",
+		Description: "An organization's own webhooks, which get its repositories' events too; never their headers' values or signing secrets. Takes webhooks.manage."},
+	{Name: "list_repository_webhooks", Operation: "listRepositoryWebhooks",
+		Description: "A repository's own webhooks; never their headers' values or signing secrets. Takes webhooks.manage on the repository."},
+	{Name: "create_webhook", Operation: "createWebhook",
+		Description: "Adds a webhook to an organization: Cobranch posts each event of the kinds it names, its repositories' included, to its URL, signed, and tries a refused post again for a day. Answers its signing secret, this once. With bodyFormat text the post is {\"text\": <the event's JSON>}, as a Claude routine's API trigger reads it; put the trigger's token in headers as Authorization, and its anthropic-version too. Takes webhooks.manage, and reading what its events carry: repo.read, and issues.read for issue.changed and message.posted."},
+	{Name: "create_repository_webhook", Operation: "createRepositoryWebhook",
+		Description: "Adds a webhook to a repository, which gets that repository's events alone; otherwise as create_webhook. Takes webhooks.manage on the repository, and reading what its events carry: issues.read there for issue.changed and message.posted."},
+	{Name: "get_webhook", Operation: "getWebhook", Description: "One of an organization's webhooks, its repositories' included, by ID."},
+	{Name: "replace_webhook", Operation: "replaceWebhook",
+		Description: "Replaces a webhook's URL, events, body format and headers; a header named without a value keeps the value it has, and one left out is dropped. ifMatch is the webhook's etag or version, or * for whichever is there. Takes webhooks.manage on it, and reading what its events carry, as create_webhook."},
+	{Name: "delete_webhook", Operation: "deleteWebhook", Description: "Deletes a webhook and its deliveries. ifMatch is its etag or version, or * for whichever is there. Takes webhooks.manage on it."},
+	{Name: "replace_webhook_signing_secret", Operation: "replaceWebhookSigningSecret",
+		Description: "Gives a webhook a new signing secret and answers it, this once; the old one stops signing at once. Takes webhooks.manage on it."},
+	{Name: "list_webhook_deliveries", Operation: "listWebhookDeliveries",
+		Description: "A page of a webhook's deliveries, newest first, kept 30 days: each event as its receiver got it, and how posting it went. A page with one after it answers nextCursor: pass it as cursor for the next. Takes webhooks.manage on it and reading what its events carry: repo.read where it lives, and issues.read there for issue.changed and message.posted."},
+}

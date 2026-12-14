@@ -1808,6 +1808,247 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/webhooks:
+    get:
+      operationId: listWebhooks
+      summary: The organization's own webhooks, which get its repositories' events too, oldest first, never with their headers' values or their signing secrets; takes webhooks.manage at the organization. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The webhooks.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookList"
+        "304":
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createWebhook
+      summary: Adds a webhook to the organization's settings, which Cobranch posts each event it names to, of the organization and of every repository of it, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage at the organization. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Each post is signed in X-Cobranch-Signature, sha256= and the hex HMAC-SHA256 of its body keyed with the signing secret, and names the event's kind in X-Cobranch-Event and the delivery in X-Cobranch-Delivery; the event's own id tells a repeat. The headers' values are sealed and never shown again. The receiver is an https URL, which Cobranch never posts to inside the cluster it runs in; a delivery whose receiver doesn't answer 2xx is tried again, after waits that double, for a day. An organization keeps at most 20 webhooks of its own (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewWebhook"
+      responses:
+        "201":
+          description: The webhook, with its signing secret.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The webhook's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedWebhook"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/webhooks/{webhookID}:
+    get:
+      operationId: getWebhook
+      summary: One of the organization's webhooks, its repositories' included, never with its headers' values or its signing secret; takes webhooks.manage where it lives.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/webhookID"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The webhook.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "304":
+          description: The caller holds the webhook as it is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: replaceWebhook
+      summary: Replaces what the body sets of a webhook, its receiver, its events, its body's format and its headers; a header without a value keeps the one it has, and a header left out goes. Takes webhooks.manage where it lives. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Deliveries already queued post to it as it is when each is tried. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/webhookID"
+        - $ref: "#/components/parameters/ifMatchWebhook"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookChange"
+      responses:
+        "200":
+          description: The webhook as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteWebhook
+      summary: Deletes a webhook and its deliveries; takes webhooks.manage where it lives. Deliveries not yet posted are never posted. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/webhookID"
+        - $ref: "#/components/parameters/ifMatchWebhook"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/webhooks/{webhookID}/signing-secret:
+    post:
+      operationId: replaceWebhookSigningSecret
+      summary: Gives a webhook a new signing secret, which the answer holds this once, in place of the one it has, which signs no post after; takes webhooks.manage where it lives. A lost secret can't be read again, only replaced. Without a secrets key to seal with, the answer is 409 secrets_key.missing.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/webhookID"
+      responses:
+        "200":
+          description: The webhook, with its new signing secret.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedWebhook"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/webhooks/{webhookID}/deliveries:
+    get:
+      operationId: listWebhookDeliveries
+      summary: A page of a webhook's deliveries, newest first, each with its event as its posts carry it and how posting it went; takes webhooks.manage where the webhook lives. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Deliveries are kept for 30 days. With If-None-Match and wait, it waits up to wait seconds for the page to change, a delivery queued or tried, before it answers 304.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/webhookID"
+        - name: cursor
+          in: query
+          description: Where the page starts, as the previous page's Link names it; the newest delivery when left out. Opaque.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: How many deliveries the page holds at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The page's deliveries, newest first.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Link:
+              description: The next page, as rel="next" (RFC 8288), relative to this page's URL; absent after the last page.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDeliveryList"
+        "304":
+          description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/artifacts:
     get:
       operationId: listOrganizationArtifacts
@@ -5372,6 +5613,79 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Secret"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/webhooks:
+    get:
+      operationId: listRepositoryWebhooks
+      summary: The repository's own webhooks, oldest first, never with their headers' values or their signing secrets; takes webhooks.manage on the repository. Each is read, changed and deleted under /orgs/{org}/webhooks/{webhookID}. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The webhooks.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookList"
+        "304":
+          description: The webhooks are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createRepositoryWebhook
+      summary: Adds a webhook to the repository's settings, which Cobranch posts each event of the repository it names to, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage on the repository. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Its posts are those of an organization's webhook (createWebhook). A repository keeps at most 20 webhooks (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewWebhook"
+      responses:
+        "201":
+          description: The webhook, with its signing secret.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The webhook's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedWebhook"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -10224,6 +10538,14 @@ components:
       x-go-name: Name
       schema:
         type: string
+    webhookID:
+      name: webhookID
+      in: path
+      required: true
+      description: One of the organization's webhooks, its repositories' included, by ID.
+      schema:
+        type: string
+        format: uuid
     thread:
       name: thread
       in: path
@@ -10294,6 +10616,12 @@ components:
       name: If-Match
       in: header
       description: The ETag of the secret the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+      schema:
+        type: string
+    ifMatchWebhook:
+      name: If-Match
+      in: header
+      description: The ETag of the webhook the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
       schema:
         type: string
     ifMatchMirror:
@@ -14091,6 +14419,404 @@ components:
         name:
           type: string
         value:
+          type: string
+    WebhookEventKind:
+      type: string
+      description: >-
+        A kind of event a webhook may want: push, a push to one of a repository's refs; branch.merged, a branch whose
+        commits main took; branch.status_changed, a branch whose status Cobranch worked out anew, never as Processing, which
+        says it is working it out; review.submitted, a review submitted on
+        a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a
+        private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from
+        one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
+        none.
+      enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended]
+    WebhookBodyFormat:
+      type: string
+      description: >-
+        How a webhook's posts carry their event; event, the event itself, or text, {"text": ...} with the event's JSON
+        as the text, which a receiver that starts an agent with a text, such as a Claude scheduled task's API trigger,
+        takes as it is.
+      enum: [event, text]
+    Webhook:
+      type: object
+      description: >-
+        A webhook of the organization's or of one of its repositories, as its managers see it: never its headers' values
+        or its signing secret.
+      required: [id, orgID, url, events, bodyFormat, headerNames, signingSecretHint, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgID:
+          type: string
+          format: uuid
+        repositoryID:
+          type: string
+          format: uuid
+          description: The repository it belongs to, whose events alone it gets; absent for the organization's own, which gets every repository's.
+        url:
+          type: string
+          description: The receiver's https URL.
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookEventKind"
+        bodyFormat:
+          $ref: "#/components/schemas/WebhookBodyFormat"
+        headerNames:
+          type: array
+          description: The headers each post carries, by name; their values are sealed and never shown.
+          items:
+            type: string
+        signingSecretHint:
+          type: string
+          description: The last characters of its signing secret, to tell it from another.
+        version:
+          type: integer
+          format: int64
+          description: Its version, which every change bumps and its ETag carries.
+        createdByID:
+          type: string
+          format: uuid
+          description: Who added it; absent once they are gone.
+        createdAt:
+          type: string
+          format: date-time
+        updatedByID:
+          type: string
+          format: uuid
+          description: Who last changed it; absent once they are gone.
+        updatedAt:
+          type: string
+          format: date-time
+    WebhookList:
+      type: object
+      required: [webhooks]
+      properties:
+        webhooks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Webhook"
+    SignedWebhook:
+      type: object
+      description: A webhook with its signing secret, which Cobranch shows this once.
+      required: [webhook, signingSecret]
+      properties:
+        webhook:
+          $ref: "#/components/schemas/Webhook"
+        signingSecret:
+          type: string
+          description: The key of each post's signature, X-Cobranch-Signature, sha256= and the hex HMAC-SHA256 of the post's body; shown this once.
+    WebhookHeader:
+      type: object
+      description: A header each of a webhook's posts carries, such as a receiver's credential.
+      required: [name, value]
+      properties:
+        name:
+          type: string
+          description: A header's name, at most 100 characters, none Cobranch sets itself (Content-Type, Host and the like, or any X-Cobranch- one).
+        value:
+          type: string
+          description: One line of at most 8 KiB; sealed as it arrives and never shown again.
+    WebhookHeaderChange:
+      type: object
+      description: A header of a changed webhook; without a value, it keeps the one the header of that name has.
+      required: [name]
+      properties:
+        name:
+          type: string
+        value:
+          type: string
+    NewWebhook:
+      type: object
+      description: What makes a webhook.
+      required: [url, events]
+      properties:
+        url:
+          type: string
+          description: The receiver's https URL, at most 2048 characters, without credentials, which go in a header.
+        events:
+          type: array
+          description: The kinds of events it wants, at least one.
+          items:
+            $ref: "#/components/schemas/WebhookEventKind"
+        bodyFormat:
+          $ref: "#/components/schemas/WebhookBodyFormat"
+        headers:
+          type: array
+          description: The headers each post carries, at most 4.
+          items:
+            $ref: "#/components/schemas/WebhookHeader"
+    WebhookChange:
+      type: object
+      description: What a webhook becomes; a header without a value keeps the one it has, and a header left out goes.
+      required: [url, events, bodyFormat, headers]
+      properties:
+        url:
+          type: string
+          description: The receiver's https URL, at most 2048 characters, without credentials, which go in a header.
+        events:
+          type: array
+          description: The kinds of events it wants, at least one.
+          items:
+            $ref: "#/components/schemas/WebhookEventKind"
+        bodyFormat:
+          $ref: "#/components/schemas/WebhookBodyFormat"
+        headers:
+          type: array
+          description: The headers each post carries, at most 4; one named without a value keeps the value it has.
+          items:
+            $ref: "#/components/schemas/WebhookHeaderChange"
+    WebhookDeliveryState:
+      type: string
+      description: Where a delivery stands; pending, not yet posted, or posted and refused and due again; delivered, its receiver answered 2xx; failed, its receiver's address is one webhooks may not reach, or a day of tries passed.
+      enum: [pending, delivered, failed]
+    WebhookDelivery:
+      type: object
+      description: The delivery of one event to one webhook, and how posting it went.
+      required: [id, eventID, eventKind, event, state, queuedAt, attemptCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The delivery's, which its posts name in X-Cobranch-Delivery.
+        eventID:
+          type: string
+          format: uuid
+        eventKind:
+          $ref: "#/components/schemas/WebhookEventKind"
+        event:
+          $ref: "#/components/schemas/WebhookEvent"
+        state:
+          $ref: "#/components/schemas/WebhookDeliveryState"
+        queuedAt:
+          type: string
+          format: date-time
+        dueAt:
+          type: string
+          format: date-time
+          description: When a pending delivery is tried next.
+        attemptCount:
+          type: integer
+          description: How many times it was posted.
+        attemptedAt:
+          type: string
+          format: date-time
+          description: When it was last posted; absent before the first.
+        statusCode:
+          type: integer
+          description: What the receiver answered last; absent when no answer came.
+        reason:
+          type: string
+          description: Why the last post failed; absent when none did.
+        endedAt:
+          type: string
+          format: date-time
+          description: When it was delivered or failed for good.
+    WebhookDeliveryList:
+      type: object
+      required: [deliveries]
+      properties:
+        deliveries:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookDelivery"
+    WebhookEvent:
+      type: object
+      x-go-type: json.RawMessage
+      description: >-
+        What a webhook's post carries, as its body or wrapped as text: an event's id, which a receiver ignores a repeat
+        by, its kind and time, who did it, and the IDs, names and REST URLs of what it happened to, which the receiver
+        reads through the API with its own credential. Each kind names its own: push a push; branch.merged and
+        branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a
+        thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action;
+        run.ended a run; delivery.ended a delivery. URLs are absent when the installation's REST API has no public URL.
+      required: [id, kind, at, actor, organization]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/WebhookEventKind"
+        at:
+          type: string
+          format: date-time
+        actor:
+          type: object
+          description: Who did it, a person, an agent, a job, a delivery target or Cobranch itself, by kind.
+          required: [id]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            kind:
+              type: string
+        organization:
+          $ref: "#/components/schemas/WebhookEventPlace"
+        repository:
+          $ref: "#/components/schemas/WebhookEventPlace"
+        action:
+          type: string
+          description: What happened to the issue of an issue.changed event.
+          enum: [created, changed, deleted, branch_linked, branch_unlinked]
+        push:
+          type: object
+          required: [id, commitCount, refCount, refs]
+          properties:
+            id:
+              type: string
+              format: uuid
+            commitCount:
+              type: integer
+            refCount:
+              type: integer
+            refs:
+              type: array
+              description: The first 50 refs it moved, each from old to new; a zero object name for a ref it created or deleted.
+              items:
+                type: object
+                required: [name, old, new]
+                properties:
+                  name:
+                    type: string
+                  old:
+                    type: string
+                  new:
+                    type: string
+        branch:
+          $ref: "#/components/schemas/WebhookEventBranch"
+        review:
+          type: object
+          required: [id, sha, state, branches]
+          properties:
+            id:
+              type: string
+              format: uuid
+            sha:
+              type: string
+            state:
+              type: string
+            branches:
+              type: array
+              items:
+                $ref: "#/components/schemas/WebhookEventBranch"
+            url:
+              type: string
+        issue:
+          type: object
+          required: [id, number, title]
+          properties:
+            id:
+              type: string
+              format: uuid
+            number:
+              type: integer
+            identifier:
+              type: string
+            title:
+              type: string
+            url:
+              type: string
+        thread:
+          $ref: "#/components/schemas/WebhookEventItem"
+        message:
+          $ref: "#/components/schemas/WebhookEventItem"
+        run:
+          type: object
+          required: [id, number, state, sha, ref]
+          properties:
+            id:
+              type: string
+              format: uuid
+            number:
+              type: integer
+              format: int64
+            state:
+              type: string
+            sha:
+              type: string
+            ref:
+              type: string
+            job:
+              type: object
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+            url:
+              type: string
+        delivery:
+          type: object
+          required: [id, number, kind, state, environment]
+          properties:
+            id:
+              type: string
+              format: uuid
+            number:
+              type: integer
+              format: int64
+            kind:
+              type: string
+            state:
+              type: string
+            sha:
+              type: string
+            environment:
+              type: object
+              required: [id, branch]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                branch:
+                  type: string
+            url:
+              type: string
+    WebhookEventPlace:
+      type: object
+      description: An organization or a repository an event happened in.
+      required: [id, slug]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        url:
+          type: string
+    WebhookEventBranch:
+      type: object
+      description: A branch an event names, with its head, and for a change of its status the status and the one before.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        head:
+          type: string
+        status:
+          type: string
+        previousStatus:
+          type: string
+        url:
+          type: string
+    WebhookEventItem:
+      type: object
+      description: A thread or a message an event names.
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
           type: string
     Grantee:
       type: object
