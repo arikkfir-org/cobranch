@@ -47,13 +47,13 @@ func issueOf(i issues.Issue) Issue {
 		out.DescriptionHTML = &i.DescriptionHTML
 	}
 	if i.Assignee != nil {
-		out.Assignee = &Principal{Id: i.Assignee.ID, DisplayName: i.Assignee.DisplayName}
+		out.Assignee = &Principal{Id: i.Assignee.ID, DisplayName: i.Assignee.DisplayName, Username: optional(i.Assignee.Username)}
 	}
 	if t := i.Task; t != nil {
 		out.Task = &IssueTask{Number: t.Number, State: TaskState(t.State)}
 	}
 	if i.CreatedBy != nil {
-		out.CreatedBy = &Principal{Id: i.CreatedBy.ID, DisplayName: i.CreatedBy.DisplayName}
+		out.CreatedBy = &Principal{Id: i.CreatedBy.ID, DisplayName: i.CreatedBy.DisplayName, Username: optional(i.CreatedBy.Username)}
 	}
 	if r := i.Repository; r != nil {
 		out.Repository = &IssueRepository{Id: r.ID, Slug: r.Slug, Name: r.Name}
@@ -393,7 +393,7 @@ func (a api) ListIssueActivity(ctx context.Context, req ListIssueActivityRequest
 func issueEvent(e issues.Event) IssueEvent {
 	out := IssueEvent{Id: e.ID, Kind: e.Kind, At: e.At.UTC(), Changes: mapAll(e.Changes, issueChange)}
 	if e.Actor != nil {
-		out.Actor = &Principal{Id: e.Actor.ID, DisplayName: e.Actor.DisplayName}
+		out.Actor = &Principal{Id: e.Actor.ID, DisplayName: e.Actor.DisplayName, Username: optional(e.Actor.Username)}
 	}
 	if b := e.Branch; b != nil {
 		out.Branch = &IssueEventBranch{LinkedBy: LinkedBy(b.LinkedBy)}

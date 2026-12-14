@@ -165,7 +165,7 @@ func (s *ChatStore) Threads(ctx context.Context, subj chats.Subject, before uuid
 	}
 	list := make([]chats.Thread, len(rows))
 	for i, r := range rows {
-		list[i] = chatThreadOf(r.ChatThread, r.StarterName, r.ResolverName, r.ReviewedSha)
+		list[i] = chatThreadOf(r.ChatThread, r.StarterName, r.StarterUsername, r.ResolverName, r.ResolverUsername, r.ReviewedSha)
 	}
 	if err := withMessages(ctx, s.db.In(subj.OrgID).Queries, list); err != nil {
 		return nil, 0, err
@@ -203,7 +203,7 @@ func chatThreads(ctx context.Context, q *queries.Queries, subj chats.Subject, id
 	}
 	out := make(map[uuid.UUID]chats.Thread, len(rows))
 	for _, r := range rows {
-		out[r.ChatThread.ID] = chatThreadOf(r.ChatThread, r.StarterName, r.ResolverName, r.ReviewedSha)
+		out[r.ChatThread.ID] = chatThreadOf(r.ChatThread, r.StarterName, r.StarterUsername, r.ResolverName, r.ResolverUsername, r.ReviewedSha)
 	}
 	return out, nil
 }
@@ -618,11 +618,11 @@ func (s *ChatStore) Updates(ctx context.Context, subj chats.Subject, after int64
 	return out, nil
 }
 
-// chatThreadOf is the domain's view of a chat_threads row, with the display names of its starter and resolver, and the
-// commit its review reviewed, if any.
-func chatThreadOf(t queries.ChatThread, starter, resolver, reviewedSHA *string) chats.Thread {
-	out := chats.Thread{ID: t.ID, StartedBy: principalOf(t.CreatedBy, starter), CreatedAt: t.CreatedAt, ResolvedAt: t.ResolvedAt,
-		ResolvedBy: principalOf(t.ResolvedBy, resolver), Version: t.Version, ReviewID: t.ReviewID}
+// chatThreadOf is the domain's view of a chat_threads row, with the display names and usernames of its starter and
+// resolver, and the commit its review reviewed, if any.
+func chatThreadOf(t queries.ChatThread, starter, starterUsername, resolver, resolverUsername, reviewedSHA *string) chats.Thread {
+	out := chats.Thread{ID: t.ID, StartedBy: principalOf(t.CreatedBy, starter, starterUsername), CreatedAt: t.CreatedAt, ResolvedAt: t.ResolvedAt,
+		ResolvedBy: principalOf(t.ResolvedBy, resolver, resolverUsername), Version: t.Version, ReviewID: t.ReviewID}
 	if reviewedSHA != nil {
 		out.ReviewedSHA = *reviewedSHA
 	}
@@ -637,8 +637,8 @@ func chatThreadOf(t queries.ChatThread, starter, resolver, reviewedSHA *string) 
 // and agent of the task it asked for.
 func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.ChatTasksRow) chats.Message {
 	m := r.ChatMessage
-	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName), CreatedAt: m.CreatedAt,
-		EditedAt: m.EditedAt, DeletedAt: m.DeletedAt, DeletedBy: principalOf(m.DeletedBy, r.DeleterName),
+	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName, r.AuthorUsername), CreatedAt: m.CreatedAt,
+		EditedAt: m.EditedAt, DeletedAt: m.DeletedAt, DeletedBy: principalOf(m.DeletedBy, r.DeleterName, r.DeleterUsername),
 		Artifact: cardOf(m, r.ArtifactTitle, r.ArtifactKind), Version: m.Version}
 	if m.TaskID != nil {
 		if t, found := tasks[*m.TaskID]; found {
@@ -647,7 +647,7 @@ func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.Ch
 	}
 	if m.AskedTaskID != nil {
 		if t, found := tasks[*m.AskedTaskID]; found {
-			out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: t.ID, Number: t.Number}, Agent: chats.Principal{ID: t.AgentID, DisplayName: orEmpty(t.AgentName)}}
+			out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: t.ID, Number: t.Number}, Agent: chats.Principal{ID: t.AgentID, DisplayName: orEmpty(t.AgentName), Username: orEmpty(t.AgentUsername)}}
 		}
 	}
 	return out

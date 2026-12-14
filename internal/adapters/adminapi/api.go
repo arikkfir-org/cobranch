@@ -95,7 +95,8 @@ func (a api) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObje
 	if err != nil {
 		return nil, fmt.Errorf("reading the permissions: %w", err)
 	}
-	return GetMe200JSONResponse{Id: v.ID, DisplayName: v.DisplayName, Emails: emails(v.Emails), Permissions: nonNil(permissions)}, nil
+	return GetMe200JSONResponse{Id: v.ID, DisplayName: v.DisplayName, Username: optional(v.Username), Emails: emails(v.Emails),
+		Permissions: nonNil(permissions)}, nil
 }
 
 // refusal is an operation's refusal: the problem the response error handler writes, with its status, stable code and

@@ -1573,6 +1573,9 @@ type Member struct {
 	JoinedAt time.Time          `json:"joinedAt"`
 	Roles    []Role             `json:"roles"`
 	UserID   openapi_types.UUID `json:"userID"`
+
+	// Username The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // MergeMethod How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
@@ -1686,6 +1689,9 @@ type Person struct {
 type Principal struct {
 	DisplayName string             `json:"displayName"`
 	Id          openapi_types.UUID `json:"id"`
+
+	// Username The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // Problem Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.

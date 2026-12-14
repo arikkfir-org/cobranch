@@ -107,7 +107,8 @@ func (f *agentFixture) checkAsked(t *testing.T, thread uuid.UUID, i int, id uuid
 		t.Fatalf("Thread() = %+v, %v", th, err)
 	}
 	a := th.Messages[i].Asked
-	if a == nil || a.ID != id || a.Number != number || a.Agent.ID != f.scout.ID || a.Agent.DisplayName != "Scout" {
+	if a == nil || a.ID != id || a.Number != number || a.Agent.ID != f.scout.ID || a.Agent.DisplayName != "Scout" ||
+		wrongUsername(t, f.pool, f.scout.ID, a.Agent.Username) {
 		t.Errorf("message %d asked %+v; want task %d of Scout's", i, a, number)
 	}
 }

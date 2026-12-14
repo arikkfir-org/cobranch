@@ -117,10 +117,10 @@ func TestOrgStoreAllUsers(t *testing.T) {
 		if u.ID != f.olivia {
 			continue
 		}
-		want := admin.User{ID: f.olivia, DisplayName: u.DisplayName, Emails: []auth.Email{{Email: "olivia@example.com", Verified: true}},
+		want := admin.User{ID: f.olivia, DisplayName: u.DisplayName, Username: usernameOf(t, f.pool, f.olivia), Emails: []auth.Email{{Email: "olivia@example.com", Verified: true}},
 			Issuers: []string{"https://idp.example.com"}, Roles: []string{"Installation admin"}, OrganizationCount: 1,
 			CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt}
-		if u.DisplayName == "" || u.LastSignInAt.IsZero() || !slices.Equal(u.Emails, want.Emails) || !slices.Equal(u.Issuers, want.Issuers) ||
+		if u.DisplayName == "" || wrongUsername(t, f.pool, f.olivia, u.Username) || u.LastSignInAt.IsZero() || !slices.Equal(u.Emails, want.Emails) || !slices.Equal(u.Issuers, want.Issuers) ||
 			!slices.Equal(u.Roles, want.Roles) || u.OrganizationCount != 1 {
 			t.Errorf("Olivia = %+v, want %+v", u, want)
 		}

@@ -148,7 +148,8 @@ func (f *jobsFixture) checkTurnedOff(t *testing.T) {
 		t.Errorf("AutoMergeOf() = %+v, %v; want off", am, err)
 	}
 	ended := f.autoMergeEnded(t, "feature")
-	if ended == nil || ended.Reason != code.AutoMergeTurnedOff || ended.By == nil || ended.By.ID != f.nia || ended.By.DisplayName == "" {
+	if ended == nil || ended.Reason != code.AutoMergeTurnedOff || ended.By == nil || ended.By.ID != f.nia || ended.By.DisplayName == "" ||
+		wrongUsername(t, f.pool, f.nia, ended.By.Username) {
 		t.Errorf("AutoMergeEnded = %+v, want turned off by Nia", ended)
 	}
 	var actors []uuid.UUID

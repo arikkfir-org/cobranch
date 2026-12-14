@@ -28,7 +28,8 @@ func TestReviewerStoreWrites(t *testing.T) {
 	security := f.created(t, "Security")
 	created, err := store.Create(ctx, f.olivia, f.acme.ID, uuid.New(), reviewerInput(t, "SECURITY", reviewers.Rules{Repositories: []string{"!secret"},
 		Instructions: "Flag wide grants."}))
-	if err != nil || created.Agent.ID != security.ID || created.Agent.DisplayName != "Security" || created.Version != 1 || created.CreatedBy != f.olivia ||
+	if err != nil || created.Agent.ID != security.ID || created.Agent.DisplayName != "Security" ||
+		wrongUsername(t, f.pool, security.ID, created.Agent.Username) || created.Version != 1 || created.CreatedBy != f.olivia ||
 		!slices.Equal(created.Repositories, []string{"!secret"}) || !slices.Equal(created.Branches, []string{"**"}) || len(created.Include) != 0 ||
 		created.MaxDiffLines != reviewers.DefaultMaxDiffLines || created.Instructions != "Flag wide grants." {
 		t.Fatalf("Create() = %+v, %v", created, err)

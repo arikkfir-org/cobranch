@@ -35,7 +35,7 @@ type fixture struct {
 }
 
 func viewerOf(name, email string) auth.Authentication {
-	return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
+	return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name, Username: strings.ToLower(strings.Fields(name)[0])},
 		Emails: []auth.Email{{Email: email, Verified: true}}}}
 }
 
@@ -176,7 +176,7 @@ func TestVersionAndMe(t *testing.T) {
 		{name: "an administrator", viewer: ada, method: "GET", path: fixed("/v1/me"), wantStatus: 200,
 			check: func(t *testing.T, f *fixture, rec *httptest.ResponseRecorder) {
 				me := decode[Me](t, rec.Body.Bytes())
-				if me.Id != f.ada.User.ID || !slices.Contains(me.Permissions, admin.PermManage) || len(me.Emails) != 1 {
+				if me.Id != f.ada.User.ID || !slices.Contains(me.Permissions, admin.PermManage) || len(me.Emails) != 1 || me.Username == nil || *me.Username == "" {
 					t.Errorf("me = %+v", me)
 				}
 			}},
@@ -295,8 +295,9 @@ func TestListUsers(t *testing.T) {
 				got := decode[struct {
 					Users []User `json:"users"`
 				}](t, rec.Body.Bytes())
-				if len(got.Users) != 1 || got.Users[0].Id != f.olivia.User.ID || got.Users[0].Organizations != 2 || got.Users[0].Roles == nil || got.Users[0].Issuers == nil {
-					t.Errorf("users = %s, want Olivia in two organizations, with lists never null", rec.Body)
+				if len(got.Users) != 1 || got.Users[0].Id != f.olivia.User.ID || got.Users[0].Organizations != 2 || got.Users[0].Roles == nil || got.Users[0].Issuers == nil ||
+					got.Users[0].Username == nil || *got.Users[0].Username == "" {
+					t.Errorf("users = %s, want Olivia in two organizations, with her username and lists never null", rec.Body)
 				}
 			}},
 		{name: "a first page names the next", viewer: ada, method: "GET", path: fixed("/v1/users?limit=1"), wantStatus: 200,

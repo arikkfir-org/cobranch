@@ -46,12 +46,12 @@ func wrapArtifact(what string, err error) error {
 	return fmt.Errorf("%s: %w", what, err)
 }
 
-// artifactPrincipal is the principal id and name name, or none when the principal is gone.
-func artifactPrincipal(id *uuid.UUID, name *string) artifacts.Principal {
+// artifactPrincipal is the principal id, name and username name, or none when the principal is gone.
+func artifactPrincipal(id *uuid.UUID, name, username *string) artifacts.Principal {
 	if id == nil {
 		return artifacts.Principal{}
 	}
-	p := artifacts.Principal{ID: *id}
+	p := artifacts.Principal{ID: *id, Username: orEmpty(username)}
 	if name != nil {
 		p.DisplayName = *name
 	}
@@ -60,11 +60,11 @@ func artifactPrincipal(id *uuid.UUID, name *string) artifacts.Principal {
 
 // artifactOf is the domain's view of an artifacts row, which every query reading one answers in the same columns.
 func artifactOf(r queries.ArtifactRow) artifacts.Artifact {
-	a := artifacts.Artifact{ID: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, Owner: artifactPrincipal(r.OwnerID, r.OwnerName), Title: r.Title,
+	a := artifacts.Artifact{ID: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, Owner: artifactPrincipal(r.OwnerID, r.OwnerName, r.OwnerUsername), Title: r.Title,
 		Summary: r.Summary, Kind: artifacts.Kind(r.Kind), RepositoryAccess: artifacts.Reach(r.RepositoryAccess),
-		OrganizationAccess: artifacts.Reach(r.OrganizationAccess), PublicAccess: artifacts.Reach(r.PublicAccess), Agent: artifactPrincipal(r.AgentID, r.AgentName), Branch: r.Branch,
-		Head: r.HeadVersion, MediaType: r.MediaType, Version: r.Version, CreatedBy: artifactPrincipal(r.CreatedBy, r.CreatedByName),
-		CreatedAt: r.CreatedAt, UpdatedBy: artifactPrincipal(r.UpdatedBy, r.UpdatedByName), UpdatedAt: r.UpdatedAt}
+		OrganizationAccess: artifacts.Reach(r.OrganizationAccess), PublicAccess: artifacts.Reach(r.PublicAccess), Agent: artifactPrincipal(r.AgentID, r.AgentName, r.AgentUsername), Branch: r.Branch,
+		Head: r.HeadVersion, MediaType: r.MediaType, Version: r.Version, CreatedBy: artifactPrincipal(r.CreatedBy, r.CreatedByName, r.CreatedByUsername),
+		CreatedAt: r.CreatedAt, UpdatedBy: artifactPrincipal(r.UpdatedBy, r.UpdatedByName, r.UpdatedByUsername), UpdatedAt: r.UpdatedAt}
 	if r.RepoID != nil && r.RepoSlug != nil {
 		a.RepoID, a.RepoSlug = *r.RepoID, *r.RepoSlug
 	}
@@ -77,7 +77,7 @@ func artifactOf(r queries.ArtifactRow) artifacts.Artifact {
 // versionOf is the domain's view of an artifact_versions row, with its body.
 func versionOf(r queries.ArtifactVersionRow) artifacts.Version {
 	v := artifacts.Version{ID: r.ID, ArtifactID: r.ArtifactID, Number: r.Number, MediaType: r.MediaType, Size: int64(len(r.Body)),
-		Author: artifactPrincipal(r.AuthorID, r.AuthorName), Note: r.Note, CreatedAt: r.CreatedAt, Body: r.Body}
+		Author: artifactPrincipal(r.AuthorID, r.AuthorName, r.AuthorUsername), Note: r.Note, CreatedAt: r.CreatedAt, Body: r.Body}
 	if r.TaskID != nil {
 		v.TaskID = *r.TaskID
 	}
@@ -269,7 +269,7 @@ func (s *ArtifactStore) Versions(ctx context.Context, id uuid.UUID) ([]artifacts
 	taskIDs := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		v := versionOf(queries.ArtifactVersionRow{ArtifactID: r.ArtifactID, Number: r.Number, ID: r.ID, MediaType: r.MediaType,
-			AuthorID: r.AuthorID, AuthorName: r.AuthorName, TaskID: r.TaskID, Note: r.Note, CreatedAt: r.CreatedAt})
+			AuthorID: r.AuthorID, AuthorName: r.AuthorName, AuthorUsername: r.AuthorUsername, TaskID: r.TaskID, Note: r.Note, CreatedAt: r.CreatedAt})
 		v.Size = r.Size
 		out, taskIDs = append(out, v), append(taskIDs, v.TaskID)
 	}
@@ -332,7 +332,8 @@ func artifactGrants(rows []queries.ArtifactGranteesRow) []artifacts.Grant {
 	out := make([]artifacts.Grant, 0, len(rows))
 	for _, r := range rows {
 		if role, ok := artifacts.RoleOf(r.RoleID); ok {
-			out = append(out, artifacts.Grant{Principal: artifacts.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName}, Role: role})
+			out = append(out, artifacts.Grant{Principal: artifacts.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName,
+				Username: orEmpty(r.Username)}, Role: role})
 		}
 	}
 	return out
@@ -344,7 +345,7 @@ func (s *ArtifactStore) Principal(ctx context.Context, orgID, principalID uuid.U
 	if err != nil {
 		return artifacts.Principal{}, wrapArtifact("finding the principal", err)
 	}
-	return artifacts.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName}, nil
+	return artifacts.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName, Username: orEmpty(r.Username)}, nil
 }
 
 // Colleague finds a member of one of the user's organizations, or an agent of one.
@@ -353,7 +354,7 @@ func (s *ArtifactStore) Colleague(ctx context.Context, userID, principalID uuid.
 	if err != nil {
 		return artifacts.Principal{}, wrapArtifact("finding the principal", err)
 	}
-	return artifacts.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName}, nil
+	return artifacts.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName, Username: orEmpty(r.Username)}, nil
 }
 
 // Share gives the principal the role on the artifact in place of any artifact role it held there, and records it.

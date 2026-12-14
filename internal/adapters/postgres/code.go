@@ -144,7 +144,7 @@ func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
 	return queries.LiveBranchesRow{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
 		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredReviewers: r.RequiredReviewers, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
-		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
+		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedByUsername: r.MergedByUsername, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 }
 
 // Branch finds one of the repository's live branches, with its head commit, its status and what a merge into it
@@ -333,7 +333,7 @@ func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
 		b.ArchivedAt = *r.ArchivedAt
 	}
 	if r.ArchivedBy != nil && r.ArchivedByName != nil {
-		b.ArchivedBy = &code.Principal{ID: *r.ArchivedBy, DisplayName: *r.ArchivedByName}
+		b.ArchivedBy = &code.Principal{ID: *r.ArchivedBy, DisplayName: *r.ArchivedByName, Username: orEmpty(r.ArchivedByUsername)}
 	}
 	if r.Ahead != nil {
 		ahead := int(*r.Ahead)
@@ -342,7 +342,7 @@ func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
 	if r.MergedHead != nil && r.MergedAt != nil {
 		b.Merge = &code.Merge{Head: *r.MergedHead, Base: derefString(r.MergedBase), At: *r.MergedAt}
 		if r.MergedBy != nil && r.MergedByName != nil {
-			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName}
+			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName, Username: orEmpty(r.MergedByUsername)}
 		}
 	}
 	return b
@@ -380,7 +380,7 @@ func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 	if r.MergedHead != nil && r.MergedAt != nil {
 		b.Merge = &code.Merge{Head: *r.MergedHead, Base: derefString(r.MergedBase), At: *r.MergedAt}
 		if r.MergedBy != nil && r.MergedByName != nil {
-			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName}
+			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName, Username: orEmpty(r.MergedByUsername)}
 		}
 	}
 	if r.Name == git.DefaultBranch {
@@ -450,7 +450,7 @@ func (s *CodeStore) CommitsAt(ctx context.Context, repoID uuid.UUID, shas []stri
 	}
 	out := make(map[string]code.Commit, len(rows))
 	for _, r := range rows {
-		c := commitOf(r.Commit, r.AuthorDisplayName, r.CommitterDisplayName)
+		c := commitOf(r.Commit, r.AuthorDisplayName, r.AuthorUsername, r.CommitterDisplayName, r.CommitterUsername)
 		c.Branch = commitBranchOf(r.Commit.FirstBranchID, r.FirstBranchName, r.FirstBranchArchivedAt)
 		c.Annotations, c.Reviews = annotations[c.SHA], reviews[c.SHA]
 		out[r.Commit.Sha] = c
@@ -479,7 +479,7 @@ func (s *CodeStore) FirstParents(ctx context.Context, repoID uuid.UUID, sha, gre
 	}
 	out := make([]code.Commit, 0, len(rows))
 	for _, r := range rows {
-		c := commitOf(r.Commit, r.AuthorDisplayName, r.CommitterDisplayName)
+		c := commitOf(r.Commit, r.AuthorDisplayName, r.AuthorUsername, r.CommitterDisplayName, r.CommitterUsername)
 		c.Branch = commitBranchOf(r.Commit.FirstBranchID, r.FirstBranchName, r.FirstBranchArchivedAt)
 		c.Annotations, c.Reviews = annotations[c.SHA], reviews[c.SHA]
 		out = append(out, c)
@@ -515,16 +515,16 @@ func (s *CodeStore) Commit(ctx context.Context, repoID uuid.UUID, sha string) (c
 	if err != nil {
 		return code.Commit{}, code.Push{}, fmt.Errorf("finding push %s, which brought commit %s: %w", c.FirstPushID, sha, err)
 	}
-	return c, code.Push{ID: p.ID, Pusher: principalOf(p.PusherID, p.PusherDisplayName), Transport: git.Transport(p.Transport), At: p.CommittedAt,
+	return c, code.Push{ID: p.ID, Pusher: principalOf(p.PusherID, p.PusherDisplayName, p.PusherUsername), Transport: git.Transport(p.Transport), At: p.CommittedAt,
 		Branches: p.Branches}, nil
 }
 
-// commitOf is the domain's view of a commits row, with the display names of the principals behind its author and
-// committer.
-func commitOf(c queries.Commit, author, committer *string) code.Commit {
+// commitOf is the domain's view of a commits row, with the display names and usernames of the principals behind its
+// author and committer.
+func commitOf(c queries.Commit, author, authorUsername, committer, committerUsername *string) code.Commit {
 	return code.Commit{SHA: c.Sha, Tree: c.Tree, Parents: c.Parents, Message: c.Message, Signature: c.Signature, FirstPushID: c.FirstPushID,
-		Author:    code.Person{Name: c.AuthorName, Email: c.AuthorEmail, At: c.AuthoredAt, Zone: c.AuthorZone, Principal: principalOf(c.AuthorID, author)},
-		Committer: code.Person{Name: c.CommitterName, Email: c.CommitterEmail, At: c.CommittedAt, Zone: c.CommitterZone, Principal: principalOf(c.CommitterID, committer)}}
+		Author:    code.Person{Name: c.AuthorName, Email: c.AuthorEmail, At: c.AuthoredAt, Zone: c.AuthorZone, Principal: principalOf(c.AuthorID, author, authorUsername)},
+		Committer: code.Person{Name: c.CommitterName, Email: c.CommitterEmail, At: c.CommittedAt, Zone: c.CommitterZone, Principal: principalOf(c.CommitterID, committer, committerUsername)}}
 }
 
 // commitBranchOf is the branch that brought a commit, by its ID, its name and when it was archived, as a LEFT JOIN on
@@ -536,19 +536,19 @@ func commitBranchOf(id *uuid.UUID, name *string, archivedAt *time.Time) *code.Co
 	return &code.CommitBranch{ID: *id, Name: *name, Archived: archivedAt != nil}
 }
 
-// principalOf is the principal id names, with its display name, or nil without one.
-func principalOf(id *uuid.UUID, displayName *string) *code.Principal {
+// principalOf is the principal id names, with its display name and username, or nil without a display name.
+func principalOf(id *uuid.UUID, displayName, username *string) *code.Principal {
 	if id == nil || displayName == nil {
 		return nil
 	}
-	return &code.Principal{ID: *id, DisplayName: *displayName}
+	return &code.Principal{ID: *id, DisplayName: *displayName, Username: orEmpty(username)}
 }
 
-// actorOf is a principal by its ID, display name and kind, as a LEFT JOIN on principals gives them, or nil when it
-// matched none.
-func actorOf(id *uuid.UUID, displayName, kind *string) *code.Actor {
+// actorOf is a principal by its ID, display name, username and kind, as a LEFT JOIN on principals gives them, or nil
+// when it matched none.
+func actorOf(id *uuid.UUID, displayName, username, kind *string) *code.Actor {
 	if id == nil || displayName == nil || kind == nil {
 		return nil
 	}
-	return &code.Actor{ID: *id, DisplayName: *displayName, Kind: *kind}
+	return &code.Actor{ID: *id, DisplayName: *displayName, Username: orEmpty(username), Kind: *kind}
 }

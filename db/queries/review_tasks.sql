@@ -33,7 +33,8 @@ UPDATE agent_tasks SET state = 'waiting', reason = @reason WHERE id = @id AND st
 -- ReviewTasksAt finds the latest review task of each agent of each of the branches at the head the branch is at, with
 -- the agent's name, by branch and then the agent's name.
 -- name: ReviewTasksAt :many
-SELECT DISTINCT ON (t.branch_id, t.agent_id) t.branch_id, t.agent_id, a.name AS agent_name, t.number, t.state, t.reason
+SELECT DISTINCT ON (t.branch_id, t.agent_id) t.branch_id, t.agent_id, a.name AS agent_name, p.username AS agent_username, t.number, t.state, t.reason
 FROM agent_tasks t JOIN branches b ON b.id = t.branch_id AND b.head = t.sha JOIN agents a ON a.principal_id = t.agent_id
+    JOIN principals p ON p.id = t.agent_id
 WHERE t.branch_id = ANY (@branch_ids::uuid[]) AND t.kind = 'review'
 ORDER BY t.branch_id, t.agent_id, t.number DESC;

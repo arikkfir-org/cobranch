@@ -167,18 +167,21 @@ func (q *Queries) ChatEvents(ctx context.Context, subjectID *uuid.UUID, after in
 }
 
 const chatMessagesByID = `-- name: ChatMessagesByID :many
-SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.id = ANY ($1::uuid[])
 `
 
 type ChatMessagesByIDRow struct {
-	ChatMessage   ChatMessage
-	AuthorName    *string
-	DeleterName   *string
-	ArtifactTitle *string
-	ArtifactKind  *string
+	ChatMessage     ChatMessage
+	AuthorName      *string
+	AuthorUsername  *string
+	DeleterName     *string
+	DeleterUsername *string
+	ArtifactTitle   *string
+	ArtifactKind    *string
 }
 
 // ChatMessagesByID finds the messages that ids name, with the display names of their authors and deleters, and the
@@ -207,7 +210,9 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 			&i.ChatMessage.ArtifactID,
 			&i.ChatMessage.AskedTaskID,
 			&i.AuthorName,
+			&i.AuthorUsername,
 			&i.DeleterName,
+			&i.DeleterUsername,
 			&i.ArtifactTitle,
 			&i.ArtifactKind,
 		); err != nil {
@@ -222,7 +227,8 @@ func (q *Queries) ChatMessagesByID(ctx context.Context, ids []uuid.UUID) ([]Chat
 }
 
 const chatMessagesOf = `-- name: ChatMessagesOf :many
-SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT m.id, m.thread_id, m.org_id, m.author_id, m.body, m.created_at, m.edited_at, m.deleted_at, m.deleted_by, m.version, m.task_id, m.artifact_id, m.asked_task_id, a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.thread_id = ANY ($1::uuid[])
@@ -230,11 +236,13 @@ ORDER BY m.thread_id, m.created_at, m.id
 `
 
 type ChatMessagesOfRow struct {
-	ChatMessage   ChatMessage
-	AuthorName    *string
-	DeleterName   *string
-	ArtifactTitle *string
-	ArtifactKind  *string
+	ChatMessage     ChatMessage
+	AuthorName      *string
+	AuthorUsername  *string
+	DeleterName     *string
+	DeleterUsername *string
+	ArtifactTitle   *string
+	ArtifactKind    *string
 }
 
 // ChatMessagesOf lists the messages of the threads that thread_ids name, by thread and then in the order they were
@@ -264,7 +272,9 @@ func (q *Queries) ChatMessagesOf(ctx context.Context, threadIds []uuid.UUID) ([]
 			&i.ChatMessage.ArtifactID,
 			&i.ChatMessage.AskedTaskID,
 			&i.AuthorName,
+			&i.AuthorUsername,
 			&i.DeleterName,
+			&i.DeleterUsername,
 			&i.ArtifactTitle,
 			&i.ArtifactKind,
 		); err != nil {
@@ -315,16 +325,17 @@ func (q *Queries) ChatSubject(ctx context.Context, repoID uuid.UUID, name string
 }
 
 const chatTasks = `-- name: ChatTasks :many
-SELECT t.id, t.number, t.agent_id, ag.name AS agent_name
-FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id
+SELECT t.id, t.number, t.agent_id, ag.name AS agent_name, agp.username AS agent_username
+FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id LEFT JOIN principals agp ON agp.id = t.agent_id
 WHERE t.id = ANY ($1::uuid[])
 `
 
 type ChatTasksRow struct {
-	ID        uuid.UUID
-	Number    int64
-	AgentID   uuid.UUID
-	AgentName *string
+	ID            uuid.UUID
+	Number        int64
+	AgentID       uuid.UUID
+	AgentName     *string
+	AgentUsername *string
 }
 
 // ChatTasks finds the tasks that ids name, as messages name those they came from and asked for: each one's number and
@@ -343,6 +354,7 @@ func (q *Queries) ChatTasks(ctx context.Context, ids []uuid.UUID) ([]ChatTasksRo
 			&i.Number,
 			&i.AgentID,
 			&i.AgentName,
+			&i.AgentUsername,
 		); err != nil {
 			return nil, err
 		}
@@ -355,7 +367,8 @@ func (q *Queries) ChatTasks(ctx context.Context, ids []uuid.UUID) ([]ChatTasksRo
 }
 
 const chatThreads = `-- name: ChatThreads :many
-SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = $1 AND (t.branch_id = $2::uuid OR t.issue_id = $2::uuid OR t.conversation_id = $2::uuid)
@@ -371,10 +384,12 @@ type ChatThreadsParams struct {
 }
 
 type ChatThreadsRow struct {
-	ChatThread   ChatThread
-	StarterName  *string
-	ResolverName *string
-	ReviewedSha  *string
+	ChatThread       ChatThread
+	StarterName      *string
+	StarterUsername  *string
+	ResolverName     *string
+	ResolverUsername *string
+	ReviewedSha      *string
 }
 
 // ChatThreads lists at most lim of the chat threads of an organization's subject, a branch, an issue or a conversation,
@@ -412,7 +427,9 @@ func (q *Queries) ChatThreads(ctx context.Context, arg ChatThreadsParams) ([]Cha
 			&i.ChatThread.IssueID,
 			&i.ChatThread.ConversationID,
 			&i.StarterName,
+			&i.StarterUsername,
 			&i.ResolverName,
+			&i.ResolverUsername,
 			&i.ReviewedSha,
 		); err != nil {
 			return nil, err
@@ -426,17 +443,20 @@ func (q *Queries) ChatThreads(ctx context.Context, arg ChatThreadsParams) ([]Cha
 }
 
 const chatThreadsByID = `-- name: ChatThreadsByID :many
-SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT t.id, t.org_id, t.repo_id, t.branch_id, t.sha, t.path, t.start_line, t.end_line, t.created_by, t.created_at, t.resolved_at, t.resolved_by, t.version, t.review_id, t.issue_id, t.conversation_id, s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = $1 AND (t.branch_id = $2::uuid OR t.issue_id = $2::uuid OR t.conversation_id = $2::uuid) AND t.id = ANY ($3::uuid[])
 `
 
 type ChatThreadsByIDRow struct {
-	ChatThread   ChatThread
-	StarterName  *string
-	ResolverName *string
-	ReviewedSha  *string
+	ChatThread       ChatThread
+	StarterName      *string
+	StarterUsername  *string
+	ResolverName     *string
+	ResolverUsername *string
+	ReviewedSha      *string
 }
 
 // ChatThreadsByID finds those of the chat threads of an organization's subject, a branch, an issue or a conversation,
@@ -468,7 +488,9 @@ func (q *Queries) ChatThreadsByID(ctx context.Context, orgID uuid.UUID, subjectI
 			&i.ChatThread.IssueID,
 			&i.ChatThread.ConversationID,
 			&i.StarterName,
+			&i.StarterUsername,
 			&i.ResolverName,
+			&i.ResolverUsername,
 			&i.ReviewedSha,
 		); err != nil {
 			return nil, err

@@ -64,7 +64,7 @@ func issuePrincipal(p *issues.Principal) *IssuePrincipal {
 	if p == nil {
 		return nil
 	}
-	return &IssuePrincipal{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &IssuePrincipal{ID: p.ID.String(), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // issueOf is i as the API shows it.

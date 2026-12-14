@@ -92,10 +92,11 @@ SELECT number FROM agent_tasks WHERE thread_id = $1 AND state IN ('queued', 'run
 -- the kinds in hidden_kinds, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
 -- numbers, what each spent and the most it may spend: its agent's cap, or 0 for none.
 -- name: Tasks :many
-SELECT sqlc.embed(t), ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
+SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id
@@ -117,10 +118,11 @@ ORDER BY t.number DESC LIMIT @lim;
 -- Task finds one of an organization's tasks by its number, with the names of its agent, assigner, canceller,
 -- repository and branch, its run's number, what it spent and the most it may spend: its agent's cap, or 0 for none.
 -- name: Task :one
-SELECT sqlc.embed(t), ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
+SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id

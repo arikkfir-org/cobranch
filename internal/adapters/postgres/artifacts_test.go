@@ -81,7 +81,8 @@ func (f *artifactFixture) checkCreated(t *testing.T, plan artifacts.Artifact) {
 	ctx := context.Background()
 	if plan.Head != 1 || plan.Version != 1 || plan.OrgSlug != f.acme.Slug || plan.RepoID != f.website.ID || plan.RepoSlug != "website" ||
 		plan.MediaType != artifacts.MediaMarkdown || plan.CreatedBy.ID != f.olivia || plan.CreatedBy.DisplayName == "" || plan.Owner.ID != f.olivia ||
-		plan.Owner.DisplayName == "" || plan.Agent.ID != uuid.Nil || plan.Branch != "" {
+		plan.Owner.DisplayName == "" || plan.Agent.ID != uuid.Nil || plan.Branch != "" || wrongUsername(t, f.pool, f.olivia, plan.Owner.Username) ||
+		wrongUsername(t, f.pool, f.olivia, plan.CreatedBy.Username) {
 		t.Errorf("Create() = %+v", plan)
 	}
 	dup := artifacts.NewArtifact{Artifact: plan, First: artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaMarkdown, Body: "x"}}
@@ -130,7 +131,7 @@ func (f *artifactFixture) checkVersions(t *testing.T, plan artifacts.Artifact) {
 	}
 	list, err := f.store.Versions(ctx, plan.ID)
 	if err != nil || len(list) != 2 || list[0].Number != 2 || list[0].Size != 14 || list[0].Body != "" || list[0].Author.ID != f.max ||
-		list[1].Number != 1 || list[1].Note != "first" {
+		wrongUsername(t, f.pool, f.max, list[0].Author.Username) || list[1].Number != 1 || list[1].Note != "first" {
 		t.Errorf("Versions() = %+v, %v", list, err)
 	}
 	if first, err := f.store.Version(ctx, plan.ID, 1); err != nil || first.Body != "# Plan\n" || first.ID != plan.ID {
@@ -180,7 +181,7 @@ func TestArtifactStoreTasks(t *testing.T) {
 	ctx := context.Background()
 	task := f.assigned(t, "Report", true, uuid.Nil)
 	a := f.create(t, f.scout.ID, "Findings", artifacts.ReachNone, task.ID)
-	if a.Agent.ID != f.scout.ID || a.Agent.DisplayName != "Scout" || a.TaskID != task.ID || a.TaskNumber != task.Number || a.Branch != "feature" {
+	if a.Agent.ID != f.scout.ID || a.Agent.DisplayName != "Scout" || wrongUsername(t, f.pool, f.scout.ID, a.Agent.Username) || a.TaskID != task.ID || a.TaskNumber != task.Number || a.Branch != "feature" {
 		t.Errorf("Create() in a task = %+v", a)
 	}
 	if _, err := f.store.AddVersion(ctx, f.scout.ID, a.ID, artifacts.AnyVersion, artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaSVG,
@@ -195,7 +196,8 @@ func TestArtifactStoreTasks(t *testing.T) {
 	if b := f.create(t, f.scout.ID, "Notes", artifacts.ReachNone, other.ID); b.Branch != "" || b.TaskNumber != other.Number {
 		t.Errorf("Create() in a task on no branch = %+v", b)
 	}
-	if p, err := f.store.Principal(ctx, f.acme.ID, f.scout.ID); err != nil || p.Kind != auth.KindAgent || p.DisplayName != "Scout" {
+	if p, err := f.store.Principal(ctx, f.acme.ID, f.scout.ID); err != nil || p.Kind != auth.KindAgent || p.DisplayName != "Scout" ||
+		wrongUsername(t, f.pool, f.scout.ID, p.Username) {
 		t.Errorf("Principal(Scout) = %+v, %v", p, err)
 	}
 	if _, err := f.store.Principal(ctx, f.acme.ID, f.nia); !errors.Is(err, artifacts.ErrNotFound) {

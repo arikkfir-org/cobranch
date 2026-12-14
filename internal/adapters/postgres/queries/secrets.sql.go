@@ -340,7 +340,7 @@ func (q *Queries) SecretForUpdate(ctx context.Context, id uuid.UUID) (SecretForU
 }
 
 const secretGrantees = `-- name: SecretGrantees :many
-SELECT DISTINCT p.id, p.kind, p.display_name FROM grants g JOIN principals p ON p.id = g.principal_id
+SELECT DISTINCT p.id, p.kind, p.display_name, p.username FROM grants g JOIN principals p ON p.id = g.principal_id
 WHERE g.scope = 'secret' AND g.scope_id = $1::uuid ORDER BY p.display_name, p.id
 `
 
@@ -348,6 +348,7 @@ type SecretGranteesRow struct {
 	ID          uuid.UUID
 	Kind        string
 	DisplayName string
+	Username    *string
 }
 
 // SecretGrantees lists the principals holding a grant on a secret, by display name.
@@ -360,7 +361,12 @@ func (q *Queries) SecretGrantees(ctx context.Context, secretID uuid.UUID) ([]Sec
 	var items []SecretGranteesRow
 	for rows.Next() {
 		var i SecretGranteesRow
-		if err := rows.Scan(&i.ID, &i.Kind, &i.DisplayName); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.DisplayName,
+			&i.Username,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

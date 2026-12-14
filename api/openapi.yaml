@@ -11848,6 +11848,9 @@ components:
           enum: [user, api_key, job, agent]
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         roles:
           type: array
           description: The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach.
@@ -12068,6 +12071,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         kind:
           type: string
           description: The principal's kind, such as user, agent, job, api_key or target; empty once it is gone.
@@ -13044,6 +13050,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
     Push:
       type: object
       description: The push that first brought a commit; getCommit alone answers it.
@@ -14166,6 +14175,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         email:
           type: string
           description: An email of theirs, a verified one first; only to a viewer with org.members.manage, and absent for anyone else.
@@ -15683,6 +15695,9 @@ components:
           enum: [user, api_key, job, agent, target, mirror]
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
     ArtifactKind:
       type: string
       description: What an artifact is for, which picks its icon and its filter, never its format.
@@ -15932,6 +15947,9 @@ components:
           enum: [user, api_key, job, agent]
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         role:
           $ref: "#/components/schemas/ArtifactRole"
     ArtifactShare:
@@ -15996,6 +16014,9 @@ components:
           format: uuid
         userName:
           type: string
+        userUsername:
+          type: string
+          description: The requester's username; absent for one who holds none.
         note:
           type: string
         createdAt:

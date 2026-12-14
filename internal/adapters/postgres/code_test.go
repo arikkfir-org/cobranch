@@ -189,14 +189,15 @@ func TestCodeStoreCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if c.FirstPushID != f.second.ID || p.ID != f.second.ID || p.Transport != git.TransportHTTPS || p.Pusher == nil || p.Pusher.ID != f.olivia ||
-		p.Pusher.DisplayName == "" || !p.At.After(now.AddDate(-1, 0, 0)) || !slices.Equal(p.Branches, []string{"main", "feature", "stray"}) {
+		p.Pusher.DisplayName == "" || wrongUsername(t, f.pool, f.olivia, p.Pusher.Username) || !p.At.After(now.AddDate(-1, 0, 0)) || !slices.Equal(p.Branches, []string{"main", "feature", "stray"}) {
 		t.Errorf("Commit(d) was pushed in %+v, want the second push, by Olivia, of main, feature and stray", p)
 	}
 	if _, p, err := f.c.Commit(ctx, f.website.ID, shaA); err != nil || !slices.Equal(p.Branches, []string{"main", "old"}) {
 		t.Errorf("Commit(a) was pushed in %+v, %v, want the first push, of main and old, which a later push deleted", p, err)
 	}
 	if c.Author.Name != "Ada Author" || c.Author.Email != "ada@example.com" || c.Author.Zone != "+0200" || c.Author.Principal == nil ||
-		c.Author.Principal.DisplayName != "Ada Author" || c.Committer.Principal == nil || c.Committer.Principal.ID != f.olivia {
+		c.Author.Principal.DisplayName != "Ada Author" || c.Committer.Principal == nil || c.Committer.Principal.ID != f.olivia ||
+		wrongUsername(t, f.pool, f.olivia, c.Committer.Principal.Username) {
 		t.Errorf("Commit(d) by %+v, committed by %+v, want Ada's login-less user and Olivia", c.Author, c.Committer)
 	}
 	if c.Message != "Change d\n" || c.Tree != shaC || !slices.Equal(c.Parents, []string{shaB, shaC}) {

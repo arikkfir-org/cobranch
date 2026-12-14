@@ -35,7 +35,7 @@ func WithReviewers(service Reviewers) Option {
 
 // principalOf is an agent as the API names it.
 func principalOf(p agents.Principal) Principal {
-	return Principal{Id: p.ID, DisplayName: p.DisplayName}
+	return Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // reviewer is r as the API shows it.

@@ -36,7 +36,8 @@ func (s *AgentStore) Spend(ctx context.Context, orgID uuid.UUID, since, until ti
 
 // agentSpend is the domain's view of what an agent spent in a report's span.
 func agentSpend(r queries.AgentSpendRow) agents.AgentSpend {
-	a := agents.AgentSpend{Agent: agents.Principal{ID: r.PrincipalID, DisplayName: r.Name}, Cap: agents.USD(r.Cap), TaskCount: r.Tasks,
+	a := agents.AgentSpend{Agent: agents.Principal{ID: r.PrincipalID, DisplayName: r.Name, Username: orEmpty(r.Username)},
+		Cap: agents.USD(r.Cap), TaskCount: r.Tasks,
 		FailedOnCap: r.FailedOnCap, ActiveTaskCount: r.Active, Spent: agents.USD(r.Spent)}
 	if r.Provider != nil && r.Model != nil {
 		a.Provider, a.Model = *r.Provider, *r.Model

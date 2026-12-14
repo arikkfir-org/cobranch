@@ -6,6 +6,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,6 +60,7 @@ type Store struct {
 	Slugs       map[string]uuid.UUID
 	Memberships map[uuid.UUID][]uuid.UUID // org → users
 	Names       map[uuid.UUID]string      // user → display name
+	Usernames   map[uuid.UUID]string      // user → username
 	Emails      map[uuid.UUID][]string    // user → verified emails
 	Grants      []Grant
 	Invites     map[uuid.UUID]orgs.Invitation
@@ -126,7 +128,7 @@ type Entry struct {
 func NewStore() *Store {
 	return &Store{
 		Orgs: map[uuid.UUID]orgs.Organization{}, Slugs: map[string]uuid.UUID{}, Memberships: map[uuid.UUID][]uuid.UUID{},
-		Names: map[uuid.UUID]string{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
+		Names: map[uuid.UUID]string{}, Usernames: map[uuid.UUID]string{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
 		Reqs: map[uuid.UUID]orgs.JoinRequest{}, RoleList: []orgs.Role{Owner, Member, Guest, Manager},
 		installation: []orgs.Role{installationAdmin, installationUser}, anonymous: []orgs.Role{Visitor, PublicReader}, RepositoryRoles: []orgs.Role{Reader, Developer, Maintainer, Automation, SecretReader,
 			ArtifactViewer, ArtifactEditor, ArtifactOwner, ArtifactLister},
@@ -138,9 +140,14 @@ func NewStore() *Store {
 	}
 }
 
-// AddUser registers a user's display name and verified emails.
+// AddUser registers a user's display name and verified emails, with the username sign-up suggests from the first
+// email, if any.
 func (s *Store) AddUser(id uuid.UUID, name string, emails ...string) {
 	s.Names[id], s.Emails[id] = name, emails
+	if len(emails) > 0 {
+		local, _, _ := strings.Cut(emails[0], "@")
+		s.Usernames[id] = auth.SuggestUsername(local, auth.MaxUsernameLength)
+	}
 }
 
 // Grant gives principal role at scope.
@@ -487,7 +494,7 @@ func (s *Store) Member(_ context.Context, org, user uuid.UUID) (orgs.Member, err
 	if !slices.Contains(s.Memberships[org], user) {
 		return orgs.Member{}, orgs.ErrNotFound
 	}
-	m := orgs.Member{UserID: user, DisplayName: s.Names[user]}
+	m := orgs.Member{UserID: user, DisplayName: s.Names[user], Username: s.Usernames[user]}
 	if emails := s.Emails[user]; len(emails) > 0 {
 		m.Email = emails[0]
 	}

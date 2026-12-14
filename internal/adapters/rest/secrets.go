@@ -40,7 +40,7 @@ func secret(s secrets.Secret) Secret {
 }
 
 func grantee(p secrets.Principal) Grantee {
-	return Grantee{PrincipalID: p.ID, Kind: GranteeKind(p.Kind), DisplayName: p.DisplayName}
+	return Grantee{PrincipalID: p.ID, Kind: GranteeKind(p.Kind), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // secretTag is s's ETag: its version, quoted.

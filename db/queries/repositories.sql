@@ -104,7 +104,7 @@ SELECT v.id, v.public FROM (
 -- each principal's grants on the repository, then its roles at the repository's organization, which reach every
 -- repository of it.
 -- name: RepositoryGrants :many
-SELECT g.principal_id, p.kind, p.display_name, g.scope, g.created_at, sqlc.embed(r) FROM grants g JOIN roles r ON r.id = g.role_id
+SELECT g.principal_id, p.kind, p.display_name, p.username, g.scope, g.created_at, sqlc.embed(r) FROM grants g JOIN roles r ON r.id = g.role_id
 JOIN principals p ON p.id = g.principal_id
 WHERE (g.scope = 'repository' AND g.scope_id = @repo_id::uuid)
    OR (g.scope = 'organization' AND g.scope_id = (SELECT rp.org_id FROM repositories rp WHERE rp.id = @repo_id::uuid))
@@ -119,7 +119,7 @@ ORDER BY built_in DESC, id;
 -- Grantee finds a principal that may hold grants in the organization: one of its members, or one of its API keys,
 -- and whether it is a repository's agent.
 -- name: Grantee :one
-SELECT p.id, p.kind, p.display_name,
+SELECT p.id, p.kind, p.display_name, p.username,
     EXISTS (SELECT 1 FROM agents a WHERE a.principal_id = p.id AND a.repo_id IS NOT NULL) AS declared
 FROM principals p
 WHERE p.id = @principal_id AND (p.org_id = @org_id::uuid
