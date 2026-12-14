@@ -536,7 +536,8 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 
 // environmentOf finds the target's live environment of the push's branch, or makes it in the namespace the push
 // planned: refused, saying why, when that namespace is no DNS label or another live environment holds it in the
-// target's cluster.
+// target's cluster. A live environment without a namespace, made of Terraform roots alone, takes the one the push
+// planned, refused the same way.
 func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targetID uuid.UUID) (queries.Environment, string, error) {
 	labels, err := namespaceLabels(d.target)
 	if err != nil {
@@ -544,8 +545,13 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	}
 	env, err := q.LiveEnvironment(ctx, targetID, d.branch)
 	if err == nil {
-		err = q.SetNamespaceLabels(ctx, labels, env.ID)
-		return env, "", wrapIf(err, "keeping the namespace labels of "+d.target.Name+" and "+d.branch)
+		if err := q.SetNamespaceLabels(ctx, labels, env.ID); err != nil {
+			return env, "", fmt.Errorf("keeping the namespace labels of %s and %s: %w", d.target.Name, d.branch, err)
+		}
+		if env.Namespace != "" || d.namespace == "" {
+			return env, "", nil
+		}
+		return namespaced(ctx, q, d, env)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return env, "", fmt.Errorf("finding the environment of %s and %s: %w", d.target.Name, d.branch, err)
@@ -553,14 +559,8 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	if d.namespace == "" && d.target.Namespace != "" {
 		return env, capitalize(d.planErr.Error()), nil
 	}
-	holder, err := namespaceHolder(ctx, q, d)
-	switch {
-	case err == nil && holder.RepoID == d.event.RepoID:
-		return env, fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.TargetName, holder.Branch), nil
-	case err == nil:
-		return env, fmt.Sprintf("Namespace %s is another repository's environment's", d.namespace), nil
-	case !errors.Is(err, pgx.ErrNoRows):
-		return env, "", err
+	if refusal, err := heldNamespace(ctx, q, d); refusal != "" || err != nil {
+		return env, refusal, err
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -570,6 +570,34 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels,
 		DriftIntervalSeconds: driftIntervalSeconds(d.target), TerraformDriftIntervalSeconds: terraformIntervalSeconds(d.target)})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
+}
+
+// namespaced gives env, which has no namespace, the cluster and namespace the push planned for its target, which now
+// has Kubernetes roots: refused, saying why, when another live environment holds that namespace there.
+func namespaced(ctx context.Context, q *queries.Queries, d pushDelivery, env queries.Environment) (queries.Environment, string, error) {
+	if refusal, err := heldNamespace(ctx, q, d); refusal != "" || err != nil {
+		return env, refusal, err
+	}
+	moved, err := q.SetEnvironmentNamespace(ctx, d.target.ClusterSecretID, d.namespace, env.ID)
+	if err != nil {
+		return env, "", fmt.Errorf("giving the environment of %s and %s namespace %s: %w", d.target.Name, d.branch, d.namespace, err)
+	}
+	return moved, "", nil
+}
+
+// heldNamespace is why d's environment may not take the namespace the push planned: another live environment holds it
+// in the target's cluster. Empty when none does.
+func heldNamespace(ctx context.Context, q *queries.Queries, d pushDelivery) (string, error) {
+	holder, err := namespaceHolder(ctx, q, d)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", err
+	case holder.RepoID == d.event.RepoID:
+		return fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.TargetName, holder.Branch), nil
+	}
+	return fmt.Sprintf("Namespace %s is another repository's environment's", d.namespace), nil
 }
 
 // namespaceHolder finds the live environment that holds the namespace d's environment would take in its cluster;

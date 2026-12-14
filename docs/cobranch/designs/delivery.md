@@ -141,6 +141,9 @@ none.
 - **Its cluster and namespace are set when it is made,** and kept for its life, so `namespace` takes no `${commit}`,
   `${commit.short}` or `${namespace}`. A target whose `clusterSecretID` changes keeps delivering its environments where they
   are; to move them, rename the target, and `main`'s push tears the old environments down and makes new ones.
+  The one exception has nothing to move: an environment made while its target had Terraform roots alone took no
+  namespace, and takes the cluster and namespace its target names with the first push after `main` adds a Kubernetes
+  root, refused as a new environment's is when another holds that namespace.
 - **Each target is a principal,** created on first use, kind `target`, owned by the repository, never signing in, as
   each job name is ([Who delivers](#who-delivers)).
 - **Ends with its branch,** with its target, or when `main` stops matching the branch: its teardown deletes what it

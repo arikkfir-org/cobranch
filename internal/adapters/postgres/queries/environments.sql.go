@@ -1047,6 +1047,50 @@ func (q *Queries) SetDriftIntervals(ctx context.Context, driftIntervalSeconds *i
 	return err
 }
 
+const setEnvironmentNamespace = `-- name: SetEnvironmentNamespace :one
+UPDATE environments SET cluster_secret_id = $1, namespace = $2
+WHERE id = $3 AND namespace = '' AND deleted_at IS NULL
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted
+`
+
+// SetEnvironmentNamespace gives an environment that has no namespace, made while its target had Terraform roots alone,
+// the cluster and namespace its target now names: nothing of it is anywhere to move. No row for one that has a
+// namespace, which keeps it for its life.
+func (q *Queries) SetEnvironmentNamespace(ctx context.Context, clusterSecretID *uuid.UUID, namespace string, iD uuid.UUID) (Environment, error) {
+	row := q.db.QueryRow(ctx, setEnvironmentNamespace, clusterSecretID, namespace, iD)
+	var i Environment
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.TargetID,
+		&i.Branch,
+		&i.ClusterSecretID,
+		&i.Namespace,
+		&i.Revision,
+		&i.SyncedAt,
+		&i.SyncStatus,
+		&i.Health,
+		&i.Paused,
+		&i.CreatedAt,
+		&i.DeletedAt,
+		&i.Version,
+		&i.NamespaceLabels,
+		&i.FailureCount,
+		&i.FailureReason,
+		&i.RetryAt,
+		&i.ObservedAt,
+		&i.DriftIntervalSeconds,
+		&i.Terraform,
+		&i.TerraformDriftIntervalSeconds,
+		&i.TerraformObservedAt,
+		&i.DryRun,
+		&i.TerraformDrifted,
+		&i.KubernetesDrifted,
+	)
+	return i, err
+}
+
 const setEnvironmentPaused = `-- name: SetEnvironmentPaused :exec
 UPDATE environments SET paused = $1 WHERE id = $2
 `
