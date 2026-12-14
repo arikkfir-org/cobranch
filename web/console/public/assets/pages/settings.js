@@ -1,9 +1,10 @@
 import { api } from "../lib/api.js";
-import { ask, dialog } from "../lib/dialog.js";
+import { ask, dialog, openDialog } from "../lib/dialog.js";
 import { h } from "../lib/dom.js";
 import { avatar, icon } from "../lib/icons.js";
 import { pageHeader, signOut, themeSwitch } from "../lib/layout.js";
-import { me, orgs, permissions } from "../lib/state.js";
+import { me, orgs, permissions, setMe } from "../lib/state.js";
+import { usernameField } from "../lib/usernames.js";
 
 // The viewer's own pages, which the avatar menu opens: Account at /settings, and Preferences at
 // /settings/preferences.
@@ -60,20 +61,40 @@ async function showAccount(main, createdToken = null) {
   const refresh = (freshToken) => showAccount(main, freshToken || null).catch(fail);
   const [tokens, keys, access] = await Promise.all([api("GET", "/me/tokens").then((d) => d.tokens), api("GET", "/me/ssh-keys").then((d) => d.sshKeys),
     api("GET", "/me/artifact-access").then((d) => d.grants)]);
-  main.replaceChildren(pageHeader({ title: "Account", description: "Who you are to Cobranch, the tokens that act as you, the keys that push as you, and who sees all your artifacts. Your name and email come from sign-in." }),
-    ...[error, createdToken ? revealToken(createdToken) : null, profile(), tokensCard(tokens, refresh, fail), keysCard(keys, refresh, fail),
+  main.replaceChildren(pageHeader({ title: "Account", description: "Who you are to Cobranch, the tokens that act as you, the keys that push as you, and who sees all your artifacts. Your name and email come from sign-in; your username is yours to change." }),
+    ...[error, createdToken ? revealToken(createdToken) : null, profile(refresh), tokensCard(tokens, refresh, fail), keysCard(keys, refresh, fail),
       accessCard(access, refresh, fail)].filter(Boolean));
 }
 
-// profile is who the viewer is: their name and email as sign-in gave them, and the organizations they are in.
-function profile() {
+// profile is who the viewer is: their name and email as sign-in gave them, their username, which opens the dialog that
+// changes it, and the organizations they are in; refresh draws the page again.
+function profile(refresh) {
   const email = me.emails && me.emails.length ? me.emails[0].email : "";
   const fact = (name, kind, ...value) => h("div", { class: "fact-row" + (kind ? " fact-row-" + kind : "") }, h("span", { class: "fact-label" }, name), h("div", { class: "fact-value" }, value));
   const member = orgs.length ? orgs.map((o) => o.name).join(", ") : "No organization yet";
   return card("Profile", null, button("log-out", "Log out", signOut),
     fact("Name", "person", avatar(me.displayName, false, 32),
       h("div", { class: "fact-person" }, h("span", { class: "fact-person-name" }, me.displayName), email ? h("span", { class: "fact-person-email" }, email) : null)),
+    fact("Username", null, h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-label": "Username " + me.username + ": change it",
+      onclick: () => changeUsername(refresh) }, me.username, icon("pencil"))),
     fact("Member of", null, member));
+}
+
+// changeUsername asks for the viewer's new username, checked as they type it, changes it from the version of them the
+// Console read, and draws the page again with it.
+function changeUsername(refresh) {
+  const username = usernameField({ value: me.username, own: me.username, ownHelp: me.username + " is yours." });
+  openDialog({ title: "Change username", action: "Change username",
+    body: [h("p", {}, "People and agents name you by your username, as a required reviewer for one. Your old username is free for anyone once you change it."),
+      username.el],
+    submit: async () => {
+      if (!(await username.check())) throw Object.assign(new Error("Pick a username that is free."), { shown: true });
+      if (username.input.value.trim().toLowerCase() === me.username) return;
+      setMe(await api("PATCH", "/me", { username: username.input.value.trim() }, { "Content-Type": "application/merge-patch+json", "If-Match": `"${me.version}"` })
+        .catch(async (err) => { throw err.code === "username.taken" && !(await username.check()) ? Object.assign(err, { shown: true }) : err; }));
+      refresh();
+    } });
+  username.input.select();
 }
 
 // tokensCard lists the viewer's personal tokens, each with what it may do, when it was made and last used, when it
