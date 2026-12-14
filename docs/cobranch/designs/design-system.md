@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 60 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 95 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 107 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -201,7 +201,7 @@ the composer.
 | Branch, and any commit, file or job in it | the branch's chat | everyone who can see the branch, agents included |
 | Agent | your chat with that agent | you and the agent, which knows its tasks and queue |
 
-Settings are tabs, scoped to the organization: General, Members, Roles, API keys, Agents, Secrets, Models and Usage.
+Settings are tabs, scoped to the organization: General, Members, Roles, API keys, Agents, Secrets, Webhooks, Publication, Models and Usage.
 Organization-level lists (repositories, issues, agents, models) are tables with a header row; lists inside a page
 (branches on a repository, tasks on an agent) are rich two-line rows; both share the card, the row height and the
 dividers. A table sits in a bordered card only when the card holds more than the table; otherwise the table is the
@@ -350,7 +350,7 @@ only cue.
 
 ## Screens
 
-Ninety-five screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and seven screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -419,7 +419,7 @@ Researcher waits for a task.
 | [Agent · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-5663) | An agent with no tasks yet |
 | [Agent · Repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40209) | An agent a repository's main `/cobranch.yaml` declares: where, Open /cobranch.yaml instead of Edit, and its repository, image and permissions |
 | [Agent · Retired](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40706) | A repository's agent its file no longer declares: Retired, no Assign a task, its History alone and no model |
-| [Repository · Settings](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16990) | Settings as tabs General, Access, Secrets and Mirrors; the repository's name, URL name and description, and its visibility, which its grants decide |
+| [Repository · Settings](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16990) | Settings as tabs General, Access, Secrets, Mirrors, Webhooks and Publication; the repository's name, URL name and description, and its visibility, which its grants decide |
 | [Repository · Settings · Access](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=215-30550) | Every role that reaches the repository, a row each: who, the role, Direct or the organization's role it comes through, since when; Revoke on the direct ones |
 | [Repository · Settings · Access · Grant role](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=224-34472) | Granting a member, API key or agent one of the repository's roles, in a dialog |
 | [Repository · Settings · Secrets](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=215-30983) | The repository's own secrets, which its jobs read beside the organization's |
@@ -429,6 +429,8 @@ Researcher waits for a task.
 | [Repository · Settings · Mirrors · Add mirror · SSH](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45200) | Adding one on an SSH remote, which also takes the host key the remote must present and a private key for a secret |
 | [Repository · Settings · Mirrors · Review plan](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45343) | What a waiting mirror's sync would overwrite, delete and create on its remote, confirmed with a Danger button |
 | [Repository · Settings · Mirrors · History](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45489) | A mirror's syncs: what made each due, how it ended, what it did and what it found that someone else wrote; a dialog with Close alone |
+| [Repository · Settings · Webhooks](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93810) | The repository's own webhooks, which post its events beside the organization's: each receiver, how it posts, the events it wants and its last delivery |
+| [Repository · Settings · Webhooks · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94962) | The same in dark |
 | [Repository · Settings · Loading next page](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86295) | Access while the next page loads: it stays as it is, and the page-progress line grows from the left along the top of the window |
 | [Repository · Settings · Loading next page · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86363) | The same in dark |
 | [Repository · Issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16506) | The organization's issues about the repository, under tabs Open, Closed and All, filtered by assignee and label |
@@ -446,6 +448,16 @@ Researcher waits for a task.
 | [Settings · API keys · New key](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9086) | Making a key, in a dialog, and its secret shown once |
 | [Settings · Secrets](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9367) | The organization's own secrets, which its repositories' jobs share |
 | [Settings · Secrets · Add secret · Long value](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=254-39928) | Adding a secret whose value is long (a kubeconfig): the value scrolls inside its field, which stops at 320px, and the dialog keeps its actions in reach |
+| [Settings · Webhooks](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-91266) | The organization's webhooks: each receiver, how it posts (the event as JSON or wrapped as text, its sealed headers' names), the events it wants as tags or Every event, and how its last delivery went; Deliveries, Change and Delete |
+| [Settings · Webhooks · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94588) | The same in dark |
+| [Settings · Webhooks · Add webhook](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-91729) | Adding a webhook, in a dialog: its receiver's HTTPS URL, the events in two columns, the body as JSON or wrapped as text, and up to four headers whose values are sealed |
+| [Settings · Webhooks · Add webhook · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94660) | The same in dark |
+| [Settings · Webhooks · Change webhook](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-92216) | Changing one: its sealed headers by name, kept unless a new value is typed, and New signing secret |
+| [Settings · Webhooks · Signing secret](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-92686) | A webhook's signing secret, shown once above the list, with Copy and I copied it |
+| [Settings · Webhooks · Signing secret · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94775) | The same in dark |
+| [Settings · Webhooks · Deliveries](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93043) | A webhook's newest deliveries, in a dialog: when each event was queued, its kind, how it stands and what answered its tries |
+| [Settings · Webhooks · Deliveries · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94878) | The same in dark |
+| [Settings · Webhooks · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93534) | An organization with no webhook yet |
 | [Settings · Usage](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9789) | What the organization uses against the installation's limits, and each repository's Git data |
 | [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, then its repositories' agents, read-only |
 | [Settings · Models](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=71-3605) | Providers (a secret and the models it serves) and models with their prices, the agents on each and the default; no cap, which is each agent's |
