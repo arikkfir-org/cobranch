@@ -314,6 +314,7 @@ ticks; a test keeps every such permission labelled.
 | `jobs.run` | Start manual jobs; re-run and cancel runs |
 | `secrets.manage` | Add, replace and delete secrets in the organization's or a repository's settings |
 | `secrets.read` | Receive a secret's value in one's job runs and agent tasks; no API returns a value |
+| `webhooks.manage` | Add, change and delete the organization's or a repository's webhooks, replace their signing secrets and read their deliveries ([MCP server](mcp-server.md#events)) |
 | `artifacts.create` | Attach new artifacts to a repository ([artifacts](artifacts.md#access)) |
 | `artifacts.list` | See artifacts in lists without opening them; on a person, a repository or an organization |
 | `artifacts.read` | View an artifact, its versions and who reaches it |

@@ -1643,6 +1643,18 @@ type NewSecret struct {
 	Value string `json:"value"`
 }
 
+// What makes a webhook.
+type NewWebhook struct {
+	// Where to post, over HTTPS, at most 2048 characters.
+	URL string `json:"url"`
+	// At least one kind of event.
+	Events []WebhookEventKind `json:"events"`
+	// EVENT without one.
+	BodyFormat *WebhookBodyFormat `json:"bodyFormat,omitempty"`
+	// At most 4.
+	Headers []*WebhookHeaderInput `json:"headers,omitempty"`
+}
+
 // An organization: a slug for its URLs, a name, and its settings.
 type Organization struct {
 	ID   string `json:"id"`
@@ -1719,6 +1731,8 @@ type Organization struct {
 	Usage *OrganizationUsage `json:"usage"`
 	// How the organization's work stands, and what it did over the days from from to to, both included, written as 2026-11-01, in the IANA time zone zone: to is today there when absent, from the first day of to's month, and zone UTC. At most 92 days; takes org.read. Branches and repositories are those the viewer reads, issues show only to a viewer holding issues.read, and the days count every task and job run of the organization, as its usage counts every repository.
 	Overview *OrganizationOverview `json:"overview"`
+	// The organization's own webhooks, which get its repositories' events too, never with their headers' values or signing secrets; takes webhooks.manage at the organization.
+	Webhooks []*Webhook `json:"webhooks"`
 }
 
 // How an organization's work stands, and what it did over a period of days in a time zone. Amounts are US dollars, as decimals such as 42.18.
@@ -2154,6 +2168,8 @@ type Repository struct {
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
 	JobPrincipals []*Grantee `json:"jobPrincipals"`
+	// The repository's own webhooks, never with their headers' values or signing secrets; takes webhooks.manage on the repository.
+	Webhooks []*Webhook `json:"webhooks"`
 }
 
 // A principal's roles on a repository.
@@ -2387,6 +2403,13 @@ type Session struct {
 	IP        string    `json:"ip"`
 	// Whether this is the session the request itself came with.
 	Current bool `json:"current"`
+}
+
+// A webhook with its signing secret, shown once: when it is added, and when its signing secret is replaced.
+type SignedWebhook struct {
+	Webhook *Webhook `json:"webhook"`
+	// The secret each post's X-Cobranch-Signature is an HMAC-SHA256 of the body with, as sha256=<hex>.
+	SigningSecret string `json:"signingSecret"`
 }
 
 type Subscription struct {
@@ -2631,6 +2654,78 @@ type ViewedFiles struct {
 type ViewerUsage struct {
 	// The organizations the viewer created for themselves that still exist, against the most a user may create. Those an administrator created for them count against nobody.
 	Organizations *Usage `json:"organizations"`
+}
+
+// Where Cobranch posts the events of an organization or of a repository, as its manager sees it: never with its headers' values or its signing secret.
+type Webhook struct {
+	ID             string `json:"id"`
+	OrganizationID string `json:"organizationID"`
+	// The repository it belongs to; null for the organization's own, which gets its repositories' events too.
+	RepositoryID *string `json:"repositoryID,omitempty"`
+	// Where the events are posted, over HTTPS.
+	URL string `json:"url"`
+	// The kinds of event it gets.
+	Events     []WebhookEventKind `json:"events"`
+	BodyFormat WebhookBodyFormat  `json:"bodyFormat"`
+	// The names of the headers each post carries; their values are sealed and never shown.
+	HeaderNames []string `json:"headerNames"`
+	// The signing secret's last characters, to tell it from another.
+	SigningSecretHint string `json:"signingSecretHint"`
+	// Counts its changes from 1.
+	Version int `json:"version"`
+	// Who added it; null once they are gone.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	// Who last changed it; null once they are gone.
+	UpdatedByID *string   `json:"updatedByID,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	// A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. first is 1 to 100.
+	Deliveries *WebhookDeliveryPage `json:"deliveries"`
+}
+
+// What a webhook becomes: its headers are those named, and a header named without a value keeps the one it has.
+type WebhookChange struct {
+	URL        string                `json:"url"`
+	Events     []WebhookEventKind    `json:"events"`
+	BodyFormat WebhookBodyFormat     `json:"bodyFormat"`
+	Headers    []*WebhookHeaderInput `json:"headers"`
+}
+
+// The delivery of one event to one webhook, and how posting it went.
+type WebhookDelivery struct {
+	ID        string           `json:"id"`
+	EventID   string           `json:"eventID"`
+	EventKind WebhookEventKind `json:"eventKind"`
+	// The event as its receiver gets it, with the API's URLs of what it names.
+	Event    map[string]any       `json:"event"`
+	State    WebhookDeliveryState `json:"state"`
+	QueuedAt time.Time            `json:"queuedAt"`
+	// When a pending delivery is tried next; null once it ended.
+	DueAt        *time.Time `json:"dueAt,omitempty"`
+	AttemptCount int        `json:"attemptCount"`
+	// When it was last tried; null before the first try.
+	AttemptedAt *time.Time `json:"attemptedAt,omitempty"`
+	// What the receiver answered the last try; null for no answer.
+	StatusCode *int `json:"statusCode,omitempty"`
+	// Why the last try failed; null when it didn't.
+	Reason *string `json:"reason,omitempty"`
+	// When it was delivered or failed; null while pending.
+	EndedAt *time.Time `json:"endedAt,omitempty"`
+}
+
+// A page of a webhook's deliveries.
+type WebhookDeliveryPage struct {
+	Deliveries []*WebhookDelivery `json:"deliveries"`
+	// Where the next page starts, as deliveries' after; null after the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// A header each of a webhook's posts carries, such as a receiver's bearer token.
+type WebhookHeaderInput struct {
+	// A token of at most 100 characters, none Cobranch sets itself (Content-Type, Host, X-Cobranch-* and the like).
+	Name string `json:"name"`
+	// One line of at most 8 KiB; sealed as it arrives and never shown again. In a change, a header without one keeps the value it has.
+	Value *string `json:"value,omitempty"`
 }
 
 // How the AI reviewer's approval of a branch's head stands.
@@ -6230,6 +6325,201 @@ func (e *TranscriptEntryKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e TranscriptEntryKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a webhook's post holds.
+type WebhookBodyFormat string
+
+const (
+	// The event, as JSON.
+	WebhookBodyFormatEvent WebhookBodyFormat = "EVENT"
+	// The event's JSON as the string text of a JSON object, {"text": ...}, as a Claude routine's API trigger reads it.
+	WebhookBodyFormatText WebhookBodyFormat = "TEXT"
+)
+
+var AllWebhookBodyFormat = []WebhookBodyFormat{
+	WebhookBodyFormatEvent,
+	WebhookBodyFormatText,
+}
+
+func (e WebhookBodyFormat) IsValid() bool {
+	switch e {
+	case WebhookBodyFormatEvent, WebhookBodyFormatText:
+		return true
+	}
+	return false
+}
+
+func (e WebhookBodyFormat) String() string {
+	return string(e)
+}
+
+func (e *WebhookBodyFormat) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WebhookBodyFormat(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WebhookBodyFormat", str)
+	}
+	return nil
+}
+
+func (e WebhookBodyFormat) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WebhookBodyFormat) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WebhookBodyFormat) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a delivery stands.
+type WebhookDeliveryState string
+
+const (
+	// Not yet posted, or posted and refused, and due again.
+	WebhookDeliveryStatePending WebhookDeliveryState = "PENDING"
+	// Its receiver answered with a 2xx.
+	WebhookDeliveryStateDelivered WebhookDeliveryState = "DELIVERED"
+	// Never to be posted: its receiver's address is one webhooks may not reach, or a day of tries passed.
+	WebhookDeliveryStateFailed WebhookDeliveryState = "FAILED"
+)
+
+var AllWebhookDeliveryState = []WebhookDeliveryState{
+	WebhookDeliveryStatePending,
+	WebhookDeliveryStateDelivered,
+	WebhookDeliveryStateFailed,
+}
+
+func (e WebhookDeliveryState) IsValid() bool {
+	switch e {
+	case WebhookDeliveryStatePending, WebhookDeliveryStateDelivered, WebhookDeliveryStateFailed:
+		return true
+	}
+	return false
+}
+
+func (e WebhookDeliveryState) String() string {
+	return string(e)
+}
+
+func (e *WebhookDeliveryState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WebhookDeliveryState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WebhookDeliveryState", str)
+	}
+	return nil
+}
+
+func (e WebhookDeliveryState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WebhookDeliveryState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WebhookDeliveryState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// A kind of event a webhook gets.
+type WebhookEventKind string
+
+const (
+	// Refs pushed to a repository.
+	WebhookEventKindPush WebhookEventKind = "PUSH"
+	// A branch merged.
+	WebhookEventKindBranchMerged WebhookEventKind = "BRANCH_MERGED"
+	// A branch's status changed, such as to Ready or Blocked.
+	WebhookEventKindBranchStatusChanged WebhookEventKind = "BRANCH_STATUS_CHANGED"
+	// A review submitted on a branch.
+	WebhookEventKindReviewSubmitted WebhookEventKind = "REVIEW_SUBMITTED"
+	// A message posted in a branch's or an issue's chat; never one of a private conversation.
+	WebhookEventKindMessagePosted WebhookEventKind = "MESSAGE_POSTED"
+	// An issue created, changed, deleted, or linked to a branch or unlinked from one.
+	WebhookEventKindIssueChanged WebhookEventKind = "ISSUE_CHANGED"
+	// A run ended.
+	WebhookEventKindRunEnded WebhookEventKind = "RUN_ENDED"
+	// A delivery ended.
+	WebhookEventKindDeliveryEnded WebhookEventKind = "DELIVERY_ENDED"
+)
+
+var AllWebhookEventKind = []WebhookEventKind{
+	WebhookEventKindPush,
+	WebhookEventKindBranchMerged,
+	WebhookEventKindBranchStatusChanged,
+	WebhookEventKindReviewSubmitted,
+	WebhookEventKindMessagePosted,
+	WebhookEventKindIssueChanged,
+	WebhookEventKindRunEnded,
+	WebhookEventKindDeliveryEnded,
+}
+
+func (e WebhookEventKind) IsValid() bool {
+	switch e {
+	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded:
+		return true
+	}
+	return false
+}
+
+func (e WebhookEventKind) String() string {
+	return string(e)
+}
+
+func (e *WebhookEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = WebhookEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid WebhookEventKind", str)
+	}
+	return nil
+}
+
+func (e WebhookEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *WebhookEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e WebhookEventKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

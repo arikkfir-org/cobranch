@@ -45,6 +45,7 @@ type ResolverRoot interface {
 	Subscription() SubscriptionResolver
 	Task() TaskResolver
 	User() UserResolver
+	Webhook() WebhookResolver
 }
 
 type DirectiveRoot struct {
@@ -964,119 +965,123 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		AcceptInvitation          func(childComplexity int, id string) int
-		AddArtifactVersion        func(childComplexity int, organizationID string, id string, input NewArtifactVersion, expectedVersion *int) int
-		AddSSHKey                 func(childComplexity int, input SSHKeyInput) int
-		AppendTranscriptEntry     func(childComplexity int, organizationID string, number int, input TranscriptEntryInput) int
-		ApproveJoinRequest        func(childComplexity int, organizationID string, id string, roleID string) int
-		ArchiveBranch             func(childComplexity int, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) int
-		AssignTask                func(childComplexity int, organizationID string, input TaskInput) int
-		CancelInvitation          func(childComplexity int, organizationID string, id string) int
-		CancelRun                 func(childComplexity int, repositoryID string, number int) int
-		CancelTask                func(childComplexity int, organizationID string, number int, expectedVersion *int) int
-		CreateAPIKey              func(childComplexity int, organizationID string, input APIKeyInput) int
-		CreateAgent               func(childComplexity int, organizationID string, input AgentInput) int
-		CreateArtifact            func(childComplexity int, organizationID string, repositoryID *string, input NewArtifact) int
-		CreateIssue               func(childComplexity int, organizationID string, input IssueInput) int
-		CreateLabel               func(childComplexity int, organizationID string, input LabelInput) int
-		CreateMirror              func(childComplexity int, organizationID string, repositoryID string, input NewMirror) int
-		CreateOrganization        func(childComplexity int, slug string, name string) int
-		CreatePersonalToken       func(childComplexity int, input PersonalTokenInput) int
-		CreateRepository          func(childComplexity int, organizationID string, input RepositoryInput) int
-		CreateRole                func(childComplexity int, organizationID string, input RoleInput) int
-		CreateSecret              func(childComplexity int, organizationID string, repositoryID *string, input NewSecret) int
-		DecideLogFinding          func(childComplexity int, organizationID string, repositoryID string, id string, input LogFindingPatch, expectedVersion *int) int
-		DecidePublicationFinding  func(childComplexity int, organizationID string, repositoryID *string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) int
-		DeclineInvitation         func(childComplexity int, id string) int
-		DeclineJoinRequest        func(childComplexity int, organizationID string, id string) int
-		DeleteAPIKey              func(childComplexity int, organizationID string, id string) int
-		DeleteAgent               func(childComplexity int, organizationID string, id string, expectedVersion *int) int
-		DeleteAnnotation          func(childComplexity int, repositoryID string, sha string, name string, expectedVersion *int) int
-		DeleteArchivedBranch      func(childComplexity int, repositoryID string, id string, expectedHead string) int
-		DeleteArtifact            func(childComplexity int, organizationID string, id string, expectedVersion *int) int
-		DeleteBranch              func(childComplexity int, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) int
-		DeleteChatMessage         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, expectedVersion *int) int
-		DeleteConversationMessage func(childComplexity int, scope ConversationScope, threadID string, messageID string, expectedVersion *int) int
-		DeleteIssue               func(childComplexity int, organizationID string, number int, expectedVersion *int) int
-		DeleteIssueChatMessage    func(childComplexity int, organizationID string, number int, threadID string, messageID string, expectedVersion *int) int
-		DeleteLabel               func(childComplexity int, organizationID string, id string, expectedVersion *int) int
-		DeleteMirror              func(childComplexity int, organizationID string, repositoryID string, id string, expectedVersion *int) int
-		DeleteOrganization        func(childComplexity int, id string, expectedVersion *int) int
-		DeleteRepository          func(childComplexity int, id string) int
-		DeleteRole                func(childComplexity int, organizationID string, id string) int
-		DeleteSSHKey              func(childComplexity int, id string) int
-		DeleteSecret              func(childComplexity int, organizationID string, id string, expectedVersion *int) int
-		DescribeBranch            func(childComplexity int, repositoryID string, branch string, description string, expectedVersion *int) int
-		EditChatMessage           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, body string, expectedVersion *int) int
-		EditConversationMessage   func(childComplexity int, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) int
-		EditIssueChatMessage      func(childComplexity int, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) int
-		GrantAPIKeyRole           func(childComplexity int, organizationID string, id string, roleID string) int
-		GrantRepositoryRole       func(childComplexity int, repositoryID string, principalID string, roleID string) int
-		GrantRole                 func(childComplexity int, organizationID string, userID string, roleID string) int
-		GrantSecret               func(childComplexity int, organizationID string, id string, principalID string) int
-		InviteMember              func(childComplexity int, organizationID string, email string, roleID string) int
-		LeaveOrganization         func(childComplexity int, id string) int
-		LinkBranch                func(childComplexity int, organizationID string, repositoryID string, branch string, number int) int
-		MergeBranch               func(childComplexity int, repositoryID string, branch string, input *MergeInput) int
-		PauseEnvironment          func(childComplexity int, repositoryID string, environmentID string) int
-		PostChatMessage           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) int
-		PostConversationMessage   func(childComplexity int, scope ConversationScope, threadID string, input ChatMessageInput) int
-		PostEvent                 func(childComplexity int, repositoryID string, name string, branch *string, data any) int
-		PostIssueChatMessage      func(childComplexity int, organizationID string, number int, threadID string, input ChatMessageInput) int
-		RecordTaskSpend           func(childComplexity int, input TaskUsageInput) int
-		Redeliver                 func(childComplexity int, repositoryID string, environmentID string) int
-		RemoveMember              func(childComplexity int, organizationID string, userID string) int
-		RemoveModel               func(childComplexity int, organizationID string, provider string, model string, expectedVersion *int) int
-		RemoveModelProvider       func(childComplexity int, organizationID string, provider string, expectedVersion *int) int
-		RequestReview             func(childComplexity int, repositoryID string, branch string) int
-		RequestToJoin             func(childComplexity int, slug string, note *string) int
-		RerunRun                  func(childComplexity int, repositoryID string, number int) int
-		ResolveChatThread         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) int
-		ResolveConversationThread func(childComplexity int, scope ConversationScope, threadID string, resolved bool, expectedVersion *int) int
-		ResolveIssueChatThread    func(childComplexity int, organizationID string, number int, threadID string, resolved bool, expectedVersion *int) int
-		RestoreBranch             func(childComplexity int, repositoryID string, id string, name *string) int
-		ResumeEnvironment         func(childComplexity int, repositoryID string, environmentID string) int
-		RevokeAPIKeyRole          func(childComplexity int, organizationID string, id string, roleID string) int
-		RevokeAPIKeySecret        func(childComplexity int, organizationID string, id string, secretID string) int
-		RevokePersonalToken       func(childComplexity int, id string) int
-		RevokeRepositoryRole      func(childComplexity int, repositoryID string, principalID string, roleID string) int
-		RevokeRole                func(childComplexity int, organizationID string, userID string, roleID string) int
-		RevokeSecret              func(childComplexity int, organizationID string, id string, principalID string) int
-		RevokeSession             func(childComplexity int, id string) int
-		RotateAPIKey              func(childComplexity int, organizationID string, id string, input *SecretInput) int
-		RunJob                    func(childComplexity int, repositoryID string, branch string, job string) int
-		SetAgentImage             func(childComplexity int, organizationID string, id string, image string, expectedVersion *int) int
-		SetAgentModel             func(childComplexity int, organizationID string, id string, provider *string, model *string, expectedVersion *int) int
-		SetAgentSecrets           func(childComplexity int, organizationID string, id string, secrets []*AgentSecretInput, expectedVersion *int) int
-		SetAnnotation             func(childComplexity int, repositoryID string, sha string, name string, input AnnotationInput, expectedVersion *int) int
-		SetModel                  func(childComplexity int, organizationID string, provider string, model string, input ModelInput, expectedVersion *int) int
-		SetModelProvider          func(childComplexity int, organizationID string, provider string, secretID string, expectedVersion *int) int
-		SetOrganizationVisibility func(childComplexity int, id string, visibility OrganizationVisibility, expectedVersion *int) int
-		SetRepositoryVisibility   func(childComplexity int, id string, visibility RepositoryVisibility) int
-		ShareArtifact             func(childComplexity int, organizationID string, id string, principalID string, role ArtifactRole) int
-		ShareMyArtifacts          func(childComplexity int, principalID string, role ArtifactRole) int
-		StartChatThread           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) int
-		StartConversationThread   func(childComplexity int, scope ConversationScope, input ChatThreadInput) int
-		StartDelivery             func(childComplexity int, repositoryID string, number int) int
-		StartIssueChatThread      func(childComplexity int, organizationID string, number int, input ChatThreadInput) int
-		StartPublicationCheck     func(childComplexity int, organizationID string, repositoryID *string) int
-		StartRun                  func(childComplexity int, repositoryID string, number int) int
-		SubmitReview              func(childComplexity int, repositoryID string, sha string, input ReviewInput) int
-		SyncMirror                func(childComplexity int, organizationID string, repositoryID string, id string, planID *string) int
-		UnlinkBranch              func(childComplexity int, organizationID string, repositoryID string, branch string) int
-		UnshareArtifact           func(childComplexity int, organizationID string, id string, principalID string) int
-		UnshareMyArtifacts        func(childComplexity int, principalID string) int
-		UpdateAgent               func(childComplexity int, organizationID string, id string, input AgentPatch, expectedVersion *int) int
-		UpdateArtifact            func(childComplexity int, organizationID string, id string, input ArtifactPatch, expectedVersion *int) int
-		UpdateIssue               func(childComplexity int, organizationID string, number int, input IssuePatch, expectedVersion *int) int
-		UpdateLabel               func(childComplexity int, organizationID string, id string, input LabelPatch, expectedVersion *int) int
-		UpdateMirror              func(childComplexity int, organizationID string, repositoryID string, id string, input MirrorChange, expectedVersion *int) int
-		UpdateOrganization        func(childComplexity int, id string, input OrganizationSettings, expectedVersion *int) int
-		UpdatePreferences         func(childComplexity int, input PreferencesPatch, expectedVersion *int) int
-		UpdateRepository          func(childComplexity int, id string, input RepositoryInput) int
-		UpdateRole                func(childComplexity int, organizationID string, id string, input RoleInput) int
-		UpdateSecret              func(childComplexity int, organizationID string, id string, input SecretChange, expectedVersion *int) int
-		UpdateViewedFiles         func(childComplexity int, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) int
+		AcceptInvitation            func(childComplexity int, id string) int
+		AddArtifactVersion          func(childComplexity int, organizationID string, id string, input NewArtifactVersion, expectedVersion *int) int
+		AddSSHKey                   func(childComplexity int, input SSHKeyInput) int
+		AppendTranscriptEntry       func(childComplexity int, organizationID string, number int, input TranscriptEntryInput) int
+		ApproveJoinRequest          func(childComplexity int, organizationID string, id string, roleID string) int
+		ArchiveBranch               func(childComplexity int, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) int
+		AssignTask                  func(childComplexity int, organizationID string, input TaskInput) int
+		CancelInvitation            func(childComplexity int, organizationID string, id string) int
+		CancelRun                   func(childComplexity int, repositoryID string, number int) int
+		CancelTask                  func(childComplexity int, organizationID string, number int, expectedVersion *int) int
+		CreateAPIKey                func(childComplexity int, organizationID string, input APIKeyInput) int
+		CreateAgent                 func(childComplexity int, organizationID string, input AgentInput) int
+		CreateArtifact              func(childComplexity int, organizationID string, repositoryID *string, input NewArtifact) int
+		CreateIssue                 func(childComplexity int, organizationID string, input IssueInput) int
+		CreateLabel                 func(childComplexity int, organizationID string, input LabelInput) int
+		CreateMirror                func(childComplexity int, organizationID string, repositoryID string, input NewMirror) int
+		CreateOrganization          func(childComplexity int, slug string, name string) int
+		CreatePersonalToken         func(childComplexity int, input PersonalTokenInput) int
+		CreateRepository            func(childComplexity int, organizationID string, input RepositoryInput) int
+		CreateRole                  func(childComplexity int, organizationID string, input RoleInput) int
+		CreateSecret                func(childComplexity int, organizationID string, repositoryID *string, input NewSecret) int
+		CreateWebhook               func(childComplexity int, organizationID string, repositoryID *string, input NewWebhook) int
+		DecideLogFinding            func(childComplexity int, organizationID string, repositoryID string, id string, input LogFindingPatch, expectedVersion *int) int
+		DecidePublicationFinding    func(childComplexity int, organizationID string, repositoryID *string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) int
+		DeclineInvitation           func(childComplexity int, id string) int
+		DeclineJoinRequest          func(childComplexity int, organizationID string, id string) int
+		DeleteAPIKey                func(childComplexity int, organizationID string, id string) int
+		DeleteAgent                 func(childComplexity int, organizationID string, id string, expectedVersion *int) int
+		DeleteAnnotation            func(childComplexity int, repositoryID string, sha string, name string, expectedVersion *int) int
+		DeleteArchivedBranch        func(childComplexity int, repositoryID string, id string, expectedHead string) int
+		DeleteArtifact              func(childComplexity int, organizationID string, id string, expectedVersion *int) int
+		DeleteBranch                func(childComplexity int, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) int
+		DeleteChatMessage           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, expectedVersion *int) int
+		DeleteConversationMessage   func(childComplexity int, scope ConversationScope, threadID string, messageID string, expectedVersion *int) int
+		DeleteIssue                 func(childComplexity int, organizationID string, number int, expectedVersion *int) int
+		DeleteIssueChatMessage      func(childComplexity int, organizationID string, number int, threadID string, messageID string, expectedVersion *int) int
+		DeleteLabel                 func(childComplexity int, organizationID string, id string, expectedVersion *int) int
+		DeleteMirror                func(childComplexity int, organizationID string, repositoryID string, id string, expectedVersion *int) int
+		DeleteOrganization          func(childComplexity int, id string, expectedVersion *int) int
+		DeleteRepository            func(childComplexity int, id string) int
+		DeleteRole                  func(childComplexity int, organizationID string, id string) int
+		DeleteSSHKey                func(childComplexity int, id string) int
+		DeleteSecret                func(childComplexity int, organizationID string, id string, expectedVersion *int) int
+		DeleteWebhook               func(childComplexity int, organizationID string, id string, expectedVersion *int) int
+		DescribeBranch              func(childComplexity int, repositoryID string, branch string, description string, expectedVersion *int) int
+		EditChatMessage             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, body string, expectedVersion *int) int
+		EditConversationMessage     func(childComplexity int, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) int
+		EditIssueChatMessage        func(childComplexity int, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) int
+		GrantAPIKeyRole             func(childComplexity int, organizationID string, id string, roleID string) int
+		GrantRepositoryRole         func(childComplexity int, repositoryID string, principalID string, roleID string) int
+		GrantRole                   func(childComplexity int, organizationID string, userID string, roleID string) int
+		GrantSecret                 func(childComplexity int, organizationID string, id string, principalID string) int
+		InviteMember                func(childComplexity int, organizationID string, email string, roleID string) int
+		LeaveOrganization           func(childComplexity int, id string) int
+		LinkBranch                  func(childComplexity int, organizationID string, repositoryID string, branch string, number int) int
+		MergeBranch                 func(childComplexity int, repositoryID string, branch string, input *MergeInput) int
+		PauseEnvironment            func(childComplexity int, repositoryID string, environmentID string) int
+		PostChatMessage             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) int
+		PostConversationMessage     func(childComplexity int, scope ConversationScope, threadID string, input ChatMessageInput) int
+		PostEvent                   func(childComplexity int, repositoryID string, name string, branch *string, data any) int
+		PostIssueChatMessage        func(childComplexity int, organizationID string, number int, threadID string, input ChatMessageInput) int
+		RecordTaskSpend             func(childComplexity int, input TaskUsageInput) int
+		Redeliver                   func(childComplexity int, repositoryID string, environmentID string) int
+		RemoveMember                func(childComplexity int, organizationID string, userID string) int
+		RemoveModel                 func(childComplexity int, organizationID string, provider string, model string, expectedVersion *int) int
+		RemoveModelProvider         func(childComplexity int, organizationID string, provider string, expectedVersion *int) int
+		ReplaceWebhookSigningSecret func(childComplexity int, organizationID string, id string) int
+		RequestReview               func(childComplexity int, repositoryID string, branch string) int
+		RequestToJoin               func(childComplexity int, slug string, note *string) int
+		RerunRun                    func(childComplexity int, repositoryID string, number int) int
+		ResolveChatThread           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) int
+		ResolveConversationThread   func(childComplexity int, scope ConversationScope, threadID string, resolved bool, expectedVersion *int) int
+		ResolveIssueChatThread      func(childComplexity int, organizationID string, number int, threadID string, resolved bool, expectedVersion *int) int
+		RestoreBranch               func(childComplexity int, repositoryID string, id string, name *string) int
+		ResumeEnvironment           func(childComplexity int, repositoryID string, environmentID string) int
+		RevokeAPIKeyRole            func(childComplexity int, organizationID string, id string, roleID string) int
+		RevokeAPIKeySecret          func(childComplexity int, organizationID string, id string, secretID string) int
+		RevokePersonalToken         func(childComplexity int, id string) int
+		RevokeRepositoryRole        func(childComplexity int, repositoryID string, principalID string, roleID string) int
+		RevokeRole                  func(childComplexity int, organizationID string, userID string, roleID string) int
+		RevokeSecret                func(childComplexity int, organizationID string, id string, principalID string) int
+		RevokeSession               func(childComplexity int, id string) int
+		RotateAPIKey                func(childComplexity int, organizationID string, id string, input *SecretInput) int
+		RunJob                      func(childComplexity int, repositoryID string, branch string, job string) int
+		SetAgentImage               func(childComplexity int, organizationID string, id string, image string, expectedVersion *int) int
+		SetAgentModel               func(childComplexity int, organizationID string, id string, provider *string, model *string, expectedVersion *int) int
+		SetAgentSecrets             func(childComplexity int, organizationID string, id string, secrets []*AgentSecretInput, expectedVersion *int) int
+		SetAnnotation               func(childComplexity int, repositoryID string, sha string, name string, input AnnotationInput, expectedVersion *int) int
+		SetModel                    func(childComplexity int, organizationID string, provider string, model string, input ModelInput, expectedVersion *int) int
+		SetModelProvider            func(childComplexity int, organizationID string, provider string, secretID string, expectedVersion *int) int
+		SetOrganizationVisibility   func(childComplexity int, id string, visibility OrganizationVisibility, expectedVersion *int) int
+		SetRepositoryVisibility     func(childComplexity int, id string, visibility RepositoryVisibility) int
+		ShareArtifact               func(childComplexity int, organizationID string, id string, principalID string, role ArtifactRole) int
+		ShareMyArtifacts            func(childComplexity int, principalID string, role ArtifactRole) int
+		StartChatThread             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) int
+		StartConversationThread     func(childComplexity int, scope ConversationScope, input ChatThreadInput) int
+		StartDelivery               func(childComplexity int, repositoryID string, number int) int
+		StartIssueChatThread        func(childComplexity int, organizationID string, number int, input ChatThreadInput) int
+		StartPublicationCheck       func(childComplexity int, organizationID string, repositoryID *string) int
+		StartRun                    func(childComplexity int, repositoryID string, number int) int
+		SubmitReview                func(childComplexity int, repositoryID string, sha string, input ReviewInput) int
+		SyncMirror                  func(childComplexity int, organizationID string, repositoryID string, id string, planID *string) int
+		UnlinkBranch                func(childComplexity int, organizationID string, repositoryID string, branch string) int
+		UnshareArtifact             func(childComplexity int, organizationID string, id string, principalID string) int
+		UnshareMyArtifacts          func(childComplexity int, principalID string) int
+		UpdateAgent                 func(childComplexity int, organizationID string, id string, input AgentPatch, expectedVersion *int) int
+		UpdateArtifact              func(childComplexity int, organizationID string, id string, input ArtifactPatch, expectedVersion *int) int
+		UpdateIssue                 func(childComplexity int, organizationID string, number int, input IssuePatch, expectedVersion *int) int
+		UpdateLabel                 func(childComplexity int, organizationID string, id string, input LabelPatch, expectedVersion *int) int
+		UpdateMirror                func(childComplexity int, organizationID string, repositoryID string, id string, input MirrorChange, expectedVersion *int) int
+		UpdateOrganization          func(childComplexity int, id string, input OrganizationSettings, expectedVersion *int) int
+		UpdatePreferences           func(childComplexity int, input PreferencesPatch, expectedVersion *int) int
+		UpdateRepository            func(childComplexity int, id string, input RepositoryInput) int
+		UpdateRole                  func(childComplexity int, organizationID string, id string, input RoleInput) int
+		UpdateSecret                func(childComplexity int, organizationID string, id string, input SecretChange, expectedVersion *int) int
+		UpdateViewedFiles           func(childComplexity int, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) int
+		UpdateWebhook               func(childComplexity int, organizationID string, id string, input WebhookChange, expectedVersion *int) int
 	}
 
 	MyTask struct {
@@ -1134,6 +1139,7 @@ type ComplexityRoot struct {
 		Version                 func(childComplexity int) int
 		ViewerPermissions       func(childComplexity int) int
 		Visibility              func(childComplexity int) int
+		Webhooks                func(childComplexity int) int
 	}
 
 	OrganizationOverview struct {
@@ -1394,6 +1400,7 @@ type ComplexityRoot struct {
 		ViewedFiles              func(childComplexity int, branch string) int
 		ViewerPermissions        func(childComplexity int) int
 		Visibility               func(childComplexity int) int
+		Webhooks                 func(childComplexity int) int
 	}
 
 	RepositoryAccess struct {
@@ -1539,6 +1546,11 @@ type ComplexityRoot struct {
 		UserAgent  func(childComplexity int) int
 	}
 
+	SignedWebhook struct {
+		SigningSecret func(childComplexity int) int
+		Webhook       func(childComplexity int) int
+	}
+
 	Subscription struct {
 		ChatUpdates         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, updatesCursor string) int
 		ConversationUpdates func(childComplexity int, scope ConversationScope, updatesCursor string) int
@@ -1668,6 +1680,43 @@ type ComplexityRoot struct {
 
 	ViewerUsage struct {
 		Organizations func(childComplexity int) int
+	}
+
+	Webhook struct {
+		BodyFormat        func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		CreatedByID       func(childComplexity int) int
+		Deliveries        func(childComplexity int, first int, after *string) int
+		Events            func(childComplexity int) int
+		HeaderNames       func(childComplexity int) int
+		ID                func(childComplexity int) int
+		OrganizationID    func(childComplexity int) int
+		RepositoryID      func(childComplexity int) int
+		SigningSecretHint func(childComplexity int) int
+		URL               func(childComplexity int) int
+		UpdatedAt         func(childComplexity int) int
+		UpdatedByID       func(childComplexity int) int
+		Version           func(childComplexity int) int
+	}
+
+	WebhookDelivery struct {
+		AttemptCount func(childComplexity int) int
+		AttemptedAt  func(childComplexity int) int
+		DueAt        func(childComplexity int) int
+		EndedAt      func(childComplexity int) int
+		Event        func(childComplexity int) int
+		EventID      func(childComplexity int) int
+		EventKind    func(childComplexity int) int
+		ID           func(childComplexity int) int
+		QueuedAt     func(childComplexity int) int
+		Reason       func(childComplexity int) int
+		State        func(childComplexity int) int
+		StatusCode   func(childComplexity int) int
+	}
+
+	WebhookDeliveryPage struct {
+		Deliveries func(childComplexity int) int
+		NextCursor func(childComplexity int) int
 	}
 }
 
@@ -1820,6 +1869,10 @@ type MutationResolver interface {
 	DeleteSecret(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error)
 	GrantSecret(ctx context.Context, organizationID string, id string, principalID string) (bool, error)
 	RevokeSecret(ctx context.Context, organizationID string, id string, principalID string) (bool, error)
+	CreateWebhook(ctx context.Context, organizationID string, repositoryID *string, input NewWebhook) (*SignedWebhook, error)
+	UpdateWebhook(ctx context.Context, organizationID string, id string, input WebhookChange, expectedVersion *int) (*Webhook, error)
+	DeleteWebhook(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error)
+	ReplaceWebhookSigningSecret(ctx context.Context, organizationID string, id string) (*SignedWebhook, error)
 }
 type OrganizationResolver interface {
 	ViewerPermissions(ctx context.Context, obj *Organization) ([]string, error)
@@ -1852,6 +1905,7 @@ type OrganizationResolver interface {
 	Secrets(ctx context.Context, obj *Organization) ([]*Secret, error)
 	Usage(ctx context.Context, obj *Organization) (*OrganizationUsage, error)
 	Overview(ctx context.Context, obj *Organization, from *string, to *string, zone *string) (*OrganizationOverview, error)
+	Webhooks(ctx context.Context, obj *Organization) ([]*Webhook, error)
 }
 type PublicationCheckResolver interface {
 	Findings(ctx context.Context, obj *PublicationCheck) ([]*PublicationFinding, error)
@@ -1912,6 +1966,7 @@ type RepositoryResolver interface {
 	LogFindings(ctx context.Context, obj *Repository, runNumber *int, first int, after *string) (*LogFindingPage, error)
 	Secrets(ctx context.Context, obj *Repository) ([]*Secret, error)
 	JobPrincipals(ctx context.Context, obj *Repository) ([]*Grantee, error)
+	Webhooks(ctx context.Context, obj *Repository) ([]*Webhook, error)
 }
 type RunResolver interface {
 	Logs(ctx context.Context, obj *Run) ([]*RunLog, error)
@@ -1940,6 +1995,9 @@ type UserResolver interface {
 	Invitations(ctx context.Context, obj *User) ([]*Invitation, error)
 	JoinRequests(ctx context.Context, obj *User) ([]*JoinRequest, error)
 	Usage(ctx context.Context, obj *User) (*ViewerUsage, error)
+}
+type WebhookResolver interface {
+	Deliveries(ctx context.Context, obj *Webhook, first int, after *string) (*WebhookDeliveryPage, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -6039,6 +6097,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateSecret(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string), args["input"].(NewSecret)), true
+	case "Mutation.createWebhook":
+		if e.ComplexityRoot.Mutation.CreateWebhook == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createWebhook_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateWebhook(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string), args["input"].(NewWebhook)), true
 	case "Mutation.decideLogFinding":
 		if e.ComplexityRoot.Mutation.DecideLogFinding == nil {
 			break
@@ -6270,6 +6339,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteSecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.deleteWebhook":
+		if e.ComplexityRoot.Mutation.DeleteWebhook == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteWebhook_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteWebhook(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.describeBranch":
 		if e.ComplexityRoot.Mutation.DescribeBranch == nil {
 			break
@@ -6512,6 +6592,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RemoveModelProvider(childComplexity, args["organizationID"].(string), args["provider"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.replaceWebhookSigningSecret":
+		if e.ComplexityRoot.Mutation.ReplaceWebhookSigningSecret == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_replaceWebhookSigningSecret_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ReplaceWebhookSigningSecret(childComplexity, args["organizationID"].(string), args["id"].(string)), true
 	case "Mutation.requestReview":
 		if e.ComplexityRoot.Mutation.RequestReview == nil {
 			break
@@ -7051,6 +7142,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateViewedFiles(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["files"].([]*ViewedFileInput), args["expectedETag"].(*string)), true
+	case "Mutation.updateWebhook":
+		if e.ComplexityRoot.Mutation.UpdateWebhook == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateWebhook_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateWebhook(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(WebhookChange), args["expectedVersion"].(*int)), true
 
 	case "MyTask.agentEmail":
 		if e.ComplexityRoot.MyTask.AgentEmail == nil {
@@ -7412,6 +7514,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.Visibility(childComplexity), true
+	case "Organization.webhooks":
+		if e.ComplexityRoot.Organization.Webhooks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Organization.Webhooks(childComplexity), true
 
 	case "OrganizationOverview.agents":
 		if e.ComplexityRoot.OrganizationOverview.Agents == nil {
@@ -8789,6 +8897,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.Visibility(childComplexity), true
+	case "Repository.webhooks":
+		if e.ComplexityRoot.Repository.Webhooks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Repository.Webhooks(childComplexity), true
 
 	case "RepositoryAccess.displayName":
 		if e.ComplexityRoot.RepositoryAccess.DisplayName == nil {
@@ -9393,6 +9507,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Session.UserAgent(childComplexity), true
 
+	case "SignedWebhook.signingSecret":
+		if e.ComplexityRoot.SignedWebhook.SigningSecret == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SignedWebhook.SigningSecret(childComplexity), true
+	case "SignedWebhook.webhook":
+		if e.ComplexityRoot.SignedWebhook.Webhook == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SignedWebhook.Webhook(childComplexity), true
+
 	case "Subscription.chatUpdates":
 		if e.ComplexityRoot.Subscription.ChatUpdates == nil {
 			break
@@ -9944,6 +10071,182 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ViewerUsage.Organizations(childComplexity), true
 
+	case "Webhook.bodyFormat":
+		if e.ComplexityRoot.Webhook.BodyFormat == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.BodyFormat(childComplexity), true
+	case "Webhook.createdAt":
+		if e.ComplexityRoot.Webhook.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.CreatedAt(childComplexity), true
+	case "Webhook.createdByID":
+		if e.ComplexityRoot.Webhook.CreatedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.CreatedByID(childComplexity), true
+	case "Webhook.deliveries":
+		if e.ComplexityRoot.Webhook.Deliveries == nil {
+			break
+		}
+
+		args, err := ec.field_Webhook_deliveries_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Webhook.Deliveries(childComplexity, args["first"].(int), args["after"].(*string)), true
+	case "Webhook.events":
+		if e.ComplexityRoot.Webhook.Events == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.Events(childComplexity), true
+	case "Webhook.headerNames":
+		if e.ComplexityRoot.Webhook.HeaderNames == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.HeaderNames(childComplexity), true
+	case "Webhook.id":
+		if e.ComplexityRoot.Webhook.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.ID(childComplexity), true
+	case "Webhook.organizationID":
+		if e.ComplexityRoot.Webhook.OrganizationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.OrganizationID(childComplexity), true
+	case "Webhook.repositoryID":
+		if e.ComplexityRoot.Webhook.RepositoryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.RepositoryID(childComplexity), true
+	case "Webhook.signingSecretHint":
+		if e.ComplexityRoot.Webhook.SigningSecretHint == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.SigningSecretHint(childComplexity), true
+	case "Webhook.url":
+		if e.ComplexityRoot.Webhook.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.URL(childComplexity), true
+	case "Webhook.updatedAt":
+		if e.ComplexityRoot.Webhook.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.UpdatedAt(childComplexity), true
+	case "Webhook.updatedByID":
+		if e.ComplexityRoot.Webhook.UpdatedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.UpdatedByID(childComplexity), true
+	case "Webhook.version":
+		if e.ComplexityRoot.Webhook.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.Version(childComplexity), true
+
+	case "WebhookDelivery.attemptCount":
+		if e.ComplexityRoot.WebhookDelivery.AttemptCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.AttemptCount(childComplexity), true
+	case "WebhookDelivery.attemptedAt":
+		if e.ComplexityRoot.WebhookDelivery.AttemptedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.AttemptedAt(childComplexity), true
+	case "WebhookDelivery.dueAt":
+		if e.ComplexityRoot.WebhookDelivery.DueAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.DueAt(childComplexity), true
+	case "WebhookDelivery.endedAt":
+		if e.ComplexityRoot.WebhookDelivery.EndedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.EndedAt(childComplexity), true
+	case "WebhookDelivery.event":
+		if e.ComplexityRoot.WebhookDelivery.Event == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.Event(childComplexity), true
+	case "WebhookDelivery.eventID":
+		if e.ComplexityRoot.WebhookDelivery.EventID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.EventID(childComplexity), true
+	case "WebhookDelivery.eventKind":
+		if e.ComplexityRoot.WebhookDelivery.EventKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.EventKind(childComplexity), true
+	case "WebhookDelivery.id":
+		if e.ComplexityRoot.WebhookDelivery.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.ID(childComplexity), true
+	case "WebhookDelivery.queuedAt":
+		if e.ComplexityRoot.WebhookDelivery.QueuedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.QueuedAt(childComplexity), true
+	case "WebhookDelivery.reason":
+		if e.ComplexityRoot.WebhookDelivery.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.Reason(childComplexity), true
+	case "WebhookDelivery.state":
+		if e.ComplexityRoot.WebhookDelivery.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.State(childComplexity), true
+	case "WebhookDelivery.statusCode":
+		if e.ComplexityRoot.WebhookDelivery.StatusCode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDelivery.StatusCode(childComplexity), true
+
+	case "WebhookDeliveryPage.deliveries":
+		if e.ComplexityRoot.WebhookDeliveryPage.Deliveries == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryPage.Deliveries(childComplexity), true
+	case "WebhookDeliveryPage.nextCursor":
+		if e.ComplexityRoot.WebhookDeliveryPage.NextCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.WebhookDeliveryPage.NextCursor(childComplexity), true
+
 	}
 	return 0, false
 }
@@ -9977,6 +10280,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("NewArtifactVersion", ec.unmarshalInputNewArtifactVersion),
 			graphql.NewInputUnmarshaler("NewMirror", ec.unmarshalInputNewMirror),
 			graphql.NewInputUnmarshaler("NewSecret", ec.unmarshalInputNewSecret),
+			graphql.NewInputUnmarshaler("NewWebhook", ec.unmarshalInputNewWebhook),
 			graphql.NewInputUnmarshaler("OrganizationSettings", ec.unmarshalInputOrganizationSettings),
 			graphql.NewInputUnmarshaler("PersonalTokenInput", ec.unmarshalInputPersonalTokenInput),
 			graphql.NewInputUnmarshaler("PreferencesPatch", ec.unmarshalInputPreferencesPatch),
@@ -9992,6 +10296,8 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("TaskUsageInput", ec.unmarshalInputTaskUsageInput),
 			graphql.NewInputUnmarshaler("TranscriptEntryInput", ec.unmarshalInputTranscriptEntryInput),
 			graphql.NewInputUnmarshaler("ViewedFileInput", ec.unmarshalInputViewedFileInput),
+			graphql.NewInputUnmarshaler("WebhookChange", ec.unmarshalInputWebhookChange),
+			graphql.NewInputUnmarshaler("WebhookHeaderInput", ec.unmarshalInputWebhookHeaderInput),
 		)
 	}
 	first := true
@@ -13926,6 +14232,159 @@ type OverviewRepository {
   jobs: Int64!
 }
 `, BuiltIn: false},
+	{Name: "../../../api/graphql/webhooks.graphqls", Input: `# The webhooks of an organization and of its repositories: where Cobranch posts their events, signed, and how each post
+# went (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Events").
+
+extend type Organization {
+  "The organization's own webhooks, which get its repositories' events too, never with their headers' values or signing secrets; takes webhooks.manage at the organization."
+  webhooks: [Webhook!]!
+}
+
+extend type Repository {
+  "The repository's own webhooks, never with their headers' values or signing secrets; takes webhooks.manage on the repository."
+  webhooks: [Webhook!]!
+}
+
+extend type Mutation {
+  "Adds a webhook to the organization's settings or, with repositoryID, to one of its repositories', and answers it with its signing secret, which no later read shows; takes webhooks.manage there. Its signing secret and its headers' values are sealed with the installation's secrets key: without one, it is refused (CONFLICT, secrets_key.missing). A place keeps at most 20 webhooks (CONFLICT, webhook.too_many)."
+  createWebhook(organizationID: ID!, repositoryID: ID, input: NewWebhook!): SignedWebhook!
+  "Replaces the URL, events, body format and headers of one of the organization's webhooks, its repositories' included; a header without a value keeps the one it has. Takes webhooks.manage on it. With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
+  updateWebhook(organizationID: ID!, id: ID!, input: WebhookChange!, expectedVersion: Int): Webhook!
+  "Deletes a webhook and its deliveries, and answers true; takes webhooks.manage on it. With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
+  deleteWebhook(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
+  "Gives a webhook a new signing secret, and answers it once; the old one stops signing at once. Takes webhooks.manage on it."
+  replaceWebhookSigningSecret(organizationID: ID!, id: ID!): SignedWebhook!
+}
+
+"Where Cobranch posts the events of an organization or of a repository, as its manager sees it: never with its headers' values or its signing secret."
+type Webhook {
+  id: ID!
+  organizationID: ID!
+  "The repository it belongs to; null for the organization's own, which gets its repositories' events too."
+  repositoryID: ID
+  "Where the events are posted, over HTTPS."
+  url: String!
+  "The kinds of event it gets."
+  events: [WebhookEventKind!]!
+  bodyFormat: WebhookBodyFormat!
+  "The names of the headers each post carries; their values are sealed and never shown."
+  headerNames: [String!]!
+  "The signing secret's last characters, to tell it from another."
+  signingSecretHint: String!
+  "Counts its changes from 1."
+  version: Int!
+  "Who added it; null once they are gone."
+  createdByID: ID
+  createdAt: Time!
+  "Who last changed it; null once they are gone."
+  updatedByID: ID
+  updatedAt: Time!
+  "A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. first is 1 to 100."
+  deliveries(first: Int! = 30, after: String): WebhookDeliveryPage!
+}
+
+"A webhook with its signing secret, shown once: when it is added, and when its signing secret is replaced."
+type SignedWebhook {
+  webhook: Webhook!
+  "The secret each post's X-Cobranch-Signature is an HMAC-SHA256 of the body with, as sha256=<hex>."
+  signingSecret: String!
+}
+
+"A kind of event a webhook gets."
+enum WebhookEventKind {
+  "Refs pushed to a repository."
+  PUSH
+  "A branch merged."
+  BRANCH_MERGED
+  "A branch's status changed, such as to Ready or Blocked."
+  BRANCH_STATUS_CHANGED
+  "A review submitted on a branch."
+  REVIEW_SUBMITTED
+  "A message posted in a branch's or an issue's chat; never one of a private conversation."
+  MESSAGE_POSTED
+  "An issue created, changed, deleted, or linked to a branch or unlinked from one."
+  ISSUE_CHANGED
+  "A run ended."
+  RUN_ENDED
+  "A delivery ended."
+  DELIVERY_ENDED
+}
+
+"What a webhook's post holds."
+enum WebhookBodyFormat {
+  "The event, as JSON."
+  EVENT
+  "The event's JSON as the string text of a JSON object, {\"text\": ...}, as a Claude routine's API trigger reads it."
+  TEXT
+}
+
+"A header each of a webhook's posts carries, such as a receiver's bearer token."
+input WebhookHeaderInput {
+  "A token of at most 100 characters, none Cobranch sets itself (Content-Type, Host, X-Cobranch-* and the like)."
+  name: String!
+  "One line of at most 8 KiB; sealed as it arrives and never shown again. In a change, a header without one keeps the value it has."
+  value: String
+}
+
+"What makes a webhook."
+input NewWebhook {
+  "Where to post, over HTTPS, at most 2048 characters."
+  url: String!
+  "At least one kind of event."
+  events: [WebhookEventKind!]!
+  "EVENT without one."
+  bodyFormat: WebhookBodyFormat
+  "At most 4."
+  headers: [WebhookHeaderInput!]
+}
+
+"What a webhook becomes: its headers are those named, and a header named without a value keeps the one it has."
+input WebhookChange {
+  url: String!
+  events: [WebhookEventKind!]!
+  bodyFormat: WebhookBodyFormat!
+  headers: [WebhookHeaderInput!]!
+}
+
+"Where a delivery stands."
+enum WebhookDeliveryState {
+  "Not yet posted, or posted and refused, and due again."
+  PENDING
+  "Its receiver answered with a 2xx."
+  DELIVERED
+  "Never to be posted: its receiver's address is one webhooks may not reach, or a day of tries passed."
+  FAILED
+}
+
+"The delivery of one event to one webhook, and how posting it went."
+type WebhookDelivery {
+  id: ID!
+  eventID: ID!
+  eventKind: WebhookEventKind!
+  "The event as its receiver gets it, with the API's URLs of what it names."
+  event: Map!
+  state: WebhookDeliveryState!
+  queuedAt: Time!
+  "When a pending delivery is tried next; null once it ended."
+  dueAt: Time
+  attemptCount: Int!
+  "When it was last tried; null before the first try."
+  attemptedAt: Time
+  "What the receiver answered the last try; null for no answer."
+  statusCode: Int
+  "Why the last try failed; null when it didn't."
+  reason: String
+  "When it was delivered or failed; null while pending."
+  endedAt: Time
+}
+
+"A page of a webhook's deliveries."
+type WebhookDeliveryPage {
+  deliveries: [WebhookDelivery!]!
+  "Where the next page starts, as deliveries' after; null after the last page."
+  nextCursor: String
+}
+`, BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -15867,6 +16326,8 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_usage(ctx, field)
 	case "overview":
 		return ec.fieldContext_Organization_overview(ctx, field)
+	case "webhooks":
+		return ec.fieldContext_Organization_webhooks(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Organization", field.Name)
 }
@@ -16365,6 +16826,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_secrets(ctx, field)
 	case "jobPrincipals":
 		return ec.fieldContext_Repository_jobPrincipals(ctx, field)
+	case "webhooks":
+		return ec.fieldContext_Repository_webhooks(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Repository", field.Name)
 }
@@ -16655,6 +17118,16 @@ func (ec *executionContext) childFields_Session(ctx context.Context, field graph
 	return nil, fmt.Errorf("no field named %q was found under type Session", field.Name)
 }
 
+func (ec *executionContext) childFields_SignedWebhook(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "webhook":
+		return ec.fieldContext_SignedWebhook_webhook(ctx, field)
+	case "signingSecret":
+		return ec.fieldContext_SignedWebhook_signingSecret(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SignedWebhook", field.Name)
+}
+
 func (ec *executionContext) childFields_Tag(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -16901,6 +17374,80 @@ func (ec *executionContext) childFields_ViewerUsage(ctx context.Context, field g
 		return ec.fieldContext_ViewerUsage_organizations(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ViewerUsage", field.Name)
+}
+
+func (ec *executionContext) childFields_Webhook(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Webhook_id(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Webhook_organizationID(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_Webhook_repositoryID(ctx, field)
+	case "url":
+		return ec.fieldContext_Webhook_url(ctx, field)
+	case "events":
+		return ec.fieldContext_Webhook_events(ctx, field)
+	case "bodyFormat":
+		return ec.fieldContext_Webhook_bodyFormat(ctx, field)
+	case "headerNames":
+		return ec.fieldContext_Webhook_headerNames(ctx, field)
+	case "signingSecretHint":
+		return ec.fieldContext_Webhook_signingSecretHint(ctx, field)
+	case "version":
+		return ec.fieldContext_Webhook_version(ctx, field)
+	case "createdByID":
+		return ec.fieldContext_Webhook_createdByID(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Webhook_createdAt(ctx, field)
+	case "updatedByID":
+		return ec.fieldContext_Webhook_updatedByID(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_Webhook_updatedAt(ctx, field)
+	case "deliveries":
+		return ec.fieldContext_Webhook_deliveries(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Webhook", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookDelivery(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_WebhookDelivery_id(ctx, field)
+	case "eventID":
+		return ec.fieldContext_WebhookDelivery_eventID(ctx, field)
+	case "eventKind":
+		return ec.fieldContext_WebhookDelivery_eventKind(ctx, field)
+	case "event":
+		return ec.fieldContext_WebhookDelivery_event(ctx, field)
+	case "state":
+		return ec.fieldContext_WebhookDelivery_state(ctx, field)
+	case "queuedAt":
+		return ec.fieldContext_WebhookDelivery_queuedAt(ctx, field)
+	case "dueAt":
+		return ec.fieldContext_WebhookDelivery_dueAt(ctx, field)
+	case "attemptCount":
+		return ec.fieldContext_WebhookDelivery_attemptCount(ctx, field)
+	case "attemptedAt":
+		return ec.fieldContext_WebhookDelivery_attemptedAt(ctx, field)
+	case "statusCode":
+		return ec.fieldContext_WebhookDelivery_statusCode(ctx, field)
+	case "reason":
+		return ec.fieldContext_WebhookDelivery_reason(ctx, field)
+	case "endedAt":
+		return ec.fieldContext_WebhookDelivery_endedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookDelivery", field.Name)
+}
+
+func (ec *executionContext) childFields_WebhookDeliveryPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "deliveries":
+		return ec.fieldContext_WebhookDeliveryPage_deliveries(ctx, field)
+	case "nextCursor":
+		return ec.fieldContext_WebhookDeliveryPage_nextCursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type WebhookDeliveryPage", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -17647,6 +18194,36 @@ func (ec *executionContext) field_Mutation_createSecret_args(ctx context.Context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createWebhook_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (NewWebhook, error) {
+			return ec.unmarshalNNewWebhook2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNewWebhook(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_decideLogFinding_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -18280,6 +18857,36 @@ func (ec *executionContext) field_Mutation_deleteSSHKey_args(ctx context.Context
 }
 
 func (ec *executionContext) field_Mutation_deleteSecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteWebhook_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
@@ -19038,6 +19645,28 @@ func (ec *executionContext) field_Mutation_removeModel_args(ctx context.Context,
 		return nil, err
 	}
 	args["expectedVersion"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_replaceWebhookSigningSecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
 	return args, nil
 }
 
@@ -20575,6 +21204,44 @@ func (ec *executionContext) field_Mutation_updateViewedFiles_args(ctx context.Co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_updateWebhook_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (WebhookChange, error) {
+			return ec.unmarshalNWebhookChange2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookChange(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg3
+	return args, nil
+}
+
 func (ec *executionContext) field_Organization_activity_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -21858,6 +22525,28 @@ func (ec *executionContext) field_Task_transcript_args(ctx context.Context, rawA
 		return nil, err
 	}
 	args["first"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Webhook_deliveries_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg1
 	return args, nil
 }
 
@@ -42246,6 +42935,182 @@ func (ec *executionContext) fieldContext_Mutation_revokeSecret(ctx context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_createWebhook(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createWebhook(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateWebhook(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(*string), fc.Args["input"].(NewWebhook))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *SignedWebhook) graphql.Marshaler {
+			return ec.marshalNSignedWebhook2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐSignedWebhook(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createWebhook(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SignedWebhook(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createWebhook_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateWebhook(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateWebhook(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateWebhook(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(WebhookChange), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Webhook) graphql.Marshaler {
+			return ec.marshalNWebhook2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhook(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateWebhook(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Webhook(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateWebhook_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteWebhook(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteWebhook(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteWebhook(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteWebhook(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteWebhook_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_replaceWebhookSigningSecret(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_replaceWebhookSigningSecret(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ReplaceWebhookSigningSecret(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *SignedWebhook) graphql.Marshaler {
+			return ec.marshalNSignedWebhook2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐSignedWebhook(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_replaceWebhookSigningSecret(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SignedWebhook(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_replaceWebhookSigningSecret_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MyTask_organizationSlug(ctx context.Context, field graphql.CollectedField, obj *MyTask) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -43775,6 +44640,38 @@ func (ec *executionContext) fieldContext_Organization_overview(ctx context.Conte
 	if fc.Args, err = ec.field_Organization_overview_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Organization_webhooks(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_webhooks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Organization().Webhooks(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Webhook) graphql.Marshaler {
+			return ec.marshalNWebhook2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_webhooks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Organization",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Webhook(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -49367,6 +50264,38 @@ func (ec *executionContext) fieldContext_Repository_jobPrincipals(_ context.Cont
 	return fc, nil
 }
 
+func (ec *executionContext) _Repository_webhooks(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_webhooks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Repository().Webhooks(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Webhook) graphql.Marshaler {
+			return ec.marshalNWebhook2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_webhooks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Webhook(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RepositoryAccess_principalID(ctx context.Context, field graphql.CollectedField, obj *RepositoryAccess) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -51747,6 +52676,61 @@ func (ec *executionContext) fieldContext_Session_current(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Session", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _SignedWebhook_webhook(ctx context.Context, field graphql.CollectedField, obj *SignedWebhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SignedWebhook_webhook(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Webhook, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Webhook) graphql.Marshaler {
+			return ec.marshalNWebhook2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhook(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SignedWebhook_webhook(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "SignedWebhook",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Webhook(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _SignedWebhook_signingSecret(ctx context.Context, field graphql.CollectedField, obj *SignedWebhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SignedWebhook_signingSecret(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SigningSecret, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SignedWebhook_signingSecret(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SignedWebhook", field, false, false, "String")
+}
+
 func (ec *executionContext) _Subscription_chatUpdates(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
 	return graphql.ResolveFieldStream(
 		ctx,
@@ -53996,6 +54980,680 @@ func (ec *executionContext) fieldContext_ViewerUsage_organizations(_ context.Con
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Webhook_id(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Webhook_organizationID(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_organizationID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OrganizationID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Webhook_repositoryID(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_repositoryID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RepositoryID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Webhook_url(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_url(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.URL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "String")
+}
+
+func (ec *executionContext) _Webhook_events(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_events(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Events, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []WebhookEventKind) graphql.Marshaler {
+			return ec.marshalNWebhookEventKind2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKindᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_events(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "WebhookEventKind")
+}
+
+func (ec *executionContext) _Webhook_bodyFormat(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_bodyFormat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BodyFormat, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v WebhookBodyFormat) graphql.Marshaler {
+			return ec.marshalNWebhookBodyFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_bodyFormat(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "WebhookBodyFormat")
+}
+
+func (ec *executionContext) _Webhook_headerNames(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_headerNames(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HeaderNames, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_headerNames(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "String")
+}
+
+func (ec *executionContext) _Webhook_signingSecretHint(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_signingSecretHint(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SigningSecretHint, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_signingSecretHint(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "String")
+}
+
+func (ec *executionContext) _Webhook_version(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Webhook_createdByID(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_createdByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_createdByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Webhook_createdAt(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Webhook_updatedByID(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_updatedByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_updatedByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Webhook_updatedAt(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Webhook_deliveries(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_deliveries(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Webhook().Deliveries(ctx, obj, fc.Args["first"].(int), fc.Args["after"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *WebhookDeliveryPage) graphql.Marshaler {
+			return ec.marshalNWebhookDeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDeliveryPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_deliveries(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Webhook",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_WebhookDeliveryPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Webhook_deliveries_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WebhookDelivery_id(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "ID")
+}
+
+func (ec *executionContext) _WebhookDelivery_eventID(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_eventID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_eventID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "ID")
+}
+
+func (ec *executionContext) _WebhookDelivery_eventKind(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_eventKind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EventKind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v WebhookEventKind) graphql.Marshaler {
+			return ec.marshalNWebhookEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_eventKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "WebhookEventKind")
+}
+
+func (ec *executionContext) _WebhookDelivery_event(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_event(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Event, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v map[string]any) graphql.Marshaler {
+			return ec.marshalNMap2map(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_event(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "Map")
+}
+
+func (ec *executionContext) _WebhookDelivery_state(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v WebhookDeliveryState) graphql.Marshaler {
+			return ec.marshalNWebhookDeliveryState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDeliveryState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "WebhookDeliveryState")
+}
+
+func (ec *executionContext) _WebhookDelivery_queuedAt(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_queuedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.QueuedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_queuedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "Time")
+}
+
+func (ec *executionContext) _WebhookDelivery_dueAt(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_dueAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DueAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_dueAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "Time")
+}
+
+func (ec *executionContext) _WebhookDelivery_attemptCount(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_attemptCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AttemptCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_attemptCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "Int")
+}
+
+func (ec *executionContext) _WebhookDelivery_attemptedAt(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_attemptedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AttemptedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_attemptedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "Time")
+}
+
+func (ec *executionContext) _WebhookDelivery_statusCode(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_statusCode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StatusCode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_statusCode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "Int")
+}
+
+func (ec *executionContext) _WebhookDelivery_reason(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "String")
+}
+
+func (ec *executionContext) _WebhookDelivery_endedAt(ctx context.Context, field graphql.CollectedField, obj *WebhookDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDelivery_endedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EndedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDelivery_endedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDelivery", field, false, false, "Time")
+}
+
+func (ec *executionContext) _WebhookDeliveryPage_deliveries(ctx context.Context, field graphql.CollectedField, obj *WebhookDeliveryPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDeliveryPage_deliveries(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Deliveries, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*WebhookDelivery) graphql.Marshaler {
+			return ec.marshalNWebhookDelivery2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDeliveryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDeliveryPage_deliveries(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "WebhookDeliveryPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_WebhookDelivery(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _WebhookDeliveryPage_nextCursor(ctx context.Context, field graphql.CollectedField, obj *WebhookDeliveryPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_WebhookDeliveryPage_nextCursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NextCursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_WebhookDeliveryPage_nextCursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("WebhookDeliveryPage", field, false, false, "String")
 }
 
 func (ec *executionContext) ___Directive_name(ctx context.Context, field graphql.CollectedField, obj *introspection.Directive) (ret graphql.Marshaler) {
@@ -56653,6 +58311,69 @@ func UnmarshalNewSecret(ctx context.Context, raw any) (NewSecret, error) {
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputNewWebhook(ctx context.Context, obj any) (NewWebhook, error) {
+	var it NewWebhook
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"url", "events", "bodyFormat", "headers"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "url":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("url"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.URL = data
+		case "events":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("events"))
+			data, err := ec.unmarshalNWebhookEventKind2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKindᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Events = data
+		case "bodyFormat":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("bodyFormat"))
+			data, err := ec.unmarshalOWebhookBodyFormat2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.BodyFormat = data
+		case "headers":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("headers"))
+			data, err := ec.unmarshalOWebhookHeaderInput2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookHeaderInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Headers = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalNewWebhook unmarshals raw into the NewWebhook input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalNewWebhook(ctx context.Context, raw any) (NewWebhook, error) {
+	var out NewWebhook
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "NewWebhook", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputOrganizationSettings(ctx context.Context, obj any) (OrganizationSettings, error) {
 	var it OrganizationSettings
 	if obj == nil {
@@ -57508,6 +59229,118 @@ func (ec *executionContext) unmarshalInputViewedFileInput(ctx context.Context, o
 func UnmarshalViewedFileInput(ctx context.Context, raw any) (ViewedFileInput, error) {
 	var out ViewedFileInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "ViewedFileInput", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputWebhookChange(ctx context.Context, obj any) (WebhookChange, error) {
+	var it WebhookChange
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"url", "events", "bodyFormat", "headers"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "url":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("url"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.URL = data
+		case "events":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("events"))
+			data, err := ec.unmarshalNWebhookEventKind2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKindᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Events = data
+		case "bodyFormat":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("bodyFormat"))
+			data, err := ec.unmarshalNWebhookBodyFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.BodyFormat = data
+		case "headers":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("headers"))
+			data, err := ec.unmarshalNWebhookHeaderInput2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookHeaderInputᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Headers = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalWebhookChange unmarshals raw into the WebhookChange input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalWebhookChange(ctx context.Context, raw any) (WebhookChange, error) {
+	var out WebhookChange
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "WebhookChange", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputWebhookHeaderInput(ctx context.Context, obj any) (WebhookHeaderInput, error) {
+	var it WebhookHeaderInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "value"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "value":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("value"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Value = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalWebhookHeaderInput unmarshals raw into the WebhookHeaderInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalWebhookHeaderInput(ctx context.Context, raw any) (WebhookHeaderInput, error) {
+	var out WebhookHeaderInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "WebhookHeaderInput", raw, &out)
 	return out, err
 }
 
@@ -64166,6 +65999,34 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "createWebhook":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createWebhook(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateWebhook":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateWebhook(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteWebhook":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteWebhook(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "replaceWebhookSigningSecret":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_replaceWebhookSigningSecret(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -64518,6 +66379,12 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Organization_overview(ctx, field, obj)
+				})
+		case "webhooks":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_webhooks(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -66180,6 +68047,12 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_jobPrincipals(ctx, field, obj)
 				})
+		case "webhooks":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_webhooks(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -67110,6 +68983,44 @@ func (ec *executionContext) _Session(ctx context.Context, sel ast.SelectionSet, 
 	return out
 }
 
+var signedWebhookImplementors = []string{"SignedWebhook"}
+
+func (ec *executionContext) _SignedWebhook(ctx context.Context, sel ast.SelectionSet, obj *SignedWebhook) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, signedWebhookImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SignedWebhook")
+		case "webhook":
+			out.Values[i] = ec._SignedWebhook_webhook(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "signingSecret":
+			out.Values[i] = ec._SignedWebhook_signingSecret(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var subscriptionImplementors = []string{"Subscription"}
 
 func (ec *executionContext) _Subscription(ctx context.Context, sel ast.SelectionSet) func(ctx context.Context) graphql.Marshaler {
@@ -67930,6 +69841,231 @@ func (ec *executionContext) _ViewerUsage(ctx context.Context, sel ast.SelectionS
 		case "organizations":
 			out.Values[i] = ec._ViewerUsage_organizations(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var webhookImplementors = []string{"Webhook"}
+
+func (ec *executionContext) _Webhook(ctx context.Context, sel ast.SelectionSet, obj *Webhook) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, webhookImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Webhook")
+		case "id":
+			out.Values[i] = ec._Webhook_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "organizationID":
+			out.Values[i] = ec._Webhook_organizationID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "repositoryID":
+			out.Values[i] = ec._Webhook_repositoryID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "url":
+			out.Values[i] = ec._Webhook_url(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "events":
+			out.Values[i] = ec._Webhook_events(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "bodyFormat":
+			out.Values[i] = ec._Webhook_bodyFormat(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "headerNames":
+			out.Values[i] = ec._Webhook_headerNames(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "signingSecretHint":
+			out.Values[i] = ec._Webhook_signingSecretHint(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "version":
+			out.Values[i] = ec._Webhook_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdByID":
+			out.Values[i] = ec._Webhook_createdByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdAt":
+			out.Values[i] = ec._Webhook_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "updatedByID":
+			out.Values[i] = ec._Webhook_updatedByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "updatedAt":
+			out.Values[i] = ec._Webhook_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "deliveries":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Webhook_deliveries(ctx, field, obj)
+				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var webhookDeliveryImplementors = []string{"WebhookDelivery"}
+
+func (ec *executionContext) _WebhookDelivery(ctx context.Context, sel ast.SelectionSet, obj *WebhookDelivery) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, webhookDeliveryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("WebhookDelivery")
+		case "id":
+			out.Values[i] = ec._WebhookDelivery_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "eventID":
+			out.Values[i] = ec._WebhookDelivery_eventID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "eventKind":
+			out.Values[i] = ec._WebhookDelivery_eventKind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "event":
+			out.Values[i] = ec._WebhookDelivery_event(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._WebhookDelivery_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "queuedAt":
+			out.Values[i] = ec._WebhookDelivery_queuedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dueAt":
+			out.Values[i] = ec._WebhookDelivery_dueAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "attemptCount":
+			out.Values[i] = ec._WebhookDelivery_attemptCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attemptedAt":
+			out.Values[i] = ec._WebhookDelivery_attemptedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "statusCode":
+			out.Values[i] = ec._WebhookDelivery_statusCode(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._WebhookDelivery_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "endedAt":
+			out.Values[i] = ec._WebhookDelivery_endedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var webhookDeliveryPageImplementors = []string{"WebhookDeliveryPage"}
+
+func (ec *executionContext) _WebhookDeliveryPage(ctx context.Context, sel ast.SelectionSet, obj *WebhookDeliveryPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, webhookDeliveryPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("WebhookDeliveryPage")
+		case "deliveries":
+			out.Values[i] = ec._WebhookDeliveryPage_deliveries(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nextCursor":
+			out.Values[i] = ec._WebhookDeliveryPage_nextCursor(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -70256,6 +72392,11 @@ func (ec *executionContext) unmarshalNNewSecret2cobranchᚗdevᚋinternalᚋadap
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNNewWebhook2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNewWebhook(ctx context.Context, v any) (NewWebhook, error) {
+	res, err := ec.unmarshalInputNewWebhook(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNOrganization2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationᚄ(ctx context.Context, sel ast.SelectionSet, v []*Organization) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -71046,6 +73187,14 @@ func (ec *executionContext) marshalNSession2ᚖcobranchᚗdevᚋinternalᚋadapt
 	return ec._Session(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNSignedWebhook2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐSignedWebhook(ctx context.Context, sel ast.SelectionSet, v *SignedWebhook) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SignedWebhook!")
+		return graphql.Null
+	}
+	return ec._SignedWebhook(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNString2string(ctx context.Context, v any) (string, error) {
 	res, err := graphql.UnmarshalString(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -71343,6 +73492,146 @@ func (ec *executionContext) marshalNViewerUsage2ᚖcobranchᚗdevᚋinternalᚋa
 		return graphql.Null
 	}
 	return ec._ViewerUsage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNWebhook2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookᚄ(ctx context.Context, sel ast.SelectionSet, v []*Webhook) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNWebhook2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhook(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNWebhook2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhook(ctx context.Context, sel ast.SelectionSet, v *Webhook) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Webhook!")
+		return graphql.Null
+	}
+	return ec._Webhook(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNWebhookBodyFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx context.Context, v any) (WebhookBodyFormat, error) {
+	var res WebhookBodyFormat
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNWebhookBodyFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx context.Context, sel ast.SelectionSet, v WebhookBodyFormat) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNWebhookChange2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookChange(ctx context.Context, v any) (WebhookChange, error) {
+	res, err := ec.unmarshalInputWebhookChange(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNWebhookDelivery2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDeliveryᚄ(ctx context.Context, sel ast.SelectionSet, v []*WebhookDelivery) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNWebhookDelivery2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDelivery(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNWebhookDelivery2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDelivery(ctx context.Context, sel ast.SelectionSet, v *WebhookDelivery) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "WebhookDelivery!")
+		return graphql.Null
+	}
+	return ec._WebhookDelivery(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNWebhookDeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDeliveryPage(ctx context.Context, sel ast.SelectionSet, v *WebhookDeliveryPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "WebhookDeliveryPage!")
+		return graphql.Null
+	}
+	return ec._WebhookDeliveryPage(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNWebhookDeliveryState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDeliveryState(ctx context.Context, v any) (WebhookDeliveryState, error) {
+	var res WebhookDeliveryState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNWebhookDeliveryState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookDeliveryState(ctx context.Context, sel ast.SelectionSet, v WebhookDeliveryState) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNWebhookEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKind(ctx context.Context, v any) (WebhookEventKind, error) {
+	var res WebhookEventKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNWebhookEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKind(ctx context.Context, sel ast.SelectionSet, v WebhookEventKind) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNWebhookEventKind2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKindᚄ(ctx context.Context, v any) ([]WebhookEventKind, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]WebhookEventKind, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNWebhookEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKind(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNWebhookEventKind2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKindᚄ(ctx context.Context, sel ast.SelectionSet, v []WebhookEventKind) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNWebhookEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookEventKind(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalNWebhookHeaderInput2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookHeaderInputᚄ(ctx context.Context, v any) ([]*WebhookHeaderInput, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*WebhookHeaderInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNWebhookHeaderInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookHeaderInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) unmarshalNWebhookHeaderInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookHeaderInput(ctx context.Context, v any) (*WebhookHeaderInput, error) {
+	res, err := ec.unmarshalInputWebhookHeaderInput(ctx, v)
+	return &res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) marshalN__Directive2githubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚋintrospectionᚐDirective(ctx context.Context, sel ast.SelectionSet, v introspection.Directive) graphql.Marshaler {
@@ -72762,6 +75051,39 @@ func (ec *executionContext) marshalOViewedFiles2ᚖcobranchᚗdevᚋinternalᚋa
 		return graphql.Null
 	}
 	return ec._ViewedFiles(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOWebhookBodyFormat2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx context.Context, v any) (*WebhookBodyFormat, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(WebhookBodyFormat)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOWebhookBodyFormat2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx context.Context, sel ast.SelectionSet, v *WebhookBodyFormat) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOWebhookHeaderInput2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookHeaderInputᚄ(ctx context.Context, v any) ([]*WebhookHeaderInput, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*WebhookHeaderInput, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNWebhookHeaderInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookHeaderInput(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
 }
 
 func (ec *executionContext) marshalO__EnumValue2ᚕgithubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚋintrospectionᚐEnumValueᚄ(ctx context.Context, sel ast.SelectionSet, v []introspection.EnumValue) graphql.Marshaler {

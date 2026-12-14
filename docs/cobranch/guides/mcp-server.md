@@ -56,8 +56,23 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `blame_file` | Which commit last changed each line of a file |
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
+| `list_webhooks`, `list_repository_webhooks`, `get_webhook` | An organization's or a repository's webhooks; one of them. Never a signing secret or a header's value |
+| `create_webhook`, `create_repository_webhook` | Adds a webhook, and answers its signing secret, this once |
+| `replace_webhook`, `delete_webhook` | Changes a webhook, keeping a header's value where the header is given without one; deletes it |
+| `replace_webhook_signing_secret` | Replaces a webhook's signing secret, and answers the new one, this once |
+| `list_webhook_deliveries` | A webhook's deliveries, newest first, with how each ended |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
+
+## Starting Claude when something happens
+
+A webhook posts an event to an HTTPS address when it happens, so Claude can start on it instead of asking. Managing webhooks takes `webhooks.manage`, which Owner gives in the organization and Maintainer in a repository.
+
+1. In Claude Code, give a routine an API trigger, and keep its URL and token.
+2. In Cobranch, add a webhook to the organization or a repository, in the Console's settings or with `create_webhook`: the trigger's URL, the events to start on, such as `review.submitted`, body format `text`, and two headers, `Authorization` as `Bearer <token>` and `anthropic-version` as `2023-06-01`. The headers' values are sealed, and never shown again.
+3. Write the routine's prompt to say what to do with the event it is given, which names what happened and where, and connect the routine to Cobranch as above, so it reads the rest through the tools.
+
+The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `review.submitted`, `message.posted`, `issue.changed` and `delivery.ended`. A post that fails is tried again for a day, and `list_webhook_deliveries` shows how each ended.
 
 ## When it doesn't work
 

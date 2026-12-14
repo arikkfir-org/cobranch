@@ -280,18 +280,23 @@ The webhook is the product’s and knows nothing of Claude: any system that take
 - **A webhook belongs to an organization or one repository** and names the events it wants, the receiver's HTTPS URL,
   and up to four headers the receiver needs, whose values are kept sealed like secrets. Managing them takes a new
   permission, `webhooks.manage`.
-- **Events** are the ones Cobranch already records as activity: a push, a branch's status changing, a run ending, a
-  review submitted, a message posted, an issue changed, a delivery ending, a merge.
+- **Events** are the ones Cobranch already records as activity: `push`; `branch.status_changed`, a status Cobranch
+  worked out anew, never Processing, which only says it is working it out; `branch.merged`; `run.ended`;
+  `review.submitted`; `message.posted`, in a branch's or an issue's chat, never in a private conversation;
+  `issue.changed`, with what changed; `delivery.ended`. An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
   The receiver reads the rest through the API with its own credential, so a webhook reveals nothing its receiver may not
   read.
-- **Delivered at least once** by the controller, signed with HMAC-SHA256 like [webhook jobs](jobs.md), retried with
-  growing waits for a day, and never into the cluster. Each delivery carries the event's ID, so a receiver can ignore a
-  repeat. Deliveries and their outcomes are listed with the webhook.
+- **Delivered at least once** by the controller, signed with HMAC-SHA256 like [webhook jobs](jobs.md), and never into
+  the cluster. Each webhook has its own signing secret (`cbw_…`), shown once when it is created or replaced; a post
+  carries the signature in `X-Cobranch-Signature`, the event's kind in `X-Cobranch-Event` and the delivery's ID in
+  `X-Cobranch-Delivery`. A post that fails is tried again after as long as the event has waited, at least a second, or
+  after the receiver's `Retry-After`, for a day. Each event carries its ID, so a receiver can ignore a repeat.
+  Deliveries and their outcomes are listed with the webhook for 30 days.
 - **Starting Claude.** Today an outside system starts Claude through a scheduled task's API endpoint: a POST with a
   bearer token starts a session, or continues a project's thread, with the request's `text` as input. A webhook reaches
-  it with the token as one of its headers and the option to send the event wrapped as `text`. Claude treats that text as
-  data, and its task's prompt says what to do with it.
+  it with the token and `anthropic-version` as two of its headers, and body format `text`, which posts
+  `{"text": "<the event's JSON>"}`. Claude treats that text as data, and its task's prompt says what to do with it.
 - **Claude can subscribe itself:** webhooks are part of the API, so they have tools.
 - **Not built now:** the protocol's own events extension, which would let a client subscribe through the MCP server, is
   still a draft and Claude doesn't use it yet. When both change, the MCP server serves the same events that way, with no
