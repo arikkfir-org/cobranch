@@ -32,17 +32,6 @@ func TestRunAuthServer(t *testing.T) {
 				{method: "GET", path: "/sign-in?provider=google", wantStatus: 302},
 				{method: "POST", path: "/sign-out", wantStatus: 204},
 				{method: "GET", path: "/v1/version", wantStatus: 404},
-				{method: "GET", path: "/.well-known/oauth-authorization-server", wantStatus: 404},
-				{method: "GET", path: "/authorize", wantStatus: 404},
-				{method: "POST", path: "/token", wantStatus: 404},
-			},
-		},
-		{
-			name: "an MCP server",
-			env:  map[string]string{"COBRANCH_MCP_URL": "https://cobranch.test/mcp"},
-			requests: []request{
-				{method: "GET", path: "/.well-known/oauth-authorization-server", wantStatus: 200, wantBody: `"issuer":"https://cobranch.test/auth"`},
-				{method: "POST", path: "/token", wantStatus: 400, wantBody: `"error":"`},
 			},
 		},
 		{
@@ -72,9 +61,57 @@ func TestRunAuthServer(t *testing.T) {
 			t.Setenv("COBRANCH_DATABASE_URL", postgrestest.Database(t))
 			t.Setenv("COBRANCH_CONSOLE_URL", "https://cobranch.test")
 			t.Setenv("COBRANCH_AUTH_URL", "https://cobranch.test/auth")
-			unset(t, "COBRANCH_SEED", "COBRANCH_AUTH_PROVIDERS", "COBRANCH_AUTH_CLIENT_SECRET_GOOGLE", "COBRANCH_SECRETS_KEY", "COBRANCH_MCP_URL")
+			unset(t, "COBRANCH_SEED", "COBRANCH_AUTH_PROVIDERS", "COBRANCH_AUTH_CLIENT_SECRET_GOOGLE", "COBRANCH_SECRETS_KEY")
 			for k, v := range tt.env {
 				t.Setenv(k, v)
+			}
+			startAuthServer(t, addr)
+			for _, r := range tt.requests {
+				status, body := get(addr, r.method, r.path, r.body)
+				if status != r.wantStatus || !strings.Contains(body, r.wantBody) {
+					t.Errorf("%s %s = %d %q, want %d with %q", r.method, r.path, status, body, r.wantStatus, r.wantBody)
+				}
+			}
+		})
+	}
+}
+
+// TestRunAuthServerOAuth checks that the Auth server offers OAuth only in an installation that runs an MCP server, the
+// one server apps sign in to reach.
+func TestRunAuthServerOAuth(t *testing.T) {
+	tests := []struct {
+		name     string
+		mcpURL   string
+		requests []request
+	}{
+		{
+			name: "no MCP server",
+			requests: []request{
+				{method: "GET", path: "/.well-known/oauth-authorization-server", wantStatus: 404},
+				{method: "GET", path: "/authorize", wantStatus: 404},
+				{method: "POST", path: "/token", wantStatus: 404},
+				{method: "POST", path: "/revoke", wantStatus: 404},
+			},
+		},
+		{
+			name:   "an MCP server",
+			mcpURL: "https://cobranch.test/mcp",
+			requests: []request{
+				{method: "GET", path: "/.well-known/oauth-authorization-server", wantStatus: 200, wantBody: `"issuer":"https://cobranch.test/auth"`},
+				{method: "POST", path: "/token", wantStatus: 400, wantBody: `"error":"unsupported_grant_type"`},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			addr := freeAddr(t)
+			t.Setenv("COBRANCH_HTTP_ADDR", addr)
+			t.Setenv("COBRANCH_DATABASE_URL", postgrestest.Database(t))
+			t.Setenv("COBRANCH_CONSOLE_URL", "https://cobranch.test")
+			t.Setenv("COBRANCH_AUTH_URL", "https://cobranch.test/auth")
+			unset(t, "COBRANCH_SEED", "COBRANCH_AUTH_PROVIDERS", "COBRANCH_SECRETS_KEY", "COBRANCH_MCP_URL")
+			if tt.mcpURL != "" {
+				t.Setenv("COBRANCH_MCP_URL", tt.mcpURL)
 			}
 			startAuthServer(t, addr)
 			for _, r := range tt.requests {
