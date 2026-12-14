@@ -161,7 +161,7 @@ guessing.
 | Files changed | The branch's diff against its base | `get_branch_diff` |
 | Checks and commit statuses | [Annotations](branch-status.md#annotations) and [runs](jobs.md) | `list_annotations`, `list_runs`, `read_run_log` |
 | Reviews | [Reviews](reviews.md) of a commit | `list_reviews`, `submit_review` |
-| Review comments and the conversation | The branch's [chat](agents.md) threads | `list_threads`, `read_thread`, `post_message`, `resolve_thread` |
+| Review comments and the conversation | The branch's [chat](agents.md) threads | `list_branch_threads`, `get_branch_thread`, `post_branch_message`, `resolve_branch_thread` |
 | Merge | Merge | `merge_branch` |
 | Deployments | [Environments and deliveries](delivery.md) | `get_environment`, `get_delivery` |
 | Writing files through the API | Git, always | none |
@@ -209,12 +209,20 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_threads` | The threads of a branch's chat, an issue's, or the repository's conversation | `repo.read` or `issues.read` |
-| `read_thread` | One thread's messages | The same |
-| `post_message` | Starts a thread, on a file's line where the chat is a branch's, or replies in one | `messages.post` |
-| `resolve_thread` | Resolves a thread, or reopens it | `messages.post` |
-| `list_reviews`, `get_review` | The reviews of a commit; one, with its findings | `repo.read` |
-| `submit_review` | Submits the key's review of a commit, with comments that open threads | `reviews.submit` |
+| `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, its review comments and discussion; one thread, with its messages; one message | `repo.read` |
+| `start_branch_thread`, `post_branch_message` | Starts a thread, on lines of a file at a commit with `anchor`; replies in one. `askedAgentID` asks one of the organization's agents, whose task answers in the thread | `messages.post` |
+| `resolve_branch_thread` | Resolves a thread, or reopens it | `messages.post`, or `messages.moderate` for another's |
+| `edit_branch_message`, `delete_branch_message` | Changes the caller's own message; deletes one, which keeps its place | `messages.post`, or `messages.moderate` to delete another's |
+| `list_branch_chat_updates` | The chat's changes after a cursor, to follow it | `repo.read` |
+| The same nine for an archived branch's chat (`…_archived_branch_…`) and an issue's (`…_issue_…`) | An archived branch's chat stays open; an issue's chat is its comments | `repo.read` and `messages.post`; `issues.read` and `issues.write` |
+| The same nine for the caller's own conversations (`…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…`) | Which only the caller reads; a thread with an agent asks it | `repo.read` or `org.read` |
+| `list_reviews`, `get_review` | The reviews of a commit; one | `repo.read` |
+| `submit_review` | Submits the caller's review of a commit, with comments that open threads on the branch's chat | `reviews.submit` |
+| `request_review` | Asks the organization's AI reviewer to review a branch's head again | `repo.push` |
+| `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks them, or takes the marks off | `repo.read` |
+
+One tool per operation: where two operations differ only by what holds the chat, each has its own tool rather than one
+that guesses.
 
 ### Jobs and delivery
 

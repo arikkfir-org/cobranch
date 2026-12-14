@@ -1909,14 +1909,14 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/artifacts/{id}:
+  /orgs/{org}/artifacts/{artifactID}:
     get:
       operationId: getArtifact
       x-visitor: true
       summary: One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -1944,7 +1944,7 @@ paths:
       summary: Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
         - $ref: "#/components/parameters/ifMatchArtifact"
       requestBody:
         required: true
@@ -1981,7 +1981,7 @@ paths:
       summary: Deletes one of the organization's artifacts, its versions and every grant on it; takes artifacts.manage on it. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
         - $ref: "#/components/parameters/ifMatchArtifact"
       responses:
         "204":
@@ -1998,14 +1998,14 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/artifacts/{id}/versions:
+  /orgs/{org}/artifacts/{artifactID}/versions:
     get:
       operationId: listArtifactVersions
       x-visitor: true
       summary: An artifact's versions, newest first, without their bodies; takes artifacts.read on it.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
       responses:
         "200":
           description: The versions.
@@ -2028,7 +2028,7 @@ paths:
         version, with 200, so a call sent again adds nothing more.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
         - $ref: "#/components/parameters/ifMatchArtifact"
       requestBody:
         required: true
@@ -2081,14 +2081,14 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/artifacts/{id}/versions/{version}:
+  /orgs/{org}/artifacts/{artifactID}/versions/{version}:
     get:
       operationId: getArtifactVersion
       x-visitor: true
       summary: A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
         - $ref: "#/components/parameters/artifactVersionNumber"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
@@ -2112,7 +2112,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/artifacts/{id}/versions/{version}/raw:
+  /orgs/{org}/artifacts/{artifactID}/versions/{version}/raw:
     get:
       operationId: getArtifactVersionRaw
       x-visitor: true
@@ -2121,7 +2121,7 @@ paths:
         URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. Takes artifacts.read on the artifact.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
         - $ref: "#/components/parameters/artifactVersionNumber"
         - name: download
           in: query
@@ -2181,13 +2181,13 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/artifacts/{id}/access:
+  /orgs/{org}/artifacts/{artifactID}/access:
     get:
       operationId: getArtifactAccess
       summary: Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it and org.read at the organization.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
       responses:
         "200":
           description: Who reaches it.
@@ -2206,7 +2206,7 @@ paths:
       summary: Gives one of the organization's members, API keys or agents a role on the artifact, in place of any role it held on it; takes artifacts.manage on it and every permission the role gives.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
       requestBody:
         required: true
         content:
@@ -2226,13 +2226,13 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/artifacts/{id}/access/{principal}:
+  /orgs/{org}/artifacts/{artifactID}/access/{principal}:
     delete:
       operationId: unshareArtifact
       summary: Takes every role a principal holds on the artifact itself; takes artifacts.manage on it and every permission those roles give. Grants on its repository or at its organization, and its audiences, still reach it.
       parameters:
         - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/artifactID"
         - $ref: "#/components/parameters/principal"
       responses:
         "204":
@@ -6747,7 +6747,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}:
     get:
       operationId: getArchivedBranch
       x-visitor: true
@@ -6816,7 +6816,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/restore:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/restore:
     post:
       operationId: restoreBranch
       summary: >-
@@ -6862,7 +6862,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/diff:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/diff:
     get:
       operationId: getArchivedBranchDiff
       x-visitor: true
@@ -6901,7 +6901,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/diff-counts:
     get:
       operationId: getArchivedBranchDiffCounts
       x-visitor: true
@@ -6939,7 +6939,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/deliveries:
     get:
       operationId: listArchivedBranchDeliveries
       x-visitor: true
@@ -7007,7 +7007,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat:
     get:
       operationId: listArchivedChatThreads
       x-visitor: true
@@ -7061,7 +7061,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads:
     post:
       operationId: startArchivedChatThread
       summary: >-
@@ -7102,7 +7102,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}:
     get:
       operationId: getArchivedChatThread
       x-visitor: true
@@ -7176,7 +7176,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages:
     post:
       operationId: postArchivedChatMessage
       summary: >-
@@ -7217,7 +7217,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message}:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages/{message}:
     get:
       operationId: getArchivedChatMessage
       x-visitor: true
@@ -7322,7 +7322,7 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates:
+  /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates:
     get:
       operationId: listArchivedChatUpdates
       x-visitor: true
@@ -10107,7 +10107,7 @@ components:
         type: string
         format: uuid
     archivedBranchID:
-      name: id
+      name: archivedBranchID
       in: path
       required: true
       description: The archived branch's ID.
@@ -10385,6 +10385,14 @@ components:
       required: true
       description: One of an API key's secrets, by ID.
       x-go-name: SecretID
+      schema:
+        type: string
+        format: uuid
+    artifactID:
+      name: artifactID
+      in: path
+      required: true
+      description: One of the organization's artifacts, by ID.
       schema:
         type: string
         format: uuid
@@ -11745,7 +11753,7 @@ components:
       description: >-
         The branch that brought a commit, live or archived: the one the push that first brought the commit brought it
         to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived
-        one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's
+        one at archived-branches/{archivedBranchID}. A commit leaves it out when its first push moved no branch to it, as a tag's
         commits, or when the branch was deleted for good.
       required: [id, name, archived]
       properties:
