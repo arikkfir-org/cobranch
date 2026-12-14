@@ -78,9 +78,10 @@ type Run {
   """
   Its logs, the checkout's first and then by container, with the values the run masks hidden: as the controller kept
   them once it ended, from its pod while it runs, when they are live and grow. None for a run that never started a pod,
-  such as a webhook's or an agent's.
+  such as a webhook's or an agent's. Each is held to lineCount lines from fromLine, counted from 1, or to its last
+  lineCount lines without fromLine, or to every line from fromLine without lineCount.
   """
-  logs: [RunLog!]! @visitor
+  logs(fromLine: Int, lineCount: Int): [RunLog!]! @visitor
   """
   Its steps, its pod's containers in the order they run (the checkout's, the job's init containers', then its
   containers'): as the controller kept them once it ended, from its pod while it runs. None for a run that never started

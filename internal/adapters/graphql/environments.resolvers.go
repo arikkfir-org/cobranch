@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/repos"
 	"github.com/google/uuid"
 )
@@ -197,12 +198,16 @@ func (r *repositoryResolver) DeliveryRoots(ctx context.Context, obj *Repository,
 }
 
 // DeliveryLogs is the resolver for the deliveryLogs field.
-func (r *repositoryResolver) DeliveryLogs(ctx context.Context, obj *Repository, number int) ([]*DeliveryLog, error) {
+func (r *repositoryResolver) DeliveryLogs(ctx context.Context, obj *Repository, number int, fromLine *int, lineCount *int) ([]*DeliveryLog, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	list, err := r.Code.DeliveryLogs(ctx, v, repoID, int64(number))
+	lines, err := code.NewLineRange(fromLine, lineCount)
+	if err != nil {
+		return nil, fail(ctx, err, "repository", "reading the delivery's logs")
+	}
+	list, err := r.Code.DeliveryLogs(ctx, v, repoID, int64(number), lines)
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil

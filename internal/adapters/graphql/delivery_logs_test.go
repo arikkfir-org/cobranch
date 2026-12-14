@@ -23,7 +23,7 @@ func withRoots(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *a
 		f.codeStore.RootList[first.ID] = []code.DeliveryRoot{network,
 			{ID: uuid.New(), OrgID: f.acme.ID, Name: "app", Kind: code.RootKubernetes, DependsOn: []string{"network"}, State: code.RootSkipped,
 				Reason: "it depends on root network, which didn't succeed"}}
-		f.code.WithRunLogs(logArchive{network.ID: {"terraform": []byte("\x1b[31mError: \x1b[0mdenied \xff"), "cobranch-checkout": []byte("checked out")}}, nil, 0)
+		f.code.WithRunLogs(logArchive{network.ID: {"terraform": []byte("Planning\n\x1b[31mError: \x1b[0mdenied \xff"), "cobranch-checkout": []byte("checked out")}}, nil, 0)
 		return next(f)
 	})
 }
@@ -45,7 +45,13 @@ func TestDeliveryRootsAndLogs(t *testing.T) {
 		{name: "a Reader reads its roots' logs, the checkout's first, as written", viewer: reader,
 			document: repo(`deliveryLogs(number: 1) { root container text live }`),
 			want: []string{`"deliveryLogs":[{"root":"network","container":"cobranch-checkout","text":"checked out","live":false},` +
-				`{"root":"network","container":"terraform","text":"\u001B[31mError: \u001B[0mdenied �","live":false}]`}},
+				`{"root":"network","container":"terraform","text":"Planning\n\u001B[31mError: \u001B[0mdenied �","live":false}]`}},
+		{name: "each log's last line", viewer: reader, document: repo(`deliveryLogs(number: 1, lineCount: 1) { container text }`),
+			want: []string{`"deliveryLogs":[{"container":"cobranch-checkout","text":"checked out"},{"container":"terraform","text":"\u001B[31mError: \u001B[0mdenied �"}]`}},
+		{name: "each log's lines from the first", viewer: reader, document: repo(`deliveryLogs(number: 1, fromLine: 1, lineCount: 1) { container text }`),
+			want: []string{`"deliveryLogs":[{"container":"cobranch-checkout","text":"checked out"},{"container":"terraform","text":"Planning\n"}]`}},
+		{name: "a line before the first", viewer: reader, document: repo(`deliveryLogs(number: 1, fromLine: 0) { root }`), wantCode: "BAD_USER_INPUT",
+			wantReason: "lines.invalid"},
 		{name: "no logs of a delivery whose roots haven't started", viewer: reader, document: repo(`deliveryLogs(number: 2) { root }`), want: []string{`"deliveryLogs":[]`}},
 		{name: "a dry delivery and its environment say so", viewer: reader,
 			document: repo(`dry: delivery(number: 1) { dryRun } applies: delivery(number: 3) { dryRun } environments { dryRun latestDelivery { number } }`),

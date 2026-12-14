@@ -236,15 +236,26 @@ that guesses.
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_jobs` | The repository's jobs | `repo.read` |
-| `list_runs`, `get_run` | Runs by branch, commit, job or state; one, with its steps | `repo.read` |
-| `read_run_log` | A run's log, one container's tail or a range | `repo.read` |
-| `start_run` | Starts a job that has a manual trigger, at a branch's head | `jobs.run` |
+| `list_jobs` | The repository's jobs that have run | `repo.read` |
+| `list_runs`, `get_run` | Runs by branch, commit, job or state; one | `repo.read` |
+| `list_run_steps` | A run's steps, its containers, with how each ended | `repo.read` |
+| `read_run_log`, `read_run_logs` | One container's log of a run, or each one's: its last 200 lines unless a range is asked for | `repo.read` |
+| `run_job` | Starts a job that has a manual trigger, at a branch's head | `jobs.run` |
+| `start_run` | Starts a run that waits for a member, its commit pushed from outside the organization | `jobs.run` |
 | `rerun_run`, `cancel_run` | Runs a finished run again; cancels a live one | `jobs.run` |
-| `list_environments`, `get_environment` | A repository's environments; one, with its state and objects | `repo.read` |
-| `list_deliveries`, `get_delivery` | An environment's deliveries; one, with its roots | `repo.read` |
-| `read_delivery_log` | A delivery's log, by root and container | `repo.read` |
-| `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the environment's commit again; pauses or resumes it | `delivery.run` |
+| `post_event` | Posts an event, which runs the jobs that follow its name | `jobs.run` |
+| `list_environments`, `get_environment` | A repository's environments; one, with its state | `repo.read` |
+| `list_environment_objects` | What an environment holds, each object with its health | `repo.read` |
+| `list_delivery_targets` | The targets main's `/cobranch.yaml` declares | `repo.read` |
+| `list_deliveries`, `get_delivery` | An environment's deliveries; one | `repo.read` |
+| `list_archived_branch_deliveries` | An archived branch's deliveries | `repo.read` |
+| `list_delivery_roots`, `list_delivery_terraform_roots` | A delivery's roots, with how each ended; what its Terraform roots change | `repo.read` |
+| `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or each one's: its last 200 lines unless a range is asked for | `repo.read` |
+| `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the head of the environment's branch again; pauses or resumes it | `delivery.run` |
+| `start_delivery` | Starts a delivery that waits for a member, its commit pushed from outside the organization | `delivery.run` |
+
+A log tool answers the log as `text`, a field of data. The REST API and GraphQL take the same range: `lineCount` lines
+from `fromLine`, or a log's last `lineCount` lines without it.
 
 ### Issues
 

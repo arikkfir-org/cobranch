@@ -96,7 +96,7 @@ func TestRunLogs(t *testing.T) {
 			if tt.stranger {
 				v = f.nia
 			}
-			logs, err := f.service.RunLogs(t.Context(), v, f.repo, r.Number)
+			logs, err := f.service.RunLogs(t.Context(), v, f.repo, r.Number, code.LineRange{})
 			if err != nil || tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
 					t.Fatalf("RunLogs() error = %v, want %v", err, tt.wantErr)
@@ -137,13 +137,13 @@ func TestRunLog(t *testing.T) {
 	started := now
 	r := f.store.AddRun(f.repo, code.Run{State: jobs.StateSucceeded, StartedAt: &started, Definition: jobs.Job{Script: "make"}})
 	f.service.WithRunLogs(archived{repo: f.repo, logs: map[uuid.UUID]map[string][]byte{r.ID: {"main": []byte("built")}}}, nil, 0)
-	if l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main"); err != nil || string(l.Text) != "built" || l.Live {
+	if l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main", code.LineRange{}); err != nil || string(l.Text) != "built" || l.Live {
 		t.Errorf("RunLog(main) = %+v, %v, want its archived log", l, err)
 	}
-	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "cobranch-checkout"); !errors.Is(err, repos.ErrNotFound) {
+	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "cobranch-checkout", code.LineRange{}); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("RunLog() of a container that kept none: error = %v, want not found", err)
 	}
-	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number+1, "main"); !errors.Is(err, repos.ErrNotFound) {
+	if _, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number+1, "main", code.LineRange{}); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("RunLog() of a run that isn't there: error = %v, want not found", err)
 	}
 }
@@ -171,7 +171,7 @@ func TestRunLogTimes(t *testing.T) {
 			started := now
 			r := f.store.AddRun(f.repo, code.Run{State: jobs.StateSucceeded, StartedAt: &started, Definition: jobs.Job{Script: "make"}})
 			f.service.WithRunLogs(archived{repo: f.repo, logs: map[uuid.UUID]map[string][]byte{r.ID: {"main": []byte(tt.log)}}}, nil, 0)
-			l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main")
+			l, err := f.service.RunLog(t.Context(), f.max, f.repo, r.Number, "main", code.LineRange{})
 			if err != nil || string(l.Text) != tt.wantText || !slices.EqualFunc(l.Times, tt.wantTimes, time.Time.Equal) {
 				t.Errorf("RunLog() = %q at %v, %v, want %q at %v", l.Text, l.Times, err, tt.wantText, tt.wantTimes)
 			}

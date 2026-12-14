@@ -140,12 +140,16 @@ func (r *repositoryResolver) Run(ctx context.Context, obj *Repository, number in
 }
 
 // Logs is the resolver for the logs field.
-func (r *runResolver) Logs(ctx context.Context, obj *Run) ([]*RunLog, error) {
+func (r *runResolver) Logs(ctx context.Context, obj *Run, fromLine *int, lineCount *int) ([]*RunLog, error) {
 	v, err := viewer(ctx)
 	if err != nil {
 		return nil, err
 	}
-	logs, err := r.Code.RunLogs(ctx, v.User, obj.repoID, int64(obj.Number))
+	lines, err := code.NewLineRange(fromLine, lineCount)
+	if err != nil {
+		return nil, fail(ctx, err, "run", "reading the run's logs")
+	}
+	logs, err := r.Code.RunLogs(ctx, v.User, obj.repoID, int64(obj.Number), lines)
 	if err != nil {
 		return nil, fail(ctx, err, "run", "reading the run's logs")
 	}
