@@ -151,6 +151,44 @@ function parse(text, doc) {
   return doc.importNode(clean(svg), true);
 }
 
+// drawingWidth is the width a drawing has at full size, in pixels, as its viewBox says it ("minX minY width
+// height"), or 0 when it says none: Mermaid sizes a drawing to its viewBox and lets its document shrink it.
+export function drawingWidth(viewBox) {
+  const parts = String(viewBox ?? "").trim().split(/[\s,]+/).map(Number);
+  return parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 ? parts[2] : 0;
+}
+
+// markShrunk marks a diagram's figure as shrunk (class diagram-shrunk) while its document shows the drawing narrower
+// than its full size, and then lets a click or Enter open it at full size: it is a button to assistive technology
+// and takes the keyboard's focus. A drawing that fits is only a drawing.
+export function markShrunk(figure) {
+  const svg = figure.querySelector("svg");
+  const shrunk = Boolean(svg) && drawingWidth(svg.getAttribute("viewBox")) > figure.clientWidth + 1;
+  figure.classList.toggle("diagram-shrunk", shrunk);
+  if (shrunk) {
+    figure.tabIndex = 0;
+    figure.setAttribute("role", "button");
+    figure.setAttribute("aria-label", "Diagram. Open it at full size");
+  } else {
+    for (const name of ["tabindex", "role", "aria-label"]) figure.removeAttribute(name);
+  }
+}
+
+// markShrunkDiagrams marks each diagram of a rendered document's frame as shrunk or not, as the frame's width now
+// makes it.
+export function markShrunkDiagrams(frame) {
+  const doc = frame.contentDocument;
+  if (doc) doc.querySelectorAll("figure.diagram").forEach(markShrunk);
+}
+
+// shrunkDiagram is the shrunk diagram a click or a key press in a rendered document asks to open at full size, or
+// null: a click on one, or Enter or Space while one has the focus.
+export function shrunkDiagram(e) {
+  if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return null;
+  const figure = e.target.closest ? e.target.closest("figure.diagram-shrunk") : null;
+  return figure && (e.type === "click" || figure === e.target) ? figure : null;
+}
+
 // sources holds each drawn diagram's source by its figure, so the diagram draws again when the theme changes.
 const sources = new WeakMap();
 
@@ -164,7 +202,7 @@ export async function drawDiagrams(frame, fit) {
   const style = getComputedStyle(document.documentElement);
   const drawn = look((name) => style.getPropertyValue(name).trim(), style.colorScheme === "dark");
   const blocks = [...doc.querySelectorAll("pre > code.language-mermaid")].map((code) => code.parentElement).filter((pre) => !pre.dataset.diagram);
-  for (const block of [...doc.querySelectorAll("figure.diagram"), ...blocks]) {
+  for (const block of [...[...doc.querySelectorAll("figure.diagram")].filter((figure) => sources.has(figure)), ...blocks]) {
     if (!frame.isConnected || frame.contentDocument !== doc) return;
     const source = sources.get(block) ?? block.textContent;
     const answer = source.length > maxSourceLength ? { error: "its source is over 50,000 characters" }
@@ -177,6 +215,7 @@ export async function drawDiagrams(frame, fit) {
       figure.replaceChildren(svg);
       sources.set(figure, source);
       if (figure !== block) block.replaceWith(figure);
+      markShrunk(figure);
     } else if (block.localName === "pre") {
       const note = doc.createElement("p");
       note.className = "diagram-error";

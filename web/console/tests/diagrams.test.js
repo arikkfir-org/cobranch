@@ -2,7 +2,7 @@
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clean, drawer, look, reason } from "../public/assets/lib/diagrams.js";
+import { clean, drawer, drawingWidth, look, markShrunk, markShrunkDiagrams, reason, shrunkDiagram } from "../public/assets/lib/diagrams.js";
 
 // fakeTimers are timers a test fires by hand: fire(ms) runs the pending timeout that waits ms.
 function fakeTimers() {
@@ -173,4 +173,81 @@ test("clean", async (t) => {
       if (c.attributes) assert.deepEqual(Object.fromEntries(c.el.attributeMap), c.attributes);
     });
   }
+});
+
+test("drawingWidth", async (t) => {
+  const cases = [
+    { name: "a viewBox's third number", viewBox: "0 0 823.5 402", want: 823.5 },
+    { name: "commas and an offset", viewBox: "-8,-8,1200,640", want: 1200 },
+    { name: "spaces around it", viewBox: "  0 0 300 200 ", want: 300 },
+    { name: "none", viewBox: null, want: 0 },
+    { name: "too few numbers", viewBox: "0 0 300", want: 0 },
+    { name: "not numbers", viewBox: "0 0 wide 200", want: 0 },
+    { name: "no width", viewBox: "0 0 0 200", want: 0 },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(drawingWidth(c.viewBox), c.want));
+  }
+});
+
+test("shrunkDiagram", async (t) => {
+  const figure = { closest: (selector) => (selector === "figure.diagram-shrunk" ? figure : null) };
+  const inside = { closest: figure.closest };
+  const elsewhere = { closest: () => null };
+  const cases = [
+    { name: "a click on a shrunk diagram", e: { type: "click", target: inside }, want: figure },
+    { name: "a click elsewhere", e: { type: "click", target: elsewhere }, want: null },
+    { name: "a click on text, which has no closest", e: { type: "click", target: {} }, want: null },
+    { name: "Enter on a focused diagram", e: { type: "keydown", key: "Enter", target: figure }, want: figure },
+    { name: "Space on a focused diagram", e: { type: "keydown", key: " ", target: figure }, want: figure },
+    { name: "another key", e: { type: "keydown", key: "a", target: figure }, want: null },
+    { name: "Enter inside a diagram that hasn't the focus", e: { type: "keydown", key: "Enter", target: inside }, want: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(shrunkDiagram(c.e), c.want));
+  }
+});
+
+// fakeFigure is a diagram's figure as markShrunk reads and marks it: clientWidth wide, holding a drawing whose viewBox
+// is viewBox (none when null), with the classes and attributes it was given.
+function fakeFigure(clientWidth, viewBox, shrunkBefore = false) {
+  const classes = new Set(shrunkBefore ? ["diagram", "diagram-shrunk"] : ["diagram"]);
+  const attributes = new Map(shrunkBefore ? [["tabindex", "0"], ["role", "button"], ["aria-label", "Diagram. Open it at full size"]] : []);
+  return {
+    clientWidth, classes, attributes,
+    querySelector: (selector) => (selector === "svg" && viewBox !== null ? { getAttribute: (name) => (name === "viewBox" ? viewBox : null) } : null),
+    classList: { toggle: (name, on) => { if (on) classes.add(name); else classes.delete(name); } },
+    set tabIndex(index) { attributes.set("tabindex", String(index)); },
+    setAttribute: (name, value) => { attributes.set(name, value); },
+    removeAttribute: (name) => { attributes.delete(name); },
+  };
+}
+
+test("markShrunk", async (t) => {
+  const button = { tabindex: "0", role: "button", "aria-label": "Diagram. Open it at full size" };
+  const cases = [
+    { name: "a drawing wider than its figure is shrunk", figure: fakeFigure(800, "0 0 1512 200"), shrunk: true },
+    { name: "a drawing two pixels wider is shrunk", figure: fakeFigure(800, "0 0 802 200"), shrunk: true },
+    { name: "a drawing one pixel wider fits, as rounding makes it", figure: fakeFigure(800, "0 0 801 200"), shrunk: false },
+    { name: "a drawing as wide as its figure fits", figure: fakeFigure(800, "0 0 800 200"), shrunk: false },
+    { name: "a narrower drawing fits", figure: fakeFigure(800, "0 0 300 200"), shrunk: false },
+    { name: "a figure that widened stops being a button", figure: fakeFigure(1600, "0 0 1512 200", true), shrunk: false },
+    { name: "a figure that stays shrunk stays a button", figure: fakeFigure(800, "0 0 1512 200", true), shrunk: true },
+    { name: "a figure without a drawing isn't shrunk", figure: fakeFigure(800, null, true), shrunk: false },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      markShrunk(c.figure);
+      assert.equal(c.figure.classes.has("diagram-shrunk"), c.shrunk);
+      assert.equal(c.figure.classes.has("diagram"), true);
+      assert.deepEqual(Object.fromEntries(c.figure.attributes), c.shrunk ? button : {});
+    });
+  }
+});
+
+test("markShrunkDiagrams marks every diagram of a frame's document, and nothing of a frame without one", () => {
+  const figures = [fakeFigure(800, "0 0 1512 200"), fakeFigure(800, "0 0 300 200", true)];
+  markShrunkDiagrams({ contentDocument: { querySelectorAll: (selector) => (selector === "figure.diagram" ? figures : []) } });
+  assert.deepEqual(figures.map((figure) => figure.classes.has("diagram-shrunk")), [true, false]);
+  markShrunkDiagrams({ contentDocument: null });
 });

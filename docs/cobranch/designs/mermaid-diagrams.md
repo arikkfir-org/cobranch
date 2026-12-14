@@ -22,8 +22,8 @@ The Figma screen. The diagram is the one that shows as code in `kfirs/infra` tod
   changes.
 - **No controls on it.** It sits in the text like an image.
 - **Every diagram type Mermaid has**: flowcharts, sequence, state, class and entity diagrams, Gantt charts and the rest.
-- **In Figma:** File · Markdown · Diagram, its Dark and Diagram can't be drawn, on the [design
-  system](design-system.md)'s Screens page. Diagram at full size joins them with slice 2.
+- **In Figma:** File · Markdown · Diagram, its Dark, Diagram can't be drawn and Diagram at full size, on the [design
+  system](design-system.md)'s Screens page.
 
 **The same in the dark theme**
 
@@ -66,7 +66,9 @@ happens when the diagram is too large or takes too long:
 [![A click opens a shrunk diagram at full size](mermaid-diagrams/full.png)](mermaid-diagrams/full.png)
 
 A diagram wider than the text column is shrunk to fit. A click opens it at full size over the page; Esc or a click
-outside closes it. A diagram that already fits does nothing on click.
+outside closes it. A diagram that already fits does nothing on click. Enter or Space on a focused diagram opens it too.
+The panel holds the drawing in a frame that runs no script, as its document's does, and scrolls when the drawing is
+larger than the window.
 
 ## How it is made
 
