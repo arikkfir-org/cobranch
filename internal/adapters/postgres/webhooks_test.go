@@ -118,11 +118,12 @@ type queued struct {
 	kind    webhooks.Kind
 }
 
-// deliveriesQueued lists the deliveries queued for the organization's webhooks, oldest first, and their events by ID.
-func deliveriesQueued(t *testing.T, store *WebhookStore, ids ...uuid.UUID) ([]queued, map[uuid.UUID]map[string]any) {
+// deliveriesQueued lists the deliveries queued for the webhooks, each webhook's oldest first, and their events in the
+// same order.
+func deliveriesQueued(t *testing.T, store *WebhookStore, ids ...uuid.UUID) ([]queued, []map[string]any) {
 	t.Helper()
 	var out []queued
-	events := map[uuid.UUID]map[string]any{}
+	var events []map[string]any
 	for _, id := range ids {
 		page, err := store.Deliveries(context.Background(), id, webhooks.Cursor{}, webhooks.MaxPageSize)
 		if err != nil {
@@ -134,7 +135,7 @@ func deliveriesQueued(t *testing.T, store *WebhookStore, ids ...uuid.UUID) ([]qu
 			if err := json.Unmarshal(d.Event, &event); err != nil {
 				t.Fatal(err)
 			}
-			events[d.ID] = event
+			events = append(events, event)
 		}
 	}
 	return out, events
@@ -218,13 +219,13 @@ type eventField struct {
 	want  map[string]any
 }
 
-// assertEventFields fails t unless the events, by their kinds, hold the fields, and returns the events by kind: of a
-// branch's status, its first.
-func assertEventFields(t *testing.T, events map[uuid.UUID]map[string]any, fields []eventField) map[webhooks.Kind]map[string]any {
+// assertEventFields fails t unless the events, by their kinds, hold the fields, and returns the events by kind: of each
+// kind, the first.
+func assertEventFields(t *testing.T, events []map[string]any, fields []eventField) map[webhooks.Kind]map[string]any {
 	t.Helper()
 	byKind := map[webhooks.Kind]map[string]any{}
 	for _, event := range events {
-		if kind := webhooks.Kind(event["kind"].(string)); byKind[kind] == nil || kind != webhooks.KindBranchStatusChanged {
+		if kind := webhooks.Kind(event["kind"].(string)); byKind[kind] == nil {
 			byKind[kind] = event
 		}
 	}
