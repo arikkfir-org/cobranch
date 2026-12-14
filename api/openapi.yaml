@@ -11172,7 +11172,7 @@ components:
         visibility:
           type: string
           enum: [private, public]
-          description: public, which everyone sees while the installation allows public access; private, which only those granted it see.
+          description: public, which everyone sees while the installation allows public access, and a repository only while its organization is public too; private, which only those granted it see.
     Home:
       type: object
       description: The installation's home as a viewer sees it.
