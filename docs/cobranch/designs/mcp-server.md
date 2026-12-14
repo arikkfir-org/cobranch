@@ -205,7 +205,7 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | `get_branch_diff`, `count_branch_changes` | Its diff against its base, whole or for named paths; how many files and lines it changes | `repo.read` |
 | `get_markdown_diff` | A Markdown file's change between two commits, rendered with its changes marked | `repo.read` |
 | `set_branch_description` | Writes the branch's description | `repo.push` |
-| `link_branch_issue` | Sets or clears the issue the branch works on | `issues.write` |
+| `link_branch_issue`, `unlink_branch_issue` | Links the branch to an issue by hand; unlinks it | `issues.write` |
 | `merge_branch` | Merges a branch that is ready | `repo.merge` |
 | `delete_branch`, `restore_branch` | Deletes a branch, which archives it; restores an archived one | `repo.push` |
 | `list_archived_branches`, `get_archived_branch`, `get_archived_branch_diff`, `count_archived_branch_changes` | Archived branches, by name, person, issue or merge; one by its ID; its diff as archived; its counts | `repo.read` |
@@ -261,9 +261,15 @@ from `fromLine`, or a log's last `lineCount` lines without it.
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_issues`, `get_issue` | Issues by state, label, assignee or text; one, with its branches and activity | `issues.read` |
-| `create_issue`, `update_issue` | Creates an issue; changes its title, body, state, labels or assignee | `issues.write` |
-| `list_labels` | The organization's labels | `issues.read` |
+| `list_issues`, `get_issue` | Issues by state, label, assignee, repository or text; one, with its description | `issues.read` |
+| `list_issue_branches`, `list_issue_activity` | The branches linked to an issue; what happened to it | `issues.read` |
+| `create_issue`, `update_issue` | Files an issue; changes its title, description, state, priority, labels or assignee, or moves it to another repository | `issues.write` |
+| `delete_issue` | Deletes an issue filed by mistake; work that won't be done is canceled instead | `issues.manage` |
+| `list_labels`, `get_label` | The organization's labels; one | `issues.read` |
+| `create_label`, `update_label`, `delete_label` | Manages the organization's labels | `issues.manage` |
+
+A branch is linked to an issue with `link_branch_issue` and unlinked with `unlink_branch_issue`, in
+[Branches](#branches).
 
 ### The rest of the API
 

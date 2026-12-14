@@ -6,7 +6,7 @@ import "slices"
 // coverage test as one no outside client calls or one still to come, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -266,4 +266,34 @@ var webhookTools = []Tool{
 		Description: "Gives a webhook a new signing secret and answers it, this once; the old one stops signing at once. Takes webhooks.manage on it."},
 	{Name: "list_webhook_deliveries", Operation: "listWebhookDeliveries",
 		Description: "A page of a webhook's deliveries, newest first, kept 30 days: each event as its receiver got it, and how posting it went. A page with one after it answers nextCursor: pass it as cursor for the next. Takes webhooks.manage on it and reading what its events carry: repo.read where it lives, and issues.read there for issue.changed and message.posted."},
+}
+
+// issueTools file and track an organization's issues, link branches to them, and manage its labels.
+var issueTools = []Tool{
+	{Name: "list_issues", Operation: "listIssues",
+		Description: "A page of an organization's issues, newest first: the open ones unless state names others, narrowed by assignee, repository, labels or text, with how many match open and closed. A page with one after it answers nextCursor: pass it as cursor for the next."},
+	{Name: "get_issue", Operation: "getIssue",
+		Description: "One of an organization's issues by its number, such as 42 for ACME-42, with its description, state, priority, assignee, repository, labels and version."},
+	{Name: "create_issue", Operation: "createIssue",
+		Description: "Files an issue in an organization, numbered after its last, with the caller its creator. A branch named after it, such as acme-42-login, works on it once pushed."},
+	{Name: "update_issue", Operation: "updateIssue",
+		Description: "Changes the fields given of an issue: its title, description, state (done or canceled closes it), priority, assignee, labels, which replace those it carries, or repository, which moves it; null unassigns it or makes it about no repository. ifMatch is the etag of the issue as last read, or its version."},
+	{Name: "delete_issue", Operation: "deleteIssue",
+		Description: "Deletes an issue with its activity, for one filed by mistake: work that won't be done is closed as canceled with update_issue instead. ifMatch is the etag of the issue as last read, or its version."},
+	{Name: "list_issue_branches", Operation: "listIssueBranches",
+		Description: "The branches linked to an issue, by their names or by hand, each with its head and its status as a request to merge."},
+	{Name: "list_issue_activity", Operation: "listIssueActivity",
+		Description: "What happened to an issue, oldest first: its creation, its changes, the branches linked to it and unlinked, and the tasks started on it."},
+	{Name: "link_branch_issue", Operation: "linkBranch",
+		Description: "Links a branch to one of the organization's issues by hand, in place of any issue it works on; an issue in Backlog or Todo moves to In progress. A branch named after an issue, such as acme-42-login, needs no link."},
+	{Name: "unlink_branch_issue", Operation: "unlinkBranch",
+		Description: "Unlinks a branch from the issue it works on, so its name never links it again."},
+	{Name: "list_labels", Operation: "listLabels",
+		Description: "An organization's labels by name, each with its ID, which issues take as labelIDs and list_issues as label, and how many issues carry it."},
+	{Name: "get_label", Operation: "getLabel", Description: "One of an organization's labels by its ID."},
+	{Name: "create_label", Operation: "createLabel", Description: "Creates a label in an organization, named unlike its others whatever their case."},
+	{Name: "update_label", Operation: "updateLabel",
+		Description: "Changes the fields given of a label, which its issues then show. ifMatch is the etag of the label as last read, or its version."},
+	{Name: "delete_label", Operation: "deleteLabel",
+		Description: "Deletes a label, which takes it off every issue. ifMatch is the etag of the label as last read, or its version."},
 }
