@@ -78,9 +78,11 @@ A push by someone who may merge keeps it on: the new head is checked again from 
 | Someone holding `repo.merge` turns it off | Off |
 | A push by someone who may not merge the branch | Off: they don't ride on someone else's say-so |
 | A push by someone who may merge it | Stays on; the new head is checked from the start |
-| Its holder no longer holds `repo.merge`, or is suspended or gone, when the merge comes | Off, saying so |
+| Its holder no longer holds `repo.merge`, or is suspended, when the merge comes | Off, saying so |
+| Its holder is deleted, such as an API key or an agent | Off at once, saying so |
 | The merge is refused for good, such as by a `main` whose new `/cobranch.yaml` doesn't parse | Off, with the refusal |
 | The branch or `main` moved while the Git server built the merge | Stays on, waiting |
+| It is turned off, taken over or changed while the Git server built the merge | The merge doesn't land; the change stands |
 | The branch is archived | Gone with it |
 
 - **The branch says why it went off,** until someone turns it on again: who turned it off, or what stopped it.

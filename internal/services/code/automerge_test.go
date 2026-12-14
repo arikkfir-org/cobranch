@@ -3,6 +3,7 @@ package code_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
@@ -196,6 +197,8 @@ func autoMergeCases() []autoMergeCase {
 		{name: "main moved while it was built", mergeErr: code.ErrBranchMoved, wantMerged: true},
 		{name: "a conflict with a main that moved", mergeErr: refused(code.MergeConflict), wantMerged: true},
 		{name: "refused for good", mergeErr: refused(code.MergeRefused), wantMerged: true, wantEnded: code.AutoMergeRefused},
+		{name: "turned off or taken over while it was built", mergeErr: fmt.Errorf("recording the merge: %w", code.ErrAutoMergeChanged),
+			wantMerged: true},
 		{name: "a failure drops it for the sweep", mergeErr: errors.New("disk full"), wantMerged: true, wantErr: true},
 	}
 }
@@ -233,7 +236,7 @@ func (tt autoMergeCase) check(t *testing.T, f *mergeFixture, merges *holderMerge
 	}
 	if tt.wantMerged {
 		req := merges.asked[0]
-		if req.Head != sha(6) || req.By.ID != f.dana.ID || !req.ByAutoMerge || req.Bypass || merges.viewer.ID != f.dana.ID {
+		if req.Head != sha(6) || req.By.ID != f.dana.ID || req.AutoMergeVersion != am.Version || req.Bypass || merges.viewer.ID != f.dana.ID {
 			t.Errorf("the Git server was asked for %+v as %s, want Dana's merge of feature/x at 6, by auto-merge", req, merges.viewer.DisplayName)
 		}
 	}

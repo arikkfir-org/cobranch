@@ -77,6 +77,32 @@ func (q *Queries) AutoMergeNamed(ctx context.Context, repoID uuid.UUID, name str
 	return i, err
 }
 
+const autoMergeWaitsAt = `-- name: AutoMergeWaitsAt :one
+SELECT EXISTS (SELECT 1 FROM auto_merges a JOIN branches b ON b.id = a.branch_id
+    WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND a.version = $3 AND a.queued_head = $4::text)
+`
+
+type AutoMergeWaitsAtParams struct {
+	RepoID  uuid.UUID
+	Name    string
+	Version int64
+	Head    string
+}
+
+// AutoMergeWaitsAt reports whether the auto-merge of the repository's live branch of a name is on at version, queued at
+// head: the push that makes its merge records only then.
+func (q *Queries) AutoMergeWaitsAt(ctx context.Context, arg AutoMergeWaitsAtParams) (bool, error) {
+	row := q.db.QueryRow(ctx, autoMergeWaitsAt,
+		arg.RepoID,
+		arg.Name,
+		arg.Version,
+		arg.Head,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const autoMergesOf = `-- name: AutoMergesOf :many
 SELECT b.id AS branch_id, a.principal_id, h.display_name AS holder_name, a.method, a.version, a.created_at, b.auto_merge_ended,
     e.display_name AS ended_by_name
@@ -132,7 +158,7 @@ func (q *Queries) AutoMergesOf(ctx context.Context, ids []uuid.UUID) ([]AutoMerg
 const changeAutoMerge = `-- name: ChangeAutoMerge :one
 UPDATE auto_merges SET principal_id = $1, method = $2, version = nextval('auto_merge_versions'),
     created_at = CASE WHEN principal_id = $1 THEN created_at ELSE now() END,
-    queued_head = coalesce(queued_head, $3)
+    queued_head = coalesce(queued_head, $3), claimed_until = NULL
 WHERE branch_id = $4 AND version = $5
 RETURNING version, created_at
 `
@@ -151,8 +177,8 @@ type ChangeAutoMergeRow struct {
 }
 
 // ChangeAutoMerge makes a branch's auto-merge its holder's, by method, while it is at version: since now when the
-// holder is another, and queued at the branch's head when it is Ready there and isn't queued yet. None when it is at
-// another version.
+// holder is another, and queued at the branch's head when it is Ready there and isn't queued yet. It frees any claim,
+// whose merge, of the version before, the push that records it refuses. None when it is at another version.
 func (q *Queries) ChangeAutoMerge(ctx context.Context, arg ChangeAutoMergeParams) (ChangeAutoMergeRow, error) {
 	row := q.db.QueryRow(ctx, changeAutoMerge,
 		arg.PrincipalID,

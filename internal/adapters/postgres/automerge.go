@@ -195,29 +195,12 @@ func autoMergeWentOff(ctx context.Context, q *queries.Queries, orgID, repoID, br
 // branch it merges at the head the branch stands at once it applies, or deletes, as merged, by auto-merge when it is
 // the auto-merge's own merge and by hand otherwise; and of each branch it moves on, when its pusher may not merge, as
 // pushed. after are the repository's branches once the push applies. A branch it archives otherwise ends its
-// auto-merge as it is archived.
+// auto-merge as it is archived. An auto-merge's own merge records only while that auto-merge still waits for it.
 func endAutoMerges(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, after map[string]string) error {
-	at := time.Now()
-	ends := map[string]autoMergeEndedJSON{}
-	for _, h := range push.Merges() {
-		if tip, live := after[h.Branch]; live && tip != h.SHA {
-			continue // merged up to an earlier head: the branch still has commits to merge
-		}
-		reason := code.AutoMergeMergedByHand
-		if push.ByAutoMerge && push.MergeHead != nil && push.MergeHead.Branch == h.Branch {
-			reason = code.AutoMergeMerged
-		}
-		ends[h.Branch] = autoMergeEndedJSON{Reason: reason, At: at, By: &push.PusherID, Head: h.SHA}
+	if err := checkAutoMergeWaits(ctx, q, push); err != nil {
+		return err
 	}
-	if !push.MayMerge {
-		for _, u := range push.Updates {
-			name, ok := git.Branch(u.Name)
-			if _, merged := ends[name]; !ok || merged || u.Old == git.ZeroSHA || u.New == git.ZeroSHA {
-				continue
-			}
-			ends[name] = autoMergeEndedJSON{Reason: code.AutoMergePushed, At: at, By: &push.PusherID, Head: u.New}
-		}
-	}
+	ends := autoMergeEnds(push, after)
 	if len(ends) == 0 {
 		return nil
 	}
@@ -233,6 +216,54 @@ func endAutoMerges(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 		if err := endAutoMerge(ctx, q, orgID, push.RepoID, id, name, push.PusherID, ends[name]); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// autoMergeEnds are why the push ends the auto-merges it ends, by branch: those of the branches it merges as merged,
+// and of those it moves on, when its pusher may not merge, as pushed (endAutoMerges).
+func autoMergeEnds(push git.Push, after map[string]string) map[string]autoMergeEndedJSON {
+	at := time.Now()
+	ends := map[string]autoMergeEndedJSON{}
+	for _, h := range push.Merges() {
+		if tip, live := after[h.Branch]; live && tip != h.SHA {
+			continue // merged up to an earlier head: the branch still has commits to merge
+		}
+		reason := code.AutoMergeMergedByHand
+		if push.AutoMergeVersion != 0 && push.MergeHead != nil && push.MergeHead.Branch == h.Branch {
+			reason = code.AutoMergeMerged
+		}
+		ends[h.Branch] = autoMergeEndedJSON{Reason: reason, At: at, By: &push.PusherID, Head: h.SHA}
+	}
+	if push.MayMerge {
+		return ends
+	}
+	for _, u := range push.Updates {
+		name, ok := git.Branch(u.Name)
+		if _, merged := ends[name]; !ok || merged || u.Old == git.ZeroSHA || u.New == git.ZeroSHA {
+			continue
+		}
+		ends[name] = autoMergeEndedJSON{Reason: code.AutoMergePushed, At: at, By: &push.PusherID, Head: u.New}
+	}
+	return ends
+}
+
+// checkAutoMergeWaits refuses, with code.ErrAutoMergeChanged, the merge an auto-merge asked for once that auto-merge
+// is no longer on at the version that asked, queued at the head it merges: it went off, someone took it over or
+// changed it, or the branch stands Ready there no more, while the Git server built the merge. The push's transaction
+// holds the branches locked, so none of those changes can come before the push records.
+func checkAutoMergeWaits(ctx context.Context, q *queries.Queries, push git.Push) error {
+	if push.AutoMergeVersion == 0 || push.MergeHead == nil {
+		return nil
+	}
+	waits, err := q.AutoMergeWaitsAt(ctx, queries.AutoMergeWaitsAtParams{RepoID: push.RepoID, Name: push.MergeHead.Branch,
+		Version: push.AutoMergeVersion, Head: push.MergeHead.SHA})
+	if err != nil {
+		return fmt.Errorf("checking the auto-merge of %s: %w", push.MergeHead.Branch, err)
+	}
+	if !waits {
+		return fmt.Errorf("merging %s for its auto-merge at version %d: %w", push.MergeHead.Branch, push.AutoMergeVersion,
+			code.ErrAutoMergeChanged)
 	}
 	return nil
 }

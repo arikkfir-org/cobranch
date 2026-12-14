@@ -12,7 +12,8 @@ CREATE SEQUENCE auto_merge_versions;
 -- A branch's auto-merge while it is on: its holder, who turned it on and whose merge it makes, by method, NULL for the
 -- base's at that moment; since when (created_at, again when another takes it over). queued_head is the Ready head the
 -- Git server is to merge, NULL while it waits; claimed_until holds it for the Git server's replica that builds the
--- merge, until then. The row goes when the auto-merge goes off, which branches.auto_merge_ended says why.
+-- merge, until then. The row goes when the auto-merge goes off, which branches.auto_merge_ended says why, even when its
+-- holder is deleted (end_auto_merges_of).
 CREATE TABLE auto_merges (
     branch_id uuid PRIMARY KEY REFERENCES branches (id) ON DELETE CASCADE,
     org_id uuid NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
@@ -42,6 +43,36 @@ SELECT close_to_visitors('auto_merges');
 -- Why and when a branch's auto-merge last went off, and who or what stopped it: {reason, at, by, head, message}, NULL
 -- until it first goes off, and again once it is turned on. A visitor never reads it, as they read no auto-merge.
 ALTER TABLE branches ADD COLUMN auto_merge_ended jsonb;
+
+-- +goose StatementBegin
+-- end_auto_merges_of ends the auto-merges a principal holds before it is deleted, such as an API key or an agent, rather
+-- than let them go with it unsaid: each goes off as holder_cannot_merge, which its branch says, with event
+-- auto_merge.changed by whoever deletes it, or by Cobranch.
+CREATE FUNCTION end_auto_merges_of() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    actor uuid := coalesce(nullif(current_setting('cobranch.principal_id', true), '')::uuid, '00000000-0000-7000-8000-000000000002');
+    message text := OLD.display_name || ' is gone';
+    ended record;
+BEGIN
+    IF actor = OLD.id THEN
+        actor := '00000000-0000-7000-8000-000000000002';
+    END IF;
+    FOR ended IN DELETE FROM auto_merges a WHERE a.principal_id = OLD.id RETURNING a.branch_id LOOP
+        WITH b AS (
+            UPDATE branches b SET auto_merge_ended = jsonb_build_object('reason', 'holder_cannot_merge', 'at', now(), 'head', b.head,
+                'message', message)
+            WHERE b.id = ended.branch_id
+            RETURNING b.id, b.name, b.head, b.org_id, b.repo_id)
+        INSERT INTO events (actor_id, kind, subject_id, details, org_id)
+        SELECT actor, 'auto_merge.changed', b.repo_id, jsonb_build_object('branch', b.name, 'branchID', b.id, 'action', 'off',
+            'holder', OLD.id, 'reason', 'holder_cannot_merge', 'head', b.head, 'message', message), b.org_id
+        FROM b;
+    END LOOP;
+    RETURN OLD;
+END
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER end_auto_merges BEFORE DELETE ON principals FOR EACH ROW EXECUTE FUNCTION end_auto_merges_of();
 
 -- Webhooks may want auto_merge.changed: a branch's auto-merge turned on, taken over or off.
 ALTER TABLE webhooks DROP CONSTRAINT webhooks_events_check;
@@ -77,6 +108,8 @@ CREATE TRIGGER queue_auto_merge_webhooks AFTER INSERT ON events FOR EACH ROW
 -- Rolling back forgets every auto-merge, on or ended; the audit log keeps who turned them on and off. Webhooks stop
 -- wanting auto_merge.changed, and one that wanted nothing else goes, with its deliveries.
 DROP TRIGGER queue_auto_merge_webhooks ON events;
+DROP TRIGGER end_auto_merges ON principals;
+DROP FUNCTION end_auto_merges_of();
 DROP FUNCTION queue_auto_merge_webhooks();
 DELETE FROM webhooks WHERE events = '{auto_merge.changed}';
 UPDATE webhooks SET events = array_remove(events, 'auto_merge.changed') WHERE 'auto_merge.changed' = ANY (events);

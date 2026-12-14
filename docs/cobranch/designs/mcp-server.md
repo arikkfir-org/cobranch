@@ -207,6 +207,8 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | `set_branch_description` | Writes the branch's description | `repo.push` |
 | `link_branch_issue`, `unlink_branch_issue` | Links the branch to an issue by hand; unlinks it | `issues.write` |
 | `merge_branch` | Merges a branch that is ready | `repo.merge` |
+| `get_auto_merge` | The branch's auto-merge: who holds it and how it merges, or why it last went off | `repo.read` |
+| `enable_auto_merge`, `disable_auto_merge` | Turns auto-merge on, so the branch merges for the caller once it is Ready, or takes it over; turns it off | `repo.merge` |
 | `delete_branch`, `restore_branch` | Deletes a branch, which archives it; restores an archived one | `repo.push` |
 | `list_archived_branches`, `get_archived_branch`, `get_archived_branch_diff`, `count_archived_branch_changes` | Archived branches, by name, person, issue or merge; one by its ID; its diff as archived; its counts | `repo.read` |
 | `delete_archived_branch` | Deletes an archived branch for good | `repo.manage` |

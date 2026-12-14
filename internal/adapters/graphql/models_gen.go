@@ -3479,7 +3479,7 @@ const (
 	AutoMergeEndedReasonTurnedOff AutoMergeEndedReason = "TURNED_OFF"
 	// Someone who may not merge the branch pushed to it.
 	AutoMergeEndedReasonPushed AutoMergeEndedReason = "PUSHED"
-	// When the merge came, its holder no longer held repo.merge, or was suspended or gone.
+	// When the merge came, its holder no longer held repo.merge, or was suspended or gone; or its holder was deleted.
 	AutoMergeEndedReasonHolderCannotMerge AutoMergeEndedReason = "HOLDER_CANNOT_MERGE"
 	// The merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse.
 	AutoMergeEndedReasonRefused AutoMergeEndedReason = "REFUSED"

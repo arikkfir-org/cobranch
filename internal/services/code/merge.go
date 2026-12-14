@@ -42,9 +42,10 @@ type MergeRequest struct {
 	Method MergeMethod
 	By     Merger
 	Bypass bool
-	// ByAutoMerge is whether the branch's auto-merge asks for it, for its holder, By: the merge then ends it as
-	// merged, not merged by hand.
-	ByAutoMerge bool
+	// AutoMergeVersion is the version of the branch's auto-merge that asks for it, for its holder, By: the merge
+	// records only while that auto-merge is still on at that version, queued at Head, and ends it as merged, not
+	// merged by hand. 0 for a merge someone asks for.
+	AutoMergeVersion int64
 }
 
 // Merger is who asks for a merge, as its commit writes them: their name, and their verified email, "" for a principal

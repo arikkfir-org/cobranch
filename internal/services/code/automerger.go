@@ -133,7 +133,7 @@ func (a *AutoMerger) merge(ctx context.Context, m QueuedMerge) error {
 	if err != nil {
 		return a.settle(ctx, m, err)
 	}
-	req.By, req.ByAutoMerge = Merger{ID: m.Holder.ID, Name: m.Holder.DisplayName, Email: m.HolderEmail}, true
+	req.By, req.AutoMergeVersion = Merger{ID: m.Holder.ID, Name: m.Holder.DisplayName, Email: m.HolderEmail}, m.Version
 	holder := auth.User{Principal: m.Holder}
 	if _, err := a.merges.MergeFor(auth.WithViewer(ctx, auth.Authentication{User: holder}), holder, m.RepoID, req); err != nil {
 		return a.settle(ctx, m, err)
@@ -141,13 +141,16 @@ func (a *AutoMerger) merge(ctx context.Context, m QueuedMerge) error {
 	return nil // the merge's push ended the auto-merge as merged, in its transaction
 }
 
-// settle settles m after its merge failed with err: off, saying so, when the holder may merge no more; dropped from
-// the queue when the branch or main moved, or the branch stands Ready no more; off with the refusal when it is
-// refused for good while the branch still stands Ready at m's head. Any other failure is answered.
+// settle settles m after its merge failed with err: nothing when its auto-merge went off or changed meanwhile, which
+// that change settled; off, saying so, when the holder may merge no more; dropped from the queue when the branch or
+// main moved, or the branch stands Ready no more; off with the refusal when it is refused for good while the branch
+// still stands Ready at m's head. Any other failure is answered.
 func (a *AutoMerger) settle(ctx context.Context, m QueuedMerge, err error) error {
 	var refused *MergeError
 	var invalid *orgs.ValidationError
 	switch {
+	case errors.Is(err, ErrAutoMergeChanged):
+		return nil
 	case errors.Is(err, auth.ErrForbidden), errors.Is(err, repos.ErrNotFound):
 		return a.end(ctx, m, AutoMergeHolderCannotMerge, m.Holder.DisplayName+" may no longer merge "+m.Branch)
 	case errors.Is(err, ErrBranchMoved):

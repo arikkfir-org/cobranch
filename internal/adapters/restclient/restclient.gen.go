@@ -887,11 +887,11 @@ type AutoMergeEnded struct {
 	// Message The refusal, or why the holder could not merge; left out otherwise.
 	Message *string `json:"message,omitempty"`
 
-	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
+	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
 	Reason AutoMergeEndedReason `json:"reason"`
 }
 
-// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
+// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
 type AutoMergeEndedReason string
 
 // Branch One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.

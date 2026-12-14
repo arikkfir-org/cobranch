@@ -144,8 +144,10 @@ type Push struct {
 	// MayMerge is whether the pusher holds repo.merge. A push to a branch by someone who doesn't turns its auto-merge
 	// off: they don't ride on someone else's say-so.
 	MayMerge bool
-	// ByAutoMerge is whether the push is a merge that a branch's auto-merge asked of Cobranch for its holder.
-	ByAutoMerge bool
+	// AutoMergeVersion is the version of the branch's auto-merge whose merge, for its holder, the push is: it records
+	// only while that auto-merge is still on at that version, queued at MergeHead, and then ends it as merged. 0 for any
+	// other push.
+	AutoMergeVersion int64
 	// MergeHead is the branch a merge asked of Cobranch (TransportAPI) merges, at the head it merges: it must be Ready
 	// there, whatever its base requires, unless the pusher holds repo.bypass. nil for a client's push.
 	MergeHead *Head

@@ -11891,7 +11891,7 @@ components:
           description: >-
             merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone
             holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came
-            and its holder no longer held repo.merge, was suspended or gone; refused, when the merge was refused for
+            and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for
             good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
           enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived]
         at:

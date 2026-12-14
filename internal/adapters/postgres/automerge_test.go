@@ -252,14 +252,14 @@ func TestCodeStoreEndsAutoMerge(t *testing.T) {
 // says it went off.
 func TestGitStoreEndsAutoMerges(t *testing.T) {
 	t.Parallel()
-	merge := func(f *jobsFixture) git.Push {
+	merge := func(f *jobsFixture, _ int64) git.Push {
 		p := pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}})
 		p.Brought = []git.Brought{{Branch: git.DefaultBranch, Heads: []git.Head{{Branch: "feature", SHA: shaB}}}}
 		p.MayMerge = true
 		return p
 	}
-	onFeature := func(mayMerge bool) func(f *jobsFixture) git.Push {
-		return func(f *jobsFixture) git.Push {
+	onFeature := func(mayMerge bool) func(f *jobsFixture, _ int64) git.Push {
+		return func(f *jobsFixture, _ int64) git.Push {
 			p := pushOf(f.website.ID, f.nia, "pack-3", []git.RefUpdate{{Name: "refs/heads/feature", Old: shaB, New: shaC}},
 				commit(shaC, person("Nia", "nia@example.com"), shaB))
 			p.Facts, p.MayMerge = []git.Facts{{Branch: "feature", Ahead: 2}}, mayMerge
@@ -268,18 +268,16 @@ func TestGitStoreEndsAutoMerges(t *testing.T) {
 	}
 	tests := []struct {
 		name string
-		push func(f *jobsFixture) git.Push
+		push func(f *jobsFixture, version int64) git.Push
 		want *code.AutoMergeEnded // nil: still on
 	}{
 		{name: "merged by hand", push: merge, want: &code.AutoMergeEnded{Reason: code.AutoMergeMergedByHand, Head: shaB}},
-		{name: "merged by its auto-merge", push: func(f *jobsFixture) git.Push {
-			p := merge(f)
-			p.Transport, p.ByAutoMerge, p.MergeHead = git.TransportAPI, true, &git.Head{Branch: "feature", SHA: shaB}
-			return p
+		{name: "merged by its auto-merge", push: func(f *jobsFixture, version int64) git.Push {
+			return autoMergePush(merge(f, version), version)
 		}, want: &code.AutoMergeEnded{Reason: code.AutoMergeMerged, Head: shaB}},
 		{name: "pushed by someone who may not merge", push: onFeature(false), want: &code.AutoMergeEnded{Reason: code.AutoMergePushed, Head: shaC}},
 		{name: "pushed by someone who may merge", push: onFeature(true)},
-		{name: "archived", push: func(f *jobsFixture) git.Push {
+		{name: "archived", push: func(f *jobsFixture, _ int64) git.Push {
 			return pushOf(f.website.ID, f.nia, "", []git.RefUpdate{{Name: "refs/heads/feature", Old: shaB, New: git.ZeroSHA}})
 		}, want: &code.AutoMergeEnded{Reason: code.AutoMergeArchived, Head: shaB}},
 	}
@@ -287,13 +285,71 @@ func TestGitStoreEndsAutoMerges(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newAutoMergeFixture(t)
-			if _, err := f.enable(context.Background(), auth.Principal{ID: f.olivia}, "feature", 0, "", nil); err != nil {
+			var version int64
+			if _, err := f.enable(context.Background(), auth.Principal{ID: f.olivia}, "feature", 0, "", &version); err != nil {
 				t.Fatal(err)
 			}
 			f.pass(t)
-			p := tt.push(f)
+			p := tt.push(f, version)
 			f.push(t, p)
 			f.checkEnded(t, p.PusherID, tt.want)
+		})
+	}
+}
+
+// autoMergePush is p, a merge of feature at b into main, as the merge the auto-merge at version asked of Cobranch.
+func autoMergePush(p git.Push, version int64) git.Push {
+	p.Transport, p.AutoMergeVersion, p.MergeHead = git.TransportAPI, version, &git.Head{Branch: "feature", SHA: shaB}
+	return p
+}
+
+// TestGitStoreRefusesStaleAutoMerges checks that the merge an auto-merge asked for records only while that auto-merge
+// still waits for it: once it was taken over, turned off or no longer queued at that head while the merge was built,
+// the push is refused, main stays where it was, and the change stands.
+func TestGitStoreRefusesStaleAutoMerges(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		change func(t *testing.T, f *jobsFixture, version int64)
+		wantOn bool
+	}{
+		{name: "taken over", wantOn: true, change: func(t *testing.T, f *jobsFixture, version int64) {
+			if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "turned off", change: func(t *testing.T, f *jobsFixture, version int64) {
+			if err := f.c.DisableAutoMerge(context.Background(), f.nia, f.website.ID, "feature", version); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "no longer queued at that head", wantOn: true, change: func(t *testing.T, f *jobsFixture, _ int64) {
+			exec(context.Background(), t, f.pool, "UPDATE auto_merges SET queued_head = NULL")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAutoMergeFixture(t)
+			ctx := context.Background()
+			var version int64
+			if _, err := f.enable(ctx, auth.Principal{ID: f.olivia}, "feature", 0, "", &version); err != nil {
+				t.Fatal(err)
+			}
+			f.pass(t)
+			tt.change(t, f, version)
+			p := pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}})
+			p.Brought, p.MayMerge = []git.Brought{{Branch: git.DefaultBranch, Heads: []git.Head{{Branch: "feature", SHA: shaB}}}}, true
+			if err := f.g.Record(ctx, autoMergePush(p, version)); !errors.Is(err, code.ErrAutoMergeChanged) {
+				t.Fatalf("Record() = %v, want %v", err, code.ErrAutoMergeChanged)
+			}
+			main, err := f.c.Branch(ctx, f.website.ID, git.DefaultBranch)
+			if err != nil || main.Head != shaA {
+				t.Errorf("main = %s, %v; want it still at a", main.Head, err)
+			}
+			if on := f.queuedHead(t, "feature") != "off"; on != tt.wantOn {
+				t.Errorf("feature's auto-merge on = %v, want %v", on, tt.wantOn)
+			}
 		})
 	}
 }
@@ -360,10 +416,10 @@ func TestWebhooksQueueAutoMergeChanges(t *testing.T) {
 	if _, err := f.enable(ctx, auth.Principal{ID: f.olivia}, "feature", 0, code.MethodMerge, &version); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.enable(ctx, auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
+	if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.c.DisableAutoMerge(ctx, f.nia, f.website.ID, "feature", version); err != nil {
+	if err := f.c.DisableAutoMerge(context.Background(), f.nia, f.website.ID, "feature", version); err != nil {
 		t.Fatal(err)
 	}
 
@@ -391,5 +447,33 @@ func TestWebhooksQueueAutoMergeChanges(t *testing.T) {
 			holder["id"] != w.holder || method != w.method || reason != w.reason {
 			t.Errorf("event %d = %v, want %+v", i, e, w)
 		}
+	}
+}
+
+// TestDeletedHolderEndsAutoMerge checks that deleting the principal that holds an auto-merge, such as an agent, turns
+// it off as holder_cannot_merge, which the branch says, with event auto_merge.changed, rather than letting it go with
+// its holder unsaid.
+func TestDeletedHolderEndsAutoMerge(t *testing.T) {
+	t.Parallel()
+	f := newAutoMergeFixture(t)
+	ctx := context.Background()
+	builder := uuid.New()
+	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', 'Builder', $2)", builder, f.acme.ID)
+	if _, err := f.enable(ctx, auth.Principal{ID: builder, DisplayName: "Builder"}, "feature", 0, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	exec(ctx, t, f.pool, "DELETE FROM principals WHERE id = $1", builder)
+	if on := f.queuedHead(t, "feature"); on != "off" {
+		t.Errorf("feature's auto-merge = %q, want off", on)
+	}
+	ended := f.autoMergeEnded(t, "feature")
+	if ended == nil || ended.Reason != code.AutoMergeHolderCannotMerge || ended.Message != "Builder is gone" || ended.Head != shaB || ended.By != nil {
+		t.Errorf("feature's auto-merge ended %+v, want holder_cannot_merge at b: Builder is gone", ended)
+	}
+	var details map[string]any
+	err := f.pool.QueryRow(ctx, `SELECT details FROM events WHERE kind = 'auto_merge.changed' AND details ->> 'action' = 'off'
+		AND subject_id = $1`, f.website.ID).Scan(&details)
+	if err != nil || details["holder"] != builder.String() || details["reason"] != string(code.AutoMergeHolderCannotMerge) {
+		t.Errorf("the event = %v, %v; want Builder's auto-merge off, holder_cannot_merge", details, err)
 	}
 }

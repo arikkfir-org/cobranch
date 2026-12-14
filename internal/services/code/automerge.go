@@ -44,7 +44,7 @@ const (
 	// say-so.
 	AutoMergePushed AutoMergeReason = "pushed"
 	// AutoMergeHolderCannotMerge is its holder no longer able to merge the branch when the merge came: without
-	// repo.merge, suspended or gone.
+	// repo.merge, suspended or gone; or its holder deleted, such as an API key or an agent.
 	AutoMergeHolderCannotMerge AutoMergeReason = "holder_cannot_merge"
 	// AutoMergeRefused is the merge refused for good, such as by a conflict, or a main whose new /cobranch.yaml
 	// doesn't parse.
@@ -78,7 +78,8 @@ const (
 const AnyAutoMerge int64 = -1
 
 // ErrAutoMergeChanged answers a change to a branch's auto-merge that is at another version than the one it names, or
-// is on while it names none.
+// is on while it names none; and refuses the merge of an auto-merge that went off, changed, or no longer waits at that
+// head, while the merge was built.
 var ErrAutoMergeChanged = errors.New("the branch's auto-merge changed since it was read")
 
 // ErrAutoMergeOff answers a read or a change of a branch's auto-merge that is off.

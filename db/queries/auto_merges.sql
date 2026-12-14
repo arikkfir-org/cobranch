@@ -34,12 +34,12 @@ VALUES (@branch_id, @org_id, @repo_id, @principal_id, sqlc.narg(method), sqlc.na
 RETURNING version, created_at;
 
 -- ChangeAutoMerge makes a branch's auto-merge its holder's, by method, while it is at version: since now when the
--- holder is another, and queued at the branch's head when it is Ready there and isn't queued yet. None when it is at
--- another version.
+-- holder is another, and queued at the branch's head when it is Ready there and isn't queued yet. It frees any claim,
+-- whose merge, of the version before, the push that records it refuses. None when it is at another version.
 -- name: ChangeAutoMerge :one
 UPDATE auto_merges SET principal_id = @principal_id, method = sqlc.narg(method), version = nextval('auto_merge_versions'),
     created_at = CASE WHEN principal_id = @principal_id THEN created_at ELSE now() END,
-    queued_head = coalesce(queued_head, sqlc.narg(queued_head))
+    queued_head = coalesce(queued_head, sqlc.narg(queued_head)), claimed_until = NULL
 WHERE branch_id = @branch_id AND version = @version
 RETURNING version, created_at;
 
@@ -48,6 +48,12 @@ RETURNING version, created_at;
 -- name: DeleteAutoMerge :one
 DELETE FROM auto_merges WHERE branch_id = @branch_id AND (@any_version::boolean OR version = @version)
 RETURNING principal_id;
+
+-- AutoMergeWaitsAt reports whether the auto-merge of the repository's live branch of a name is on at version, queued at
+-- head: the push that makes its merge records only then.
+-- name: AutoMergeWaitsAt :one
+SELECT EXISTS (SELECT 1 FROM auto_merges a JOIN branches b ON b.id = a.branch_id
+    WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NULL AND a.version = @version AND a.queued_head = @head::text);
 
 -- SetAutoMergeEnded says why and when a branch's auto-merge last went off, NULL once it is turned on again.
 -- name: SetAutoMergeEnded :exec
