@@ -93,6 +93,7 @@ const (
 	mirrorStandings  = "the mirror worker's metrics count every organization's mirrors"
 	publicationQueue = "the publication checks' queue holds every organization's checks"
 	maintenance      = "maintenance sweeps every organization"
+	sharedUsernames  = "usernames are one namespace across organizations"
 )
 
 // Scope is whose rows a query may reach, with the queries to run there: called on a Scope, a query runs in a

@@ -62,13 +62,18 @@ func (s *GitStore) Snapshot(ctx context.Context, repoID uuid.UUID) (git.Snapshot
 }
 
 // Record applies the push in one transaction that acts for its pusher (git.Store), or for nobody when Cobranch pushes,
-// as Cobranch's own changes do.
+// as Cobranch's own changes do. Once it commits, a transaction of its own works out again the status of the branches,
+// in any organization, that require a username the repository's agents left or took: that transaction locks them as
+// every other that changes branches' statuses does, in one statement by ID, which the push's transaction, holding its
+// repository's branches already, can't. When that fails, the push stays recorded, and those branches as they were.
 func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 	actor := push.PusherID
 	if actor == auth.CobranchID {
 		actor = uuid.Nil
 	}
-	return s.db.Of(Repositories, push.RepoID).Transact(ctx, "recording the push", actor, func(ctx context.Context, q *queries.Queries) error {
+	var moved []string
+	err := s.db.Of(Repositories, push.RepoID).Transact(ctx, "recording the push", actor, func(ctx context.Context, q *queries.Queries) error {
+		moved = nil
 		orgID, err := q.LockRepository(ctx, push.RepoID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return git.ErrNotFound
@@ -83,63 +88,77 @@ func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 		if recorded {
 			return nil
 		}
-		return s.apply(ctx, q, orgID, push)
+		moved, err = s.apply(ctx, q, orgID, push)
+		return err
 	})
+	if err != nil || len(moved) == 0 {
+		return err
+	}
+	err = s.db.Everywhere(sharedUsernames).Transact(ctx, "restatusing the branches that require the usernames the push moved", actor,
+		func(ctx context.Context, q *queries.Queries) error {
+			return restatusNaming(ctx, q, moved...)
+		})
+	if err != nil {
+		return fmt.Errorf("the push is recorded: %w", err)
+	}
+	return nil
 }
 
 // apply records a push no transaction recorded before: once its refs prove to be where it found them, and the
 // branches its facts were counted from leave facts that hold, it locks the repository's branches and checks the push
 // against their merge requirements, stores the push, ends the auto-merges it ends, moves its refs, stores its commits with the branches it brought
-// them to, marks the repository's mirrors behind and stores the branches' facts, then tells the push workers.
-func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
+// them to, marks the repository's mirrors behind and stores the branches' facts, then tells the push workers. It
+// returns the usernames the repository's agents left or took.
+func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) ([]string, error) {
 	after, err := checkRefs(ctx, q, push)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if push.Facts, err = freshFacts(push, after); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.LockLiveBranches(ctx, push.RepoID); err != nil {
-		return fmt.Errorf("locking the branches: %w", err)
+		return nil, fmt.Errorf("locking the branches: %w", err)
 	}
 	violations, err := checkMerges(ctx, q, push)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := s.insertPush(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
 	}
 	if err := recordBypasses(ctx, q, orgID, push, violations); err != nil {
-		return err
+		return nil, err
 	}
 	if err := endAutoMerges(ctx, q, orgID, push, after); err != nil {
-		return err
+		return nil, err
 	}
 	if err := moveRefs(ctx, q, orgID, push, after[git.DefaultBranch]); err != nil {
-		return err
+		return nil, err
 	}
 	if err := insertCommits(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.WantMirrors(ctx, push.RepoID); err != nil {
-		return fmt.Errorf("marking the repository's mirrors: %w", err)
+		return nil, fmt.Errorf("marking the repository's mirrors: %w", err)
 	}
 	if err := recordSettings(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
 	}
-	if err := syncAgents(ctx, q, orgID, push); err != nil {
-		return err
+	moved, err := syncAgents(ctx, q, orgID, push)
+	if err != nil {
+		return nil, err
 	}
 	if err := recordFacts(ctx, q, orgID, push); err != nil {
-		return err
+		return nil, err
 	}
 	if err := orgEvent(ctx, q, &orgID, push.PusherID, "repo.pushed", push.RepoID, pushedDetails(push)); err != nil {
-		return err
+		return nil, err
 	}
 	if err := q.NotifyPush(ctx, push.ID.String()); err != nil {
-		return fmt.Errorf("notifying the push workers: %w", err)
+		return nil, fmt.Errorf("notifying the push workers: %w", err)
 	}
-	return nil
+	return moved, nil
 }
 
 // pushedDetails are what event repo.pushed says of the push: its refs, how many commits it brought, and the archived

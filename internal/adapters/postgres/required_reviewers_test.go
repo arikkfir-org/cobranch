@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -347,6 +348,58 @@ func TestRepositoryAgentUsernames(t *testing.T) {
 		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
 			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
 		}
+	}
+}
+
+// TestRepositoryAgentUsernamesLockOrder checks that a push whose agents take a username another repository's branch
+// requires holds none of its own repository's locks while it waits for that branch: a transaction that holds the
+// branch and then locks the pushed repository's branches, as a push there does, waits for the push instead of
+// deadlocking with it.
+func TestRepositoryAgentUsernamesLockOrder(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	olivia := person("Olivia", "olivia@example.com")
+	s := reviewing{f: f, t: t}
+	s.requires(git.ReviewRequirements{Reviewers: []string{"writer"}})
+	s.push(git.ZeroSHA, shaC, 1)()
+	f.push(t, refs(f.secret.ID, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, olivia)),
+		git.TipSettings{Branch: "main"})
+
+	holder, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback(ctx) }() // a committed transaction has nothing to roll back
+	if _, err := holder.Exec(ctx, "SELECT id FROM branches WHERE repo_id = $1 AND name = 'feature' FOR UPDATE", f.website.ID); err != nil {
+		t.Fatal(err)
+	}
+	recorded := make(chan error, 1)
+	go func() {
+		p := refs(f.secret.ID, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}}, commit(shaB, olivia, shaA))
+		p.Settings = []git.TipSettings{tip(t, "main", "blob-b", "agents:\n  writer:\n    description: Writes\n")}
+		recorded <- f.g.Record(ctx, p)
+	}()
+	waitForLock(t, f.pool, "transactionid", "tuple")
+	lockCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := holder.Exec(lockCtx, "SELECT id FROM branches WHERE repo_id = $1 AND archived_at IS NULL ORDER BY id FOR UPDATE", f.secret.ID); err != nil {
+		t.Fatalf("locking secret's branches while the push waits for feature: %v", err)
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-recorded:
+		if err != nil {
+			t.Fatalf("Record() = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Record() still waits once feature is free")
+	}
+	f.process(t)
+	if got, want := reviewStatus(t, f, f.website.ID, "feature"), "blocked writer:cannot_approve: lacks reviews.submit on this repository"; got != want {
+		t.Fatalf("feature = %q, want %q", got, want)
 	}
 }
 
