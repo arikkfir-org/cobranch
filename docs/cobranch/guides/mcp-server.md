@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them. This guide connects a client signed in as you with OAuth, or with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them; and it files and tracks issues. This guide connects a client signed in as you with OAuth, or with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -21,7 +21,7 @@ sequenceDiagram
 | --- | --- |
 | The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. Under the Console's host its path is `/mcp`, which no organization's slug may be. |
 | A credential | None, to sign in as yourself with OAuth: the Auth server (`urls.auth`) signs the client in. Or an API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
-| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, and `repos.create`, to create repositories; reading a repository's code takes `repo.read` there, which Developer gives, and so does starting, rerunning and cancelling runs, `jobs.run`, and redelivering, pausing and resuming environments, `delivery.run`. |
+| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, `repos.create`, to create repositories, and `issues.read` and `issues.write`, to file and change issues; deleting issues and managing labels take `issues.manage`, which Owner gives; reading a repository's code takes `repo.read` there, which Developer gives, and so does starting, rerunning and cancelling runs, `jobs.run`, and redelivering, pausing and resuming environments, `delivery.run`. |
 
 ## Signing in as you, with OAuth
 
@@ -105,6 +105,11 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_delivery_roots`, `list_delivery_terraform_roots` | A delivery's roots, with how each ended; what its Terraform roots change |
 | `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or every one's |
 | `redeliver_environment`, `pause_environment`, `resume_environment`, `start_delivery` | Delivers the head of an environment's branch again; pauses it; resumes it; starts a delivery that waits for a member |
+| `list_issues`, `get_issue` | An organization's issues, by state, assignee, repository, labels or text; one of them |
+| `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
+| `list_issue_branches`, `list_issue_activity` | The branches linked to an issue; what happened to it |
+| `link_branch_issue`, `unlink_branch_issue` | Links a branch to an issue by hand; unlinks it |
+| `list_labels`, `get_label`, `create_label`, `update_label`, `delete_label` | An organization's labels |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 

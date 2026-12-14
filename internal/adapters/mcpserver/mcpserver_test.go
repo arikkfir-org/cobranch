@@ -298,6 +298,11 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "rerun_run", wantRequired: []string{"number", "org", "repo"}, wantAnswered: "attempt"},
 		{tool: "post_event", wantRequired: []string{"name", "org", "repo"}, wantOptional: []string{"branch", "data"}, wantAnswered: "runs"},
 		{tool: "redeliver_environment", wantRequired: []string{"environment", "org", "repo"}, wantAnswered: "number"},
+		{tool: "list_issues", wantRequired: []string{"org"},
+			wantOptional: []string{"assignee", "cursor", "ifNoneMatch", "label", "limit", "q", "repository", "state", "waitSeconds"}, wantReadOnly: true, wantAnswered: "counts"},
+		{tool: "update_issue", wantRequired: []string{"ifMatch", "number", "org"}, wantOptional: []string{"assigneeID", "description", "labelIDs", "priority", "repositoryID", "state", "title"}, wantAnswered: "version"},
+		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantAnswered: "identifier"},
+		{tool: "create_label", wantRequired: []string{"name", "org"}, wantOptional: []string{"color", "description"}, wantAnswered: "issues"},
 	}
 	if len(listed.Tools) != len(Tools()) {
 		t.Errorf("the server lists %d tools, want %d", len(listed.Tools), len(Tools()))
@@ -533,4 +538,42 @@ func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError st
 // pageCursor is the tools' cursor for the page that query, a next link's, asks for.
 func pageCursor(query string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(query))
+}
+
+func TestIssueToolsCallTheirOperations(t *testing.T) {
+	t.Parallel()
+	issue := `{"number":42,"identifier":"ACME-42","title":"Crash on start","state":"todo","version":1}`
+	checkCalls(t, []toolCall{
+		{name: "issues filtered by several states and labels", tool: "list_issues",
+			arguments: map[string]any{"org": "acme", "state": []string{"todo", "in_progress"}, "label": []string{"l1", "l2"}, "assignee": "none"},
+			at:        "GET /v1/orgs/acme/issues", answer: fakeAnswer{status: 200, body: `{"issues":[],"counts":{"closedCount":0,"openCount":0}}`},
+			wantCall:   &seen{method: "GET", target: "/v1/orgs/acme/issues?assignee=none&label=l1&label=l2&state=todo&state=in_progress"},
+			wantResult: `{"counts":{"closedCount":0,"openCount":0},"issues":[]}`},
+		{name: "an issue filed with labels", tool: "create_issue",
+			arguments: map[string]any{"org": "acme", "title": "Crash on start", "labelIDs": []string{"l1"}, "priority": "high"},
+			at:        "POST /v1/orgs/acme/issues", answer: fakeAnswer{status: 201, body: issue},
+			wantCall:   &seen{method: "POST", target: "/v1/orgs/acme/issues", body: `{"labelIDs":["l1"],"priority":"high","title":"Crash on start"}`},
+			wantResult: `{"identifier":"ACME-42","number":42,"state":"todo","title":"Crash on start","version":1}`},
+		{name: "an issue unassigned and moved off its repository", tool: "update_issue",
+			arguments: map[string]any{"org": "acme", "number": 42, "ifMatch": "1", "assigneeID": nil, "repositoryID": nil},
+			at:        "PATCH /v1/orgs/acme/issues/42", answer: fakeAnswer{status: 200, etag: `"2-ACME"`, body: issue},
+			wantCall:   &seen{method: "PATCH", target: "/v1/orgs/acme/issues/42", body: `{"assigneeID":null,"repositoryID":null}`, ifMatch: `"1"`},
+			wantResult: `{"etag":"\"2-ACME\"","identifier":"ACME-42","number":42,"state":"todo","title":"Crash on start","version":1}`},
+		{name: "a branch whose name has a slash, linked to an issue", tool: "link_branch_issue",
+			arguments: map[string]any{"org": "acme", "repo": "api", "branch": "fix/crash", "number": 42},
+			at:        "PUT /v1/orgs/acme/repos/api/branches/fix/crash/issue", answer: fakeAnswer{status: 200, body: `{"number":42,"identifier":"ACME-42"}`},
+			wantCall:   &seen{method: "PUT", target: "/v1/orgs/acme/repos/api/branches/fix%2Fcrash/issue", body: `{"number":42}`},
+			wantResult: `{"identifier":"ACME-42","number":42}`},
+		{name: "a branch unlinked", tool: "unlink_branch_issue", arguments: map[string]any{"org": "acme", "repo": "api", "branch": "acme-42-crash"},
+			at: "DELETE /v1/orgs/acme/repos/api/branches/acme-42-crash/issue", answer: fakeAnswer{status: 204},
+			wantCall: &seen{method: "DELETE", target: "/v1/orgs/acme/repos/api/branches/acme-42-crash/issue"}, wantResult: "Done."},
+		{name: "a label renamed", tool: "update_label", arguments: map[string]any{"org": "acme", "label": "l1", "name": "bug", "ifMatch": `"3-1"`},
+			at: "PATCH /v1/orgs/acme/labels/l1", answer: fakeAnswer{status: 200, body: `{"id":"l1","name":"bug"}`},
+			wantCall: &seen{method: "PATCH", target: "/v1/orgs/acme/labels/l1", body: `{"name":"bug"}`, ifMatch: `"3-1"`}, wantResult: `{"id":"l1","name":"bug"}`},
+		{name: "an issue deleted without the version it was decided on", tool: "delete_issue", arguments: map[string]any{"org": "acme", "number": 42},
+			wantError: "argument ifMatch is required"},
+		{name: "a label taken", tool: "create_label", arguments: map[string]any{"org": "acme", "name": "Bug"},
+			at: "POST /v1/orgs/acme/labels", answer: fakeAnswer{status: 409, body: `{"status":409,"code":"label.taken"}`},
+			wantCall: &seen{method: "POST", target: "/v1/orgs/acme/labels", body: `{"name":"Bug"}`}, wantError: "label.taken"},
+	})
 }
