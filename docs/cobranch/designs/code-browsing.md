@@ -70,7 +70,7 @@ whenever it runs the Git server.
 | `GET /internal/v1/repos/{id}/blame?ref=&path=` | The runs of the file's lines, each with the commit that last changed it, from `git blame --incremental`, neighbours one commit changed joined. Added for Blame ([ENG-258](https://linear.app/arikkfir/issue/ENG-258)) |
 | `POST /internal/v1/repos/{id}/merge` | Merges a branch into its base for its requester, by a merge commit or a fast-forward, recorded as a push ([by asking Cobranch](branch-status.md#by-asking-cobranch)) |
 | `POST /internal/v1/repos/{id}/delete` | Deletes a branch at its head for its requester, recorded as a push of its ref to nothing, and answers 204 ([deleting a branch](branch-status.md#deleting-a-branch)) |
-| `GET /internal/v1/repos/{id}/diff?ref=&base=&mergeBase=` | The change from the base (or the merge base of the base and the ref, or the empty tree without a base) to the ref: its files, their counts and hunks, up to a diff's limits. Added with reviews ([diffs](reviews.md#diffs)) |
+| `GET /internal/v1/repos/{id}/diff?ref=&base=&mergeBase=&path=` | The change from the base (or the merge base of the base and the ref, or the empty tree without a base) to the ref, held to the named paths if any: its files, their counts and hunks, up to a diff's limits. Added with reviews ([diffs](reviews.md#diffs)) |
 
 - **Its own port and Service.** The Git server listens on `8081` beside Git's `8080`, behind a Service of its own,
   `<release>-git-server-internal`; routes name only `<release>-git-server`, so nothing outside reaches it. The REST and

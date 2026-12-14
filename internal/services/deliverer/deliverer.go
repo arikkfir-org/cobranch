@@ -36,6 +36,10 @@ type Delivery struct {
 	// Cluster is the secret holding the kubeconfig of the environment's cluster; nil for this installation's own.
 	Cluster   *uuid.UUID
 	Namespace string
+	// TargetNamesNoCluster is whether the default branch's /cobranch.yaml names no cluster secret for its target by
+	// now, while its environment still delivers through one: a delivery of a commit then moves the environment to
+	// this installation's cluster, when the operator listed its repository.
+	TargetNamesNoCluster bool
 	// Terraform is what its pods run of Terraform: a commit's Terraform roots, each planned and applied in a pod of
 	// its own; for a resync, a look at them; for a teardown, what its pods destroy. Nil without any.
 	Terraform *Terraform
@@ -251,6 +255,10 @@ type Store interface {
 	// applying or deleting another, until leaseUntil, or answers false when none waits. It plans the roots of a
 	// delivery of a commit, and of a look at Terraform roots, and keeps them.
 	Claim(ctx context.Context, leaseUntil time.Time) (Delivery, bool, error)
+	// MoveToOwnCluster has an environment that delivers through a cluster secret deliver into this installation's own
+	// cluster from now on, in the namespace it has, and forgets the secret. It answers why it can't, moving nothing,
+	// when another live environment holds that namespace there.
+	MoveToOwnCluster(ctx context.Context, environmentID uuid.UUID) (string, error)
 	// HoldRoots holds a rendering delivery whose roots are planned until leaseUntil, once no controller holds it, and
 	// answers it with its roots; false when it no longer renders or a controller holds it.
 	HoldRoots(ctx context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (Held, bool, error)

@@ -96,6 +96,8 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
+A diff, a branch's, an archived branch's or a commit's, is whole unless `path` names the files or directories to hold it to, such as `["src/auth", "README.md"]`: a directory holds every file under it, and a path is taken as it is, not as a pattern.
+
 ### Conversation and reviews
 
 A branch's chat is its review comments and discussion, and an issue's chat is its comments: threads of Markdown messages, some on lines of a file. Each person also has conversations of their own, about an organization, a repository or with an agent, which only they read. Each holder of a chat has its own tools, by the same names.
@@ -105,15 +107,17 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 | `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, a page of threads newest first; one thread with its messages; one message |
 | `start_branch_thread`, `post_branch_message` | Starts a thread, on lines of a file at a commit with `anchor`; replies in one |
 | `list_branch_chat_updates` | The chat's changes after `updatesCursor`, which a list's page answers, to follow it |
+| `resolve_branch_thread` | Resolves a thread, or with `resolved` false opens it again |
+| `edit_branch_message`, `delete_branch_message` | Changes the body of one of the caller's messages; deletes a message, which keeps its place marked deleted |
 | `…_archived_branch_…` | The same for an archived branch's chat, by its `archivedBranchID` |
 | `…_issue_…` | The same for an issue's chat, by its `number` |
 | `…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…` | The same for the caller's own conversations; a thread with an agent asks it |
 | `list_reviews`, `get_review` | The reviews of a commit, such as a branch's head; one review |
 | `submit_review` | Reviews a commit: approved, changes_requested or neutral, with comments on lines that open threads on the branch's chat |
 | `request_review` | Asks the organization's AI reviewer to review a branch's head again |
-| `get_viewed_files` | The files of a branch the caller marked Viewed |
+| `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks files or, with `null`, takes their marks off |
 
-A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Reading a branch's chat takes `repo.read` and writing in it `messages.post`; an issue's takes `issues.read` and `issues.write`; submitting a review takes `reviews.submit`.
+A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Resolving a thread and editing or deleting a message take `ifMatch`: its `version`, as a list of threads shows it, or its `etag`. Reading a branch's chat takes `repo.read` and writing in it `messages.post`, and resolving another's thread or deleting another's message `messages.moderate`; an issue's takes `issues.read`, `issues.write` and `issues.manage`; submitting a review takes `reviews.submit`.
 
 ## Changing what was read, and waiting for a change
 

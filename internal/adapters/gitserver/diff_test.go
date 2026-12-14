@@ -3,6 +3,7 @@ package gitserver_test
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -180,6 +181,53 @@ func TestInternalDiff(t *testing.T) {
 	}
 }
 
+func TestInternalDiffHeldToPaths(t *testing.T) {
+	t.Parallel()
+	d := newDiffed(t)
+	tests := []struct {
+		name          string
+		req           code.DiffRequest
+		want          []string
+		wantAdditions int
+	}{
+		{name: "files", req: code.DiffRequest{Base: "prepared", Head: "changes", Paths: []string{"README.md", "new.txt"}},
+			want: []string{"modified README.md 100644>100644 +1-0 hunks 1", "added new.txt >100644 +2-0 hunks 1"}, wantAdditions: 3},
+		{name: "a directory, which holds every file under it", req: code.DiffRequest{Base: "prepared", Head: "changes", Paths: []string{"docs"}},
+			want: []string{"renamed docs/manual.md 100644>100644 +0-0 from docs/guide.md hunks 0"}},
+		{name: "a path taken as it is, not as a pattern", req: code.DiffRequest{Head: "first", Paths: []string{"docs/*.md"}},
+			want: []string{"added docs/*.md >100644 +1-0 hunks 1"}, wantAdditions: 1},
+		{name: "a name that paths only begin with", req: code.DiffRequest{Head: "first", Paths: []string{"doc"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := tt.req
+			req.Base, req.Head = d.named(req.Base), d.named(req.Head)
+			got, err := d.client.Diff(d.ctx(t), website, req)
+			if err != nil {
+				t.Fatalf("Diff() error = %v", err)
+			}
+			checkFiles(t, got, tt.want, 0)
+			if got.FilesLeftOut != 0 || got.Additions != tt.wantAdditions || got.Deletions != 0 {
+				t.Errorf("Diff() left out %d files, +%d-%d, want none, +%d-0", got.FilesLeftOut, got.Additions, got.Deletions, tt.wantAdditions)
+			}
+		})
+	}
+}
+
+func TestInternalDiffRefusesPaths(t *testing.T) {
+	t.Parallel()
+	d := newDiffed(t)
+	many := strings.Repeat("&path=a", code.MaxDiffPaths+1)
+	for _, query := range []string{"path=", "path=../a", "path=a//b", "path=/a", many} {
+		if status := d.status(t, "/diff?ref=changes&"+query); status != http.StatusBadRequest {
+			t.Errorf("diff?%.40s answered %d, want %d", query, status, http.StatusBadRequest)
+		}
+	}
+	if status := d.status(t, "/diff?ref=changes&path=docs&path=README.md"); status != http.StatusOK {
+		t.Errorf("diff with paths answered %d, want %d", status, http.StatusOK)
+	}
+}
+
 func TestInternalDiffCounts(t *testing.T) {
 	t.Parallel()
 	d := newDiffed(t)
@@ -193,6 +241,8 @@ func TestInternalDiffCounts(t *testing.T) {
 			want: code.Diff{Base: "prepared", BaseTip: "later", Head: "changes", FilesLeftOut: 8, Additions: 5, Deletions: 3}},
 		{name: "past the files' limit", req: code.DiffRequest{Base: "merge", Head: "many"},
 			want: code.Diff{Base: "merge", Head: "many", FilesLeftOut: code.MaxDiffFiles + 1, Additions: code.MaxDiffFiles + 1}},
+		{name: "held to paths", req: code.DiffRequest{Base: "main", Head: "changes", FromMergeBase: true, Paths: []string{"code.txt", "new.txt"}},
+			want: code.Diff{Base: "prepared", BaseTip: "later", Head: "changes", FilesLeftOut: 2, Additions: 3, Deletions: 1}},
 		{name: "a head that names nothing", req: code.DiffRequest{Head: "gone"}, wantErr: code.ErrRefNotFound},
 	}
 	for _, tt := range tests {

@@ -285,9 +285,9 @@ that guesses.
   documents, the Console's page-view counter, and deprecated operations whose replacements have tools. A second list
   names the operations whose tools are still to come, and ends empty with slice 7. A pull request that adds an operation
   adds its tool.
-- **Fewer tools than operations.** The API has 269 operations, and many differ only in where they apply: a thread is
-  posted the same way in a branch, an issue, a repository or an agent's conversation. One tool with a `where` argument
-  covers each such family, so a model sees about half as many tools as there are operations.
+- **One tool per operation.** Each REST operation has its own tool, named for what it does and where: a thread is posted
+  with `post_branch_message` in a branch and `post_issue_message` in an issue. A model picks a tool by its name without
+  guessing a `where`, and a client that loads tools as it needs them pays nothing for the rest.
 - **Clients that load tools on demand,** as Claude does, pay nothing for the breadth.
 - **Dangerous tools are marked destructive,** such as deleting a repository or an organization, so a client asks its
   person first.
@@ -391,7 +391,7 @@ Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can 
 | A grant is read only or read and write, optionally held to organizations | Enough to make a safe grant easy; finer limits are what roles are for | Agreed 2026-12-14 |
 | Code is written with Git; no tool writes files, and the server says so | Git for Git, MCP for operations | Decided 2026-12-14 |
 | The tools cover the whole REST API, kept complete by a test | If it's doable through the API, it's doable through MCP | Decided 2026-12-14 |
-| Tools are shaped by hand, each naming the operations it performs | One tool per operation would be twice as many, most of them near copies | Agreed 2026-12-14 |
+| One tool per REST operation, its arguments and results read from the API's contract | Coverage is checked operation by operation and a tool can't drift from the API; a client loads the tools it needs, so their number, about 260, costs little. Replaces the first draft's tools shaped by hand | Decided 2026-12-14 |
 | Cobranch starts Claude through webhooks for events, a product feature of its own | Works with what Claude can receive today, and with any other receiver | Agreed 2026-12-14 |
 | Stateless Streamable HTTP on MCP 2026-07-28, with earlier revisions answered | The current revision; no sessions to store, so any replica serves any call | Agreed 2026-12-14 |
 | The official Go SDK, pinned | It tracks the protocol's revisions | Agreed 2026-12-14 |

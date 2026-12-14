@@ -25,6 +25,8 @@ type world struct {
 	events []string
 	// listedRepositoryIDs are the repositories the operator lets into the installation's own cluster.
 	listedRepositoryIDs []uuid.UUID
+	// moveRefusal is why MoveToOwnCluster moves no environment, empty when it does.
+	moveRefusal string
 	// The store's: the queued deliveries, those that work, the applies TakeApply answers, where each stands, the
 	// tokens, the Progressing environments and their objects, and what was recorded.
 	queued      []deliverer.Delivery
@@ -170,6 +172,14 @@ func (s store) RecordRoot(_ context.Context, rootID uuid.UUID, _ deliverer.RootA
 func (s store) JoinRenders(context.Context, uuid.UUID) (string, error) {
 	s.log("joined the roots' renders")
 	return s.joinWhy, nil
+}
+
+func (s store) MoveToOwnCluster(context.Context, uuid.UUID) (string, error) {
+	if s.moveRefusal != "" {
+		return s.moveRefusal, nil
+	}
+	s.log("moved the environment to the installation's cluster")
+	return "", nil
 }
 
 func (s store) MarkRendering(context.Context, uuid.UUID) (bool, error) {

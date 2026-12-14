@@ -23,15 +23,19 @@ import (
 var diffArgs = []string{"--find-renames", "--no-color", "--no-ext-diff", "--no-textconv"}
 
 // readDiff answers the change to the request's commit from the commit its base names, or from the empty tree without
-// one, or, when it asks for the merge base, from the merge base of the two: the files Git's raw output lists, with
-// their counts, and their hunks up to the limits of a diff; or, when it asks for counts, no files, each counted as
-// left out, which reads git diff's numstat output alone.
+// one, or, when it asks for the merge base, from the merge base of the two, held to the paths it names, if any: the
+// files Git's raw output lists, with their counts, and their hunks up to the limits of a diff; or, when it asks for
+// counts, no files, each counted as left out, which reads git diff's numstat output alone.
 func (s *Server) readDiff(w http.ResponseWriter, r *http.Request, o objects) error {
 	ctx := r.Context()
 	baseRef, mergeBase := r.URL.Query().Get("base"), r.URL.Query().Get("mergeBase") == "true"
-	countsOnly := r.URL.Query().Get("counts") == "true"
+	countsOnly, paths := r.URL.Query().Get("counts") == "true", r.URL.Query()["path"]
 	if (baseRef != "" && code.ValidateRef(baseRef) != nil) || (mergeBase && baseRef == "") {
 		problem(w, http.StatusBadRequest, gitinternal.Problem{Message: "base must be a ref the API takes, and mergeBase needs one"})
+		return nil
+	}
+	if !validDiffPaths(paths) {
+		problem(w, http.StatusBadRequest, gitinternal.Problem{Message: fmt.Sprintf("path must be at most %d paths the API takes", code.MaxDiffPaths)})
 		return nil
 	}
 	d, err := s.diffEnds(ctx, o, baseRef, mergeBase)
@@ -44,7 +48,7 @@ func (s *Server) readDiff(w http.ResponseWriter, r *http.Request, o objects) err
 			return err
 		}
 	}
-	if d, err = s.diffOf(ctx, o.dir, d, from, countsOnly); err != nil {
+	if d, err = s.diffOf(ctx, o.dir, d, diffRange{from: from, to: d.Head, paths: paths}, countsOnly); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -52,22 +56,52 @@ func (s *Server) readDiff(w http.ResponseWriter, r *http.Request, o objects) err
 	return nil
 }
 
-// diffOf is d, which runs from from, with its counts and, unless countsOnly, its files and their hunks.
-func (s *Server) diffOf(ctx context.Context, dir string, d code.Diff, from string, countsOnly bool) (code.Diff, error) {
+// validDiffPaths says whether paths, which a diff is to be held to, are what the API takes: at most
+// code.MaxDiffPaths, each a path from the repository's root.
+func validDiffPaths(paths []string) bool {
+	if len(paths) > code.MaxDiffPaths {
+		return false
+	}
+	for _, path := range paths {
+		if path == "" || code.ValidatePath(path) != nil {
+			return false
+		}
+	}
+	return true
+}
+
+// diffRange is what a git diff compares: commit or tree from with commit to, held to paths when it names any.
+type diffRange struct {
+	from, to string
+	paths    []string
+}
+
+// args are the range as git diff takes them after its options: its two ends, then, after --, its paths, which git
+// takes literally (objectsGit), so a directory's holds every file under it and nothing else is a pattern.
+func (between diffRange) args() []string {
+	ends := []string{between.from, between.to}
+	if len(between.paths) == 0 {
+		return ends
+	}
+	return append(append(ends, "--"), between.paths...)
+}
+
+// diffOf is d, which runs over between, with its counts and, unless countsOnly, its files and their hunks.
+func (s *Server) diffOf(ctx context.Context, dir string, d code.Diff, between diffRange, countsOnly bool) (code.Diff, error) {
 	if countsOnly {
-		totals, err := s.diffCounts(ctx, dir, nil, true, from, d.Head)
+		totals, err := s.diffCounts(ctx, dir, nil, true, between)
 		if err != nil {
 			return code.Diff{}, err
 		}
 		d.Additions, d.Deletions, d.FilesLeftOut = totals.additions, totals.deletions, totals.files
 		return d, nil
 	}
-	files, totals, err := s.diffFiles(ctx, dir, from, d.Head)
+	files, totals, err := s.diffFiles(ctx, dir, between)
 	if err != nil {
 		return code.Diff{}, err
 	}
 	d.Additions, d.Deletions, d.FilesLeftOut = totals.additions, totals.deletions, totals.files-len(files)
-	if d.Files, err = s.diffHunks(ctx, dir, from, d.Head, files); err != nil {
+	if d.Files, err = s.diffHunks(ctx, dir, between, files); err != nil {
 		return code.Diff{}, err
 	}
 	return d, nil
@@ -126,15 +160,15 @@ type diffTotals struct {
 	files, additions, deletions int
 }
 
-// diffFiles lists the first code.MaxDiffFiles of the files that change from commit or tree from to commit to, in Git's
-// order, with their statuses, paths, modes and counts, and counts every file and line the diff changes. It reads git
-// diff's raw and numstat outputs, which list the same files in the same order, as git prints them: the raw output only
+// diffFiles lists the first code.MaxDiffFiles of the files that change over between, in Git's order, with their
+// statuses, paths, modes and counts, and counts every file and line the diff changes. It reads git diff's raw and
+// numstat outputs, which list the same files in the same order, as git prints them: the raw output only
 // as far as the files listed, and the numstat output to its end, keeping its totals but no file past the limit, so a
 // diff of any size costs the same memory.
-func (s *Server) diffFiles(ctx context.Context, dir, from, to string) ([]code.FileDiff, diffTotals, error) {
+func (s *Server) diffFiles(ctx context.Context, dir string, between diffRange) ([]code.FileDiff, diffTotals, error) {
 	var files []code.FileDiff
 	var limited bool
-	raw := append(append([]string{"diff", "--raw", "--no-abbrev", "-z"}, diffArgs...), from, to)
+	raw := append(append([]string{"diff", "--raw", "--no-abbrev", "-z"}, diffArgs...), between.args()...)
 	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		var err error
 		files, limited, err = readRaw(&nulTokens{r: r}, code.MaxDiffFiles)
@@ -142,19 +176,18 @@ func (s *Server) diffFiles(ctx context.Context, dir, from, to string) ([]code.Fi
 	}, raw...); err != nil {
 		return nil, diffTotals{}, err
 	}
-	totals, err := s.diffCounts(ctx, dir, files, limited, from, to)
+	totals, err := s.diffCounts(ctx, dir, files, limited, between)
 	if err != nil {
 		return nil, diffTotals{}, err
 	}
 	return files, totals, nil
 }
 
-// diffCounts counts every file and line that change from commit or tree from to commit to, from git diff's numstat
-// output, and gives files, the first of them that the raw output listed, their counts; limited says the raw output
-// stopped short of the end.
-func (s *Server) diffCounts(ctx context.Context, dir string, files []code.FileDiff, limited bool, from, to string) (diffTotals, error) {
+// diffCounts counts every file and line that change over between, from git diff's numstat output, and gives files,
+// the first of them that the raw output listed, their counts; limited says the raw output stopped short of the end.
+func (s *Server) diffCounts(ctx context.Context, dir string, files []code.FileDiff, limited bool, between diffRange) (diffTotals, error) {
 	var totals diffTotals
-	numstat := append(append([]string{"diff", "--numstat", "-z"}, diffArgs...), from, to)
+	numstat := append(append([]string{"diff", "--numstat", "-z"}, diffArgs...), between.args()...)
 	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		var err error
 		totals, err = addCounts(&nulTokens{r: r}, files, limited)
@@ -344,15 +377,15 @@ func numstatRecord(t *nulTokens, record string) (code.FileDiff, error) {
 	return code.FileDiff{Additions: addedLines, Deletions: removedLines}, nil
 }
 
-// diffHunks adds to files, which git diff lists from from to to in this order, their hunks, read from its patch as it
+// diffHunks adds to files, which git diff lists over between in this order, their hunks, read from its patch as it
 // prints it, up to the limits of a diff: past them, the files keep their counts but not their hunks. Git prints a
 // path whose kind changed as two patches, its deletion and its creation, whose hunks it joins.
-func (s *Server) diffHunks(ctx context.Context, dir, from, to string, files []code.FileDiff) ([]code.FileDiff, error) {
+func (s *Server) diffHunks(ctx context.Context, dir string, between diffRange, files []code.FileDiff) ([]code.FileDiff, error) {
 	p := &patch{files: files}
 	if err := s.stream(ctx, dir, func(r *bufio.Reader) (bool, error) {
 		err := p.read(r)
 		return p.done, err
-	}, append(append([]string{"diff", "--patch", "--unified=3"}, diffArgs...), from, to)...); err != nil {
+	}, append(append([]string{"diff", "--patch", "--unified=3"}, diffArgs...), between.args()...)...); err != nil {
 		return nil, err
 	}
 	p.leaveOut()

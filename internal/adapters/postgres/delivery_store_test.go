@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -385,5 +386,102 @@ func TestDeliveryStoreNamespaceLabels(t *testing.T) {
 			Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Healthy"}}); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// leavingClusterFile delivers main to production in namespace shop, through the cluster secret in the first %s when
+// it holds a line that names one, and to the targets in the second %s.
+const leavingClusterFile = `delivery:
+  targets:
+    production:
+      branches: [main]
+%s      namespace: shop
+%s  roots:
+    - path: deploy
+`
+
+// claimEach claims targetCount queued deliveries, one per target of a push to main, and answers production's. With
+// finish it ends each, so that the next push's can be claimed.
+func (f *deliveryFixture) claimEach(t *testing.T, targetCount int, finish bool) deliverer.Delivery {
+	t.Helper()
+	var production deliverer.Delivery
+	for range targetCount {
+		d := f.claim(t)
+		if d.Target == "production" {
+			production = d
+		} else if d.TargetNamesNoCluster {
+			t.Errorf("Claim() marked %s, which never named a secret", d.Target)
+		}
+		if !finish {
+			continue
+		}
+		if finished, err := f.d.Finish(context.Background(), d.ID, code.DeliveryFailed, "not this test's"); !finished || err != nil {
+			t.Fatalf("Finish(#%d) = %t, %v", d.Number, finished, err)
+		}
+	}
+	return production
+}
+
+// checkMoved checks whether environment id delivers into the installation's own cluster by now, in the namespace it
+// had.
+func (f *deliveryFixture) checkMoved(t *testing.T, id uuid.UUID, want bool, namespace string) {
+	t.Helper()
+	envs, err := f.c.Environments(context.Background(), f.website.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range envs {
+		if e.ID == id && ((e.ClusterSecretID == nil) != want || e.Namespace != namespace) {
+			t.Errorf("production after the move = %+v, want it moved: %t, in namespace %q", e, want, namespace)
+		}
+	}
+}
+
+// TestDeliveryStoreMovesToOwnCluster marks a claimed delivery whose target stopped naming its cluster secret on main
+// while its environment still delivers through one, and moves that environment to the installation's own cluster,
+// where it keeps its namespace; one whose namespace another environment holds there is refused and stays, and one
+// without a namespace, of Terraform roots alone, shares none with another such environment.
+func TestDeliveryStoreMovesToOwnCluster(t *testing.T) {
+	t.Parallel()
+	const twin = "    twin:\n      branches: [main]\n      namespace: shop\n"
+	tests := []struct {
+		name, otherTargets, wantRefusal, wantNamespace string
+		// withoutNamespaces takes the environments' namespaces away, as environments of Terraform roots alone have none.
+		withoutNamespaces bool
+	}{
+		{name: "a namespace nobody holds here", wantNamespace: "shop"},
+		{name: "no namespace, as another environment here", otherTargets: twin, withoutNamespaces: true},
+		{name: "a namespace another environment holds here", otherTargets: twin, wantNamespace: "shop",
+			wantRefusal: "Namespace shop is another environment's in this installation's cluster"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			ctx := context.Background()
+			repo, secret, targetCount := f.website.ID, uuid.New(), 1+strings.Count(tc.otherTargets, "branches")
+			exec(ctx, t, f.pool, "INSERT INTO secrets (id, org_id, repo_id, name, sealed_value) VALUES ($1, $2, $3, 'hub', '\\x00')", secret, f.acme.ID, repo)
+			named := fmt.Sprintf("      clusterSecretID: %s\n", secret)
+			f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+				commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", fmt.Sprintf(leavingClusterFile, named, tc.otherTargets)))
+			first := f.claimEach(t, targetCount, true)
+			if first.Cluster == nil || *first.Cluster != secret || first.TargetNamesNoCluster {
+				t.Fatalf("production's first delivery = %+v, want it through the secret its target names", first)
+			}
+			f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+				commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-2", fmt.Sprintf(leavingClusterFile, "", tc.otherTargets)))
+			if second := f.claimEach(t, targetCount, false); !second.TargetNamesNoCluster || second.Cluster == nil {
+				t.Fatalf("production's second delivery = %+v, want it marked: its target dropped its secret", second)
+			}
+			if tc.withoutNamespaces {
+				exec(ctx, t, f.pool, "UPDATE environments SET namespace = '' WHERE repo_id = $1", repo)
+			}
+			for range 2 { // the second finds nothing left to move
+				if refusal, err := f.d.MoveToOwnCluster(ctx, first.EnvironmentID); err != nil || refusal != tc.wantRefusal {
+					t.Fatalf("MoveToOwnCluster() = %q, %v, want %q", refusal, err, tc.wantRefusal)
+				}
+			}
+			f.checkMoved(t, first.EnvironmentID, tc.wantRefusal == "", tc.wantNamespace)
+		})
 	}
 }
