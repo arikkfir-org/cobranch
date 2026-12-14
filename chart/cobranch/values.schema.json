@@ -105,7 +105,7 @@
         "auth": {
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
-          "description": "The Auth server's public URL, which signs people in: a host, and a path the route strips if any. Each identity provider's redirect URI is it plus /callback. Such as https://auth.cobranch.example.com or https://cobranch.example.com/auth."
+          "description": "The Auth server's public URL, which signs people in, and apps such as Claude in as them with OAuth when urls.mcp is set too: a host, and a path the route strips if any. Each identity provider's redirect URI is it plus /callback. Such as https://auth.cobranch.example.com or https://cobranch.example.com/auth."
         },
         "admin": {
           "type": "string",
@@ -125,7 +125,7 @@
         "mcp": {
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
-          "description": "The MCP server's public URL, where Model Context Protocol clients connect with an API key or a personal token: a host, and a path the route strips if any. With it, the chart runs the MCP server. Such as https://mcp.cobranch.example.com or https://cobranch.example.com/mcp."
+          "description": "The MCP server's public URL, where Model Context Protocol clients connect signed in as a person with OAuth, at urls.auth, or with an API key or a personal token: a host, and a path the route strips if any. With it, the chart runs the MCP server. Such as https://mcp.cobranch.example.com or https://cobranch.example.com/mcp."
         },
         "gitSSH": {
           "type": "string",
