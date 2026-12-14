@@ -5909,7 +5909,7 @@ func (e RepositoryVisibility) MarshalJSON() ([]byte, error) {
 type ReviewState string
 
 const (
-	// Approves it: a person's approval counts towards a branch's required approvals.
+	// Approves it: a person's approval, or the AI reviewer's, counts towards a branch's required approvals.
 	ReviewStateApproved ReviewState = "APPROVED"
 	// Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another.
 	ReviewStateChangesRequested ReviewState = "CHANGES_REQUESTED"

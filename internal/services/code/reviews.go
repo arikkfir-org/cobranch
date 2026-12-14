@@ -24,7 +24,8 @@ type ReviewState string
 
 // The three states of a review.
 const (
-	// ReviewApproved approves the commit: it counts towards a branch's required approvals when a person submits it.
+	// ReviewApproved approves the commit: it counts towards a branch's required approvals when a person or the AI
+	// reviewer submits it.
 	ReviewApproved ReviewState = "approved"
 	// ReviewChangesRequested asks for changes, which blocks a branch whose base requires reviews until its reviewer
 	// submits another.

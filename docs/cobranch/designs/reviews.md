@@ -434,8 +434,8 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 - **Code under review can steer the reviewer.** It holds Automation alone and reads instructions only from `main`, so
   the worst a crafted change wins is a wrong verdict. Its approval counts toward `approvals`, so where it alone meets
   them, a wrong approval is enough; a repository that wants a person's eyes too requires one approval more.
-- **A reviewer that never answers** holds a branch that requires `ai` Processing until its task times out, then Blocked
-  with the reason and Review again.
+- **A reviewer that never answers** holds a branch that requires `ai`, or falls short of `approvals`, Processing until
+  its task times out, then Blocked with the reason and Review again.
 - **Approving again after every push** is the price of reviews of the head only, until approvals that survive a push
   come ([question 1](#open-questions)).
 
@@ -448,7 +448,7 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 | A review is of a commit, in one of three states, never edited; a reviewer's latest review of a commit is their verdict there | Reviews and annotations are verdicts on commits, as the product's model has them; a record nobody rewrites | Proposed |
 | `requires.reviews` names `approvals`, counting approvals of the head but its pusher's and author's, and `ai`, the reviewer's own | The two requirements the issue asks for; `ai` holds a merge for the reviewer's own verdict | Proposed |
 | Changes requested by anyone blocks where the base requires reviews; elsewhere reviews only show | A requested change is a veto only where reviews matter | Proposed |
-| The AI reviewer's task for the head keeps a branch that requires `ai` Processing | It is still running, as a required annotation is | Proposed |
+| The AI reviewer's task for the head keeps a branch that requires `ai`, or falls short of `approvals`, Processing | It is still running, as a required annotation is, and its approval may be the one that counts | Proposed |
 | The push worker's transaction queues the review task, superseding the branch's open one | The architecture's "the changing transaction queues the reactions"; the jobs' supersession rule | Proposed |
 | Comments are submitted with their review and open anchored chat threads in its transaction | The product's "review comments are chat messages that point at code"; a review arrives whole | Proposed |
 | The model is the organization's choice, not the file's | The organization pays; the architecture's models are agents' settings | Proposed |
