@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { autoMergeMethods, autoMergeOffReason, mergedAutomatically, mergeMethods } = await import("../public/assets/lib/automerge.js");
+const { autoMergeMethods, autoMergeOffReason, autoMergedFor, mergeMethods } = await import("../public/assets/lib/automerge.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
 const noa = { id: "p-noa", displayName: "Noa" };
@@ -32,6 +32,8 @@ test("autoMergeOffReason says why auto-merge went off", () => {
     { name: "the holder can no longer merge", ended: { reason: "holder_cannot_merge", by: dana, message: "Dana is suspended" },
       want: "it can no longer merge for Dana: Dana is suspended" },
     { name: "the holder can no longer merge, unsaid why", ended: { reason: "holder_cannot_merge", by: dana }, want: "it can no longer merge for Dana" },
+    { name: "the holder is gone", ended: { reason: "holder_cannot_merge", message: "Dana is gone" }, want: "Dana is gone" },
+    { name: "the holder is gone, unsaid who", ended: { reason: "holder_cannot_merge" }, want: "its holder is gone" },
     { name: "refused for good", ended: { reason: "refused", by: dana, message: "main's /cobranch.yaml doesn't parse" },
       want: "the merge was refused: main's /cobranch.yaml doesn't parse" },
     { name: "merged by itself", ended: { reason: "merged", by: dana }, want: "it merged the branch for Dana" },
@@ -42,7 +44,7 @@ test("autoMergeOffReason says why auto-merge went off", () => {
   for (const c of cases) assert.equal(autoMergeOffReason(c.ended), c.want, c.name);
 });
 
-test("mergedAutomatically answers whom a merged branch, live or archived, merged for by itself", () => {
+test("autoMergedFor answers whom a merged branch, live or archived, merged for by itself", () => {
   const cases = [
     { name: "merged by its auto-merge", b: { status: "merged", merge: { by: dana }, autoMergeEnded: { reason: "merged", by: dana } }, want: dana },
     { name: "merged by its auto-merge, holder gone from the reason", b: { status: "merged", merge: { by: dana }, autoMergeEnded: { reason: "merged" } }, want: dana },
@@ -54,5 +56,5 @@ test("mergedAutomatically answers whom a merged branch, live or archived, merged
     { name: "archived after a merge by hand", b: { merged: true, merge: { by: noa } }, want: null },
     { name: "archived while on, never merged", b: { merged: false, autoMergeEnded: { reason: "archived", by: noa } }, want: null },
   ];
-  for (const c of cases) assert.deepEqual(mergedAutomatically(c.b), c.want, c.name);
+  for (const c of cases) assert.deepEqual(autoMergedFor(c.b), c.want, c.name);
 });

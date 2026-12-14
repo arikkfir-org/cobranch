@@ -1,6 +1,6 @@
 import { api } from "../../lib/api.js";
 import { archivedCount, archivedList, stateSwitch } from "../../lib/archived.js";
-import { mergedAutomatically } from "../../lib/automerge.js";
+import { autoMergedFor } from "../../lib/automerge.js";
 import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
@@ -115,7 +115,7 @@ function branchMeta(b) {
   const by = author ? " by " + (author.principal ? author.principal.displayName : author.name) : "";
   if (!b.status) return "Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt) + by;
   if (b.status === "merged") {
-    const holder = mergedAutomatically(b);
+    const holder = autoMergedFor(b);
     return "Merged" + (holder ? " automatically, for " + holder.displayName : b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") + " " +
       fromNow(b.merge ? b.merge.at : b.updatedAt) + " · archive it to tear down its environments";
   }

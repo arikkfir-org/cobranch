@@ -1,7 +1,7 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
-import { autoMergeMethods, autoMergeOffReason, mergedAutomatically, mergeMethods, methodWords } from "../../lib/automerge.js";
+import { autoMergeMethods, autoMergeOffReason, autoMergedFor, mergeMethods, methodWords } from "../../lib/automerge.js";
 import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { dialog } from "../../lib/dialog.js";
@@ -161,7 +161,7 @@ function branchMeta({ org, at, can, orgCan }, b) {
   const who = author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name)] : [];
   const into = [" into ", h("code", {}, b.base)];
   const head = h("a", { href: at.commit(b.head), "data-nav": "" }, h("code", {}, shortSHA(b.head)));
-  const holder = mergedAutomatically(b);
+  const holder = autoMergedFor(b);
   let what;
   if (!b.status) what = [...who, author ? " pushed " : "At ", head, " · updated ", fromNow(b.updatedAt)];
   else if (b.status === "merged") what = ["Merged", ...into, holder ? " automatically, for " + holder.displayName : b.merge && b.merge.by ? " by " + b.merge.by.displayName : "", " ",
@@ -190,13 +190,14 @@ const statusTones = { blocked: "danger", processing: "info", ready: "success", e
 const checking = ["blocked", "processing", "ready"];
 
 // mergeStatus is how b's merge stands: why it is Blocked or Processing, or that it is Ready, Empty or Merged, over
-// each of its merge requirements as its status last worked them out, and its auto-merge, as the Branch screen draws
-// them. required is its base's requirements, when they could be read; tab is the tab shown, whose sections its action
+// each of its merge requirements as its status last worked them out, and its auto-merge, which an Empty branch shows
+// too, since it stays on until someone turns it off, as the Branch screen draws them. required is its base's requirements, when they could be read; tab is the tab shown, whose sections its action
 // may link.
 function mergeStatus(ctx, b, required, tab) {
   const s = branchStatuses[b.status];
   const [title, message, action] = statusReason(ctx, b, tab);
-  const rows = checking.includes(b.status) ? [...checkRows(ctx, b, required), autoMergeRow(ctx, b)].filter(Boolean) : [];
+  const rows = (checking.includes(b.status) ? [...checkRows(ctx, b, required), autoMergeRow(ctx, b)]
+    : b.status === "empty" ? [autoMergeRow(ctx, b)] : []).filter(Boolean);
   return h("section", { class: "card merge-status tone-" + statusTones[b.status] },
     h("div", { class: "merge-status-reason" }, icon(s.icon), h("div", { class: "banner-text" }, h("strong", { class: "banner-title" }, title),
       message ? h("p", {}, message) : null), action),
@@ -209,7 +210,7 @@ function statusReason({ at }, b, tab) {
   const s = branchStatuses[b.status];
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
   if (b.status === "merged") {
-    const holder = mergedAutomatically(b);
+    const holder = autoMergedFor(b);
     return ["Merged into " + b.base, [holder ? "Automatically, for " + holder.displayName : ["By ", b.merge && b.merge.by ? b.merge.by.displayName : "a principal since gone"], " · ",
       b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
   }

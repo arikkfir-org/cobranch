@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 60 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 89 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 90 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -350,7 +350,7 @@ only cue.
 
 ## Screens
 
-Eighty-nine screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+Ninety screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -384,6 +384,7 @@ Researcher waits for a task.
 | [Branch · Archived · Delete for good](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=314-55272) | The dialog that deletes an archived branch for good: what goes, that its commits are still served by their SHAs with what hangs from them, what stays naming no branch, that the audit log keeps a record and that it can't be undone, and its name to type, Delete for good waiting for it; with the name typed ([Typed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=314-55479)), refused while agent tasks still work on the branch ([Tasks at work](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=314-55581)), and the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=314-55377) mode beside it |
 | [Branch · Merge when ready](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-96609) | To a viewer who may merge a Processing or Blocked branch, Merge when ready (Secondary, clock) beside Merge; its dialog ([How](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-98591)) says Cobranch merges the branch by itself once it is Ready, for them, and asks How where the base allows a merge commit and a fast-forward; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-100369) mode and the [dialog's](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-100469) beside it |
 | [Branch · Auto-merge on](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-96928) | The merge card's last row while auto-merge is on: "Merges by itself once Ready, for" its holder, its method and since when, and Turn off; once it went off ([Auto-merge off](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-97253)), why and when, with Merge when ready back in the header; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-100586) mode of each beside it ([off](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-100690)) |
+| [Branch · Empty · Auto-merge on](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=460-106420) | An Empty branch whose auto-merge is still on: the Nothing to merge card keeps the auto-merge row, with Turn off; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=460-106763) mode beside it |
 | [Branch · Merged automatically](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-99290) | A branch its auto-merge merged: "Merged into main automatically, for" its holder under its name, and the Merged card saying so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-100794) mode beside it |
 | [Branch · Archived · Merged automatically](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=452-107513) | An archived branch its auto-merge merged: "Merged into main automatically, for" its holder under its name, in place of who merged it; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=452-107783) mode beside it |
 | [Branch · Files changed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-14230) | Its files listed, then each file's change with the chat's threads under their lines; a thread with replies, a reply open, a resolved thread and a file marked Viewed, folded and checked off, beside it |

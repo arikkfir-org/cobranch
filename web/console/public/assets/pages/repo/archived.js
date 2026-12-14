@@ -1,7 +1,7 @@
 import { commitAnnotations } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
 import { restoreButton } from "../../lib/archived.js";
-import { mergedAutomatically } from "../../lib/automerge.js";
+import { autoMergedFor } from "../../lib/automerge.js";
 import { branchBadge, descriptionCard } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
 import { openDialog } from "../../lib/dialog.js";
@@ -158,7 +158,7 @@ function archivedHeader({ org, orgCan }, b) {
   const into = [" into ", h("code", {}, "main")];
   const author = b.commit && b.commit.author;
   const merger = b.merge && b.merge.by;
-  const holder = mergedAutomatically(b);
+  const holder = autoMergedFor(b);
   let what;
   if (holder) what = ["Merged", ...into, " automatically, for " + holder.displayName];
   else if (b.merged) what = [merger ? [principalAvatar(merger), h("strong", {}, merger.displayName), " merged it"] : "Merged", ...into];

@@ -22,13 +22,15 @@ const principalName = (p) => p ? p.displayName : "someone since gone";
 
 // autoMergeOffReason says why a branch's auto-merge went off, from its autoMergeEnded, as the sentence after "Auto-merge
 // went off: ": who turned it off, who pushed what without the right to merge, why it could no longer merge for its
-// holder, the refusal that stopped it for good, or what ended it with the branch; null for a reason it doesn't know.
+// holder (the message alone once the holder is gone, which says so), the refusal that stopped it for good, or what
+// ended it with the branch; null for a reason it doesn't know.
 export function autoMergeOffReason(ended) {
   const by = principalName(ended.by);
   switch (ended.reason) {
     case "turned_off": return by + " turned it off";
     case "pushed": return by + " pushed " + (ended.head ? shortSHA(ended.head) : "to it") + " and may not merge the branch";
-    case "holder_cannot_merge": return "it can no longer merge for " + by + (ended.message ? ": " + ended.message : "");
+    case "holder_cannot_merge": return ended.by ? "it can no longer merge for " + by + (ended.message ? ": " + ended.message : "")
+      : ended.message || "its holder is gone";
     case "refused": return "the merge was refused" + (ended.message ? ": " + ended.message : "");
     case "merged": return "it merged the branch for " + by;
     case "merged_by_hand": return by + " merged the branch";
@@ -37,9 +39,9 @@ export function autoMergeOffReason(ended) {
   }
 }
 
-// mergedAutomatically is the principal a merged branch b merged for by itself, its auto-merge's holder; null when
+// autoMergedFor is the principal a merged branch b merged for by itself, its auto-merge's holder; null when
 // someone merged it by hand. b is a live branch (status merged) or an archived one (merged), which keeps how its
 // auto-merge ended. The merge is the holder's push, so a holder since gone leaves the merge's own principal, which is
 // gone too.
-export const mergedAutomatically = (b) => (b.status === "merged" || b.merged === true) && b.autoMergeEnded && b.autoMergeEnded.reason === "merged"
+export const autoMergedFor = (b) => (b.status === "merged" || b.merged === true) && b.autoMergeEnded && b.autoMergeEnded.reason === "merged"
   ? b.autoMergeEnded.by || (b.merge && b.merge.by) || { displayName: "someone since gone" } : null;
