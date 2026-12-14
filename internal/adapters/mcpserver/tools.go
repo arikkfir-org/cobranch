@@ -6,7 +6,7 @@ import "slices"
 // coverage test as one no outside client calls or one still to come, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools, repositoryTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -383,4 +383,85 @@ var issueTools = []Tool{
 		Description: "Changes the fields given of a label, which its issues then show. ifMatch is the etag of the label as last read, or its version."},
 	{Name: "delete_label", Operation: "deleteLabel",
 		Description: "Deletes a label, which takes it off every issue. ifMatch is the etag of the label as last read, or its version."},
+}
+
+// repositoryTools run a repository's settings: its name and visibility, who holds roles on it, its secrets and the
+// organization's, its mirrors on other Git hosts, and the publication checks and log findings that keep secrets out
+// of what is public.
+var repositoryTools = []Tool{
+	{Name: "update_repository", Operation: "updateRepository",
+		Description: "Changes a repository's slug, name or description; takes repo.manage. A new slug keeps the old one leading to it."},
+	{Name: "delete_repository", Operation: "deleteRepository",
+		Description: "Deletes a repository with everything it holds, for everyone, at once; nothing brings it back, and its issues stay in the organization. Takes repo.manage; ifMatch is the etag get_repository answered."},
+	{Name: "set_repository_visibility", Operation: "setRepositoryVisibility",
+		Description: "Turns a repository public or private; takes repo.manage. Public needs an installation that allows it, a public organization and a clean, current publication check. ifMatch is the etag get_repository answered."},
+	{Name: "get_directory_history", Operation: "getTreeCommits",
+		Description: "What last changed a directory at a path of a commit, as git log -- path tells it: how many commits changed it, the latest, and the latest that changed each of its entries. ref is a branch, a tag or a commit's full name; main when left out."},
+	{Name: "list_repository_access", Operation: "listRepositoryAccess",
+		Description: "Who holds roles on a repository, each with the role, how it reaches the repository (on it, or at the organization) and since when."},
+	{Name: "list_repository_roles", Operation: "listRepositoryRoles", Description: "The roles a repository grants, each with the permissions it gives there."},
+	{Name: "grant_repository_role", Operation: "grantRepositoryRole",
+		Description: "Gives one of the organization's members or API keys a role on a repository, or one of its jobs Secret reader; takes org.grants.manage and every permission the role gives there."},
+	{Name: "revoke_repository_role", Operation: "revokeRepositoryRole",
+		Description: "Takes a role on a repository from a principal; takes org.grants.manage and every permission the role gives there."},
+	// Secrets: an organization's, which its repositories' jobs share, and each repository's own, read, changed and
+	// granted alike by their IDs. A value goes in and never comes out.
+	{Name: "list_secrets", Operation: "listSecrets",
+		Description: "An organization's own secrets, which its repositories' jobs share, by name and never with their values; takes secrets.manage at the organization."},
+	{Name: "list_repository_secrets", Operation: "listRepositorySecrets",
+		Description: "A repository's own secrets, by name and never with their values; takes secrets.manage on the repository. get_secret and the other secret tools take their IDs."},
+	{Name: "create_secret", Operation: "createSecret",
+		Description: "Adds a secret to an organization's settings, sealed and never shown again; takes secrets.manage at the organization. Its value comes from the caller, so pass only one the person gave you for it."},
+	{Name: "create_repository_secret", Operation: "createRepositorySecret",
+		Description: "Adds a secret to a repository's settings, sealed and never shown again; takes secrets.manage on the repository. Its value comes from the caller, so pass only one the person gave you for it."},
+	{Name: "get_secret", Operation: "getSecret", Description: "One of an organization's secrets, its repositories' included, by its ID, without its value; takes secrets.manage on it."},
+	{Name: "replace_secret", Operation: "replaceSecret",
+		Description: "Renames a secret and, when a value is given, replaces its value; takes secrets.manage on it. ifMatch is the etag get_secret answered."},
+	{Name: "delete_secret", Operation: "deleteSecret",
+		Description: "Deletes a secret and every grant on it; jobs that still name it fail as they start. Takes secrets.manage on it; ifMatch is the etag get_secret answered."},
+	{Name: "list_secret_access", Operation: "listSecretAccess",
+		Description: "Who holds Secret reader on a secret itself; grants on its repository and at the organization reach it too. Takes secrets.manage on it, or org.grants.manage."},
+	{Name: "grant_secret", Operation: "grantSecret",
+		Description: "Lets one of the organization's members, API keys, jobs or agents receive a secret, as Secret reader on it alone; takes org.grants.manage and secrets.read on it."},
+	{Name: "revoke_secret", Operation: "revokeSecret",
+		Description: "Takes Secret reader on a secret from a principal; grants on its repository or at the organization still reach it. Takes org.grants.manage and secrets.read on it."},
+	// Mirrors: remotes on other Git hosts that Cobranch keeps as exact copies of a repository.
+	{Name: "get_mirror_connection", Operation: "getMirrorConnection",
+		Description: "How a repository would mirror to a remote URL, before the mirror is added; takes repo.mirrors.manage. A GitHub remote answers the GitHub page a person opens to install or authorize the installation's App."},
+	{Name: "list_mirrors", Operation: "listMirrors",
+		Description: "A repository's mirrors, the remotes on other Git hosts that Cobranch keeps as exact copies of it, each with its state and last sync, never with its credential."},
+	{Name: "create_mirror", Operation: "createMirror",
+		Description: "Adds a mirror of a repository on a remote, which syncs at once; takes repo.mirrors.manage, and repo.manage for a public remote, which waits for a clean publication check. Its credential is a secret of the organization or of the repository, by ID; a GitHub mirror takes instead the githubCode GitHub sends back from the page get_mirror_connection names."},
+	{Name: "get_mirror", Operation: "getMirror", Description: "One of a repository's mirrors, by its ID, with its state and last sync, without its credential."},
+	{Name: "change_mirror", Operation: "changeMirror",
+		Description: "Changes what is given of a mirror, such as pausing or resuming it, or its remote and credential, which syncs it again from nothing; takes repo.mirrors.manage, and repo.manage too to turn its remote public, which starts a publication check. ifMatch is the etag get_mirror answered."},
+	{Name: "delete_mirror", Operation: "deleteMirror",
+		Description: "Deletes a mirror, its principal and their grants; the remote keeps what it holds. Takes repo.mirrors.manage; ifMatch is the etag get_mirror answered."},
+	{Name: "get_mirror_plan", Operation: "getMirrorPlan",
+		Description: "What a waiting mirror's sync would move and delete on its remote, changing nothing: read it before confirming it with sync_mirror's planID."},
+	{Name: "list_mirror_syncs", Operation: "listMirrorSyncs",
+		Description: "A page of a mirror's history over the last 30 days, newest first: syncs that pushed, found what someone else wrote, failed or left it waiting."},
+	{Name: "sync_mirror", Operation: "syncMirror",
+		Description: "Makes a mirror sync at once, after its credential or remote was fixed; a waiting mirror takes the planID of the plan read with get_mirror_plan, and carries it out. Takes repo.mirrors.manage."},
+	// Publication checks and log findings: scans for what looks like a secret in what is, or would be, public.
+	{Name: "list_publication_checks", Operation: "listPublicationChecks",
+		Description: "A page of a repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public for what looks like a secret."},
+	{Name: "start_publication_check", Operation: "startPublicationCheck",
+		Description: "Starts a publication check of a repository's whole history and every row a visitor would read, or answers the one still running; takes repo.manage. A repository turns public only after a clean, current one."},
+	{Name: "get_publication_check", Operation: "getPublicationCheck",
+		Description: "One of a repository's publication checks with its findings, where each was found but never the value; takes repo.manage. Pass its etag as ifNoneMatch with waitSeconds to wait for its scan to end."},
+	{Name: "decide_publication_finding", Operation: "decidePublicationFinding",
+		Description: "Records a person's decision on a finding of a repository's publication check: fixed (gone from history, or rotated) or dismissed (no secret), or null to take it back; takes repo.manage. ifMatch is the finding's etag or version."},
+	{Name: "list_organization_publication_checks", Operation: "listOrganizationPublicationChecks",
+		Description: "A page of the publication checks of an organization's own content, its slug and name, newest first, without their findings; takes org.manage."},
+	{Name: "start_organization_publication_check", Operation: "startOrganizationPublicationCheck",
+		Description: "Starts a publication check of an organization's own content, or answers the one still running; takes org.manage. An organization turns public only after a clean, current one."},
+	{Name: "get_organization_publication_check", Operation: "getOrganizationPublicationCheck",
+		Description: "One of an organization's publication checks of its own content, with its findings; takes org.manage. Pass its etag as ifNoneMatch with waitSeconds to wait for its scan to end."},
+	{Name: "decide_organization_publication_finding", Operation: "decideOrganizationPublicationFinding",
+		Description: "Records a person's decision on a finding of an organization's publication check: fixed or dismissed, or null to take it back; takes org.manage. ifMatch is the finding's etag or version."},
+	{Name: "list_log_findings", Operation: "listLogFindings",
+		Description: "A page of what looks like a secret in a public repository's run logs, newest first, never the value; takes repo.manage. Filter by run."},
+	{Name: "decide_log_finding", Operation: "decideLogFinding",
+		Description: "Records a person's decision on a finding in a run's log: fixed (rotated) or dismissed (no secret), with why, or null to take it back; takes repo.manage. ifMatch is the finding's etag or version."},
 }
