@@ -42,13 +42,19 @@ type argument struct {
 	schema   any
 }
 
+// mergePatch is the media type of a JSON merge patch (RFC 7396), the body of the REST API's PATCH operations, in
+// which null removes a field rather than being one left out.
+const mergePatch = "application/merge-patch+json"
+
 // boundTool is a tool bound to its operation in the contract: the request's method and path template, the
-// arguments it takes, and the JSON Schema of the object a success answers, nil for one that answers none.
+// arguments it takes, the media type of its body, "" without one, and the JSON Schema of the object a success
+// answers, nil for one that answers none.
 type boundTool struct {
 	tool      Tool
 	method    string
 	path      string
 	arguments []argument
+	bodyType  string
 	answers   map[string]any
 }
 
@@ -64,11 +70,11 @@ func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 			if bound.arguments, err = parameterArguments(spec, slices.Concat(item.Parameters, operation.Parameters)); err != nil {
 				return boundTool{}, err
 			}
-			body, err := bodyArguments(spec, operation)
+			body, bodyType, err := bodyArguments(spec, operation)
 			if err != nil {
 				return boundTool{}, err
 			}
-			bound.arguments = append(bound.arguments, body...)
+			bound.arguments, bound.bodyType = append(bound.arguments, body...), bodyType
 			if bound.answers, err = answerSchema(spec, operation); err != nil {
 				return boundTool{}, err
 			}
@@ -136,23 +142,31 @@ func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (map[string]a
 	return nil, nil
 }
 
-// bodyArguments are the arguments operation's JSON body gives a tool: one for each of its properties.
-func bodyArguments(spec *openapi3.T, operation *openapi3.Operation) ([]argument, error) {
+// bodyArguments are the arguments operation's body gives a tool, one for each of its properties, and the body's
+// media type: JSON, or a JSON merge patch.
+func bodyArguments(spec *openapi3.T, operation *openapi3.Operation) ([]argument, string, error) {
 	if operation.RequestBody == nil {
-		return nil, nil
+		return nil, "", nil
 	}
-	media := operation.RequestBody.Value.Content.Get("application/json")
+	var media *openapi3.MediaType
+	bodyType := ""
+	for _, each := range []string{"application/json", mergePatch} {
+		if media = operation.RequestBody.Value.Content.Get(each); media != nil {
+			bodyType = each
+			break
+		}
+	}
 	if media == nil {
-		return nil, fmt.Errorf("operation %s takes a body that is not JSON", operation.OperationID)
+		return nil, "", fmt.Errorf("operation %s takes a body that is neither JSON nor a JSON merge patch", operation.OperationID)
 	}
 	schema, err := inline(spec, media.Schema)
 	if err != nil {
-		return nil, fmt.Errorf("reading the body: %w", err)
+		return nil, "", fmt.Errorf("reading the body: %w", err)
 	}
 	object, _ := schema.(map[string]any)
 	properties, ok := object["properties"].(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("operation %s takes a body that is not an object of properties", operation.OperationID)
+		return nil, "", fmt.Errorf("operation %s takes a body that is not an object of properties", operation.OperationID)
 	}
 	required, _ := object["required"].([]any)
 	names := make([]string, 0, len(properties))
@@ -164,7 +178,7 @@ func bodyArguments(spec *openapi3.T, operation *openapi3.Operation) ([]argument,
 	for _, propertyName := range names {
 		arguments = append(arguments, argument{name: propertyName, in: "body", required: slices.Contains(required, any(propertyName)), schema: properties[propertyName]})
 	}
-	return arguments, nil
+	return arguments, bodyType, nil
 }
 
 // check refuses a tool two of whose arguments share a name, as a path parameter and a body's property might.
@@ -284,8 +298,9 @@ func (b boundTool) handler(api caller) mcp.ToolHandler {
 }
 
 // request is the REST request the tool's operation makes of encoded, a call's arguments as a JSON object: each in
-// the path, the query or the body, as the contract places it. It refuses an argument the tool doesn't take and the
-// lack of one it needs; the REST API checks the rest.
+// the path, the query or the body, as the contract places it, an array in the query as one parameter per item. A null
+// argument is one left out, but in a merge patch, where null removes the field it names. It refuses an argument the
+// tool doesn't take and the lack of one it needs; the REST API checks the rest.
 func (b boundTool) request(encoded json.RawMessage) (request, error) {
 	given := map[string]json.RawMessage{}
 	if len(encoded) > 0 {
@@ -293,33 +308,25 @@ func (b boundTool) request(encoded json.RawMessage) (request, error) {
 			return request{}, fmt.Errorf("the arguments are not a JSON object: %w", err)
 		}
 	}
-	r := request{method: b.method, path: b.path, query: url.Values{}}
+	r := request{method: b.method, path: b.path, query: url.Values{}, contentType: b.bodyType}
 	body := map[string]json.RawMessage{}
-	takesBody := false
 	for _, a := range b.arguments {
-		takesBody = takesBody || a.in == "body"
 		value, found := given[a.name]
 		delete(given, a.name)
-		if !found || string(value) == "null" {
+		removes := a.in == "body" && b.bodyType == mergePatch
+		if !found || (string(value) == "null" && !removes) {
 			if a.required {
 				return request{}, fmt.Errorf("argument %s is required", a.name)
 			}
 			continue
 		}
-		switch a.in {
-		case openapi3.ParameterInPath:
-			r.path = strings.ReplaceAll(r.path, "{"+a.name+"}", url.PathEscape(text(value)))
-		case openapi3.ParameterInQuery:
-			r.query.Set(a.name, text(value))
-		default:
-			body[a.name] = value
-		}
+		r.place(a, value, body)
 	}
 	for unknown := range given {
 		return request{}, fmt.Errorf("the tool takes no argument %s", unknown)
 	}
 	r.query = b.page(r.query)
-	if takesBody {
+	if b.bodyType != "" {
 		var err error
 		if r.body, err = json.Marshal(body); err != nil {
 			return request{}, fmt.Errorf("encoding the body: %w", err)
@@ -338,10 +345,34 @@ func (b boundTool) page(query url.Values) url.Values {
 	paged := url.Values{}
 	for _, a := range b.arguments {
 		if a.in == openapi3.ParameterInQuery && next.Has(a.name) {
-			paged.Set(a.name, next.Get(a.name))
+			paged[a.name] = next[a.name]
 		}
 	}
 	return paged
+}
+
+// place puts value, the call's argument a, where the contract places it: in r's path, in its query, an array as one
+// parameter per item, or among body's properties.
+func (r *request) place(a argument, value json.RawMessage, body map[string]json.RawMessage) {
+	switch a.in {
+	case openapi3.ParameterInPath:
+		r.path = strings.ReplaceAll(r.path, "{"+a.name+"}", url.PathEscape(text(value)))
+	case openapi3.ParameterInQuery:
+		for _, item := range items(value) {
+			r.query.Add(a.name, text(item))
+		}
+	default:
+		body[a.name] = value
+	}
+}
+
+// items are the values a query parameter carries for value: each of an array's items, or value alone.
+func items(value json.RawMessage) []json.RawMessage {
+	var array []json.RawMessage
+	if err := json.Unmarshal(value, &array); err != nil {
+		return []json.RawMessage{value}
+	}
+	return array
 }
 
 // text is a JSON value as a path or a query carries it: a string's characters, and anything else as JSON writes it.
