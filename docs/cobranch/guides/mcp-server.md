@@ -108,7 +108,7 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 | `…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…` | The same for the caller's own conversations; a thread with an agent asks it |
 | `list_reviews`, `get_review` | The reviews of a commit, such as a branch's head; one review |
 | `submit_review` | Reviews a commit: approved, changes_requested or neutral, with comments on lines that open threads on the branch's chat |
-| `request_review` | Asks the organization's AI reviewer to review a branch's head again |
+| `request_review` | Asks one of the agents reviewing a branch's head, by name, to review it again |
 | `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks files or, with `null`, takes their marks off |
 
 A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Resolving a thread and editing or deleting a message take `ifMatch`: its `version`, as a list of threads shows it, or its `etag`. Reading a branch's chat takes `repo.read` and writing in it `messages.post`, and resolving another's thread or deleting another's message `messages.moderate`; an issue's takes `issues.read`, `issues.write` and `issues.manage`; submitting a review takes `reviews.submit`.

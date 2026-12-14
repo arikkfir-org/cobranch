@@ -7106,15 +7106,22 @@ paths:
     post:
       operationId: requestReview
       summary: >-
-        Asks the organization's AI reviewer for another review of the branch's head; takes repo.push. It cancels the
-        branch's open review task and queues a new one, which starts even for a head pushed from outside the
-        organization. Main's pushes are never reviewed, and a branch that main's /cobranch-review.yaml leaves out answers
-        409 review.off; a reviewer without a model answers 409 reviewer.no_model, and a suspended one 409
-        reviewer.suspended.
+        Asks one of the agents reviewing the branch's head, by name in any case, for another review of it; takes
+        repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a
+        head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of
+        the name answers. A name no agent of the repository's or its organization's has answers 404 agent.not_found, an
+        agent none of whose reviewers takes the head 409 review.off, and a request without a name 400
+        review.agent_invalid. Main's pushes are never reviewed.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
       responses:
         "202":
           description: The review, queued; Location names its task.
@@ -7127,7 +7134,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AIReview"
+                $ref: "#/components/schemas/ReviewTask"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -12068,6 +12077,13 @@ components:
           $ref: "#/components/schemas/ArchivePolicy"
         aiReview:
           $ref: "#/components/schemas/AIReview"
+        reviewTasks:
+          type: array
+          description: >-
+            The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, and
+            left out of main, whose pushes are never reviewed, and for a visitor, who reads no agent's work.
+          items:
+            $ref: "#/components/schemas/ReviewTask"
         manualJobs:
           type: array
           items:
@@ -12133,9 +12149,10 @@ components:
           description: The refusal, or why the holder could not merge; left out otherwise.
     AIReview:
       type: object
+      deprecated: true
       description: >-
-        The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has
-        none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
+        Deprecated, and always left out: Cobranch has no built-in reviewer, and a branch's reviewTasks list the review
+        task of each agent reviewing its head. Was the AI reviewer's latest task for a branch's head.
       required: [taskNumber, state]
       properties:
         taskNumber:
@@ -12152,6 +12169,39 @@ components:
         reason:
           type: string
           description: Why it waits, failed or was cancelled; left out otherwise.
+    ReviewTask:
+      type: object
+      description: >-
+        An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking
+        the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among
+        the head's.
+      required: [agent, taskNumber, state]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Principal"
+        taskNumber:
+          type: integer
+          format: int64
+          description: The task's number among its organization's tasks.
+        state:
+          type: string
+          description: >-
+            waiting, for a member to ask for it, when the head was pushed from outside the organization; queued;
+            running; succeeded, with its review submitted; failed, without one, for its reason, such as an agent
+            without a model or without repo.read and reviews.submit on the repository; cancelled, superseded by a newer
+            push, the branch's deletion or a request for another review.
+          enum: [waiting, queued, running, succeeded, failed, cancelled]
+        reason:
+          type: string
+          description: Why it waits, failed or was cancelled; left out otherwise.
+    ReviewRequest:
+      type: object
+      description: Which agent reviews a branch's head again.
+      required: [agent]
+      properties:
+        agent:
+          type: string
+          description: The agent's name, in any case.
     BranchIssue:
       type: object
       description: >-
@@ -12399,8 +12449,8 @@ components:
       type: string
       description: >-
         Where a branch stands as a request to merge into its base, the first that holds: processing while the push
-        worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI
-        reviewer's task for its head is open where the base requires its approval or its approvals fall short;
+        worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required
+        agent's review task for its head is open, or any review task for its head is while its approvals fall short;
         blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a
         merge took its head into its base; ready otherwise.
       enum: [processing, blocked, empty, merged, ready]
@@ -12414,13 +12464,18 @@ components:
           description: >-
             annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to
             merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its
-            pusher's; changes_requested,
-            a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of
-            its head; up_to_date, its base's tip in it.
-          enum: [annotation, linear_history, approvals, changes_requested, ai, up_to_date]
+            pusher's; reviewer, an agent whose own approval of its head is required, as the base names it under
+            reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip
+            in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them
+            only until its status is worked out again.
+          enum: [annotation, linear_history, approvals, reviewer, changes_requested, ai, up_to_date]
         name:
           type: string
-          description: The required annotation's name, for annotation; the reviewer's display name, for changes_requested.
+          description: The required annotation's name, for annotation; the agent's name, as required, for reviewer.
+        agentID:
+          type: string
+          format: uuid
+          description: For reviewer, the agent that has the name; left out when none has it.
         status:
           $ref: "#/components/schemas/AnnotationStatus"
         count:
@@ -12429,25 +12484,34 @@ components:
         required:
           type: integer
           description: For approvals, how many the base requires.
+        reviewerState:
+          $ref: "#/components/schemas/ReviewerCheckState"
+          description: >-
+            For reviewer, how the agent's approval stands; for approvals that fall short, the state of an open review
+            task of the head (waiting, queued or running), which keeps the branch Processing.
         aiState:
           $ref: "#/components/schemas/AICheckState"
-          description: >-
-            For ai, how the AI reviewer's approval stands; for approvals that fall short, its open review task of the
-            head (waiting, queued or running), which keeps the branch Processing.
+          deprecated: true
+          description: Deprecated, and always left out, as kind ai is.
         reason:
           type: string
-          description: For ai, why the AI reviewer's task for the head failed or was cancelled.
+          description: For reviewer, why the agent's task for the head failed or was cancelled.
         met:
           type: boolean
-    AICheckState:
+    ReviewerCheckState:
       type: string
       description: >-
-        For ai, how the AI reviewer's approval of the head stands: waiting, queued or running, its review task for the
-        head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved,
-        its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its
-        task for the head, with the reason; no_model, suspended or off, the reviewer reviewing none of the branch's
-        pushes, for want of a model, suspended, or left out by main's /cobranch-review.yaml; missing, an organization
-        without its reviewer.
+        For reviewer, how a required agent's approval of the head stands: waiting, queued or running, its review task
+        for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or
+        not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or
+        cancelled, its task for the head, with the reason; not_reviewing, none of the agent's reviewers takes the
+        branch's head; missing, no agent of the repository's or its organization's has the name.
+      enum: [waiting, queued, running, approved, changes_requested, not_approved, unreviewed, failed, cancelled, not_reviewing, missing]
+    AICheckState:
+      type: string
+      deprecated: true
+      description: >-
+        Deprecated: how the built-in reviewer's approval stood for kind ai, which Cobranch works out no more.
       enum: [waiting, queued, running, approved, changes_requested, not_approved, unreviewed, failed, cancelled, no_model, suspended, off, missing]
     MergeRequirements:
       type: object
@@ -12467,17 +12531,25 @@ components:
     ReviewRequirements:
       type: object
       description: >-
-        The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review
-        requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its
-        author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
-      required: [approvals, requiresAIReview]
+        The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest
+        reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest
+        review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block
+        requires one approval, and reviewers alone none beyond theirs.
+      required: [approvals, reviewers, requiresAIReview]
       properties:
         approvals:
           type: integer
           minimum: 0
           maximum: 10
+        reviewers:
+          type: array
+          description: The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20.
+          items:
+            type: string
         requiresAIReview:
           type: boolean
+          deprecated: true
+          description: "Deprecated, and always false: Cobranch has no built-in reviewer."
     Commit:
       type: object
       description: A commit a push brought, as the push recorded it. A branch's commit leaves it out while the branch's head is no commit a push recorded.
@@ -12855,7 +12927,7 @@ components:
           type: string
     Principal:
       type: object
-      description: Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+      description: Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
       required: [id, displayName]
       properties:
         id:

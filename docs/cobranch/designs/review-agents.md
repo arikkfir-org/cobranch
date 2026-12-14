@@ -4,7 +4,7 @@
 > with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-14, and synced again
 > once Cobranch's shape settles.
 
-**Status**: Agreed 2026-12-14 · Replaces the built-in [AI reviewer](reviews.md#the-ai-reviewer) · Builds on
+**Status**: Agreed 2026-12-14 · Replaces the built-in [AI reviewer](reviews.md) · Builds on
 [agents](agents.md), [repository agents](repo-agents.md) and [required reviews](reviews.md#required-reviews) · Two
 slices, then organizations and repositories define reviewers
 
@@ -19,7 +19,7 @@ instructions of its own, and Cobranch gives a way to have agents review all of a
 any number of reviewers, defined by the organization and by each repository, each picking its pushes with patterns and
 anti-patterns (the owner, 2026-12-14). This removes what was built before: one built-in agent per organization, the AI
 reviewer, reviewing every push and configured by `main`'s `/cobranch-review.yaml`
-([reviews](reviews.md#the-ai-reviewer)).
+([reviews](reviews.md)).
 
 **Any number of reviewers, in the organization and in each repository**
 

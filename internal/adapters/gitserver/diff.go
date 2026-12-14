@@ -132,8 +132,12 @@ func (s *Server) diffEnds(ctx context.Context, o objects, baseRef string, mergeB
 // mergeBase is the best common ancestor of commits a and b, or "" when they share no history, which git merge-base
 // answers by exiting 1 and printing nothing.
 func (s *Server) mergeBase(ctx context.Context, dir, a, b string) (string, error) {
+	return mergeBaseOf(s.objectsGit(ctx, dir, "merge-base", a, b))
+}
+
+// mergeBaseOf runs cmd, a git merge-base of two commits, and answers what it prints, or "" when they share no history.
+func mergeBaseOf(cmd *exec.Cmd) (string, error) {
 	var stdout, stderr bytes.Buffer
-	cmd := s.objectsGit(ctx, dir, "merge-base", a, b)
 	cmd.Stdout, cmd.Stderr = &stdout, &limited{buf: &stderr, n: 4096}
 	err := cmd.Run()
 	var exit *exec.ExitError

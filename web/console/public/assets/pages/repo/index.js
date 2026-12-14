@@ -128,13 +128,14 @@ function branchMeta(b) {
 }
 
 // mergeCard is what a merge into main needs (Fact rows, until the Patterns page draws them): the annotations main's
-// /cobranch.yaml requires on a branch's head and the AI reviewer's approval, the reviews, linear history, and where to
-// clone the repository from.
+// /cobranch.yaml requires on a branch's head and the agents whose approval it requires, the approvals, linear history,
+// and where to clone the repository from.
 export function mergeCard({ org, repo }, main) {
   const r = main.requirements;
-  const requires = r && (r.annotations.length || (r.reviews && r.reviews.requiresAIReview)) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
-    r.reviews && r.reviews.requiresAIReview ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "AI review") : null) : "Nothing besides being up to date";
-  const reviews = !r || !r.reviews ? "Not required" : (r.reviews.approvals ? plural(r.reviews.approvals, "approval") + ", no" : "No") + " open change requests";
+  const reviewers = (r && r.reviews && r.reviews.reviewers) || [];
+  const requires = r && (r.annotations.length || reviewers.length) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
+    reviewers.map((n) => h("span", { class: "tag tone-ai" }, icon("sparkles"), n))) : "Nothing besides being up to date";
+  const reviews = !r || !r.reviews ? "Not required" : r.reviews.approvals ? plural(r.reviews.approvals, "approval") : "Only the agents' it names";
   const url = config.gitURL ? config.gitURL + "/" + org.slug + "/" + repo.slug + ".git" : config.gitSSHURL ? config.gitSSHURL + "/" + org.slug + "/" + repo.slug + ".git" : null;
   return h("section", { class: "card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Merge into main")),

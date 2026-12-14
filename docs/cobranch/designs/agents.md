@@ -132,9 +132,9 @@ admin changes its model, its secrets, or deletes it.
   agent's commits to the agent. `.invalid` never resolves, so no mail goes anywhere, and the name stays the same
   whatever the installation's host. The trigger takes the address from whoever held it first: only a push's login-less
   user, made by a commit that named it, could, and leaving it to them would credit the agent's commits to them.
-- **Built-in agents,** such as the [AI reviewer](product.md#agents-and-ai-review) of
-  [ENG-216](https://linear.app/arikkfir/issue/ENG-216), are marked `built_in`: an admin changes their model, never
-  deletes them.
+- **No built-in agents.** Cobranch ships none: the AI reviewer that [ENG-216](https://linear.app/arikkfir/issue/ENG-216)
+  made in every organization became an ordinary agent, and organizations define the agents that review
+  ([review agents](review-agents.md)).
 
 ### Providers and models
 
@@ -364,7 +364,7 @@ adapters stay the same.
   task back to Running and answers what they posted after the question. The call has no result until then, so a pod that
   starts again runs it again: the question is there already, and by then so is the answer, which is what started the
   pod.
-- **Branches.** A task with a repository, the AI reviewer's included, gets `branches`, which finds the repository's
+- **Branches.** A task with a repository, a review task included, gets `branches`, which finds the repository's
   branches, live and [archived](branch-archiving.md#agents), by name, by the commit one brought, by issue or by
   person, and reads one's record: its head, status, merge and issue with the people behind them, its conversation's
   threads, and a thread's messages. It reads through the task's token and writes nothing. The prompt says when: before

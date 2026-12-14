@@ -23,44 +23,44 @@ export function branchBadge(status) {
   return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
 }
 
-// aiCheckStates are the states of the AI reviewer's check: a word for each, its icon and tone, and whether it is of
-// the head; why one blocks a branch, said in full; and the three that keep it Processing.
-export const aiCheckStates = {
+// reviewerCheckStates are the states of a required agent's approval, and of the open review task approvals that fall
+// short wait for: a word for each, its icon and tone, and whether it is of the head; why one blocks a branch, said in
+// full of the agent named; and the three that keep it Processing.
+export const reviewerCheckStates = {
   waiting: { word: "Waits for a member to start its review", icon: "circle-pause", tone: "neutral", head: true, pending: true },
   queued: { word: "Queued", icon: "clock", tone: "neutral", head: true, pending: true },
   running: { word: "Reviewing", icon: "loader-circle", tone: "info", head: true, pending: true },
   approved: { word: "Approved", icon: "circle-check", tone: "success", head: true },
-  changes_requested: { word: "Changes requested", icon: "circle-alert", tone: "warning", head: true, why: "The AI reviewer requested changes on its head." },
-  not_approved: { word: "Not approved", icon: "circle-x", tone: "danger", head: true, why: "The AI reviewer reviewed its head without approving it." },
-  unreviewed: { word: "Not reviewed", icon: "circle-x", tone: "danger", head: true, why: "The AI reviewer hasn't reviewed its head: ask for a review." },
-  failed: { word: "Failed", icon: "circle-x", tone: "danger", head: true, why: "The AI review failed: " },
-  cancelled: { word: "Cancelled", icon: "circle-x", tone: "danger", head: true, why: "The AI review was cancelled: " },
-  no_model: { word: "No model", icon: "circle-x", tone: "danger", why: "The AI reviewer has no model: an organization admin picks one on its agent's page." },
-  suspended: { word: "Suspended", icon: "circle-x", tone: "danger", why: "The AI reviewer is suspended." },
-  off: { word: "Off for this branch", icon: "circle-x", tone: "danger", why: "main's /cobranch-review.yaml leaves this branch out of the AI reviewer's reviews." },
-  missing: { word: "No reviewer", icon: "circle-x", tone: "danger", why: "The organization has no AI reviewer." },
+  changes_requested: { word: "Changes requested", icon: "circle-alert", tone: "warning", head: true, why: (n) => n + " requested changes on its head." },
+  not_approved: { word: "Not approved", icon: "circle-x", tone: "danger", head: true, why: (n) => n + " reviewed its head without approving it." },
+  unreviewed: { word: "Not reviewed", icon: "circle-x", tone: "danger", head: true, why: (n) => n + " hasn't reviewed its head: ask it for a review." },
+  failed: { word: "Failed", icon: "circle-x", tone: "danger", head: true, why: (n) => n + "'s review failed: " },
+  cancelled: { word: "Cancelled", icon: "circle-x", tone: "danger", head: true, why: (n) => n + "'s review was cancelled: " },
+  not_reviewing: { word: "Doesn't review this branch", icon: "circle-x", tone: "danger", why: (n) => "None of " + n + "'s reviewers takes this branch's pushes." },
+  missing: { word: "No such agent", icon: "circle-x", tone: "danger", why: (n) => "No agent of the repository's or its organization's is named " + n + "." },
 };
+// reviewerState is the state of check c, a required agent's approval, as reviewerCheckStates has it.
+export const reviewerState = (c) => reviewerCheckStates[c.reviewerState] || reviewerCheckStates.unreviewed;
 
 // checkShort names an unmet check in a few words, as a merge card's title and a branch row say it.
 export function checkShort(b, c) {
   if (c.kind === "annotation") return c.name + (c.status ? " " + annotationStatuses[c.status].word.toLowerCase() : " missing");
   if (c.kind === "linear_history") return "merge commits in its history";
   if (c.kind === "approvals") return c.count + " of " + plural(c.required, "approval");
-  if (c.kind === "changes_requested") return "changes requested";
-  if (c.kind === "ai") return "AI review " + (aiCheckStates[c.aiState] || aiCheckStates.unreviewed).word.toLowerCase();
+  if (c.kind === "reviewer") return c.name + " " + reviewerState(c).word.toLowerCase();
   return plural(c.count, "commit") + " behind " + b.base;
 }
 
-// reviewingCheck is b's check that waits for the AI reviewer's review of its head: its approval, where required, or
-// approvals that fall short, which its approval counts toward.
-export const reviewingCheck = (b) => b.checks.find((c) => (c.kind === "ai" || c.kind === "approvals") && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
+// reviewingCheck is b's check that waits for a review of its head: a required agent's approval, or approvals that fall
+// short, which any approval counts toward.
+export const reviewingCheck = (b) => b.checks.find((c) => (c.kind === "reviewer" || c.kind === "approvals") && reviewerCheckStates[c.reviewerState] && reviewerCheckStates[c.reviewerState].pending);
 
 // processingWhat names what keeps b Processing, in a few words.
 export function processingWhat(b) {
   const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
   const reviewing = reviewingCheck(b);
   if (running) return running.name + " " + annotationStatuses[running.status].word.toLowerCase();
-  return reviewing ? "AI review " + aiCheckStates[reviewing.aiState].word.toLowerCase() : "processing its last push";
+  return reviewing ? (reviewing.kind === "reviewer" ? reviewing.name : "review") + " " + reviewerCheckStates[reviewing.reviewerState].word.toLowerCase() : "processing its last push";
 }
 
 // mayArchive reports whether the viewer may archive b: with repo.push, and repo.bypass too for a branch main's

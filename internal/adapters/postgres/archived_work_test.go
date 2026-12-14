@@ -14,21 +14,23 @@ import (
 
 // archivedWork is a feature branch of website with work on it, as archiving finds it: runs of job build at its head,
 // running, queued and ended, and one on main; Builder's tasks on it, running, queued and private to Olivia, and ended;
-// and the AI reviewer's review of its head, queued, as task 5.
+// and Critic's review of its head, queued, as task 5.
 type archivedWork struct {
 	*jobsFixture
-	builder, job uuid.UUID
+	builder, job, critic uuid.UUID
 }
 
 func newArchivedWork(t *testing.T) *archivedWork {
 	t.Helper()
 	ctx := context.Background()
-	f := &archivedWork{jobsFixture: newJobsFixture(t), builder: v7(), job: v7()}
+	f := &archivedWork{jobsFixture: newJobsFixture(t), builder: v7(), job: v7(), critic: v7()}
 	ada := person("Ada Author", "ada@example.com")
 	f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA},
 		{Name: "refs/heads/feature", Old: git.ZeroSHA, New: shaB}}, commit(shaA, ada), commit(shaB, ada, shaA)))
 	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', 'Builder', $2)", f.builder, f.acme.ID)
 	exec(ctx, t, f.pool, "INSERT INTO agents (principal_id, org_id, name) VALUES ($1, $2, 'Builder')", f.builder, f.acme.ID)
+	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', 'Critic', $2)", f.critic, f.acme.ID)
+	exec(ctx, t, f.pool, "INSERT INTO agents (principal_id, org_id, name) VALUES ($1, $2, 'Critic')", f.critic, f.acme.ID)
 	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'job', 'build', $2)", f.job, f.acme.ID)
 	exec(ctx, t, f.pool, "INSERT INTO jobs (principal_id, org_id, repo_id, name) VALUES ($1, $2, $3, 'build')", f.job, f.acme.ID, f.website.ID)
 	for number, run := range []struct{ ref, state string }{{"feature", "running"}, {"feature", "queued"}, {"feature", "succeeded"}, {"main", "running"}} {
@@ -41,9 +43,8 @@ func newArchivedWork(t *testing.T) *archivedWork {
 		f.task(t, number+1, task.state, task.private)
 	}
 	exec(ctx, t, f.pool, `INSERT INTO agent_tasks (id, org_id, number, agent_id, title, state, repo_id, branch_id, kind, sha, assigned_by)
-		SELECT $1, b.org_id, 5, a.principal_id, 'Review it', 'queued', b.repo_id, b.id, 'review', b.head, a.principal_id
-		FROM branches b JOIN agents a ON a.org_id = b.org_id AND a.purpose = 'review'
-		WHERE b.repo_id = $2 AND b.name = 'feature'`, v7(), f.website.ID)
+		SELECT $1, b.org_id, 5, $3, 'Review it', 'queued', b.repo_id, b.id, 'review', b.head, $3
+		FROM branches b WHERE b.repo_id = $2 AND b.name = 'feature'`, v7(), f.website.ID, f.critic)
 	return f
 }
 
@@ -93,7 +94,7 @@ func (f *archivedWork) tasks(t *testing.T, archiver uuid.UUID) []string {
 }
 
 // TestGitStoreEndsArchivedWork checks that the push worker ends the work on a branch a push archived: the runs on its
-// ref that hadn't ended, its job's annotation and its tasks, the AI reviewer's included, each for whoever archived it,
+// ref that hadn't ended, its job's annotation and its tasks, a review task included, each for whoever archived it,
 // but their own; and that it keeps the work that came after the archiving, a namesake's run and a task asked in the
 // archived branch's chat.
 func TestGitStoreEndsArchivedWork(t *testing.T) {
@@ -157,21 +158,18 @@ func (f *archivedWork) checkEnded(t *testing.T, archiver uuid.UUID, wantTasks []
 	}
 }
 
-// TestCodeStoreTasksAtWork checks the tasks a person's archive of a live branch names: those at work, the AI
-// reviewer's included, but the archiving agent's own, with whether each is private and who assigned it.
+// TestCodeStoreTasksAtWork checks the tasks a person's archive of a live branch names: those at work, a review task
+// included, but the archiving agent's own, with whether each is private and who assigned it.
 func TestCodeStoreTasksAtWork(t *testing.T) {
 	t.Parallel()
 	f := newArchivedWork(t)
 	ctx := context.Background()
-	var branchID, reviewer uuid.UUID
+	var branchID uuid.UUID
 	if err := f.pool.QueryRow(ctx, "SELECT id FROM branches WHERE repo_id = $1 AND name = 'feature' AND archived_at IS NULL",
 		f.website.ID).Scan(&branchID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.pool.QueryRow(ctx, "SELECT principal_id FROM agents WHERE org_id = $1 AND purpose = 'review'", f.acme.ID).Scan(&reviewer); err != nil {
-		t.Fatal(err)
-	}
-	review := code.TaskAtWork{Number: 5, Title: "Review it", Agent: "AI reviewer", State: "queued", AssignedBy: &reviewer}
+	review := code.TaskAtWork{Number: 5, Title: "Review it", Agent: "Critic", State: "queued", AssignedBy: &f.critic}
 	for _, tc := range []struct {
 		name  string
 		agent uuid.UUID

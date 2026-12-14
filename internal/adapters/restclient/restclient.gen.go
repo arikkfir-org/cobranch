@@ -149,19 +149,19 @@ func (e ArchiveCause) Valid() bool {
 
 // Defines values for ArtifactAudience.
 const (
-	Organization ArtifactAudience = "organization"
-	Private      ArtifactAudience = "private"
-	Repository   ArtifactAudience = "repository"
+	ArtifactAudienceOrganization ArtifactAudience = "organization"
+	ArtifactAudiencePrivate      ArtifactAudience = "private"
+	ArtifactAudienceRepository   ArtifactAudience = "repository"
 )
 
 // Valid indicates whether the value is a known member of the ArtifactAudience enum.
 func (e ArtifactAudience) Valid() bool {
 	switch e {
-	case Organization:
+	case ArtifactAudienceOrganization:
 		return true
-	case Private:
+	case ArtifactAudiencePrivate:
 		return true
-	case Repository:
+	case ArtifactAudienceRepository:
 		return true
 	default:
 		return false
@@ -292,6 +292,7 @@ const (
 	BranchCheckKindApprovals        BranchCheckKind = "approvals"
 	BranchCheckKindChangesRequested BranchCheckKind = "changes_requested"
 	BranchCheckKindLinearHistory    BranchCheckKind = "linear_history"
+	BranchCheckKindReviewer         BranchCheckKind = "reviewer"
 	BranchCheckKindUpToDate         BranchCheckKind = "up_to_date"
 )
 
@@ -307,6 +308,8 @@ func (e BranchCheckKind) Valid() bool {
 	case BranchCheckKindChangesRequested:
 		return true
 	case BranchCheckKindLinearHistory:
+		return true
+	case BranchCheckKindReviewer:
 		return true
 	case BranchCheckKindUpToDate:
 		return true
@@ -573,6 +576,99 @@ func (e ReviewState) Valid() bool {
 	}
 }
 
+// Defines values for ReviewTaskState.
+const (
+	ReviewTaskStateCancelled ReviewTaskState = "cancelled"
+	ReviewTaskStateFailed    ReviewTaskState = "failed"
+	ReviewTaskStateQueued    ReviewTaskState = "queued"
+	ReviewTaskStateRunning   ReviewTaskState = "running"
+	ReviewTaskStateSucceeded ReviewTaskState = "succeeded"
+	ReviewTaskStateWaiting   ReviewTaskState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ReviewTaskState enum.
+func (e ReviewTaskState) Valid() bool {
+	switch e {
+	case ReviewTaskStateCancelled:
+		return true
+	case ReviewTaskStateFailed:
+		return true
+	case ReviewTaskStateQueued:
+		return true
+	case ReviewTaskStateRunning:
+		return true
+	case ReviewTaskStateSucceeded:
+		return true
+	case ReviewTaskStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewerCheckState.
+const (
+	ReviewerCheckStateApproved         ReviewerCheckState = "approved"
+	ReviewerCheckStateCancelled        ReviewerCheckState = "cancelled"
+	ReviewerCheckStateChangesRequested ReviewerCheckState = "changes_requested"
+	ReviewerCheckStateFailed           ReviewerCheckState = "failed"
+	ReviewerCheckStateMissing          ReviewerCheckState = "missing"
+	ReviewerCheckStateNotApproved      ReviewerCheckState = "not_approved"
+	ReviewerCheckStateNotReviewing     ReviewerCheckState = "not_reviewing"
+	ReviewerCheckStateQueued           ReviewerCheckState = "queued"
+	ReviewerCheckStateRunning          ReviewerCheckState = "running"
+	ReviewerCheckStateUnreviewed       ReviewerCheckState = "unreviewed"
+	ReviewerCheckStateWaiting          ReviewerCheckState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ReviewerCheckState enum.
+func (e ReviewerCheckState) Valid() bool {
+	switch e {
+	case ReviewerCheckStateApproved:
+		return true
+	case ReviewerCheckStateCancelled:
+		return true
+	case ReviewerCheckStateChangesRequested:
+		return true
+	case ReviewerCheckStateFailed:
+		return true
+	case ReviewerCheckStateMissing:
+		return true
+	case ReviewerCheckStateNotApproved:
+		return true
+	case ReviewerCheckStateNotReviewing:
+		return true
+	case ReviewerCheckStateQueued:
+		return true
+	case ReviewerCheckStateRunning:
+		return true
+	case ReviewerCheckStateUnreviewed:
+		return true
+	case ReviewerCheckStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReviewerLevel.
+const (
+	ReviewerLevelOrganization ReviewerLevel = "organization"
+	ReviewerLevelRepository   ReviewerLevel = "repository"
+)
+
+// Valid indicates whether the value is a known member of the ReviewerLevel enum.
+func (e ReviewerLevel) Valid() bool {
+	switch e {
+	case ReviewerLevelOrganization:
+		return true
+	case ReviewerLevelRepository:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskState.
 const (
 	TaskStateCancelled TaskState = "cancelled"
@@ -651,10 +747,14 @@ func (e TreeEntryKind) Valid() bool {
 	}
 }
 
-// AICheckState For ai, how the AI reviewer's approval of the head stands: waiting, queued or running, its review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its task for the head, with the reason; no_model, suspended or off, the reviewer reviewing none of the branch's pushes, for want of a model, suspended, or left out by main's /cobranch-review.yaml; missing, an organization without its reviewer.
+// AICheckState Deprecated: how the built-in reviewer's approval stood for kind ai, which Cobranch works out no more.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type AICheckState string
 
-// AIReview The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
+// AIReview Deprecated, and always left out: Cobranch has no built-in reviewer, and a branch's reviewTasks list the review task of each agent reviewing its head. Was the AI reviewer's latest task for a branch's head.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type AIReview struct {
 	// Reason Why it waits, failed or was cancelled; left out otherwise.
 	Reason *string `json:"reason,omitempty"`
@@ -680,7 +780,7 @@ type Annotation struct {
 	Link string `json:"link"`
 	Name string `json:"name"`
 
-	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
 	// StartedAt When its run started, when it was set or when it last went back from failed or successful to pending or in_progress.
@@ -756,7 +856,7 @@ type ArchivedBranch struct {
 
 // Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
 type Artifact struct {
-	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
 
 	// Audience Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
@@ -766,7 +866,7 @@ type Artifact struct {
 	Branch    *string    `json:"branch,omitempty"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 
-	// CreatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// CreatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CreatedBy *Principal `json:"createdBy,omitempty"`
 
 	// Head Its newest version's number, the one it shows.
@@ -783,7 +883,7 @@ type Artifact struct {
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
 
-	// Owner Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Owner Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Owner *Principal `json:"owner,omitempty"`
 
 	// Permissions What the caller holds on it, sorted; getArtifact answers it all, a list which of artifacts.list and artifacts.read.
@@ -804,7 +904,7 @@ type Artifact struct {
 	Title      string     `json:"title"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
 
-	// UpdatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// UpdatedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	UpdatedBy *Principal `json:"updatedBy,omitempty"`
 
 	// Version Its version, which every change and every new version bumps, and its ETag carries.
@@ -836,7 +936,7 @@ type ArtifactRepository struct {
 type ArtifactVersion struct {
 	ArtifactID openapi_types.UUID `json:"artifactID"`
 
-	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Author *Principal `json:"author,omitempty"`
 
 	// Body Its text; getArtifactVersion alone answers it.
@@ -861,7 +961,7 @@ type ArtifactVersion struct {
 
 // AutoMerge A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is Ready, as if they pressed Merge, by method. Left out of a branch while it is off, and of every branch a visitor reads.
 type AutoMerge struct {
-	// Holder Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Holder Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Holder Principal `json:"holder"`
 
 	// Method How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
@@ -878,7 +978,7 @@ type AutoMerge struct {
 type AutoMergeEnded struct {
 	At time.Time `json:"at"`
 
-	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	By *Principal `json:"by,omitempty"`
 
 	// Head The head the merge took in, the push moved the branch to, or the merge was refused or archived at.
@@ -899,7 +999,8 @@ type Branch struct {
 	// Ahead How many commits it has that its base lacks; left out until a push works it out.
 	Ahead *int `json:"ahead,omitempty"`
 
-	// AiReview The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
+	// AiReview Deprecated, and always left out: Cobranch has no built-in reviewer, and a branch's reviewTasks list the review task of each agent reviewing its head. Was the AI reviewer's latest task for a branch's head.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AiReview *AIReview `json:"aiReview,omitempty"`
 
 	// ArchivePolicy When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never, and a policy that archives nothing leaves both out. A branch the policy doesn't apply to leaves it out: main, one main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task works on waits for the task.
@@ -948,10 +1049,13 @@ type Branch struct {
 	// Requirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
 	Requirements *MergeRequirements `json:"requirements,omitempty"`
 
+	// ReviewTasks The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, and left out of main, whose pushes are never reviewed, and for a visitor, who reads no agent's work.
+	ReviewTasks *[]ReviewTask `json:"reviewTasks,omitempty"`
+
 	// SettingsError Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it does. Left out when it parses, or there is none.
 	SettingsError *string `json:"settingsError,omitempty"`
 
-	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI reviewer's task for its head is open where the base requires its approval or its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 
 	// UpdatedAt When a push last moved it.
@@ -960,30 +1064,37 @@ type Branch struct {
 
 // BranchCheck One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
-	// AiState For ai, how the AI reviewer's approval stands; for approvals that fall short, its open review task of the head (waiting, queued or running), which keeps the branch Processing.
+	// AgentID For reviewer, the agent that has the name; left out when none has it.
+	AgentID *openapi_types.UUID `json:"agentID,omitempty"`
+
+	// AiState Deprecated, and always left out, as kind ai is.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AiState *AICheckState `json:"aiState,omitempty"`
 
 	// Count For linear_history, the merges among its commits to merge; for approvals, the approvals that count; for up_to_date, the commits of its base it lacks.
 	Count *int `json:"count,omitempty"`
 
-	// Kind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
+	// Kind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, an agent whose own approval of its head is required, as the base names it under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
 	Kind BranchCheckKind `json:"kind"`
 	Met  bool            `json:"met"`
 
-	// Name The required annotation's name, for annotation; the reviewer's display name, for changes_requested.
+	// Name The required annotation's name, for annotation; the agent's name, as required, for reviewer.
 	Name *string `json:"name,omitempty"`
 
-	// Reason For ai, why the AI reviewer's task for the head failed or was cancelled.
+	// Reason For reviewer, why the agent's task for the head failed or was cancelled.
 	Reason *string `json:"reason,omitempty"`
 
 	// Required For approvals, how many the base requires.
 	Required *int `json:"required,omitempty"`
 
+	// ReviewerState For reviewer, how the agent's approval stands; for approvals that fall short, the state of an open review task of the head (waiting, queued or running), which keeps the branch Processing.
+	ReviewerState *ReviewerCheckState `json:"reviewerState,omitempty"`
+
 	// Status Where an annotation stands, in any order its principal sets them.
 	Status *AnnotationStatus `json:"status,omitempty"`
 }
 
-// BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
+// BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, an agent whose own approval of its head is required, as the base names it under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
 type BranchCheckKind string
 
 // BranchDescription What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
@@ -1026,14 +1137,14 @@ type BranchMerge struct {
 	// At When Cobranch recorded the push.
 	At time.Time `json:"at"`
 
-	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	By *Principal `json:"by,omitempty"`
 
 	// Head The head it brought into the base.
 	Head string `json:"head"`
 }
 
-// BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI reviewer's task for its head is open where the base requires its approval or its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+// BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 type BranchStatus string
 
 // ChatAnchor Points a thread at lines startLine to endLine of the file at path of a commit; it stays there when the branch moves on.
@@ -1063,7 +1174,7 @@ type ChatMessage struct {
 	// Artifact The artifact a message names, which the conversation draws as a card that opens it; absent for none, and once the artifact is deleted. The card shows to whoever reads the thread, and the artifact opens only for those whose grants reach it.
 	Artifact *ChatArtifact `json:"artifact,omitempty"`
 
-	// AskedAgent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// AskedAgent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	AskedAgent *Principal `json:"askedAgent,omitempty"`
 
 	// AskedTaskID The task it asked an agent for; absent for a message that asked nobody, once the task is deleted, and for a visitor.
@@ -1072,7 +1183,7 @@ type ChatMessage struct {
 	// AskedTaskNumber That task's number in its organization.
 	AskedTaskNumber *int64 `json:"askedTaskNumber,omitempty"`
 
-	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Author *Principal `json:"author,omitempty"`
 
 	// Body Its Markdown; empty once it is deleted.
@@ -1082,7 +1193,7 @@ type ChatMessage struct {
 	// DeletedAt When it was deleted; absent while it is there.
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 
-	// DeletedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// DeletedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	DeletedBy *Principal `json:"deletedBy,omitempty"`
 
 	// EditedAt When its author last edited it; absent until they do.
@@ -1134,13 +1245,13 @@ type ChatThread struct {
 	// ResolvedAt When it was resolved; absent while it is open.
 	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`
 
-	// ResolvedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// ResolvedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	ResolvedBy *Principal `json:"resolvedBy,omitempty"`
 
 	// ReviewID The review the thread is a comment of, which opened it; absent for a thread started in the chat, and once its review is gone.
 	ReviewID *openapi_types.UUID `json:"reviewID,omitempty"`
 
-	// StartedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// StartedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	StartedBy *Principal `json:"startedBy,omitempty"`
 
 	// Version Counts its changes and its messages' from 1. Its ETag is this number and a digest of how it reads, which the branch's head, the slugs its links name and its people's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
@@ -1370,7 +1481,7 @@ type IssueBranch struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
-	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI reviewer's task for its head is open where the base requires its approval or its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 }
 
@@ -1412,7 +1523,7 @@ type MergeRequirements struct {
 	// LinearHistory Whether no merge commit may come in.
 	LinearHistory bool `json:"linearHistory"`
 
-	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
 }
 
@@ -1501,14 +1612,14 @@ type Person struct {
 	Email string    `json:"email"`
 	Name  string    `json:"name"`
 
-	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Principal *Principal `json:"principal,omitempty"`
 
 	// Zone The zone the commit wrote its time in, such as +0200.
 	Zone string `json:"zone"`
 }
 
-// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+// Principal Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 type Principal struct {
 	DisplayName string             `json:"displayName"`
 	Id          openapi_types.UUID `json:"id"`
@@ -1544,7 +1655,7 @@ type Push struct {
 	Branches []string           `json:"branches"`
 	Id       openapi_types.UUID `json:"id"`
 
-	// Pusher Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Pusher Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Pusher *Principal `json:"pusher,omitempty"`
 
 	// Transport How the push came; api for a merge or a branch deletion asked of Cobranch.
@@ -1553,6 +1664,40 @@ type Push struct {
 
 // PushTransport How the push came; api for a merge or a branch deletion asked of Cobranch.
 type PushTransport string
+
+// RepositoryReviewer A reviewer of a repository's pushes, of either level.
+type RepositoryReviewer struct {
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Agent *Principal `json:"agent,omitempty"`
+
+	// AgentName The agent's name as the reviewer names it.
+	AgentName    string   `json:"agentName"`
+	Branches     []string `json:"branches"`
+	Include      []string `json:"include"`
+	Instructions string   `json:"instructions"`
+
+	// Level Where a reviewer is defined; organization, in the organization's settings; repository, in the repository's main /cobranch.yaml.
+	Level ReviewerLevel `json:"level"`
+
+	// Line The line of a repository's reviewer in main's /cobranch.yaml.
+	Line         *int     `json:"line,omitempty"`
+	MaxDiffLines int      `json:"maxDiffLines"`
+	Paths        []string `json:"paths"`
+
+	// Repositories An organization's reviewer's patterns of repositories' slugs.
+	Repositories *[]string `json:"repositories,omitempty"`
+
+	// Required Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
+	Required bool `json:"required"`
+
+	// ReviewerID An organization's reviewer's ID, where it changes.
+	ReviewerID *openapi_types.UUID `json:"reviewerID,omitempty"`
+}
+
+// RepositoryReviewerList defines model for RepositoryReviewerList.
+type RepositoryReviewerList struct {
+	Reviewers []RepositoryReviewer `json:"reviewers"`
+}
 
 // Review A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
 type Review struct {
@@ -1566,7 +1711,7 @@ type Review struct {
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Reviewer Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Reviewer Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Reviewer *Principal `json:"reviewer,omitempty"`
 
 	// ReviewerKind Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people, agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's; jobs' don't.
@@ -1604,14 +1749,44 @@ type ReviewInput struct {
 	State ReviewState `json:"state"`
 }
 
-// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 type ReviewRequirements struct {
-	Approvals        int  `json:"approvals"`
+	Approvals int `json:"approvals"`
+
+	// RequiresAIReview Deprecated, and always false: Cobranch has no built-in reviewer.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RequiresAIReview bool `json:"requiresAIReview"`
+
+	// Reviewers The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20.
+	Reviewers []string `json:"reviewers"`
 }
 
 // ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
 type ReviewState string
+
+// ReviewTask An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's.
+type ReviewTask struct {
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Agent Principal `json:"agent"`
+
+	// Reason Why it waits, failed or was cancelled; left out otherwise.
+	Reason *string `json:"reason,omitempty"`
+
+	// State waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
+	State ReviewTaskState `json:"state"`
+
+	// TaskNumber The task's number among its organization's tasks.
+	TaskNumber int64 `json:"taskNumber"`
+}
+
+// ReviewTaskState waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
+type ReviewTaskState string
+
+// ReviewerCheckState For reviewer, how a required agent's approval of the head stands: waiting, queued or running, its review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its task for the head, with the reason; not_reviewing, none of the agent's reviewers takes the branch's head; missing, no agent of the repository's or its organization's has the name.
+type ReviewerCheckState string
+
+// ReviewerLevel Where a reviewer is defined; organization, in the organization's settings; repository, in the repository's main /cobranch.yaml.
+type ReviewerLevel string
 
 // Role A role granted at the organization, built in or its own.
 type Role struct {
@@ -1630,17 +1805,17 @@ type Role struct {
 
 // Task A task of one of the organization's agents, which the organization numbers.
 type Task struct {
-	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent Principal `json:"agent"`
 
-	// AssignedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// AssignedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	AssignedBy *Principal `json:"assignedBy,omitempty"`
 	Branch     *string    `json:"branch,omitempty"`
 
 	// BranchID The branch of that repository it works on; absent for none.
 	BranchID *openapi_types.UUID `json:"branchID,omitempty"`
 
-	// CancelledBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// CancelledBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CancelledBy *Principal `json:"cancelledBy,omitempty"`
 
 	// Cap The most it may spend, its agent's cap, in US dollars; absent for none. It fails once it reaches it.
@@ -2125,6 +2300,15 @@ type ListRepositoryConversationUpdatesParams struct {
 
 	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
 	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+}
+
+// ListRepositoryReviewersParams defines parameters for ListRepositoryReviewers.
+type ListRepositoryReviewersParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
 // GetTreeParams defines parameters for GetTree.
@@ -2712,6 +2896,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 	ListRepositoryConversationUpdates(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+	ListRepositoryReviewers(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTree The directory at a path of the commit a ref names, its directories first and then its files, each by name, with its README; takes repo.read. It reads the Git server: an installation without one answers 503.
 	//
@@ -3810,6 +3999,21 @@ func (c *Client) PostRepositoryConversationMessage(ctx context.Context, org Org,
 // Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 func (c *Client) ListRepositoryConversationUpdates(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListRepositoryConversationUpdatesRequest(c.Server, org, repo, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+func (c *Client) ListRepositoryReviewers(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRepositoryReviewersRequest(c.Server, org, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -7375,6 +7579,89 @@ func NewListRepositoryConversationUpdatesRequest(server string, org Org, repo Re
 	return req, nil
 }
 
+// NewListRepositoryReviewersRequest constructs an http.Request for the ListRepositoryReviewers method
+func NewListRepositoryReviewersRequest(server string, org Org, repo Repo, params *ListRepositoryReviewersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/reviewers", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.WaitSeconds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetTreeRequest constructs an http.Request for the GetTree method
 func NewGetTreeRequest(server string, org Org, repo Repo, params *GetTreeParams) (*http.Request, error) {
 	var err error
@@ -8264,6 +8551,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 	ListRepositoryConversationUpdatesWithResponse(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*ListRepositoryConversationUpdatesResponse, error)
+
+	// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+	ListRepositoryReviewersWithResponse(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*ListRepositoryReviewersResponse, error)
 
 	// GetTreeWithResponse The directory at a path of the commit a ref names, its directories first and then its files, each by name, with its README; takes repo.read. It reads the Git server: an installation without one answers 503.
 	//
@@ -12588,6 +12882,96 @@ func (r ListRepositoryConversationUpdatesResponse) ContentType() string {
 	return ""
 }
 
+// ListRepositoryReviewersResponse200Headers the declared response headers of an HTTP 200 response for ListRepositoryReviewers
+type ListRepositoryReviewersResponse200Headers struct {
+	ETag string
+}
+
+// ListRepositoryReviewersResponse304Headers the declared response headers of an HTTP 304 response for ListRepositoryReviewers
+type ListRepositoryReviewersResponse304Headers struct {
+	ETag string
+}
+
+type ListRepositoryReviewersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RepositoryReviewerList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListRepositoryReviewersResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *ListRepositoryReviewersResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRepositoryReviewersResponse) GetJSON200() *RepositoryReviewerList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRepositoryReviewersResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRepositoryReviewersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRepositoryReviewersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRepositoryReviewersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRepositoryReviewersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetTreeResponse200Headers the declared response headers of an HTTP 200 response for GetTree
 type GetTreeResponse200Headers struct {
 	ETag string
@@ -13827,6 +14211,19 @@ func (c *ClientWithResponses) ListRepositoryConversationUpdatesWithResponse(ctx 
 		return nil, err
 	}
 	return ParseListRepositoryConversationUpdatesResponse(rsp)
+}
+
+// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
+func (c *ClientWithResponses) ListRepositoryReviewersWithResponse(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*ListRepositoryReviewersResponse, error) {
+	rsp, err := c.ListRepositoryReviewers(ctx, org, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRepositoryReviewersResponse(rsp)
 }
 
 // GetTreeWithResponse The directory at a path of the commit a ref names, its directories first and then its files, each by name, with its README; takes repo.read. It reads the Git server: an installation without one answers 503.
@@ -17840,6 +18237,93 @@ func ParseListRepositoryConversationUpdatesResponse(rsp *http.Response) (*ListRe
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseListRepositoryReviewersResponse parses an HTTP response from a ListRepositoryReviewersWithResponse call
+func ParseListRepositoryReviewersResponse(rsp *http.Response) (*ListRepositoryReviewersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRepositoryReviewersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RepositoryReviewerList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListRepositoryReviewersResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers ListRepositoryReviewersResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers304 = &headers
 	}
 
 	return response, nil

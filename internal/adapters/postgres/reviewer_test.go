@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -17,10 +19,9 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// TestOrgStoreCreateMakesReviewer checks that an organization is created with its AI reviewer, whoever creates it: a
-// built-in agent nobody created, holding Automation at the organization and so reading, reviewing and posting in its
-// repositories, but neither pushing nor managing.
-func TestOrgStoreCreateMakesReviewer(t *testing.T) {
+// TestOrgStoreCreateMakesNoAgent checks that an organization is created without agents, whoever creates it: Cobranch
+// ships no reviewer, so nothing reviews until the organization defines one.
+func TestOrgStoreCreateMakesNoAgent(t *testing.T) {
 	t.Parallel()
 	f := newOrgFixture(t)
 	ctx := context.Background()
@@ -28,33 +29,11 @@ func TestOrgStoreCreateMakesReviewer(t *testing.T) {
 	if err := f.s.CreateFor(ctx, f.olivia, f.nia, globex); err != nil {
 		t.Fatal(err)
 	}
-	for _, tt := range []struct {
-		name string
-		org  uuid.UUID
-	}{
-		{name: "an organization its owner created", org: f.acme.ID},
-		{name: "an organization created for its owner", org: globex.ID},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			list, err := NewAgentStore(f.pool).Agents(ctx, tt.org)
-			if err != nil || len(list) != 1 {
-				t.Fatalf("Agents() = %+v, %v; want the AI reviewer alone", list, err)
-			}
-			r := list[0]
-			want := []agents.Grant{{RoleID: auth.RoleOrgAutomation, RoleName: "Automation"}}
-			if r.Name != agents.ReviewerName || !r.BuiltIn || r.Purpose != agents.PurposeReview || r.CreatedBy != nil || !slices.Equal(r.Grants, want) {
-				t.Errorf("the AI reviewer = %+v, want a built-in reviewer holding %+v", r, want)
-			}
-			held, err := f.s.Permissions(ctx, r.ID, auth.ScopeOrganization, tt.org)
-			if err != nil || !slices.Contains(held, "org.read") || !slices.Contains(held, "reviews.submit") || slices.Contains(held, "repo.push") ||
-				slices.Contains(held, "org.manage") {
-				t.Errorf("the AI reviewer holds %v (%v), want Automation's permissions", held, err)
-			}
-			var n int
-			if err := f.pool.QueryRow(ctx, "SELECT count(*) FROM events WHERE kind = 'agent.created' AND subject_id = $1 AND actor_id = $2", r.ID, f.olivia).Scan(&n); err != nil || n != 1 {
-				t.Errorf("agent.created events of the AI reviewer by its organization's creator = %d, %v; want 1", n, err)
-			}
-		})
+	if list, err := NewAgentStore(f.pool).Agents(ctx, globex.ID); err != nil || len(list) != 0 {
+		t.Errorf("Agents() = %+v, %v; want none", list, err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind = 'agent.created' AND org_id = $1", globex.ID); n != 0 {
+		t.Errorf("agent.created events of the new organization = %d, want none", n)
 	}
 }
 
@@ -69,6 +48,8 @@ func TestReviewerMigrationMakesReviewers(t *testing.T) {
 	if err := schema.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// Migration 00116 makes the reviewers ordinary agents; this test is of what they were before it.
+	upgraded := newSchema(t, pool, migrationsBefore(t, "00116"))
 	tests := []struct {
 		name   string
 		agents []string
@@ -83,8 +64,7 @@ func TestReviewerMigrationMakesReviewers(t *testing.T) {
 	for i, tt := range tests {
 		orgIDs[i] = insertOrganizationWithAgents(ctx, t, pool, tt.agents)
 	}
-	full := newSchema(t, pool, migrations.FS, migrations.Go...)
-	if err := full.Migrate(ctx); err != nil {
+	if err := upgraded.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for i, tt := range tests {
@@ -96,7 +76,7 @@ func TestReviewerMigrationMakesReviewers(t *testing.T) {
 			}
 		})
 	}
-	if _, err := full.provider.DownTo(ctx, 39); err != nil {
+	if _, err := upgraded.provider.DownTo(ctx, 39); err != nil {
 		t.Fatal(err)
 	}
 	if n := count(t, pool, "SELECT count(*) FROM principals WHERE kind = 'agent'"); n != 4 {
@@ -195,11 +175,7 @@ func TestAgentStoreAssignReview(t *testing.T) {
 	t.Parallel()
 	f := newAgentFixture(t)
 	ctx := context.Background()
-	list, err := f.a.Agents(ctx, f.acme.ID)
-	if err != nil || len(list) == 0 || list[0].Purpose != agents.PurposeReview {
-		t.Fatalf("Agents() = %+v, %v; want the AI reviewer first", list, err)
-	}
-	reviewer := list[0]
+	reviewer := f.created(t, "Critic")
 	tests := []struct {
 		name     string
 		kind     string
@@ -238,18 +214,18 @@ func TestAgentStoreAssignReview(t *testing.T) {
 	}
 }
 
-// TestReviewerSeed checks that seed 12 gives each demo organization one AI reviewer holding Automation: its own on a
-// fresh demo installation, where the seeds make the organizations after the schema's migrations, and the one migration
-// 00040 made on a demo installation upgraded in place, without a second.
+// TestReviewerSeed checks that seed 12 gives the demo organizations no reviewer any more: none on a fresh demo
+// installation, and on a demo installation upgraded in place the agents migration 00040 made, which migration 00116
+// makes ordinary agents.
 func TestReviewerSeed(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name     string
 		upgraded bool
-		wantIDs  int
+		want     int
 	}{
-		{name: "a fresh demo installation", wantIDs: 2},
-		{name: "a demo installation upgraded in place", upgraded: true},
+		{name: "a fresh demo installation"},
+		{name: "a demo installation upgraded in place", upgraded: true, want: 2},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -264,12 +240,11 @@ func TestReviewerSeed(t *testing.T) {
 				t.Fatal(err)
 			}
 			seed(t, pool, seeds.Go)
-			var reviewers, seeded int
-			if err := pool.QueryRow(context.Background(), "SELECT count(*), count(*) FILTER (WHERE a.principal_id::text LIKE '00000000-0000-7000-8000-00000000d7%') FROM organizations o "+
-				"JOIN agents a ON a.org_id = o.id AND a.purpose = 'review' JOIN grants g ON g.principal_id = a.principal_id AND g.role_id = $1 AND g.scope_id = o.id",
-				auth.RoleOrgAutomation).Scan(&reviewers, &seeded); err != nil || reviewers != 2 || seeded != tt.wantIDs {
-				t.Errorf("reviewers holding Automation = %d, %d of them the seed's (%v); want one for each of the 2 demo organizations, %d the seed's",
-					reviewers, seeded, err, tt.wantIDs)
+			if n := count(t, pool, "SELECT count(*) FROM agents WHERE built_in OR purpose IS NOT NULL"); n != 0 {
+				t.Errorf("built-in agents = %d, want none", n)
+			}
+			if n := count(t, pool, "SELECT count(*) FROM agents WHERE name = 'AI reviewer'"); n != tt.want {
+				t.Errorf("agents named AI reviewer = %d, want %d", n, tt.want)
 			}
 		})
 	}
@@ -289,8 +264,7 @@ func TestReviewTasksMigrationMakesMissingReviewers(t *testing.T) {
 	with := insertOrganizationWithAgents(ctx, t, pool, nil)
 	exec(ctx, t, pool, `WITH p AS (INSERT INTO principals (id, kind, display_name, org_id) VALUES (uuidv7(), 'agent', 'Critic', $1) RETURNING id)
 		INSERT INTO agents (principal_id, org_id, name, built_in, purpose) SELECT id, $1, 'Critic', true, 'review' FROM p`, with)
-	full := newSchema(t, pool, migrations.FS, migrations.Go...)
-	if err := full.Migrate(ctx); err != nil {
+	if err := newSchema(t, pool, migrationsBefore(t, "00116")).Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct {
@@ -318,4 +292,88 @@ func TestReviewTasksMigrationMakesMissingReviewers(t *testing.T) {
 			t.Errorf("%s: reviewers = %q, want %q", tt.name, names, tt.want)
 		}
 	}
+}
+
+// TestReviewAgentsMigration checks that migration 00116 makes each organization's built-in reviewer an ordinary agent,
+// clearing only the description Cobranch gave it, drops the stored requirement of its approval, and works out again
+// the statuses whose checks held its approval or a change request.
+func TestReviewAgentsMigration(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	pool := testDatabase(t)
+	org, other, repo := builtInReviewers(ctx, t, pool)
+	upToDate := `{"kind": "up_to_date", "met": true}`
+	tests := []struct {
+		name, status, checks string
+		ahead                int
+		wantStatus           string
+		wantChecks           string
+	}{
+		{name: "held by the reviewer's approval alone", status: "blocked", ahead: 1, checks: `[{"kind": "ai", "ai": "unreviewed", "met": false}, ` + upToDate + `]`,
+			wantStatus: "ready", wantChecks: `[` + upToDate + `]`},
+		{name: "approvals waiting for its task", status: "processing", ahead: 1,
+			checks:     `[{"kind": "approvals", "required": 1, "ai": "queued", "met": false}, ` + upToDate + `]`,
+			wantStatus: "processing", wantChecks: `[{"kind": "approvals", "required": 1, "reviewer": "queued", "met": false}, ` + upToDate + `]`},
+		{name: "a change request", status: "blocked", ahead: 1,
+			checks:     `[{"kind": "approvals", "count": 1, "required": 1, "met": true}, {"kind": "changes_requested", "name": "Dana", "met": false}, ` + upToDate + `]`,
+			wantStatus: "ready", wantChecks: `[{"kind": "approvals", "count": 1, "required": 1, "met": true}, ` + upToDate + `]`},
+		{name: "behind its base too", status: "blocked", ahead: 1, checks: `[{"kind": "ai", "met": false}, {"kind": "up_to_date", "count": 2, "met": false}]`,
+			wantStatus: "blocked", wantChecks: `[{"kind": "up_to_date", "count": 2, "met": false}]`},
+		{name: "with nothing to merge", status: "processing", checks: `[{"kind": "ai", "ai": "running", "met": false}, ` + upToDate + `]`,
+			wantStatus: "empty", wantChecks: `[` + upToDate + `]`},
+		{name: "without its checks", status: "blocked", ahead: 1, checks: `[{"kind": "up_to_date", "count": 1, "met": false}]`,
+			wantStatus: "blocked", wantChecks: `[{"kind": "up_to_date", "count": 1, "met": false}]`},
+	}
+	ids := make([]uuid.UUID, len(tests))
+	for i, tt := range tests {
+		ids[i] = uuid.New()
+		exec(ctx, t, pool, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, base, ahead, behind, status, checks)
+			VALUES ($1, $2, $3, $4, $5, now(), now(), 'main', $6, 0, $7, $8)`, ids[i], org, repo, fmt.Sprintf("b%d", i), strings.Repeat("c", 40), tt.ahead, tt.status, tt.checks)
+	}
+	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var status string
+			var same bool
+			if err := pool.QueryRow(ctx, "SELECT status, checks = $2::jsonb FROM branches WHERE id = $1", ids[i], tt.wantChecks).Scan(&status, &same); err != nil {
+				t.Fatal(err)
+			}
+			if status != tt.wantStatus || !same {
+				t.Errorf("status = %s, checks as wanted %t; want %s with %s", status, same, tt.wantStatus, tt.wantChecks)
+			}
+		})
+	}
+	if n := count(t, pool, "SELECT count(*) FROM agents WHERE built_in OR purpose IS NOT NULL"); n != 0 {
+		t.Errorf("built-in agents = %d, want none", n)
+	}
+	if n := count(t, pool, "SELECT count(*) FROM agents WHERE (org_id = $1 AND description = '') OR (org_id = $2 AND description = 'Our reviewer.')", org, other); n != 2 {
+		t.Errorf("agents with their descriptions as wanted = %d, want 2", n)
+	}
+	if n := count(t, pool, "SELECT count(*) FROM merge_requirements WHERE requires_ai_review"); n != 0 {
+		t.Errorf("requirements of the reviewer's approval = %d, want none", n)
+	}
+}
+
+// builtInReviewers migrates pool to before migration 00116 and gives two organizations their built-in reviewers: the
+// organization of repository website, whose reviewer keeps the description Cobranch gave it and whose main requires
+// its approval, and another, whose reviewer's description was changed. It returns both organizations and the repository.
+func builtInReviewers(ctx context.Context, t *testing.T, pool *pgxpool.Pool) (org, other, repo uuid.UUID) {
+	t.Helper()
+	if err := newSchema(t, pool, migrationsBefore(t, "00116")).Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	repo = insertRepositories(ctx, t, pool, map[string][]string{"website": {"website"}})["website"]
+	if err := pool.QueryRow(ctx, "SELECT org_id FROM repositories WHERE id = $1", repo).Scan(&org); err != nil {
+		t.Fatal(err)
+	}
+	other = insertOrganizationWithAgents(ctx, t, pool, []string{"Critic"})
+	exec(ctx, t, pool, `WITH p AS (INSERT INTO principals (id, kind, display_name, org_id) VALUES (uuidv7(), 'agent', 'AI reviewer', $1) RETURNING id)
+		INSERT INTO agents (principal_id, org_id, name, description, built_in, purpose)
+		SELECT id, $1, 'AI reviewer', 'Reviews every push of a branch, as main''s /cobranch-review.yaml says, once it has a model.', true, 'review' FROM p`, org)
+	exec(ctx, t, pool, "UPDATE agents SET built_in = true, purpose = 'review', description = 'Our reviewer.' WHERE org_id = $1", other)
+	exec(ctx, t, pool, `INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, requires_ai_review)
+		VALUES ($1, 'main', $2, '{}', false, 1, true)`, repo, org)
+	return org, other, repo
 }

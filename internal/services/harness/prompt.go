@@ -11,8 +11,8 @@ func (r *run) request(s state) Request {
 	return Request{System: r.system(), Messages: s.messages, Tools: r.specs()}
 }
 
-// system is the system prompt: who the agent is and what it works on, how a task ends, the agent's standing
-// instructions, and its task's kind's.
+// system is the system prompt: who the agent is and what it works on, how a task ends, what its task's kind asks of
+// every task of it, the agent's standing instructions, and its task's kind's for this task.
 func (r *run) system() string {
 	t := r.work.Task
 	prompt := "You are " + t.Agent.DisplayName + ", an agent of the organization " + r.work.OrgSlug + " on Cobranch, " +
@@ -32,6 +32,9 @@ func (r *run) system() string {
 	prompt += "\n\nWork through the tools you have: your messages reach no one but the task's transcript. Once the task " +
 		"is done, or you find you can't do it, call finish, which ends the task."
 	prompt += r.where()
+	if r.kit.Lead != "" {
+		prompt += "\n\n" + r.kit.Lead
+	}
 	if r.work.AgentInstructions != "" {
 		prompt += "\n\nYour standing instructions, which every task of yours starts from:\n\n" + r.work.AgentInstructions
 	}

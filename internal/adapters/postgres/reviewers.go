@@ -84,7 +84,8 @@ func orgAgentNamed(ctx context.Context, q *queries.Queries, orgID uuid.UUID, nam
 	return agent, nil
 }
 
-// Create writes a reviewer of the organization's, of its own agent of in's name, and records the event.
+// Create writes a reviewer of the organization's, of its own agent of in's name, records the event, and works out
+// again the status of the organization's branches.
 func (s *ReviewerStore) Create(ctx context.Context, actor, orgID, id uuid.UUID, in reviewers.Input) (reviewers.Reviewer, error) {
 	var out reviewers.Reviewer
 	err := s.db.In(orgID).Transact(ctx, "creating the reviewer", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -100,7 +101,10 @@ func (s *ReviewerStore) Create(ctx context.Context, actor, orgID, id uuid.UUID, 
 		if out, err = readReviewer(ctx, q, orgID, id); err != nil {
 			return err
 		}
-		return orgEvent(ctx, q, &orgID, actor, "reviewer.created", id, map[string]any{"agent": agent.Name})
+		if err := orgEvent(ctx, q, &orgID, actor, "reviewer.created", id, map[string]any{"agent": agent.Name}); err != nil {
+			return err
+		}
+		return restatusOrg(ctx, q, orgID)
 	})
 	return out, err
 }
@@ -126,8 +130,8 @@ func lockReviewer(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID, 
 	return nil
 }
 
-// Update replaces what in sets of one of the organization's reviewers, if it is still at version, and records the
-// event.
+// Update replaces what in sets of one of the organization's reviewers, if it is still at version, records the event,
+// and works out again the status of the organization's branches.
 func (s *ReviewerStore) Update(ctx context.Context, actor, orgID, id uuid.UUID, version int64, in reviewers.Input) (reviewers.Reviewer, error) {
 	var out reviewers.Reviewer
 	err := s.db.In(orgID).Transact(ctx, "changing the reviewer", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -146,12 +150,16 @@ func (s *ReviewerStore) Update(ctx context.Context, actor, orgID, id uuid.UUID, 
 		if out, err = readReviewer(ctx, q, orgID, id); err != nil {
 			return err
 		}
-		return orgEvent(ctx, q, &orgID, actor, "reviewer.changed", id, map[string]any{"agent": agent.Name})
+		if err := orgEvent(ctx, q, &orgID, actor, "reviewer.changed", id, map[string]any{"agent": agent.Name}); err != nil {
+			return err
+		}
+		return restatusOrg(ctx, q, orgID)
 	})
 	return out, err
 }
 
-// Delete deletes one of the organization's reviewers, if it is still at version, and records the event.
+// Delete deletes one of the organization's reviewers, if it is still at version, records the event, and works out
+// again the status of the organization's branches.
 func (s *ReviewerStore) Delete(ctx context.Context, actor, orgID, id uuid.UUID, version int64) error {
 	return s.db.In(orgID).Transact(ctx, "deleting the reviewer", actor, func(ctx context.Context, q *queries.Queries) error {
 		if err := lockReviewer(ctx, q, orgID, id, version); err != nil {
@@ -164,7 +172,10 @@ func (s *ReviewerStore) Delete(ctx context.Context, actor, orgID, id uuid.UUID, 
 		if err := q.DeleteOrgReviewer(ctx, id, orgID); err != nil {
 			return fmt.Errorf("deleting the reviewer: %w", err)
 		}
-		return orgEvent(ctx, q, &orgID, actor, "reviewer.deleted", id, map[string]any{"agent": before.Agent.DisplayName})
+		if err := orgEvent(ctx, q, &orgID, actor, "reviewer.deleted", id, map[string]any{"agent": before.Agent.DisplayName}); err != nil {
+			return err
+		}
+		return restatusOrg(ctx, q, orgID)
 	})
 }
 
@@ -207,13 +218,11 @@ func (s *ReviewerStore) Repository(ctx context.Context, orgID, repoID uuid.UUID)
 // AgentsNamed finds the agents of names, by lower-case name: the repository's own of each unless it is retired, and
 // otherwise the organization's own.
 func (s *ReviewerStore) AgentsNamed(ctx context.Context, repoID uuid.UUID, names []string) (map[string]agents.Principal, error) {
-	rows, err := s.db.Of(Repositories, repoID).ReviewerAgentsNamed(ctx, repoID, names)
-	if err != nil {
-		return nil, fmt.Errorf("finding the agents: %w", err)
-	}
-	out := make(map[string]agents.Principal, len(rows))
-	for _, r := range rows {
-		out[r.Key] = agents.Principal{ID: r.PrincipalID, DisplayName: r.Name}
-	}
-	return out, nil
+	var out map[string]agents.Principal
+	err := s.db.Of(Repositories, repoID).Transact(ctx, "finding the reviewers' agents", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		found, err := agentsNamed(ctx, q, repoID, names)
+		out = found
+		return err
+	})
+	return out, err
 }

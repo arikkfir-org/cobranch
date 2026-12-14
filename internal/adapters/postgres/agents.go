@@ -78,7 +78,7 @@ func (s *AgentStore) Repository(ctx context.Context, orgID, repoID uuid.UUID) (s
 // agent is the domain's view of an agents row, with its creator's name and its repository's slug.
 func agent(a queries.Agent, creator, repoSlug *string) (agents.Agent, error) {
 	out := agents.Agent{ID: a.PrincipalID, OrgID: a.OrgID, Name: a.Name, Description: a.Description, Instructions: a.Instructions,
-		BuiltIn: a.BuiltIn, Purpose: orEmpty(a.Purpose), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, Version: a.Version,
+		BuiltIn: a.BuiltIn, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, Version: a.Version,
 		Image: a.Image, Secrets: map[string]uuid.UUID{}, Cap: usd(a.Cap), RetiredAt: a.RetiredAt}
 	if a.RepoID != nil {
 		out.RepoID, out.RepoSlug, out.Permissions, out.Line = *a.RepoID, orEmpty(repoSlug), a.Permissions, int(a.DeclarationLine)
@@ -180,7 +180,7 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 		return fmt.Errorf("inserting the agent's principal: %w", err)
 	}
 	if err := q.InsertAgent(ctx, queries.InsertAgentParams{ID: a.ID, OrgID: a.OrgID, Name: a.Name, Description: a.Description,
-		Instructions: a.Instructions, BuiltIn: a.BuiltIn, Purpose: optional(a.Purpose), CreatedBy: creator}); err != nil {
+		Instructions: a.Instructions, BuiltIn: a.BuiltIn, CreatedBy: creator}); err != nil {
 		return fmt.Errorf("inserting the agent: %w", err)
 	}
 	if err := q.StartOnDefaultModel(ctx, a.ID); err != nil {

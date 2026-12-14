@@ -84,8 +84,8 @@ ORDER BY rp.slug;
 -- RepositoryVisibilities lists the IDs of the organization's repositories that aren't Private, each with whether it is
 -- public: Anonymous holds a role on it and at the organization, whatever the installation allows. Any other is
 -- Internal, which a user besides its creator and the organization's Owners reads, through a grant on the repository or
--- a role at the organization. Agents and API keys don't count, so the AI reviewer, which reads every repository,
--- leaves them Private.
+-- a role at the organization. Agents and API keys don't count, so an agent that reads every repository leaves
+-- them Private.
 -- name: RepositoryVisibilities :many
 SELECT v.id, v.public FROM (
     SELECT rp.id,

@@ -145,6 +145,9 @@ func TestOrganizationSeesOnlyItsRows(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT (SELECT id FROM organizations WHERE slug = 'acme'), (SELECT id FROM organizations WHERE slug = 'globex')").Scan(&acme, &globex); err != nil {
 		t.Fatal(err)
 	}
+	// The seeds give the organizations no agent: one of Globex's reaches the agents' tables too.
+	exec(ctx, t, pool, `WITH p AS (INSERT INTO principals (id, kind, display_name, org_id) VALUES (uuidv7(), 'agent', 'Critic', $1) RETURNING id)
+		INSERT INTO agents (principal_id, org_id, name) SELECT id, $1, 'Critic' FROM p`, globex)
 	held := 0
 	for table := range orgTables(t, pool) {
 		if countRows(t, pool, "SELECT count(*) FROM "+pgx.Identifier{table}.Sanitize()+" WHERE org_id = '"+globex.String()+"'") > 0 {

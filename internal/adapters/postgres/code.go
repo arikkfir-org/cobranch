@@ -67,8 +67,8 @@ func (s *CodeStore) Branches(ctx context.Context, repoID uuid.UUID) ([]code.Bran
 	return out, nil
 }
 
-// withReviews sets the AI reviewer's latest task for its head on each of branches but the default, for a member: a
-// visitor reads no agent's work, which their role may not read at all, so their branches show none.
+// withReviews sets the latest review task of each agent reviewing its head on each of branches but the default, for a
+// member: a visitor reads no agent's work, which their role may not read at all, so their branches show none.
 func (s *CodeStore) withReviews(ctx context.Context, scope Scope, branches []code.Branch) error {
 	if auth.Visiting(ctx) {
 		return nil
@@ -86,14 +86,11 @@ func (s *CodeStore) withReviews(ctx context.Context, scope Scope, branches []cod
 	if err != nil {
 		return fmt.Errorf("reading the review tasks of the branches' heads: %w", err)
 	}
-	tasks := make(map[uuid.UUID]*code.AIReview, len(rows))
-	for _, r := range rows {
-		if r.BranchID != nil {
-			tasks[*r.BranchID] = &code.AIReview{TaskNumber: r.Number, State: code.ReviewTaskState(r.State), Reason: r.Reason}
-		}
-	}
+	tasks := reviewTasksOf(rows)
 	for i := range branches {
-		branches[i].AIReview = tasks[branches[i].ID]
+		if branches[i].Name != git.DefaultBranch {
+			branches[i].ReviewTasks = append([]code.ReviewTask{}, tasks[branches[i].ID]...)
+		}
 	}
 	return nil
 }
@@ -137,7 +134,7 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 		return nil, err
 	}
 	for i := range out {
-		out[i].AIReview, out[i].AutoMerge, out[i].AutoMergeEnded = branches[i].AIReview, branches[i].AutoMerge, branches[i].AutoMergeEnded
+		out[i].ReviewTasks, out[i].AutoMerge, out[i].AutoMergeEnded = branches[i].ReviewTasks, branches[i].AutoMerge, branches[i].AutoMergeEnded
 	}
 	return out, nil
 }
@@ -146,7 +143,7 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
 	return queries.LiveBranchesRow{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
-		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredAi: r.RequiredAi, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
+		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredReviewers: r.RequiredReviewers, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
 		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 }
 
@@ -377,7 +374,7 @@ func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 	if r.LinearHistory != nil {
 		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: r.RequiredAnnotations, LinearHistory: *r.LinearHistory}
 		if r.RequiredApprovals != nil {
-			b.Requirements.Reviews = &git.ReviewRequirements{Approvals: int(*r.RequiredApprovals), AI: r.RequiredAi != nil && *r.RequiredAi}
+			b.Requirements.Reviews = &git.ReviewRequirements{Approvals: int(*r.RequiredApprovals), Reviewers: nonNil(r.RequiredReviewers)}
 		}
 	}
 	if r.MergedHead != nil && r.MergedAt != nil {

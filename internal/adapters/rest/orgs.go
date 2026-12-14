@@ -131,9 +131,6 @@ var conflicts = map[error]string{
 	agents.ErrModelInUse:         "model.in_use",
 	code.ErrRunNotWaiting:        "run.not_waiting",
 	code.ErrReviewOff:            "review.off",
-	code.ErrNoReviewer:           "reviewer.missing",
-	code.ErrReviewerNoModel:      "reviewer.no_model",
-	code.ErrReviewerSuspended:    "reviewer.suspended",
 
 	code.ErrEnvironmentPaused:    "environment.paused",
 	code.ErrEnvironmentNotPaused: "environment.not_paused",
