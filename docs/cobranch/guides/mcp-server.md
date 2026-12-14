@@ -133,6 +133,25 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 
 Each takes the permission the REST API's operation takes, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
 
+### Repository settings, secrets and mirrors
+
+| Tool | What it does |
+| --- | --- |
+| `update_repository`, `delete_repository`, `set_repository_visibility` | Changes a repository's slug, name or description; deletes it with everything it holds; turns it public or private |
+| `get_directory_history` | What last changed a directory and each of its entries, as `git log -- path` tells it |
+| `list_repository_access`, `list_repository_roles`, `grant_repository_role`, `revoke_repository_role` | Who holds roles on a repository; the roles it grants; gives or takes one |
+| `list_secrets`, `list_repository_secrets`, `create_secret`, `create_repository_secret` | An organization's or a repository's secrets, by name; adds one |
+| `get_secret`, `replace_secret`, `delete_secret` | One secret, by its ID, without its value; renames it or replaces its value; deletes it |
+| `list_secret_access`, `grant_secret`, `revoke_secret` | Who receives a secret; lets a member, API key, job or agent receive it; takes that back |
+| `get_mirror_connection`, `create_mirror`, `list_mirrors`, `get_mirror` | How a repository would mirror to a remote, and the GitHub page a person opens for a GitHub one; adds a mirror; its mirrors; one of them |
+| `change_mirror`, `delete_mirror` | Pauses or resumes a mirror, or aims it at another remote; deletes it |
+| `get_mirror_plan`, `sync_mirror`, `list_mirror_syncs` | What a waiting mirror's sync would do; syncs it now, confirming that plan by `planID`; its history |
+| `list_publication_checks`, `start_publication_check`, `get_publication_check`, `decide_publication_finding` | A repository's checks for what looks like a secret in what publishing it would make public; starts one; one with its findings; fixes or dismisses a finding |
+| `…_organization_publication_check…`, `decide_organization_publication_finding` | The same for an organization's own content |
+| `list_log_findings`, `decide_log_finding` | What looks like a secret in a public repository's run logs; fixes or dismisses one |
+
+A secret's value goes in and never comes out: no tool answers it. Reading a repository's access, roles, mirrors and directory history takes `repo.read`. Changing its settings, and its publication checks and log findings, take `repo.manage`; its mirrors take `repo.mirrors.manage`, and `repo.manage` too for a public remote; its secrets take `secrets.manage` where they live. Granting a role on it takes `org.grants.manage` and every permission the role gives there, and granting a secret `org.grants.manage` and `secrets.read` on the secret.
+
 ### Webhooks
 
 | Tool | What it does |
