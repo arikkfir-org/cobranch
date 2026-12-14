@@ -39,6 +39,9 @@ func TestOrgStoreAPIKeys(t *testing.T) {
 	if held, _ := f.s.Permissions(ctx, key.ID, auth.ScopeOrganization, f.acme.ID); !slices.Contains(held, "org.read") {
 		t.Errorf("the key holds %v, want Member's permissions", held)
 	}
+	if own, err := f.s.OrganizationsOf(ctx, key.ID); err != nil || len(own) != 1 || own[0].ID != f.acme.ID {
+		t.Errorf("OrganizationsOf(the key) = %+v, %v, want its own organization alone", own, err)
+	}
 	auths := NewAuthStore(f.pool)
 	cred, principal, err := auths.Credential(ctx, hash)
 	if err != nil || cred.Kind != auth.CredentialAPIKey || cred.PrincipalID != key.ID || cred.Hint != keys[0].Secrets[0].Hint || principal.Kind != auth.KindAPIKey || principal.DisplayName != "Deploy" {

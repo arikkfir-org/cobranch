@@ -45,12 +45,15 @@ WHERE g.principal_id = @anonymous_id::uuid
     OR (g.scope = 'repository' AND g.scope_id IN (SELECT rp.id FROM repositories rp WHERE rp.org_id = @org_id::uuid)))
 RETURNING g.scope, g.scope_id;
 
--- OrganizationsOf lists the live organizations a user belongs to, by name, each with whether it is public, as
--- OrganizationBySlug says.
+-- OrganizationsOf lists the live organizations a principal belongs to, by name, each with whether it is public, as
+-- OrganizationBySlug says: those a user is a member of, and the one that owns a principal of an organization's, such
+-- as an API key.
 -- name: OrganizationsOf :many
 SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
-FROM organizations o JOIN memberships m ON m.org_id = o.id
-WHERE m.user_id = @user_id AND o.deleting_at IS NULL ORDER BY o.name, o.slug;
+FROM organizations o
+WHERE (EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.id AND m.user_id = @principal_id)
+    OR EXISTS (SELECT 1 FROM principals p WHERE p.id = @principal_id AND p.org_id = o.id))
+  AND o.deleting_at IS NULL ORDER BY o.name, o.slug;
 
 -- ListenOrganizations has the connection hear the notifications that migration 00065's triggers send when a
 -- membership, a grant, an organization or one of its roles changes, naming the principal or the organization.

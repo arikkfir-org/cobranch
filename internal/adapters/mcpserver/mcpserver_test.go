@@ -1,0 +1,401 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"cobranch.dev/internal/services/auth"
+)
+
+// seen is a request the fake REST API received.
+type seen struct {
+	method        string
+	target        string
+	authorization string
+	body          string
+}
+
+// fakeREST is a REST API that answers what a test sets for each path, and remembers every request but the
+// credential's checks.
+type fakeREST struct {
+	mu       sync.Mutex
+	requests []seen
+	// answers are the status, the Link header and the body for a method and a path, such as "GET /v1/orgs/acme/repos".
+	answers map[string]fakeAnswer
+	// meStatus is what GET /v1/me answers; 200 when zero.
+	meStatus int
+}
+
+type fakeAnswer struct {
+	status int
+	link   string
+	body   string
+}
+
+func (f *fakeREST) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body) // a test's own request; an unread body fails its assertions
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if r.URL.Path == "/v1/me" && f.meStatus != 0 && f.meStatus != http.StatusOK {
+		w.WriteHeader(f.meStatus)
+		return
+	}
+	f.requests = append(f.requests, seen{method: r.Method, target: r.URL.RequestURI(), authorization: r.Header.Get("Authorization"), body: string(body)})
+	a, found := f.answers[r.Method+" "+r.URL.Path]
+	if !found {
+		a = fakeAnswer{status: http.StatusOK, body: `{"id":"u1","displayName":"Key"}`}
+	}
+	if a.link != "" {
+		w.Header().Set("Link", a.link)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(a.status)
+	_, _ = io.WriteString(w, a.body) // the client is the test's; a failed write fails its assertions
+}
+
+// calls are the requests the fake received for tools, without the checks of the credential.
+func (f *fakeREST) calls() []seen {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.DeleteFunc(slices.Clone(f.requests), func(s seen) bool { return s.target == "/v1/me" && s.method == http.MethodGet })
+}
+
+// withCredential sends every request with a bearer credential.
+type withCredential struct{ credential string }
+
+func (c withCredential) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Authorization", "Bearer "+c.credential)
+	return http.DefaultTransport.RoundTrip(r) //nolint:wrapcheck // a transport passes its error on as it is
+}
+
+// serve runs the MCP server over a fake REST API and returns the fake and the server's URL.
+func serve(t *testing.T, gitURL string) (*fakeREST, string) {
+	t.Helper()
+	fake := &fakeREST{answers: map[string]fakeAnswer{}}
+	restServer := httptest.NewServer(fake)
+	t.Cleanup(restServer.Close)
+	restURL, err := url.Parse(restServer.URL)
+	if err != nil {
+		t.Fatalf("Parse(%q) = %v", restServer.URL, err)
+	}
+	var git *url.URL
+	if gitURL != "" {
+		if git, err = url.Parse(gitURL); err != nil {
+			t.Fatalf("Parse(%q) = %v", gitURL, err)
+		}
+	}
+	handler, err := NewHandler("test", restURL, git, restServer.Client())
+	if err != nil {
+		t.Fatalf("NewHandler() = %v", err)
+	}
+	mcpServer := httptest.NewServer(handler)
+	t.Cleanup(mcpServer.Close)
+	return fake, mcpServer.URL
+}
+
+// connect connects an MCP client to the server at endpoint with credential.
+func connect(t *testing.T, endpoint, credential string) *mcp.ClientSession {
+	t.Helper()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil)
+	session, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{Endpoint: endpoint,
+		HTTPClient: &http.Client{Transport: withCredential{credential}}}, nil)
+	if err != nil {
+		t.Fatalf("Connect() = %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() }) // the test is over; nothing to tell
+	return session
+}
+
+func TestAuthenticate(t *testing.T) {
+	t.Parallel()
+	key := auth.NewSecret(auth.PrefixAPIKey)
+	tests := []struct {
+		name          string
+		authorization string
+		origin        string
+		meStatus      int
+		want          int
+		wantChecked   bool
+	}{
+		{name: "an API key", authorization: "Bearer " + key, want: http.StatusOK, wantChecked: true},
+		{name: "a personal token", authorization: "bearer " + auth.NewSecret(auth.PrefixPersonalToken), want: http.StatusOK, wantChecked: true},
+		{name: "no credential", want: http.StatusUnauthorized},
+		{name: "a page in a browser", authorization: "Bearer " + key, origin: "https://elsewhere.example.com", want: http.StatusForbidden},
+		{name: "another scheme", authorization: "Basic " + key, want: http.StatusUnauthorized},
+		{name: "not a credential by its form", authorization: "Bearer cbk_nothing", want: http.StatusUnauthorized},
+		{name: "a session's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixSession), want: http.StatusUnauthorized},
+		{name: "a task's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixTaskToken), want: http.StatusUnauthorized},
+		{name: "a revoked key", authorization: "Bearer " + key, meStatus: http.StatusUnauthorized, want: http.StatusUnauthorized, wantChecked: true},
+		{name: "a REST API that fails", authorization: "Bearer " + key, meStatus: http.StatusInternalServerError, want: http.StatusBadGateway, wantChecked: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			checked := false
+			restServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				checked = r.URL.Path == "/v1/me" && r.Header.Get("Authorization") == tt.authorization
+				if tt.meStatus != 0 {
+					w.WriteHeader(tt.meStatus)
+				}
+			}))
+			defer restServer.Close()
+			restURL, _ := url.Parse(restServer.URL) // httptest's own URL
+			handler := authenticate(caller{baseURL: restURL.JoinPath("v1"), client: restServer.Client()},
+				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+			request := httptest.NewRequest(http.MethodPost, "/", nil)
+			if tt.authorization != "" {
+				request.Header.Set("Authorization", tt.authorization)
+			}
+			if tt.origin != "" {
+				request.Header.Set("Origin", tt.origin)
+			}
+			recorder := httptest.NewRecorder()
+			handler.ServeHTTP(recorder, request)
+			if recorder.Code != tt.want || checked != tt.wantChecked {
+				t.Errorf("status = %d, asked the REST API = %t; want %d, %t", recorder.Code, checked, tt.want, tt.wantChecked)
+			}
+			if tt.want == http.StatusUnauthorized && recorder.Header().Get("WWW-Authenticate") == "" {
+				t.Error("a 401 names no WWW-Authenticate")
+			}
+		})
+	}
+}
+
+func TestInstructionsSayToWriteCodeWithGit(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		gitURL string
+		want   []string
+		absent string
+	}{
+		{name: "with a Git server", gitURL: "https://git.example.com", want: []string{"Write code with Git", "no tool changes a file", "https://git.example.com/<org>/<repo>.git"}},
+		{name: "without one", want: []string{"Write code with Git", "no tool changes a file"}, absent: ".git"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, endpoint := serve(t, tt.gitURL)
+			got := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).InitializeResult().Instructions
+			for _, want := range tt.want {
+				if !strings.Contains(got, want) {
+					t.Errorf("instructions = %q, want them to hold %q", got, want)
+				}
+			}
+			if tt.absent != "" && strings.Contains(got, tt.absent) {
+				t.Errorf("instructions = %q, want them without %q", got, tt.absent)
+			}
+		})
+	}
+}
+
+// objectSchema is what the tests read of an object's JSON Schema.
+type objectSchema struct {
+	Properties map[string]struct {
+		Description string `json:"description"`
+	} `json:"properties"`
+	Required []string `json:"required"`
+}
+
+// decodeSchema reads schema, as the SDK decoded it from a tool's listing.
+func decodeSchema(t *testing.T, schema any) objectSchema {
+	t.Helper()
+	encoded, err := json.Marshal(schema)
+	if err != nil {
+		t.Fatalf("Marshal(%v) = %v", schema, err)
+	}
+	var decoded objectSchema
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("the schema %s is no object's: %v", encoded, err)
+	}
+	return decoded
+}
+
+// argumentNames are the names of the arguments schema requires and of those it doesn't, each sorted; it fails t for
+// an argument that says nothing of itself.
+func argumentNames(t *testing.T, schema any) (required, optional []string) {
+	t.Helper()
+	decoded := decodeSchema(t, schema)
+	required, optional = append([]string{}, decoded.Required...), []string{}
+	for name, property := range decoded.Properties {
+		if property.Description == "" && name != "description" {
+			t.Errorf("argument %s has no description", name)
+		}
+		if !slices.Contains(required, name) {
+			optional = append(optional, name)
+		}
+	}
+	slices.Sort(required)
+	slices.Sort(optional)
+	return required, optional
+}
+
+func TestToolsTakeTheirOperationsArguments(t *testing.T) {
+	t.Parallel()
+	_, endpoint := serve(t, "")
+	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools() = %v", err)
+	}
+	tests := []struct {
+		tool         string
+		wantRequired []string
+		wantOptional []string
+		wantReadOnly bool
+		// wantAnswered is a property of the object the tool answers, as its output schema names it.
+		wantAnswered string
+	}{
+		{tool: "whoami", wantRequired: []string{}, wantReadOnly: true, wantAnswered: "displayName"},
+		{tool: "list_repositories", wantRequired: []string{"org"}, wantReadOnly: true, wantAnswered: "repositories"},
+		{tool: "read_file", wantRequired: []string{"org", "path", "repo"}, wantOptional: []string{"ref"}, wantReadOnly: true, wantAnswered: "text"},
+		{tool: "list_commits", wantRequired: []string{"org", "repo"}, wantOptional: []string{"branch", "cursor", "limit", "parents", "path", "q", "ref"}, wantReadOnly: true,
+			wantAnswered: "nextCursor"},
+		{tool: "create_repository", wantRequired: []string{"org", "slug"}, wantOptional: []string{"description", "name"}, wantAnswered: "viewerPermissions"},
+	}
+	if len(listed.Tools) != len(Tools()) {
+		t.Errorf("the server lists %d tools, want %d", len(listed.Tools), len(Tools()))
+	}
+	for _, tt := range tests {
+		t.Run(tt.tool, func(t *testing.T) {
+			t.Parallel()
+			at := slices.IndexFunc(listed.Tools, func(tool *mcp.Tool) bool { return tool.Name == tt.tool })
+			if at < 0 {
+				t.Fatalf("the server lists no tool %s", tt.tool)
+			}
+			tool := listed.Tools[at]
+			required, optional := argumentNames(t, tool.InputSchema)
+			if !slices.Equal(required, tt.wantRequired) || !slices.Equal(optional, tt.wantOptional) {
+				t.Errorf("required %v, optional %v; want %v, %v", required, optional, tt.wantRequired, tt.wantOptional)
+			}
+			encoded, _ := json.Marshal(tool.OutputSchema) // the SDK decoded it from JSON
+			if _, found := decodeSchema(t, tool.OutputSchema).Properties[tt.wantAnswered]; !found || strings.Contains(string(encoded), "$ref") {
+				t.Errorf("the output schema %s lacks %s, or references a schema outside it", encoded, tt.wantAnswered)
+			}
+			if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != tt.wantReadOnly {
+				t.Errorf("annotations = %+v, want read-only %t", tool.Annotations, tt.wantReadOnly)
+			}
+		})
+	}
+}
+
+// toolCall is a call of a tool against a fake REST API that answers answer at at, with the request the REST API
+// must see, nil for none, and the result or the error the tool must answer.
+type toolCall struct {
+	name       string
+	tool       string
+	arguments  map[string]any
+	answer     fakeAnswer
+	at         string
+	wantCall   *seen
+	wantResult string
+	wantError  string
+}
+
+func TestToolsCallTheRESTAPIAsTheCaller(t *testing.T) {
+	t.Parallel()
+	problem := `{"type":"about:blank","title":"Not Found","status":404,"code":"repository.not_found","requestID":"r1"}`
+	tests := []toolCall{
+		{name: "a read with a query", tool: "read_file", arguments: map[string]any{"org": "acme", "repo": "api", "path": "docs/read me.md", "ref": "feature/x"},
+			at: "GET /v1/orgs/acme/repos/api/blob", answer: fakeAnswer{status: 200, body: `{"path":"docs/read me.md","text":"hello"}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/blob?path=docs%2Fread+me.md&ref=feature%2Fx"}, wantResult: `{"path":"docs/read me.md","text":"hello"}`},
+		{name: "a page with one after it", tool: "list_commits", arguments: map[string]any{"org": "acme", "repo": "api", "limit": 2},
+			at: "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, link: `<?cursor=abc&limit=2>; rel="next"`, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?limit=2"}, wantResult: `{"commits":[],"nextCursor":"` + pageCursor("cursor=abc&limit=2") + `"}`},
+		{name: "a creation with a body", tool: "create_repository", arguments: map[string]any{"org": "acme", "slug": "api", "name": "API"},
+			at: "POST /v1/orgs/acme/repos", answer: fakeAnswer{status: 201, body: `{"slug":"api"}`},
+			wantCall: &seen{method: "POST", target: "/v1/orgs/acme/repos", body: `{"name":"API","slug":"api"}`}, wantResult: `{"slug":"api"}`},
+		{name: "a path whose value needs escaping", tool: "get_repository", arguments: map[string]any{"org": "acme", "repo": "a/b"},
+			at: "GET /v1/orgs/acme/repos/a/b", answer: fakeAnswer{status: 404, body: problem},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/a%2Fb"}, wantError: "repository.not_found"},
+		{name: "a refusal", tool: "get_repository", arguments: map[string]any{"org": "acme", "repo": "gone"},
+			at: "GET /v1/orgs/acme/repos/gone", answer: fakeAnswer{status: 404, body: problem},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/gone"}, wantError: "repository.not_found"},
+		{name: "an argument the tool lacks", tool: "list_tags", arguments: map[string]any{"org": "acme", "repo": "api", "waitSeconds": 5},
+			wantError: "the tool takes no argument waitSeconds"},
+		{name: "a required argument left out", tool: "read_file", arguments: map[string]any{"org": "acme", "repo": "api"}, wantError: "argument path is required"},
+	}
+	checkCalls(t, tests)
+}
+
+func TestToolsPageByTheirCursor(t *testing.T) {
+	t.Parallel()
+	checkCalls(t, []toolCall{
+		{name: "the next page of a filtered list, by its cursor alone", tool: "list_commits",
+			arguments: map[string]any{"org": "acme", "repo": "api", "cursor": pageCursor("cursor=abc&limit=2&parents=all&path=docs&q=fix")},
+			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc&limit=2&parents=all&path=docs&q=fix"}, wantResult: `{"commits":[]}`},
+		{name: "the next page's cursor wins over repeated arguments", tool: "list_commits",
+			arguments: map[string]any{"org": "acme", "repo": "api", "limit": 5, "q": "other", "cursor": pageCursor("cursor=abc&limit=2&q=fix")},
+			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc&limit=2&q=fix"}, wantResult: `{"commits":[]}`},
+		{name: "a cursor holds only what the tool takes", tool: "list_commits",
+			arguments: map[string]any{"org": "acme", "repo": "api", "cursor": pageCursor("cursor=abc&waitSeconds=30&other=1")},
+			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc"}, wantResult: `{"commits":[]}`},
+		{name: "a cursor of the REST API's own goes as it is", tool: "list_commits", arguments: map[string]any{"org": "acme", "repo": "api", "cursor": "abc", "q": "fix"},
+			at: "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc&q=fix"}, wantResult: `{"commits":[]}`},
+	})
+}
+
+// checkCalls makes each of tests' calls as an API key and fails t where its result or the REST API's request differs.
+func checkCalls(t *testing.T, tests []toolCall) {
+	t.Helper()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake, endpoint := serve(t, "")
+			fake.answers[tt.at] = tt.answer
+			key := auth.NewSecret(auth.PrefixAPIKey)
+			got, err := connect(t, endpoint, key).CallTool(context.Background(), &mcp.CallToolParams{Name: tt.tool, Arguments: tt.arguments})
+			if err != nil {
+				t.Fatalf("CallTool(%s) = %v", tt.tool, err)
+			}
+			checkResult(t, got, tt.wantResult, tt.wantError)
+			calls := fake.calls()
+			if tt.wantCall == nil {
+				if len(calls) != 0 {
+					t.Errorf("the REST API was called: %+v", calls)
+				}
+				return
+			}
+			tt.wantCall.authorization = "Bearer " + key
+			if len(calls) != 1 || calls[0] != *tt.wantCall {
+				t.Errorf("the REST API saw %+v, want %+v", calls, *tt.wantCall)
+			}
+		})
+	}
+}
+
+// checkResult fails t unless got is the object wantResult, as text and as structured content, or, when wantError is
+// set, an error whose text holds it.
+func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError string) {
+	t.Helper()
+	text := got.Content[0].(*mcp.TextContent).Text
+	if wantError != "" {
+		if !got.IsError || !strings.Contains(text, wantError) {
+			t.Errorf("the result is error %t, %q; want an error that holds %q", got.IsError, text, wantError)
+		}
+		return
+	}
+	if structured, _ := json.Marshal(got.StructuredContent); got.IsError || text != wantResult || string(structured) != wantResult {
+		t.Errorf("the result is error %t, text %q, structured %s; want %s", got.IsError, text, structured, wantResult)
+	}
+}
+
+// pageCursor is the tools' cursor for the page that query, a next link's, asks for.
+func pageCursor(query string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(query))
+}

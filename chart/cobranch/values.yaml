@@ -53,6 +53,11 @@ urls:
   # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too. No route
   # reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
   gitSSH: ""
+  # The MCP server, where Model Context Protocol clients such as Claude connect, with an API key or a personal token
+  # as their bearer token: such as https://mcp.cobranch.example.com, or https://cobranch.example.com/mcp. With it, the
+  # chart runs the MCP server; without it, not. Its clients carry no cookie, so it needn't share the others' parent
+  # domain.
+  mcp: ""
 
 # Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md). Without a provider, the Console
 # says that sign-in isn't set up yet.
@@ -224,6 +229,22 @@ graphqlServer:
 # serves.
 adminServer:
   replicas: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+# The MCP server, with urls.mcp: Cobranch's tools for Model Context Protocol clients
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md). It calls the REST API for
+# every tool call and keeps nothing between requests, so any replica answers any request.
+mcpServer:
+  replicas: 2
   resources:
     requests:
       cpu: 50m

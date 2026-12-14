@@ -483,7 +483,8 @@ paths:
     get:
       operationId: listMyOrganizations
       summary: >-
-        The organizations the user belongs to, by name, each with the permissions the user holds there. With
+        The organizations the caller belongs to, by name, each with the permissions the caller holds there: those a
+        user is a member of, and an API key's own. With
         If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client
         follows the user's organizations (one created, joined, left, renamed or deleted elsewhere, or a role granted or
         revoked) by asking again with the answer's ETag.

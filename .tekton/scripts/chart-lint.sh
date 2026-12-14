@@ -17,7 +17,7 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=gs://cobranc
   --set urls.console=https://cobranch.example.com --set urls.rest=https://api.cobranch.example.com \
   --set urls.graphql=https://graphql.cobranch.example.com --set urls.auth=https://auth.cobranch.example.com \
   --set urls.admin=https://admin-api.cobranch.example.com --set urls.backOffice=https://admin.cobranch.example.com \
-  --set urls.git=https://git.cobranch.example.com --set urls.gitSSH=ssh://git@git.cobranch.example.com \
+  --set urls.git=https://git.cobranch.example.com --set urls.mcp=https://mcp.cobranch.example.com --set urls.gitSSH=ssh://git@git.cobranch.example.com \
   --set gitServer.ssh.service.type=LoadBalancer \
   --set 'auth.providers[0].id=google' --set 'auth.providers[0].name=Google' --set 'auth.providers[0].preset=google' \
   --set 'auth.providers[0].clientID=1234.apps.googleusercontent.com' \
@@ -32,7 +32,7 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranc
   --set urls.console=https://cobranch.example.com --set urls.rest=https://cobranch.example.com/api \
   --set urls.graphql=https://cobranch.example.com/graphql --set urls.auth=https://cobranch.example.com/auth \
   --set urls.admin=https://cobranch.example.com/admin --set urls.backOffice=https://cobranch.example.com/back-office \
-  --set urls.git=https://cobranch.example.com/git --set pushWorker.replicas=null \
+  --set urls.git=https://cobranch.example.com/git --set urls.mcp=https://cobranch.example.com/mcp --set pushWorker.replicas=null \
   --set urls.gitSSH=ssh://git@cobranch.example.com:2222 --set gitServer.ssh.service.port=2222 \
   --set gitServer.ssh.hostKey.existingSecret=cobranch-ssh-host-key \
   --set 'auth.providers[0].id=my-idp' --set 'auth.providers[0].issuer=https://idp.example.com' \

@@ -49,6 +49,10 @@ func TestMemberships(t *testing.T) {
 		{name: "an Owner", viewer: func(f *fixture) orgs.Viewer { return f.olivia }, want: []string{"acme Acme +org.manage"}},
 		{name: "a member of two", viewer: func(f *fixture) orgs.Viewer { return f.max }, want: []string{"acme Acme", "globex Globex +org.manage"}},
 		{name: "nobody's member", viewer: func(f *fixture) orgs.Viewer { return f.nia }, want: []string{}},
+		{name: "an API key, at its own organization", viewer: func(f *fixture) orgs.Viewer {
+			key := f.store.AddKey(orgs.APIKey{ID: uuid.New(), OrgID: f.acme.ID, Name: "deploy", CreatedAt: time.Now()}, auth.RoleMember)
+			return orgs.Viewer{ID: key.ID, DisplayName: key.Name}
+		}, want: []string{"acme Acme"}},
 		{
 			name:   "a member who may no longer read one",
 			viewer: func(f *fixture) orgs.Viewer { return f.max },

@@ -35,8 +35,9 @@ type Store interface {
 	SetVisibility(ctx context.Context, actor, orgID uuid.UUID, visibility Visibility, version int64) (int64, error)
 	// PublicAccess reads what the installation allows of public access.
 	PublicAccess(ctx context.Context) (PublicAccess, error)
-	// OrganizationsOf lists the organizations user belongs to, by name.
-	OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]Organization, error)
+	// OrganizationsOf lists the organizations a principal belongs to, by name: a user's memberships, and the one
+	// that owns a principal of an organization's, such as an API key.
+	OrganizationsOf(ctx context.Context, principalID uuid.UUID) ([]Organization, error)
 	// CreatedCount counts the organizations the user created for themselves, those that still exist.
 	CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error)
 	// Members lists the organization's members with the roles they hold there, by display name.

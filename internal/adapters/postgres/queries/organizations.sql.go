@@ -550,8 +550,10 @@ func (q *Queries) OrganizationGrants(ctx context.Context, orgID uuid.UUID) ([]Or
 
 const organizationsOf = `-- name: OrganizationsOf :many
 SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
-FROM organizations o JOIN memberships m ON m.org_id = o.id
-WHERE m.user_id = $2 AND o.deleting_at IS NULL ORDER BY o.name, o.slug
+FROM organizations o
+WHERE (EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.id AND m.user_id = $2)
+    OR EXISTS (SELECT 1 FROM principals p WHERE p.id = $2 AND p.org_id = o.id))
+  AND o.deleting_at IS NULL ORDER BY o.name, o.slug
 `
 
 type OrganizationsOfRow struct {
@@ -559,10 +561,11 @@ type OrganizationsOfRow struct {
 	Public       bool
 }
 
-// OrganizationsOf lists the live organizations a user belongs to, by name, each with whether it is public, as
-// OrganizationBySlug says.
-func (q *Queries) OrganizationsOf(ctx context.Context, anonymousID uuid.UUID, userID uuid.UUID) ([]OrganizationsOfRow, error) {
-	rows, err := q.db.Query(ctx, organizationsOf, anonymousID, userID)
+// OrganizationsOf lists the live organizations a principal belongs to, by name, each with whether it is public, as
+// OrganizationBySlug says: those a user is a member of, and the one that owns a principal of an organization's, such
+// as an API key.
+func (q *Queries) OrganizationsOf(ctx context.Context, anonymousID uuid.UUID, principalID uuid.UUID) ([]OrganizationsOfRow, error) {
+	rows, err := q.db.Query(ctx, organizationsOf, anonymousID, principalID)
 	if err != nil {
 		return nil, err
 	}

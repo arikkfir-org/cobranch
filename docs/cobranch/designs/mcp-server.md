@@ -1,0 +1,378 @@
+# The Cobranch MCP server
+
+> **Snapshot.** This design lives in its [MCP server page](https://claude.ai/artifact/SKutzKdgXRhEhjiXTKrwTd), linked
+> with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-14, and synced again
+> once Cobranch's shape settles.
+
+**Status**: Agreed 2026-12-14 · [ENG-231](https://linear.app/arikkfir/issue/ENG-231) · Builds the MCP server that [the
+product design](product.md#phase-2) plans · Signs in with OAuth as a person, or with an API key · Covers the whole REST
+API · Nine slices, in Linear project “Integration with external agents”
+
+Cobranch serves its tools over the Model Context Protocol, so Claude works in an installation the way it works in
+GitHub: it reads code, follows a branch’s runs and reviews, answers threads, merges, and works issues and deliveries.
+Claude connects as a person, who signs in with OAuth, or as an organization’s API key, sent as a header, and can do
+exactly what that person or key may. Webhooks let Cobranch start Claude when something happens.
+
+## Scope
+
+Claude works in GitHub through GitHub's MCP server: tools for repositories, files, pull requests, reviews, checks and
+issues. This page designs the same for Cobranch. Claude connects in one of two ways: as a person, who signs in with
+OAuth, or as an [API key](principals-and-permissions.md#api-keys-and-personal-tokens), sent in a header with no browser
+involved.
+
+**Claude calls tools on the MCP server, which calls the REST API with Claude’s key**
+
+![Claude calls tools on the MCP server, which calls the REST API with Claude’s key](mcp-server/sits.svg)
+
+One key reaches both: tools through the MCP server, code through Git. Neither path gives the key more than its roles
+allow.
+
+- **A client of the REST API, with no privileges of its own,** as [the product design](product.md#phase-2) set for it.
+  Every tool call becomes REST requests made with the caller's credential, so Claude can do exactly what that person or
+  key may, and every action is recorded as theirs.
+- **A workload of the one binary,** `cobranch mcp-server`, which the chart runs when you give it a URL.
+- **Git for Git, tools for operations.** Claude clones, commits and pushes with Git. No tool writes a file or a commit,
+  and the server says so to every client ([below](#git-for-git)).
+- **Everything the REST API does, the tools do** ([Tools](#tools)).
+- **Cobranch can start Claude,** through webhooks for events ([Events](#events)).
+- **Out of scope:** Claude Code skills and mods, which are a slice of the same project but not designed here.
+
+## Connecting Claude
+
+Two ways in, both supported by one server at one URL. A request that carries a credential is checked; a request that
+carries none is told how to sign in.
+
+| | OAuth | API key |
+| --- | --- | --- |
+| Claude acts as | The person who signed in | The key, a principal of its organization |
+| Set up by | Adding the server's URL and signing in | Creating a key in the Console and pasting it once |
+| A browser | Once, to sign in and approve | Never |
+| Reaches | Every organization the person belongs to | The key's organization |
+| Lives | An hour, renewed silently; ended from the person's account | Until it expires or is revoked |
+| Fits | People using Claude | Unattended work: scheduled tasks, sessions in the cloud, automation |
+
+### With OAuth, as a person
+
+**With OAuth: a person signs in once, and Claude acts as them**
+
+![With OAuth: a person signs in once, and Claude acts as them](mcp-server/oauth.svg)
+
+No secret is copied anywhere. The person can end Claude’s access from their account at any time.
+
+- **The Auth server becomes an OAuth 2.1 authorization server.** It already signs people in; it gains `/authorize`,
+  `/token` and `/revoke` and publishes its metadata. This is the authorization code half of the [OAuth
+  apps](principals-and-permissions.md#oauth-apps) that principals and permissions planned.
+- **Claude needs no registration.** A client identifies itself with a Client ID Metadata Document, a URL the Auth server
+  fetches for the client's name and redirect addresses, as the protocol's current revision prefers. Claude publishes
+  one. Dynamic Client Registration, which the protocol has deprecated, isn't built.
+- **PKCE on every flow,** and a code is good once, for a minute, at the redirect address the client registered. A
+  loopback address matches on any port, so Claude Code on a computer works.
+- **The person approves on a consent page** in the Console's look: who is asking (the client's name and its host), and
+  what it gets. They pick **read only** or **read and write**, and may hold the grant to chosen organizations. A grant
+  never exceeds what the person may do.
+- **Tokens are Cobranch credentials like the others:** an access token (`cbo_`) that lasts an hour and a refresh token
+  (`cbf_`) that is replaced each time it is used. The REST API resolves an access token to the person, held to the
+  grant's limits. A refresh token used twice ends the grant, since that means it leaked.
+- **A person sees and ends their grants** in their account, under Connected apps: each client, when it was approved and
+  when it last acted. An organization's Owner sees which clients act in the organization.
+- **What Claude does is recorded as the person's,** with the client's name beside it in the activity.
+- **The MCP server only points the way:** it answers `401` with the address of its protected resource metadata, which
+  names the Auth server. It issues nothing and stores nothing.
+
+### With an API key
+
+**With an API key: the key and the server’s URL, and nobody signs in**
+
+![With an API key: the key and the server’s URL, and nobody signs in](mcp-server/connect.svg)
+
+Steps 1 to 3 happen once. Claude stores the key with the connector and sends it on every request. Claude acts as the
+key.
+
+- **The key goes in `Authorization: Bearer`,** exactly as the REST API and Git take it. Claude's custom connectors have
+  a sign-in method for this, **API key**, sent as `Authorization: Bearer`; Claude stores the key and never shows it
+  again.
+- **In Claude's apps** (web, desktop, mobile, and Claude Code sessions in the cloud, which use the account's
+  connectors): Connectors, Add custom connector, the MCP server's URL, sign-in method API key.
+- **In Claude Code on a computer:**
+  `claude mcp add --transport http cobranch <URL> --header "Authorization: Bearer cbk_…"`.
+- **A personal token works the same way,** and Claude then acts as that person. A session cookie, a run's token, a
+  task's token and a delivery's token are refused by their form.
+- **A key belongs to one organization,** which `list_organizations` answers, as it answers a person's. Every tool that
+  works in an organization takes its slug as `org`.
+- **Changing the key** means removing the connector and adding it again, since Claude doesn't let a connector's
+  credential be edited. A key holds two live secrets at once, so the new one can be made before the old one is revoked.
+
+Any MCP client connects either way; nothing here is Claude's alone.
+
+### Git for Git
+
+- **The server tells every client,** in the instructions it sends when a client connects: write code with Git, by
+  cloning, committing and pushing to the repository's clone URL; these tools read code and run operations, and none of
+  them changes a file. The instructions give the Git server's address, under which a repository is `<org>/<repo>.git`.
+- **Git needs a credential of its own.** A client keeps its OAuth token to itself, so Git on the same machine uses an
+  API key, a personal token or an SSH key. A connection made with an API key can use that same key for both.
+
+## A tool call
+
+**A tool call is one REST request, made as the key**
+
+![A tool call is one REST request, made as the key](mcp-server/call.svg)
+
+The MCP server keeps nothing between calls, so any replica answers any call.
+
+- **Streamable HTTP, stateless.** The server speaks MCP's 2026-07-28 revision, which has no sessions and no handshake,
+  and answers clients on earlier revisions the same way. It serves tools only: no resources, no prompts.
+- **It holds no database connection, no secrets key and no cluster access.** Its only upstream is the REST server's URL.
+  A break-in at the MCP server reaches nothing a caller couldn't already call.
+- **Arguments and results are REST's,** unchanged: a tool takes its operation's path and query parameters and the
+  properties of its body, by their names, and answers the operation's object, with the same camelCase fields, typed IDs
+  and timestamps, as structured content. Both schemas are read from the API's document when the server starts, so the
+  document stays the one place that says them. A model that has seen a branch from one tool recognizes it from another.
+- **Results stay small.** A list is one page, and a page with one after it answers `nextCursor` beside its items, to
+  pass back as `cursor`, alone: it holds the page's filters and size too; a log is its tail unless a range is asked for;
+  a diff can be held to named paths. A file is its text up to 1 MiB today, and a line range once the REST API takes one.
+- **A refusal is a tool error Claude can act on:** the REST problem's `code` and detail, such as `branch.not_ready` with
+  what the merge still needs. An object the key can't see is `not_found`, as in REST.
+- **Writes carry the version they were decided on.** A tool that changes an object takes the `version` its read
+  returned, and a stale one is refused, as `If-Match` is in REST.
+- **Tools say what they do:** each is marked read-only, changing or destructive, so Claude's own tool permissions can
+  ask before a merge or a delete.
+- **Every tool is listed to every caller.** Whether a call is allowed is decided when it is made, by the caller's
+  grants.
+- **Traced and counted** like every workload: a span per tool call, carried on to the REST request.
+
+## Working a branch
+
+In Cobranch a branch is the request to merge: there is no separate pull request. Claude's loop is the one it runs on
+GitHub.
+
+**Claude takes a branch from push to merge**
+
+![Claude takes a branch from push to merge](mcp-server/loop.svg)
+
+A branch is Cobranch’s pull request: its status says what a merge still needs, and Claude reads that instead of
+guessing.
+
+| On GitHub | In Cobranch | Tools |
+| --- | --- | --- |
+| A pull request | A branch, whose [status](branch-status.md#branch-status) says what a merge still needs | `get_branch`, `list_branches` |
+| Its description | The branch's description ([ENG-379](https://linear.app/arikkfir/issue/ENG-379)) | `set_branch_description` |
+| Its linked issue | The branch's issue | `link_branch_issue` |
+| Files changed | The branch's diff against its base | `get_branch_diff` |
+| Checks and commit statuses | [Annotations](branch-status.md#annotations) and [runs](jobs.md) | `list_annotations`, `list_runs`, `read_run_log` |
+| Reviews | [Reviews](reviews.md) of a commit | `list_reviews`, `submit_review` |
+| Review comments and the conversation | The branch's [chat](agents.md) threads | `list_threads`, `read_thread`, `post_message`, `resolve_thread` |
+| Merge | Merge | `merge_branch` |
+| Deployments | [Environments and deliveries](delivery.md) | `get_environment`, `get_delivery` |
+| Writing files through the API | Git, always | none |
+| Code search | Finding files by path; full-text search isn't built yet | `find_files` |
+
+- **Following without polling.** A tool that reads something that changes (a branch, a run, a commit's reviews, a
+  thread) takes the `version` of the last answer and `waitSeconds`, up to 50: it answers when the object changes, or
+  says it hasn't. This is the REST API's own wait, passed through.
+
+## Tools
+
+**If the REST API can do it, a tool can.** Tools are named as a verb and a noun. Each takes `org`, and `repo` where it
+applies. The tables below are the tools of the main loops; [the rest](#the-rest-of-the-api) follows the same pattern.
+
+### Repositories and code
+
+| Tool | What it does | Needs |
+| --- | --- | --- |
+| `whoami` | Who the credential acts as | A live credential |
+| `list_organizations` | The caller's organizations, each with what the caller may do there: a person's memberships, a key's own | `org.read` |
+| `list_repositories`, `get_repository` | The organization's repositories; one, with what the caller may do there | `org.view`, `repo.read` |
+| `create_repository` | Creates an empty repository | `repos.create` |
+| `list_files` | A directory at a branch, tag or commit | `repo.read` |
+| `find_files` | The files whose path matches | `repo.read` |
+| `read_file` | A file's text, up to 1 MiB | `repo.read` |
+| `blame_file` | Who last changed each line, and in which commit | `repo.read` |
+| `list_commits`, `get_commit`, `get_commit_diff` | History of a ref or a path; one commit; its change, file by file | `repo.read` |
+| `list_tags` | The repository's tags | `repo.read` |
+
+### Branches
+
+| Tool | What it does | Needs |
+| --- | --- | --- |
+| `list_branches` | Live branches, or archived ones, with each one's status | `repo.read` |
+| `get_branch` | One branch: head, status, what a merge needs, description, issue | `repo.read` |
+| `get_branch_diff` | Its diff against its base, whole or for named paths | `repo.read` |
+| `set_branch_description` | Writes the branch's description | `repo.push` |
+| `link_branch_issue` | Sets or clears the issue the branch works on | `issues.write` |
+| `merge_branch` | Merges a branch that is ready | `repo.merge` |
+| `delete_branch`, `restore_branch` | Deletes a branch, which archives it; restores an archived one | `repo.push` |
+| `list_annotations` | A commit's annotations | `repo.read` |
+| `set_annotation`, `delete_annotation` | Sets or removes the key's own annotation on a commit | `annotations.write` |
+
+### Conversation and reviews
+
+| Tool | What it does | Needs |
+| --- | --- | --- |
+| `list_threads` | The threads of a branch's chat, an issue's, or the repository's conversation | `repo.read` or `issues.read` |
+| `read_thread` | One thread's messages | The same |
+| `post_message` | Starts a thread, on a file's line where the chat is a branch's, or replies in one | `messages.post` |
+| `resolve_thread` | Resolves a thread, or reopens it | `messages.post` |
+| `list_reviews`, `get_review` | The reviews of a commit; one, with its findings | `repo.read` |
+| `submit_review` | Submits the key's review of a commit, with comments that open threads | `reviews.submit` |
+
+### Jobs and delivery
+
+| Tool | What it does | Needs |
+| --- | --- | --- |
+| `list_jobs` | The repository's jobs | `repo.read` |
+| `list_runs`, `get_run` | Runs by branch, commit, job or state; one, with its steps | `repo.read` |
+| `read_run_log` | A run's log, one container's tail or a range | `repo.read` |
+| `start_run` | Starts a job that has a manual trigger, at a branch's head | `jobs.run` |
+| `rerun_run`, `cancel_run` | Runs a finished run again; cancels a live one | `jobs.run` |
+| `list_environments`, `get_environment` | A repository's environments; one, with its state and objects | `repo.read` |
+| `list_deliveries`, `get_delivery` | An environment's deliveries; one, with its roots | `repo.read` |
+| `read_delivery_log` | A delivery's log, by root and container | `repo.read` |
+| `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the environment's commit again; pauses or resumes it | `delivery.run` |
+
+### Issues
+
+| Tool | What it does | Needs |
+| --- | --- | --- |
+| `list_issues`, `get_issue` | Issues by state, label, assignee or text; one, with its branches and activity | `issues.read` |
+| `create_issue`, `update_issue` | Creates an issue; changes its title, body, state, labels or assignee | `issues.write` |
+| `list_labels` | The organization's labels | `issues.read` |
+
+### The rest of the API
+
+| Area | Tools for | Needs |
+| --- | --- | --- |
+| Organization | Its settings and visibility, members, roles, invitations, join requests, usage, activity, what needs attention | The organization's permissions, as in REST |
+| API keys | Listing, creating, rotating and deleting keys and their roles | A person: a key may not make or change keys, as in REST |
+| Secrets | Organization and repository secrets and who may read them. A secret's value goes in and never comes out | `secrets.manage` |
+| Repository settings | Visibility, access and roles, mirrors and their syncs, publication checks and findings, deletion | `repo.manage` |
+| Agents and tasks | Agents, their models, images and secrets; starting a task, reading its transcript, cancelling it | The agents' permissions |
+| Artifacts | Artifacts, their versions and who may open them | The artifacts' permissions |
+| Models and spend | Model providers, models, spend | The organization's permissions |
+| Conversations | The organization's, a repository's and an agent's conversations, through the [conversation tools](#conversation-and-reviews) | `messages.post` |
+| Account | The caller's own tokens, SSH keys, sessions, preferences, invitations | The caller |
+| Events | Posting an event that runs jobs; [webhooks](#events) | `jobs.run`; `webhooks.manage` |
+| Back-office | The Admin API's operations, where the installation gives the MCP server the Admin server's URL | The installation's permissions |
+
+- **Complete by test, not by promise.** Every tool names the REST operations it performs. A test walks the API's
+  document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
+  one list: those that serve a run's, a task's or a delivery's own token, those only a session may call, the public OIDC
+  documents, and the Console's page-view counter. A second list names the operations whose tools are still to come, and
+  ends empty with slice 7. A pull request that adds an operation adds its tool.
+- **Fewer tools than operations.** The API has 269 operations, and many differ only in where they apply: a thread is
+  posted the same way in a branch, an issue, a repository or an agent's conversation. One tool with a `where` argument
+  covers each such family, so a model sees about half as many tools as there are operations.
+- **Clients that load tools on demand,** as Claude does, pay nothing for the breadth.
+- **Dangerous tools are marked destructive,** such as deleting a repository or an organization, so a client asks its
+  person first.
+
+## Events
+
+Claude asking is one half. The other is Cobranch telling: a webhook that posts an event to a receiver when something
+happens, so nothing has to poll.
+
+**A webhook starts Claude when something happens, and Claude answers through the tools**
+
+![A webhook starts Claude when something happens, and Claude answers through the tools](mcp-server/events.svg)
+
+The webhook is the product’s and knows nothing of Claude: any system that takes an HTTPS POST can receive it.
+
+- **A webhook belongs to an organization or one repository** and names the events it wants, the receiver's HTTPS URL,
+  and up to four headers the receiver needs, whose values are kept sealed like secrets. Managing them takes a new
+  permission, `webhooks.manage`.
+- **Events** are the ones Cobranch already records as activity: a push, a branch's status changing, a run ending, a
+  review submitted, a message posted, an issue changed, a delivery ending, a merge.
+- **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
+  The receiver reads the rest through the API with its own credential, so a webhook reveals nothing its receiver may not
+  read.
+- **Delivered at least once** by the controller, signed with HMAC-SHA256 like [webhook jobs](jobs.md), retried with
+  growing waits for a day, and never into the cluster. Each delivery carries the event's ID, so a receiver can ignore a
+  repeat. Deliveries and their outcomes are listed with the webhook.
+- **Starting Claude.** Today an outside system starts Claude through a scheduled task's API endpoint: a POST with a
+  bearer token starts a session, or continues a project's thread, with the request's `text` as input. A webhook reaches
+  it with the token as one of its headers and the option to send the event wrapped as `text`. Claude treats that text as
+  data, and its task's prompt says what to do with it.
+- **Claude can subscribe itself:** webhooks are part of the API, so they have tools.
+- **Not built now:** the protocol's own events extension, which would let a client subscribe through the MCP server, is
+  still a draft and Claude doesn't use it yet. When both change, the MCP server serves the same events that way, with no
+  change to the webhooks.
+
+## Deployment
+
+| Part | What it is |
+| --- | --- |
+| Workload | `cobranch mcp-server`, a Deployment of the product's image, beside the REST server |
+| Chart value | `urls.mcp`, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With it the chart runs the server and its route; without it, neither |
+| Serves | MCP at `/`, as if alone, like every workload; health at the usual paths |
+| Configuration | The REST server's in-cluster URL and the Git server's public URL, which the chart fills in; with OAuth, the Auth server's public URL, and with the Back-office's tools, the Admin server's |
+| Replicas | Two, spread over nodes, with a disruption budget, like the REST server |
+| Network | Reachable from wherever its clients are. Claude's apps call it from Anthropic's addresses, so an installation behind a firewall admits those; Claude Code on a computer calls it from that computer |
+
+- **It needn't share the other hosts' parent domain:** it takes no cookie, like the Git server.
+- **It answers no browser.** No CORS, and a request that carries an `Origin` is refused, which is how the protocol asks
+  servers to keep pages of other sites out.
+
+## Slices
+
+**Nine slices; Claude is useful after the first**
+
+![Nine slices; Claude is useful after the first](mcp-server/rollout.svg)
+
+Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can change.
+
+| Slice | Adds | Done when |
+| --- | --- | --- |
+| 1. Connect with a key | The `mcp-server` workload and `urls.mcp`; API keys and personal tokens; the instructions about Git; the tools of [repositories and code](#repositories-and-code); the coverage test with its list of what is still to come; a guide to connecting | Claude, connected with an API key, lists a repository's files and reads one. A wrong key is refused |
+| 2. Sign in with OAuth | The Auth server's OAuth endpoints and metadata, client metadata documents, PKCE, access and refresh tokens, the consent page, Connected apps in the account, the MCP server's pointer to them | A person adds the server's URL to Claude, signs in, approves, and Claude acts as them. They end the grant and Claude is refused |
+| 3. Branches | The tools of [branches](#branches), with waiting | Claude describes a branch it pushed, waits for its status and merges it |
+| 4. Conversation and reviews | The tools of [conversation and reviews](#conversation-and-reviews) | Claude reads a review's threads on its branch, replies and resolves them, and submits a review of another branch |
+| 5. Jobs and delivery | The tools of [jobs and delivery](#jobs-and-delivery) | Claude finds a failed run, reads its log and reruns it; it reads why a delivery failed and redelivers |
+| 6. Issues | The tools of [issues](#issues) | Claude files an issue, links a branch to it and closes it |
+| 7. The rest of the API | The tools of [the rest](#the-rest-of-the-api), the Back-office's included | The coverage test passes with only the named exemptions |
+| 8. Webhooks for events | Webhooks in the data model, the REST and GraphQL APIs, the Console and the controller; their tools | A review on a branch starts a Claude task, which answers it through the tools |
+| 9. Skills and mods | A Claude Code integration that bundles the connection with skills for Cobranch's workflows and mods ([ENG-231](https://linear.app/arikkfir/issue/ENG-231)) | Designed when its turn comes |
+
+- **Each slice is deployable alone.** Slices 2 to 8 need only slice 1.
+- **Screens are drawn in Figma first:** the consent page and Connected apps for slice 2, the webhooks settings for
+  slice 8.
+- **Our own installation** gets a hostname and the chart's value after slice 1. That is a change to the hub's
+  repositories, not to the product.
+
+## Risks
+
+- **An API key is the whole of Claude's reach** and is shared by whoever shares the connector. OAuth answers both: each
+  person acts as themselves, within a grant they chose, with nothing to paste or leak. Keys remain for work no person
+  attends, and a key's role should hold only what that work needs.
+- **What Claude reads is other people's text.** Issues, messages, logs, files and webhook events can hold instructions
+  written to mislead a model, in a public repository above all. Tool results return such text as fields of data, never
+  as the tool's own words, and tool descriptions are fixed in the server.
+- **A consent page can be imitated by a hostile client's name.** The page shows the host the client's document came from
+  and the address the code goes to, and warns when that address is only a loopback one.
+- **Full coverage includes the dangerous operations.** They are marked destructive, the caller's grants still decide,
+  and an OAuth grant can be read only.
+- **A webhook sends data out of the installation.** Its payload is thin, its URL obeys the rules webhook jobs obey, and
+  creating one takes its own permission.
+- **A leaked key or token** is revoked in the Console and stops at once, at the MCP server as everywhere else.
+
+## Decisions
+
+| Proposal | Why | Decision |
+| --- | --- | --- |
+| The MCP server is a client of the REST API | The REST server already authenticates, authorizes and hides what a caller may not see, and its tests prove it. A second door onto the services would need all of that proven again, and would hold a database connection | Agreed 2026-12-14 |
+| A workload of the one binary, run by the chart | One image, one version, one install, as for every server | Agreed 2026-12-14 |
+| OAuth as a person and an API key, both | You asked for both | Decided 2026-12-14 |
+| The Auth server is the authorization server; clients identify by metadata document, with PKCE | It already signs people in. The protocol's current revision prefers metadata documents and has deprecated dynamic registration | Agreed 2026-12-14 |
+| A grant is read only or read and write, optionally held to organizations | Enough to make a safe grant easy; finer limits are what roles are for | Agreed 2026-12-14 |
+| Code is written with Git; no tool writes files, and the server says so | Git for Git, MCP for operations | Decided 2026-12-14 |
+| The tools cover the whole REST API, kept complete by a test | If it's doable through the API, it's doable through MCP | Decided 2026-12-14 |
+| Tools are shaped by hand, each naming the operations it performs | One tool per operation would be twice as many, most of them near copies | Agreed 2026-12-14 |
+| Cobranch starts Claude through webhooks for events, a product feature of its own | Works with what Claude can receive today, and with any other receiver | Agreed 2026-12-14 |
+| Stateless Streamable HTTP on MCP 2026-07-28, with earlier revisions answered | The current revision; no sessions to store, so any replica serves any call | Agreed 2026-12-14 |
+| The official Go SDK, pinned | It tracks the protocol's revisions | Agreed 2026-12-14 |
+| Tools only | Resources and prompts add surface Claude doesn't need to do this work | Agreed 2026-12-14 |
+| Linear project "Integration with external agents" holds the slices, skills and mods included | Your call | Decided 2026-12-14 |
+| The consent page offers read only, or read and write | Enough to make a safe grant easy | Agreed 2026-12-14 |
+| Any client may ask a person for consent | The person's consent decides, and an Owner sees which clients act in the organization | Agreed 2026-12-14 |
+| OAuth is slice 2, straight after connecting with a key | Both ways in from the start | Agreed 2026-12-14 |
+
+Cobranch is a Kfirs project, created by Arik Kfir.

@@ -122,6 +122,11 @@
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
           "description": "The Git server's public URL, where Git clients clone, fetch and push over HTTPS: a host, and a path the route strips if any. With it, the chart runs the Git server and the push worker. Such as https://git.cobranch.example.com or https://cobranch.example.com/git."
         },
+        "mcp": {
+          "type": "string",
+          "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
+          "description": "The MCP server's public URL, where Model Context Protocol clients connect with an API key or a personal token: a host, and a path the route strips if any. With it, the chart runs the MCP server. Such as https://mcp.cobranch.example.com or https://cobranch.example.com/mcp."
+        },
         "gitSSH": {
           "type": "string",
           "pattern": "^$|^ssh://[A-Za-z0-9._-]+@[A-Za-z0-9.-]+(:[0-9]+)?$",
@@ -363,6 +368,41 @@
       }
     },
     "adminServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "replicas",
+        "resources"
+      ],
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "mcpServer": {
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1530,6 +1570,7 @@
     "restServer",
     "graphqlServer",
     "adminServer",
+    "mcpServer",
     "console",
     "backOffice",
     "migrate",
