@@ -119,7 +119,20 @@ DROP FUNCTION shaped_username(text, integer);
 
 CREATE TRIGGER bump_version BEFORE UPDATE ON principals FOR EACH ROW EXECUTE FUNCTION bump_version();
 
+-- +goose StatementBegin
+-- username_taken says whether a person or an agent anywhere in the installation holds username, never who. It runs as
+-- the owner of the tables, since a transaction pinned to one organization reads no other organization's agents, whose
+-- usernames share the one namespace.
+CREATE FUNCTION username_taken(username text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = public, pg_temp AS $$
+    SELECT EXISTS (SELECT 1 FROM principals p WHERE p.username = username_taken.username)
+$$;
+-- +goose StatementEnd
+REVOKE ALL ON FUNCTION username_taken(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION username_taken(text) TO cobranch_tenant;
+
 -- +goose Down
+DROP FUNCTION username_taken(text);
 DROP TRIGGER bump_version ON principals;
 DROP INDEX principals_username;
 ALTER TABLE principals DROP CONSTRAINT principals_username_kind, DROP COLUMN version, DROP COLUMN username;

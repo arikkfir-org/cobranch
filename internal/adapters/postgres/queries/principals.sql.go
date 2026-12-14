@@ -155,15 +155,16 @@ func (q *Queries) SetUsername(ctx context.Context, username *string, iD uuid.UUI
 }
 
 const usernameTaken = `-- name: UsernameTaken :one
-SELECT EXISTS (SELECT 1 FROM principals WHERE username = $1::text)
+SELECT username_taken($1::text)::boolean AS taken
 `
 
-// UsernameTaken reports whether a principal holds username.
+// UsernameTaken reports whether a person or an agent anywhere in the installation holds username, whichever
+// organization the transaction is pinned to.
 func (q *Queries) UsernameTaken(ctx context.Context, username string) (bool, error) {
 	row := q.db.QueryRow(ctx, usernameTaken, username)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var taken bool
+	err := row.Scan(&taken)
+	return taken, err
 }
 
 const verifyEmail = `-- name: VerifyEmail :execrows
