@@ -548,7 +548,10 @@ delivery:
     # an environment's namespace as it is, and makes a missing one only where the account may. What the cluster's
     # RBAC grants the account is all its repository can deliver: any kind, in any namespace, cluster-scoped objects
     # included, where you granted it. It needs jobs.podsEnabled. Every other repository's targets need a
-    # clusterSecretID, and are told only that.
+    # clusterSecretID, and are told only that. An entry may also name an account per environment, by the environment's
+    # name in the repository's file, so that one environment's deliveries hold none of another's rights:
+    # [{id: <ID>, environments: {production: {serviceAccount: {namespace: site, name: deliverer}}}}]. An environment
+    # the entry doesn't name applies as the entry's own serviceAccount, or, when it has none, needs a clusterSecretID.
     repositories: []
 
 # The Job that migrates the database before the servers of a new version roll out.

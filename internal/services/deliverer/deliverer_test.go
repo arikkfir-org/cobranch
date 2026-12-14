@@ -319,7 +319,7 @@ type ownCluster struct {
 	onlyListed bool
 }
 
-func (c ownCluster) Target(repoID uuid.UUID) (deliverer.Target, bool) {
+func (c ownCluster) Target(repoID uuid.UUID, _ string) (deliverer.Target, bool) {
 	if c.onlyListed && !slices.Contains(c.listedRepositoryIDs, repoID) {
 		return nil, false
 	}
