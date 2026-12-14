@@ -206,6 +206,8 @@ func TestCompleteWelcomes(t *testing.T) {
 		want       string
 	}{
 		{name: "a sign-up from the home", returnPath: "/", want: auth.WelcomePath},
+		{name: "a sign-up from the home with a query", returnPath: "/?tab=open", want: auth.WelcomePath},
+		{name: "a sign-up from the home with a fragment", returnPath: "/#top", want: auth.WelcomePath},
 		{name: "a sign-up from a page", returnPath: "/orgs/acme", want: "/orgs/acme"},
 		{name: "a sign-up from another site", returnPath: "https://elsewhere.example.com/", want: auth.WelcomePath},
 		{name: "a known person from the home", existing: known, returnPath: "/", want: "/"},

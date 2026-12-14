@@ -1,5 +1,5 @@
-/* Settings · Agents: an agent without a model, in the warning colour, and the agent's editor: its name, model and cap
-   three across, then the secrets its tasks receive, a name and a secret each. */
+/* Settings · Agents: an agent without a model, in the warning colour, and the agent's editor: its name, username, model
+   and cap four across, then the secrets its tasks receive, a name and a secret each. */
 .table td.settings-agents-unset { color: var(--color-status-warning-fg); }
 .settings-agent-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-16); align-items: start; }
 .settings-agent-secrets { display: grid; gap: var(--space-8); }

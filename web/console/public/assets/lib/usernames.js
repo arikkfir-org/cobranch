@@ -11,7 +11,7 @@ import { usernameMaxLength, usernameRules, usernameShape, usernameVerdict } from
 // is free, taken or of the wrong shape, asking the REST API a moment after the viewer stops typing: value is the name
 // it starts with, own the principal's username now, which counts as free and of which it says ownHelp, and note what
 // it adds to a name that may be taken. Its check() answers whether the name typed may be sent, once the REST API
-// answered; set(name) types name into it.
+// answered about that very name; set(name) types name into it.
 export function usernameField({ label = "Username", value = "", own = null, ownHelp = "", note = "" }) {
   const box = input({ name: "username", required: true, value: value || "", maxlength: usernameMaxLength, autocomplete: "off", spellcheck: false,
     autocapitalize: "none", pattern: "[A-Za-z0-9]+(-[A-Za-z0-9]+)*" });
@@ -28,14 +28,18 @@ export function usernameField({ label = "Username", value = "", own = null, ownH
       say(false, wrong);
       return Promise.resolve(false);
     }
-    // An answer to a name typed over since says nothing; a check that fails says nothing either: the change itself is
-    // refused when the name is taken.
+    // An answer to a name typed over since says nothing of the name there now, which is asked about in turn; a check
+    // that fails lets nothing through until one succeeds.
     return api("GET", "/usernames/" + encodeURIComponent(typed)).then((check) => {
-      if (box.value.trim() !== typed) return true;
+      if (box.value.trim() !== typed) return ask();
       const verdict = usernameVerdict(check, own, ownHelp);
       say(verdict.ok, verdict.help);
       return verdict.ok;
-    }, () => true);
+    }, (err) => {
+      if (box.value.trim() !== typed) return ask();
+      say(false, "Couldn't check " + typed + ": " + err.message);
+      return false;
+    });
   };
   box.addEventListener("input", () => {
     clearTimeout(timer);

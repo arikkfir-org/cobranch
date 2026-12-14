@@ -269,7 +269,7 @@ func (s *Service) Complete(ctx context.Context, code, state, browserToken string
 		if identity, err = s.signUp(ctx, claims, now); err != nil {
 			return SignInResult{}, err
 		}
-		if returnPath == "/" {
+		if isHome(returnPath) {
 			returnPath = WelcomePath
 		}
 	case err != nil:
@@ -277,6 +277,12 @@ func (s *Service) Complete(ctx context.Context, code, state, browserToken string
 	}
 	identity.Email, identity.EmailVerified, identity.Name, identity.LastSignInAt = claims.Email, claims.EmailVerified, claims.Name, now
 	return s.signIn(ctx, identity, client, now, returnPath)
+}
+
+// isHome reports whether returnPath, a path of the Console's, is its home, whatever query or fragment follows it.
+func isHome(returnPath string) bool {
+	u, err := url.Parse(returnPath)
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/"
 }
 
 // signUp admits a new identity under the policy and creates its user, or refuses it.
