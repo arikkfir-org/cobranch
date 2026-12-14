@@ -46,7 +46,7 @@ const mergePatch = "application/merge-patch+json"
 // boundTool is a tool bound to its operation in the contract: the request's method and path template, the
 // arguments it takes, the media type of its body, "" without one, the JSON Schema of the object a success answers,
 // nil for one that answers none, and the longest the REST API waits for a change in one request, 0 for an operation
-// that doesn't wait or doesn't say.
+// that doesn't wait for a change.
 type boundTool struct {
 	tool            Tool
 	method          string
@@ -85,8 +85,8 @@ func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 }
 
 // parameterArguments are the arguments parameters, operation's, give a tool: one for each, a header's named after it
-// in camel case (ifMatch, ifNoneMatch), and waitSeconds with the tool's own bound. It returns the REST API's own bound
-// on waitSeconds too, 0 for an operation that doesn't wait.
+// in camel case (ifMatch, ifNoneMatch), and the waitSeconds of a read that waits for a change with the tool's own
+// bound. It returns the REST API's own bound on that wait too, 0 for an operation that doesn't wait for a change.
 func parameterArguments(spec *openapi3.T, operation *openapi3.Operation, parameters openapi3.Parameters) ([]argument, int, error) {
 	var arguments []argument
 	restWaitSeconds := 0
@@ -102,7 +102,7 @@ func parameterArguments(spec *openapi3.T, operation *openapi3.Operation, paramet
 		switch {
 		case p.Value.In == openapi3.ParameterInHeader:
 			a.name, a.header, a.required = headerArgument(p.Value.Name), p.Value.Name, headerRequired(operation, parameters, p.Value)
-		case p.Value.In == openapi3.ParameterInQuery && p.Value.Name == waitParameter:
+		case p.Value.In == openapi3.ParameterInQuery && p.Value.Name == waitParameter && waitsForChange(operation):
 			a.schema, restWaitSeconds = waitArgument(schema)
 		}
 		arguments = append(arguments, a)

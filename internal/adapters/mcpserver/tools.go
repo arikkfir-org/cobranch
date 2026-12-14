@@ -6,7 +6,7 @@ import "slices"
 // coverage test as one no outside client calls or one still to come, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, issueTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, issueTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -71,6 +71,83 @@ var branchTools = []Tool{
 		Description: "Sets your own annotation on a commit, such as a check's verdict, or changes it. Pass ifNoneMatch * to set a new one, or ifMatch with its etag or version to change yours."},
 	{Name: "delete_annotation", Operation: "deleteAnnotation",
 		Description: "Deletes an annotation from a commit, which frees its name there: your own with annotations.write, another principal's with annotations.delete_any. ifMatch is its etag or version."},
+}
+
+// conversationTools read and write chats and conversations, and review commits: a branch's chat is its review
+// comments and discussion, an issue's chat its comments, and an organization's, a repository's and an agent's
+// conversations are the caller's own.
+var conversationTools = []Tool{
+	{Name: "list_branch_threads", Operation: "listChatThreads",
+		Description: "A page of a branch's chat, its review comments and discussion: threads newest first, each with its messages, open or resolved, some anchored to lines of a file. Its updatesCursor is where list_branch_chat_updates reads on."},
+	{Name: "start_branch_thread", Operation: "startChatThread",
+		Description: "Starts a thread on a branch's chat with its first message; with anchor, a comment on lines of a file at a commit. askedAgentID asks one of the organization's agents, whose task answers in the thread."},
+	{Name: "get_branch_thread", Operation: "getChatThread", Description: "One thread of a branch's chat, with its messages in the order they were posted."},
+	{Name: "post_branch_message", Operation: "postChatMessage",
+		Description: "Replies in a thread of a branch's chat. askedAgentID asks one of the organization's agents, whose task answers in the thread."},
+	{Name: "get_branch_message", Operation: "getChatMessage", Description: "One message of a thread of a branch's chat."},
+	{Name: "list_branch_chat_updates", Operation: "listChatUpdates",
+		Description: "The changes to a branch's chat after updatesCursor, in order, each with its thread and message as they are now. Pass the answer's updatesCursor to read on."},
+	{Name: "list_archived_branch_threads", Operation: "listArchivedChatThreads",
+		Description: "A page of an archived branch's chat, which stays open after the branch is deleted: threads newest first, each with its messages. Its updatesCursor is where list_archived_branch_chat_updates reads on."},
+	{Name: "start_archived_branch_thread", Operation: "startArchivedChatThread",
+		Description: "Starts a thread on an archived branch's chat with its first message; with anchor, a comment on lines of a file at a commit."},
+	{Name: "get_archived_branch_thread", Operation: "getArchivedChatThread", Description: "One thread of an archived branch's chat, with its messages in the order they were posted."},
+	{Name: "post_archived_branch_message", Operation: "postArchivedChatMessage", Description: "Replies in a thread of an archived branch's chat."},
+	{Name: "get_archived_branch_message", Operation: "getArchivedChatMessage", Description: "One message of a thread of an archived branch's chat."},
+	{Name: "list_archived_branch_chat_updates", Operation: "listArchivedChatUpdates",
+		Description: "The changes to an archived branch's chat after updatesCursor, in order, each with its thread and message as they are now. Pass the answer's updatesCursor to read on."},
+	{Name: "list_issue_threads", Operation: "listIssueChatThreads",
+		Description: "A page of an issue's chat, its comments: threads newest first, each with its messages. Its updatesCursor is where list_issue_chat_updates reads on."},
+	{Name: "start_issue_thread", Operation: "startIssueChatThread",
+		Description: "Comments on an issue, starting a thread of its chat. askedAgentID asks one of the organization's agents, whose task answers in the thread."},
+	{Name: "get_issue_thread", Operation: "getIssueChatThread", Description: "One thread of an issue's chat, with its messages in the order they were posted."},
+	{Name: "post_issue_message", Operation: "postIssueChatMessage",
+		Description: "Replies in a thread of an issue's chat. askedAgentID asks one of the organization's agents, whose task answers in the thread."},
+	{Name: "get_issue_message", Operation: "getIssueChatMessage", Description: "One message of a thread of an issue's chat."},
+	{Name: "list_issue_chat_updates", Operation: "listIssueChatUpdates",
+		Description: "The changes to an issue's chat after updatesCursor, in order, each with its thread and message as they are now. Pass the answer's updatesCursor to read on."},
+	{Name: "list_repository_conversation_threads", Operation: "listRepositoryConversationThreads",
+		Description: "A page of the caller's own conversation about a repository, which only they read: threads newest first, each with its messages. Its updatesCursor is where list_repository_conversation_updates reads on."},
+	{Name: "start_repository_conversation_thread", Operation: "startRepositoryConversationThread",
+		Description: "Starts a thread on the caller's own conversation about a repository. askedAgentID asks one of the organization's agents, whose private task answers in the thread."},
+	{Name: "get_repository_conversation_thread", Operation: "getRepositoryConversationThread",
+		Description: "One thread of the caller's own conversation about a repository, with its messages in the order they were posted."},
+	{Name: "post_repository_conversation_message", Operation: "postRepositoryConversationMessage",
+		Description: "Replies in a thread of the caller's own conversation about a repository. askedAgentID asks one of the organization's agents."},
+	{Name: "get_repository_conversation_message", Operation: "getRepositoryConversationMessage",
+		Description: "One message of a thread of the caller's own conversation about a repository."},
+	{Name: "list_repository_conversation_updates", Operation: "listRepositoryConversationUpdates",
+		Description: "The changes to the caller's own conversation about a repository after updatesCursor, in order. Pass the answer's updatesCursor to read on."},
+	{Name: "list_organization_conversation_threads", Operation: "listOrganizationConversationThreads",
+		Description: "A page of the caller's own conversation about an organization, which only they read: threads newest first, each with its messages. Its updatesCursor is where list_organization_conversation_updates reads on."},
+	{Name: "start_organization_conversation_thread", Operation: "startOrganizationConversationThread",
+		Description: "Starts a thread on the caller's own conversation about an organization. askedAgentID asks one of the organization's agents, whose private task answers in the thread."},
+	{Name: "get_organization_conversation_thread", Operation: "getOrganizationConversationThread",
+		Description: "One thread of the caller's own conversation about an organization, with its messages in the order they were posted."},
+	{Name: "post_organization_conversation_message", Operation: "postOrganizationConversationMessage",
+		Description: "Replies in a thread of the caller's own conversation about an organization. askedAgentID asks one of the organization's agents."},
+	{Name: "get_organization_conversation_message", Operation: "getOrganizationConversationMessage",
+		Description: "One message of a thread of the caller's own conversation about an organization."},
+	{Name: "list_organization_conversation_updates", Operation: "listOrganizationConversationUpdates",
+		Description: "The changes to the caller's own conversation about an organization after updatesCursor, in order. Pass the answer's updatesCursor to read on."},
+	{Name: "list_agent_conversation_threads", Operation: "listAgentConversationThreads",
+		Description: "A page of the caller's own conversation with one of the organization's agents, which only they read: threads newest first, each with its messages. Its updatesCursor is where list_agent_conversation_updates reads on."},
+	{Name: "start_agent_conversation_thread", Operation: "startAgentConversationThread",
+		Description: "Starts a thread on the caller's own conversation with an agent, asking it: its private task answers in the thread."},
+	{Name: "get_agent_conversation_thread", Operation: "getAgentConversationThread",
+		Description: "One thread of the caller's own conversation with an agent, with its messages in the order they were posted."},
+	{Name: "post_agent_conversation_message", Operation: "postAgentConversationMessage",
+		Description: "Replies in a thread of the caller's own conversation with an agent, asking it again."},
+	{Name: "get_agent_conversation_message", Operation: "getAgentConversationMessage", Description: "One message of a thread of the caller's own conversation with an agent."},
+	{Name: "list_agent_conversation_updates", Operation: "listAgentConversationUpdates",
+		Description: "The changes to the caller's own conversation with an agent after updatesCursor, in order. Pass the answer's updatesCursor to read on."},
+	{Name: "list_reviews", Operation: "listReviews",
+		Description: "A page of the reviews of a commit, in the order they were submitted; each reviewer's latest is the one that counts. A branch's head is its commit under review."},
+	{Name: "get_review", Operation: "getReview", Description: "One of a repository's reviews by its ID, as a thread's reviewID names it."},
+	{Name: "submit_review", Operation: "submitReview",
+		Description: "Submits the caller's review of a commit: approved, changes_requested or neutral, with comments on lines of files that open threads in the chat of the branch named."},
+	{Name: "request_review", Operation: "requestReview", Description: "Asks the organization's AI reviewer to review a branch's head again."},
+	{Name: "get_viewed_files", Operation: "getViewedFiles", Description: "The files of a branch the caller marked Viewed, by path, each with the object it was marked at."},
 }
 
 // issueTools file and track an organization's issues, link branches to them, and manage its labels.
