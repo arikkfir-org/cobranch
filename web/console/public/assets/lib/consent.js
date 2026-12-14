@@ -4,8 +4,14 @@
 // there (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md, "Signing in with
 // OAuth").
 
-// loopbackHosts are the names of the viewer's own computer, where an app on it listens for its answer.
-const loopbackHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+// mappedLoopback is an IPv6 address that maps an IPv4 one in 127.0.0.0/8, as URL writes it: ::ffff:7fxx:xxxx.
+const mappedLoopback = /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/;
+
+// isLoopback is whether hostname, as URL writes it, names the viewer's own computer, where an app on it listens for
+// its answer: localhost, an IPv4 address in 127.0.0.0/8, IPv6's ::1, or an IPv6 address that maps an IPv4 loopback
+// one, as the Auth server reads it (auth.Loopback).
+const isLoopback = (hostname) => hostname === "localhost" || hostname === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(hostname) ||
+  mappedLoopback.test(hostname);
 
 // hostOf is the host of an address, or the address itself when it isn't one.
 const hostOf = (address) => {
@@ -19,7 +25,7 @@ const hostOf = (address) => {
 // onThisComputer is whether the app sends the viewer back to their own computer, where any app on it could listen.
 export const onThisComputer = (redirectURI) => {
   try {
-    return loopbackHosts.has(new URL(redirectURI).hostname);
+    return isLoopback(new URL(redirectURI).hostname);
   } catch {
     return false;
   }

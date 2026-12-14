@@ -10,6 +10,13 @@ test("sendsTo", async (t) => {
     { name: "localhost on any port", redirectURI: "http://localhost:53412/callback", want: "This computer (localhost)", local: true },
     { name: "the IPv4 loopback", redirectURI: "http://127.0.0.1:8080/callback", want: "This computer (localhost)", local: true },
     { name: "the IPv6 loopback", redirectURI: "http://[::1]:8080/callback", want: "This computer (localhost)", local: true },
+    { name: "another IPv4 loopback address", redirectURI: "http://127.0.0.2/callback", want: "This computer (localhost)", local: true },
+    { name: "an IPv4 loopback address written short", redirectURI: "http://127.1/callback", want: "This computer (localhost)", local: true },
+    { name: "the IPv6 loopback written whole", redirectURI: "http://[0:0:0:0:0:0:0:1]/callback", want: "This computer (localhost)", local: true },
+    { name: "an IPv6 address mapping the IPv4 loopback", redirectURI: "http://[::ffff:127.0.0.1]/callback", want: "This computer (localhost)", local: true },
+    { name: "an IPv6 address mapping another IPv4 address", redirectURI: "http://[::ffff:128.0.0.1]/callback", want: "[::ffff:8000:1]", local: false },
+    { name: "an address beside the IPv4 loopback range", redirectURI: "http://128.0.0.1/callback", want: "128.0.0.1", local: false },
+    { name: "a host that starts like a loopback address", redirectURI: "https://127.0.0.1.example.com/callback", want: "127.0.0.1.example.com", local: false },
     { name: "a host that starts like localhost", redirectURI: "https://localhost.example.com/callback", want: "localhost.example.com", local: false },
     { name: "not an address", redirectURI: "nowhere", want: "nowhere", local: false },
   ];

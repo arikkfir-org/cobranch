@@ -14,6 +14,5 @@ body.consent > #app { display: flex; flex-direction: column; min-height: 100vh; 
 .consent-actions { display: flex; gap: var(--space-8); }
 .consent-actions > .btn { height: var(--size-control-lg); }
 .consent-answer > .btn { flex: 1; }
-.consent-note { font: var(--text-body-small); }
 .consent-footer { display: flex; justify-content: center; gap: var(--space-6); padding: var(--space-24) var(--space-32); color: var(--color-fg-subtle); font: var(--text-caption); }
 .consent-footer > span { color: inherit; }
