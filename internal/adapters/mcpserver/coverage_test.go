@@ -85,23 +85,25 @@ func performedOperations(t *testing.T) map[string]string {
 	return performed
 }
 
-// TestNoOperationTakesANameTwice holds the contract to naming every operation's arguments apart, its own path and
-// query parameters and its body's properties, whatever the body's media type, so that each can be a tool's argument:
-// a clash fails here when the operation is added, not when its tool comes.
+// TestNoOperationTakesANameTwice holds the contracts, the REST API's and the Admin API's, to naming every operation's
+// arguments apart, its own path and query parameters and its body's properties, whatever the body's media type, so
+// that each can be a tool's argument: a clash fails here when the operation is added, not when its tool comes.
 func TestNoOperationTakesANameTwice(t *testing.T) {
 	t.Parallel()
-	spec, err := contract()
-	if err != nil {
-		t.Fatalf("contract() = %v", err)
-	}
-	for _, item := range spec.Paths.Map() {
-		for _, operation := range item.Operations() {
-			name, err := repeatedArgument(spec, slices.Concat(item.Parameters, operation.Parameters), operation.RequestBody)
-			switch {
-			case err != nil:
-				t.Errorf("reading what %s takes: %v", operationID(operation), err)
-			case name != "":
-				t.Errorf("%s takes %s twice; name the path parameter after what it identifies", operationID(operation), name)
+	for _, read := range []func() (*openapi3.T, error){contract, adminContract} {
+		spec, err := read()
+		if err != nil {
+			t.Fatalf("reading a contract: %v", err)
+		}
+		for _, item := range spec.Paths.Map() {
+			for _, operation := range item.Operations() {
+				name, err := repeatedArgument(spec, slices.Concat(item.Parameters, operation.Parameters), operation.RequestBody)
+				switch {
+				case err != nil:
+					t.Errorf("reading what %s takes: %v", operationID(operation), err)
+				case name != "":
+					t.Errorf("%s takes %s twice; name the path parameter after what it identifies", operationID(operation), name)
+				}
 			}
 		}
 	}

@@ -561,6 +561,9 @@ type MCPServer struct {
 	// with both, a request without a credential is told where to sign in with OAuth.
 	Public URL `envconfig:"MCP_URL"`
 	Auth   URL `envconfig:"AUTH_URL"`
+	// Admin is the Admin server's URL as the server reaches it, which the Back-office's tools call with their caller's
+	// credential; empty in an installation without one, whose server offers no Back-office tools.
+	Admin URL `envconfig:"ADMIN_URL"`
 	// ShutdownTimeout bounds how long the server waits for requests in flight once asked to stop. It must end before
 	// the pod's grace period does.
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`

@@ -95,6 +95,7 @@ paths:
                   description: 2 to 39 lowercase letters, digits and single hyphens, unique among organizations and their old slugs.
                 name:
                   type: string
+                  description: The name people read, such as Acme Inc.
                 ownerEmail:
                   type: string
                   description: A verified email of the user who becomes its Owner.
@@ -831,6 +832,7 @@ components:
             type: string
         selfServe:
           type: boolean
+          description: Whether every new user may create organizations (Installation user).
         organizationsPerUser:
           type: integer
           format: int64
@@ -858,6 +860,7 @@ components:
           format: int64
           minimum: 1
           maximum: 50
+          description: The most mirrors a repository keeps.
         publicAccess:
           $ref: "#/components/schemas/PublicAccessPolicy"
         githubApp:
@@ -969,6 +972,7 @@ components:
           type: [integer, "null"]
           format: int64
           minimum: 0
+          description: The most repositories it holds.
           x-go-type: LimitChange
           x-go-type-skip-optional-pointer: true
         gitData:
@@ -1042,6 +1046,7 @@ components:
           enum: [google]
         clientID:
           type: string
+          description: The client ID the provider gave the installation.
         clientSecret:
           type: string
           description: Written once, sealed, never shown again.
@@ -1053,13 +1058,17 @@ components:
       properties:
         name:
           type: string
+          description: 1 to 100 characters.
         issuer:
           type: string
+          description: An https URL whose /.well-known/openid-configuration answers.
         preset:
           type: string
+          description: A known provider instead of an issuer.
           enum: [google]
         clientID:
           type: string
+          description: The client ID the provider gave the installation.
         clientSecret:
           type: string
           description: A new client secret, sealed, never shown again.

@@ -619,8 +619,11 @@ func TestLoadMCPServer(t *testing.T) {
 			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), ShutdownTimeout: 20 * time.Second}},
 		{name: "with a Git server", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_GIT_URL": "https://git.example.com/"},
 			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), Git: mustURL(t, "https://git.example.com"), ShutdownTimeout: 20 * time.Second}},
+		{name: "with the Admin server", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_ADMIN_URL": "http://admin"},
+			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), Admin: mustURL(t, "http://admin"), ShutdownTimeout: 20 * time.Second}},
 		{name: "no REST API to call", env: map[string]string{}, wantErr: true},
 		{name: "an empty REST URL", env: map[string]string{"COBRANCH_REST_URL": ""}, wantErr: true},
+		{name: "an Admin URL that isn't one", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_ADMIN_URL": "admin"}, wantErr: true},
 		{name: "a Git URL that isn't one", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_GIT_URL": "git"}, wantErr: true},
 	}
 	for _, tt := range tests {

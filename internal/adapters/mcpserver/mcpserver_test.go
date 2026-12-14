@@ -116,7 +116,7 @@ func serve(t *testing.T, gitURL string) (*fakeREST, string) {
 			t.Fatalf("Parse(%q) = %v", gitURL, err)
 		}
 	}
-	handler, err := NewHandler("test", restURL, git, OAuth{}, restServer.Client())
+	handler, err := NewHandler("test", restURL, restURL.JoinPath("admin"), git, OAuth{}, restServer.Client())
 	if err != nil {
 		t.Fatalf("NewHandler() = %v", err)
 	}
@@ -304,8 +304,8 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "link_branch_issue", wantRequired: []string{"branch", "number", "org", "repo"}, wantAnswered: "identifier"},
 		{tool: "create_label", wantRequired: []string{"name", "org"}, wantOptional: []string{"color", "description"}, wantAnswered: "issues"},
 	}
-	if len(listed.Tools) != len(Tools()) {
-		t.Errorf("the server lists %d tools, want %d", len(listed.Tools), len(Tools()))
+	if len(listed.Tools) != len(Tools())+len(adminTools) {
+		t.Errorf("the server lists %d tools, want the REST API's %d and the Admin API's %d", len(listed.Tools), len(Tools()), len(adminTools))
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool, func(t *testing.T) {

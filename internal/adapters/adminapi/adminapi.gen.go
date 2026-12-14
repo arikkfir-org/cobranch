@@ -7,13 +7,19 @@ package adminapi
 
 import (
 	"bytes"
+	"compress/flate"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"path"
+	"strings"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -248,6 +254,7 @@ type MirrorsPolicy string
 
 // NewProvider An identity provider to add, at an issuer or a preset, one of the two.
 type NewProvider struct {
+	// ClientID The client ID the provider gave the installation.
 	ClientID string `json:"clientID"`
 
 	// ClientSecret Written once, sealed, never shown again.
@@ -325,7 +332,9 @@ type OrganizationLimits struct {
 // OrganizationLimitsChange The organization's own limits to change, each 0 or more (0 caps nothing), or null to take the installation's again; those it leaves out stay as they are.
 type OrganizationLimitsChange struct {
 	// GitData In bytes.
-	GitData      LimitChange `json:"gitData,omitempty"`
+	GitData LimitChange `json:"gitData,omitempty"`
+
+	// Repositories The most repositories it holds.
 	Repositories LimitChange `json:"repositories,omitempty"`
 }
 
@@ -387,16 +396,23 @@ type ProviderSource string
 
 // ProviderChange What to change of a provider; what it leaves out stays as it is. Naming an issuer drops the preset, and the other way round.
 type ProviderChange struct {
+	// ClientID The client ID the provider gave the installation.
 	ClientID *string `json:"clientID,omitempty"`
 
 	// ClientSecret A new client secret, sealed, never shown again.
-	ClientSecret *string               `json:"clientSecret,omitempty"`
-	Issuer       *string               `json:"issuer,omitempty"`
-	Name         *string               `json:"name,omitempty"`
-	Preset       *ProviderChangePreset `json:"preset,omitempty"`
+	ClientSecret *string `json:"clientSecret,omitempty"`
+
+	// Issuer An https URL whose /.well-known/openid-configuration answers.
+	Issuer *string `json:"issuer,omitempty"`
+
+	// Name 1 to 100 characters.
+	Name *string `json:"name,omitempty"`
+
+	// Preset A known provider instead of an issuer.
+	Preset *ProviderChangePreset `json:"preset,omitempty"`
 }
 
-// ProviderChangePreset defines model for ProviderChange.Preset.
+// ProviderChangePreset A known provider instead of an issuer.
 type ProviderChangePreset string
 
 // PublicAccessPolicy Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns public, and those that are public stay so, counting for nothing until it is allowed again.
@@ -462,8 +478,10 @@ type SettingsChange struct {
 	MirrorHosts *[]string `json:"mirrorHosts,omitempty"`
 
 	// Mirrors Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
-	Mirrors              *MirrorsPolicy `json:"mirrors,omitempty"`
-	MirrorsPerRepository *int64         `json:"mirrorsPerRepository,omitempty"`
+	Mirrors *MirrorsPolicy `json:"mirrors,omitempty"`
+
+	// MirrorsPerRepository The most mirrors a repository keeps.
+	MirrorsPerRepository *int64 `json:"mirrorsPerRepository,omitempty"`
 
 	// OrganizationsPerUser 0 caps nothing.
 	OrganizationsPerUser *int64 `json:"organizationsPerUser,omitempty"`
@@ -473,7 +491,9 @@ type SettingsChange struct {
 
 	// RepositoriesPerOrganization 0 caps nothing.
 	RepositoriesPerOrganization *int64 `json:"repositoriesPerOrganization,omitempty"`
-	SelfServe                   *bool  `json:"selfServe,omitempty"`
+
+	// SelfServe Whether every new user may create organizations (Installation user).
+	SelfServe *bool `json:"selfServe,omitempty"`
 
 	// SignUp Who may sign up: anyone, domains (a verified email in signUpDomains) or invited (a pending invitation). A first administrator's email always may.
 	SignUp *SignUpPolicy `json:"signUp,omitempty"`
@@ -537,6 +557,7 @@ type ListOrganizationsParams struct {
 
 // CreateOrganizationJSONBody defines parameters for CreateOrganization.
 type CreateOrganizationJSONBody struct {
+	// Name The name people read, such as Acme Inc.
 	Name string `json:"name"`
 
 	// OwnerEmail A verified email of the user who becomes its Owner.
@@ -3805,4 +3826,201 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 	} else if response != nil {
 		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
 	}
+}
+
+// Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
+// Stored as a slice of fixed-width chunks rather than one concatenated
+// const string: with thousands of chunks the chained `+` fold is several
+// times slower for the Go compiler than parsing a slice literal.
+var swaggerSpec = []string{
+	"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",
+}
+
+// decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
+// after base64-decoding and flate-decompressing the embedded blob.
+func decodeSpec() ([]byte, error) {
+	encoded := strings.Join(swaggerSpec, "")
+	compressed, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("error base64 decoding spec: %w", err)
+	}
+	zr := flate.NewReader(bytes.NewReader(compressed))
+	var buf bytes.Buffer
+	if _, err := buf.ReadFrom(zr); err != nil {
+		return nil, fmt.Errorf("read flate: %w", err)
+	}
+	if err := zr.Close(); err != nil {
+		return nil, fmt.Errorf("close flate reader: %w", err)
+	}
+
+	return buf.Bytes(), nil
+}
+
+var rawSpec = decodeSpecCached()
+
+// a naive cache of the decoded OpenAPI spec
+func decodeSpecCached() func() ([]byte, error) {
+	data, err := decodeSpec()
+	return func() ([]byte, error) {
+		return data, err
+	}
+}
+
+// Constructs a synthetic filesystem for resolving external references when loading openapi specifications.
+func PathToRawSpec(pathToFile string) map[string]func() ([]byte, error) {
+	res := make(map[string]func() ([]byte, error))
+	if len(pathToFile) > 0 {
+		res[pathToFile] = rawSpec
+	}
+
+	return res
+}
+
+// GetSpec returns the OpenAPI specification corresponding to the generated
+// code in this file. External references in the spec are resolved through
+// PathToRawSpec; externally-referenced files must be embedded in their
+// corresponding Go packages (via the import-mapping feature). URL-based
+// external refs are not supported.
+func GetSpec() (swagger *openapi3.T, err error) {
+	resolvePath := PathToRawSpec("")
+
+	loader := openapi3.NewLoader()
+	loader.IsExternalRefsAllowed = true
+	loader.ReadFromURIFunc = func(loader *openapi3.Loader, url *url.URL) ([]byte, error) {
+		pathToFile := url.String()
+		pathToFile = path.Clean(pathToFile)
+		getSpec, ok := resolvePath[pathToFile]
+		if !ok {
+			err1 := fmt.Errorf("path not found: %s", pathToFile)
+			return nil, err1
+		}
+		return getSpec()
+	}
+	var specData []byte
+	specData, err = rawSpec()
+	if err != nil {
+		return
+	}
+	swagger, err = loader.LoadFromData(specData)
+	if err != nil {
+		return
+	}
+	return
+}
+
+// GetSpecJSON returns the raw JSON bytes of the embedded OpenAPI
+// specification: decompressed but not unmarshaled. External references
+// are not resolved here; the bytes are the spec exactly as embedded by
+// codegen. The result is cached at package init time, so repeated calls
+// are cheap.
+func GetSpecJSON() ([]byte, error) {
+	return rawSpec()
+}
+
+// GetSwagger returns the OpenAPI specification corresponding to the
+// generated code in this file.
+//
+// Deprecated: GetSwagger predates kin-openapi renaming openapi3.Swagger
+// to openapi3.T. Use [GetSpec] instead. This wrapper is retained for
+// backwards compatibility.
+func GetSwagger() (*openapi3.T, error) {
+	return GetSpec()
 }

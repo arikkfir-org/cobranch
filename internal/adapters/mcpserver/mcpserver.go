@@ -13,6 +13,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"cobranch.dev/internal/adapters/adminapi"
 	"cobranch.dev/internal/adapters/rest"
 )
 
@@ -20,11 +21,12 @@ import (
 const name = "cobranch"
 
 // NewHandler serves the Model Context Protocol over HTTP for a server built as version: every tool of Tools, each
-// calling the REST API at restURL through client with the request's own bearer credential, which it checks first.
-// gitURL is where Git clients reach the Git server, which the server's instructions name; nil without one. With oauth,
-// the server publishes its protected resource metadata and its 401 points there. The handler keeps no session: any
-// replica answers any request.
-func NewHandler(version string, restURL, gitURL *url.URL, oauth OAuth, client *http.Client) (http.Handler, error) {
+// calling the REST API at restURL through client with the request's own bearer credential, which it checks first,
+// and with adminURL, where the server reaches the Admin server, the Back-office's tools, which call the Admin API
+// with it; nil without one. gitURL is where Git clients reach the Git server, which the server's instructions name;
+// nil without one. With oauth, the server publishes its protected resource metadata and its 401 points there. The
+// handler keeps no session: any replica answers any request.
+func NewHandler(version string, restURL, adminURL, gitURL *url.URL, oauth OAuth, client *http.Client) (http.Handler, error) {
 	tools, err := restTools()
 	if err != nil {
 		return nil, err
@@ -33,6 +35,16 @@ func NewHandler(version string, restURL, gitURL *url.URL, oauth OAuth, client *h
 	server := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Cobranch", Version: version}, &mcp.ServerOptions{Instructions: instructions(gitURL)})
 	for _, bound := range tools {
 		server.AddTool(bound.describe(), bound.handler(api))
+	}
+	if adminURL != nil {
+		admin, err := boundAdminTools()
+		if err != nil {
+			return nil, err
+		}
+		adminAPI := caller{baseURL: adminURL.JoinPath(adminapi.BaseURL), client: client}
+		for _, bound := range admin {
+			server.AddTool(bound.describe(), bound.handler(adminAPI))
+		}
 	}
 	served := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
 	mux := http.NewServeMux()
@@ -47,21 +59,29 @@ func NewHandler(version string, restURL, gitURL *url.URL, oauth OAuth, client *h
 // other's way.
 var contract = sync.OnceValues(rest.GetSpec)
 
+// adminContract is the Admin API's contract, read once, as contract is.
+var adminContract = sync.OnceValues(adminapi.GetSpec)
+
 // restTools are Tools bound to the REST API's contract, bound once: binding reads every operation's schemas out of
 // the contract, which takes a moment and much memory, and every handler serves the same tools.
 var restTools = sync.OnceValues(func() ([]boundTool, error) {
-	spec, err := contract()
-	if err != nil {
-		return nil, fmt.Errorf("reading the REST API's contract: %w", err)
-	}
-	return bindAll(spec, Tools())
+	return bindAll(contract, Tools())
 })
 
-// bindAll binds each of tools to spec.
-func bindAll(spec *openapi3.T, tools []Tool) ([]boundTool, error) {
+// boundAdminTools are adminTools bound to the Admin API's contract, bound once, as restTools are.
+var boundAdminTools = sync.OnceValues(func() ([]boundTool, error) {
+	return bindAll(adminContract, adminTools)
+})
+
+// bindAll binds each of tools to the contract that spec reads.
+func bindAll(spec func() (*openapi3.T, error), tools []Tool) ([]boundTool, error) {
+	read, err := spec()
+	if err != nil {
+		return nil, fmt.Errorf("reading the contract: %w", err)
+	}
 	bound := make([]boundTool, 0, len(tools))
 	for _, t := range tools {
-		b, err := bind(spec, t)
+		b, err := bind(read, t)
 		if err != nil {
 			return nil, fmt.Errorf("building tool %s: %w", t.Name, err)
 		}

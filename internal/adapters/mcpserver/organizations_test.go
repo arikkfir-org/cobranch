@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"cobranch.dev/internal/services/auth"
@@ -110,12 +111,18 @@ func TestOrganizationToolsDescribeEveryArgument(t *testing.T) {
 // model to guess what to pass: the REST API's contract describes it, and the tool reads it from there.
 func checkArgumentsDescribed(t *testing.T, tools []Tool) {
 	t.Helper()
-	spec, err := contract()
+	checkArgumentsDescribedIn(t, contract, tools)
+}
+
+// checkArgumentsDescribedIn is checkArgumentsDescribed for tools of the API whose contract spec reads.
+func checkArgumentsDescribedIn(t *testing.T, spec func() (*openapi3.T, error), tools []Tool) {
+	t.Helper()
+	read, err := spec()
 	if err != nil {
-		t.Fatalf("contract() = %v", err)
+		t.Fatalf("reading the contract: %v", err)
 	}
 	for _, tool := range tools {
-		bound, err := bind(spec, tool)
+		bound, err := bind(read, tool)
 		if err != nil {
 			t.Errorf("bind(%s) = %v", tool.Name, err)
 			continue

@@ -305,7 +305,7 @@ A branch is linked to an issue with `link_branch_issue` and unlinked with `unlin
 | Conversations | The organization's, a repository's and an agent's conversations, through the [conversation tools](#conversation-and-reviews) | `messages.post` |
 | Account | The caller's own tokens, SSH keys, sessions, preferences, invitations | The caller |
 | Events | Posting an event that runs jobs; [webhooks](#events) | `jobs.run`; `webhooks.manage` |
-| Back-office | The Admin API's operations, where the installation gives the MCP server the Admin server's URL | The installation's permissions |
+| Back-office | The Admin API's operations, where the installation runs the Admin server | The installation's permissions |
 
 - **Complete by test, not by promise.** Every tool names the REST operations it performs. A test walks the API's
   document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
@@ -365,7 +365,7 @@ The webhook is the product’s and knows nothing of Claude: any system that take
 | Workload | `cobranch mcp-server`, a Deployment of the product's image, beside the REST server |
 | Chart value | `urls.mcp`, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With it the chart runs the server and its route; without it, neither |
 | Serves | MCP at `/`, as if alone, like every workload; health at the usual paths |
-| Configuration | The REST server's in-cluster URL and the Git server's public URL, which the chart fills in; with OAuth, the Auth server's public URL, and with the Back-office's tools, the Admin server's |
+| Configuration | The REST server's in-cluster URL and the Git server's public URL, which the chart fills in; with OAuth, the Auth server's public URL, and where the installation runs the Admin server, its in-cluster URL |
 | Replicas | Two, spread over nodes, with a disruption budget, like the REST server |
 | Network | Reachable from wherever its clients are. Claude's apps call it from Anthropic's addresses, so an installation behind a firewall admits those; Claude Code on a computer calls it from that computer |
 
@@ -435,5 +435,6 @@ Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can 
 | The consent page offers read only, or read and write | Enough to make a safe grant easy | Agreed 2026-12-14 |
 | Any client may ask a person for consent | The person's consent decides, and an Owner sees which clients act in the organization | Agreed 2026-12-14 |
 | OAuth is slice 2, straight after connecting with a key | Both ways in from the start | Agreed 2026-12-14 |
+| The Back-office's tools come wherever the installation runs the Admin server, with no value to turn them on | The Admin API admits only the installation's administrators, whichever URL its calls come through; an opt-in value guarded only an installation that keeps its Admin server on a gateway its operators alone reach | Decided 2026-12-14 |
 
 Cobranch is a Kfirs project, created by Arik Kfir.

@@ -209,6 +209,20 @@ Making an agent takes `agents.create`, and changing one `org.principals.manage`;
 
 Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one, or reading its deliveries, also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`.
 
+### The Back-office
+
+Where the installation runs the Back-office (`urls.admin` in the chart's values), the Back-office's tools run the installation through the Admin API, for its administrators alone: the Admin API refuses everyone else.
+
+| Tool | What it does |
+| --- | --- |
+| `admin_get_version`, `admin_whoami` | The Admin server's version; the installation's permissions the caller holds |
+| `admin_list_organizations`, `admin_create_organization`, `admin_enter_organization` | Every organization of the installation; creates one for its first Owner; makes the administrator an Owner of one, recorded with its reason |
+| `admin_get_organization_limits`, `admin_change_organization_limits` | An organization's limits; sets its own, or clears them with `null` |
+| `admin_list_users` | Every user of the installation |
+| `admin_get_settings`, `admin_change_settings`, `admin_remove_github_app` | The installation's settings, those the chart's values lock among them; changes the others; forgets the GitHub App |
+| `admin_list_identity_providers`, `admin_add_identity_provider`, `admin_get_identity_provider`, `admin_change_identity_provider`, `admin_remove_identity_provider` | The identity providers people sign in with; adds, changes or removes one administrators added |
+| `admin_list_id_token_keys`, `admin_replace_id_token_keys` | The keys that sign jobs' ID tokens; replaces them all with a new one, for a key that leaked |
+
 ## Changing what was read, and waiting for a change
 
 An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.
