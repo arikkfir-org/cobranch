@@ -10,11 +10,12 @@ func (a api) GetArchivedBranchDiff(ctx context.Context, req GetArchivedBranchDif
 	if err != nil {
 		return nil, err
 	}
-	d, err := a.code.ArchivedBranchDiff(ctx, v, repo.ID, req.ArchivedBranchID)
+	paths := pathsOf(req.Params.Path)
+	d, err := a.code.ArchivedBranchDiff(ctx, v, repo.ID, req.ArchivedBranchID, paths)
 	if err != nil {
 		return nil, diffFail(err, "branch")
 	}
-	tag := diffTag(d)
+	tag := diffTag(d, paths)
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetArchivedBranchDiff304Response{Headers: GetArchivedBranchDiff304ResponseHeaders{ETag: tag}}, nil
 	}

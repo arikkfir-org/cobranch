@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"cobranch.dev/internal/services/code"
 )
@@ -13,11 +14,12 @@ func (a api) GetBranchDiff(ctx context.Context, req GetBranchDiffRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	d, err := a.code.BranchDiff(ctx, v, repo.ID, req.BranchName)
+	paths := pathsOf(req.Params.Path)
+	d, err := a.code.BranchDiff(ctx, v, repo.ID, req.BranchName, paths)
 	if err != nil {
 		return nil, diffFail(err, "branch")
 	}
-	tag := diffTag(d)
+	tag := diffTag(d, paths)
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetBranchDiff304Response{Headers: GetBranchDiff304ResponseHeaders{ETag: tag}}, nil
 	}
@@ -48,11 +50,12 @@ func (a api) GetCommitDiff(ctx context.Context, req GetCommitDiffRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	d, err := a.code.CommitDiff(ctx, v, repo.ID, req.SHA)
+	paths := pathsOf(req.Params.Path)
+	d, err := a.code.CommitDiff(ctx, v, repo.ID, req.SHA, paths)
 	if err != nil {
 		return nil, diffFail(err, "commit")
 	}
-	tag := diffTag(d)
+	tag := diffTag(d, paths)
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetCommitDiff304Response{Headers: GetCommitDiff304ResponseHeaders{ETag: tag}}, nil
 	}
@@ -68,10 +71,18 @@ func diffFail(err error, kind string) error {
 	return fail(err, kind)
 }
 
-// diffTag is a diff's entity tag: the commits it runs between fix it, and nothing of the request, since it renders
-// no links.
-func diffTag(d code.Diff) string {
-	return etag("diff", d.Head, d.Base, d.BaseTip, "", "")
+// pathsOf are the paths a request holds its diff to, none when it names none.
+func pathsOf(paths *DiffPaths) []string {
+	if paths == nil {
+		return nil
+	}
+	return *paths
+}
+
+// diffTag is the entity tag of a diff held to paths, none for a whole one: the commits it runs between and those paths
+// fix it, and nothing else of the request, since it renders no links.
+func diffTag(d code.Diff, paths []string) string {
+	return etag("diff", d.Head, d.Base, d.BaseTip, strings.Join(paths, "\x00"), "")
 }
 
 // diff is d as the API shows it.

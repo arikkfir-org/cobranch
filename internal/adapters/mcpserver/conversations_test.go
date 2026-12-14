@@ -17,15 +17,7 @@ func TestConversationToolsTakeTheirOperationsArguments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools() = %v", err)
 	}
-	tests := []struct {
-		tool         string
-		wantRequired []string
-		// wantOptional are arguments the tool takes without needing them; it may take others, such as a request's
-		// conditions.
-		wantOptional []string
-		wantReadOnly bool
-		wantAnswered string
-	}{
+	tests := []listedTool{
 		{tool: "list_branch_threads", wantRequired: []string{"branch", "org", "repo"}, wantOptional: []string{"cursor", "limit"}, wantReadOnly: true,
 			wantAnswered: "updatesCursor"},
 		{tool: "start_branch_thread", wantRequired: []string{"body", "branch", "org", "repo"}, wantOptional: []string{"anchor", "artifactID", "askedAgentID", "id"},
@@ -47,6 +39,14 @@ func TestConversationToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "submit_review", wantRequired: []string{"org", "repo", "sha", "state"}, wantOptional: []string{"body", "branch", "comments"}, wantAnswered: "state"},
 		{tool: "request_review", wantRequired: []string{"branch", "org", "repo"}, wantAnswered: "taskNumber"},
 		{tool: "get_viewed_files", wantRequired: []string{"branch", "org", "repo"}, wantReadOnly: true, wantAnswered: "files"},
+		{tool: "resolve_branch_thread", wantRequired: []string{"branch", "ifMatch", "org", "repo", "resolved", "thread"}, wantAnswered: "messages"},
+		{tool: "resolve_organization_conversation_thread", wantRequired: []string{"ifMatch", "org", "resolved", "thread"}, wantAnswered: "messages"},
+		{tool: "edit_issue_message", wantRequired: []string{"body", "ifMatch", "message", "number", "org", "thread"}, wantAnswered: "body"},
+		{tool: "edit_archived_branch_message", wantRequired: []string{"archivedBranchID", "body", "ifMatch", "message", "org", "repo", "thread"},
+			wantAnswered: "body"},
+		{tool: "delete_agent_conversation_message", wantRequired: []string{"agent", "ifMatch", "message", "org", "thread"}, wantDestructive: true},
+		{tool: "delete_repository_conversation_message", wantRequired: []string{"ifMatch", "message", "org", "repo", "thread"}, wantDestructive: true},
+		{tool: "update_viewed_files", wantRequired: []string{"branch", "ifMatch", "org", "repo"}, wantOptional: []string{"files"}, wantAnswered: "files"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.tool, func(t *testing.T) {
@@ -55,29 +55,49 @@ func TestConversationToolsTakeTheirOperationsArguments(t *testing.T) {
 			if at < 0 {
 				t.Fatalf("the server lists no tool %s", tt.tool)
 			}
-			checkListedTool(t, listed.Tools[at], tt.wantRequired, tt.wantOptional, tt.wantReadOnly, tt.wantAnswered)
+			checkListedTool(t, listed.Tools[at], tt)
 		})
 	}
 }
 
-// checkListedTool fails t unless tool requires exactly wantRequired, takes each of wantOptional without needing it,
-// is read-only as wantReadOnly says, and answers an object with wantAnswered among its properties.
-func checkListedTool(t *testing.T, tool *mcp.Tool, wantRequired, wantOptional []string, wantReadOnly bool, wantAnswered string) {
+// listedTool is what a test expects of a tool as the server lists it.
+type listedTool struct {
+	tool         string
+	wantRequired []string
+	// wantOptional are arguments the tool takes without needing them; it may take others, such as a request's
+	// conditions.
+	wantOptional    []string
+	wantReadOnly    bool
+	wantDestructive bool
+	// wantAnswered is a property of the object the tool answers; "" for a tool that answers none.
+	wantAnswered string
+}
+
+// checkListedTool fails t unless tool requires exactly want's required arguments, takes each of its optional ones
+// without needing it, is read-only and destructive as want says, and answers an object with want's property among
+// its properties, or none.
+func checkListedTool(t *testing.T, tool *mcp.Tool, want listedTool) {
 	t.Helper()
 	required, optional := argumentNames(t, tool.InputSchema)
-	if !slices.Equal(required, wantRequired) {
-		t.Errorf("required %v, want %v", required, wantRequired)
+	if !slices.Equal(required, want.wantRequired) {
+		t.Errorf("required %v, want %v", required, want.wantRequired)
 	}
-	for _, name := range wantOptional {
+	for _, name := range want.wantOptional {
 		if !slices.Contains(optional, name) {
 			t.Errorf("optional %v, want it to hold %s", optional, name)
 		}
 	}
-	if _, found := decodeSchema(t, tool.OutputSchema).Properties[wantAnswered]; !found {
-		t.Errorf("the output schema lacks %s", wantAnswered)
+	switch {
+	case want.wantAnswered == "" && tool.OutputSchema != nil:
+		t.Errorf("output schema = %v, want none", tool.OutputSchema)
+	case want.wantAnswered != "":
+		if _, found := decodeSchema(t, tool.OutputSchema).Properties[want.wantAnswered]; !found {
+			t.Errorf("the output schema lacks %s", want.wantAnswered)
+		}
 	}
-	if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantReadOnly {
-		t.Errorf("annotations = %+v, want read-only %t", tool.Annotations, wantReadOnly)
+	annotations := tool.Annotations
+	if annotations == nil || annotations.ReadOnlyHint != want.wantReadOnly || annotations.DestructiveHint == nil || *annotations.DestructiveHint != want.wantDestructive {
+		t.Errorf("annotations = %+v, want read-only %t, destructive %t", annotations, want.wantReadOnly, want.wantDestructive)
 	}
 }
 
@@ -153,4 +173,34 @@ var conversationCalls = []toolCall{
 		wantCall: &seen{method: "POST", target: "/v1/orgs/acme/repos/api/branches/fix/review"}, wantError: "review.off"},
 	{name: "a required argument left out", tool: "post_issue_message", arguments: map[string]any{"org": "acme", "number": 42, "thread": chatThreadID},
 		wantError: "argument body is required"},
+	{name: "a thread resolved at the version listed", tool: "resolve_branch_thread",
+		arguments: map[string]any{"org": "acme", "repo": "api", "branch": "feature/login", "thread": chatThreadID, "resolved": true, "ifMatch": "3"},
+		at:        "PATCH /v1/orgs/acme/repos/api/branches/feature/login/chat/threads/" + chatThreadID,
+		answer:    fakeAnswer{status: 200, etag: `"4-9f"`, body: `{"id":"` + chatThreadID + `","version":4}`},
+		wantCall: &seen{method: "PATCH", target: "/v1/orgs/acme/repos/api/branches/feature%2Flogin/chat/threads/" + chatThreadID,
+			body: `{"resolved":true}`, ifMatch: `"3"`},
+		wantResult: `{"etag":"\"4-9f\"","id":"` + chatThreadID + `","version":4}`},
+	{name: "a resolution without the version it was made from", tool: "resolve_issue_thread",
+		arguments: map[string]any{"org": "acme", "number": 42, "thread": chatThreadID, "resolved": false}, wantError: "argument ifMatch is required"},
+	{name: "a message edited at its etag", tool: "edit_archived_branch_message",
+		arguments: map[string]any{"org": "acme", "repo": "api", "archivedBranchID": archivedBranchID, "thread": chatThreadID, "message": chatMessageID,
+			"body": "Off by two.", "ifMatch": `"2-5c"`},
+		at:     "PATCH /v1/orgs/acme/repos/api/archived-branches/" + archivedBranchID + "/chat/threads/" + chatThreadID + "/messages/" + chatMessageID,
+		answer: fakeAnswer{status: 200, etag: `"3-1d"`, body: `{"body":"Off by two.","version":3}`},
+		wantCall: &seen{method: "PATCH", target: "/v1/orgs/acme/repos/api/archived-branches/" + archivedBranchID + "/chat/threads/" + chatThreadID + "/messages/" + chatMessageID,
+			body: `{"body":"Off by two."}`, ifMatch: `"2-5c"`},
+		wantResult: `{"body":"Off by two.","etag":"\"3-1d\"","version":3}`},
+	{name: "a message deleted", tool: "delete_issue_message",
+		arguments: map[string]any{"org": "acme", "number": 42, "thread": chatThreadID, "message": chatMessageID, "ifMatch": "2"},
+		at:        "DELETE /v1/orgs/acme/issues/42/chat/threads/" + chatThreadID + "/messages/" + chatMessageID, answer: fakeAnswer{status: 204},
+		wantCall:   &seen{method: "DELETE", target: "/v1/orgs/acme/issues/42/chat/threads/" + chatThreadID + "/messages/" + chatMessageID, ifMatch: `"2"`},
+		wantResult: "Done."},
+	{name: "Viewed marks set and taken off", tool: "update_viewed_files",
+		arguments: map[string]any{"org": "acme", "repo": "api", "branch": "fix", "ifMatch": "*",
+			"files": map[string]any{"main.go": map[string]any{"object": "4b825dc6"}, "old.go": map[string]any{}, "README.md": nil}},
+		at:     "PATCH /v1/orgs/acme/repos/api/branches/fix/viewed",
+		answer: fakeAnswer{status: 200, etag: `"v2"`, body: `{"files":{"main.go":{"object":"4b825dc6"}}}`},
+		wantCall: &seen{method: "PATCH", target: "/v1/orgs/acme/repos/api/branches/fix/viewed",
+			body: `{"files":{"README.md":null,"main.go":{"object":"4b825dc6"},"old.go":{}}}`, ifMatch: "*"},
+		wantResult: `{"etag":"\"v2\"","files":{"main.go":{"object":"4b825dc6"}}}`},
 }

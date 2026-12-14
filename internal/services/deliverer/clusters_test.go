@@ -170,3 +170,44 @@ func TestSchedule(t *testing.T) {
 		})
 	}
 }
+
+// TestDispatchLeavesCluster moves a claimed delivery's environment from its kubeconfig's cluster to the installation's
+// own once the default branch names no cluster secret for its target, for a repository the operator listed alone,
+// and fails the delivery when the environment's namespace is another's there.
+func TestDispatchLeavesCluster(t *testing.T) {
+	const held = "Namespace website-x is another environment's in this installation's cluster"
+	tests := []struct {
+		name                         string
+		targetNamesNoCluster, listed bool
+		moveRefusal                  string
+		want                         []string
+	}{
+		{name: "a listed repository whose target dropped its secret", targetNamesNoCluster: true, listed: true,
+			want: []string{"claimed #7 until 09:02:00", "moved the environment to the installation's cluster", "prepared job namespace", "rendering"}},
+		{name: "a repository the operator didn't list keeps its kubeconfig", targetNamesNoCluster: true,
+			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "rendering"}},
+		{name: "a target that still names its secret", listed: true,
+			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "rendering"}},
+		{name: "a namespace another environment holds here", targetNamesNoCluster: true, listed: true, moveRefusal: held,
+			want: []string{"claimed #7 until 09:02:00", "failed: " + held}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld()
+			d := delivery()
+			secretID := uuid.New()
+			d.Cluster, d.TargetNamesNoCluster = &secretID, tt.targetNamesNoCluster
+			if tt.listed {
+				w.listedRepositoryIDs = []uuid.UUID{d.RepoID}
+			}
+			w.queued, w.moveRefusal = []deliverer.Delivery{d}, tt.moveRefusal
+			started, err := service(w, settings, true).Dispatch(context.Background())
+			if err != nil || !started {
+				t.Fatalf("Dispatch() = %t, %v", started, err)
+			}
+			if got := trimmed(w.events); !slices.Equal(got, tt.want) {
+				t.Errorf("events = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
