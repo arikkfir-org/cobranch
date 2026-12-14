@@ -47,7 +47,7 @@ carries none is told how to sign in.
 | Claude acts as | The person who signed in | The key, a principal of its organization |
 | Set up by | Adding the server's URL and signing in | Creating a key in the Console and pasting it once |
 | A browser | Once, to sign in and approve | Never |
-| Reaches | Every organization the person belongs to | The key's organization |
+| Reaches | Every organization the person belongs to, or those they pick | The key's organization |
 | Lives | An hour, renewed silently; ended from the person's account | Until it expires or is revoked |
 | Fits | People using Claude | Unattended work: scheduled tasks, sessions in the cloud, automation |
 
@@ -67,17 +67,26 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
   one. Dynamic Client Registration, which the protocol has deprecated, isn't built.
 - **PKCE on every flow,** and a code is good once, for a minute, at the redirect address the client registered. A
   loopback address matches on any port, so Claude Code on a computer works.
-- **The person approves on a consent page** in the Console's look: who is asking (the client's name and its host), and
-  what it gets. They pick **read only** or **read and write**, and may hold the grant to chosen organizations. A grant
-  never exceeds what the person may do.
+- **The person approves on a consent page** in the Console's look, at `/authorize/<request>`: who is asking (the
+  client's name and its host), where it sends them back to, and what it gets. They pick **read only** or **read and
+  write**, and may hold the grant to chosen organizations. A grant never exceeds what the person may do. A request the
+  Auth server can't put to them, such as one whose redirect address the client's document doesn't list, shows why
+  instead, and nothing is shared.
 - **Tokens are Cobranch credentials like the others:** an access token (`cbo_`) that lasts an hour and a refresh token
-  (`cbf_`) that is replaced each time it is used. The REST API resolves an access token to the person, held to the
-  grant's limits. A refresh token used twice ends the grant, since that means it leaked.
+  (`cbf_`) that lasts 30 days unused and is replaced each time it is used. The REST and GraphQL APIs and Git resolve an
+  access token to the person, held to the grant's limits. A refresh token used twice ends the grant, since that means it
+  leaked, and so does revoking either token.
+- **An app never manages its person's access:** under any grant it can't create or revoke their tokens, sessions, SSH
+  keys or grants, and it never holds the installation's administration. Held to chosen organizations, it holds nothing
+  outside them.
 - **A person sees and ends their grants** in their account, under Connected apps: each client, when it was approved and
   when it last acted. An organization's Owner sees which clients act in the organization.
 - **What Claude does is recorded as the person's,** with the client's name beside it in the activity.
 - **The MCP server only points the way:** it answers `401` with the address of its protected resource metadata, which
   names the Auth server. It issues nothing and stores nothing.
+- **Clients find the Auth server's metadata** at `/.well-known/oauth-authorization-server` followed by the Auth server's
+  path, at its host's root. When the Auth server sits under a path, as on a single host, the chart routes that address
+  to it.
 
 ### With an API key
 

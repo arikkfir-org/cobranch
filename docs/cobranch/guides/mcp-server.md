@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, and creates repositories. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, and creates repositories. This guide connects a client signed in as you with OAuth, or with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -20,14 +20,41 @@ sequenceDiagram
 | | |
 | --- | --- |
 | The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. Under the Console's host its path is `/mcp`, which no organization's slug may be. |
-| A credential | An API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
+| A credential | None, to sign in as yourself with OAuth: the Auth server (`urls.auth`) signs the client in. Or an API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
 | A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, and `repos.create`, to create repositories; reading a repository's code takes `repo.read` there, which Developer gives. |
 
-## In Claude's apps
+## Signing in as you, with OAuth
+
+```mermaid
+sequenceDiagram
+  participant You
+  participant Claude
+  participant MCP as MCP server
+  participant Auth as Auth server
+  Claude->>MCP: a request with no credential
+  MCP-->>Claude: 401, and where to sign in
+  Claude->>Auth: /authorize, with a PKCE challenge
+  You->>Auth: sign in; on the consent page, allow it
+  Auth-->>Claude: a code, at Claude's address
+  Claude->>Auth: the code and its verifier
+  Auth-->>Claude: an access token for an hour, and a refresh token
+  Claude->>MCP: tool calls, as you
+```
+
+In Claude's apps, add a custom connector with the MCP server's URL and no credential, then Connect. In Claude Code on a computer, `claude mcp add --transport http cobranch https://mcp.cobranch.example.com`, then `/mcp` to sign in. Your browser opens Cobranch's consent page, which names the app, where it comes from and where it sends you back to. You choose:
+
+| | |
+| --- | --- |
+| What it may do | Read only: it reads what you may read. Read and write: it does what you may do. Either way it never manages your tokens, keys, sessions or apps, nor the installation |
+| Where | All your organizations, including those you join later, or only the ones you pick |
+
+Claude then acts as you, and what it does is recorded as yours. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.
+
+## With an API key, in Claude's apps
 
 Add a custom connector: its URL is the MCP server's, and its sign-in method is an API key, which Claude sends as `Authorization: Bearer` on every request. The connector then serves every chat, and Claude Code's sessions in the cloud.
 
-## In Claude Code on a computer
+## With an API key, in Claude Code on a computer
 
 ```sh
 claude mcp add --transport http cobranch https://mcp.cobranch.example.com \
@@ -82,7 +109,9 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 
 | What you see | Why |
 | --- | --- |
-| `401` when connecting | The request carries no bearer token, something that is neither an API key nor a personal token, or one that is unknown, expired or revoked. |
+| `401` when connecting | The request carries no bearer token, something that is neither an API key, a personal token nor an OAuth access token, or one that is unknown, expired or revoked. With `urls.auth`, the answer tells the client where to sign in. |
+| Cobranch can't ask you about this app | The app's client document couldn't be read, or doesn't list the address the app asked to send you back to. Nothing was shared. |
+| `auth.forbidden` signed in with OAuth | You allowed read only, or held the grant to other organizations. Sign in again to choose otherwise. |
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
 | A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
