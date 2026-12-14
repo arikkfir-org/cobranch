@@ -142,14 +142,14 @@ func (s *CodeStore) DisableAutoMerge(ctx context.Context, actor, repoID uuid.UUI
 		if b.PrincipalID == nil {
 			return code.ErrAutoMergeOff
 		}
-		holder, err := q.DeleteAutoMerge(ctx, b.ID, version == code.AnyAutoMerge, version)
+		deleted, err := q.DeleteAutoMerge(ctx, b.ID, version == code.AnyAutoMerge, version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return code.ErrAutoMergeChanged
 		}
 		if err != nil {
 			return fmt.Errorf("turning it off: %w", err)
 		}
-		return autoMergeWentOff(ctx, q, b.OrgID, repoID, b.ID, name, actor, holder,
+		return autoMergeWentOff(ctx, q, b.OrgID, repoID, b.ID, name, actor, deleted,
 			autoMergeEndedJSON{Reason: code.AutoMergeTurnedOff, At: time.Now(), By: &actor})
 	})
 }
@@ -159,20 +159,20 @@ func (s *CodeStore) DisableAutoMerge(ctx context.Context, actor, repoID uuid.UUI
 // off. The transactions of the pushes that merge, move or archive a branch end its auto-merge through it.
 func endAutoMerge(ctx context.Context, q *queries.Queries, orgID, repoID, branchID uuid.UUID, name string, actorID uuid.UUID,
 	ended autoMergeEndedJSON) error {
-	holder, err := q.DeleteAutoMerge(ctx, branchID, true, 0)
+	deleted, err := q.DeleteAutoMerge(ctx, branchID, true, 0)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("turning the auto-merge of %s off: %w", name, err)
 	}
-	return autoMergeWentOff(ctx, q, orgID, repoID, branchID, name, actorID, holder, ended)
+	return autoMergeWentOff(ctx, q, orgID, repoID, branchID, name, actorID, deleted, ended)
 }
 
-// autoMergeWentOff has the branch of branchID say why its auto-merge, holder's, went off, and records event
-// auto_merge.changed for actorID.
-func autoMergeWentOff(ctx context.Context, q *queries.Queries, orgID, repoID, branchID uuid.UUID, name string, actorID, holder uuid.UUID,
-	ended autoMergeEndedJSON) error {
+// autoMergeWentOff has the branch of branchID say why its auto-merge, deleted, went off, and records event
+// auto_merge.changed for actorID, with its holder and method.
+func autoMergeWentOff(ctx context.Context, q *queries.Queries, orgID, repoID, branchID uuid.UUID, name string, actorID uuid.UUID,
+	deleted queries.DeleteAutoMergeRow, ended autoMergeEndedJSON) error {
 	encoded, err := json.Marshal(ended)
 	if err != nil {
 		return fmt.Errorf("encoding why the auto-merge went off: %w", err)
@@ -180,7 +180,11 @@ func autoMergeWentOff(ctx context.Context, q *queries.Queries, orgID, repoID, br
 	if err := q.SetAutoMergeEnded(ctx, encoded, branchID); err != nil {
 		return fmt.Errorf("saying why the auto-merge of %s went off: %w", name, err)
 	}
-	details := map[string]any{"branch": name, "branchID": branchID, "action": code.AutoMergeOff, "holder": holder, "reason": ended.Reason}
+	details := map[string]any{"branch": name, "branchID": branchID, "action": code.AutoMergeOff, "holder": deleted.PrincipalID,
+		"reason": ended.Reason}
+	if deleted.Method != nil {
+		details["method"] = *deleted.Method
+	}
 	if ended.Head != "" {
 		details["head"] = ended.Head
 	}
@@ -405,15 +409,15 @@ func (s *CodeStore) DropAutoMerge(ctx context.Context, m code.QueuedMerge) error
 // says, as a change of Cobranch's own; nothing when it changed since m was claimed (code.AutoMergeQueue).
 func (s *CodeStore) EndAutoMerge(ctx context.Context, m code.QueuedMerge, reason code.AutoMergeReason, message string) error {
 	return s.db.In(m.OrgID).Transact(ctx, "turning the auto-merge of "+m.Branch+" off", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
-		holder, err := q.DeleteAutoMerge(ctx, m.BranchID, false, m.Version)
+		deleted, err := q.DeleteAutoMerge(ctx, m.BranchID, false, m.Version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("turning it off: %w", err)
 		}
-		return autoMergeWentOff(ctx, q, m.OrgID, m.RepoID, m.BranchID, m.Branch, auth.CobranchID, holder,
-			autoMergeEndedJSON{Reason: reason, At: time.Now(), By: &holder, Head: m.Head, Message: message})
+		return autoMergeWentOff(ctx, q, m.OrgID, m.RepoID, m.BranchID, m.Branch, auth.CobranchID, deleted,
+			autoMergeEndedJSON{Reason: reason, At: time.Now(), By: &deleted.PrincipalID, Head: m.Head, Message: message})
 	})
 }
 

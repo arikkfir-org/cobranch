@@ -416,7 +416,7 @@ func TestWebhooksQueueAutoMergeChanges(t *testing.T) {
 	if _, err := f.enable(ctx, auth.Principal{ID: f.olivia}, "feature", 0, code.MethodMerge, &version); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
+	if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, code.MethodFastForward, &version); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.c.DisableAutoMerge(context.Background(), f.nia, f.website.ID, "feature", version); err != nil {
@@ -432,8 +432,8 @@ func TestWebhooksQueueAutoMergeChanges(t *testing.T) {
 		actor, action, holder, method, reason string
 	}{
 		{f.olivia.String(), "on", f.olivia.String(), "merge", ""},
-		{f.max.String(), "taken_over", f.max.String(), "", ""},
-		{f.nia.String(), "off", f.max.String(), "", "turned_off"},
+		{f.max.String(), "taken_over", f.max.String(), "fast_forward", ""},
+		{f.nia.String(), "off", f.max.String(), "fast_forward", "turned_off"},
 	}
 	for i, w := range want {
 		e := events[i]
@@ -459,7 +459,7 @@ func TestDeletedHolderEndsAutoMerge(t *testing.T) {
 	ctx := context.Background()
 	builder := uuid.New()
 	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', 'Builder', $2)", builder, f.acme.ID)
-	if _, err := f.enable(ctx, auth.Principal{ID: builder, DisplayName: "Builder"}, "feature", 0, "", nil); err != nil {
+	if _, err := f.enable(ctx, auth.Principal{ID: builder, DisplayName: "Builder"}, "feature", 0, code.MethodMerge, nil); err != nil {
 		t.Fatal(err)
 	}
 	exec(ctx, t, f.pool, "DELETE FROM principals WHERE id = $1", builder)
@@ -473,7 +473,29 @@ func TestDeletedHolderEndsAutoMerge(t *testing.T) {
 	var details map[string]any
 	err := f.pool.QueryRow(ctx, `SELECT details FROM events WHERE kind = 'auto_merge.changed' AND details ->> 'action' = 'off'
 		AND subject_id = $1`, f.website.ID).Scan(&details)
-	if err != nil || details["holder"] != builder.String() || details["reason"] != string(code.AutoMergeHolderCannotMerge) {
-		t.Errorf("the event = %v, %v; want Builder's auto-merge off, holder_cannot_merge", details, err)
+	if err != nil || details["holder"] != builder.String() || details["method"] != string(code.MethodMerge) ||
+		details["reason"] != string(code.AutoMergeHolderCannotMerge) {
+		t.Errorf("the event = %v, %v; want Builder's auto-merge by merge off, holder_cannot_merge", details, err)
+	}
+}
+
+// TestClaimSkipsDeletingAutoMerges checks that no Git server claims the queued merge of a branch whose organization or
+// repository is being deleted, whose work ends at once.
+func TestClaimSkipsDeletingAutoMerges(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"organizations", "repositories"} {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			f := newAutoMergeFixture(t)
+			if _, err := f.enable(context.Background(), auth.Principal{ID: f.olivia}, "feature", 0, "", nil); err != nil {
+				t.Fatal(err)
+			}
+			f.pass(t)
+			id := map[string]uuid.UUID{"organizations": f.acme.ID, "repositories": f.website.ID}[table]
+			exec(context.Background(), t, f.pool, "UPDATE "+table+" SET deleting_at = now() WHERE id = $1", id)
+			if m, claimed, err := f.c.ClaimAutoMerge(context.Background(), time.Now().Add(time.Minute)); err != nil || claimed {
+				t.Errorf("ClaimAutoMerge() while deleting = %+v, %v, %v; want none", m, claimed, err)
+			}
+		})
 	}
 }

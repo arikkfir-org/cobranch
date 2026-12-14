@@ -44,10 +44,10 @@ WHERE branch_id = @branch_id AND version = @version
 RETURNING version, created_at;
 
 -- DeleteAutoMerge turns a branch's auto-merge off while it is at version, or for @any_version whatever it is at, and
--- answers who held it: none when it is at another, or off.
+-- answers who held it and by which method: none when it is at another, or off.
 -- name: DeleteAutoMerge :one
 DELETE FROM auto_merges WHERE branch_id = @branch_id AND (@any_version::boolean OR version = @version)
-RETURNING principal_id;
+RETURNING principal_id, method;
 
 -- AutoMergeWaitsAt reports whether the auto-merge of the repository's live branch of a name is on at version, queued at
 -- head: the push that makes its merge records only then.
@@ -90,13 +90,16 @@ SELECT pg_notify('cobranch_auto_merges', '');
 LISTEN cobranch_auto_merges;
 
 -- ClaimAutoMerge claims, until claimed_until, the queued merge that waited longest and that nobody holds, or whose
--- claim lapsed, skipping any another transaction claims: with the branch it merges, and who holds the auto-merge,
--- their kind, whether they are suspended and the first email they hold verified, which its commit writes.
+-- claim lapsed, skipping any another transaction claims and any of an organization or a repository being deleted, whose
+-- work ends at once: with the branch it merges, and who holds the auto-merge, their kind, whether they are suspended
+-- and the first email they hold verified, which its commit writes.
 -- name: ClaimAutoMerge :one
 UPDATE auto_merges a SET claimed_until = @claimed_until::timestamptz
 FROM branches b, principals p
-WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now())
-        ORDER BY c.claimed_until NULLS FIRST, c.branch_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
+        JOIN organizations o ON o.id = c.org_id JOIN repositories r ON r.id = c.repo_id
+        WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now()) AND o.deleting_at IS NULL AND r.deleting_at IS NULL
+        ORDER BY c.claimed_until NULLS FIRST, c.branch_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED)
     AND b.id = a.branch_id AND p.id = a.principal_id
 RETURNING a.branch_id, a.org_id, a.repo_id, b.name AS branch_name, a.principal_id, p.kind AS principal_kind, p.display_name AS principal_name,
     p.suspended AS principal_suspended,
