@@ -68,17 +68,29 @@ type Agents struct {
 	ProviderURLs JSON[map[string]string] `envconfig:"PROVIDER_URLS"`
 }
 
+// ServiceAccount names a ServiceAccount of the installation's cluster by its namespace and name.
+type ServiceAccount struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+}
+
 // InClusterRepository is a repository whose targets without a cluster deliver into this installation's cluster, and
-// the ServiceAccount the controller applies as for it.
+// the ServiceAccounts the controller applies as for it.
 type InClusterRepository struct {
 	// ID is the repository's.
 	ID uuid.UUID `json:"id"`
 	// ServiceAccount is the account the controller impersonates to apply, prune and read for the repository: what
-	// the cluster's RBAC grants it bounds what the repository delivers.
-	ServiceAccount struct {
-		Namespace string `json:"namespace"`
-		Name      string `json:"name"`
-	} `json:"serviceAccount"`
+	// the cluster's RBAC grants it bounds what the repository delivers. Nil leaves the environments that Environments
+	// doesn't name out of the cluster.
+	ServiceAccount *ServiceAccount `json:"serviceAccount,omitempty"`
+	// Environments are the accounts of the environments that deliver as one of their own, by the environment's name
+	// in the repository's file, so that an environment's deliveries hold none of another's rights.
+	Environments map[string]InClusterEnvironment `json:"environments,omitempty"`
+}
+
+// InClusterEnvironment is the ServiceAccount the controller applies as for one environment of a listed repository.
+type InClusterEnvironment struct {
+	ServiceAccount ServiceAccount `json:"serviceAccount"`
 }
 
 // Delivery are the installation's settings for deliveries, from the chart's delivery values: each renders in a pod of
@@ -213,7 +225,8 @@ func LoadController() (Controller, error) {
 }
 
 // checkInClusterRepositories refuses a list of the repositories that deliver into this installation's cluster that
-// names a repository twice or without its ID or its ServiceAccount, or that an installation without pods has.
+// names a repository twice, without its ID, without any ServiceAccount or with one that lacks its namespace or name,
+// or that an installation without pods has.
 func checkInClusterRepositories(c Controller) error {
 	const name = "COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES"
 	listed := c.InClusterRepositories.Value
@@ -225,10 +238,17 @@ func checkInClusterRepositories(c Controller) error {
 		switch {
 		case r.ID == uuid.Nil:
 			return fmt.Errorf("%s: entry %d has no id, a repository's ID", name, i+1)
-		case r.ServiceAccount.Namespace == "" || r.ServiceAccount.Name == "":
+		case r.ServiceAccount == nil && len(r.Environments) == 0:
+			return fmt.Errorf("%s: repository %s needs a serviceAccount, its own or one of an environment", name, r.ID)
+		case r.ServiceAccount != nil && (r.ServiceAccount.Namespace == "" || r.ServiceAccount.Name == ""):
 			return fmt.Errorf("%s: repository %s needs its serviceAccount's namespace and name", name, r.ID)
 		case seen[r.ID]:
 			return fmt.Errorf("%s names repository %s twice", name, r.ID)
+		}
+		for environmentName, e := range r.Environments {
+			if environmentName == "" || e.ServiceAccount.Namespace == "" || e.ServiceAccount.Name == "" {
+				return fmt.Errorf("%s: repository %s's environment %q needs its name and its serviceAccount's namespace and name", name, r.ID, environmentName)
+			}
 		}
 		seen[r.ID] = true
 	}

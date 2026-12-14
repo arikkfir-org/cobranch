@@ -159,6 +159,45 @@ func (f *fixture) grant(t *testing.T, name string, rules ...rbacv1.PolicyRule) {
 	}
 }
 
+// TestRepositoriesTarget picks the account a listed repository's environment delivers as: the environment's own where
+// the operator named one, the repository's otherwise, and none for an environment or a repository left out.
+func TestRepositoriesTarget(t *testing.T) {
+	t.Parallel()
+	repositoryAccount, previewAccount := &namedTarget{accountName: "repository"}, &namedTarget{accountName: "preview"}
+	both, onlyPreview, unlisted := uuid.New(), uuid.New(), uuid.New()
+	repositories := incluster.Repositories{
+		both:        {Account: repositoryAccount, Environments: map[string]deliverer.Target{"preview": previewAccount}},
+		onlyPreview: {Environments: map[string]deliverer.Target{"preview": previewAccount}},
+	}
+	tests := []struct {
+		name            string
+		repoID          uuid.UUID
+		environmentName string
+		want            deliverer.Target
+	}{
+		{name: "an environment with an account of its own", repoID: both, environmentName: "preview", want: previewAccount},
+		{name: "another environment takes the repository's", repoID: both, environmentName: "production", want: repositoryAccount},
+		{name: "an environment of its own, where the repository has none", repoID: onlyPreview, environmentName: "preview", want: previewAccount},
+		{name: "another environment, where the repository has none", repoID: onlyPreview, environmentName: "production"},
+		{name: "a repository the operator didn't list", repoID: unlisted, environmentName: "preview"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, listed := repositories.Target(tt.repoID, tt.environmentName)
+			if got != tt.want || listed != (tt.want != nil) {
+				t.Errorf("Target() = %v, %v, want %v, %v", got, listed, tt.want, tt.want != nil)
+			}
+		})
+	}
+}
+
+// namedTarget is a deliverer.Target that only says which account it is: nothing calls it.
+type namedTarget struct {
+	deliverer.Target
+	accountName string
+}
+
 // TestAs delivers a listed repository as its account: into a namespace the operator made and granted it, which it
 // uses as it is, where the cluster's RBAC alone says what it applies; and nowhere the operator granted it nothing.
 func TestAs(t *testing.T) {

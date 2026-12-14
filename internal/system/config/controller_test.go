@@ -89,6 +89,16 @@ func TestLoadControllerDelivery(t *testing.T) {
 				return len(listed) == 1 && listed[0].ID.String() == "0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90" &&
 					listed[0].ServiceAccount.Namespace == "platform" && listed[0].ServiceAccount.Name == "deliverer"
 			}},
+		{name: "a listed repository with an account per environment", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","environments":{"production":{"serviceAccount":{"namespace":"site","name":"deliverer"}}}}]`}),
+			check: func(c Controller) bool {
+				listed := c.InClusterRepositories.Value
+				return len(listed) == 1 && listed[0].ServiceAccount == nil &&
+					listed[0].Environments["production"].ServiceAccount == ServiceAccount{Namespace: "site", Name: "deliverer"}
+			}},
+		{name: "a listed repository without any account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]`}),
+			wantErr: "needs a serviceAccount"},
+		{name: "a listed repository's environment without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","environments":{"production":{"serviceAccount":{"name":"deliverer"}}}}]`}),
+			wantErr: `environment "production" needs`},
 		{name: "a listed repository without its ID", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"serviceAccount":{"namespace":"platform","name":"deliverer"}}]`}),
 			wantErr: "entry 1 has no id"},
 		{name: "a listed repository without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"name":"deliverer"}}]`}),

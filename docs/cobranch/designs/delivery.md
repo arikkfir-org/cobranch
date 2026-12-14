@@ -388,7 +388,7 @@ completions) and when its cluster created it, which the Console shows as its Rea
 ```mermaid
 flowchart LR
   T["Target without a<br/>clusterSecretID"] --> L{"Is its repository in<br/>delivery.inCluster.repositories?"}
-  L -- yes --> A["The controller applies as the<br/>entry's ServiceAccount"]
+  L -- yes --> A["The controller applies as the<br/>entry's ServiceAccount for the<br/>environment, or the repository's"]
   A --> R["The cluster's RBAC for that account<br/>decides what applies, and where"]
   L -- no --> X["The delivery fails: this installation<br/>requires a clusterSecretID on every target"]
 ```
@@ -399,6 +399,12 @@ cluster for them: `delivery.inCluster.repositories` lists those repositories, by
 
 - **An entry is a repository's ID and a ServiceAccount,** `{id, serviceAccount: {namespace, name}}`. The ID, not the
   slug: a slug can be renamed, and taken by another repository afterwards. Several repositories may share an account.
+- **An entry may name an account per environment,** `{id, environments: {<name>: {serviceAccount}}}`, beside the
+  repository's account or instead of it ([ENG-398](https://linear.app/arikkfir/issue/ENG-398)). The name is the
+  environment's in the repository's file, which only `main` sets. A delivery to a named environment applies as that
+  environment's account; any other applies as the repository's, or, where the entry has none, fails as an unlisted
+  repository's does. So a repository whose branches preview beside production keeps them apart: a branch's delivery
+  holds the previews' rights and none of production's.
 - **The controller applies as that account,** which it impersonates: the chart lets the controller impersonate each
   listed account and no other. For a listed repository, targets without a `clusterSecretID` apply, prune, read health
   and tear down as it.
@@ -517,7 +523,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 
 | Value | Default | What it sets |
 | --- | --- | --- |
-| `delivery.inCluster.repositories` | None | The repositories that deliver into this installation's cluster, each `{id, serviceAccount: {namespace, name}}`: the controller applies as that account, which the operator makes and grants ([This installation's cluster](#this-installations-cluster)); needs `jobs.podsEnabled` |
+| `delivery.inCluster.repositories` | None | The repositories that deliver into this installation's cluster, each `{id, serviceAccount: {namespace, name}}`, with `environments: {<name>: {serviceAccount}}` for an account per environment: the controller applies as that account, which the operator makes and grants ([This installation's cluster](#this-installations-cluster)); needs `jobs.podsEnabled` |
 | `delivery.render.timeout`, `resources` | 10m; requests 100m, 256Mi, memory limit 1Gi | Render pods |
 | `delivery.healthInterval` | 15s | How often a Progressing environment's health is read again |
 | `delivery.driftInterval` | 10m | How often each environment no delivery works on is compared with its cluster, and re-applied when it drifted, or torn down once its branch or target is gone |

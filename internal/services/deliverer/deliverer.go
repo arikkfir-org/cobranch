@@ -394,9 +394,10 @@ type Target interface {
 // OwnCluster is this installation's own cluster, which takes only the repositories its operator listed: the in-cluster
 // adapter's.
 type OwnCluster interface {
-	// Target is the cluster as repository repoID delivers into it, an account of the operator's; false for a
-	// repository the operator didn't list.
-	Target(repoID uuid.UUID) (Target, bool)
+	// Target is the cluster as repository repoID delivers its environments named environmentName into it, an account
+	// of the operator's; false for a repository the operator didn't list, or listed without an account for that
+	// environment.
+	Target(repoID uuid.UUID, environmentName string) (Target, bool)
 }
 
 // Clusters opens the other clusters, each through a kubeconfig: the remote adapter's.

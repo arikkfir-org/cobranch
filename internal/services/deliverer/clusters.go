@@ -21,7 +21,7 @@ func (s *Service) open(ctx context.Context, env Environment) (Target, string, er
 	if env.Cluster == nil {
 		// Only a repository the operator listed delivers into the installation's own cluster, as its own account.
 		if s.own != nil {
-			if target, listed := s.own.Target(env.RepoID); listed {
+			if target, listed := s.own.Target(env.RepoID, env.Target); listed {
 				return target, "", nil
 			}
 		}

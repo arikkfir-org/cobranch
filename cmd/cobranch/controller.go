@@ -148,14 +148,35 @@ func clusterOf(cfg config.Controller) (kube, error) {
 		ImagePullSecrets: j.ImagePullSecrets, ProviderURLs: cfg.Agents.ProviderURLs.Value})
 	k := kube{runs: jobs, tasks: jobs, renders: jobs, own: incluster.Repositories{}}
 	for _, listed := range cfg.InClusterRepositories.Value {
-		account := listed.ServiceAccount
-		target, err := incluster.As(rc, j.Installation, account.Namespace, account.Name)
+		repository, err := listedRepository(rc, j.Installation, listed)
 		if err != nil {
-			return kube{}, fmt.Errorf("delivering repository %s into the cluster: %w", listed.ID, err)
+			return kube{}, err
 		}
-		k.own[listed.ID] = target
+		k.own[listed.ID] = repository
 	}
 	return k, nil
+}
+
+// listedRepository is the cluster as a repository the operator listed delivers into it: as its own account, and as
+// each environment's that the list names.
+func listedRepository(rc *rest.Config, installation string, listed config.InClusterRepository) (incluster.Repository, error) {
+	repository := incluster.Repository{Environments: map[string]deliverer.Target{}}
+	if account := listed.ServiceAccount; account != nil {
+		target, err := incluster.As(rc, installation, account.Namespace, account.Name)
+		if err != nil {
+			return incluster.Repository{}, fmt.Errorf("delivering repository %s into the cluster: %w", listed.ID, err)
+		}
+		repository.Account = target
+	}
+	for environmentName, environment := range listed.Environments {
+		account := environment.ServiceAccount
+		target, err := incluster.As(rc, installation, account.Namespace, account.Name)
+		if err != nil {
+			return incluster.Repository{}, fmt.Errorf("delivering environment %s of repository %s into the cluster: %w", environmentName, listed.ID, err)
+		}
+		repository.Environments[environmentName] = target
+	}
+	return repository, nil
 }
 
 // inCluster is a client of the cluster the workload runs in, as its pod's ServiceAccount.
