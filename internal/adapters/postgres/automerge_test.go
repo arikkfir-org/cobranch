@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/services/webhooks"
 )
@@ -309,9 +311,10 @@ func autoMergePush(p git.Push, version int64) git.Push {
 func TestGitStoreRefusesStaleAutoMerges(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name   string
-		change func(t *testing.T, f *jobsFixture, version int64)
-		wantOn bool
+		name    string
+		change  func(t *testing.T, f *jobsFixture, version int64)
+		wantOn  bool
+		wantErr error
 	}{
 		{name: "taken over", wantOn: true, change: func(t *testing.T, f *jobsFixture, version int64) {
 			if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
@@ -325,6 +328,9 @@ func TestGitStoreRefusesStaleAutoMerges(t *testing.T) {
 		}},
 		{name: "no longer queued at that head", wantOn: true, change: func(t *testing.T, f *jobsFixture, _ int64) {
 			exec(context.Background(), t, f.pool, "UPDATE auto_merges SET queued_head = NULL")
+		}},
+		{name: "holder suspended", wantOn: true, wantErr: code.ErrAutoMergeHolderSuspended, change: func(t *testing.T, f *jobsFixture, _ int64) {
+			exec(context.Background(), t, f.pool, "UPDATE principals SET suspended = true WHERE id = $1", f.olivia)
 		}},
 	}
 	for _, tt := range tests {
@@ -340,8 +346,9 @@ func TestGitStoreRefusesStaleAutoMerges(t *testing.T) {
 			tt.change(t, f, version)
 			p := pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}})
 			p.Brought, p.MayMerge = []git.Brought{{Branch: git.DefaultBranch, Heads: []git.Head{{Branch: "feature", SHA: shaB}}}}, true
-			if err := f.g.Record(ctx, autoMergePush(p, version)); !errors.Is(err, code.ErrAutoMergeChanged) {
-				t.Fatalf("Record() = %v, want %v", err, code.ErrAutoMergeChanged)
+			wantErr := cmp.Or(tt.wantErr, code.ErrAutoMergeChanged)
+			if err := f.g.Record(ctx, autoMergePush(p, version)); !errors.Is(err, wantErr) {
+				t.Fatalf("Record() = %v, want %v", err, wantErr)
 			}
 			main, err := f.c.Branch(ctx, f.website.ID, git.DefaultBranch)
 			if err != nil || main.Head != shaA {
@@ -416,7 +423,7 @@ func TestWebhooksQueueAutoMergeChanges(t *testing.T) {
 	if _, err := f.enable(ctx, auth.Principal{ID: f.olivia}, "feature", 0, code.MethodMerge, &version); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
+	if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, code.MethodFastForward, &version); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.c.DisableAutoMerge(context.Background(), f.nia, f.website.ID, "feature", version); err != nil {
@@ -432,8 +439,8 @@ func TestWebhooksQueueAutoMergeChanges(t *testing.T) {
 		actor, action, holder, method, reason string
 	}{
 		{f.olivia.String(), "on", f.olivia.String(), "merge", ""},
-		{f.max.String(), "taken_over", f.max.String(), "", ""},
-		{f.nia.String(), "off", f.max.String(), "", "turned_off"},
+		{f.max.String(), "taken_over", f.max.String(), "fast_forward", ""},
+		{f.nia.String(), "off", f.max.String(), "fast_forward", "turned_off"},
 	}
 	for i, w := range want {
 		e := events[i]
@@ -459,7 +466,7 @@ func TestDeletedHolderEndsAutoMerge(t *testing.T) {
 	ctx := context.Background()
 	builder := uuid.New()
 	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', 'Builder', $2)", builder, f.acme.ID)
-	if _, err := f.enable(ctx, auth.Principal{ID: builder, DisplayName: "Builder"}, "feature", 0, "", nil); err != nil {
+	if _, err := f.enable(ctx, auth.Principal{ID: builder, DisplayName: "Builder"}, "feature", 0, code.MethodMerge, nil); err != nil {
 		t.Fatal(err)
 	}
 	exec(ctx, t, f.pool, "DELETE FROM principals WHERE id = $1", builder)
@@ -473,7 +480,52 @@ func TestDeletedHolderEndsAutoMerge(t *testing.T) {
 	var details map[string]any
 	err := f.pool.QueryRow(ctx, `SELECT details FROM events WHERE kind = 'auto_merge.changed' AND details ->> 'action' = 'off'
 		AND subject_id = $1`, f.website.ID).Scan(&details)
-	if err != nil || details["holder"] != builder.String() || details["reason"] != string(code.AutoMergeHolderCannotMerge) {
-		t.Errorf("the event = %v, %v; want Builder's auto-merge off, holder_cannot_merge", details, err)
+	if err != nil || details["holder"] != builder.String() || details["method"] != string(code.MethodMerge) ||
+		details["reason"] != string(code.AutoMergeHolderCannotMerge) {
+		t.Errorf("the event = %v, %v; want Builder's auto-merge by merge off, holder_cannot_merge", details, err)
+	}
+}
+
+// TestClaimSkipsDeletingAutoMerges checks that no Git server claims the queued merge of a branch whose organization or
+// repository is being deleted, whose work ends at once.
+func TestClaimSkipsDeletingAutoMerges(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"organizations", "repositories"} {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			f := newAutoMergeFixture(t)
+			if _, err := f.enable(context.Background(), auth.Principal{ID: f.olivia}, "feature", 0, "", nil); err != nil {
+				t.Fatal(err)
+			}
+			f.pass(t)
+			id := map[string]uuid.UUID{"organizations": f.acme.ID, "repositories": f.website.ID}[table]
+			exec(context.Background(), t, f.pool, "UPDATE "+table+" SET deleting_at = now() WHERE id = $1", id)
+			if m, claimed, err := f.c.ClaimAutoMerge(context.Background(), time.Now().Add(time.Minute)); err != nil || claimed {
+				t.Errorf("ClaimAutoMerge() while deleting = %+v, %v, %v; want none", m, claimed, err)
+			}
+		})
+	}
+}
+
+// TestOrgDeletionEndsAutoMerges checks that deleting an organization ends its branches' auto-merges at once, so a merge
+// a Git server claimed before and records after doesn't land.
+func TestOrgDeletionEndsAutoMerges(t *testing.T) {
+	t.Parallel()
+	f := newAutoMergeFixture(t)
+	var version int64
+	if _, err := f.enable(context.Background(), auth.Principal{ID: f.olivia}, "feature", 0, "", &version); err != nil {
+		t.Fatal(err)
+	}
+	f.pass(t)
+	if err := NewOrgStore(f.pool).Delete(context.Background(), f.olivia, f.acme.ID, orgs.AnyVersion, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if on := f.queuedHead(t, "feature"); on != "off" {
+		t.Errorf("feature's auto-merge = %q once its organization is deleting, want off", on)
+	}
+	p := pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}})
+	p.Brought, p.MayMerge = []git.Brought{{Branch: git.DefaultBranch, Heads: []git.Head{{Branch: "feature", SHA: shaB}}}}, true
+	if err := f.g.Record(context.Background(), autoMergePush(p, version)); !errors.Is(err, code.ErrAutoMergeChanged) {
+		t.Errorf("Record() of the claimed merge = %v, want %v", err, code.ErrAutoMergeChanged)
 	}
 }

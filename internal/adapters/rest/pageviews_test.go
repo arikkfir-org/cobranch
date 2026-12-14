@@ -44,6 +44,8 @@ func TestReportPageViews(t *testing.T) {
 			want: []string{"organization.agents route 1 0.1", "organization.secrets route 1 0.3", "organization.tasks route 1 0.2", "organization.agents route 1 0", "organization.secrets route 1 0", "organization.tasks route 1 0"}},
 		{name: "a repository's runs, environments and secrets", body: views(view("repository.runs", "route", 100, 1), view("repository.environments", "route", 200, 0), view("repository.secrets", "load", 300, 0)), wantStatus: 204,
 			want: []string{"repository.environments route 1 0.2", "repository.runs route 1 0.1", "repository.secrets load 1 0.3", "repository.environments route 1 0", "repository.runs route 1 1", "repository.secrets load 1 0"}},
+		{name: "an organization's and a repository's webhooks", body: views(view("organization.webhooks", "route", 100, 0), view("repository.webhooks", "load", 200, 1)), wantStatus: 204,
+			want: []string{"organization.webhooks route 1 0.1", "repository.webhooks load 1 0.2", "organization.webhooks route 1 0", "repository.webhooks load 1 1"}},
 		{name: "no views", body: views(), wantStatus: 400},
 		{name: "too many views", body: views(slices.Repeat([]string{view("welcome", "route", 10, 0)}, 21)...), wantStatus: 400},
 		{name: "a page the API lacks beside one it names", body: views(view("welcome", "route", 10, 0), view("admin", "route", 10, 0)), wantStatus: 204,
@@ -58,26 +60,31 @@ func TestReportPageViews(t *testing.T) {
 		{name: "not JSON", body: `views`, wantStatus: 400},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			reader := sdkmetric.NewManualReader()
-			h := NewHandler("v1.2.3", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, WithMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))))
-			req := httptest.NewRequest("POST", "/v1/page-views", strings.NewReader(tt.body))
-			req.Header.Set("Content-Type", "application/json")
-			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, req)
-			if rec.Code != tt.wantStatus {
-				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
-			}
-			if tt.wantStatus != 204 {
-				var p Problem
-				if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Code != "request.invalid" {
-					t.Errorf("body = %s, want a problem with code request.invalid", rec.Body)
-				}
-			}
-			if got := recordedViews(t, reader); !slices.Equal(got, tt.want) {
-				t.Errorf("recorded %q, want %q", got, tt.want)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { checkPageViews(t, tt.body, tt.wantStatus, tt.want) })
+	}
+}
+
+// checkPageViews reports body to POST /v1/page-views and checks that it answers wantStatus, a problem when that is not
+// 204, and records want: "page navigation count sum" of each duration, then of each read count.
+func checkPageViews(t *testing.T, body string, wantStatus int, want []string) {
+	t.Helper()
+	reader := sdkmetric.NewManualReader()
+	h := NewHandler("v1.2.3", nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, WithMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))))
+	req := httptest.NewRequest("POST", "/v1/page-views", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != wantStatus {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, wantStatus, rec.Body)
+	}
+	if wantStatus != 204 {
+		var p Problem
+		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Code != "request.invalid" {
+			t.Errorf("body = %s, want a problem with code request.invalid", rec.Body)
+		}
+	}
+	if got := recordedViews(t, reader); !slices.Equal(got, want) {
+		t.Errorf("recorded %q, want %q", got, want)
 	}
 }
 

@@ -13,156 +13,26 @@ import (
 // what it did.
 var exemptOperations = map[string]string{
 	"addMySSHKey":                 "only a session adds an SSH key",
+	"appendTranscript":            "a task's harness appends with its task's token",
 	"createMyToken":               "only a session makes a personal token",
+	"deleteMySSHKey":              "only a session deletes an SSH key",
+	"getDeletedBranch":            "deprecated: get_archived_branch reads an archived branch by its ID, which list_archived_branches finds by name",
 	"getDeliveryIDToken":          "a delivery asks it with its own token",
 	"getIssuerDiscovery":          "clouds read an organization's ID token issuer, signed in as nobody",
 	"getIssuerKeys":               "clouds read an organization's ID token issuer, signed in as nobody",
-	"getDeletedBranch":            "deprecated: get_archived_branch reads an archived branch by its ID, which list_archived_branches finds by name",
 	"getMyTask":                   "an agent's harness asks it with its task's token",
 	"getRunIDToken":               "a run asks it with its own token",
+	"listBuiltInRoles":            "deprecated: list_roles lists an organization's built-in roles with its own",
 	"recordMyTaskSpend":           "a task's model proxy reports with its task's token",
 	"reportDeliveryTerraformRoot": "a delivery's pod reports with the delivery's own token",
 	"reportPageViews":             "the Console's pages report their own views",
+	"shareMyArtifacts":            "only a session gives roles on the user",
 	"unshareMyArtifacts":          "only a session takes roles on the user",
 	"uploadManifests":             "a delivery's pod uploads its render with the delivery's own token",
 }
 
-// pendingOperations are the REST operations whose tools are still to come, each with the group of tools that will
-// perform it. An operation leaves the list as its tool arrives; the list ends empty.
-var pendingOperations = map[string]string{
-	// The rest of the API.
-	"acceptInvitation":                     "rest",
-	"addArtifactVersion":                   "rest",
-	"appendTranscript":                     "rest",
-	"approveJoinRequest":                   "rest",
-	"assignTask":                           "rest",
-	"cancelInvitation":                     "rest",
-	"cancelTask":                           "rest",
-	"changeMirror":                         "rest",
-	"createAPIKey":                         "rest",
-	"createAgent":                          "rest",
-	"createArtifact":                       "rest",
-	"createMirror":                         "rest",
-	"createOrganization":                   "rest",
-	"createOrganizationArtifact":           "rest",
-	"createRepositorySecret":               "rest",
-	"createRole":                           "rest",
-	"createSecret":                         "rest",
-	"decideLogFinding":                     "rest",
-	"decideOrganizationPublicationFinding": "rest",
-	"decidePublicationFinding":             "rest",
-	"declineInvitation":                    "rest",
-	"declineJoinRequest":                   "rest",
-	"deleteAPIKey":                         "rest",
-	"deleteAgent":                          "rest",
-	"deleteArtifact":                       "rest",
-	"deleteMirror":                         "rest",
-	"deleteMySSHKey":                       "rest",
-	"deleteOrganization":                   "rest",
-	"deleteRepository":                     "rest",
-	"deleteRole":                           "rest",
-	"deleteSecret":                         "rest",
-	"getAgent":                             "rest",
-	"getArtifact":                          "rest",
-	"getArtifactAccess":                    "rest",
-	"getArtifactVersion":                   "rest",
-	"getArtifactVersionRaw":                "rest",
-	"getHome":                              "rest",
-	"getInstallation":                      "rest",
-	"getMirror":                            "rest",
-	"getMirrorConnection":                  "rest",
-	"getMirrorPlan":                        "rest",
-	"getModel":                             "rest",
-	"getModelProvider":                     "rest",
-	"getMyPreferences":                     "rest",
-	"getMyUsage":                           "rest",
-	"getOrganization":                      "rest",
-	"getOrganizationOverview":              "rest",
-	"getOrganizationPublicationCheck":      "rest",
-	"getOrganizationSpend":                 "rest",
-	"getOrganizationUsage":                 "rest",
-	"getPublicationCheck":                  "rest",
-	"getRaw":                               "rest",
-	"getSecret":                            "rest",
-	"getTask":                              "rest",
-	"getTranscriptEntry":                   "rest",
-	"getTreeCommits":                       "rest",
-	"getVersion":                           "rest",
-	"grantAPIKeyRole":                      "rest",
-	"grantRepositoryRole":                  "rest",
-	"grantRole":                            "rest",
-	"grantSecret":                          "rest",
-	"invite":                               "rest",
-	"leaveOrganization":                    "rest",
-	"listAPIKeys":                          "rest",
-	"listAgents":                           "rest",
-	"listArtifactVersions":                 "rest",
-	"listArtifacts":                        "rest",
-	"listBuiltInRoles":                     "rest",
-	"listInvitations":                      "rest",
-	"listJoinRequests":                     "rest",
-	"listLogFindings":                      "rest",
-	"listMembers":                          "rest",
-	"listMirrorSyncs":                      "rest",
-	"listMirrors":                          "rest",
-	"listModelProviders":                   "rest",
-	"listModels":                           "rest",
-	"listMyArtifactAccess":                 "rest",
-	"listMyInvitations":                    "rest",
-	"listMyJoinRequests":                   "rest",
-	"listMySSHKeys":                        "rest",
-	"listMySessions":                       "rest",
-	"listMyTokens":                         "rest",
-	"listOrganizationActivity":             "rest",
-	"listOrganizationArtifacts":            "rest",
-	"listOrganizationAttention":            "rest",
-	"listOrganizationPublicationChecks":    "rest",
-	"listPermissions":                      "rest",
-	"listPublicationChecks":                "rest",
-	"listRepositoryAccess":                 "rest",
-	"listRepositoryRoles":                  "rest",
-	"listRepositorySecrets":                "rest",
-	"listRoles":                            "rest",
-	"listSecretAccess":                     "rest",
-	"listSecrets":                          "rest",
-	"listTasks":                            "rest",
-	"listTranscript":                       "rest",
-	"removeMember":                         "rest",
-	"removeModel":                          "rest",
-	"removeModelProvider":                  "rest",
-	"replaceSecret":                        "rest",
-	"requestToJoin":                        "rest",
-	"revokeAPIKeyRole":                     "rest",
-	"revokeAPIKeySecret":                   "rest",
-	"revokeMySession":                      "rest",
-	"revokeMyToken":                        "rest",
-	"revokeRepositoryRole":                 "rest",
-	"revokeRole":                           "rest",
-	"revokeSecret":                         "rest",
-	"rotateAPIKey":                         "rest",
-	"setAgentImage":                        "rest",
-	"setAgentModel":                        "rest",
-	"setAgentSecrets":                      "rest",
-	"setModel":                             "rest",
-	"setModelProvider":                     "rest",
-	"setOrganizationVisibility":            "rest",
-	"setRepositoryVisibility":              "rest",
-	"shareArtifact":                        "rest",
-	"shareMyArtifacts":                     "rest",
-	"startOrganizationPublicationCheck":    "rest",
-	"startPublicationCheck":                "rest",
-	"syncMirror":                           "rest",
-	"unshareArtifact":                      "rest",
-	"updateAgent":                          "rest",
-	"updateArtifact":                       "rest",
-	"updateMyPreferences":                  "rest",
-	"updateOrganization":                   "rest",
-	"updateRepository":                     "rest",
-	"updateRole":                           "rest",
-}
-
-// TestEveryOperationIsAccountedFor holds the tools to the REST API: each of its operations is a tool's, exempt or
-// pending, and in one of them alone, so an operation added to the API fails here until someone decides its tool.
+// TestEveryOperationIsAccountedFor holds the tools to the REST API: each of its operations is a tool's or exempt,
+// and not both, so an operation added to the API fails here until someone decides its tool.
 func TestEveryOperationIsAccountedFor(t *testing.T) {
 	t.Parallel()
 	spec, err := contract()
@@ -178,16 +48,16 @@ func TestEveryOperationIsAccountedFor(t *testing.T) {
 	performed := performedOperations(t)
 	for operation := range operations {
 		count := 0
-		for _, listed := range []map[string]string{performed, exemptOperations, pendingOperations} {
+		for _, listed := range []map[string]string{performed, exemptOperations} {
 			if listed[operation] != "" {
 				count++
 			}
 		}
 		if count != 1 {
-			t.Errorf("operation %s is listed %d times among the tools, exemptOperations and pendingOperations; want once: give it a tool, or list it", operation, count)
+			t.Errorf("operation %s is listed %d times among the tools and exemptOperations; want once: give it a tool, or exempt it", operation, count)
 		}
 	}
-	for _, listed := range []map[string]string{performed, exemptOperations, pendingOperations} {
+	for _, listed := range []map[string]string{performed, exemptOperations} {
 		for operation := range listed {
 			if !operations[operation] {
 				t.Errorf("operation %s is listed, and the REST API has none of that name", operation)

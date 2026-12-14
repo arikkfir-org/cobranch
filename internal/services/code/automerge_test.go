@@ -194,6 +194,8 @@ func autoMergeCases() []autoMergeCase {
 		{name: "a branch that moved waits", change: func(b *code.Branch) { b.Head = sha(5) }},
 		{name: "a branch Ready no more waits", change: func(b *code.Branch) { b.Status = code.StatusProcessing }},
 		{name: "a holder who may merge no more", mergeErr: auth.ErrForbidden, wantMerged: true, wantEnded: code.AutoMergeHolderCannotMerge},
+		{name: "a holder suspended while it was built", mergeErr: fmt.Errorf("recording the merge: %w", code.ErrAutoMergeHolderSuspended),
+			wantMerged: true, wantEnded: code.AutoMergeHolderCannotMerge},
 		{name: "main moved while it was built", mergeErr: code.ErrBranchMoved, wantMerged: true},
 		{name: "a conflict with a main that moved", mergeErr: refused(code.MergeConflict), wantMerged: true},
 		{name: "refused for good", mergeErr: refused(code.MergeRefused), wantMerged: true, wantEnded: code.AutoMergeRefused},

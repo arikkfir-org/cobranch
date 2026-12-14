@@ -79,11 +79,14 @@ const AnyAutoMerge int64 = -1
 
 // ErrAutoMergeChanged answers a change to a branch's auto-merge that is at another version than the one it names, or
 // is on while it names none; and refuses the merge of an auto-merge that went off, changed, or no longer waits at that
-// head, while the merge was built.
+// head, or whose organization is being deleted, while the merge was built.
 var ErrAutoMergeChanged = errors.New("the branch's auto-merge changed since it was read")
 
 // ErrAutoMergeOff answers a read or a change of a branch's auto-merge that is off.
 var ErrAutoMergeOff = errors.New("the branch's auto-merge is off")
+
+// ErrAutoMergeHolderSuspended refuses the merge of an auto-merge whose holder was suspended while the merge was built.
+var ErrAutoMergeHolderSuspended = errors.New("the auto-merge's holder is suspended")
 
 // MergeDefault is the code of an auto-merge of the default branch, which merges into nothing.
 const MergeDefault = "branch.default"

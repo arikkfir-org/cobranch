@@ -53,6 +53,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_files` | A directory at a branch, a tag or a commit |
 | `find_files` | The path of every file at a branch, a tag or a commit |
 | `read_file` | A file's text, up to 1 MiB |
+| `get_raw_file` | A file's bytes as they are: text as text, an image as an image, anything else in base64 |
 | `blame_file` | Which commit last changed each line of a file |
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
@@ -61,7 +62,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `get_markdown_diff` | A Markdown file's change between two commits, rendered with what changed marked |
 | `set_branch_description` | Writes a branch's description, as a pull request's |
 | `merge_branch` | Merges a Ready branch into `main` |
-| `get_auto_merge`, `enable_auto_merge`, `disable_auto_merge` | A branch's auto-merge, or why it last went off; turns it on, so Cobranch merges the branch for the caller once it is Ready; turns it off |
+| `get_auto_merge`, `enable_auto_merge`, `disable_auto_merge` | A branch's auto-merge while it is on (while it is off, `get_branch`'s `autoMergeEnded` says why); turns it on, so Cobranch merges the branch for the caller once it is Ready; turns it off |
 | `delete_branch`, `restore_branch` | Deletes a branch's ref, which archives it; brings an archived branch back |
 | `list_archived_branches`, `get_archived_branch` | A repository's archived branches; one of them, by its ID |
 | `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
@@ -111,6 +112,63 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 | `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks files or, with `null`, takes their marks off |
 
 A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Resolving a thread and editing or deleting a message take `ifMatch`: its `version`, as a list of threads shows it, or its `etag`. Reading a branch's chat takes `repo.read` and writing in it `messages.post`, and resolving another's thread or deleting another's message `messages.moderate`; an issue's takes `issues.read`, `issues.write` and `issues.manage`; submitting a review takes `reviews.submit`.
+
+### Organizations, members and keys
+
+| Tool | What it does |
+| --- | --- |
+| `create_organization`, `get_organization`, `update_organization`, `delete_organization` | Creates an organization; reads one with its settings; changes its name, slug, membership role, sign-in providers, issue key or whether it takes join requests; deletes it with everything it holds |
+| `set_organization_visibility`, `leave_organization` | Turns an organization public or private; leaves it |
+| `get_organization_overview`, `list_organization_activity`, `list_branches_needing_attention` | How its work stands over a period of days; what happened in its repositories; the branches that need the caller |
+| `get_organization_usage`, `get_organization_spend` | What it takes of its limits; what its agents spent in a month |
+| `list_members`, `remove_member`, `grant_member_role`, `revoke_member_role` | Its members with their roles; removes one; gives or takes a role |
+| `list_roles`, `create_role`, `update_role`, `delete_role`, `list_permissions` | Its roles, built-in and custom; defines, redefines and deletes a custom one; the permissions a role may hold |
+| `invite_member`, `list_invitations`, `cancel_invitation` | Invites an email address; the invitations that wait; cancels one |
+| `list_my_invitations`, `accept_invitation`, `decline_invitation` | The caller's invitations; joins through one or declines it |
+| `request_to_join`, `list_join_requests`, `approve_join_request`, `decline_join_request`, `list_my_join_requests` | Asks to join; the requests that wait; approves or declines one; the caller's own |
+| `list_api_keys`, `create_api_key`, `delete_api_key` | An organization's API keys with their roles and secrets; makes one, answering its secret once; deletes one |
+| `grant_api_key_role`, `revoke_api_key_role`, `rotate_api_key`, `revoke_api_key_secret` | Gives or takes a key's role; gives it a new secret beside the old; revokes a secret |
+| `get_my_preferences`, `update_my_preferences`, `get_my_usage` | The caller's preferences, such as the Console's theme; changes them; what the caller takes of their own limits |
+| `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens and SSH keys; ends a session; revokes a token |
+| `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |
+
+Each takes the permission the REST API's operation takes, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
+
+### Repository settings, secrets and mirrors
+
+| Tool | What it does |
+| --- | --- |
+| `update_repository`, `delete_repository`, `set_repository_visibility` | Changes a repository's slug, name or description; deletes it with everything it holds; turns it public or private |
+| `get_directory_history` | What last changed a directory and each of its entries, as `git log -- path` tells it |
+| `list_repository_access`, `list_repository_roles`, `grant_repository_role`, `revoke_repository_role` | Who holds roles on a repository; the roles it grants; gives or takes one |
+| `list_secrets`, `list_repository_secrets`, `create_secret`, `create_repository_secret` | An organization's or a repository's secrets, by name; adds one |
+| `get_secret`, `replace_secret`, `delete_secret` | One secret, by its ID, without its value; renames it or replaces its value; deletes it |
+| `list_secret_access`, `grant_secret`, `revoke_secret` | Who receives a secret; lets a member, API key, job or agent receive it; takes that back |
+| `get_mirror_connection`, `create_mirror`, `list_mirrors`, `get_mirror` | How a repository would mirror to a remote, and the GitHub page a person opens for a GitHub one; adds a mirror; its mirrors; one of them |
+| `change_mirror`, `delete_mirror` | Pauses or resumes a mirror, or aims it at another remote; deletes it |
+| `get_mirror_plan`, `sync_mirror`, `list_mirror_syncs` | What a waiting mirror's sync would do; syncs it now, confirming that plan by `planID`; its history |
+| `list_publication_checks`, `start_publication_check`, `get_publication_check`, `decide_publication_finding` | A repository's checks for what looks like a secret in what publishing it would make public; starts one; one with its findings; fixes or dismisses a finding |
+| `…_organization_publication_check…`, `decide_organization_publication_finding` | The same for an organization's own content |
+| `list_log_findings`, `decide_log_finding` | What looks like a secret in a public repository's run logs; fixes or dismisses one |
+
+A secret's value goes in and never comes out: no tool answers it. Reading a repository's access, roles, mirrors and directory history takes `repo.read`. Changing its settings, and its publication checks and log findings, take `repo.manage`; its mirrors take `repo.mirrors.manage`, and `repo.manage` too for a public remote; its secrets take `secrets.manage` where they live. Granting a role on it takes `org.grants.manage` and every permission the role gives there, and granting a secret `org.grants.manage` and `secrets.read` on the secret.
+
+### Agents, tasks, models and artifacts
+
+| Tool | What it does |
+| --- | --- |
+| `list_agents`, `create_agent`, `get_agent`, `update_agent`, `delete_agent` | An organization's agents; makes one with its instructions and grants; one of them; changes its name, instructions or spending cap; deletes it |
+| `set_agent_image`, `set_agent_model`, `set_agent_secrets` | The image an agent's tasks run in; the model it runs on; the secrets its tasks receive |
+| `list_tasks`, `assign_task`, `get_task`, `cancel_task` | An organization's tasks, by agent, repository, branch or state; assigns an agent a task, perhaps in a branch's chat thread; one of them; cancels it |
+| `list_task_transcript`, `get_task_transcript_entry` | What a task's agent did, entry by entry |
+| `list_model_providers`, `get_model_provider`, `set_model_provider`, `remove_model_provider` | The model providers an organization added and those it may add; adds one with the secret that holds its API key, or names another; removes it |
+| `list_models`, `get_model`, `set_model`, `remove_model` | The models an organization's agents may run on, with their prices; adds or reprices one; removes it |
+| `list_organization_artifacts`, `list_repository_artifacts`, `create_organization_artifact`, `create_repository_artifact` | An organization's or a repository's documents, diagrams, reports and pages; writes one |
+| `get_artifact`, `update_artifact`, `delete_artifact` | One artifact; changes its title, summary or who reaches it; deletes it |
+| `get_artifact_access`, `share_artifact`, `unshare_artifact`, `list_my_artifact_access` | Who reaches an artifact; gives a member, API key or agent a role on it; takes it back; whom the caller let reach all of theirs |
+| `list_artifact_versions`, `get_artifact_version`, `get_raw_artifact_version`, `add_artifact_version` | An artifact's versions; one with its body; its body as its media type serves it; writes the next |
+
+Making an agent takes `agents.create`, and changing one `org.principals.manage`; only a person names an agent's image, model and secrets or changes its spending cap, so a tool connected with a key is refused there. Models and their providers take `org.manage`, assigning tasks `agents.assign`, and artifacts `artifacts.create`, `artifacts.write` or `artifacts.manage` on them. A task's own token appends its transcript, and only a session shares all of a person's artifacts, so no tool does either.
 
 ### Webhooks
 

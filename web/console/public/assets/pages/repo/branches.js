@@ -2,7 +2,7 @@ import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js"
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
 import { autoMergeMethods, autoMergeOffReason, autoMergedFor, mergeMethods, methodWords } from "../../lib/automerge.js";
-import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat } from "../../lib/branches.js";
+import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { dialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
@@ -238,13 +238,18 @@ function checkRows({ org }, b, required) {
       : checkRow("circle-check", "success", "Required annotations pass", plural(annotations.length, "annotation") + " successful" + on));
   }
   const approvals = of("approvals")[0];
-  if (approvals) rows.push(checkRow(...met(approvals), "At least " + plural(approvals.required, "approval"), approvals.count + " of " + approvals.required + on));
+  if (approvals) {
+    const s = aiCheckStates[approvals.aiState];
+    const reviewing = s && s.pending ? [" · AI review " + s.word.toLowerCase(), b.aiReview ? [" · ", reviewTaskLink(org, b.aiReview)] : null] : null;
+    rows.push(checkRow(...(reviewing ? [s.icon, s.tone] : met(approvals)), "At least " + plural(approvals.required, "approval"),
+      [approvals.count + " of " + approvals.required + on, reviewing]));
+  }
   const requested = of("changes_requested");
   if (requested.length) rows.push(checkRow("circle-alert", "warning", "No open change requests", requested.map((c) => c.name).join(", ") + " requested changes"));
   else if (required && required.reviews) rows.push(checkRow("circle-check", "success", "No open change requests", "None" + on));
   for (const c of of("ai")) {
     const s = aiCheckStates[c.aiState] || aiCheckStates.unreviewed;
-    const task = b.aiReview ? h("a", { href: base + org.slug + "/tasks/" + b.aiReview.taskNumber, "data-nav": "" }, "task #" + b.aiReview.taskNumber) : null;
+    const task = b.aiReview ? reviewTaskLink(org, b.aiReview) : null;
     rows.push(checkRow(s.icon, s.tone, "The AI reviewer approves", [s.word + (s.head ? on : ""), c.reason ? ": " + c.reason : "", task ? [" · ", task] : null]));
   }
   for (const c of of("up_to_date")) rows.push(checkRow(...met(c), ["Up to date with ", h("code", {}, b.base)], plural(c.count, "commit") + " behind"));
@@ -276,6 +281,8 @@ function turnOffAutoMerge({ path, fail }, b, button) {
   api("DELETE", path + "/branches/" + encodeURIComponent(b.name) + "/auto-merge", undefined, { "If-Match": '"' + b.autoMerge.version + '"' })
     .then(render, (err) => { button.disabled = false; fail(err); });
 }
+// reviewTaskLink links the AI reviewer's task of review.
+const reviewTaskLink = (org, review) => h("a", { href: base + org.slug + "/tasks/" + review.taskNumber, "data-nav": "" }, "task #" + review.taskNumber);
 // checkRow is one requirement of a branch's merge (Check row, until the Patterns page draws it): an icon in its tone,
 // what is required, and how it stands; and an action, when it has one.
 const checkRow = (iconName, tone, label, detail, action = null) => h("li", { class: "check-row" }, h("span", { class: "tone-" + tone }, icon(iconName)),
@@ -286,7 +293,7 @@ const checkRow = (iconName, tone, label, detail, action = null) => h("li", { cla
 function whyNot(b) {
   if (b.status === "processing") {
     const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
-    const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
+    const reviewing = reviewingCheck(b);
     if (running) return running.name + " is " + annotationStatuses[running.status].word.toLowerCase() + " on " + shortSHA(b.head) + ".";
     return reviewing ? "The AI reviewer's review of " + shortSHA(b.head) + ": " + aiCheckStates[reviewing.aiState].word.toLowerCase() + "."
       : "Cobranch is processing the push that last moved it.";

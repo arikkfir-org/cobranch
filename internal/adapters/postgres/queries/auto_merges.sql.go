@@ -77,32 +77,6 @@ func (q *Queries) AutoMergeNamed(ctx context.Context, repoID uuid.UUID, name str
 	return i, err
 }
 
-const autoMergeWaitsAt = `-- name: AutoMergeWaitsAt :one
-SELECT EXISTS (SELECT 1 FROM auto_merges a JOIN branches b ON b.id = a.branch_id
-    WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND a.version = $3 AND a.queued_head = $4::text)
-`
-
-type AutoMergeWaitsAtParams struct {
-	RepoID  uuid.UUID
-	Name    string
-	Version int64
-	Head    string
-}
-
-// AutoMergeWaitsAt reports whether the auto-merge of the repository's live branch of a name is on at version, queued at
-// head: the push that makes its merge records only then.
-func (q *Queries) AutoMergeWaitsAt(ctx context.Context, arg AutoMergeWaitsAtParams) (bool, error) {
-	row := q.db.QueryRow(ctx, autoMergeWaitsAt,
-		arg.RepoID,
-		arg.Name,
-		arg.Version,
-		arg.Head,
-	)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const autoMergesOf = `-- name: AutoMergesOf :many
 SELECT b.id AS branch_id, a.principal_id, h.display_name AS holder_name, a.method, a.version, a.created_at, b.auto_merge_ended,
     e.display_name AS ended_by_name
@@ -195,8 +169,10 @@ func (q *Queries) ChangeAutoMerge(ctx context.Context, arg ChangeAutoMergeParams
 const claimAutoMerge = `-- name: ClaimAutoMerge :one
 UPDATE auto_merges a SET claimed_until = $1::timestamptz
 FROM branches b, principals p
-WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now())
-        ORDER BY c.claimed_until NULLS FIRST, c.branch_id LIMIT 1 FOR UPDATE SKIP LOCKED)
+WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
+        JOIN organizations o ON o.id = c.org_id JOIN repositories r ON r.id = c.repo_id
+        WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now()) AND o.deleting_at IS NULL AND r.deleting_at IS NULL
+        ORDER BY c.claimed_until NULLS FIRST, c.branch_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED)
     AND b.id = a.branch_id AND p.id = a.principal_id
 RETURNING a.branch_id, a.org_id, a.repo_id, b.name AS branch_name, a.principal_id, p.kind AS principal_kind, p.display_name AS principal_name,
     p.suspended AS principal_suspended,
@@ -220,8 +196,9 @@ type ClaimAutoMergeRow struct {
 }
 
 // ClaimAutoMerge claims, until claimed_until, the queued merge that waited longest and that nobody holds, or whose
-// claim lapsed, skipping any another transaction claims: with the branch it merges, and who holds the auto-merge,
-// their kind, whether they are suspended and the first email they hold verified, which its commit writes.
+// claim lapsed, skipping any another transaction claims and any of an organization or a repository being deleted, whose
+// work ends at once: with the branch it merges, and who holds the auto-merge, their kind, whether they are suspended
+// and the first email they hold verified, which its commit writes.
 func (q *Queries) ClaimAutoMerge(ctx context.Context, claimedUntil time.Time) (ClaimAutoMergeRow, error) {
 	row := q.db.QueryRow(ctx, claimAutoMerge, claimedUntil)
 	var i ClaimAutoMergeRow
@@ -244,16 +221,32 @@ func (q *Queries) ClaimAutoMerge(ctx context.Context, claimedUntil time.Time) (C
 
 const deleteAutoMerge = `-- name: DeleteAutoMerge :one
 DELETE FROM auto_merges WHERE branch_id = $1 AND ($2::boolean OR version = $3)
-RETURNING principal_id
+RETURNING principal_id, method
 `
 
+type DeleteAutoMergeRow struct {
+	PrincipalID uuid.UUID
+	Method      *string
+}
+
 // DeleteAutoMerge turns a branch's auto-merge off while it is at version, or for @any_version whatever it is at, and
-// answers who held it: none when it is at another, or off.
-func (q *Queries) DeleteAutoMerge(ctx context.Context, branchID uuid.UUID, anyVersion bool, version int64) (uuid.UUID, error) {
+// answers who held it and by which method: none when it is at another, or off.
+func (q *Queries) DeleteAutoMerge(ctx context.Context, branchID uuid.UUID, anyVersion bool, version int64) (DeleteAutoMergeRow, error) {
 	row := q.db.QueryRow(ctx, deleteAutoMerge, branchID, anyVersion, version)
-	var principal_id uuid.UUID
-	err := row.Scan(&principal_id)
-	return principal_id, err
+	var i DeleteAutoMergeRow
+	err := row.Scan(&i.PrincipalID, &i.Method)
+	return i, err
+}
+
+const deleteOrganizationAutoMerges = `-- name: DeleteOrganizationAutoMerges :exec
+DELETE FROM auto_merges WHERE org_id = $1
+`
+
+// DeleteOrganizationAutoMerges ends the auto-merges of an organization being deleted, whose work ends at once: no
+// merge it queued, or that a Git server builds, lands after.
+func (q *Queries) DeleteOrganizationAutoMerges(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrganizationAutoMerges, orgID)
+	return err
 }
 
 const dropAutoMerge = `-- name: DropAutoMerge :exec
@@ -312,6 +305,35 @@ LISTEN cobranch_auto_merges
 func (q *Queries) ListenAutoMerges(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, listenAutoMerges)
 	return err
+}
+
+const lockWaitingAutoMerge = `-- name: LockWaitingAutoMerge :one
+SELECT p.suspended FROM auto_merges a JOIN branches b ON b.id = a.branch_id JOIN principals p ON p.id = a.principal_id
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND a.version = $3 AND a.queued_head = $4::text
+FOR UPDATE OF a
+`
+
+type LockWaitingAutoMergeParams struct {
+	RepoID  uuid.UUID
+	Name    string
+	Version int64
+	Head    string
+}
+
+// LockWaitingAutoMerge locks the auto-merge of the repository's live branch of a name while it is on at version, queued
+// at head, until the transaction ends, and answers whether its holder is suspended: the push that makes its merge
+// records only then, for a holder who isn't, and a deletion of its organization, which ends its auto-merges, waits for
+// it. None otherwise.
+func (q *Queries) LockWaitingAutoMerge(ctx context.Context, arg LockWaitingAutoMergeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lockWaitingAutoMerge,
+		arg.RepoID,
+		arg.Name,
+		arg.Version,
+		arg.Head,
+	)
+	var suspended bool
+	err := row.Scan(&suspended)
+	return suspended, err
 }
 
 const notifyAutoMerges = `-- name: NotifyAutoMerges :exec
