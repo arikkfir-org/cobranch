@@ -1,6 +1,7 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
+import { autoMergeMethods, autoMergeOffReason, mergedAutomatically, mergeMethods, methodWords } from "../../lib/automerge.js";
 import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { dialog } from "../../lib/dialog.js";
@@ -72,7 +73,8 @@ async function repositoryBranch(ctx, name) {
   // and follows.
   const envs = { path: ctx.path + "/environments?" + new URLSearchParams({ branch: b.name }) };
   envs.read = readTagged(envs.path);
-  return [branchHeader(ctx, b, envs.read.then((r) => r.data.environments)), settingsError(b), b.status ? mergeStatus(ctx, b, base && base.requirements, tab) : null,
+  return [branchHeader(ctx, b, envs.read.then((r) => r.data.environments), base && base.requirements), settingsError(b),
+    b.status ? mergeStatus(ctx, b, base && base.requirements, tab) : null,
     branchTabBar(ctx, b, tab), ...await tabContent(ctx, b, tab, envs)].filter(Boolean);
 }
 
@@ -130,16 +132,20 @@ function branchTabBar({ path, at }, b, shownTab) {
 }
 
 // branchHeader is b's heading: its name and status, who wants to merge what into its base, when it was created and the
-// issue it works on; and Environment, which opens the address of its one environment that has one, then Merge and the
-// branch's menu, for a viewer who may use them: a member, since a visitor reaches its history from its commits.
-function branchHeader(ctx, b, envs) {
+// issue it works on; and Environment, which opens the address of its one environment that has one, then Merge when
+// ready, Merge and the branch's menu, for a viewer who may use them: a member, since a visitor reaches its history from
+// its commits. Merge when ready shows while b is Processing or Blocked and its auto-merge is off; required is its
+// base's requirements, when they could be read, which decide how it may merge.
+function branchHeader(ctx, b, envs, required) {
   const title = h("div", { class: "branch-title" }, icon("git-branch"), h("h1", {}, b.name),
     b.status ? branchBadge(b.status) : h("span", { class: "tag" }, "Default branch"));
+  const whenReady = mayMerge(ctx, b) && !b.autoMerge && (b.status === "processing" || b.status === "blocked")
+    ? h("button", { class: "btn", type: "button", onclick: () => autoMergeDialog(ctx, b, required) }, icon("clock"), "Merge when ready") : null;
   const merge = mayMerge(ctx, b) ? h("button", { class: "btn btn-primary", type: "button", disabled: b.status !== "ready",
     title: b.status === "ready" ? null : "It merges once it is Ready", onclick: () => mergeDialog(ctx, b) }, icon("git-merge"), "Merge") : null;
   const more = visiting(ctx.org) ? null : h("button", { class: "icon-btn", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
   if (more) more.onclick = () => branchMenu(more, ctx, b);
-  const actions = h("div", { class: "page-header-actions" }, merge, more);
+  const actions = h("div", { class: "page-header-actions" }, whenReady, merge, more);
   // Environments that fail to arrive leave the header without the button.
   envs.then((list) => {
     const open = list.filter((e) => e.url);
@@ -155,9 +161,11 @@ function branchMeta({ org, at, can, orgCan }, b) {
   const who = author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name)] : [];
   const into = [" into ", h("code", {}, b.base)];
   const head = h("a", { href: at.commit(b.head), "data-nav": "" }, h("code", {}, shortSHA(b.head)));
+  const holder = mergedAutomatically(b);
   let what;
   if (!b.status) what = [...who, author ? " pushed " : "At ", head, " · updated ", fromNow(b.updatedAt)];
-  else if (b.status === "merged") what = ["Merged", ...into, b.merge && b.merge.by ? " by " + b.merge.by.displayName : "", " ", fromNow(b.merge ? b.merge.at : b.updatedAt)];
+  else if (b.status === "merged") what = ["Merged", ...into, holder ? " automatically, for " + holder.displayName : b.merge && b.merge.by ? " by " + b.merge.by.displayName : "", " ",
+    fromNow(b.merge ? b.merge.at : b.updatedAt)];
   else if (b.ahead === undefined) what = [...who, " pushed ", head, "; Cobranch is working out what it would merge", ...into];
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
   else what = [...who, " wants to merge ", plural(b.ahead, "commit"), ...into];
@@ -182,12 +190,13 @@ const statusTones = { blocked: "danger", processing: "info", ready: "success", e
 const checking = ["blocked", "processing", "ready"];
 
 // mergeStatus is how b's merge stands: why it is Blocked or Processing, or that it is Ready, Empty or Merged, over
-// each of its merge requirements as its status last worked them out, as the Branch screen draws them. required is
-// its base's requirements, when they could be read; tab is the tab shown, whose sections its action may link.
+// each of its merge requirements as its status last worked them out, and its auto-merge, as the Branch screen draws
+// them. required is its base's requirements, when they could be read; tab is the tab shown, whose sections its action
+// may link.
 function mergeStatus(ctx, b, required, tab) {
   const s = branchStatuses[b.status];
   const [title, message, action] = statusReason(ctx, b, tab);
-  const rows = checking.includes(b.status) ? checkRows(ctx, b, required) : [];
+  const rows = checking.includes(b.status) ? [...checkRows(ctx, b, required), autoMergeRow(ctx, b)].filter(Boolean) : [];
   return h("section", { class: "card merge-status tone-" + statusTones[b.status] },
     h("div", { class: "merge-status-reason" }, icon(s.icon), h("div", { class: "banner-text" }, h("strong", { class: "banner-title" }, title),
       message ? h("p", {}, message) : null), action),
@@ -199,8 +208,11 @@ function mergeStatus(ctx, b, required, tab) {
 function statusReason({ at }, b, tab) {
   const s = branchStatuses[b.status];
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
-  if (b.status === "merged") return ["Merged into " + b.base, ["By ", b.merge && b.merge.by ? b.merge.by.displayName : "a principal since gone", " · ",
-    b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
+  if (b.status === "merged") {
+    const holder = mergedAutomatically(b);
+    return ["Merged into " + b.base, [holder ? "Automatically, for " + holder.displayName : ["By ", b.merge && b.merge.by ? b.merge.by.displayName : "a principal since gone"], " · ",
+      b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
+  }
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];
   if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), "."], null];
   const c = b.status === "blocked" ? b.checks.find((c) => !c.met) : null;
@@ -241,10 +253,32 @@ function checkRows({ org }, b, required) {
   return rows;
 }
 const met = (c) => c.met ? ["circle-check", "success"] : ["circle-x", "danger"];
+
+// autoMergeRow is b's auto-merge as the last row of its merge card: while it is on, for whom it merges by itself once
+// Ready, how and since when, with Turn off for a viewer who may merge b; once it went off, why and when; null when it
+// was never on, or went off for a reason this Console doesn't know.
+function autoMergeRow(ctx, b) {
+  const a = b.autoMerge;
+  if (a) {
+    const off = mayMerge(ctx, b) ? h("button", { class: "btn btn-sm", type: "button", onclick: (e) => turnOffAutoMerge(ctx, b, e.currentTarget) }, "Turn off") : null;
+    return checkRow("git-merge", "info", "Merges by itself once Ready, for " + a.holder.displayName,
+      h("span", { title: whenExactly(a.since) }, (a.method ? methodWords[a.method] : "As " + b.base + " allows") + " · turned on " + fromNow(a.since)), off);
+  }
+  const why = b.autoMergeEnded && autoMergeOffReason(b.autoMergeEnded);
+  return why ? checkRow("circle-slash", "neutral", "Auto-merge went off: " + why, h("span", { title: whenExactly(b.autoMergeEnded.at) }, fromNow(b.autoMergeEnded.at))) : null;
+}
+
+// turnOffAutoMerge turns b's auto-merge off from button, at the version the page shows: one turned on again since
+// stays on, and the page, drawn again as the branch changes, shows it.
+function turnOffAutoMerge({ path, fail }, b, button) {
+  button.disabled = true;
+  api("DELETE", path + "/branches/" + encodeURIComponent(b.name) + "/auto-merge", undefined, { "If-Match": '"' + b.autoMerge.version + '"' })
+    .then(render, (err) => { button.disabled = false; fail(err); });
+}
 // checkRow is one requirement of a branch's merge (Check row, until the Patterns page draws it): an icon in its tone,
-// what is required, and how it stands.
-const checkRow = (iconName, tone, label, detail) => h("li", { class: "check-row" }, h("span", { class: "tone-" + tone }, icon(iconName)),
-  h("span", { class: "check-row-label" }, label), h("span", { class: "check-row-detail" }, detail));
+// what is required, and how it stands; and an action, when it has one.
+const checkRow = (iconName, tone, label, detail, action = null) => h("li", { class: "check-row" }, h("span", { class: "tone-" + tone }, icon(iconName)),
+  h("span", { class: "check-row-label" }, label), h("span", { class: "check-row-detail" }, detail), action);
 
 // whyNot says, in a sentence, what holds b back when it is Blocked or Processing: the first requirement it fails, or
 // what it waits for.
@@ -341,11 +375,9 @@ function mergeDialog({ path, can }, b, anyway) {
   // Until the push worker counts a branch's commits, Cobranch picks the method its base allows.
   const known = b.ahead != null;
   const linear = b.checks.some((c) => c.kind === "linear_history");
-  const methods = !known ? [] : [["merge", "Merge commit", "keeps its commits, and records the merge in a commit of its own"],
-    ["fast_forward", "Fast-forward", "moves " + b.base + " to its head"]].filter(([m]) => (m === "merge" ? !linear : !b.behind));
-  const radios = methods.map(([m, label, help], i) => h("input", { type: "radio", name: "method", value: m, checked: i === 0 }));
-  const how = methods.length > 1 ? h("div", { class: "field merge-methods", role: "radiogroup", "aria-label": "How to merge" }, h("span", { class: "field-label" }, "How"),
-    methods.map(([, label, help], i) => h("label", { class: "radio" }, radios[i], h("span", {}, label, h("span", { class: "field-help" }, " · " + help)))))
+  const methods = !known ? [] : mergeMethods(b.base).filter(([m]) => (m === "merge" ? !linear : !b.behind));
+  const [choice, picked] = methodChoice(methods);
+  const how = methods.length > 1 ? choice
     : h("p", {}, !known ? "Cobranch picks how, as " + b.base + " allows." : !methods.length ? "It can't be merged: " + b.base + " requires linear history, and it is behind it."
       : linear ? "By fast-forward: " + b.base + " requires linear history." : "By a merge commit: it is " + plural(b.behind, "commit") + " behind " + b.base + ".");
   const atOnce = b.archivePolicy && b.archivePolicy.mergedAfterSeconds === 0;
@@ -357,13 +389,35 @@ function mergeDialog({ path, can }, b, anyway) {
     " Merging it bypasses " + b.base + "'s requirements.") : null;
   const merge = async () => {
     if (known && !methods.length) throw new Error("It can't be merged: " + b.base + " requires linear history, and it is behind it.");
-    const picked = radios.find((r) => r.checked);
-    await api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/merge", { head: b.head, method: picked ? picked.value : methods.length ? methods[0][0] : undefined });
+    await api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/merge", { head: b.head, method: picked() || undefined });
     if (archive && archive.checked) await archiveBranch(path, b).catch((err) => { if (err.status !== 404) setCarried(new Error("Merged, but the branch was kept: " + err.message)); });
     render();
   };
   dialog("Merge " + b.name + " into " + b.base, [warning, how, archiving],
     anyway ? "Merge anyway" : "Merge", anyway ? "btn-danger" : "btn-primary", merge);
+}
+
+// autoMergeDialog turns auto-merge on for b, for the viewer, as Branch · Merge when ready · How draws it: it asks how
+// b is to merge where its base allows a merge commit and a fast-forward, and says it merges by fast-forward where its
+// base requires linear history, as b's checks or required, its base's requirements, say. It turns on only an auto-merge
+// that is off (If-None-Match), so one someone turned on meanwhile stays theirs, and the page, drawn again, shows it.
+function autoMergeDialog({ path }, b, required) {
+  const linear = b.checks.some((c) => c.kind === "linear_history") || !!(required && required.linearHistory);
+  const methods = autoMergeMethods(b.base, linear);
+  const [choice, picked] = methodChoice(methods);
+  const turnOn = () => api("PUT", path + "/branches/" + encodeURIComponent(b.name) + "/auto-merge", methods.length > 1 ? { method: picked() } : {},
+    { "If-None-Match": "*" }).then(render);
+  dialog("Merge " + b.name + " when ready", [h("p", {}, "Cobranch merges it into " + b.base + " by itself once it is Ready, for you. Its requirements still decide: it never merges past them."),
+    methods.length > 1 ? choice : h("p", {}, "By fast-forward: " + b.base + " requires linear history.")], "Merge when ready", "btn-primary", turnOn);
+}
+
+// methodChoice is the How field of a merge's dialog, a radio for each of methods with the first picked, and a function
+// that answers the method picked: the only one when there is one, null when there is none.
+function methodChoice(methods) {
+  const radios = methods.map(([m], i) => h("input", { type: "radio", name: "method", value: m, checked: i === 0 }));
+  const choice = h("div", { class: "field merge-methods", role: "radiogroup", "aria-label": "How to merge" }, h("span", { class: "field-label" }, "How"),
+    methods.map(([, label, help], i) => h("label", { class: "radio" }, radios[i], h("span", {}, label, h("span", { class: "field-help" }, " · " + help)))));
+  return [choice, () => (radios.find((r) => r.checked) || { value: null }).value];
 }
 
 // linkDialog links b to an issue of the organization, by its identifier or number, in place of the one it works on,
