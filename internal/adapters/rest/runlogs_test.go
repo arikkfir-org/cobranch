@@ -28,7 +28,7 @@ func withLogs(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *
 		first.StartedAt = &started
 		f.codeStore.Steps[first.ID] = []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &started, EndedAt: &started},
 			{Name: "main", State: jobs.StepFailed, ExitCode: 2, Reason: "OOMKilled", StartedAt: &started}}
-		f.code.WithRunLogs(logArchive{first.ID: {"main": []byte("built \xff\n"), "cobranch-checkout": []byte(checkedOutAt + " checked out\n")}}, nil, 0)
+		f.code.WithRunLogs(logArchive{first.ID: {"main": []byte("go build\nbuilt \xff\n"), "cobranch-checkout": []byte(checkedOutAt + " checked out\n")}}, nil, 0)
 		if viewer == nil {
 			return nil
 		}
@@ -43,7 +43,7 @@ func TestRunLogsAPI(t *testing.T) {
 				got := decode[RunLogs](t, body)
 				if len(got.Logs) != 2 || got.Logs[0].Container != "cobranch-checkout" || got.Logs[0].Text != "checked out\n" || got.Logs[0].Times == nil ||
 					len(*got.Logs[0].Times) != 1 || (*got.Logs[0].Times)[0].Format(time.RFC3339Nano) != checkedOutAt ||
-					got.Logs[1] != (RunLog{Container: "main", Text: "built �\n"}) {
+					got.Logs[1] != (RunLog{Container: "main", Text: "go build\nbuilt �\n"}) {
 					t.Errorf("logs = %s", body)
 				}
 			}},
@@ -58,10 +58,33 @@ func TestRunLogsAPI(t *testing.T) {
 		{name: "a container's, as UTF-8", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs/main"), wantStatus: 200,
 			wantHeader: http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Content-Type-Options": {"nosniff"}},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if string(body) != "built \uFFFD\n" {
+				if string(body) != "go build\nbuilt \uFFFD\n" {
 					t.Errorf("log = %q", body)
 				}
 			}},
+		{name: "a container's last line", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs/main?lineCount=1"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if string(body) != "built \uFFFD\n" {
+					t.Errorf("log = %q, want its last line", body)
+				}
+			}},
+		{name: "a container's lines from the first", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs/main?fromLine=1&lineCount=1"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if string(body) != "go build\n" {
+					t.Errorf("log = %q, want its first line", body)
+				}
+			}},
+		{name: "every container's last line, with its time", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs?lineCount=1"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[RunLogs](t, body)
+				if len(got.Logs) != 2 || got.Logs[0].Text != "checked out\n" || got.Logs[0].Times == nil || len(*got.Logs[0].Times) != 1 ||
+					got.Logs[1] != (RunLog{Container: "main", Text: "built �\n"}) {
+					t.Errorf("logs = %s, want each one's last line", body)
+				}
+			}},
+		{name: "no lines", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs/main?lineCount=0"), wantStatus: 400, wantCode: "lines.invalid"},
+		{name: "a line before the first", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs?fromLine=0"), wantStatus: 400,
+			wantCode: "lines.invalid"},
 		{name: "a container that hasn't logged", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs/sidecar"),
 			wantStatus: 404, wantCode: "log.not_found"},
 		{name: "anonymous, who visits a private repository", viewer: withLogs(nil), method: http.MethodGet, path: fixed(runsPath + "/1/logs/main"), wantStatus: 404, wantCode: "repository.not_found"},

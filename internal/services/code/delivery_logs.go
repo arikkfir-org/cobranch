@@ -114,9 +114,9 @@ func (s *Service) deliveryRoots(ctx context.Context, v Viewer, repoID uuid.UUID,
 
 // DeliveryLogs reads the logs of one of the repository's deliveries' roots, by root in the order the delivery planned
 // them, each root's preparation first and its own container last: as the controller kept them once the root ended,
-// from its pod while it runs; it takes repo.read. A delivery that isn't there is repos.ErrNotFound; a root that never
-// started a pod has none, and a visitor reads none.
-func (s *Service) DeliveryLogs(ctx context.Context, v Viewer, repoID uuid.UUID, number int64) ([]DeliveryLog, error) {
+// from its pod while it runs, each held to lines; it takes repo.read. A delivery that isn't there is repos.ErrNotFound;
+// a root that never started a pod has none, and a visitor reads none.
+func (s *Service) DeliveryLogs(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, lines LineRange) ([]DeliveryLog, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.DeliveryLogs")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number))
@@ -132,7 +132,8 @@ func (s *Service) DeliveryLogs(ctx context.Context, v Viewer, repoID uuid.UUID, 
 		}
 		of := make([]DeliveryLog, 0, len(logs))
 		for container, log := range logs {
-			of = append(of, DeliveryLog{Root: root.Name, Container: container, Text: log, Live: live})
+			text, _ := lines.cut(log, nil)
+			of = append(of, DeliveryLog{Root: root.Name, Container: container, Text: text, Live: live})
 		}
 		slices.SortFunc(of, func(a, b DeliveryLog) int {
 			return cmp.Or(cmp.Compare(rootLogRank(a.Container), rootLogRank(b.Container)), cmp.Compare(a.Container, b.Container))
@@ -144,8 +145,8 @@ func (s *Service) DeliveryLogs(ctx context.Context, v Viewer, repoID uuid.UUID, 
 
 // DeliveryLog reads the log of one container of one of a delivery's roots, as DeliveryLogs does; it takes repo.read.
 // A delivery, a root or a container of its that isn't there, or hasn't logged yet, is repos.ErrNotFound.
-func (s *Service) DeliveryLog(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, root, container string) (DeliveryLog, error) {
-	logs, err := s.DeliveryLogs(ctx, v, repoID, number)
+func (s *Service) DeliveryLog(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, root, container string, lines LineRange) (DeliveryLog, error) {
+	logs, err := s.DeliveryLogs(ctx, v, repoID, number, lines)
 	if err != nil {
 		return DeliveryLog{}, err
 	}
