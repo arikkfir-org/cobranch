@@ -42,7 +42,7 @@ Code is written with Git, never through a tool: the server tells every client so
 
 ## The tools
 
-Every tool that works in an organization takes its slug as `org`, and one that works in a repository takes its slug as `repo`. A tool's arguments and its answer are those of the REST API's operation it performs.
+Every tool that works in an organization takes its slug as `org`, and one that works in a repository takes its slug as `repo`. A tool's arguments and its answer are those of the REST API's operation it performs. An argument the operation repeats in its query, such as a list's `state`, is an array; one that changes an object by a merge patch takes `null` to clear a field, such as an issue's `assigneeID`.
 
 | Tool | What it answers |
 | --- | --- |

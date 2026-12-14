@@ -22,12 +22,13 @@ type caller struct {
 }
 
 // request is one REST request: its method, its path under the API's base with its parameters filled in, its query,
-// and its JSON body, nil without one.
+// and its body, nil without one, with the body's media type.
 type request struct {
-	method string
-	path   string
-	query  url.Values
-	body   []byte
+	method      string
+	path        string
+	query       url.Values
+	body        []byte
+	contentType string
 }
 
 // answer is what the REST API answered: its status, its body, and the cursor of the next page when the answer is a
@@ -53,7 +54,7 @@ func (c caller) call(ctx context.Context, authorization string, r request) (answ
 	req.Header.Set("Authorization", authorization)
 	req.Header.Set("Accept", "application/json")
 	if r.body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", r.contentType)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
