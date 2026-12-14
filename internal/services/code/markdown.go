@@ -43,7 +43,8 @@ type DiffRenderer interface {
 
 // RenderedDiff is a Markdown file's change as one rendered document: its HTML, marked with classes no document's own
 // HTML keeps (md-added on what only the new one holds, md-removed on what only the old one held, md-changed on a
-// block whose words differ and on a link whose target does), and whether the change shows at all.
+// block whose words differ and on a link whose target does), its unchanged stretches folded in details elements of
+// class md-fold, and whether the change shows at all.
 type RenderedDiff struct {
 	HTML    string
 	Changed bool

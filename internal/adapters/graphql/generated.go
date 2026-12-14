@@ -11040,7 +11040,7 @@ type MarkdownDiff {
   path: String!
   "The file's path at base; path's unless the change renamed the file."
   oldPath: String!
-  "The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed on what only the old one held (a block, or a del around words), and md-changed on a block whose words differ and on a link whose target does, its title naming the old one. A file only one commit holds has no marks."
+  "The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed on what only the old one held (a block, or a del around words), and md-changed on a block whose words differ and on a link whose target does, its title naming the old one. A stretch of two or more blocks the change left alone, past the one beside each change, is folded in a details element of class md-fold, whose summary counts them. A file only one commit holds has no marks and no folds."
   html: String!
   "Whether the rendered document changed: false when the change shows only in the file's source, such as rewrapped lines."
   changed: Boolean!

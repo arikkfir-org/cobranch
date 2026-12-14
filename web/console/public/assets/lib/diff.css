@@ -36,6 +36,9 @@
 .diff-view { flex: none; width: 160px; }
 /* Preview: the rendered document's frame fills the card; its rows keep the card's sides themselves. */
 .diff-preview > .diff-note:not(:last-child) { border-bottom: 1px solid var(--color-border-subtle); }
+/* Split: the old document beside the new, a line down the card between them as between a split's lines. */
+.diff-preview-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background: linear-gradient(var(--color-border-subtle), var(--color-border-subtle)) center / 1px 100% no-repeat; }
 /* A file marked Viewed folds to its header. */
 .diff-card-viewed > :not(.diff-card-header) { display: none; }
 /* A file its viewer collapsed folds to its header, which then ends the card without a line under it. */

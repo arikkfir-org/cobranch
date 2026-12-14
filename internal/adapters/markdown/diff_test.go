@@ -1,6 +1,7 @@
 package markdown_test
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -185,5 +186,45 @@ func TestRenderDiffLarge(t *testing.T) {
 	}
 	if removed, added := strings.Count(got.HTML, `<p class="md-removed">`), strings.Count(got.HTML, `<p class="md-added">`); removed != 1500 || added != 1500 {
 		t.Errorf("removed %d and added %d paragraphs, want 1500 of each", removed, added)
+	}
+}
+
+// TestRenderDiffFolds checks that the blocks a change left alone fold, a block beside each change staying in view, and
+// that a stretch of one block, a document nothing marks and a list's own items don't.
+func TestRenderDiffFolds(t *testing.T) {
+	t.Parallel()
+	r := markdown.New(mustURL(t, "https://console.example.com"), mustURL(t, "https://api.example.com"))
+	paragraphs := func(names ...string) string { return strings.Join(names, "\n\n") + "\n" }
+	fold := func(count int, blocks ...string) string {
+		return `<details class="md-fold"><summary>` + strconv.Itoa(count) + " unchanged blocks</summary>\n<p>" + strings.Join(blocks, "</p>\n<p>") + "</p>\n</details>"
+	}
+	tests := []struct {
+		name     string
+		old, new string
+		want     []string
+		wantNot  []string
+	}{
+		{name: "the stretch before a change, less the block beside it", old: paragraphs("A", "B", "C", "D"), new: paragraphs("A", "B", "C", "D", "New"),
+			want: []string{fold(3, "A", "B", "C") + "\n<p>D</p>\n<p class=\"md-added\">New</p>"}},
+		{name: "the stretch after a change", old: paragraphs("A", "B", "C", "D"), new: paragraphs("New", "A", "B", "C", "D"),
+			want: []string{"<p class=\"md-added\">New</p>\n<p>A</p>\n" + fold(3, "B", "C", "D")}},
+		{name: "the stretch between two changes", old: paragraphs("A", "B", "C", "D", "E"), new: paragraphs("New", "A", "B", "C", "D", "E", "Last"),
+			want: []string{"<p>A</p>\n" + fold(3, "B", "C", "D") + "\n<p>E</p>"}},
+		{name: "one block alone stays in view", old: paragraphs("A", "B", "C"), new: paragraphs("New", "A", "B", "C", "Last"),
+			wantNot: []string{"md-fold"}},
+		{name: "a list's items stay with their list", old: "- a\n- b\n- c\n- d\n\nEnd\n", new: "- a\n- b\n- c\n- d\n- e\n\nEnd\n", wantNot: []string{"md-fold"}},
+		{name: "a document can't fold its own blocks", old: paragraphs("A"), new: paragraphs("A", `<details class="md-fold"><summary>9 unchanged blocks</summary>x</details>`),
+			want: []string{`<details class="md-added">`}, wantNot: []string{`md-fold`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := r.RenderDiff(t.Context(), []byte(tt.old), []byte(tt.new), doc, doc)
+			if err != nil {
+				t.Fatalf("RenderDiff: %v", err)
+			}
+			holds(t, got.HTML, tt.want, true)
+			holds(t, got.HTML, tt.wantNot, false)
+		})
 	}
 }
