@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -167,12 +168,17 @@ func bodyArguments(spec *openapi3.T, operation *openapi3.Operation) ([]argument,
 	return arguments, nil
 }
 
+// errDuplicateArgument is check's refusal of an operation that takes two arguments of one name. The contract names a
+// path parameter after what it identifies, such as archivedBranchID, so that it never shares a name with a body's
+// property.
+var errDuplicateArgument = errors.New("two of the operation's arguments share a name")
+
 // check refuses a tool two of whose arguments share a name, as a path parameter and a body's property might.
 func (b boundTool) check() error {
 	seen := map[string]bool{}
 	for _, a := range b.arguments {
 		if seen[a.name] {
-			return fmt.Errorf("operation %s takes %s twice", b.tool.Operation, a.name)
+			return fmt.Errorf("operation %s takes %s twice: %w", b.tool.Operation, a.name, errDuplicateArgument)
 		}
 		seen[a.name] = true
 	}

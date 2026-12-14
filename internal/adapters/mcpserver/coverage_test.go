@@ -1,6 +1,9 @@
 package mcpserver
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 // exemptOperations are the REST operations no tool performs, each with why: only a credential that no outside
 // client holds may call it, or it serves someone other than a caller who signs in.
@@ -327,4 +330,22 @@ func performedOperations(t *testing.T) map[string]string {
 		performed[tool.Operation] = tool.Name
 	}
 	return performed
+}
+
+// TestNoOperationTakesANameTwice holds the contract to naming every operation's arguments apart, its own path and
+// query parameters and its body's properties, so that each can be a tool's argument: a clash fails here when the
+// operation is added, not when its tool comes.
+func TestNoOperationTakesANameTwice(t *testing.T) {
+	t.Parallel()
+	spec, err := contract()
+	if err != nil {
+		t.Fatalf("contract() = %v", err)
+	}
+	for _, item := range spec.Paths.Map() {
+		for _, operation := range item.Operations() {
+			if _, err := bind(spec, Tool{Name: "check", Operation: operationID(operation)}); errors.Is(err, errDuplicateArgument) {
+				t.Errorf("bind(%s) = %v; name the path parameter after what it identifies", operationID(operation), err)
+			}
+		}
+	}
 }
