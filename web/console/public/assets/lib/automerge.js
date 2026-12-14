@@ -17,24 +17,25 @@ export const mergeMethods = (base) => [["merge", methodWords.merge, "keeps its c
 // both: it merges only once it is Ready, and auto-merge waits for it to be brought up to date.
 export const autoMergeMethods = (base, linear) => mergeMethods(base).filter(([m]) => !linear || m === "fast_forward");
 
-// principalName is a principal's name, or what stands for one since gone.
-const principalName = (p) => p ? p.displayName : "someone since gone";
+// principalName is a principal's name, as words name it.
+const principalName = (p) => p.displayName;
 
-// autoMergeOffReason says why a branch's auto-merge went off, from its autoMergeEnded, as the sentence after "Auto-merge
-// went off: ": who turned it off, who pushed what without the right to merge, why it could no longer merge for its
-// holder (the message alone once the holder is gone, which says so), the refusal that stopped it for good, or what
-// ended it with the branch; null for a reason it doesn't know.
-export function autoMergeOffReason(ended) {
-  const by = principalName(ended.by);
+// autoMergeOffParts says why a branch's auto-merge went off, from its autoMergeEnded, as the sentence after "Auto-merge
+// went off: ", in parts, with who(principal) in place of each principal it names (the Console's Principal), and what
+// stands for one since gone: who turned it off, who pushed what without the right to merge, why it could no longer merge
+// for its holder (the message alone once the holder is gone, which says so), the refusal that stopped it for good, or
+// what ended it with the branch; null for a reason it doesn't know. Without who, each principal is its name.
+export function autoMergeOffParts(ended, who = principalName) {
+  const by = ended.by ? who(ended.by) : "someone since gone";
   switch (ended.reason) {
-    case "turned_off": return by + " turned it off";
-    case "pushed": return by + " pushed " + (ended.head ? shortSHA(ended.head) : "to it") + " and may not merge the branch";
-    case "holder_cannot_merge": return ended.by ? "it can no longer merge for " + by + (ended.message ? ": " + ended.message : "")
-      : ended.message || "its holder is gone";
-    case "refused": return "the merge was refused" + (ended.message ? ": " + ended.message : "");
-    case "merged": return "it merged the branch for " + by;
-    case "merged_by_hand": return by + " merged the branch";
-    case "archived": return by + " archived the branch";
+    case "turned_off": return [by, " turned it off"];
+    case "pushed": return [by, " pushed " + (ended.head ? shortSHA(ended.head) : "to it") + " and may not merge the branch"];
+    case "holder_cannot_merge": return ended.by ? ["it can no longer merge for ", by, ended.message ? ": " + ended.message : ""]
+      : [ended.message || "its holder is gone"];
+    case "refused": return ["the merge was refused" + (ended.message ? ": " + ended.message : "")];
+    case "merged": return ["it merged the branch for ", by];
+    case "merged_by_hand": return [by, " merged the branch"];
+    case "archived": return [by, " archived the branch"];
     default: return null;
   }
 }

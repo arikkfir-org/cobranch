@@ -103,13 +103,10 @@ export function badgeOf(table, value) {
   return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
 }
 
-// initials are up to two letters of a person's name, as their avatar shows them.
-const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-
-// avatar is a principal's avatar (B's Avatar): a person's initials in a circle, or an agent's sparkles in a violet
-// square; size is 20 (the default), 24, 32 or 40. Its name shows on hover.
+// avatar is a principal's avatar (B's Avatar): a person's glyph in a circle, or an agent's bot in a violet square,
+// until people have pictures and agents images; size is 20 (the default), 24, 32 or 40. Its name shows on hover.
 export const avatar = (name, agent, size = 20) => h("span", { class: "avatar" + (agent ? " avatar-agent" : "") + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: name },
-  agent ? icon("sparkles") : initials(name));
+  icon(agent ? "bot" : "user"));
 // machineAvatar is a machine's avatar, the ink square with a cog: a principal Cobranch can't tell for a person or an
 // agent, such as the CI system an annotation came from, or a job; glyph swaps the cog, as key-round does for an API key.
 export const machineAvatar = (name, size = 20, glyph = "cog") => h("span", { class: "avatar avatar-machine" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: name }, icon(glyph));
@@ -117,15 +114,7 @@ export const machineAvatar = (name, size = 20, glyph = "cog") => h("span", { cla
 // a person's otherwise, or machine's when it is neither, as a key's.
 export const principalAvatar = (p, size = 20, machine = false) => agents.has(p.id) ? avatar(p.displayName, true, size)
   : machine ? machineAvatar(p.displayName, size) : avatar(p.displayName, false, size);
-// actorAvatar is the avatar of whoever did something, by its kind: a person's initials, an agent's mark, or a machine's
-// glyph (a job's cog, an API key's key, any other's server).
-export function actorAvatar(actor) {
-  if (actor.kind === "agent") return avatar(actor.displayName, true);
-  if (actor.kind === "user" || !actor.kind) return avatar(actor.displayName || "?");
-  return h("span", { class: "avatar avatar-machine", "aria-hidden": "true", title: actor.displayName },
-    icon({ job: "cog", api_key: "key-round" }[actor.kind] || "server"));
-}
 // authorAvatar is a commit author's or committer's avatar: their user's, or the dashed one of an author no account
 // holds.
 export const authorAvatar = (person, size = 20) => person.principal ? principalAvatar(person.principal, size)
-  : h("span", { class: "avatar avatar-unclaimed" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: person.name }, initials(person.name));
+  : h("span", { class: "avatar avatar-unclaimed" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: person.name }, icon("user"));

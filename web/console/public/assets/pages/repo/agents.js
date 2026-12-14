@@ -4,6 +4,7 @@ import { h } from "../../lib/dom.js";
 import { avatar, icon } from "../../lib/icons.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
+import { opensCard } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
 import { base } from "../../lib/state.js";
 
@@ -51,9 +52,9 @@ function table(org, agents, report) {
   const muted = (text) => h("td", { class: "cell-muted" }, text);
   const mono = (text, none) => text ? h("td", { class: "cell-mono" }, text) : muted(none);
   const row = (a) => h("tr", {},
-    h("td", {}, h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
+    h("td", {}, opensCard(h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
       h("span", { class: "cell-two-lines" }, h("span", {}, a.name),
-        a.retiredAt ? h("span", {}, "Retired " + since(a.retiredAt)) : a.description ? h("span", {}, a.description) : ""))),
+        a.retiredAt ? h("span", {}, "Retired " + since(a.retiredAt)) : a.description ? h("span", {}, a.description) : "")), a, { agent: true, org })),
     ...(a.retiredAt ? [muted("—"), muted("—"), muted("—"), muted("—")]
       : [mono(a.model, "Not set"), mono(a.image, "The installation's"), mono(Object.keys(a.secrets).join(", "), "—"), mono(a.permissions.join(", "), "None")]),
     h("td", {}, report ? String(monthly.get(a.id) || 0) : "–"),

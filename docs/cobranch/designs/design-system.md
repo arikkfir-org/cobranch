@@ -23,8 +23,8 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
-| Components | 61 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 122 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
+| Screens | 124 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -233,6 +233,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 | Approved | `badge-check` |
 | Changes requested | `circle-alert` |
 | Agent, AI | `sparkles` |
+| A person's, an agent's avatar | `user`, `bot` |
 | Job, key, app | `cog`, `key-round` |
 | Chat | `message-square` |
 | Delivery, environment | `globe` |
@@ -241,7 +242,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 
 ## Components
 
-The Components page holds 61 components built only from the tokens above; screens are assembled from their instances,
+The Components page holds 63 components built only from the tokens above; screens are assembled from their instances,
 so a fix to a component reaches every screen. In the Console each maps to one class named after it (`Badge/Quiet` is
 `.badge-quiet`), in `components.css`, and a page composes those classes and styles no component of its own; the app
 shell's components (App/\*, Nav item, Nav/Sub item, Chat message and Brand/Credit) are drawn around every page by
@@ -268,7 +269,9 @@ plan.
 | Badge/Review | Approved, Changes requested, Neutral | None | `.badge` with a `.tone-*` class |
 | Badge/Quiet | Tone: Neutral, Info, Success, Warning, Danger, AI | Label: a dot and a word, for lists | `.badge-quiet` with a `.tone-*` class |
 | Tag | Tone: Neutral, Info, Success, Warning, Danger, AI | Label, icon | `.tag` with a `.tone-*` class |
-| Avatar | Kind: User, Unclaimed, Agent, Machine × Size: 20, 24, 32, 40 | Initials (people), glyph (machines) | `.avatar`, `.avatar-unclaimed`, `.avatar-agent`, `.avatar-machine`, `.avatar-24`, `.avatar-32`, `.avatar-40` |
+| Avatar | Kind: User, Unclaimed, Agent, Machine × Size: 20, 24, 32, 40 | None: the person glyph (people, unclaimed authors), the bot glyph (agents), until profile pictures and agent images exist; a glyph (machines) | `.avatar`, `.avatar-unclaimed`, `.avatar-agent`, `.avatar-machine`, `.avatar-24`, `.avatar-32`, `.avatar-40` |
+| Principal | Kind: Person, Agent × State: Default, Hover | A person or an agent wherever one is shown: Avatar 20 and the name in Body/Small Strong, underlined on hover, the whole a link to its page (an agent's; a person's once people have pages) that opens its Principal card on hover or focus. Inside a sentence it stands for the name; where a layout shows only an avatar (blame, run and annotation rows, a branch row's author), that avatar opens the card | `.principal`, `.principal-name` (`principal()`, `principalParts()` and `principalFace()` in `lib/principal.js`) |
+| Principal card | Kind: Person, Agent | A popover 8px below the Principal, 280 wide: Avatar 40, the name in Body/Medium Strong over the @username, what it is (Person; Agent of the organization or of a repository) and an agent's description | `.principal-card` on an `.app-popover` |
 | Card, Page header | Card: Tone Default, Success, Danger | Title, meta, action (a button, or a link such as View all), body; description, actions | `.card` (`.card-success`, `.card-danger`), `.page-header` |
 | Dialog | None | Title, body, secondary action | `.dialog` on a `dialog` |
 | Banner | Tone: Info, Success, Warning, Danger | Title, message, action, dismiss | `.banner` with `.banner-info`, `.banner-success`, `.banner-warning` or `.banner-danger` |
@@ -341,18 +344,20 @@ Every actor in Cobranch is a principal, and its avatar's shape and colour say wh
 
 | Kind | Shape | Fill | Content | Example |
 | --- | --- | --- | --- | --- |
-| User | Circle | `avatar/user` (light gray) | Initials | Arik Kfir, AK |
-| Unclaimed | Dashed circle | None, `fg/subtle` outline | Initials from the commit | A commit author whose email no user has claimed |
-| Agent | Rounded square (`radius/lg`) | `avatar/agent` (violet) | `sparkles` | Builder, Reviewer |
+| User | Circle | `avatar/user` (light gray) | `user`, until people have profile pictures | Arik Kfir |
+| Unclaimed | Dashed circle | None, `fg/subtle` outline | `user` | A commit author whose email no user has claimed |
+| Agent | Rounded square (`radius/lg`) | `avatar/agent` (violet) | `bot`, until agents have images | Builder, Reviewer |
 | Machine | Rounded square | `avatar/machine` (dark gray) | `cog`, or `key-round` for a key | Jobs, deploy keys, apps |
 
 Sizes are 20 (inline in text and properties), 24 (reviews, participants), 32 (chat, members) and 40 (cover, profile).
+
+Every person and agent the Console shows is a Principal: its avatar and its name, the whole a link to its page, and hovering or focusing it opens its Principal card with its username and what it is. A machine (a job, an API key) shows the same way without a link or a card.
 Agents also carry an AI tag ("Agent", with `sparkles`) next to their name in chat and reviews, so the shape is never the
 only cue.
 
 ## Screens
 
-One hundred and twenty-two screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and twenty-four screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -410,6 +415,7 @@ Researcher waits for a task.
 | [Issues · No closed issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=168-21055) | The Closed tab before any issue closes |
 | [Issues · No issue matches](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=168-21330) | Filters that match nothing, said back, with Clear filters |
 | [Issues · 1024](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-22273) | Below 1100 wide the Branch column goes |
+| [Issues · Principal card · Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-119790) | Hovering an agent assignee opens its Principal card: its username, whose agent it is and what it does; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-120095) one too |
 | [Issues · Phone](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-22902) | At 390: filters wrap, the table keeps Issue and Assignee |
 | [Issues · Labels](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=164-19483) | The organization's labels: each as its tag, what it is for, how many issues carry it |
 | [Issues · Labels · New label](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=164-20183) | Making a label, in a dialog: its name, its colour picked from swatches of its tag, its description |
@@ -453,6 +459,7 @@ Researcher waits for a task.
 | [Settings · General · Delete organization](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=251-39366) | Deleting the organization, in a dialog that says what goes and waits for its name |
 | [Settings · General · Delete organization · Typed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=251-39767) | The same dialog once the name is typed, its button enabled |
 | [Settings · Members](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=13-554) | A request to join, members with roles, invited people |
+| [Settings · Members · Principal card](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-119441) | Hovering a member opens their Principal card: their username and Person; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-119754) one too |
 | [Settings · Roles](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=107-8281) | Built-in and custom roles, each a set of permissions |
 | [Settings · API keys](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-8694) | The organization's keys with their roles and secrets, made, rotated and revoked, their roles changed from the Role column as a member's are |
 | [Settings · API keys · Roles menu](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=278-42044) | A key's roles menu open, two roles checked and not yet saved |

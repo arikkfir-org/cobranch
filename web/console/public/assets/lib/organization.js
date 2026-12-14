@@ -8,7 +8,7 @@ import { checkButton } from "./menu.js";
 import { leavePreview, previewing } from "./preview.js";
 import { showRepository } from "./repository.js";
 import { go } from "./router.js";
-import { base, me, orgs, roles, setRoles } from "./state.js";
+import { base, me, orgs, roles, setAgents, setRoles } from "./state.js";
 import { showSignIn } from "../pages/sign-in.js";
 
 export const roleSelect = (selected) => h("select", { name: "roleID" }, roles.map((r) => h("option", { value: r.id, selected: r.id === selected }, r.name)));
@@ -113,7 +113,11 @@ export async function showOrganization(slug, page, sub, rest) {
   const visitor = visiting(org);
   // The Console's own pages draw in the sidebar of the organization the viewer opened last: one of theirs, never one they visit.
   if (!visitor) try { localStorage.setItem("cobranch.org", org.slug); } catch { /* a convenience */ }
-  setRoles(visitor ? [] : (await api("GET", "/orgs/" + org.slug + "/roles")).roles);
+  // Its roles, and its agents, which every principal on its pages is told apart and described by (lib/principal.js).
+  const [roleList, agentList] = visitor ? [[], []] : await Promise.all([api("GET", "/orgs/" + org.slug + "/roles").then((d) => d.roles),
+    api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents, () => [])]);
+  setRoles(roleList);
+  setAgents(org, agentList, true);
   const can = (p) => org.viewerPermissions.includes(p);
   const home = !page && visitor;
   const pageModule = orgPages.get(home ? "repos" : page);

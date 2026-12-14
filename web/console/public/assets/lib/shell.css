@@ -169,9 +169,9 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 /* Under a message that asked an agent: the agent, and the task it asked for. */
 .chat-message-asked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); color: var(--color-fg-muted); font: var(--text-body-small); }
 .chat-message-asked-state { display: inline-flex; align-items: center; gap: var(--space-6); }
-.chat-message-asked .icon svg { width: calc(var(--space-12) + var(--space-2)); height: calc(var(--space-12) + var(--space-2)); }
-.chat-message-asked a { color: var(--color-fg-link); text-decoration: none; }
-.chat-message-asked a:hover { text-decoration: underline; }
+.chat-message-asked > .icon svg { width: calc(var(--space-12) + var(--space-2)); height: calc(var(--space-12) + var(--space-2)); }
+.chat-message-asked a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
+.chat-message-asked a:not(.principal):hover { text-decoration: underline; }
 .chat-message-text { white-space: pre-wrap; }
 /* Pane · Status replies: Cobranch's own reply under a thread, saying why nobody answers; drawn, never stored. */
 .chat-message-status .chat-message-body { color: var(--color-fg-muted); }

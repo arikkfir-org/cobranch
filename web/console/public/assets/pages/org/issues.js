@@ -14,6 +14,7 @@ import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
+import { principal } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
@@ -250,7 +251,7 @@ function branchesCard(org, issue, branches) {
 const issueActivity = (issue, events) => h("section", { class: "issue-activity" },
   h("div", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Activity"))),
   h("ol", { class: "issue-events" }, [...events].reverse().map((e) => h("li", { class: "event-row" },
-    h("span", {}, (e.actor ? e.actor.displayName : "Someone since gone") + " " + eventWords(issue, e)),
+    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", " " + eventWords(issue, e)),
     h("time", { datetime: e.at, title: whenExactly(e.at) }, capitalized(ago(e.at)))))));
 
 // eventWords says what an event did to issue, a change each field it changed, joined by dots.
@@ -318,7 +319,7 @@ function issueFacts({ org, issue, can, choices, save }) {
     menu("Repository", issue.repository ? issue.repository.slug : "No repository", (choose) => [
       item("No repository", !issue.repository, () => choose("No repository", { repositoryID: null })),
       repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryID: r.id }), icon("folder-git-2")))]),
-    fact("Created", h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt) + " by " + (issue.createdBy ? issue.createdBy.displayName : "someone since gone"))),
+    fact("Created", [h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt)), " by ", issue.createdBy ? principal(issue.createdBy, { org }) : "someone since gone"]),
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
 }

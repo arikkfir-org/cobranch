@@ -89,18 +89,18 @@
 a.tag { text-decoration: none; }
 a.tag:hover { text-decoration: underline; }
 
-/* Avatar: a principal at 20px unless a size says 24, 32 or 40. A person (User) is a circle with initials; Unclaimed, a
-   commit author with no account, a dashed one; an Agent a violet rounded square with the sparkles mark; a Machine (a
-   job, a key, an app) an ink one with its glyph. */
+/* Avatar: a principal at 20px unless a size says 24, 32 or 40. A person (User) is a circle with the person glyph, until
+   people have pictures; Unclaimed, a commit author with no account, a dashed one; an Agent a violet rounded square with
+   the bot glyph, until agents have images; a Machine (a job, a key, an app) an ink one with its glyph. */
 .avatar {
-  --avatar-size: var(--space-20); --avatar-glyph: var(--space-12); --avatar-type: 500 9px var(--font-sans);
+  --avatar-size: var(--space-20); --avatar-glyph: var(--space-12);
   display: inline-flex; align-items: center; justify-content: center; flex: none; overflow: hidden;
   width: var(--avatar-size); height: var(--avatar-size); border-radius: var(--radius-full);
-  background: var(--color-avatar-user-bg); color: var(--color-avatar-user-fg); font: var(--avatar-type); white-space: nowrap; user-select: none;
+  background: var(--color-avatar-user-bg); color: var(--color-avatar-user-fg); user-select: none;
 }
-.avatar-24 { --avatar-size: var(--space-24); --avatar-glyph: 14px; --avatar-type: 500 10px var(--font-sans); }
-.avatar-32 { --avatar-size: var(--space-32); --avatar-glyph: 18px; --avatar-type: 500 13px var(--font-sans); }
-.avatar-40 { --avatar-size: var(--space-40); --avatar-glyph: 22px; --avatar-type: 500 15px var(--font-sans); }
+.avatar-24 { --avatar-size: var(--space-24); --avatar-glyph: 14px; }
+.avatar-32 { --avatar-size: var(--space-32); --avatar-glyph: 18px; }
+.avatar-40 { --avatar-size: var(--space-40); --avatar-glyph: 22px; }
 .avatar-unclaimed { border: 1px dashed var(--color-fg-subtle); background: none; color: var(--color-fg-muted); }
 .avatar-agent, .avatar-machine { border-radius: var(--radius-sm); }
 .avatar-agent { background: var(--color-avatar-agent-bg); color: var(--color-avatar-agent-fg); }
@@ -110,6 +110,30 @@ a.tag:hover { text-decoration: underline; }
 .avatar-40:is(.avatar-agent, .avatar-machine) { border-radius: var(--radius-xl); }
 .avatar .icon { color: inherit; vertical-align: 0; }
 .avatar .icon svg { width: var(--avatar-glyph); height: var(--avatar-glyph); }
+
+/* Principal: a person or an agent wherever a page names one, in a cell, a fact, a message or a sentence: its avatar,
+   then its name in Body/Small Strong, underlined on hover or focus; the whole a link to its page (a person has none
+   yet: a span it can still focus). A machine, or a commit author no account holds, shows the same without either. Principal card: what hovering or focusing
+   it opens 8px below it, on Elevation/2: its 40px avatar, its name in Body/Medium Strong over its @username in
+   Body/Small muted, what it is with its glyph, and an agent's description (lib/principal.js). */
+.principal { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; max-width: 100%; color: var(--color-fg-default); font: var(--text-body-small-strong); text-decoration: none; vertical-align: middle; }
+.principal-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.principal:not(.principal-plain):is(:hover, :focus-visible) .principal-name { text-decoration: underline; }
+.principal-avatar { display: inline-flex; flex: none; }
+.principal-card {
+  --principal-card-width: 280px;
+  display: flex; flex-direction: column; gap: var(--space-8); width: var(--principal-card-width); padding: var(--space-12);
+  border: 1px solid var(--color-border-default); border-radius: var(--radius-lg);
+  background: var(--color-bg-surface); color: var(--color-fg-default); box-shadow: var(--shadow-elevation-2); font: var(--text-body-small);
+}
+.principal-card-head { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
+.principal-card-names { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.principal-card-name { font: var(--text-body-medium-strong); overflow-wrap: anywhere; }
+.principal-card-username, .principal-card-kind { color: var(--color-fg-muted); }
+.principal-card-username { overflow-wrap: anywhere; }
+.principal-card-kind { display: flex; align-items: center; gap: var(--space-6); }
+.principal-card-kind .icon svg { width: 14px; height: 14px; }
+.principal-card-description { margin: 0; color: var(--color-fg-default); overflow-wrap: anywhere; }
 
 /* Input: a label above a 32px field, then helper text, or the error in its place. The field is .input, on an input
    itself or on a box around an icon and an input (Show icon, for search). */
@@ -378,8 +402,8 @@ a.tag:hover { text-decoration: underline; }
 .fact-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-8) var(--space-16); }
 .fact-label { flex: none; width: 104px; color: var(--color-fg-muted); font: var(--text-body-small); }
 .fact-value { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-6); flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); }
-.fact-value > a { color: var(--color-fg-link); text-decoration: none; }
-.fact-value > a:hover { text-decoration: underline; }
+.fact-value > a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
+.fact-value > a:not(.principal):hover { text-decoration: underline; }
 .fact-value > .btn-ghost { flex-wrap: wrap; justify-content: flex-start; height: auto; min-height: var(--size-control-sm); text-align: left; }
 /* Kind=Person (.fact-row-person) is a person as the value: their 32px avatar, then their name in Body/Medium Strong
    over their email in Body/Small muted (Account's Name). */
@@ -606,5 +630,5 @@ a.row-branch:hover { text-decoration: underline; }
    12/16 padding. */
 .activity-list { display: flex; flex-direction: column; gap: var(--space-16); margin: 0; padding: var(--space-12) var(--space-16); list-style: none; }
 .activity-item { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; }
-.activity-item > :not(.avatar, time) { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); overflow-wrap: anywhere; }
+.activity-item > :not(.avatar, .principal-avatar, time) { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); overflow-wrap: anywhere; }
 .activity-item > time { flex: none; color: var(--color-fg-subtle); font: var(--text-caption); white-space: nowrap; }

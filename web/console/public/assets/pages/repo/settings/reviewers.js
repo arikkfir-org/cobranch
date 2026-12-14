@@ -1,6 +1,7 @@
 import { h } from "../../../lib/dom.js";
 import { icon } from "../../../lib/icons.js";
 import { readTagged } from "../../../lib/live.js";
+import { principal } from "../../../lib/principal.js";
 import { instructionsLine } from "../../../lib/reviewerdata.js";
 import { reviewerCell, reviewsCell, sectionHeader } from "../../../lib/reviewers.js";
 import { base } from "../../../lib/state.js";
@@ -27,7 +28,7 @@ export default async ({ org, repo, path, follow }) => {
     : h("a", { class: "reviewer-defined", href: base + org.slug + "/" + repo.slug + "/blob/main/cobranch.yaml#L" + r.line, "data-nav": "" },
       "main’s /cobranch.yaml · line " + r.line);
   const row = (r) => {
-    const name = r.agent ? r.agent.displayName : r.agentName;
+    const name = r.agent ? principal(r.agent, { agent: true, org }) : r.agentName;
     const tags = [r.required ? h("span", { class: "tag" }, "Required") : null, r.agent ? null : h("span", { class: "tag tone-warning" }, "No such agent")];
     const line = r.agent ? instructionsLine(r) : "No agent of the repository or the organization is named " + r.agentName + ", so nothing reviews for it.";
     return h("tr", {}, reviewerCell(name, tags, line), reviewsCell(r), h("td", {}, defined(r)));
