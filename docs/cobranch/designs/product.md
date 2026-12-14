@@ -79,6 +79,8 @@ Cobranch is opinionated: it picks one way to do each thing and makes that way co
   reviews.
 - **Everything is a principal.** Users, groups, agents, keys, apps, workload identities and jobs, granted the same
   permissions.
+- **An agent is just another actor.** No feature treats agents and people differently: whatever a person can do,
+  hold, review or be required for, an agent can, and the reverse.
 - **Merging is explicit.** A branch never merges itself; whoever moves the base is the merging principal.
 - **Pushes are immediate.** A push returns only once Cobranch recorded it, so the Console already shows it.
 - **Kubernetes-native, cloud-agnostic.** Any cluster, one Helm chart; the operator brings the domain, ingress and
