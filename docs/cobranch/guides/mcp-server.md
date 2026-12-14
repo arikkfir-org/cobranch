@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -21,7 +21,7 @@ sequenceDiagram
 | --- | --- |
 | The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. Under the Console's host its path is `/mcp`, which no organization's slug may be. |
 | A credential | An API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
-| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, and `repos.create`, to create repositories; reading a repository's code takes `repo.read` there, which Developer gives. |
+| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, and `repos.create`, to create repositories; reading a repository's code takes `repo.read` there, which Developer gives, and so does starting, rerunning and cancelling runs, `jobs.run`, and redelivering, pausing and resuming environments, `delivery.run`. |
 
 ## In Claude's apps
 
@@ -66,10 +66,24 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
 | `delete_archived_branch` | Deletes an archived branch for good |
 | `list_annotations`, `set_annotation`, `delete_annotation` | A commit's annotations, its checks; sets or deletes the caller's own |
+| `list_jobs` | A repository's jobs that have run |
+| `list_runs`, `get_run`, `list_run_steps` | A repository's runs, by branch, commit, job or state; one; its steps, with how each ended |
+| `read_run_log`, `read_run_logs` | One container's log of a run, or every container's |
+| `run_job`, `start_run` | Starts a job that has a manual trigger, at a branch's head; starts a run that waits for a member |
+| `rerun_run`, `cancel_run` | Runs an ended run again; cancels a run that hasn't ended |
+| `post_event` | Posts an event, which runs the jobs that follow its name |
+| `list_environments`, `get_environment`, `list_environment_objects` | A repository's environments; one; what it holds |
+| `list_delivery_targets` | The targets main's `/cobranch.yaml` declares |
+| `list_deliveries`, `get_delivery`, `list_archived_branch_deliveries` | An environment's deliveries; one; an archived branch's |
+| `list_delivery_roots`, `list_delivery_terraform_roots` | A delivery's roots, with how each ended; what its Terraform roots change |
+| `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or every one's |
+| `redeliver_environment`, `pause_environment`, `resume_environment`, `start_delivery` | Delivers the head of an environment's branch again; pauses it; resumes it; starts a delivery that waits for a member |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
 A diff, a branch's, an archived branch's or a commit's, is whole unless `path` names the files or directories to hold it to, such as `["src/auth", "README.md"]`: a directory holds every file under it, and a path is taken as it is, not as a pattern.
+
+A log tool answers a log's last 200 lines as `text`, or 200 from line `fromLine`, counted from 1; `lineCount` asks for another number.
 
 ### Conversation and reviews
 

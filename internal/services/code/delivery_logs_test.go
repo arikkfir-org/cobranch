@@ -85,7 +85,7 @@ func (tt deliveryLogsCase) run(t *testing.T, org uuid.UUID) {
 	if !slices.Equal(gotRoots, tt.wantRoots) {
 		t.Errorf("DeliveryRoots() = %q, want %q", gotRoots, tt.wantRoots)
 	}
-	logs, err := f.service.DeliveryLogs(t.Context(), v, f.repo, d.Number)
+	logs, err := f.service.DeliveryLogs(t.Context(), v, f.repo, d.Number, code.LineRange{})
 	if !sameError(err, tt.wantErr) {
 		t.Fatalf("DeliveryLogs() error = %v, want %v", err, tt.wantErr)
 	}
@@ -150,7 +150,7 @@ func TestDeliveryLog(t *testing.T) {
 	root := code.DeliveryRoot{ID: uuid.New(), Name: "network", Kind: code.RootTerraform, State: code.RootSucceeded, StartedAt: &started}
 	f.store.RootList[d.ID] = []code.DeliveryRoot{root}
 	f.service.WithRunLogs(archived{repo: f.repo, logs: map[uuid.UUID]map[string][]byte{root.ID: {"terraform": []byte("No changes.\n")}}}, nil, 0)
-	if l, err := f.service.DeliveryLog(t.Context(), f.max, f.repo, d.Number, "network", "terraform"); err != nil || string(l.Text) != "No changes.\n" || l.Live {
+	if l, err := f.service.DeliveryLog(t.Context(), f.max, f.repo, d.Number, "network", "terraform", code.LineRange{}); err != nil || string(l.Text) != "No changes.\n" || l.Live {
 		t.Errorf("DeliveryLog(network, terraform) = %+v, %v, want its archived log", l, err)
 	}
 	for name, at := range map[string]struct {
@@ -161,7 +161,7 @@ func TestDeliveryLog(t *testing.T) {
 		"a root the delivery doesn't run": {d.Number, "app", "terraform"},
 		"a delivery that isn't there":     {d.Number + 1, "network", "terraform"},
 	} {
-		if _, err := f.service.DeliveryLog(t.Context(), f.max, f.repo, at.number, at.root, at.container); !errors.Is(err, repos.ErrNotFound) {
+		if _, err := f.service.DeliveryLog(t.Context(), f.max, f.repo, at.number, at.root, at.container, code.LineRange{}); !errors.Is(err, repos.ErrNotFound) {
 			t.Errorf("reading %s: error = %v, want not found", name, err)
 		}
 	}

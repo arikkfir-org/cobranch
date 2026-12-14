@@ -203,7 +203,7 @@ func withLogs(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *au
 		first.StartedAt = &started
 		f.codeStore.Steps[first.ID] = []jobs.Step{{Name: "cobranch-checkout", State: jobs.StepSucceeded, StartedAt: &started},
 			{Name: "main", State: jobs.StepFailed, ExitCode: 2, Reason: "OOMKilled"}}
-		f.code.WithRunLogs(logArchive{first.ID: {"main": []byte("built \xff"), "cobranch-checkout": []byte("2026-11-01T07:00:03.5Z checked out")}}, nil, 0)
+		f.code.WithRunLogs(logArchive{first.ID: {"main": []byte("go build\nbuilt \xff"), "cobranch-checkout": []byte("2026-11-01T07:00:03.5Z checked out")}}, nil, 0)
 		return next(f)
 	})
 }
@@ -216,7 +216,16 @@ func TestRunLogs(t *testing.T) {
 		{name: "a Reader reads an ended run's, the checkout's first", viewer: withLogs(maxHolding(auth.RoleReader)),
 			document: repo(`run(number: 1) { logs { container text times live } }`),
 			want: []string{`"logs":[{"container":"cobranch-checkout","text":"checked out","times":["2026-11-01T07:00:03.5Z"],"live":false},` +
-				`{"container":"main","text":"built �","times":null,"live":false}]`}},
+				`{"container":"main","text":"go build\nbuilt �","times":null,"live":false}]`}},
+		{name: "each log's last line", viewer: withLogs(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 1) { logs(lineCount: 1) { container text times } }`),
+			want: []string{`"logs":[{"container":"cobranch-checkout","text":"checked out","times":["2026-11-01T07:00:03.5Z"]},` +
+				`{"container":"main","text":"built �","times":null}]`}},
+		{name: "each log's lines from the first", viewer: withLogs(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 1) { logs(fromLine: 1, lineCount: 1) { container text } }`),
+			want:     []string{`"logs":[{"container":"cobranch-checkout","text":"checked out"},{"container":"main","text":"go build\n"}]`}},
+		{name: "no lines", viewer: withLogs(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { logs(lineCount: 0) { container } }`),
+			wantCode: "BAD_USER_INPUT", wantReason: "lines.invalid"},
 		{name: "a Reader reads an ended run's steps, as they were kept", viewer: withLogs(maxHolding(auth.RoleReader)),
 			document: repo(`run(number: 1) { steps { name state exitCode reason endedAt } }`),
 			want: []string{`"steps":[{"name":"cobranch-checkout","state":"SUCCEEDED","exitCode":0,"reason":"","endedAt":null},` +
