@@ -649,7 +649,7 @@ func (s *Service) pendingInvitation(ctx context.Context, id uuid.UUID) (Invitati
 	return inv, nil
 }
 
-// MyInvitations lists the pending invitations to v's verified emails.
+// MyInvitations lists the pending invitations to v's verified emails, from the organizations the request may act in.
 func (s *Service) MyInvitations(ctx context.Context, v Viewer) ([]Invitation, error) {
 	emails := verifiedEmails(v)
 	if len(emails) == 0 {
@@ -659,16 +659,17 @@ func (s *Service) MyInvitations(ctx context.Context, v Viewer) ([]Invitation, er
 	if err != nil {
 		return nil, fmt.Errorf("listing the invitations: %w", err)
 	}
-	return invitations, nil
+	return slices.DeleteFunc(invitations, func(inv Invitation) bool { return !auth.ActsIn(ctx, v.ID, inv.OrgID) }), nil
 }
 
-// myInvitation finds pending invitation id if it names one of v's verified emails; ErrNotFound otherwise.
+// myInvitation finds pending invitation id if it names one of v's verified emails, from an organization the request
+// may act in; ErrNotFound otherwise.
 func (s *Service) myInvitation(ctx context.Context, v Viewer, id uuid.UUID) (Invitation, error) {
 	inv, err := s.pendingInvitation(ctx, id)
 	if err != nil {
 		return Invitation{}, err
 	}
-	if !slices.Contains(verifiedEmails(v), inv.Email) {
+	if !slices.Contains(verifiedEmails(v), inv.Email) || !auth.ActsIn(ctx, v.ID, inv.OrgID) {
 		return Invitation{}, ErrNotFound
 	}
 	return inv, nil
@@ -716,13 +717,13 @@ func (s *Service) DeclineInvitation(ctx context.Context, v Viewer, id uuid.UUID)
 }
 
 // RequestToJoin asks to join the organization slug names, with a note for its managers. An organization that takes
-// no join requests answers like one that doesn't exist.
+// no join requests, or that the request may not act in, answers like one that doesn't exist.
 func (s *Service) RequestToJoin(ctx context.Context, v Viewer, slug, note string) (JoinRequest, error) {
 	org, err := s.store.BySlug(ctx, slug)
 	if err != nil {
 		return JoinRequest{}, wrap("finding the organization", err)
 	}
-	if !org.AcceptsJoinRequests {
+	if !org.AcceptsJoinRequests || !auth.ActsIn(ctx, v.ID, org.ID) {
 		return JoinRequest{}, ErrNotFound
 	}
 	if _, err := s.store.Member(ctx, org.ID, v.ID); err == nil {
@@ -747,13 +748,13 @@ func (s *Service) RequestToJoin(ctx context.Context, v Viewer, slug, note string
 	return req, nil
 }
 
-// MyJoinRequests lists v's pending requests.
+// MyJoinRequests lists v's pending requests to the organizations the request may act in.
 func (s *Service) MyJoinRequests(ctx context.Context, v Viewer) ([]JoinRequest, error) {
 	requests, err := s.store.JoinRequestsOf(ctx, v.ID, s.now())
 	if err != nil {
 		return nil, fmt.Errorf("listing the requests: %w", err)
 	}
-	return requests, nil
+	return slices.DeleteFunc(requests, func(req JoinRequest) bool { return !auth.ActsIn(ctx, v.ID, req.OrgID) }), nil
 }
 
 // JoinRequests lists the organization's pending requests; it takes org.members.manage.

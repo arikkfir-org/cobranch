@@ -192,9 +192,10 @@ func oauthGrant(ctx context.Context, principalID uuid.UUID) (OAuthGrant, bool) {
 	return v.Credential.OAuth, true
 }
 
-// actsIn reports whether the request may act as principalID in organization orgID: always, but under an app's token of
-// principalID's whose person let it act in other organizations alone.
-func actsIn(ctx context.Context, principalID, orgID uuid.UUID) bool {
+// ActsIn reports whether the request may act as principalID in organization orgID: always, but under an app's token of
+// principalID's whose person let it act in other organizations alone. The Authorizer asks it of every permission, and
+// services ask it where a person acts on an organization with no permission, such as answering its invitation.
+func ActsIn(ctx context.Context, principalID, orgID uuid.UUID) bool {
 	grant, ok := oauthGrant(ctx, principalID)
 	return !ok || grant.Reaches(orgID)
 }
@@ -335,7 +336,7 @@ var publicArtifactPermissions = []string{"artifacts.list", "artifacts.read"}
 // none for Anonymous, whose grants count for everyone, nor for a request that reads as a visitor, as Own.
 func (a *Authorizer) OwnRepositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	if principalID == AnonymousID || Visiting(ctx) || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
-		(atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) || !actsIn(ctx, principalID, orgID) {
+		(atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) || !ActsIn(ctx, principalID, orgID) {
 		return nil, nil
 	}
 	ids, err := a.grants.Repositories(ctx, principalID, orgID, permission)
@@ -380,7 +381,7 @@ func (a *Authorizer) OwnRepositories(ctx context.Context, principalID, orgID uui
 // widens nothing here. The services list objects that are scopes of their own, such as artifacts, with it.
 func (a *Authorizer) Among(ctx context.Context, principalID, orgID uuid.UUID, permission string, list func(ctx context.Context, principalID uuid.UUID) ([]uuid.UUID, error)) ([]uuid.UUID, error) {
 	if principalID == AnonymousID || Visiting(ctx) || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
-		!actsIn(ctx, principalID, orgID) {
+		!ActsIn(ctx, principalID, orgID) {
 		return nil, nil
 	}
 	ids, err := list(ctx, principalID)

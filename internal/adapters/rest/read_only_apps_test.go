@@ -43,3 +43,46 @@ func TestReadOnlyApps(t *testing.T) {
 			body: `{"email":"new@example.com"}`, wantStatus: 201},
 	})
 }
+
+func TestAppsHeldToOrganizations(t *testing.T) {
+	heldTo := func(orgID func(*orgFixture) uuid.UUID) func(*orgFixture) *auth.Authentication {
+		return func(f *orgFixture) *auth.Authentication {
+			app := signedInApp(f.nia, auth.OAuthWrite)
+			app.Credential.OAuth.OrgIDs = []uuid.UUID{orgID(f)}
+			return app
+		}
+	}
+	elsewhere := heldTo(func(*orgFixture) uuid.UUID { return uuid.New() })
+	atAcme := heldTo(func(f *orgFixture) uuid.UUID { return f.acme.ID })
+	invitation := func(answer string) func(*orgFixture) string {
+		return func(f *orgFixture) string { return "/v1/me/invitations/" + f.invitation.ID.String() + "/" + answer }
+	}
+	asked := func(f *orgFixture) string {
+		if _, err := f.service.RequestToJoin(t.Context(), f.nia.User, "acme", "hi"); err != nil {
+			t.Fatal(err)
+		}
+		return "/v1/me/join-requests"
+	}
+	none := func(t *testing.T, _ *orgFixture, body []byte) {
+		if got := decode[struct {
+			Invitations  []Invitation
+			JoinRequests []JoinRequest
+		}](t, body); len(got.Invitations)+len(got.JoinRequests) != 0 {
+			t.Errorf("listed = %s", body)
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "accept an invitation of another organization", viewer: elsewhere, method: "POST", path: invitation("accept"),
+			wantStatus: 404, wantCode: "invitation.not_found"},
+		{name: "decline an invitation of another organization", viewer: elsewhere, method: "POST", path: invitation("decline"),
+			wantStatus: 404, wantCode: "invitation.not_found"},
+		{name: "list invitations of another organization", viewer: elsewhere, method: "GET", path: fixed("/v1/me/invitations"),
+			wantStatus: 200, check: none},
+		{name: "ask to join another organization", viewer: elsewhere, method: "POST", path: fixed("/v1/orgs/acme/join-requests"), body: `{}`,
+			wantStatus: 404, wantCode: "organization.not_found"},
+		{name: "list join requests to another organization", viewer: elsewhere, method: "GET", path: asked, wantStatus: 200, check: none},
+		{name: "accept an invitation of the picked organization", viewer: atAcme, method: "POST", path: invitation("accept"), wantStatus: 200},
+		{name: "ask to join the picked organization", viewer: atAcme, method: "POST", path: fixed("/v1/orgs/acme/join-requests"), body: `{}`,
+			wantStatus: 201},
+	})
+}

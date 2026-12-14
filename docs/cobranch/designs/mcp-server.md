@@ -80,7 +80,7 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
   leaked, and so does revoking either token.
 - **An app never manages its person's access:** under any grant it can't create or revoke their tokens, sessions, SSH
   keys or grants, and it never holds the installation's administration. Held to chosen organizations, it holds nothing
-  outside them.
+  outside them: it neither sees nor answers other organizations' invitations, nor asks to join them.
 - **A person sees and ends their grants** in their account, under Connected apps: each client, when it was approved and
   when it last acted. An organization's Owner sees which clients act in the organization.
 - **What Claude does is recorded as the person's,** with the client's name beside it in the activity.
