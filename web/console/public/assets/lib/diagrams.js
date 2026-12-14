@@ -161,7 +161,7 @@ export function drawingWidth(viewBox) {
 // markShrunk marks a diagram's figure as shrunk (class diagram-shrunk) while its document shows the drawing narrower
 // than its full size, and then lets a click or Enter open it at full size: it is a button to assistive technology
 // and takes the keyboard's focus. A drawing that fits is only a drawing.
-function markShrunk(figure) {
+export function markShrunk(figure) {
   const svg = figure.querySelector("svg");
   const shrunk = Boolean(svg) && drawingWidth(svg.getAttribute("viewBox")) > figure.clientWidth + 1;
   figure.classList.toggle("diagram-shrunk", shrunk);

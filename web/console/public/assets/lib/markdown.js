@@ -80,7 +80,8 @@ export function renderedFrame(html) {
 
 // enlarge opens the shrunk diagram a click or a key press in a rendered document asks for at full size, and says
 // whether it did: over the page, in a frame of its own that runs nothing, as its document's does, in a panel that
-// scrolls when the drawing is larger than the window. Escape or a click outside the panel closes it.
+// scrolls when the drawing is larger than the window. Escape or a click outside the panel closes it, and the panel's
+// frame leaves the page's frames with it.
 function enlarge(e) {
   const figure = shrunkDiagram(e);
   if (!figure) return false;
@@ -89,7 +90,7 @@ function enlarge(e) {
   const full = renderedFrame('<figure class="diagram">' + svg.outerHTML + "</figure>");
   full.title = "Diagram at full size";
   full.style.width = Math.ceil(drawingWidth(svg.getAttribute("viewBox"))) + "px";
-  const el = h("dialog", { class: "dialog diagram-dialog", "aria-label": "Diagram at full size", onclose: () => el.remove(),
+  const el = h("dialog", { class: "dialog diagram-dialog", "aria-label": "Diagram at full size", onclose: () => { frames.delete(full); el.remove(); },
     onclick: (click) => { if (click.target === el) el.close(); } }, h("div", { class: "diagram-dialog-body" }, full));
   document.body.append(el);
   el.showModal();
