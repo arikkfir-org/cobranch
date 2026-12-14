@@ -191,8 +191,8 @@ const checking = ["blocked", "processing", "ready"];
 
 // mergeStatus is how b's merge stands: why it is Blocked or Processing, or that it is Ready, Empty or Merged, over
 // each of its merge requirements as its status last worked them out, and its auto-merge, which an Empty branch shows
-// too, since it stays on until someone turns it off, as the Branch screen draws them. required is its base's requirements, when they could be read; tab is the tab shown, whose sections its action
-// may link.
+// too, since it stays on until someone turns it off, as the Branch screen draws them. required is its base's
+// requirements, when they could be read; tab is the tab shown, whose sections its action may link.
 function mergeStatus(ctx, b, required, tab) {
   const s = branchStatuses[b.status];
   const [title, message, action] = statusReason(ctx, b, tab);
