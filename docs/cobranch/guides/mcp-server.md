@@ -59,6 +59,18 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
+## Changing what was read, and waiting for a change
+
+An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.
+
+| To | Pass | And the tool |
+| --- | --- | --- |
+| Change an object only while it is the one you read | The read's `etag` as `ifMatch` | Answers the changed object, or the REST API's `412` once it changed meanwhile. Where the REST API refuses a change without `If-Match`, the tool requires `ifMatch`; `*` changes whichever is there. |
+| Wait for an object or a list to change | The last answer's `etag` as `ifNoneMatch`, and `waitSeconds`, up to 50 | Answers as soon as it changes, or `{"etag": …, "unchanged": true}` once the time is up. Ask again with the same `etag` to wait on. |
+| Know whether you still hold the latest | The last answer's `etag` as `ifNoneMatch` alone | Answers it again if it changed, or `unchanged` at once. |
+
+The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
+
 ## When it doesn't work
 
 | What you see | Why |
@@ -67,3 +79,4 @@ A page of a list that has another after it answers `nextCursor`: pass it as `cur
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
 | A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
+| A tool's error with `precondition.failed` | The object changed since the read whose `etag` the call passed as `ifMatch`: read it again, and decide again. |

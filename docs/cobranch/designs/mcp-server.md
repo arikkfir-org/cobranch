@@ -125,16 +125,19 @@ The MCP server keeps nothing between calls, so any replica answers any call.
 - **It holds no database connection, no secrets key and no cluster access.** Its only upstream is the REST server's URL.
   A break-in at the MCP server reaches nothing a caller couldn't already call.
 - **Arguments and results are REST's,** unchanged: a tool takes its operation's path and query parameters and the
-  properties of its body, by their names, and answers the operation's object, with the same camelCase fields, typed IDs
-  and timestamps, as structured content. Both schemas are read from the API's document when the server starts, so the
-  document stays the one place that says them. A model that has seen a branch from one tool recognizes it from another.
+  properties of its body, by their names, and its headers, named in camel case (`ifMatch`, `ifNoneMatch`), and answers
+  the operation's object, with the same camelCase fields, typed IDs and timestamps, as structured content. Both schemas
+  are read from the API's document when the server starts, so the document stays the one place that says them. A model
+  that has seen a branch from one tool recognizes it from another.
 - **Results stay small.** A list is one page, and a page with one after it answers `nextCursor` beside its items, to
   pass back as `cursor`, alone: it holds the page's filters and size too; a log is its tail unless a range is asked for;
   a diff can be held to named paths. A file is its text up to 1 MiB today, and a line range once the REST API takes one.
 - **A refusal is a tool error Claude can act on:** the REST problem's `code` and detail, such as `branch.not_ready` with
   what the merge still needs. An object the key can't see is `not_found`, as in REST.
-- **Writes carry the version they were decided on.** A tool that changes an object takes the `version` its read
-  returned, and a stale one is refused, as `If-Match` is in REST.
+- **Writes carry the version they were decided on.** A result carries its answer's ETag as `etag`, as REST's `ETag`
+  header gives it. A tool that changes an object takes that `etag` as `ifMatch`, or the object's bare version where its
+  ETag is that number, and a stale one is refused, as `If-Match` is in REST. Where REST refuses a change without
+  `If-Match`, the tool requires `ifMatch`.
 - **Tools say what they do:** each is marked read-only, changing or destructive, so Claude's own tool permissions can
   ask before a merge or a delete.
 - **Every tool is listed to every caller.** Whether a call is allowed is decided when it is made, by the caller's
@@ -168,8 +171,10 @@ guessing.
 | Code search | Finding files by path; full-text search isn't built yet | `find_files` |
 
 - **Following without polling.** A tool that reads something that changes (a branch, a run, a commit's reviews, a
-  thread) takes the `version` of the last answer and `waitSeconds`, up to 50: it answers when the object changes, or
-  says it hasn't. This is the REST API's own wait, passed through.
+  thread) takes the `etag` of the last answer as `ifNoneMatch`, and `waitSeconds`, up to 50: it answers when the object
+  changes, or `unchanged: true` with the same `etag` once the time is up. The MCP server waits in the REST API's own
+  waits, of up to 15 seconds each, asking again until the time is up, and its bound stays under the minute MCP clients
+  give a call by default.
 
 ## Tools
 
