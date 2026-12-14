@@ -209,6 +209,10 @@ func check(c code.Check) BranchCheck {
 		out.Name = &c.Name
 	case code.CheckApprovals:
 		out.Count, out.Required = &c.Count, &c.Required
+		if c.AI != "" {
+			state := AICheckState(c.AI)
+			out.AiState = &state
+		}
 	case code.CheckAI:
 		state := AICheckState(c.AI)
 		out.AiState = &state

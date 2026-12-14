@@ -12005,7 +12005,8 @@ components:
       type: string
       description: >-
         Where a branch stands as a request to merge into its base, the first that holds: processing while the push
-        worker hasn't worked out its last push, or a required annotation on its head is pending or in progress;
+        worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI
+        reviewer's task for its head is open where the base requires its approval or its approvals fall short;
         blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a
         merge took its head into its base; ready otherwise.
       enum: [processing, blocked, empty, merged, ready]
@@ -12018,7 +12019,8 @@ components:
           type: string
           description: >-
             annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to
-            merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested,
+            merge; approvals, approvals of its head, people's besides its author's and its pusher's, and the AI
+            reviewer's; changes_requested,
             a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of
             its head; up_to_date, its base's tip in it.
           enum: [annotation, linear_history, approvals, changes_requested, ai, up_to_date]
@@ -12035,6 +12037,9 @@ components:
           description: For approvals, how many the base requires.
         aiState:
           $ref: "#/components/schemas/AICheckState"
+          description: >-
+            For ai, how the AI reviewer's approval stands; for approvals that fall short, its open review task of the
+            head (waiting, queued or running), which keeps the branch Processing.
         reason:
           type: string
           description: For ai, why the AI reviewer's task for the head failed or was cancelled.
@@ -12069,8 +12074,9 @@ components:
       type: object
       description: >-
         The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review
-        requesting changes, at least approvals people's latest reviews approving it, besides its author's and its
-        pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+        requesting changes, at least approvals latest reviews approving it, people's besides its author's and its
+        pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving
+        it.
       required: [approvals, requiresAIReview]
       properties:
         approvals:
@@ -13479,7 +13485,7 @@ components:
           $ref: "#/components/schemas/Principal"
         byPerson:
           type: boolean
-          description: Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
+          description: Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't.
         submittedAt:
           type: string
           format: date-time

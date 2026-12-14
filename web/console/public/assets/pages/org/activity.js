@@ -104,10 +104,10 @@ const aiBlocker = {
   cancelled: "the AI review was cancelled",
 };
 
-// waiting says what a Processing branch of the viewer's waits for: its jobs, the AI review, or Cobranch working out
-// its last push.
+// waiting says what a Processing branch of the viewer's waits for: its jobs, the AI review (where its approval is
+// required, or approvals fall short), or Cobranch working out its last push.
 function waiting(b) {
-  const c = b.checks.find((c) => !c.met && (c.kind === "annotation" ? ["pending", "in_progress"].includes(c.status) : c.kind === "ai"));
+  const c = b.checks.find((c) => !c.met && (c.kind === "annotation" ? ["pending", "in_progress"].includes(c.status) : c.kind === "ai" || (c.kind === "approvals" && c.aiState)));
   if (c?.kind === "annotation") return c.name + (c.status === "pending" ? " pending on " : " running on ") + shortSHA(b.head);
   return c ? "waiting for the AI review" : "jobs running on " + shortSHA(b.head);
 }
