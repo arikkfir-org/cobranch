@@ -23,8 +23,8 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
-| Components | 60 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 111 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Components | 61 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
+| Screens | 119 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -34,7 +34,7 @@ Seven rules decide every screen; when a design breaks one, the design changes, n
    the primary action is blue. Other colour is reserved for meaning, so it stands out when it appears.
 2. **Status is an icon, a word and a colour.** Never colour alone: a badge reads correctly in grayscale, to colour-blind
    users and in a screen reader.
-3. **Violet means AI.** Agents, AI reviews and agent work use violet and the sparkles icon, and nothing else does. A
+3. **Violet means AI.** Agents, their reviews and agent work use violet and the sparkles icon, and nothing else does. A
    person can always tell what a machine did.
 4. **Shape tells who acted.** People are circles; agents, jobs, keys and apps are rounded squares; a commit author not
    yet linked to a user is a dashed circle.
@@ -241,7 +241,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 
 ## Components
 
-The Components page holds 60 components built only from the tokens above; screens are assembled from their instances,
+The Components page holds 61 components built only from the tokens above; screens are assembled from their instances,
 so a fix to a component reaches every screen. In the Console each maps to one class named after it (`Badge/Quiet` is
 `.badge-quiet`), in `components.css`, and a page composes those classes and styles no component of its own; the app
 shell's components (App/\*, Nav item, Nav/Sub item, Chat message and Brand/Credit) are drawn around every page by
@@ -290,6 +290,7 @@ plan.
 | Activity/Event | None | Who did what, and when | `.event-row` |
 | Activity/Item | None | Whoever did it as Avatar 20 of any kind, the sentence, which wraps, and how long ago | `.activity-item` in an `.activity-list` |
 | Pattern/Agent row | Status: Working (Info), Watching (AI), Idle (Neutral) | Name, what it does now, which wraps; Avatar Agent 24 and the status Tag nested | `.agent-row` in a `.list` |
+| Pattern/Review agent row | None | An agent reviewing a branch's head: its state icon in its tone (circle-pause Neutral waiting for a member to start it, clock Neutral queued, loader-circle Info reviewing, circle-check Success approved, circle-alert Warning changes requested, message-square Neutral commented, circle-x Danger failed or cancelled, or a required agent with no task of the head yet, which hasn't reviewed it), the name in Body/Small Strong, a Neutral Tag Required for an agent whose approval the branch's base requires, its state or verdict on the head in muted Body/Small with the link to its task, and a Small Ghost Review again (Start review while it waits, or before it has a task) for a member who may push; at least as tall as a row with its button | `.review-agent-row` in a `.list` (`.review-agent-name`, `.review-agent-detail`) |
 | Run/Step row, Log/Line | Step row: Status Successful, Failed, Running, Not started, Unknown (a step of a run kept before runs kept their steps' states), Definition; State Default, Selected | A step's status icon, name and how long it ran; a log line's time since its step started, and its text, coloured and emphasised as its ANSI codes say in status colours | `.step-row` (`.step-row-name`, `.step-row-time`, `.step-row-quiet`) in a `.card`; `.log` of `.log-line` (`.log-time`, `.log-text`), `.log-note` |
 | Swatch | State: Default, Chosen | A label's colour as the Tag it gives, padded inside 1px of transparent border; Chosen ringed 2px in border/focus, its Tag with the check | `.swatches` of `.swatch` (a radio and its `.tag`), `.is-chosen` |
 | Meter | Kind Full, Share; Tone Default, Warning (from 80%), Danger (at the cap) | Label, value | `.meter` (`.meter-head`, `.meter-label`, `.meter-value`, `.meter-track`), `.meter-share`, `.meter-bar`; `.meter-warning`, `.meter-danger` |
@@ -322,14 +323,15 @@ by default, and the quiet variant, a dot and a word, in lists.
 | Review | Changes requested | `circle-alert` | warning |
 | Review | Neutral | `message-square` | neutral |
 
-Merged is ink rather than a colour: it is final, not a state anyone has to act on. A review that requests changes blocks
-its branch, so the branch reads Blocked (danger) while the review itself reads Changes requested (warning). A blocked
+Merged is ink rather than a colour: it is final, not a state anyone has to act on. A required reviewer's review that
+requests changes blocks its branch, so the branch reads Blocked (danger) while the review itself reads Changes requested
+(warning); anyone else's is advice, which the branch view lists without blocking. A blocked
 branch always says why in the first line of its view, then lists each merge requirement with its own icon, so nobody
 has to open the annotations to find the cause.
 
-**A review that requests changes blocks its branch, and the branch says why**
+**A required reviewer's request for changes blocks its branch, and the branch says why**
 
-![A review that requests changes blocks its branch, and the branch says why](design-system/blocked.svg)
+![A required reviewer's request for changes blocks its branch, and the branch says why](design-system/blocked.svg)
 
 How a branch's status is computed is the [product design's](product.md#branches).
 
@@ -350,7 +352,7 @@ only cue.
 
 ## Screens
 
-One hundred and eleven screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and nineteen screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -387,6 +389,9 @@ Researcher waits for a task.
 | [Branch · Empty · Auto-merge on](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=460-106420) | An Empty branch whose auto-merge is still on: the Nothing to merge card keeps the auto-merge row, with Turn off; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=460-106763) mode beside it |
 | [Branch · Merged automatically](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-99290) | A branch its auto-merge merged: "Merged into main automatically, for" its holder under its name, and the Merged card saying so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-100794) mode beside it |
 | [Branch · Archived · Merged automatically](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=452-107513) | An archived branch its auto-merge merged: "Merged into main automatically, for" its holder under its name, in place of who merged it; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=452-107783) mode beside it |
+| [Branch · Review agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=469-109716) | The Review agents card after Annotations: a Review agent row for each agent's latest review task of the head, how it stands with its task, Required for one the base requires, and Review again; the merge card names the approvals and each required reviewer's approval, and shows a non-required reviewer's Changes requested as advice (message-square, "Advice: not a required reviewer"); Blocked here by a required reviewer's Changes requested; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=469-110600) mode beside it |
+| [Branch · Review agents · Not reviewing](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=469-111456) | A required reviewer none of whose reviewers takes the branch's push: its row in the merge card says it doesn't review this branch, and the branch stays Blocked |
+| [Branch · Waits for a required reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=454-104665) | A Processing branch whose required reviewer is reviewing its head: "Processing: Security reviewing", its approval's row with its task, and the Review agents card with one agent queued and one waiting for a member, with Start review; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=454-105326) mode beside it |
 | [Branch · Files changed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-14230) | Its files listed, then each file's change with the chat's threads under their lines; a thread with replies, a reply open, a resolved thread and a file marked Viewed, folded and checked off, beside it |
 | [Branch · Jobs](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-14769) | Its pushes, newest first, each a card of its jobs' runs as Annotation rows, each job's name linking to its run, the head's with Re-run all, and a link that opens the earlier pushes |
 | [Branch · Environment](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-14602) | Each environment it delivers to, a card: its health, how it stands and its URL; its cluster, namespace, renders and when it is torn down; its objects with their health, readiness and age; its deliveries of commits and teardowns; Open, Sync now or Resume and Pause. Its error, drift (retrying), waiting, paused, tearing-down, degraded and no-environment states beside it |
@@ -434,6 +439,8 @@ Researcher waits for a task.
 | [Repository · Settings · Mirrors · History](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45489) | A mirror's syncs: what made each due, how it ended, what it did and what it found that someone else wrote; a dialog with Close alone |
 | [Repository · Settings · Webhooks](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93810) | The repository's own webhooks, which post its events beside the organization's: each receiver, how it posts, the events it wants and its last delivery |
 | [Repository · Settings · Webhooks · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94962) | The same in dark |
+| [Repository · Settings · Reviewers](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-109195) | Every reviewer of the repository's pushes, read-only: the organization's whose repositories take it, then main's `/cobranch.yaml` entries in the file's order; each agent with Required and the first line of its instructions, the pushes it reviews, and where it is defined, linked (the organization's Settings › Reviewers, or the file's line); an entry naming no agent tagged "No such agent"; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-109637) mode beside it |
+| [Repository · Settings · Reviewers · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-109718) | A repository no reviewer reviews: where reviewers are defined |
 | [Repository · Settings · Loading next page](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86295) | Access while the next page loads: it stays as it is, and the page-progress line grows from the left along the top of the window |
 | [Repository · Settings · Loading next page · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86363) | The same in dark |
 | [Repository · Issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16506) | The organization's issues about the repository, under tabs Open, Closed and All, filtered by assignee and label |
@@ -462,6 +469,9 @@ Researcher waits for a task.
 | [Settings · Webhooks · Deliveries](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93043) | A webhook's newest deliveries, in a dialog: when each event was queued, its kind, how it stands and what answered its tries |
 | [Settings · Webhooks · Deliveries · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94775) | The same in dark |
 | [Settings · Webhooks · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93534) | An organization with no webhook yet |
+| [Settings · Reviewers](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-107700) | The organization's reviewers: each agent with Required and the first line of its instructions, the pushes it reviews (every push, or its repositories, branches and paths, `!` leaving out), the repositories it takes today, and Change and Delete for an admin; Add reviewer in the heading; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108219) mode beside it |
+| [Settings · Reviewers · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-109322) | An organization with no reviewer: nothing reviews its pushes until it names one, with Add reviewer; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108406) mode beside it |
+| [Settings · Reviewers · Add reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108113) | Adding a reviewer, in a dialog: the agent, Required, the repositories, branches and paths it reviews (a pattern a line), its instructions, the files of main it reads as instructions and the most diff lines it reads; [Change reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108548) is the same, filled, and [Delete reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108942) asks first; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108300) mode beside it |
 | [Settings · Usage](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9789) | What the organization uses against the installation's limits, and each repository's Git data |
 | [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, then its repositories' agents, read-only |
 | [Settings · Models](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=71-3605) | Providers (a secret and the models it serves) and models with their prices, the agents on each and the default; no cap, which is each agent's |
