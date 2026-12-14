@@ -191,6 +191,15 @@ func TestEvaluateRequiredReviewer(t *testing.T) {
 	}
 }
 
+// TestEvaluateOtherOrganizationsAgent checks that a username an agent of another organization holds, which the
+// branch learns only as taken, can't approve, whoever wrote the head, rather than being nobody's.
+func TestEvaluateOtherOrganizationsAgent(t *testing.T) {
+	in := code.Standing{Requirements: git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Reviewers: []string{"Security"}}},
+		Facts: git.Facts{Ahead: 1}, Authors: []uuid.UUID{uuid.Nil}, Required: []code.RequiredReviewer{{Name: "Security", Barred: code.BarredPermission}}}
+	checkEvaluate(t, in, code.StatusBlocked, []code.Check{{Kind: code.CheckReviewer, Name: "Security", Reviewer: code.ReviewerCannotApprove,
+		Reason: code.BarredPermission}, {Kind: code.CheckUpToDate, Met: true}})
+}
+
 func TestEvaluateRequiredPerson(t *testing.T) {
 	alice, bob, security := uuid.New(), uuid.New(), uuid.New()
 	by := func(id uuid.UUID, state code.ReviewState) code.Review {

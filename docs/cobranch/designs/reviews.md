@@ -100,10 +100,10 @@ status](branch-status.md#branch-status), in the same order of rules: Processing 
 - **`reviewers` waits for each one,** a person or an agent, named by username. While a required agent's review task for
   the head is waiting, queued or running, the branch is Processing. Then their latest review of the head must approve.
   Otherwise the branch is Blocked and says why: that they can't approve the head (they wrote or pushed it, are suspended,
-  or lack `reviews.submit` on the repository), their verdict, then how an agent's task ended, then whether any of an
+  or lack `reviews.submit` on the repository, as an agent of another organization always does), their verdict, then how an agent's task ended, then whether any of an
   agent's reviewers takes the head or anyone has the username. A required person who hasn't approved leaves the branch
   Blocked, naming them, since nothing runs until they review. An approval of the head stands whatever happened since.
-  The check comes with its state (kind `reviewer`) and who holds the username, and the status is worked out again as an
+  The check comes with its state (kind `reviewer`) and who holds the username, but for an agent of another organization, whose username shows only as taken, and the status is worked out again as an
   agent's task moves, as someone reviews or asks for another review, as the reviewers change, and as a username changes hands. A required reviewer of
   the organization's requires its agent this way wherever it reviews.
 - **Changes requested block only from a required reviewer.** Anyone else's request for changes shows, and holds

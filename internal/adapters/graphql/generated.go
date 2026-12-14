@@ -12567,7 +12567,7 @@ type BranchCheck {
   kind: BranchCheckKind!
   "The required annotation's name, for ANNOTATION; the username, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
   name: String
-  "For REVIEWER, the person or agent who holds the username; null when nobody does, and otherwise."
+  "For REVIEWER, the person or agent who holds the username; null when nobody does, when an agent of another organization does, and otherwise."
   principalID: ID
   "For REVIEWER, the kind of principalID: user for a person, agent for an agent; null with it."
   reviewerKind: String

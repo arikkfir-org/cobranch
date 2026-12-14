@@ -322,6 +322,24 @@ func restatusNaming(ctx context.Context, q *queries.Queries, usernames ...string
 	return restatusEach(ctx, q, branches)
 }
 
+// restatusNamingApart works out again the status of the branches, in any organization, that require one of usernames,
+// in a transaction of its own for actor, once the change that moved them has committed: that change's transaction
+// can't, pinned to one organization or holding branches already, since every transaction that changes branches'
+// statuses locks them in one statement by ID. When it fails, the change stays made, and those branches as they were.
+func restatusNamingApart(ctx context.Context, db *DB, actor uuid.UUID, usernames ...string) error {
+	if !slices.ContainsFunc(usernames, func(u string) bool { return u != "" }) {
+		return nil
+	}
+	err := db.Everywhere(sharedUsernames).Transact(ctx, "restatusing the branches that require usernames that moved", actor,
+		func(ctx context.Context, q *queries.Queries) error {
+			return restatusNaming(ctx, q, usernames...)
+		})
+	if err != nil {
+		return fmt.Errorf("the change is made: %w", err)
+	}
+	return nil
+}
+
 // restatusEach works out again the status of rows' branches, a repository at a time.
 func restatusEach(ctx context.Context, q *queries.Queries, rows []queries.BranchesWaitingForRow) error {
 	byRepo := map[uuid.UUID][]statusBranch{}
@@ -459,7 +477,8 @@ type foundPrincipals struct {
 }
 
 // requiredPrincipals finds the people and agents who hold usernames, lower-case, and the agents of agentIDs, each
-// barred from approving in the repository when suspended or without reviews.submit there. Nothing for neither.
+// barred from approving in the repository when suspended or without reviews.submit there, as an agent of another
+// organization always is, which it finds with the nil ID. Nothing for neither.
 func requiredPrincipals(ctx context.Context, q *queries.Queries, repoID uuid.UUID, usernames []string, agentIDs []uuid.UUID) (foundPrincipals, error) {
 	out := foundPrincipals{byUsername: map[string]requiredPrincipal{}, byID: map[uuid.UUID]requiredPrincipal{}}
 	if len(usernames) == 0 && len(agentIDs) == 0 {
@@ -478,7 +497,9 @@ func requiredPrincipals(ctx context.Context, q *queries.Queries, repoID uuid.UUI
 		case !r.HoldsPermission:
 			p.Barred = code.BarredPermission
 		}
-		out.byID[r.ID] = p
+		if r.ID != uuid.Nil {
+			out.byID[r.ID] = p
+		}
 		if r.Username != "" {
 			out.byUsername[r.Username] = p
 		}

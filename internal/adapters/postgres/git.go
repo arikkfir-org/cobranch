@@ -91,17 +91,10 @@ func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 		moved, err = s.apply(ctx, q, orgID, push)
 		return err
 	})
-	if err != nil || len(moved) == 0 {
+	if err != nil {
 		return err
 	}
-	err = s.db.Everywhere(sharedUsernames).Transact(ctx, "restatusing the branches that require the usernames the push moved", actor,
-		func(ctx context.Context, q *queries.Queries) error {
-			return restatusNaming(ctx, q, moved...)
-		})
-	if err != nil {
-		return fmt.Errorf("the push is recorded: %w", err)
-	}
-	return nil
+	return restatusNamingApart(ctx, s.db, actor, moved...)
 }
 
 // apply records a push no transaction recorded before: once its refs prove to be where it found them, and the

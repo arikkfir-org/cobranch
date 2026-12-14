@@ -113,9 +113,10 @@ type Check struct {
 }
 
 // RequiredReviewer is a person or an agent whose own approval of a branch's head is required, and what its check
-// follows from: the username as required; the principal who holds it (uuid.Nil when nobody does) and their kind; why
-// they can't approve in the repository (Barred, "" when they can); and, for an agent, whether any of its reviewers
-// takes the head and its latest review task of the head, nil without one.
+// follows from: the username as required; the principal who holds it (uuid.Nil when nobody does, or when an agent of
+// another organization does, which only Barred tells apart) and their kind; why they can't approve in the repository
+// (Barred, "" when they can); and, for an agent, whether any of its reviewers takes the head and its latest review
+// task of the head, nil without one.
 type RequiredReviewer struct {
 	Name        string
 	PrincipalID uuid.UUID
@@ -217,14 +218,18 @@ func approvalsCheck(required int, latest []Review, authors []uuid.UUID, tasks []
 }
 
 // reviewerCheck is how a required reviewer's approval of a head stands: missing without anyone holding the username;
-// unable to approve for an author of the head, or for one barred from approving who hasn't approved it already; pending
+// unable to approve for an author of the head, or for one barred from approving who hasn't approved it already, such
+// as an agent of another organization, which it names by username alone; pending
 // while an agent's review task for the head is open; then met where their latest review approves the head; otherwise
 // why not: their review's verdict first, then an agent's task's end, then whether any of an agent's reviewers takes the
 // head. A person never holds a branch Processing: nothing runs while they are awaited.
 func reviewerCheck(latest []Review, authors []uuid.UUID, r RequiredReviewer) Check {
 	c := Check{Kind: CheckReviewer, Name: r.Name, PrincipalID: r.PrincipalID, ReviewerKind: r.Kind}
 	if r.PrincipalID == uuid.Nil {
-		c.Reviewer = ReviewerMissing
+		c.Reviewer, c.Reason = ReviewerMissing, ""
+		if r.Barred != "" {
+			c.Reviewer, c.Reason = ReviewerCannotApprove, r.Barred
+		}
 		return c
 	}
 	verdict := ReviewState("")

@@ -1165,7 +1165,7 @@ type BranchCheck struct {
 	// Name The required annotation's name, for annotation; the username, as required, for reviewer.
 	Name *string `json:"name,omitempty"`
 
-	// PrincipalID For reviewer, the person or agent who holds the username; left out when nobody does.
+	// PrincipalID For reviewer, the person or agent who holds the username; left out when nobody does, or when an agent of another organization does.
 	PrincipalID *openapi_types.UUID `json:"principalID,omitempty"`
 
 	// Reason For reviewer, why they can't approve the head (cannot_approve): they wrote or pushed this head, are suspended, or lack reviews.submit on the repository; or why the agent's task for the head failed or was cancelled.

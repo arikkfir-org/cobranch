@@ -216,7 +216,7 @@ func (q *Queries) OrgReviewers(ctx context.Context, orgID uuid.UUID) ([]OrgRevie
 }
 
 const requiredReviewers = `-- name: RequiredReviewers :many
-SELECT p.id, p.kind, coalesce(p.username, '')::text AS username, p.suspended, (
+SELECT p.id::uuid AS id, p.kind::text AS kind, p.username::text AS username, p.suspended::boolean AS suspended, (
     EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN repositories rp ON rp.id = $1::uuid
             WHERE g.principal_id = p.id AND $2::text = ANY (r.permissions) AND rp.deleting_at IS NULL
               AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id)))
@@ -224,8 +224,9 @@ SELECT p.id, p.kind, coalesce(p.username, '')::text AS username, p.suspended, (
                WHERE a.principal_id = p.id AND a.repo_id = $1::uuid AND a.retired_at IS NULL AND rp.deleting_at IS NULL
                  AND $2::text = ANY (a.permissions))
 )::boolean AS holds_permission
-FROM principals p
-WHERE p.username = ANY ($3::text[]) OR p.id = ANY ($4::uuid[])
+FROM (SELECT n.id, n.kind, n.username, n.suspended FROM principals_named($1::uuid, $3::text[]) AS n (id, kind, username, suspended)
+      UNION
+      SELECT i.id, i.kind, coalesce(i.username, ''), i.suspended FROM principals i WHERE i.id = ANY ($4::uuid[])) p
 `
 
 type RequiredReviewersParams struct {
@@ -244,9 +245,10 @@ type RequiredReviewersRow struct {
 }
 
 // RequiredReviewers finds the people and agents whose approval a repository's branches require, by their usernames,
-// lower-case, or by their IDs, each with whether they hold the permission on the repository, as RepositoryPermissions
-// reads it: through a grant on the repository, a role at its organization, or what a repository's agent declares
-// there until it is retired. A repository being deleted gives nobody anything.
+// lower-case, anywhere in the installation (principals_named, which answers an agent of another organization as its
+// username alone, with the nil ID), or by their IDs, each with whether they hold the permission on the repository, as
+// RepositoryPermissions reads it: through a grant on the repository, a role at its organization, or what a repository's
+// agent declares there until it is retired. A repository being deleted gives nobody anything.
 func (q *Queries) RequiredReviewers(ctx context.Context, arg RequiredReviewersParams) ([]RequiredReviewersRow, error) {
 	rows, err := q.db.Query(ctx, requiredReviewers,
 		arg.RepoID,

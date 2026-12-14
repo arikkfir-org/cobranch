@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/reviewers"
 )
 
@@ -401,6 +403,79 @@ func TestRepositoryAgentUsernamesLockOrder(t *testing.T) {
 	if got, want := reviewStatus(t, f, f.website.ID, "feature"), "blocked writer:cannot_approve: lacks reviews.submit on this repository"; got != want {
 		t.Fatalf("feature = %q, want %q", got, want)
 	}
+}
+
+// TestOtherOrganizationsAgentUsername checks that a username an agent of another organization holds reads as taken
+// but unable to approve, without its holder, however the status is worked out (a review here pins the transaction to
+// this organization, which reads no other organization's agents), and that the agent's username moving, or the agent
+// going, works the status out again here.
+func TestOtherOrganizationsAgentUsername(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	globex := orgs.Organization{ID: uuid.New(), Slug: "globex", Name: "Globex", MembershipRoleID: auth.RoleMember, CreatedAt: now}
+	if err := f.s.Create(ctx, f.nia, globex, 0); err != nil {
+		t.Fatal(err)
+	}
+	a := NewAgentStore(f.pool)
+	writer := agents.Agent{ID: v7(), OrgID: globex.ID, Name: "Writer", Username: "writer"}
+	s := reviewing{f: f, t: t}
+	s.requires(git.ReviewRequirements{Reviewers: []string{"writer"}})
+	changeUsername := func(username string) func() {
+		return func() {
+			if _, err := a.UpdateAgent(ctx, f.nia, globex.ID, writer.ID, agents.AnyVersion, agents.Change{Username: &username}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const taken = "blocked writer:cannot_approve: lacks reviews.submit on this repository"
+	steps := []struct {
+		name string
+		do   func()
+		want string
+	}{
+		{name: "nobody has the username", do: s.push(git.ZeroSHA, shaC, 1), want: "blocked writer:missing"},
+		{name: "Globex's agent takes it", do: func() {
+			if err := a.CreateAgent(ctx, f.nia, writer); err != nil {
+				t.Fatal(err)
+			}
+		}, want: taken},
+		{name: "a review here works it out in Acme's transaction", do: func() {
+			if _, err := f.c.SubmitReview(ctx, f.max, f.website.ID, shaC, code.ReviewInput{State: code.ReviewNeutral, Body: "Looked."}); err != nil {
+				t.Fatal(err)
+			}
+		}, want: taken},
+		{name: "the agent changes username", do: changeUsername("scribe"), want: "blocked writer:missing"},
+		{name: "the agent takes it back", do: changeUsername("writer"), want: taken},
+		{name: "the agent goes", do: func() {
+			if err := a.DeleteAgent(ctx, f.nia, globex.ID, writer.ID, agents.AnyVersion); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "blocked writer:missing"},
+	}
+	for _, step := range steps {
+		step.do()
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+		if holder := reviewerHolder(t, f, f.website.ID, "feature"); holder != "" {
+			t.Fatalf("%s: the check names %s, want no holder", step.name, holder)
+		}
+	}
+}
+
+// reviewerHolder is the kind and ID of the principal the branch's first reviewer check names, "" with none.
+func reviewerHolder(t *testing.T, f *jobsFixture, repoID uuid.UUID, branch string) string {
+	t.Helper()
+	b, err := f.c.Branch(context.Background(), repoID, branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(b.Checks, func(c code.Check) bool { return c.Kind == code.CheckReviewer })
+	if i < 0 || (b.Checks[i].PrincipalID == uuid.Nil && b.Checks[i].ReviewerKind == "") {
+		return ""
+	}
+	return fmt.Sprintf("%s %s", b.Checks[i].ReviewerKind, b.Checks[i].PrincipalID)
 }
 
 // TestRequiredOrganizationReviewer checks that an organization's required reviewer is required wherever it reviews,

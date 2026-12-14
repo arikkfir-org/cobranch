@@ -12590,7 +12590,7 @@ components:
         principalID:
           type: string
           format: uuid
-          description: For reviewer, the person or agent who holds the username; left out when nobody does.
+          description: For reviewer, the person or agent who holds the username; left out when nobody does, or when an agent of another organization does.
         reviewerKind:
           type: string
           description: For reviewer, whether principalID is a person (user) or an agent; left out with it.
