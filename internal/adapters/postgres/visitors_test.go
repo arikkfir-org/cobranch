@@ -411,7 +411,7 @@ func TestVisitorsReadNothingElse(t *testing.T) {
 	closed := tablesClosedToVisitors(t, f.pool)
 	for _, table := range []string{"secrets", "credentials", "sessions", "memberships", "invitations", "task_spend",
 		"organization_limits", "installation_settings", "review_settings", "agents", "agent_tasks", "agent_task_entries", "model_providers",
-		"conversations", "audit_log", "delivery_renders", "publication_findings", "mirrors"} {
+		"conversations", "audit_log", "delivery_renders", "publication_findings", "mirrors", "webhooks", "webhook_deliveries"} {
 		if !slices.Contains(closed, table) {
 			t.Errorf("table %s isn't closed to visitors", table)
 		}

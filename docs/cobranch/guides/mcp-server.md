@@ -127,6 +127,18 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 
 Each takes the permission the REST API's operation takes, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
 
+### Webhooks
+
+| Tool | What it does |
+| --- | --- |
+| `list_webhooks`, `list_repository_webhooks`, `get_webhook` | An organization's or a repository's webhooks; one of them. Never a signing secret or a header's value |
+| `create_webhook`, `create_repository_webhook` | Adds a webhook, and answers its signing secret, this once |
+| `replace_webhook`, `delete_webhook` | Changes a webhook, keeping a header's value where the header is given without one; deletes it |
+| `replace_webhook_signing_secret` | Replaces a webhook's signing secret, and answers the new one, this once |
+| `list_webhook_deliveries` | A webhook's deliveries, newest first, with how each ended |
+
+Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one, or reading its deliveries, also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`.
+
 ## Changing what was read, and waiting for a change
 
 An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.
@@ -138,6 +150,16 @@ An answer that the REST API tags with an ETag carries it as `etag`, quoted, as t
 | Know whether you still hold the latest | The last answer's `etag` as `ifNoneMatch` alone | Answers it again if it changed, or `unchanged` at once. |
 
 The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
+
+## Starting Claude when something happens
+
+A webhook posts an event to an HTTPS address when it happens, so Claude can start on it instead of asking.
+
+1. In Claude Code, give a routine an API trigger, and keep its URL and token.
+2. In Cobranch, add a webhook to the organization or a repository, with `create_webhook` or `create_repository_webhook`: the trigger's URL, the events to start on, such as `review.submitted`, body format `text`, and two headers, `Authorization` as `Bearer <token>` and `anthropic-version` as `2023-06-01`. The headers' values are sealed, and never shown again.
+3. Write the routine's prompt to say what to do with the event it is given, which names what happened and where, and connect the routine to Cobranch as above, so it reads the rest through the tools.
+
+The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `review.submitted`, `message.posted`, `issue.changed` and `delivery.ended`. A post that fails is tried again for a day, and `list_webhook_deliveries` shows how each ended.
 
 ## When it doesn't work
 

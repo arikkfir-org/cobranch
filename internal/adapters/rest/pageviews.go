@@ -36,6 +36,7 @@ type Option func(*options)
 type options struct {
 	meter    metric.MeterProvider
 	idTokens IDTokens
+	webhooks Webhooks
 }
 
 // WithMeterProvider records the handler's metrics with mp instead of the process's meter provider.

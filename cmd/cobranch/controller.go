@@ -28,6 +28,7 @@ import (
 	"cobranch.dev/internal/services/runner"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/taskrunner"
+	"cobranch.dev/internal/services/webhooks"
 	"cobranch.dev/internal/system/buildinfo"
 	"cobranch.dev/internal/system/config"
 	"cobranch.dev/internal/system/telemetry"
@@ -72,9 +73,10 @@ func runController(ctx context.Context, logs io.Writer) error {
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 }
 
-// controllerLoops are the runs' domain, the agents' tasks', the deliveries' and the ID token keys' rotation over pool's database, the cluster the
-// controller runs in and the others targets' kubeconfigs reach, the secrets the key opens, the object store, which the
-// returned func closes, and the webhooks' receivers, by what each works through.
+// controllerLoops are the runs' domain, the agents' tasks', the deliveries', the ID token keys' rotation and the webhooks'
+// deliveries over pool's database, the cluster the controller runs in and the others targets' kubeconfigs reach, the
+// secrets the key opens, the object store, which the returned func closes, and the webhooks' receivers, by what each
+// works through.
 func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.Pool) (map[string]controller.Runner, func(), error) {
 	c, err := clusterOf(cfg)
 	if err != nil {
@@ -114,7 +116,10 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 		HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout})
 	// A store closed as the controller exits has nothing left to flush.
 	idTokenKeys := controller.Sweeper(idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).Rotate)
-	return map[string]controller.Runner{"runs": runService, "tasks": taskService, "deliveries": deliveryService, "ID token keys": idTokenKeys},
+	webhookDeliveries := webhooks.NewDeliverer(postgres.NewWebhookStore(pool), poster, box,
+		webhooks.DeliverySettings{Lease: j.Lease, RESTURL: publicURL(cfg.PublicRESTURL)})
+	return map[string]controller.Runner{"runs": runService, "tasks": taskService, "deliveries": deliveryService, "ID token keys": idTokenKeys,
+			"webhook deliveries": webhookDeliveries},
 		func() { _ = bucket.Close() }, nil
 }
 

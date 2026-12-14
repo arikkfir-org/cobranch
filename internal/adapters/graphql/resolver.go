@@ -52,4 +52,6 @@ type Resolver struct {
 	Artifacts Artifacts
 	// Overview is the service of the organizations' figures.
 	Overview Overview
+	// Webhooks is the service of the organizations' and repositories' webhooks; nil serves none.
+	Webhooks Webhooks
 }
