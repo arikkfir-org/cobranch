@@ -71,14 +71,17 @@ func (s *Service) client(ctx context.Context, clientID string) (OAuthClient, []s
 	return OAuthClient{ID: clientID, Name: truncate(name, 100)}, doc.RedirectURIs, nil
 }
 
-// check refuses a document that isn't clientID's, lists no redirect, holds a secret or an endpoint method that proves
-// with one, or names grant or response types without the authorization code's.
+// check refuses a document that isn't clientID's, lists no redirect or one OAuth 2.1 refuses, holds a secret or an
+// endpoint method that proves with one, or names grant or response types without the authorization code's.
 func (d clientDocument) check(clientID string) error {
+	invalid := slices.IndexFunc(d.RedirectURIs, func(uri string) bool { return validRedirect(uri) != nil })
 	switch {
 	case d.ClientID != clientID:
 		return fmt.Errorf("%w: its client_id is not its URL", errClientDocument)
 	case len(d.RedirectURIs) == 0:
 		return fmt.Errorf("%w: it lists no redirect_uris", errClientDocument)
+	case invalid >= 0:
+		return fmt.Errorf("%w: redirect %q: %w", errClientDocument, d.RedirectURIs[invalid], validRedirect(d.RedirectURIs[invalid]))
 	case d.ClientSecret != "" || (d.TokenEndpointAuthMethod != "" && d.TokenEndpointAuthMethod != "none"):
 		return fmt.Errorf("%w: it proves itself with a secret", errClientDocument)
 	case d.GrantTypes != nil && !slices.Contains(d.GrantTypes, "authorization_code"):
@@ -87,6 +90,22 @@ func (d clientDocument) check(clientID string) error {
 		return fmt.Errorf("%w: its response_types leave out code", errClientDocument)
 	}
 	return nil
+}
+
+// validRedirect reports why uri can't be where an app's person is sent back to, or nil when it can: an https URL with
+// a host, or an http one to this computer, which a native app listens on (RFC 8252, section 7.3), with no user or
+// fragment. Anything else would carry the authorization code in the clear or run in the person's browser.
+func validRedirect(uri string) error {
+	u, err := url.Parse(uri)
+	switch {
+	case err != nil:
+		return fmt.Errorf("reading the redirect: %w", err)
+	case u.User != nil || u.Fragment != "" || strings.Contains(uri, "#"):
+		return errors.New("a redirect has no user or fragment")
+	case u.Scheme == "https" && u.Host != "", u.Scheme == "http" && Loopback(u.Hostname()):
+		return nil
+	}
+	return errors.New("a redirect is an https URL, or an http one to this computer")
 }
 
 // truncate is s cut to n runes.

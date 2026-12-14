@@ -66,7 +66,8 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
   fetches for the client's name and redirect addresses, as the protocol's current revision prefers. Claude publishes
   one. Dynamic Client Registration, which the protocol has deprecated, isn't built.
 - **PKCE on every flow,** and a code is good once, for a minute, at the redirect address the client registered. A
-  loopback address matches on any port, so Claude Code on a computer works.
+  loopback address matches on any port, so Claude Code on a computer works. A document whose redirect addresses aren't
+  all https, or http to the person's own computer, is refused.
 - **The person approves on a consent page** in the Console's look, at `/authorize/<request>`: who is asking (the
   client's name and its host), where it sends them back to, and what it gets. They pick **read only** or **read and
   write**, and may hold the grant to chosen organizations. A grant never exceeds what the person may do, and a read-only
