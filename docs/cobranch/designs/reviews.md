@@ -72,7 +72,7 @@ branches:
     requires:
       annotations: [ci/build]
       reviews:
-        approvals: 1   # approvals of the head, a person's or an agent's; 0 by default
+        approvals: 1   # approvals of the head, a person's, an agent's or an API key's; 0 by default
         ai: true       # the AI reviewer's own approval is required; false by default
 ```
 

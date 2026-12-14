@@ -34,6 +34,7 @@ import (
 	"cobranch.dev/internal/services/overview"
 	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
+	"cobranch.dev/internal/services/reviewers"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/webhooks"
 	"cobranch.dev/internal/system/buildinfo"
@@ -61,9 +62,9 @@ type api struct {
 }
 
 // services are the domain's services an API serves: sign-in's for the viewer's sessions, the organizations', the
-// repositories', their code's, their branches' chats, the organizations' agents, their secrets and webhooks, the
-// repositories' mirrors, publication checks and artifacts, the organizations' figures and the installation's
-// administration.
+// repositories', their code's, their branches' chats, the organizations' agents, their secrets, webhooks and
+// reviewers, the repositories' mirrors, publication checks and artifacts, the organizations' figures and the
+// installation's administration.
 type services struct {
 	sessions       *auth.Service
 	organizations  *orgs.Service
@@ -74,6 +75,7 @@ type services struct {
 	agents         *agents.Service
 	secrets        *secrets.Service
 	webhooks       *webhooks.Service
+	reviewers      *reviewers.Service
 	mirrors        *mirrors.Service
 	publication    *publication.Service
 	artifacts      *artifacts.Service
@@ -89,13 +91,14 @@ var (
 	// restServer serves the REST API, at every path but the health endpoints: an unknown one answers a problem.
 	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
 		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication,
-			s.artifacts, s.overview, rest.WithIDTokens(s.idTokens), rest.WithWebhooks(s.webhooks))
+			s.artifacts, s.overview, rest.WithIDTokens(s.idTokens), rest.WithWebhooks(s.webhooks),
+			rest.WithReviewers(s.reviewers))
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
 	graphqlServer = api{workload: "graphql-server", pattern: "/{$}", pages: console, follows: true, servesLogs: true, handler: func(version, pages string, s services) http.Handler {
 		return graphql.NewHandler(version, pages, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication, s.artifacts, s.overview,
-			graphql.WithWebhooks(s.webhooks))
+			graphql.WithWebhooks(s.webhooks), graphql.WithReviewers(s.reviewers))
 	}}
 	// adminServer serves the Admin API, which the Back-office's pages call, at every path but the health endpoints.
 	adminServer = api{workload: "admin-server", pattern: "/", pages: backOffice, handler: func(version, _ string, s services) http.Handler {
@@ -199,6 +202,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		agents:      agentService,
 		secrets:     secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
 		webhooks:    webhooks.NewService(postgres.NewWebhookStore(pool), authorizer, box).WithNotifier(changeHub).WithRESTURL(publicURL(cfg.REST)),
+		reviewers:   reviewers.NewService(postgres.NewReviewerStore(pool), authorizer).WithNotifier(changeHub),
 		mirrors:     mirrors.NewService(mirrorStore, authorizer).WithChecks(publicationService).WithNotifier(changeHub).WithGitHub(mirrorStore, box, gitHubClient(gitHubServerWait)),
 		publication: publicationService,
 		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),

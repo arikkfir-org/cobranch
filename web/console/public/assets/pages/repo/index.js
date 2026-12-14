@@ -1,5 +1,6 @@
 import { api } from "../../lib/api.js";
 import { archivedCount, archivedList, stateSwitch } from "../../lib/archived.js";
+import { autoMergedFor } from "../../lib/automerge.js";
 import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
@@ -92,14 +93,16 @@ function branchFilters(rows, none, states) {
 }
 
 // branchRow is a branch as a Branch row: its name, over what it would merge, when it moved and by whose head, and
-// where it stands; its status, the avatar of its head's author, and Archive for a viewer who may archive it, which asks
-// as the branch's page does and leaves the repository's branches drawn without it.
+// where it stands; Auto-merge while it merges by itself once Ready, its status, the avatar of its head's author, and
+// Archive for a viewer who may archive it, which asks as the branch's page does and leaves the repository's branches
+// drawn without it.
 function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
   const meta = branchMeta(b);
   const label = "Archive " + b.name;
   return h("li", { class: "branch-row" }, icon("git-branch"),
     h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name), h("span", { class: "row-meta", title: meta }, meta)),
+    b.autoMerge ? h("span", { class: "badge-quiet tone-info", title: "Merges by itself once Ready, for " + b.autoMerge.holder.displayName }, "Auto-merge") : null,
     b.status ? branchBadge(b.status) : null, author ? authorAvatar(author) : null,
     mayArchive(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
       onclick: () => archiveDialog({ org, path }, b, render) }, icon("archive")) : null);
@@ -111,8 +114,11 @@ function branchMeta(b) {
   const author = b.commit && b.commit.author;
   const by = author ? " by " + (author.principal ? author.principal.displayName : author.name) : "";
   if (!b.status) return "Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt) + by;
-  if (b.status === "merged") return "Merged" + (b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") + " " + fromNow(b.merge ? b.merge.at : b.updatedAt) +
-    " · archive it to tear down its environments";
+  if (b.status === "merged") {
+    const holder = autoMergedFor(b);
+    return "Merged" + (holder ? " automatically, for " + holder.displayName : b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") + " " +
+      fromNow(b.merge ? b.merge.at : b.updatedAt) + " · archive it to tear down its environments";
+  }
   if (b.ahead === undefined) return "Pushed " + fromNow(b.updatedAt) + by + " · working out what it would merge";
   if (!b.ahead) return "No commits ahead of " + b.base + " · created " + fromNow(b.createdAt);
   const notes = { blocked: () => { const c = b.checks.find((c) => !c.met); return c ? checkShort(b, c) : null; }, processing: () => processingWhat(b),

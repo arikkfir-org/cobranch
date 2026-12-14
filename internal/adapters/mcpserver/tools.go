@@ -6,7 +6,8 @@ import "slices"
 // coverage test as one no outside client calls, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools, repositoryTools, agentTools, artifactTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, reviewerTools, issueTools, organizationTools, repositoryTools,
+		agentTools, artifactTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -361,6 +362,22 @@ var webhookTools = []Tool{
 		Description: "Gives a webhook a new signing secret and answers it, this once; the old one stops signing at once. Takes webhooks.manage on it."},
 	{Name: "list_webhook_deliveries", Operation: "listWebhookDeliveries",
 		Description: "A page of a webhook's deliveries, newest first, kept 30 days: each event as its receiver got it, and how posting it went. A page with one after it answers nextCursor: pass it as cursor for the next. Takes webhooks.manage on it and reading what its events carry: repo.read where it lives, and issues.read there for issue.changed and message.posted."},
+}
+
+// reviewerTools manage an organization's reviewers, the agents that review its repositories' pushes, and read every
+// reviewer of a repository's pushes, of both levels.
+var reviewerTools = []Tool{
+	{Name: "list_reviewers", Operation: "listReviewers",
+		Description: "An organization's reviewers, oldest first: each an agent of its own, the repositories, branches and paths whose pushes it reviews, by patterns where a leading ! excludes, its instructions, whether its approval is required, and the repositories it takes today. Takes org.read."},
+	{Name: "create_reviewer", Operation: "createReviewer",
+		Description: "Adds a reviewer to an organization: agent names one of its own agents; repositories, branches and paths are patterns, everything when left out; instructions are added to the agent's own for these reviews; required makes its approval required wherever it reviews. A repository can't turn it off. Takes org.manage."},
+	{Name: "get_reviewer", Operation: "getReviewer", Description: "One of an organization's reviewers, by ID."},
+	{Name: "update_reviewer", Operation: "updateReviewer",
+		Description: "Changes one of an organization's reviewers: a field left out keeps its value, and a list set to null takes everything again (include, none). ifMatch is its etag or version, or * for whichever is there. Takes org.manage."},
+	{Name: "delete_reviewer", Operation: "deleteReviewer",
+		Description: "Removes one of an organization's reviewers; its agent stays. ifMatch is its etag or version, or * for whichever is there. Takes org.manage."},
+	{Name: "list_repository_reviewers", Operation: "listRepositoryReviewers",
+		Description: "Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main /cobranch.yaml declares under reviewers, each with its agent, the repository's own of that name before the organization's. Takes repo.read."},
 }
 
 // issueTools file and track an organization's issues, link branches to them, and manage its labels.

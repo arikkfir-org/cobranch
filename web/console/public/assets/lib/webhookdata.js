@@ -6,8 +6,9 @@ import { capitalized } from "./format.js";
 // eventKinds are the events a webhook may want, by the API's name and as the Console labels them, in the order its
 // Events field lists them: down the first column, then the second.
 export const eventKinds = [
-  ["push", "Push"], ["branch.merged", "Branch merged"], ["branch.status_changed", "Branch status changed"], ["review.submitted", "Review submitted"],
-  ["message.posted", "Message posted"], ["issue.changed", "Issue changed"], ["run.ended", "Run ended"], ["delivery.ended", "Delivery ended"],
+  ["push", "Push"], ["branch.merged", "Branch merged"], ["branch.status_changed", "Branch status changed"], ["auto_merge.changed", "Auto-merge changed"],
+  ["review.submitted", "Review submitted"], ["message.posted", "Message posted"], ["issue.changed", "Issue changed"], ["run.ended", "Run ended"],
+  ["delivery.ended", "Delivery ended"],
 ];
 export const kindLabels = new Map(eventKinds);
 
@@ -27,9 +28,17 @@ export const answered = (d) => {
 export const standingOf = (d) => d.state === "delivered" ? ["Delivered", "success"] : d.state === "failed" ? ["Failed", "danger"]
   : d.attemptCount ? ["Retrying", "warning"] : ["Pending", "info"];
 
-// eventTags are the events a webhook wants as tags, in the order of eventKinds, or one that says it wants every event.
-export const eventTags = (events) => events.length === eventKinds.length ? h("span", { class: "tag tone-info" }, "Every event")
-  : eventKinds.filter(([kind]) => events.includes(kind)).map(([, label]) => h("span", { class: "tag" }, label));
+// eventTags are the events a webhook wants as tags, in the order of eventKinds, or one that says it wants every event;
+// a kind the Console doesn't list yet follows by its API name.
+export const eventTags = (events) => {
+  const unlisted = events.filter((kind) => !kindLabels.has(kind)).map((kind) => h("span", { class: "tag" }, kind));
+  if (eventKinds.every(([kind]) => events.includes(kind))) return [h("span", { class: "tag tone-info" }, "Every event"), ...unlisted];
+  return [...eventKinds.filter(([kind]) => events.includes(kind)).map(([, label]) => h("span", { class: "tag" }, label)), ...unlisted];
+};
+
+// wantedEvents are the events a webhook's form sends: the kinds checked, and those of the webhook's own the Console
+// doesn't list yet, which it has no box for and so keeps.
+export const wantedEvents = (checked, current = []) => [...checked, ...current.filter((kind) => !kindLabels.has(kind))];
 
 // tryWord is how a delivery's tries count, as its line says it.
 const tryWord = (n) => n === 1 ? "the first try" : "try " + n;
