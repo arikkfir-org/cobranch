@@ -57,6 +57,9 @@ BEGIN
     IF actor = OLD.id THEN
         actor := '00000000-0000-7000-8000-000000000002';
     END IF;
+    -- The branches first, in the order a push locks them, then their auto-merges, as every other change of them does.
+    PERFORM 1 FROM branches b WHERE b.id IN (SELECT a.branch_id FROM auto_merges a WHERE a.principal_id = OLD.id) ORDER BY b.id
+        FOR UPDATE OF b;
     FOR ended IN DELETE FROM auto_merges a WHERE a.principal_id = OLD.id RETURNING a.branch_id, a.method LOOP
         WITH b AS (
             UPDATE branches b SET auto_merge_ended = jsonb_build_object('reason', 'holder_cannot_merge', 'at', now(), 'head', b.head,
