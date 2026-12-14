@@ -200,3 +200,32 @@ func TestAppsManageNoSessionsOrTokens(t *testing.T) {
 		t.Error("an app that reads reads no repository")
 	}
 }
+
+func TestRefuseReadOnlyApps(t *testing.T) {
+	app := func(access auth.OAuthAccess) context.Context {
+		return auth.WithViewer(context.Background(), auth.Authentication{
+			Credential: auth.Credential{Kind: auth.CredentialOAuth, OAuth: auth.OAuthGrant{Access: access}}})
+	}
+	tests := []struct {
+		name    string
+		ctx     context.Context
+		wantErr error
+	}{
+		{name: "nobody signed in", ctx: context.Background()},
+		{name: "a person signed in", ctx: auth.WithViewer(context.Background(), auth.Authentication{Session: auth.Session{ID: uuid.New()}})},
+		{name: "a personal token", ctx: auth.WithViewer(context.Background(), auth.Authentication{Credential: auth.Credential{Kind: auth.CredentialPersonalToken}})},
+		{name: "an app that reads and writes", ctx: app(auth.OAuthWrite)},
+		{name: "an app that only reads", ctx: app(auth.OAuthRead), wantErr: auth.ErrReadOnlyApp},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := auth.RefuseReadOnlyApps(tt.ctx)
+			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil) != (err == nil) {
+				t.Fatalf("RefuseReadOnlyApps() = %v, want %v", err, tt.wantErr)
+			}
+			if err != nil && !errors.Is(err, auth.ErrForbidden) {
+				t.Errorf("RefuseReadOnlyApps() = %v, want it to be ErrForbidden too", err)
+			}
+		})
+	}
+}

@@ -69,7 +69,9 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
   loopback address matches on any port, so Claude Code on a computer works.
 - **The person approves on a consent page** in the Console's look, at `/authorize/<request>`: who is asking (the
   client's name and its host), where it sends them back to, and what it gets. They pick **read only** or **read and
-  write**, and may hold the grant to chosen organizations. A grant never exceeds what the person may do. A request the
+  write**, and may hold the grant to chosen organizations. A grant never exceeds what the person may do, and a read-only
+  one changes nothing: the REST API refuses its every write and GraphQL its every mutation, those a person makes without
+  a permission too, such as leaving an organization. A request the
   Auth server can't put to them, such as one whose redirect address the client's document doesn't list, shows why
   instead, and nothing is shared.
 - **Tokens are Cobranch credentials like the others:** an access token (`cbo_`) that lasts an hour and a refresh token

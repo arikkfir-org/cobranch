@@ -105,7 +105,8 @@ func handlerName(operationID string) string {
 // credential gets 404 from every other operation there, but asking to join, as if it weren't there: a visitor reads
 // what is public and changes nothing. A visitor's request draws on its address's allowances (drawVisitor), and answers
 // 429 past them. A caller who asks for a preview (server.PreviewHeader) reads as preview lets them or refuses them
-// (previewed). Without the OpenAPI document every operation takes a credential.
+// (previewed). An app its person let only read gets 403 from every operation that changes anything
+// (auth.RefuseReadOnlyApps). Without the OpenAPI document every operation takes a credential.
 func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 	admissions, err := operationAdmissions()
 	if err != nil {
@@ -123,6 +124,8 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 				ctx, err = previewed(r.Context(), admissions[r.Pattern], scope, preview)
 			} else if ctx, err = a.admitted(r.Context(), r, admissions[r.Pattern]); err == nil && auth.Visiting(ctx) {
 				err = drawVisitor(ctx, costly[r.Pattern])
+			} else if err == nil && isChange(r) {
+				err = auth.RefuseReadOnlyApps(ctx)
 			}
 			var limited *server.RateLimitedError
 			switch {
@@ -130,6 +133,8 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 				w.Header().Set("Retry-After", strconv.Itoa(limited.RetryAfterSeconds()))
 				writeProblem(w, r, http.StatusTooManyRequests, "rate.limited", "Too many "+limited.Allowance.String()+
 					" from this address: try again in "+strconv.Itoa(limited.RetryAfterSeconds())+" seconds.")
+			case errors.Is(err, auth.ErrReadOnlyApp):
+				writeProblem(w, r, http.StatusForbidden, "app.read_only", "The app may only read: its person let it read, not change.")
 			case err != nil:
 				internalError(w, r, err)
 			default:
@@ -137,6 +142,11 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 			}
 		})
 	}
+}
+
+// isChange reports whether r asks for a change: any method but GET, HEAD and OPTIONS.
+func isChange(r *http.Request) bool {
+	return r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
 }
 
 // drawVisitor takes a visitor's request from its address's requests, and a costly read from its costly reads too, or

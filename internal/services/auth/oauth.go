@@ -214,6 +214,20 @@ func refuseApps(ctx context.Context) error {
 	return nil
 }
 
+// ErrReadOnlyApp is a change asked with the token of an app its person let only read.
+var ErrReadOnlyApp = fmt.Errorf("%w: the app's person let it only read", ErrForbidden)
+
+// RefuseReadOnlyApps is ErrReadOnlyApp under the token of an app its person let only read, and nil under any other
+// credential. Such an app keeps only its person's OAuthReadPermissions (oauthNarrowed), but a person also changes what
+// is theirs without a permission (their preferences, memberships, invitations and own conversations), so the APIs ask
+// it before every change, whatever it changes.
+func RefuseReadOnlyApps(ctx context.Context) error {
+	if v, ok := Viewer(ctx); ok && v.Credential.Kind == CredentialOAuth && v.Credential.OAuth.Access != OAuthWrite {
+		return ErrReadOnlyApp
+	}
+	return nil
+}
+
 // withQuery is address with values added to its query; values that are empty are left out.
 func withQuery(address string, values url.Values) string {
 	u, err := url.Parse(address)

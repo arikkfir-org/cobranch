@@ -45,7 +45,7 @@ In Claude's apps, add a custom connector with the MCP server's URL and no creden
 
 | | |
 | --- | --- |
-| What it may do | Read only: it reads what you may read. Read and write: it does what you may do. Either way it never manages your tokens, keys, sessions or apps, nor the installation |
+| What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do. Either way it never manages your tokens, keys, sessions or apps, nor the installation |
 | Where | All your organizations, including those you join later, or only the ones you pick |
 
 Claude then acts as you, and what it does is recorded as yours. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.
@@ -137,7 +137,8 @@ The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the
 | --- | --- |
 | `401` when connecting | The request carries no bearer token, something that is neither an API key, a personal token nor an OAuth access token, or one that is unknown, expired or revoked. With `urls.auth`, the answer tells the client where to sign in. |
 | Cobranch can't ask you about this app | The app's client document couldn't be read, or doesn't list the address the app asked to send you back to. Nothing was shared. |
-| `auth.forbidden` signed in with OAuth | You allowed read only, or held the grant to other organizations. Sign in again to choose otherwise. |
+| `auth.forbidden` signed in with OAuth | You held the grant to other organizations, or you may not do it yourself. Sign in again to choose otherwise. |
+| `app.read_only` signed in with OAuth | You allowed read only, so the app changes nothing. Sign in again to allow read and write. |
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
 | A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
