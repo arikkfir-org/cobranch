@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 60 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 103 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 104 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -350,7 +350,7 @@ only cue.
 
 ## Screens
 
-One hundred and three screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and four screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -449,10 +449,11 @@ Researcher waits for a task.
 | [Settings · Webhooks · Add webhook](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-91729) | Adding a webhook, in a dialog: its receiver's HTTPS URL, the events in two columns, the body as JSON or wrapped as text, and up to four headers whose values are sealed |
 | [Settings · Webhooks · Add webhook · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94660) | The same in dark |
 | [Settings · Webhooks · Change webhook](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-92216) | Changing one: its sealed headers by name, kept unless a new value is typed, and New signing secret |
+| [Settings · Webhooks · Change webhook · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=463-106577) | The same in dark |
 | [Settings · Webhooks · Signing secret](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-92686) | A webhook's signing secret, shown once above the list, with Copy and I copied it |
-| [Settings · Webhooks · Signing secret · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94775) | The same in dark |
+| [Settings · Webhooks · Signing secret · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94878) | The same in dark |
 | [Settings · Webhooks · Deliveries](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93043) | A webhook's newest deliveries, in a dialog: when each event was queued, its kind, how it stands and what answered its tries |
-| [Settings · Webhooks · Deliveries · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94878) | The same in dark |
+| [Settings · Webhooks · Deliveries · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94775) | The same in dark |
 | [Settings · Webhooks · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93534) | An organization with no webhook yet |
 | [Settings · Usage](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9789) | What the organization uses against the installation's limits, and each repository's Git data |
 | [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, then its repositories' agents, read-only |
