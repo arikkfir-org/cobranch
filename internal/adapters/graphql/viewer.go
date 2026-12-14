@@ -9,6 +9,7 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // unauthenticated is the error code of a field that needs a signed-in viewer and has Anonymous.
@@ -50,6 +51,9 @@ func (r *Resolver) changeUsername(ctx context.Context, username string, expected
 	}
 	version := auth.AnyVersion
 	if expectedVersion != nil {
+		if *expectedVersion < 1 {
+			return nil, fail(ctx, &orgs.ValidationError{Field: "expectedVersion", Code: "version.invalid", Message: "a version, from 1"}, "", "")
+		}
 		version = int64(*expectedVersion)
 	}
 	u, err := r.Sessions.ChangeUsername(ctx, v, version, username)

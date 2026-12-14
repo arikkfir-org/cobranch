@@ -122,6 +122,7 @@ type ComplexityRoot struct {
 		DisplayName func(childComplexity int) int
 		ID          func(childComplexity int) int
 		Kind        func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	Agent struct {
@@ -256,11 +257,13 @@ type ComplexityRoot struct {
 		Kind        func(childComplexity int) int
 		PrincipalID func(childComplexity int) int
 		Role        func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	ArtifactPrincipal struct {
 		DisplayName func(childComplexity int) int
 		ID          func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	ArtifactRepository struct {
@@ -629,6 +632,7 @@ type ComplexityRoot struct {
 		DisplayName func(childComplexity int) int
 		Kind        func(childComplexity int) int
 		PrincipalID func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	Home struct {
@@ -772,6 +776,7 @@ type ComplexityRoot struct {
 	IssuePrincipal struct {
 		DisplayName func(childComplexity int) int
 		ID          func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	IssueRepository struct {
@@ -811,6 +816,7 @@ type ComplexityRoot struct {
 		OrganizationSlug func(childComplexity int) int
 		UserID           func(childComplexity int) int
 		UserName         func(childComplexity int) int
+		UserUsername     func(childComplexity int) int
 	}
 
 	Label struct {
@@ -861,6 +867,7 @@ type ComplexityRoot struct {
 		JoinedAt    func(childComplexity int) int
 		Roles       func(childComplexity int) int
 		UserID      func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	MergeRequirements struct {
@@ -1272,6 +1279,7 @@ type ComplexityRoot struct {
 	PrincipalRef struct {
 		DisplayName func(childComplexity int) int
 		ID          func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	PublicationCheck struct {
@@ -1442,6 +1450,7 @@ type ComplexityRoot struct {
 		Kind        func(childComplexity int) int
 		PrincipalID func(childComplexity int) int
 		Roles       func(childComplexity int) int
+		Username    func(childComplexity int) int
 	}
 
 	RepositoryGrant struct {
@@ -2387,6 +2396,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Actor.Kind(childComplexity), true
+	case "Actor.username":
+		if e.ComplexityRoot.Actor.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Actor.Username(childComplexity), true
 
 	case "Agent.builtIn":
 		if e.ComplexityRoot.Agent.BuiltIn == nil {
@@ -3014,6 +3029,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArtifactGrant.Role(childComplexity), true
+	case "ArtifactGrant.username":
+		if e.ComplexityRoot.ArtifactGrant.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArtifactGrant.Username(childComplexity), true
 
 	case "ArtifactPrincipal.displayName":
 		if e.ComplexityRoot.ArtifactPrincipal.DisplayName == nil {
@@ -3027,6 +3048,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArtifactPrincipal.ID(childComplexity), true
+	case "ArtifactPrincipal.username":
+		if e.ComplexityRoot.ArtifactPrincipal.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArtifactPrincipal.Username(childComplexity), true
 
 	case "ArtifactRepository.id":
 		if e.ComplexityRoot.ArtifactRepository.ID == nil {
@@ -4611,6 +4638,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Grantee.PrincipalID(childComplexity), true
+	case "Grantee.username":
+		if e.ComplexityRoot.Grantee.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Grantee.Username(childComplexity), true
 
 	case "Home.public":
 		if e.ComplexityRoot.Home.Public == nil {
@@ -5151,6 +5184,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssuePrincipal.ID(childComplexity), true
+	case "IssuePrincipal.username":
+		if e.ComplexityRoot.IssuePrincipal.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssuePrincipal.Username(childComplexity), true
 
 	case "IssueRepository.id":
 		if e.ComplexityRoot.IssueRepository.ID == nil {
@@ -5317,6 +5356,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.JoinRequest.UserName(childComplexity), true
+	case "JoinRequest.userUsername":
+		if e.ComplexityRoot.JoinRequest.UserUsername == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JoinRequest.UserUsername(childComplexity), true
 
 	case "Label.color":
 		if e.ComplexityRoot.Label.Color == nil {
@@ -5532,6 +5577,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Member.UserID(childComplexity), true
+	case "Member.username":
+		if e.ComplexityRoot.Member.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Member.Username(childComplexity), true
 
 	case "MergeRequirements.annotations":
 		if e.ComplexityRoot.MergeRequirements.Annotations == nil {
@@ -8178,6 +8229,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PrincipalRef.ID(childComplexity), true
+	case "PrincipalRef.username":
+		if e.ComplexityRoot.PrincipalRef.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PrincipalRef.Username(childComplexity), true
 
 	case "PublicationCheck.annotationCount":
 		if e.ComplexityRoot.PublicationCheck.AnnotationCount == nil {
@@ -9224,6 +9281,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RepositoryAccess.Roles(childComplexity), true
+	case "RepositoryAccess.username":
+		if e.ComplexityRoot.RepositoryAccess.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RepositoryAccess.Username(childComplexity), true
 
 	case "RepositoryGrant.role":
 		if e.ComplexityRoot.RepositoryGrant.Role == nil {
@@ -11459,6 +11522,8 @@ type ArtifactRepository {
 type ArtifactPrincipal {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "A version of an artifact, which never changes."
@@ -11498,6 +11563,8 @@ type ArtifactGrant {
   "user, api_key or agent."
   kind: String!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   role: ArtifactRole!
 }
 
@@ -12635,6 +12702,8 @@ type Person {
 type PrincipalRef {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "The push that first brought a commit."
@@ -12735,6 +12804,8 @@ enum ActivityKind {
 type Actor {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   "The principal's kind, such as user, agent, job, api_key or target; empty once it is gone."
   kind: String!
 }
@@ -13320,6 +13391,8 @@ input LabelPatch {
 type IssuePrincipal {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "The task an issue's agent assignee works on it in."
@@ -14246,6 +14319,8 @@ type RepositoryAccess {
   "user, api_key, job or agent."
   kind: String!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   "The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach."
   roles: [Role!]!
   "Every role that reaches the repository, how and since when; its grants on the repository first, then its roles at the organization."
@@ -14752,6 +14827,8 @@ input RoleInput {
 type Member {
   userID: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   joinedAt: Time!
   roles: [Role!]!
 }
@@ -14778,6 +14855,8 @@ type JoinRequest {
   organizationName: String!
   userID: ID!
   userName: String!
+  "The requester's username; null for one who holds none."
+  userUsername: String
   note: String!
   createdAt: Time!
   expiresAt: Time!
@@ -14874,6 +14953,8 @@ type Grantee {
   "user, api_key, job or agent."
   kind: String!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "What makes a secret."
@@ -15313,6 +15394,8 @@ func (ec *executionContext) childFields_Actor(ctx context.Context, field graphql
 		return ec.fieldContext_Actor_id(ctx, field)
 	case "displayName":
 		return ec.fieldContext_Actor_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_Actor_username(ctx, field)
 	case "kind":
 		return ec.fieldContext_Actor_kind(ctx, field)
 	}
@@ -15581,6 +15664,8 @@ func (ec *executionContext) childFields_ArtifactGrant(ctx context.Context, field
 		return ec.fieldContext_ArtifactGrant_kind(ctx, field)
 	case "displayName":
 		return ec.fieldContext_ArtifactGrant_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_ArtifactGrant_username(ctx, field)
 	case "role":
 		return ec.fieldContext_ArtifactGrant_role(ctx, field)
 	}
@@ -15593,6 +15678,8 @@ func (ec *executionContext) childFields_ArtifactPrincipal(ctx context.Context, f
 		return ec.fieldContext_ArtifactPrincipal_id(ctx, field)
 	case "displayName":
 		return ec.fieldContext_ArtifactPrincipal_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_ArtifactPrincipal_username(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ArtifactPrincipal", field.Name)
 }
@@ -16329,6 +16416,8 @@ func (ec *executionContext) childFields_Grantee(ctx context.Context, field graph
 		return ec.fieldContext_Grantee_kind(ctx, field)
 	case "displayName":
 		return ec.fieldContext_Grantee_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_Grantee_username(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Grantee", field.Name)
 }
@@ -16615,6 +16704,8 @@ func (ec *executionContext) childFields_IssuePrincipal(ctx context.Context, fiel
 		return ec.fieldContext_IssuePrincipal_id(ctx, field)
 	case "displayName":
 		return ec.fieldContext_IssuePrincipal_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_IssuePrincipal_username(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type IssuePrincipal", field.Name)
 }
@@ -16687,6 +16778,8 @@ func (ec *executionContext) childFields_JoinRequest(ctx context.Context, field g
 		return ec.fieldContext_JoinRequest_userID(ctx, field)
 	case "userName":
 		return ec.fieldContext_JoinRequest_userName(ctx, field)
+	case "userUsername":
+		return ec.fieldContext_JoinRequest_userUsername(ctx, field)
 	case "note":
 		return ec.fieldContext_JoinRequest_note(ctx, field)
 	case "createdAt":
@@ -16789,6 +16882,8 @@ func (ec *executionContext) childFields_Member(ctx context.Context, field graphq
 		return ec.fieldContext_Member_userID(ctx, field)
 	case "displayName":
 		return ec.fieldContext_Member_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_Member_username(ctx, field)
 	case "joinedAt":
 		return ec.fieldContext_Member_joinedAt(ctx, field)
 	case "roles":
@@ -17363,6 +17458,8 @@ func (ec *executionContext) childFields_PrincipalRef(ctx context.Context, field 
 		return ec.fieldContext_PrincipalRef_id(ctx, field)
 	case "displayName":
 		return ec.fieldContext_PrincipalRef_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_PrincipalRef_username(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PrincipalRef", field.Name)
 }
@@ -17675,6 +17772,8 @@ func (ec *executionContext) childFields_RepositoryAccess(ctx context.Context, fi
 		return ec.fieldContext_RepositoryAccess_kind(ctx, field)
 	case "displayName":
 		return ec.fieldContext_RepositoryAccess_displayName(ctx, field)
+	case "username":
+		return ec.fieldContext_RepositoryAccess_username(ctx, field)
 	case "roles":
 		return ec.fieldContext_RepositoryAccess_roles(ctx, field)
 	case "grants":
@@ -24890,6 +24989,29 @@ func (ec *executionContext) fieldContext_Actor_displayName(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Actor", field, false, false, "String")
 }
 
+func (ec *executionContext) _Actor_username(ctx context.Context, field graphql.CollectedField, obj *Actor) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Actor_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Actor_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Actor", field, false, false, "String")
+}
+
 func (ec *executionContext) _Actor_kind(ctx context.Context, field graphql.CollectedField, obj *Actor) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -27444,6 +27566,29 @@ func (ec *executionContext) fieldContext_ArtifactGrant_displayName(_ context.Con
 	return graphql.NewScalarFieldContext("ArtifactGrant", field, false, false, "String")
 }
 
+func (ec *executionContext) _ArtifactGrant_username(ctx context.Context, field graphql.CollectedField, obj *ArtifactGrant) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArtifactGrant_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ArtifactGrant_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArtifactGrant", field, false, false, "String")
+}
+
 func (ec *executionContext) _ArtifactGrant_role(ctx context.Context, field graphql.CollectedField, obj *ArtifactGrant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -27510,6 +27655,29 @@ func (ec *executionContext) _ArtifactPrincipal_displayName(ctx context.Context, 
 	)
 }
 func (ec *executionContext) fieldContext_ArtifactPrincipal_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArtifactPrincipal", field, false, false, "String")
+}
+
+func (ec *executionContext) _ArtifactPrincipal_username(ctx context.Context, field graphql.CollectedField, obj *ArtifactPrincipal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArtifactPrincipal_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ArtifactPrincipal_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ArtifactPrincipal", field, false, false, "String")
 }
 
@@ -33895,6 +34063,29 @@ func (ec *executionContext) fieldContext_Grantee_displayName(_ context.Context, 
 	return graphql.NewScalarFieldContext("Grantee", field, false, false, "String")
 }
 
+func (ec *executionContext) _Grantee_username(ctx context.Context, field graphql.CollectedField, obj *Grantee) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Grantee_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Grantee_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Grantee", field, false, false, "String")
+}
+
 func (ec *executionContext) _Home_yours(ctx context.Context, field graphql.CollectedField, obj *Home) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -36083,6 +36274,29 @@ func (ec *executionContext) fieldContext_IssuePrincipal_displayName(_ context.Co
 	return graphql.NewScalarFieldContext("IssuePrincipal", field, false, false, "String")
 }
 
+func (ec *executionContext) _IssuePrincipal_username(ctx context.Context, field graphql.CollectedField, obj *IssuePrincipal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssuePrincipal_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssuePrincipal_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("IssuePrincipal", field, false, false, "String")
+}
+
 func (ec *executionContext) _IssueRepository_id(ctx context.Context, field graphql.CollectedField, obj *IssueRepository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -36632,6 +36846,29 @@ func (ec *executionContext) _JoinRequest_userName(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_JoinRequest_userName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JoinRequest", field, false, false, "String")
+}
+
+func (ec *executionContext) _JoinRequest_userUsername(ctx context.Context, field graphql.CollectedField, obj *JoinRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JoinRequest_userUsername(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserUsername, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_JoinRequest_userUsername(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("JoinRequest", field, false, false, "String")
 }
 
@@ -37469,6 +37706,29 @@ func (ec *executionContext) _Member_displayName(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_Member_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Member", field, false, false, "String")
+}
+
+func (ec *executionContext) _Member_username(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Member_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Member_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Member", field, false, false, "String")
 }
 
@@ -48138,6 +48398,29 @@ func (ec *executionContext) fieldContext_PrincipalRef_displayName(_ context.Cont
 	return graphql.NewScalarFieldContext("PrincipalRef", field, false, false, "String")
 }
 
+func (ec *executionContext) _PrincipalRef_username(ctx context.Context, field graphql.CollectedField, obj *PrincipalRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PrincipalRef_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PrincipalRef_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PrincipalRef", field, false, false, "String")
+}
+
 func (ec *executionContext) _PublicationCheck_findings(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -52375,6 +52658,29 @@ func (ec *executionContext) _RepositoryAccess_displayName(ctx context.Context, f
 	)
 }
 func (ec *executionContext) fieldContext_RepositoryAccess_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RepositoryAccess", field, false, false, "String")
+}
+
+func (ec *executionContext) _RepositoryAccess_username(ctx context.Context, field graphql.CollectedField, obj *RepositoryAccess) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RepositoryAccess_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RepositoryAccess_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("RepositoryAccess", field, false, false, "String")
 }
 
@@ -62906,6 +63212,11 @@ func (ec *executionContext) _Actor(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "username":
+			out.Values[i] = ec._Actor_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "kind":
 			out.Values[i] = ec._Actor_kind(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -63725,6 +64036,11 @@ func (ec *executionContext) _ArtifactGrant(ctx context.Context, sel ast.Selectio
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "username":
+			out.Values[i] = ec._ArtifactGrant_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "role":
 			out.Values[i] = ec._ArtifactGrant_role(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -63766,6 +64082,11 @@ func (ec *executionContext) _ArtifactPrincipal(ctx context.Context, sel ast.Sele
 		case "displayName":
 			out.Values[i] = ec._ArtifactPrincipal_displayName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._ArtifactPrincipal_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -66094,6 +66415,11 @@ func (ec *executionContext) _Grantee(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "username":
+			out.Values[i] = ec._Grantee_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -67059,6 +67385,11 @@ func (ec *executionContext) _IssuePrincipal(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "username":
+			out.Values[i] = ec._IssuePrincipal_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -67289,6 +67620,11 @@ func (ec *executionContext) _JoinRequest(ctx context.Context, sel ast.SelectionS
 		case "userName":
 			out.Values[i] = ec._JoinRequest_userName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userUsername":
+			out.Values[i] = ec._JoinRequest_userUsername(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "note":
@@ -67609,6 +67945,11 @@ func (ec *executionContext) _Member(ctx context.Context, sel ast.SelectionSet, o
 		case "displayName":
 			out.Values[i] = ec._Member_displayName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._Member_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "joinedAt":
@@ -70353,6 +70694,11 @@ func (ec *executionContext) _PrincipalRef(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "username":
+			out.Values[i] = ec._PrincipalRef_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -71399,6 +71745,11 @@ func (ec *executionContext) _RepositoryAccess(ctx context.Context, sel ast.Selec
 		case "displayName":
 			out.Values[i] = ec._RepositoryAccess_displayName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._RepositoryAccess_username(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "roles":

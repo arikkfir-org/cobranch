@@ -131,19 +131,21 @@ func (q *Queries) HoldTask(ctx context.Context, reason string, iD uuid.UUID) err
 }
 
 const reviewTasksAt = `-- name: ReviewTasksAt :many
-SELECT DISTINCT ON (t.branch_id, t.agent_id) t.branch_id, t.agent_id, a.name AS agent_name, t.number, t.state, t.reason
+SELECT DISTINCT ON (t.branch_id, t.agent_id) t.branch_id, t.agent_id, a.name AS agent_name, p.username AS agent_username, t.number, t.state, t.reason
 FROM agent_tasks t JOIN branches b ON b.id = t.branch_id AND b.head = t.sha JOIN agents a ON a.principal_id = t.agent_id
+    JOIN principals p ON p.id = t.agent_id
 WHERE t.branch_id = ANY ($1::uuid[]) AND t.kind = 'review'
 ORDER BY t.branch_id, t.agent_id, t.number DESC
 `
 
 type ReviewTasksAtRow struct {
-	BranchID  *uuid.UUID
-	AgentID   uuid.UUID
-	AgentName string
-	Number    int64
-	State     string
-	Reason    string
+	BranchID      *uuid.UUID
+	AgentID       uuid.UUID
+	AgentName     string
+	AgentUsername *string
+	Number        int64
+	State         string
+	Reason        string
 }
 
 // ReviewTasksAt finds the latest review task of each agent of each of the branches at the head the branch is at, with
@@ -161,6 +163,7 @@ func (q *Queries) ReviewTasksAt(ctx context.Context, branchIds []uuid.UUID) ([]R
 			&i.BranchID,
 			&i.AgentID,
 			&i.AgentName,
+			&i.AgentUsername,
 			&i.Number,
 			&i.State,
 			&i.Reason,

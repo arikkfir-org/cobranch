@@ -116,6 +116,8 @@ type ActivityPage struct {
 type Actor struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 	// The principal's kind, such as user, agent, job, api_key or target; empty once it is gone.
 	Kind string `json:"kind"`
 }
@@ -348,9 +350,11 @@ type ArtifactAccess struct {
 type ArtifactGrant struct {
 	PrincipalID string `json:"principalID"`
 	// user, api_key or agent.
-	Kind        string       `json:"kind"`
-	DisplayName string       `json:"displayName"`
-	Role        ArtifactRole `json:"role"`
+	Kind        string `json:"kind"`
+	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string      `json:"username,omitempty"`
+	Role     ArtifactRole `json:"role"`
 }
 
 // The fields of an artifact a change sets; those it leaves out stay as they are.
@@ -367,6 +371,8 @@ type ArtifactPatch struct {
 type ArtifactPrincipal struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The repository an artifact is attached to.
@@ -960,6 +966,8 @@ type Grantee struct {
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The installation's home as a viewer sees it. Each group is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug.
@@ -1208,6 +1216,8 @@ type IssuePatch struct {
 type IssuePrincipal struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The repository an issue is about.
@@ -1255,15 +1265,17 @@ type Job struct {
 
 // A user's request to join an organization, waiting for one of its member managers.
 type JoinRequest struct {
-	ID               string    `json:"id"`
-	OrganizationID   string    `json:"organizationID"`
-	OrganizationSlug string    `json:"organizationSlug"`
-	OrganizationName string    `json:"organizationName"`
-	UserID           string    `json:"userID"`
-	UserName         string    `json:"userName"`
-	Note             string    `json:"note"`
-	CreatedAt        time.Time `json:"createdAt"`
-	ExpiresAt        time.Time `json:"expiresAt"`
+	ID               string `json:"id"`
+	OrganizationID   string `json:"organizationID"`
+	OrganizationSlug string `json:"organizationSlug"`
+	OrganizationName string `json:"organizationName"`
+	UserID           string `json:"userID"`
+	UserName         string `json:"userName"`
+	// The requester's username; null for one who holds none.
+	UserUsername *string   `json:"userUsername,omitempty"`
+	Note         string    `json:"note"`
+	CreatedAt    time.Time `json:"createdAt"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 }
 
 // One of an organization's labels, which its issues carry.
@@ -1360,10 +1372,12 @@ type MarkdownDiff struct {
 
 // A user who belongs to an organization, with the roles they hold there.
 type Member struct {
-	UserID      string    `json:"userID"`
-	DisplayName string    `json:"displayName"`
-	JoinedAt    time.Time `json:"joinedAt"`
-	Roles       []*Role   `json:"roles"`
+	UserID      string `json:"userID"`
+	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string   `json:"username,omitempty"`
+	JoinedAt time.Time `json:"joinedAt"`
+	Roles    []*Role   `json:"roles"`
 }
 
 // How to merge a branch into its base.
@@ -1969,6 +1983,8 @@ type PreferencesPatch struct {
 type PrincipalRef struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret.
@@ -2240,6 +2256,8 @@ type RepositoryAccess struct {
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 	// The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach.
 	Roles []*Role `json:"roles"`
 	// Every role that reaches the repository, how and since when; its grants on the repository first, then its roles at the organization.

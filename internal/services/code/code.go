@@ -23,6 +23,8 @@ import (
 type Principal struct {
 	ID          uuid.UUID
 	DisplayName string
+	// Username is its username; empty for one that holds none, such as a user with no login or a job.
+	Username string
 }
 
 // Person is a commit's author or committer as the commit writes them, with the zone their time was written in, such

@@ -26,6 +26,8 @@ func TestUsernames(t *testing.T) {
 			wantBody: []string{`"code":"CONFLICT"`, `"reason":"username.taken"`}},
 		{name: "from a version gone by", as: auth.KindUser, query: `mutation { changeUsername(username: "alice-a", expectedVersion: 7) { username } }`,
 			wantBody: []string{`"code":"CONFLICT"`, `"reason":"precondition.failed"`}},
+		{name: "from a version below 1", as: auth.KindUser, query: `mutation { changeUsername(username: "alice-a", expectedVersion: -1) { username } }`,
+			wantBody: []string{`"code":"BAD_USER_INPUT"`, `"reason":"version.invalid"`}},
 		{name: "a reserved one", as: auth.KindUser, query: `mutation { changeUsername(username: "root") { username } }`,
 			wantBody: []string{`"code":"BAD_USER_INPUT"`, `"reason":"username.reserved"`}},
 		{name: "as an API key", as: auth.KindAPIKey, query: `mutation { changeUsername(username: "alice-a") { username } }`,

@@ -187,7 +187,8 @@ func insertReview(ctx context.Context, q *queries.Queries, actor uuid.UUID, t ag
 		Sha: &t.SHA}); err != nil {
 		return code.ReviewTask{}, fmt.Errorf("recording the review: %w", err)
 	}
-	out := code.ReviewTask{Agent: code.Principal{ID: t.Agent.ID, DisplayName: t.Agent.DisplayName}, TaskNumber: number, State: code.ReviewQueued}
+	out := code.ReviewTask{Agent: code.Principal{ID: t.Agent.ID, DisplayName: t.Agent.DisplayName, Username: t.Agent.Username},
+		TaskNumber: number, State: code.ReviewQueued}
 	if wait {
 		if err := q.HoldTask(ctx, outsideReason, t.ID); err != nil {
 			return code.ReviewTask{}, fmt.Errorf("holding the review for a member: %w", err)

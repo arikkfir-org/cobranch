@@ -4,19 +4,19 @@ VALUES (@id, @org_id, @user_id, @note, @created_at, @expires_at);
 
 -- JoinRequest finds a join request with its organization's slug and name and its user's display name.
 -- name: JoinRequest :one
-SELECT sqlc.embed(j), o.slug, o.name, p.display_name FROM join_requests j
+SELECT sqlc.embed(j), o.slug, o.name, p.display_name, p.username FROM join_requests j
     JOIN organizations o ON o.id = j.org_id JOIN principals p ON p.id = j.user_id
 WHERE j.id = $1;
 
 -- PendingJoinRequests lists the requests waiting at an organization, oldest first.
 -- name: PendingJoinRequests :many
-SELECT sqlc.embed(j), o.slug, o.name, p.display_name FROM join_requests j
+SELECT sqlc.embed(j), o.slug, o.name, p.display_name, p.username FROM join_requests j
     JOIN organizations o ON o.id = j.org_id JOIN principals p ON p.id = j.user_id
 WHERE j.org_id = $1 AND j.state = 'pending' AND j.expires_at > @now::timestamptz ORDER BY j.created_at, j.id;
 
 -- JoinRequestsOf lists a user's requests that wait, oldest first.
 -- name: JoinRequestsOf :many
-SELECT sqlc.embed(j), o.slug, o.name, p.display_name FROM join_requests j
+SELECT sqlc.embed(j), o.slug, o.name, p.display_name, p.username FROM join_requests j
     JOIN organizations o ON o.id = j.org_id JOIN principals p ON p.id = j.user_id
 WHERE j.user_id = $1 AND j.state = 'pending' AND j.expires_at > @now::timestamptz ORDER BY j.created_at, j.id;
 

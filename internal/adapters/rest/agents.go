@@ -40,7 +40,7 @@ func agentPrincipal(p *agents.Principal) *Principal {
 	if p == nil {
 		return nil
 	}
-	return &Principal{Id: p.ID, DisplayName: p.DisplayName}
+	return &Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // optionalID is a pointer to id, or nil for uuid.Nil.

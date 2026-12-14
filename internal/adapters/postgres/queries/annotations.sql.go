@@ -12,7 +12,7 @@ import (
 )
 
 const annotationForUpdate = `-- name: AnnotationForUpdate :one
-SELECT a.id, a.org_id, a.repo_id, a.sha, a.name, a.status, a.summary, a.link, a.created_by, a.created_at, a.updated_at, a.started_at, a.completed_at, a.version, p.display_name AS principal_display_name
+SELECT a.id, a.org_id, a.repo_id, a.sha, a.name, a.status, a.summary, a.link, a.created_by, a.created_at, a.updated_at, a.started_at, a.completed_at, a.version, p.display_name AS principal_display_name, p.username AS principal_username
 FROM annotations a LEFT JOIN principals p ON p.id = a.created_by
 WHERE a.repo_id = $1 AND a.sha = $2 AND a.name = $3
 FOR UPDATE OF a
@@ -21,6 +21,7 @@ FOR UPDATE OF a
 type AnnotationForUpdateRow struct {
 	Annotation           Annotation
 	PrincipalDisplayName *string
+	PrincipalUsername    *string
 }
 
 // AnnotationForUpdate finds the annotation of a name on one of a repository's commits, with the display name of the
@@ -44,12 +45,13 @@ func (q *Queries) AnnotationForUpdate(ctx context.Context, repoID uuid.UUID, sha
 		&i.Annotation.CompletedAt,
 		&i.Annotation.Version,
 		&i.PrincipalDisplayName,
+		&i.PrincipalUsername,
 	)
 	return i, err
 }
 
 const annotationsOf = `-- name: AnnotationsOf :many
-SELECT a.id, a.org_id, a.repo_id, a.sha, a.name, a.status, a.summary, a.link, a.created_by, a.created_at, a.updated_at, a.started_at, a.completed_at, a.version, p.display_name AS principal_display_name
+SELECT a.id, a.org_id, a.repo_id, a.sha, a.name, a.status, a.summary, a.link, a.created_by, a.created_at, a.updated_at, a.started_at, a.completed_at, a.version, p.display_name AS principal_display_name, p.username AS principal_username
 FROM annotations a LEFT JOIN principals p ON p.id = a.created_by
 WHERE a.repo_id = $1 AND a.sha = ANY ($2::text[])
 ORDER BY a.sha, a.name
@@ -58,6 +60,7 @@ ORDER BY a.sha, a.name
 type AnnotationsOfRow struct {
 	Annotation           Annotation
 	PrincipalDisplayName *string
+	PrincipalUsername    *string
 }
 
 // AnnotationsOf lists the annotations on those of a repository's commits that shas name, by commit and name, with the
@@ -87,6 +90,7 @@ func (q *Queries) AnnotationsOf(ctx context.Context, repoID uuid.UUID, shas []st
 			&i.Annotation.CompletedAt,
 			&i.Annotation.Version,
 			&i.PrincipalDisplayName,
+			&i.PrincipalUsername,
 		); err != nil {
 			return nil, err
 		}

@@ -152,7 +152,7 @@ func (s *CodeStore) withLatest(ctx context.Context, envs []code.Environment) err
 	}
 	latest := make(map[uuid.UUID]code.Delivery, len(rows))
 	for _, r := range rows {
-		latest[r.Delivery.EnvironmentID] = deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject)
+		latest[r.Delivery.EnvironmentID] = deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.StartedByUsername, r.Subject)
 	}
 	for i := range envs {
 		if d, ok := latest[envs[i].ID]; ok {
@@ -181,7 +181,7 @@ func (s *CodeStore) Deliveries(ctx context.Context, repoID, environmentID uuid.U
 	}
 	out := make([]code.Delivery, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject))
+		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.StartedByUsername, r.Subject))
 	}
 	return out, nil
 }
@@ -203,7 +203,7 @@ func (s *CodeStore) ArchivedBranchDeliveries(ctx context.Context, repoID, branch
 	}
 	out := make([]code.Delivery, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject))
+		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.StartedByUsername, r.Subject))
 	}
 	return out, nil
 }
@@ -217,7 +217,7 @@ func (s *CodeStore) Delivery(ctx context.Context, repoID uuid.UUID, number int64
 	if err != nil {
 		return code.Delivery{}, fmt.Errorf("finding delivery #%d: %w", number, err)
 	}
-	return deliveryView(row.Delivery, row.TargetName, row.Branch, row.StartedByName, row.Subject), nil
+	return deliveryView(row.Delivery, row.TargetName, row.Branch, row.StartedByName, row.StartedByUsername, row.Subject), nil
 }
 
 // DeliveryRoots lists the roots of the repository's delivery with the number, in the order it planned them
@@ -426,12 +426,12 @@ func environmentView(e queries.Environment, target string) code.Environment {
 	return out
 }
 
-// deliveryView is the domain's view of a deliveries row, of target's environment of branch, started by who
-// startedBy names, if anyone, delivering a commit of subject.
-func deliveryView(d queries.Delivery, target, branch string, startedBy *string, subject string) code.Delivery {
+// deliveryView is the domain's view of a deliveries row, of target's environment of branch, started by who startedBy
+// and startedByUsername name, if anyone, delivering a commit of subject.
+func deliveryView(d queries.Delivery, target, branch string, startedBy, startedByUsername *string, subject string) code.Delivery {
 	out := code.Delivery{ID: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: target, Branch: branch,
 		Subject: subject, Kind: code.DeliveryKind(d.Kind), Trigger: code.DeliveryTrigger(d.Trigger), PushID: d.PushID,
-		State: code.DeliveryState(d.State), Reason: d.Reason, StartedBy: principalOf(d.StartedBy, startedBy),
+		State: code.DeliveryState(d.State), Reason: d.Reason, StartedBy: principalOf(d.StartedBy, startedBy, startedByUsername),
 		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version, DryRun: d.DryRun}
 	if d.Sha != nil {
 		out.SHA = *d.Sha

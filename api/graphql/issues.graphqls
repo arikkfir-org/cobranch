@@ -212,6 +212,8 @@ input LabelPatch {
 type IssuePrincipal {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "The task an issue's agent assignee works on it in."

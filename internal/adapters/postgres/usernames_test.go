@@ -28,6 +28,12 @@ func usernameOf(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
 	return derefString(username)
 }
 
+// wrongUsername says whether username, which a read answered for principal id, is empty or isn't the one id holds.
+func wrongUsername(t *testing.T, pool *pgxpool.Pool, id uuid.UUID, username string) bool {
+	t.Helper()
+	return username == "" || username != usernameOf(t, pool, id)
+}
+
 // TestAuthStoreSignUpUsername signs people up in turn, each taking the first numbering of their username that nobody
 // holds and that isn't reserved.
 func TestAuthStoreSignUpUsername(t *testing.T) {
@@ -129,6 +135,7 @@ func TestAgentStoreCreateUsername(t *testing.T) {
 	t.Parallel()
 	f := newAgentFixture(t)
 	person := usernameOf(t, f.pool, f.olivia)
+	f.otherOrganizationsAgent(t, "Lookout")
 	tests := []struct {
 		name      string
 		agentName string
@@ -142,6 +149,8 @@ func TestAgentStoreCreateUsername(t *testing.T) {
 		{name: "after the slug when a person holds its name", agentName: person, want: "acme-" + person},
 		{name: "numbered when that is taken too", agentName: "keeper!", want: "acme-keeper-2"},
 		{name: "one another holds", agentName: "Ranger", username: "scout", wantErr: auth.ErrUsernameTaken},
+		{name: "after the slug when another organization's agent holds its name", agentName: "Lookout", want: "acme-lookout"},
+		{name: "one another organization's agent holds", agentName: "Watcher", username: "lookout", wantErr: auth.ErrUsernameTaken},
 	}
 	for _, tt := range tests { // in order: each meets the usernames the ones before it took
 		t.Run(tt.name, func(t *testing.T) {
@@ -203,6 +212,10 @@ func TestGitStoreRepositoryAgentUsernames(t *testing.T) {
 		{name: "an agent under an organization agent's username", push: f.mainTo(t, shaB, f.shaD, agentsFile+"  scout:\n"),
 			refused: fmt.Sprintf("/cobranch.yaml: line %d: agent scout: the username scout is another's, a person's or an agent's; name the agent otherwise",
 				strings.Count(agentsFile, "\n")+1)},
+		{name: "an agent under another organization's agent's username", push: f.mainTo(t, shaB, f.shaD, agentsFile+"  lookout:\n"),
+			before: func(t *testing.T) { f.otherOrganizationsAgent(t, "Lookout") },
+			refused: fmt.Sprintf("/cobranch.yaml: line %d: agent lookout: the username lookout is another's, a person's or an agent's; name the agent otherwise",
+				strings.Count(agentsFile, "\n")+1)},
 		{name: "main drops writer, freeing its username", push: f.mainTo(t, shaB, f.shaD, checkerFile), want: map[string]string{"checker": "checker", "writer": ""}},
 		{name: "writer back once another took its username", push: f.mainTo(t, f.shaD, shaB, agentsFile),
 			before: func(t *testing.T) {
@@ -243,6 +256,16 @@ func TestGitStoreRepositoryAgentUsernames(t *testing.T) {
 			t.Errorf("%s: checker is %s, want the same principal, %s", s.name, id, checker)
 		}
 	}
+}
+
+// otherOrganizationsAgent records an agent called name in organization globex, which Olivia creates for it: one the
+// transactions pinned to Acme don't read, whose username Acme's agents may not take all the same.
+func (f *agentFixture) otherOrganizationsAgent(t *testing.T, name string) {
+	t.Helper()
+	ctx := context.Background()
+	globex := newOrganization("globex")
+	must(t, NewOrgStore(f.pool).Create(ctx, f.olivia, globex, 0))
+	must(t, f.a.CreateAgent(ctx, f.olivia, agents.Agent{ID: v7(), OrgID: globex.ID, Name: name, CreatedBy: &agents.Principal{ID: f.olivia}}))
 }
 
 // repoAgentUsernames maps website's agents' names to their usernames, empty for none.

@@ -49,7 +49,7 @@ func (s *CodeStore) Activity(ctx context.Context, orgID uuid.UUID, repoIDs []uui
 // activityOf is the domain's view of an event or a delivery's end OrganizationActivity read: a push that brought
 // branches into the default branch is a merge.
 func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
-	a := code.Activity{ID: r.ID, At: r.At, Kind: activityKinds[r.Kind], Actor: code.Actor{ID: r.ActorID, DisplayName: r.ActorName, Kind: r.ActorKind},
+	a := code.Activity{ID: r.ID, At: r.At, Kind: activityKinds[r.Kind], Actor: code.Actor{ID: r.ActorID, DisplayName: r.ActorName, Username: orEmpty(r.ActorUsername), Kind: r.ActorKind},
 		RepoID: r.RepoID, Repo: r.RepoSlug}
 	switch a.Kind {
 	case code.ActivityPushed:

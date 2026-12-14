@@ -27,9 +27,10 @@ UPDATE principals SET display_name = @display_name, username = @username WHERE i
 -- name: VerifyEmail :execrows
 UPDATE principal_emails SET verified = true WHERE email = $1 AND principal_id = $2;
 
--- UsernameTaken reports whether a principal holds username.
+-- UsernameTaken reports whether a person or an agent anywhere in the installation holds username, whichever
+-- organization the transaction is pinned to.
 -- name: UsernameTaken :one
-SELECT EXISTS (SELECT 1 FROM principals WHERE username = @username::text);
+SELECT username_taken(@username::text)::boolean AS taken;
 
 -- SetUsername gives principal id username, when it is at version, or at any version when version is negative, and
 -- answers its new version; no row otherwise.

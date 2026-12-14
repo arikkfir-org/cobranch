@@ -14,14 +14,15 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// modelProvider is the domain's view of a model_providers row, with its secret's and its creator's names.
-func modelProvider(p queries.ModelProvider, secretName, creator *string) agents.ModelProvider {
+// modelProvider is the domain's view of a model_providers row, with its secret's and its creator's names and its
+// creator's username.
+func modelProvider(p queries.ModelProvider, secretName, creator, creatorUsername *string) agents.ModelProvider {
 	out := agents.ModelProvider{OrgID: p.OrgID, Name: p.Provider, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, Version: p.Version}
 	if p.SecretID != nil && secretName != nil {
 		out.SecretID, out.SecretName = *p.SecretID, *secretName
 	}
 	if p.CreatedBy != nil && creator != nil {
-		out.CreatedBy = &agents.Principal{ID: *p.CreatedBy, DisplayName: *creator}
+		out.CreatedBy = &agents.Principal{ID: *p.CreatedBy, DisplayName: *creator, Username: orEmpty(creatorUsername)}
 	}
 	return out
 }
@@ -34,7 +35,7 @@ func (s *AgentStore) ModelProviders(ctx context.Context, orgID uuid.UUID) ([]age
 	}
 	out := make([]agents.ModelProvider, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, modelProvider(r.ModelProvider, r.SecretName, r.CreatorName))
+		out = append(out, modelProvider(r.ModelProvider, r.SecretName, r.CreatorName, r.CreatorUsername))
 	}
 	return out, nil
 }
@@ -50,7 +51,7 @@ func findModelProvider(ctx context.Context, q *queries.Queries, orgID uuid.UUID,
 	if err != nil {
 		return agents.ModelProvider{}, fmt.Errorf("finding model provider %s: %w", name, notFound(err))
 	}
-	return modelProvider(r.ModelProvider, r.SecretName, r.CreatorName), nil
+	return modelProvider(r.ModelProvider, r.SecretName, r.CreatorName, r.CreatorUsername), nil
 }
 
 // SetModelProvider adds the provider for actor with its secret, or names another secret for the one there, under its

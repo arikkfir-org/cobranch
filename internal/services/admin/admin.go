@@ -46,7 +46,9 @@ type Organization struct {
 type User struct {
 	ID          uuid.UUID
 	DisplayName string
-	Emails      []auth.Email
+	// Username is their username; empty for one who never signed in.
+	Username string
+	Emails   []auth.Email
 	// Issuers are the identity providers' issuers the user signs in with.
 	Issuers []string
 	// Roles names the roles the user holds at the installation.

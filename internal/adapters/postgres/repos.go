@@ -249,7 +249,8 @@ func (s *RepoStore) Access(ctx context.Context, repoID uuid.UUID) ([]repos.Acces
 	var out []repos.Access
 	for _, r := range rows {
 		if len(out) == 0 || out[len(out)-1].Principal.ID != r.PrincipalID {
-			out = append(out, repos.Access{Principal: repos.Principal{ID: r.PrincipalID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName}})
+			out = append(out, repos.Access{Principal: repos.Principal{ID: r.PrincipalID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName,
+				Username: orEmpty(r.Username)}})
 		}
 		last := &out[len(out)-1]
 		through := repos.ThroughRepository
@@ -281,7 +282,8 @@ func (s *RepoStore) Principal(ctx context.Context, orgID, principalID uuid.UUID)
 	if err != nil {
 		return repos.Principal{}, wrapRepo("finding the principal", err)
 	}
-	return repos.Principal{ID: row.ID, Kind: auth.Kind(row.Kind), DisplayName: row.DisplayName, Declared: row.Declared}, nil
+	return repos.Principal{ID: row.ID, Kind: auth.Kind(row.Kind), DisplayName: row.DisplayName, Username: orEmpty(row.Username),
+		Declared: row.Declared}, nil
 }
 
 // Grant gives the principal the role on the repository. It holds the organization's lock, as every grant does, so

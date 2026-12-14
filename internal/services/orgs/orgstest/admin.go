@@ -59,7 +59,7 @@ func (s *Store) AllUsers(_ context.Context, page admin.Page) ([]admin.User, erro
 		if !holds(page.Query, append([]string{s.Names[id]}, s.Emails[id]...)...) || len(out) == page.Limit {
 			continue
 		}
-		u := admin.User{ID: id, DisplayName: s.Names[id]}
+		u := admin.User{ID: id, DisplayName: s.Names[id], Username: s.Usernames[id]}
 		for _, e := range s.Emails[id] {
 			u.Emails = append(u.Emails, auth.Email{Email: e, Verified: true})
 		}

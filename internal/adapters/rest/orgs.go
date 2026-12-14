@@ -230,7 +230,7 @@ func invitation(i orgs.Invitation) Invitation {
 
 func joinRequest(r orgs.JoinRequest) JoinRequest {
 	return JoinRequest{Id: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, OrgName: r.OrgName, UserID: r.UserID, UserName: r.UserName,
-		Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
+		UserUsername: optional(r.UserUsername), Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
 }
 
 // mapAll applies f to each of in.
@@ -595,7 +595,7 @@ func (a api) ListMembers(ctx context.Context, req ListMembersRequestObject) (Lis
 	}, func(list []orgs.Member) (ListMembersResponseObject, bool, error) {
 		out := ListMembers200JSONResponse{}
 		out.Body.Members = mapAll(list, func(m orgs.Member) Member {
-			apiMember := Member{UserID: m.UserID, DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
+			apiMember := Member{UserID: m.UserID, DisplayName: m.DisplayName, Username: optional(m.Username), JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
 			if m.Email != "" {
 				apiMember.Email = &m.Email
 			}

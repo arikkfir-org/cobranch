@@ -80,8 +80,8 @@ func (q *Queries) OrgAgentNamed(ctx context.Context, orgID uuid.UUID, username s
 }
 
 const orgReviewer = `-- name: OrgReviewer :one
-SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, coalesce(p.username, '')::text AS agent_username, r.required, r.repositories,
-    r.branches, r.paths, r.instructions, r.include, r.max_diff_lines, r.version, r.created_by, r.created_at, r.updated_by, r.updated_at
+SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, p.username AS agent_username, r.required, r.repositories, r.branches, r.paths, r.instructions, r.include,
+    r.max_diff_lines, r.version, r.created_by, r.created_at, r.updated_by, r.updated_at
 FROM org_reviewers r JOIN agents a ON a.principal_id = r.agent_id JOIN principals p ON p.id = r.agent_id
 WHERE r.id = $1 AND r.org_id = $2
 `
@@ -91,7 +91,7 @@ type OrgReviewerRow struct {
 	OrgID         uuid.UUID
 	AgentID       uuid.UUID
 	AgentName     string
-	AgentUsername string
+	AgentUsername *string
 	Required      bool
 	Repositories  []string
 	Branches      []string
@@ -150,8 +150,8 @@ func (q *Queries) OrgReviewerForUpdate(ctx context.Context, iD uuid.UUID, orgID 
 }
 
 const orgReviewers = `-- name: OrgReviewers :many
-SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, coalesce(p.username, '')::text AS agent_username, r.required, r.repositories,
-    r.branches, r.paths, r.instructions, r.include, r.max_diff_lines, r.version, r.created_by, r.created_at, r.updated_by, r.updated_at
+SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, p.username AS agent_username, r.required, r.repositories, r.branches, r.paths, r.instructions, r.include,
+    r.max_diff_lines, r.version, r.created_by, r.created_at, r.updated_by, r.updated_at
 FROM org_reviewers r JOIN agents a ON a.principal_id = r.agent_id JOIN principals p ON p.id = r.agent_id
 WHERE r.org_id = $1 ORDER BY r.created_at, r.id
 `
@@ -161,7 +161,7 @@ type OrgReviewersRow struct {
 	OrgID         uuid.UUID
 	AgentID       uuid.UUID
 	AgentName     string
-	AgentUsername string
+	AgentUsername *string
 	Required      bool
 	Repositories  []string
 	Branches      []string

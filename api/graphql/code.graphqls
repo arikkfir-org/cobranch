@@ -893,6 +893,8 @@ type Person {
 type PrincipalRef {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "The push that first brought a commit."
@@ -993,6 +995,8 @@ enum ActivityKind {
 type Actor {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   "The principal's kind, such as user, agent, job, api_key or target; empty once it is gone."
   kind: String!
 }

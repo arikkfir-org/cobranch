@@ -35,7 +35,8 @@ func TestCodeStoreSetAnnotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.Principal == nil || first.Principal.ID != f.max || first.Principal.DisplayName == "" || first.Status != code.AnnotationInProgress ||
+	if first.Principal == nil || first.Principal.ID != f.max || first.Principal.DisplayName == "" ||
+		wrongUsername(t, f.pool, f.max, first.Principal.Username) || first.Status != code.AnnotationInProgress ||
 		first.Summary != "About ci/build" || first.CompletedAt != nil || first.Version != 1 {
 		t.Fatalf("SetAnnotation() = %+v", first)
 	}

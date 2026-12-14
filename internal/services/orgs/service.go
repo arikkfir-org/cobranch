@@ -740,7 +740,7 @@ func (s *Service) RequestToJoin(ctx context.Context, v Viewer, slug, note string
 	}
 	now := s.now()
 	req := JoinRequest{ID: id, OrgID: org.ID, OrgSlug: org.Slug, OrgName: org.Name, UserID: v.ID, UserName: v.DisplayName,
-		Note: note, State: StatePending, CreatedAt: now, ExpiresAt: now.Add(JoinRequestLifetime)}
+		UserUsername: v.Username, Note: note, State: StatePending, CreatedAt: now, ExpiresAt: now.Add(JoinRequestLifetime)}
 	if err := s.store.Request(ctx, v.ID, req); err != nil {
 		return JoinRequest{}, wrap("recording the request", err)
 	}

@@ -348,7 +348,7 @@ func annotationsAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, sh
 	}
 	out := map[string][]code.Annotation{}
 	for _, r := range rows {
-		out[r.Annotation.Sha] = append(out[r.Annotation.Sha], annotationOf(r.Annotation, r.PrincipalDisplayName))
+		out[r.Annotation.Sha] = append(out[r.Annotation.Sha], annotationOf(r.Annotation, r.PrincipalDisplayName, r.PrincipalUsername))
 	}
 	return out, nil
 }
@@ -525,7 +525,8 @@ func reviewTasksOf(rows []queries.ReviewTasksAtRow) map[uuid.UUID][]code.ReviewT
 	out := map[uuid.UUID][]code.ReviewTask{}
 	for _, r := range rows {
 		if r.BranchID != nil {
-			out[*r.BranchID] = append(out[*r.BranchID], code.ReviewTask{Agent: code.Principal{ID: r.AgentID, DisplayName: r.AgentName},
+			out[*r.BranchID] = append(out[*r.BranchID], code.ReviewTask{Agent: code.Principal{ID: r.AgentID, DisplayName: r.AgentName,
+				Username: orEmpty(r.AgentUsername)},
 				TaskNumber: r.Number, State: code.ReviewTaskState(r.State), Reason: r.Reason})
 		}
 	}

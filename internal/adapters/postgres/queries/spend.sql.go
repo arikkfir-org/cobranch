@@ -30,19 +30,19 @@ WITH queued AS (
     FROM queued q WHERE q.shown
     ORDER BY q.agent_id, q.spent DESC, q.number DESC
 )
-SELECT ag.principal_id, ag.name, ag.provider, ag.model, coalesce(ag.cap, 0)::bigint AS cap,
+SELECT ag.principal_id, ag.name, p.username, ag.provider, ag.model, coalesce(ag.cap, 0)::bigint AS cap,
     count(q.number)::bigint AS tasks,
     count(q.number) FILTER (WHERE q.cap_reached)::bigint AS failed_on_cap,
     count(q.number) FILTER (WHERE q.state IN ('queued', 'running', 'waiting'))::bigint AS active,
     coalesce(max(c.spent), 0)::bigint AS spent,
     coalesce(max(cl.number), 0)::bigint AS costliest_number, coalesce(max(cl.title), '')::text AS costliest_title,
     coalesce(max(cl.spent), 0)::bigint AS costliest_spent
-FROM agents ag
+FROM agents ag JOIN principals p ON p.id = ag.principal_id
     LEFT JOIN queued q ON q.agent_id = ag.principal_id
     LEFT JOIN calls c ON c.agent_id = ag.principal_id
     LEFT JOIN costliest cl ON cl.agent_id = ag.principal_id
 WHERE ag.org_id = $1
-GROUP BY ag.principal_id
+GROUP BY ag.principal_id, p.username
 ORDER BY lower(ag.name), ag.principal_id
 `
 
@@ -58,6 +58,7 @@ type AgentSpendParams struct {
 type AgentSpendRow struct {
 	PrincipalID     uuid.UUID
 	Name            string
+	Username        *string
 	Provider        *string
 	Model           *string
 	Cap             int64
@@ -94,6 +95,7 @@ func (q *Queries) AgentSpend(ctx context.Context, arg AgentSpendParams) ([]Agent
 		if err := rows.Scan(
 			&i.PrincipalID,
 			&i.Name,
+			&i.Username,
 			&i.Provider,
 			&i.Model,
 			&i.Cap,

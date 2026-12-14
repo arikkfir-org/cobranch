@@ -241,6 +241,9 @@ type Me struct {
 
 	// Permissions The permissions the user holds at the installation, such as installation.manage.
 	Permissions []string `json:"permissions"`
+
+	// Username The username that names them installation-wide; absent for one who holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // MirrorsPolicy Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
@@ -512,6 +515,9 @@ type User struct {
 	// Roles The roles the user holds at the installation, by name.
 	Roles     []string `json:"roles"`
 	Suspended bool     `json:"suspended"`
+
+	// Username The username that names them installation-wide; absent for one who holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // Cursor defines model for cursor.

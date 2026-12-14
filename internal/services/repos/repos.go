@@ -115,6 +115,8 @@ type Principal struct {
 	ID          uuid.UUID
 	Kind        auth.Kind
 	DisplayName string
+	// Username is its username; empty for a principal that holds none, such as an API key.
+	Username string
 	// Declared says whether it is a repository's agent, whose permissions its main's /cobranch.yaml declares.
 	Declared bool
 }

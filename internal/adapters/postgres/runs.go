@@ -86,7 +86,7 @@ func setJobAnnotation(ctx context.Context, q *queries.Queries, orgID, jobID, rep
 	if err != nil {
 		return "", fmt.Errorf("changing annotation %s: %w", name, err)
 	}
-	return "", annotationEvent(ctx, q, orgID, jobID, "set", repoID, annotationOf(updatedAnnotation, &row.Principal.DisplayName))
+	return "", annotationEvent(ctx, q, orgID, jobID, "set", repoID, annotationOf(updatedAnnotation, &row.Principal.DisplayName, &row.Principal.Username))
 }
 
 // insertRun records a run of the job its principal names, numbered number, in state for reason.
@@ -125,11 +125,11 @@ func (s *CodeStore) Runs(ctx context.Context, repoID uuid.UUID, q code.RunsQuery
 	}
 	out := make([]code.Run, 0, len(rows))
 	for _, r := range rows {
-		run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, r.JobRun, r.JobName, r.StartedByName)
+		run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, r.JobRun, r.JobName, r.StartedByName, r.StartedByUsername)
 		if err != nil {
 			return nil, err
 		}
-		run.CausedBy = actorOf(r.CausedByID, r.CausedByName, r.CausedByKind)
+		run.CausedBy = actorOf(r.CausedByID, r.CausedByName, r.CausedByUsername, r.CausedByKind)
 		out = append(out, run)
 	}
 	if err := withTasks(ctx, s.db.Of(Repositories, repoID), out); err != nil {
@@ -198,11 +198,11 @@ func (s *CodeStore) Run(ctx context.Context, repoID uuid.UUID, number int64) (co
 	if err != nil {
 		return code.Run{}, fmt.Errorf("finding run #%d: %w", number, err)
 	}
-	run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, row.JobRun, row.JobName, row.StartedByName)
+	run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, row.JobRun, row.JobName, row.StartedByName, row.StartedByUsername)
 	if err != nil {
 		return code.Run{}, err
 	}
-	run.CausedBy = actorOf(row.CausedByID, row.CausedByName, row.CausedByKind)
+	run.CausedBy = actorOf(row.CausedByID, row.CausedByName, row.CausedByUsername, row.CausedByKind)
 	runs := []code.Run{run}
 	if err := withTasks(ctx, s.db.Of(Repositories, repoID), runs); err != nil {
 		return code.Run{}, err
@@ -462,11 +462,11 @@ func runForUpdate(ctx context.Context, q *queries.Queries, repoID uuid.UUID, num
 	return row, nil
 }
 
-// runOf is the domain's view of a job_runs row, with its job's name and who started it, if anyone; the number of the
-// run that caused it is read when there is one.
-func runOf(ctx context.Context, q *queries.Queries, r queries.JobRun, job string, startedBy *string) (code.Run, error) {
+// runOf is the domain's view of a job_runs row, with its job's name and the display name and username of who started
+// it, if anyone; the number of the run that caused it is read when there is one.
+func runOf(ctx context.Context, q *queries.Queries, r queries.JobRun, job string, startedBy, startedByUsername *string) (code.Run, error) {
 	out := code.Run{ID: r.ID, RepoID: r.RepoID, OrgID: r.OrgID, Number: r.Number, Job: code.Principal{ID: r.JobID, DisplayName: job}, SHA: r.Sha, Ref: r.Ref,
-		State: jobs.State(r.State), Reason: r.Reason, StartedBy: principalOf(r.StartedBy, startedBy), QueuedAt: r.QueuedAt,
+		State: jobs.State(r.State), Reason: r.Reason, StartedBy: principalOf(r.StartedBy, startedBy, startedByUsername), QueuedAt: r.QueuedAt,
 		StartedAt: r.StartedAt, EndedAt: r.EndedAt, IDTokensIssued: r.IDTokensIssued, Version: r.Version}
 	if err := json.Unmarshal(r.Trigger, &out.Trigger); err != nil {
 		return code.Run{}, fmt.Errorf("decoding run #%d's trigger: %w", r.Number, err)

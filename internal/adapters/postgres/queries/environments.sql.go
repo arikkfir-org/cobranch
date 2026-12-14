@@ -34,7 +34,7 @@ func (q *Queries) ActiveDeliveryAt(ctx context.Context, environmentID uuid.UUID,
 }
 
 const archivedBranchDeliveries = `-- name: ArchivedBranchDeliveries :many
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM branches b JOIN environments e ON e.repo_id = b.repo_id AND e.branch = b.name
     JOIN deliveries d ON d.environment_id = e.id JOIN delivery_targets t ON t.principal_id = e.target_id
@@ -57,11 +57,12 @@ type ArchivedBranchDeliveriesParams struct {
 }
 
 type ArchivedBranchDeliveriesRow struct {
-	Delivery      Delivery
-	TargetName    string
-	Branch        string
-	StartedByName *string
-	Subject       string
+	Delivery          Delivery
+	TargetName        string
+	Branch            string
+	StartedByName     *string
+	StartedByUsername *string
+	Subject           string
 }
 
 // ArchivedBranchDeliveries lists a page of an archived branch's deliveries, newest first, from before a number (0 for
@@ -107,6 +108,7 @@ func (q *Queries) ArchivedBranchDeliveries(ctx context.Context, arg ArchivedBran
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
+			&i.StartedByUsername,
 			&i.Subject,
 		); err != nil {
 			return nil, err
@@ -160,7 +162,7 @@ func (q *Queries) ClusterSecrets(ctx context.Context, repoID uuid.UUID, ids []uu
 }
 
 const deliveriesOf = `-- name: DeliveriesOf :many
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -178,11 +180,12 @@ type DeliveriesOfParams struct {
 }
 
 type DeliveriesOfRow struct {
-	Delivery      Delivery
-	TargetName    string
-	Branch        string
-	StartedByName *string
-	Subject       string
+	Delivery          Delivery
+	TargetName        string
+	Branch            string
+	StartedByName     *string
+	StartedByUsername *string
+	Subject           string
 }
 
 // DeliveriesOf lists a page of an environment's deliveries, newest first, from before a number (0 for the newest), of
@@ -225,6 +228,7 @@ func (q *Queries) DeliveriesOf(ctx context.Context, arg DeliveriesOfParams) ([]D
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
+			&i.StartedByUsername,
 			&i.Subject,
 		); err != nil {
 			return nil, err
@@ -238,7 +242,7 @@ func (q *Queries) DeliveriesOf(ctx context.Context, arg DeliveriesOfParams) ([]D
 }
 
 const deliveryByNumber = `-- name: DeliveryByNumber :one
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -246,11 +250,12 @@ WHERE d.repo_id = $1 AND d.number = $2
 `
 
 type DeliveryByNumberRow struct {
-	Delivery      Delivery
-	TargetName    string
-	Branch        string
-	StartedByName *string
-	Subject       string
+	Delivery          Delivery
+	TargetName        string
+	Branch            string
+	StartedByName     *string
+	StartedByUsername *string
+	Subject           string
 }
 
 func (q *Queries) DeliveryByNumber(ctx context.Context, repoID uuid.UUID, number int64) (DeliveryByNumberRow, error) {
@@ -280,6 +285,7 @@ func (q *Queries) DeliveryByNumber(ctx context.Context, repoID uuid.UUID, number
 		&i.TargetName,
 		&i.Branch,
 		&i.StartedByName,
+		&i.StartedByUsername,
 		&i.Subject,
 	)
 	return i, err
@@ -835,7 +841,7 @@ func (q *Queries) InventoryOf(ctx context.Context, environmentID uuid.UUID) ([]I
 }
 
 const latestDeliveries = `-- name: LatestDeliveries :many
-SELECT DISTINCT ON (d.environment_id) d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT DISTINCT ON (d.environment_id) d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -844,11 +850,12 @@ ORDER BY d.environment_id, d.number DESC
 `
 
 type LatestDeliveriesRow struct {
-	Delivery      Delivery
-	TargetName    string
-	Branch        string
-	StartedByName *string
-	Subject       string
+	Delivery          Delivery
+	TargetName        string
+	Branch            string
+	StartedByName     *string
+	StartedByUsername *string
+	Subject           string
 }
 
 // LatestDeliveries finds the newest delivery of each of some environments, with its environment's target and branch,
@@ -886,6 +893,7 @@ func (q *Queries) LatestDeliveries(ctx context.Context, ids []uuid.UUID) ([]Late
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
+			&i.StartedByUsername,
 			&i.Subject,
 		); err != nil {
 			return nil, err

@@ -128,6 +128,7 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `request_to_join`, `list_join_requests`, `approve_join_request`, `decline_join_request`, `list_my_join_requests` | Asks to join; the requests that wait; approves or declines one; the caller's own |
 | `list_api_keys`, `create_api_key`, `delete_api_key` | An organization's API keys with their roles and secrets; makes one, answering its secret once; deletes one |
 | `grant_api_key_role`, `revoke_api_key_role`, `rotate_api_key`, `revoke_api_key_secret` | Gives or takes a key's role; gives it a new secret beside the old; revokes a secret |
+| `update_me`, `check_username` | Changes the caller's username, freeing their old one at once; whether a person or an agent holds a username, without saying who |
 | `get_my_preferences`, `update_my_preferences`, `get_my_usage` | The caller's preferences, such as the Console's theme; changes them; what the caller takes of their own limits |
 | `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens and SSH keys; ends a session; revokes a token |
 | `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |
@@ -157,7 +158,7 @@ A secret's value goes in and never comes out: no tool answers it. Reading a repo
 
 | Tool | What it does |
 | --- | --- |
-| `list_agents`, `create_agent`, `get_agent`, `update_agent`, `delete_agent` | An organization's agents; makes one with its instructions and grants; one of them; changes its name, instructions or spending cap; deletes it |
+| `list_agents`, `create_agent`, `get_agent`, `update_agent`, `delete_agent` | An organization's agents; makes one with its instructions and grants; one of them; changes its name, username, instructions or spending cap; deletes it |
 | `set_agent_image`, `set_agent_model`, `set_agent_secrets` | The image an agent's tasks run in; the model it runs on; the secrets its tasks receive |
 | `list_tasks`, `assign_task`, `get_task`, `cancel_task` | An organization's tasks, by agent, repository, branch or state; assigns an agent a task, perhaps in a branch's chat thread; one of them; cancels it |
 | `list_task_transcript`, `get_task_transcript_entry` | What a task's agent did, entry by entry |

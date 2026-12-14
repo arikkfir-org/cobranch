@@ -81,7 +81,8 @@ func TestIssueStoreCreate(t *testing.T) {
 	got := f.create(t, first)
 	if got.Number != 1 || got.Key != "ACME" || got.OrgSlug != "acme" || got.Identifier() != "ACME-1" || got.Assignee == nil ||
 		got.Assignee.DisplayName == "" || got.Repository == nil || got.Repository.Slug != "website" || got.CreatedBy == nil ||
-		got.CreatedBy.ID != f.olivia || got.Version != 1 || got.State != issues.StateBacklog {
+		got.CreatedBy.ID != f.olivia || got.Version != 1 || got.State != issues.StateBacklog ||
+		wrongUsername(t, f.pool, got.Assignee.ID, got.Assignee.Username) || wrongUsername(t, f.pool, f.olivia, got.CreatedBy.Username) {
 		t.Fatalf("Create() = %+v", got)
 	}
 	// Issues created at once take numbers one after another.
@@ -254,7 +255,8 @@ func TestIssueStoreAssigneeAndRepository(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t)
 	ctx := context.Background()
-	if p, err := f.is.Assignee(ctx, f.acme.ID, f.max); err != nil || p.ID != f.max || p.DisplayName == "" || p.IsAgent {
+	if p, err := f.is.Assignee(ctx, f.acme.ID, f.max); err != nil || p.ID != f.max || p.DisplayName == "" || p.IsAgent ||
+		wrongUsername(t, f.pool, f.max, p.Username) {
 		t.Errorf("Assignee(Max) = %+v, %v", p, err)
 	}
 	if _, err := f.is.Assignee(ctx, f.acme.ID, f.nia); !errors.Is(err, issues.ErrNotFound) {

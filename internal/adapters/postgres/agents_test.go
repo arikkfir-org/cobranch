@@ -185,7 +185,8 @@ func TestAgentStoreAssign(t *testing.T) {
 	thread := f.started(t, f.max, "Why?")
 	first, second := f.assigned(t, "Look around", false, uuid.Nil), f.assigned(t, "Answer the thread", true, thread.ID)
 	if first.Number != 1 || first.State != agents.TaskQueued || first.Agent.DisplayName != "Scout" || first.AssignedBy == nil ||
-		first.AssignedBy.ID != f.max || first.RepoID != uuid.Nil || first.Kind != agents.KindAssigned || first.Version != 1 || first.ByCobranch() {
+		first.AssignedBy.ID != f.max || wrongUsername(t, f.pool, f.scout.ID, first.Agent.Username) ||
+		wrongUsername(t, f.pool, f.max, first.AssignedBy.Username) || first.RepoID != uuid.Nil || first.Kind != agents.KindAssigned || first.Version != 1 || first.ByCobranch() {
 		t.Errorf("Assign() = %+v", first)
 	}
 	if second.Number != 2 || second.RepoSlug != "website" || second.Branch != "feature" || second.ThreadID != thread.ID {

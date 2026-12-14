@@ -86,7 +86,7 @@ func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) (Rev
 }
 
 const reviewOf = `-- name: ReviewOf :one
-SELECT r.id, r.org_id, r.repo_id, r.sha, r.reviewer_id, r.state, r.body, r.submitted_at, p.display_name AS reviewer_display_name, p.kind AS reviewer_kind
+SELECT r.id, r.org_id, r.repo_id, r.sha, r.reviewer_id, r.state, r.body, r.submitted_at, p.display_name AS reviewer_display_name, p.username AS reviewer_username, p.kind AS reviewer_kind
 FROM reviews r LEFT JOIN principals p ON p.id = r.reviewer_id
 WHERE r.repo_id = $1 AND r.id = $2
 `
@@ -94,6 +94,7 @@ WHERE r.repo_id = $1 AND r.id = $2
 type ReviewOfRow struct {
 	Review              Review
 	ReviewerDisplayName *string
+	ReviewerUsername    *string
 	ReviewerKind        *string
 }
 
@@ -111,13 +112,14 @@ func (q *Queries) ReviewOf(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) 
 		&i.Review.Body,
 		&i.Review.SubmittedAt,
 		&i.ReviewerDisplayName,
+		&i.ReviewerUsername,
 		&i.ReviewerKind,
 	)
 	return i, err
 }
 
 const reviewsOf = `-- name: ReviewsOf :many
-SELECT r.id, r.org_id, r.repo_id, r.sha, r.reviewer_id, r.state, r.body, r.submitted_at, p.display_name AS reviewer_display_name, p.kind AS reviewer_kind
+SELECT r.id, r.org_id, r.repo_id, r.sha, r.reviewer_id, r.state, r.body, r.submitted_at, p.display_name AS reviewer_display_name, p.username AS reviewer_username, p.kind AS reviewer_kind
 FROM reviews r LEFT JOIN principals p ON p.id = r.reviewer_id
 WHERE r.repo_id = $1 AND r.sha = ANY ($2::text[])
 ORDER BY r.sha, r.submitted_at, r.id
@@ -126,6 +128,7 @@ ORDER BY r.sha, r.submitted_at, r.id
 type ReviewsOfRow struct {
 	Review              Review
 	ReviewerDisplayName *string
+	ReviewerUsername    *string
 	ReviewerKind        *string
 }
 
@@ -150,6 +153,7 @@ func (q *Queries) ReviewsOf(ctx context.Context, repoID uuid.UUID, shas []string
 			&i.Review.Body,
 			&i.Review.SubmittedAt,
 			&i.ReviewerDisplayName,
+			&i.ReviewerUsername,
 			&i.ReviewerKind,
 		); err != nil {
 			return nil, err
@@ -163,7 +167,7 @@ func (q *Queries) ReviewsOf(ctx context.Context, repoID uuid.UUID, shas []string
 }
 
 const reviewsPage = `-- name: ReviewsPage :many
-SELECT r.id, r.org_id, r.repo_id, r.sha, r.reviewer_id, r.state, r.body, r.submitted_at, p.display_name AS reviewer_display_name, p.kind AS reviewer_kind
+SELECT r.id, r.org_id, r.repo_id, r.sha, r.reviewer_id, r.state, r.body, r.submitted_at, p.display_name AS reviewer_display_name, p.username AS reviewer_username, p.kind AS reviewer_kind
 FROM reviews r LEFT JOIN principals p ON p.id = r.reviewer_id
 WHERE r.repo_id = $1 AND r.sha = $2
   AND ($3::uuid IS NULL OR (r.submitted_at, r.id) > (
@@ -182,6 +186,7 @@ type ReviewsPageParams struct {
 type ReviewsPageRow struct {
 	Review              Review
 	ReviewerDisplayName *string
+	ReviewerUsername    *string
 	ReviewerKind        *string
 }
 
@@ -211,6 +216,7 @@ func (q *Queries) ReviewsPage(ctx context.Context, arg ReviewsPageParams) ([]Rev
 			&i.Review.Body,
 			&i.Review.SubmittedAt,
 			&i.ReviewerDisplayName,
+			&i.ReviewerUsername,
 			&i.ReviewerKind,
 		); err != nil {
 			return nil, err

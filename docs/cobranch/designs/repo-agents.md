@@ -62,7 +62,7 @@ slices that build it. Choices beyond the four rules are under [Decisions](#decis
 ```yaml
 # /cobranch.yaml, read from main
 agents:
-  site-checker:                       # 1-100 of a-z, 0-9, -, _, ., /; unique in the repository
+  site-checker:                       # its username: 1-39 of a-z, 0-9 and single -; unique in the installation
     description: Checks the site's pages and links
     instructions: |                   # standing instructions, as an organization agent's
       Run `python3 tools/check_links.py` and report every broken link.

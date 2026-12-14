@@ -46,7 +46,7 @@ func (q *Queries) AutoMergeBranch(ctx context.Context, repoID uuid.UUID, name st
 }
 
 const autoMergeNamed = `-- name: AutoMergeNamed :one
-SELECT b.id, a.principal_id, p.display_name AS holder_name, a.method, a.version, a.created_at
+SELECT b.id, a.principal_id, p.display_name AS holder_name, p.username AS holder_username, a.method, a.version, a.created_at
 FROM branches b
 LEFT JOIN auto_merges a ON a.branch_id = b.id
 LEFT JOIN principals p ON p.id = a.principal_id
@@ -54,12 +54,13 @@ WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL
 `
 
 type AutoMergeNamedRow struct {
-	ID          uuid.UUID
-	PrincipalID *uuid.UUID
-	HolderName  *string
-	Method      *string
-	Version     *int64
-	CreatedAt   *time.Time
+	ID             uuid.UUID
+	PrincipalID    *uuid.UUID
+	HolderName     *string
+	HolderUsername *string
+	Method         *string
+	Version        *int64
+	CreatedAt      *time.Time
 }
 
 // AutoMergeNamed finds the repository's live branch of a name with its auto-merge, if on, and who holds it.
@@ -70,6 +71,7 @@ func (q *Queries) AutoMergeNamed(ctx context.Context, repoID uuid.UUID, name str
 		&i.ID,
 		&i.PrincipalID,
 		&i.HolderName,
+		&i.HolderUsername,
 		&i.Method,
 		&i.Version,
 		&i.CreatedAt,
@@ -78,8 +80,8 @@ func (q *Queries) AutoMergeNamed(ctx context.Context, repoID uuid.UUID, name str
 }
 
 const autoMergesOf = `-- name: AutoMergesOf :many
-SELECT b.id AS branch_id, a.principal_id, h.display_name AS holder_name, a.method, a.version, a.created_at, b.auto_merge_ended,
-    e.display_name AS ended_by_name
+SELECT b.id AS branch_id, a.principal_id, h.display_name AS holder_name, h.username AS holder_username, a.method, a.version, a.created_at, b.auto_merge_ended,
+    e.display_name AS ended_by_name, e.username AS ended_by_username
 FROM branches b
 LEFT JOIN auto_merges a ON a.branch_id = b.id
 LEFT JOIN principals h ON h.id = a.principal_id
@@ -88,14 +90,16 @@ WHERE b.id = ANY ($1::uuid[]) AND (a.branch_id IS NOT NULL OR b.auto_merge_ended
 `
 
 type AutoMergesOfRow struct {
-	BranchID       uuid.UUID
-	PrincipalID    *uuid.UUID
-	HolderName     *string
-	Method         *string
-	Version        *int64
-	CreatedAt      *time.Time
-	AutoMergeEnded []byte
-	EndedByName    *string
+	BranchID        uuid.UUID
+	PrincipalID     *uuid.UUID
+	HolderName      *string
+	HolderUsername  *string
+	Method          *string
+	Version         *int64
+	CreatedAt       *time.Time
+	AutoMergeEnded  []byte
+	EndedByName     *string
+	EndedByUsername *string
 }
 
 // AutoMergesOf reads the auto-merges of the branches ids names, on or ended, with who holds them and who stopped them,
@@ -113,11 +117,13 @@ func (q *Queries) AutoMergesOf(ctx context.Context, ids []uuid.UUID) ([]AutoMerg
 			&i.BranchID,
 			&i.PrincipalID,
 			&i.HolderName,
+			&i.HolderUsername,
 			&i.Method,
 			&i.Version,
 			&i.CreatedAt,
 			&i.AutoMergeEnded,
 			&i.EndedByName,
+			&i.EndedByUsername,
 		); err != nil {
 			return nil, err
 		}
@@ -174,7 +180,7 @@ WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
         WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now()) AND o.deleting_at IS NULL AND r.deleting_at IS NULL
         ORDER BY c.claimed_until NULLS FIRST, c.branch_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED)
     AND b.id = a.branch_id AND p.id = a.principal_id
-RETURNING a.branch_id, a.org_id, a.repo_id, b.name AS branch_name, a.principal_id, p.kind AS principal_kind, p.display_name AS principal_name,
+RETURNING a.branch_id, a.org_id, a.repo_id, b.name AS branch_name, a.principal_id, p.kind AS principal_kind, p.display_name AS principal_name, p.username AS principal_username,
     p.suspended AS principal_suspended,
     coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = a.principal_id AND e.verified ORDER BY e.created_at, e.email LIMIT 1), '')::text AS principal_email,
     a.method, a.queued_head::text AS queued_head, a.version
@@ -188,6 +194,7 @@ type ClaimAutoMergeRow struct {
 	PrincipalID        uuid.UUID
 	PrincipalKind      string
 	PrincipalName      string
+	PrincipalUsername  *string
 	PrincipalSuspended bool
 	PrincipalEmail     string
 	Method             *string
@@ -210,6 +217,7 @@ func (q *Queries) ClaimAutoMerge(ctx context.Context, claimedUntil time.Time) (C
 		&i.PrincipalID,
 		&i.PrincipalKind,
 		&i.PrincipalName,
+		&i.PrincipalUsername,
 		&i.PrincipalSuspended,
 		&i.PrincipalEmail,
 		&i.Method,

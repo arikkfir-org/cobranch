@@ -458,7 +458,7 @@ func (s *OrgStore) Members(ctx context.Context, orgID uuid.UUID) ([]orgs.Member,
 	}
 	out := make([]orgs.Member, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, orgs.Member{UserID: r.UserID, DisplayName: r.DisplayName, Email: r.Email, JoinedAt: r.JoinedAt, Roles: rolesByPrincipal[r.UserID]})
+		out = append(out, orgs.Member{UserID: r.UserID, DisplayName: r.DisplayName, Username: orEmpty(r.Username), Email: r.Email, JoinedAt: r.JoinedAt, Roles: rolesByPrincipal[r.UserID]})
 	}
 	return out, nil
 }
@@ -651,10 +651,11 @@ func (s *OrgStore) CloseInvitation(ctx context.Context, actor uuid.UUID, id uuid
 	})
 }
 
-// joinRequest is the domain's view of a join_requests row with its organization's and user's names.
-func joinRequest(j queries.JoinRequest, slug, name, userName string) orgs.JoinRequest {
+// joinRequest is the domain's view of a join_requests row with its organization's and user's names and the user's
+// username.
+func joinRequest(j queries.JoinRequest, slug, name, userName string, userUsername *string) orgs.JoinRequest {
 	return orgs.JoinRequest{ID: j.ID, OrgID: j.OrgID, OrgSlug: slug, OrgName: name, UserID: j.UserID, UserName: userName,
-		Note: j.Note, State: orgs.State(j.State), CreatedAt: j.CreatedAt, ExpiresAt: j.ExpiresAt}
+		UserUsername: orEmpty(userUsername), Note: j.Note, State: orgs.State(j.State), CreatedAt: j.CreatedAt, ExpiresAt: j.ExpiresAt}
 }
 
 // Request records the join request.
@@ -678,7 +679,7 @@ func (s *OrgStore) JoinRequest(ctx context.Context, id uuid.UUID) (orgs.JoinRequ
 	if err != nil {
 		return orgs.JoinRequest{}, wrapOrg("reading the request", err)
 	}
-	return joinRequest(row.JoinRequest, row.Slug, row.Name, row.DisplayName), nil
+	return joinRequest(row.JoinRequest, row.Slug, row.Name, row.DisplayName, row.Username), nil
 }
 
 // JoinRequests lists the organization's pending requests at now, oldest first.
@@ -689,7 +690,7 @@ func (s *OrgStore) JoinRequests(ctx context.Context, orgID uuid.UUID, now time.T
 	}
 	out := make([]orgs.JoinRequest, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName))
+		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName, r.Username))
 	}
 	return out, nil
 }
@@ -702,7 +703,7 @@ func (s *OrgStore) JoinRequestsOf(ctx context.Context, userID uuid.UUID, now tim
 	}
 	out := make([]orgs.JoinRequest, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName))
+		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName, r.Username))
 	}
 	return out, nil
 }
