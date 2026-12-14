@@ -1,6 +1,6 @@
 // Package incluster delivers into the installation's own cluster, for the repositories its operator listed: the
-// controller applies, prunes, reads and tears down as the ServiceAccount the operator named for the repository, which
-// it impersonates. The cluster's RBAC for that account is the whole boundary: Cobranch makes, binds and fences nothing
+// controller applies, prunes, reads and tears down as the ServiceAccount the operator named for the environment, or else
+// for the repository, which it impersonates. The cluster's RBAC for that account is the whole boundary: Cobranch makes, binds and fences nothing
 // there (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "This installation's
 // cluster").
 package incluster
