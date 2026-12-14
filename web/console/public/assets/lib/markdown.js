@@ -22,45 +22,47 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "figure.diagram{margin:0 0 var(--space-12);overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto}p.diagram-error{color:var(--color-status-danger-fg)}" +
   "figure.diagram-shrunk{cursor:zoom-in;border-radius:var(--radius-sm)}figure.diagram-shrunk:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}";
 
-// frameTokens are the tokens frameStyle draws with.
-const frameTokens = [...new Set(frameStyle.match(/--[a-z0-9-]+/g))];
+// tokensOf are the tokens a style draws with.
+const tokensOf = (style) => [...new Set(style.match(/--[a-z0-9-]+/g))];
 
 // fonts is the Console's typefaces' stylesheet, which a frame loads from where the Console's modules come from.
 const fonts = new URL("../fonts.css", import.meta.url);
 
-// frames are the rendered documents' frames on the page, each with what sizes it to its content, which draw again in
-// the theme's colours when it changes, their diagrams too.
+// frames are the rendered documents' frames on the page, each with what sizes it to its content (fit) and the tokens
+// its style draws with (names), which draw again in the theme's colours when it changes, their diagrams too.
 const frames = new Map();
-onThemeChange(() => frames.forEach((fit, frame) => {
+onThemeChange(() => frames.forEach(({ fit, names }, frame) => {
   const style = frame.isConnected && frame.contentDocument && frame.contentDocument.getElementById("tokens");
   if (style) {
-    style.textContent = tokens();
+    style.textContent = tokens(names);
     drawDiagrams(frame, fit);
   } else if (!frame.isConnected) frames.delete(frame);
 }));
 
-// tokens are the frame's tokens, as the page has them now, and its colour scheme.
-function tokens() {
+// tokens are the tokens names of a frame, as the page has them now, and its colour scheme.
+function tokens(names) {
   const style = getComputedStyle(document.documentElement);
-  return ":root{" + frameTokens.map((t) => t + ":" + style.getPropertyValue(t)).join(";") + ";color-scheme:" + style.colorScheme + "}";
+  return ":root{" + names.map((t) => t + ":" + style.getPropertyValue(t)).join(";") + ";color-scheme:" + style.colorScheme + "}";
 }
 
 // renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
 // only images, the REST API's and other hosts', and the Console's typefaces: sandboxed without scripts and under its
 // own Content Security Policy, as a second guard behind the sanitizer. The Console sizes the frame to its content,
 // draws its mermaid blocks as their diagrams (lib/diagrams.js) and follows its links: its own pages within the
-// Console, anchors by scrolling to them, anything else in a new tab.
-export function renderedFrame(html) {
+// Console, anchors by scrolling to them, anything else in a new tab. With extraStyle, the frame draws with it after a
+// document's own style, as a diff's Preview draws a change's marks.
+export function renderedFrame(html, extraStyle = "") {
+  const style = frameStyle + extraStyle, names = tokensOf(style);
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
     srcdoc: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
-      '<link rel="stylesheet" href="' + fonts.href + '"><style id="tokens">' + tokens() + "</style><style>" + frameStyle + "</style><body>" + html });
+      '<link rel="stylesheet" href="' + fonts.href + '"><style id="tokens">' + tokens(names) + "</style><style>" + style + "</style><body>" + html });
   let width = 0;
   const fit = () => {
     const doc = frame.contentDocument;
     if (doc && doc.body) frame.style.height = doc.documentElement.scrollHeight + "px";
   };
-  frames.set(frame, fit);
+  frames.set(frame, { fit, names });
   frame.addEventListener("load", () => {
     const doc = frame.contentDocument;
     if (!doc) return;
