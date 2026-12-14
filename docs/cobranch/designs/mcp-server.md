@@ -302,9 +302,9 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   `review.submitted`; `message.posted`, in a branch's or an issue's chat, never in a private conversation;
   `issue.changed`, with what changed; `delivery.ended`. An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
-  The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook must read what
-  its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and
-  `message.posted`.
+  The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook, or reads its
+  deliveries, must read what its events carry: `repo.read` where the webhook lives, and `issues.read` there for
+  `issue.changed` and `message.posted`.
 - **Delivered at least once** by the controller, signed with HMAC-SHA256 like [webhook jobs](jobs.md), and never into
   the cluster. Each webhook has its own signing secret (`cbw_…`), shown once when it is created or replaced; a post
   carries the signature in `X-Cobranch-Signature`, the event's kind in `X-Cobranch-Event` and the delivery's ID in
