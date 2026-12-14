@@ -1,7 +1,9 @@
 package code_test
 
 import (
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"cobranch.dev/internal/services/code"
@@ -42,7 +44,7 @@ func TestBranchDiff(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := withDiffs(newFixture())
 			f.objects.Fail = tt.fail
-			got, err := f.service.BranchDiff(t.Context(), tt.viewer(f), f.repo, tt.branch)
+			got, err := f.service.BranchDiff(t.Context(), tt.viewer(f), f.repo, tt.branch, nil)
 			if !sameError(err, tt.wantErr) {
 				t.Fatalf("got error %v, want %v", err, tt.wantErr)
 			}
@@ -52,7 +54,7 @@ func TestBranchDiff(t *testing.T) {
 				}
 				return
 			}
-			if len(f.objects.Diffs) != 1 || f.objects.Diffs[0] != tt.want {
+			if len(f.objects.Diffs) != 1 || !reflect.DeepEqual(f.objects.Diffs[0], tt.want) {
 				t.Errorf("asked Git for %v, want %v", f.objects.Diffs, tt.want)
 			}
 			if got.Base != sha(5) || got.BaseTip != sha(5) || got.Head != sha(6) || len(got.Files) != 2 {
@@ -81,7 +83,7 @@ func TestBranchDiffOfAMergedBranch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := withDiffs(newFixture())
 			f.store.UpdateBranch(f.repo, "feature/x", func(b *code.Branch) { m := tt.merge; b.Merge = &m })
-			if _, err := f.service.BranchDiff(t.Context(), f.max, f.repo, "feature/x"); err != nil {
+			if _, err := f.service.BranchDiff(t.Context(), f.max, f.repo, "feature/x", nil); err != nil {
 				t.Fatal(err)
 			}
 			counts := tt.want
@@ -89,11 +91,82 @@ func TestBranchDiffOfAMergedBranch(t *testing.T) {
 			if _, err := f.service.BranchDiffCounts(t.Context(), f.max, f.repo, "feature/x"); err != nil {
 				t.Fatal(err)
 			}
-			if want := []code.DiffRequest{tt.want, counts}; !slices.Equal(f.objects.Diffs, want) {
+			if want := []code.DiffRequest{tt.want, counts}; !reflect.DeepEqual(f.objects.Diffs, want) {
 				t.Errorf("asked Git for %v, want %v", f.objects.Diffs, want)
 			}
 		})
 	}
+}
+
+// A diff held to named paths shows only their files, and Git is asked for them; paths the API doesn't take are refused
+// before Git is asked anything.
+func TestDiffsHeldToPaths(t *testing.T) {
+	many := make([]string, code.MaxDiffPaths+1)
+	for i := range many {
+		many[i] = "f" + strings.Repeat("x", i)
+	}
+	tests := []struct {
+		name      string
+		paths     []string
+		wantFiles []string
+		wantErr   error
+	}{
+		{name: "none, the whole diff", wantFiles: []string{"README.md", "a.txt"}},
+		{name: "a file", paths: []string{"README.md"}, wantFiles: []string{"README.md"}},
+		{name: "files", paths: []string{"a.txt", "README.md"}, wantFiles: []string{"README.md", "a.txt"}},
+		{name: "a path the diff doesn't change", paths: []string{"docs"}},
+		{name: "a path up from the root", paths: []string{"../a.txt"}, wantErr: &orgs.ValidationError{Code: "path.invalid"}},
+		{name: "an empty path", paths: []string{""}, wantErr: &orgs.ValidationError{Code: "path.invalid"}},
+		{name: "too many", paths: many, wantErr: &orgs.ValidationError{Code: "path.too_many"}},
+	}
+	diffs := map[string]func(f *fixture, paths []string) (code.Diff, error){
+		"branch": func(f *fixture, paths []string) (code.Diff, error) {
+			return f.service.BranchDiff(t.Context(), f.max, f.repo, "feature/x", paths)
+		},
+		"commit": func(f *fixture, paths []string) (code.Diff, error) {
+			f.objects.Commit(sha(2), map[string]string{"README.md": "# Hello\n", "a.txt": "a\n"}) // 6's parent
+			return f.service.CommitDiff(t.Context(), f.max, f.repo, sha(6), paths)
+		},
+	}
+	for _, tt := range tests {
+		for kind, diff := range diffs {
+			t.Run(kind+": "+tt.name, func(t *testing.T) {
+				f := withDiffs(newFixture())
+				got, err := diff(f, tt.paths)
+				if !sameError(err, tt.wantErr) {
+					t.Fatalf("got error %v, want %v", err, tt.wantErr)
+				}
+				var wantAsked [][]string
+				if err == nil {
+					wantAsked = [][]string{tt.paths}
+				}
+				if asked := askedPaths(f.objects.Diffs); !reflect.DeepEqual(asked, wantAsked) {
+					t.Errorf("asked Git for the paths %q, want %q", asked, wantAsked)
+				}
+				if files := filePaths(got); !slices.Equal(files, tt.wantFiles) {
+					t.Errorf("got files %q, want %q", files, tt.wantFiles)
+				}
+			})
+		}
+	}
+}
+
+// askedPaths are the paths each of reqs held its diff to.
+func askedPaths(reqs []code.DiffRequest) [][]string {
+	var paths [][]string
+	for _, req := range reqs {
+		paths = append(paths, req.Paths)
+	}
+	return paths
+}
+
+// filePaths are the paths of d's files, in its order.
+func filePaths(d code.Diff) []string {
+	var paths []string
+	for _, f := range d.Files {
+		paths = append(paths, f.Path)
+	}
+	return paths
 }
 
 func TestBranchDiffCounts(t *testing.T) {
@@ -124,7 +197,7 @@ func TestBranchDiffCounts(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
-			if asked := (code.DiffRequest{Base: "main", Head: sha(6), FromMergeBase: true, CountsOnly: true}); len(f.objects.Diffs) != 1 || f.objects.Diffs[0] != asked {
+			if asked := (code.DiffRequest{Base: "main", Head: sha(6), FromMergeBase: true, CountsOnly: true}); len(f.objects.Diffs) != 1 || !reflect.DeepEqual(f.objects.Diffs[0], asked) {
 				t.Errorf("asked Git for %v, want %v", f.objects.Diffs, asked)
 			}
 		})
@@ -152,7 +225,7 @@ func TestCommitDiff(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := withDiffs(newFixture())
-			_, err := f.service.CommitDiff(t.Context(), tt.viewer(f), f.repo, tt.sha)
+			_, err := f.service.CommitDiff(t.Context(), tt.viewer(f), f.repo, tt.sha, nil)
 			if !sameError(err, tt.wantErr) {
 				t.Fatalf("got error %v, want %v", err, tt.wantErr)
 			}
@@ -160,7 +233,7 @@ func TestCommitDiff(t *testing.T) {
 			if err == nil {
 				want = []code.DiffRequest{tt.want}
 			}
-			if len(f.objects.Diffs) != len(want) || (len(want) == 1 && f.objects.Diffs[0] != want[0]) {
+			if !reflect.DeepEqual(f.objects.Diffs, want) {
 				t.Errorf("asked Git for %v, want %v", f.objects.Diffs, want)
 			}
 		})
@@ -169,7 +242,7 @@ func TestCommitDiff(t *testing.T) {
 
 func TestCommitDiffChanges(t *testing.T) {
 	f := withDiffs(newFixture())
-	got, err := f.service.CommitDiff(t.Context(), f.max, f.repo, sha(5))
+	got, err := f.service.CommitDiff(t.Context(), f.max, f.repo, sha(5), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

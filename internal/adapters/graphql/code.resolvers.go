@@ -527,7 +527,7 @@ func (r *repositoryResolver) BranchDiff(ctx context.Context, obj *Repository, na
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.Code.BranchDiff(ctx, v, repoID, name)
+	d, err := r.Code.BranchDiff(ctx, v, repoID, name, nil)
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
@@ -564,7 +564,7 @@ func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Reposi
 	if err != nil {
 		return nil, nil
 	}
-	d, err := r.Code.ArchivedBranchDiff(ctx, v, repoID, branchID)
+	d, err := r.Code.ArchivedBranchDiff(ctx, v, repoID, branchID, nil)
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
@@ -601,7 +601,7 @@ func (r *repositoryResolver) CommitDiff(ctx context.Context, obj *Repository, sh
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.Code.CommitDiff(ctx, v, repoID, sha)
+	d, err := r.Code.CommitDiff(ctx, v, repoID, sha, nil)
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil

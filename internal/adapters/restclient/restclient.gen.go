@@ -1705,6 +1705,9 @@ type ArtifactVersionNumber = int32
 // BranchName defines model for branch.
 type BranchName = string
 
+// DiffPaths defines model for diffPaths.
+type DiffPaths = []string
+
 // IfMatchArtifact defines model for ifMatchArtifact.
 type IfMatchArtifact = string
 
@@ -1977,6 +1980,9 @@ type DescribeBranchParams struct {
 
 // GetBranchDiffParams defines parameters for GetBranchDiff.
 type GetBranchDiffParams struct {
+	// Path Holds the diff to these paths, as path=src&path=README.md: each a file's or a directory's, which holds every file under it, from the repository's root and taken as it is, not as a pattern; at most 100. A file renamed into them from elsewhere shows as added, and one renamed out of them as deleted. The whole diff when left out.
+	Path *DiffPaths `form:"path,omitempty" json:"path,omitempty"`
+
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
@@ -6659,6 +6665,33 @@ func NewGetBranchDiffRequest(server string, org Org, repo Repo, branchName Branc
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Path != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", *params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)

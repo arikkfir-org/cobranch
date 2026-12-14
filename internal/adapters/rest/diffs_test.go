@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"cobranch.dev/internal/services/code"
@@ -41,6 +43,16 @@ func TestDiffAPI(t *testing.T) {
 		{name: "a branch with nothing to merge lists no files", viewer: olivia, method: "GET",
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature%2Flogin/diff"), wantStatus: 200,
 			check: files(shaOf("c"), shaOf("c"), shaOf("c"), nil, `"files":[]`, `"additions":0`)},
+		{name: "a branch's, held to a directory and a file", viewer: olivia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff?path=docs&path=README.md"), wantStatus: 200,
+			check: files(shaOf("c"), shaOf("c"), shaOf("d"), []string{"modified:README.md:+1-1", "deleted:docs/deep/notes.txt:+0-1", "deleted:docs/guide.md:+0-1"})},
+		{name: "a commit's, held to a path it doesn't change", viewer: olivia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("b") + "/diff?path=docs"), wantStatus: 200,
+			check: files(shaOf("a"), "", shaOf("b"), nil, `"files":[]`)},
+		{name: "a path up from the root", viewer: olivia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff?path=../secret"), wantStatus: 400, wantCode: "path.invalid"},
+		{name: "more paths than a diff is held to", viewer: olivia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("b") + "/diff?" + strings.Repeat("path=a&", code.MaxDiffPaths+1)), wantStatus: 400},
 		{name: "main merges into nothing", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/main/diff"),
 			wantStatus: 400, wantCode: "branch.default"},
 		{name: "a branch that isn't", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/gone/diff"),
@@ -58,6 +70,29 @@ func TestDiffAPI(t *testing.T) {
 		{name: "a token with repo.read alone reads it", viewer: oliviaToken("repo.read"), method: "GET",
 			path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("b") + "/diff"), wantStatus: 200},
 	})
+}
+
+// A diff held to paths is another answer than the whole diff, and than one held to other paths: its ETag says so.
+func TestDiffAPITagsItsPaths(t *testing.T) {
+	f := newOrgFixture(t)
+	const branch = "/v1/orgs/acme/repos/website/branches/feature/diff"
+	tags := map[string]string{}
+	for _, query := range []string{"", "?path=docs", "?path=README.md", "?path=docs&path=README.md"} {
+		rec := f.serve(&f.olivia, httptest.NewRequest("GET", branch+query, nil))
+		tag := rec.Header().Get("ETag")
+		if rec.Code != 200 || tag == "" {
+			t.Fatalf("%s: status %d, ETag %q", query, rec.Code, tag)
+		}
+		if other, taken := tags[tag]; taken {
+			t.Errorf("%q and %q answer the same ETag %s", other, query, tag)
+		}
+		tags[tag] = query
+		req := httptest.NewRequest("GET", branch+query, nil)
+		req.Header.Set("If-None-Match", tag)
+		if rec := f.serve(&f.olivia, req); rec.Code != http.StatusNotModified {
+			t.Errorf("%s revalidated: status %d, want 304", query, rec.Code)
+		}
+	}
 }
 
 func TestDiffCountsAPI(t *testing.T) {
@@ -122,7 +157,7 @@ func TestDiffAPIMoves(t *testing.T) {
 	if rec := f.serve(&f.olivia, req); rec.Code != 200 || rec.Header().Get("ETag") == tag {
 		t.Errorf("after main moved: status %d, ETag %q", rec.Code, rec.Header().Get("ETag"))
 	}
-	if want := (code.DiffRequest{Base: "main", Head: shaOf("d"), FromMergeBase: true}); f.objects.Diffs[0] != want {
+	if want := (code.DiffRequest{Base: "main", Head: shaOf("d"), FromMergeBase: true}); !reflect.DeepEqual(f.objects.Diffs[0], want) {
 		t.Errorf("asked for %+v, want %+v", f.objects.Diffs[0], want)
 	}
 	f.objects.Fail = code.ErrUnavailable

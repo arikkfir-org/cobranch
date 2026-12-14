@@ -69,6 +69,8 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
+A diff, a branch's, an archived branch's or a commit's, is whole unless `path` names the files or directories to hold it to, such as `["src/auth", "README.md"]`: a directory holds every file under it, and a path is taken as it is, not as a pattern.
+
 ### Conversation and reviews
 
 A branch's chat is its review comments and discussion, and an issue's chat is its comments: threads of Markdown messages, some on lines of a file. Each person also has conversations of their own, about an organization, a repository or with an agent, which only they read. Each holder of a chat has its own tools, by the same names.
