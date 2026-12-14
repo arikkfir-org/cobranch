@@ -1,4 +1,5 @@
 import { api, apiPage } from "./api.js";
+import { mergedAutomatically } from "./automerge.js";
 import { branchBadge } from "./branches.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
@@ -191,10 +192,12 @@ function personFilter(org, current) {
 }
 
 // archivedMeta is the line under an archived branch's name in its row: who archived it and when, and who merged it,
-// or that it never merged.
+// or for whom it merged by itself, or that it never merged.
 function archivedMeta(b) {
   const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
-  return "Archived" + by + " " + fromNow(b.archivedAt) + " · " + (b.merged ? "merged" + (b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") : "never merged");
+  const holder = mergedAutomatically(b);
+  const merger = holder ? " automatically, for " + holder.displayName : b.merge && b.merge.by ? " by " + b.merge.by.displayName : "";
+  return "Archived" + by + " " + fromNow(b.archivedAt) + " · " + (b.merged ? "merged" + merger : "never merged");
 }
 
 // archivedRow is an archived branch as an Archived branch row: its name, linking to its page, over who archived it and

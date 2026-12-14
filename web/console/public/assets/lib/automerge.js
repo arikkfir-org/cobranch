@@ -38,7 +38,8 @@ export function autoMergeOffReason(ended) {
 }
 
 // mergedAutomatically is the principal a merged branch b merged for by itself, its auto-merge's holder; null when
-// someone merged it by hand. The merge is the holder's push, so a holder since gone leaves the merge's own principal,
-// which is gone too.
-export const mergedAutomatically = (b) => b.status === "merged" && b.autoMergeEnded && b.autoMergeEnded.reason === "merged"
+// someone merged it by hand. b is a live branch (status merged) or an archived one (merged), which keeps how its
+// auto-merge ended. The merge is the holder's push, so a holder since gone leaves the merge's own principal, which is
+// gone too.
+export const mergedAutomatically = (b) => (b.status === "merged" || b.merged === true) && b.autoMergeEnded && b.autoMergeEnded.reason === "merged"
   ? b.autoMergeEnded.by || (b.merge && b.merge.by) || { displayName: "someone since gone" } : null;
