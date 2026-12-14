@@ -1,11 +1,12 @@
 import { agentPage } from "../../lib/agent.js";
-import { branchBadge } from "../../lib/branches.js";
+import { branchBadge, reviewingCheck } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
 import { ago, capitalized, plural, shortSHA, since, whenExactly } from "../../lib/format.js";
 import { actorAvatar, avatar, icon } from "../../lib/icons.js";
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { visibilities } from "../../lib/organization.js";
+import { reviewerState, reviewingShort, reviewsWhat } from "../../lib/reviewerdata.js";
 import { base } from "../../lib/state.js";
 
 // nav puts Activity in the sidebar beside Overview.
@@ -22,19 +23,20 @@ const shownRepositories = 3;
 const shownActivity = 10;
 
 // The organization's Activity: the branches that need the viewer and the repositories pushed to last in its main
-// column, and beside them its agents at work and what happened last in the repositories the viewer reads. It follows
-// them all while it shows.
+// column, and beside them its agents at work, with what its reviewers have them review, and what happened last in the
+// repositories the viewer reads. It follows them all while it shows. Tasks and reviewers that fail to arrive leave no
+// agent working or reviewing.
 export default async function show({ org, main, can }) {
   const path = "/orgs/" + org.slug;
   const paths = [path + "/attention", path + "/repos", path + "/agents", path + "/tasks?state=running&state=waiting&limit=100",
-    path + "/activity?limit=" + shownActivity];
-  const answers = await Promise.all(paths.map((p, i) => i === 3 ? readTagged(p).catch(() => null) : readTagged(p)));
-  const [attention, repositories, agents, working, activity] = [answers[0].data.branches, answers[1].data.repositories, answers[2].data.agents,
-    answers[3] ? answers[3].data.tasks : [], answers[4].data.activity];
+    path + "/activity?limit=" + shownActivity, path + "/reviewers"];
+  const answers = await Promise.all(paths.map((p, i) => i === 3 || i === 5 ? readTagged(p).catch(() => null) : readTagged(p)));
+  const [attention, repositories, agents, working, activity, reviewers] = [answers[0].data.branches, answers[1].data.repositories, answers[2].data.agents,
+    answers[3] ? answers[3].data.tasks : [], answers[4].data.activity, answers[5] ? answers[5].data.reviewers : []];
   const agentIDs = new Set(agents.map((a) => a.id));
   main.replaceChildren(h("div", { class: "activity-columns" },
     h("div", { class: "activity-main" }, attentionCard(org, attention, agentIDs), repositoriesCard(org, repositories, can)),
-    h("div", { class: "activity-side" }, agentsCard(org, agents.filter((a) => !a.retiredAt), working, can), activityCard(activity))));
+    h("div", { class: "activity-side" }, agentsCard(org, agents.filter((a) => !a.retiredAt), working, reviewers, can), activityCard(activity))));
   const drawn = main.firstElementChild;
   const still = () => drawn.isConnected;
   followLists(paths.map((p, i) => [p, answers[i]?.tag]), still, () => drawAgain(() => show({ org, main, can }), still));
@@ -85,36 +87,22 @@ function why(b, need) {
 function blocker(c) {
   if (!c) return "blocked";
   switch (c.kind) {
+  case "reviewer": return reviewerState(c.reviewerState).short(c.name);
   case "annotation": return c.status === "failed" ? c.name + " failed" : "waiting for " + c.name;
   case "approvals": return "needs " + plural(Math.max(c.required - c.count, 1), "more approval");
   case "linear_history": return plural(c.count, "merge commit") + " to take out";
   case "up_to_date": return plural(c.count, "commit") + " behind main";
-  case "reviewer": return (reviewerBlocker[c.reviewerState] || reviewerBlocker.unreviewed)(c.name);
   default: return "blocked";
   }
 }
 
-// reviewerBlocker says how a required agent's approval holds a branch back, by its check's state, of the agent named.
-const reviewerBlocker = {
-  changes_requested: (n) => "changes requested by " + n,
-  not_approved: (n) => "not approved by " + n,
-  unreviewed: (n) => "not reviewed by " + n + " yet",
-  failed: (n) => n + "'s review failed",
-  cancelled: (n) => n + "'s review was cancelled",
-  not_reviewing: (n) => n + " doesn't review it",
-  missing: (n) => "no agent named " + n,
-};
-
-// pendingReview are the states of a review task that keep a branch Processing.
-const pendingReview = ["waiting", "queued", "running"];
-
-// waiting says what a Processing branch of the viewer's waits for: its jobs, a review (a required agent's, or any
-// while approvals fall short), or Cobranch working out its last push.
+// waiting says what a Processing branch of the viewer's waits for: its jobs, an agent's review (a required reviewer's,
+// or one whose approval would count toward approvals that fall short), or Cobranch working out its last push.
 function waiting(b) {
-  const c = b.checks.find((c) => !c.met && (c.kind === "annotation" ? ["pending", "in_progress"].includes(c.status)
-    : (c.kind === "reviewer" || c.kind === "approvals") && pendingReview.includes(c.reviewerState)));
-  if (c?.kind === "annotation") return c.name + (c.status === "pending" ? " pending on " : " running on ") + shortSHA(b.head);
-  return c ? "waiting for " + (c.kind === "reviewer" ? c.name + "'s review" : "a review") : "jobs running on " + shortSHA(b.head);
+  const running = b.checks.find((c) => c.kind === "annotation" && ["pending", "in_progress"].includes(c.status));
+  if (running) return running.name + (running.status === "pending" ? " pending on " : " running on ") + shortSHA(b.head);
+  const reviewing = reviewingCheck(b);
+  return reviewing ? reviewingShort(b, reviewing) : "jobs running on " + shortSHA(b.head);
 }
 
 // repositoriesCard is Repositories: those pushed to last as Repository rows, each linked to its page over its
@@ -140,14 +128,16 @@ const agentStates = [{ word: "Working", tone: "info" }, { word: "Watching", tone
 
 // agentsCard is Agents at work: each agent as an Agent row, its name linked to its page over what it does now, and
 // whether it works on a task (running, or waiting for an answer, as its own page counts it; a running one is named
-// first), watches every push (a built-in agent with a model), or waits for a task.
-function agentsCard(org, agents, working, can) {
+// first), watches pushes (an agent the organization's reviewers name, while they take a repository), or waits for a
+// task.
+function agentsCard(org, agents, working, reviewers, can) {
   const tasks = new Map();
   for (const t of working) if (!tasks.has(t.agent.id) || (t.state === "running" && tasks.get(t.agent.id).state !== "running")) tasks.set(t.agent.id, t);
   const at = (a) => {
     const t = tasks.get(a.id);
     if (t) return { state: agentStates[0], does: t.title ? t.title + (t.branch ? " on " + t.branch : "") : "Working on a private task" };
-    return a.builtIn && a.model ? { state: agentStates[1], does: a.description } : { state: agentStates[2], does: "Waiting for a task" };
+    const reviews = reviewsWhat(reviewers, a.id);
+    return reviews ? { state: agentStates[1], does: reviews } : { state: agentStates[2], does: "Waiting for a task" };
   };
   const rows = agents.map((a) => ({ a, ...at(a) })).sort((x, y) => agentStates.indexOf(x.state) - agentStates.indexOf(y.state) || x.a.name.localeCompare(y.a.name));
   const row = ({ a, state, does }) => h("li", { class: "agent-row" }, avatar(a.name, true, 24), h("div", { class: "row-text" },

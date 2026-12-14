@@ -58,6 +58,13 @@ a.branch-task-title:hover { text-decoration: underline; }
 .check-row:last-child { border-bottom: 0; }
 .check-row-label { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); }
 .check-row-detail { color: var(--color-fg-muted); font: var(--text-body-small); text-align: right; }
+/* The agents reviewing a branch's head, its Review agents card (Pattern/Review agent row): the state icon in its tone,
+   the agent's name, Required, how its review stands, muted, with the link to its task, and its button; a row without
+   a button stands as tall as one with it. */
+.review-agent-row { display: flex; align-items: center; gap: var(--space-12); min-height: calc(var(--size-control-sm) + 2 * var(--space-8)); padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); }
+.review-agent-row:last-child { border-bottom: 0; }
+.review-agent-name { color: var(--color-fg-default); font: var(--text-body-small-strong); white-space: nowrap; }
+.review-agent-detail { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 .branch-menu { width: 240px; }
 .linked-issue { display: flex; align-items: center; gap: var(--space-8); color: var(--color-fg-default); font: var(--text-body-small); }
 .linked-issue > span:first-child { flex: 1; min-width: 0; }

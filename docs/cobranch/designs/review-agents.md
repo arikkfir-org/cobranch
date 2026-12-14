@@ -194,7 +194,9 @@ The migration keeps the agent and defines no reviewer: who reviews what is each 
 - **A repository's settings** list every reviewer of its pushes, the organization's and its own, read-only, each linking
   where it is defined.
 - **A branch's page** shows a row per agent reviewing its head: waiting, queued, running, failed with the reason, or its
-  review; each with **Review again**.
+  review; each with **Review again**, or **Start review** while it waits for a member.
+- **The requirements** of a merge, on a branch's page and its repository's, name the approvals and each required
+  reviewer. A required reviewer's request for changes blocks the merge; anyone else's shows as advice.
 - **Figma first,** as every visual change ([design to code](design-system.md#screens)).
 
 ## APIs

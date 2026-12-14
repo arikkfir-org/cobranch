@@ -1,0 +1,29 @@
+/* Settings · Reviewers, an organization's and a repository's (lib/reviewers.js): the table's columns at the widths the
+   screens draw them, a reviewer's name over its instructions, the patterns that narrow what it reviews, label beside
+   value, the line under its name and the repositories it takes, which wrap, and the Add and Change dialog's fields.
+   Layout only: the table, tags, card and dialog are components.css's. */
+.reviewers-table { table-layout: fixed; }
+.reviewers-table th:first-child { width: 336px; }
+.reviewers-table-org th:nth-child(2) { width: 376px; }
+.reviewers-table-org th:nth-child(3):not(:last-child) { width: 266px; }
+.reviewers-table-repo th:nth-child(2) { width: 416px; }
+.reviewers-table td { vertical-align: top; padding-block: var(--space-12); }
+.reviewers-table td.cell-two-lines > * { overflow: hidden; }
+/* A reviewer's line under its name wraps, to two lines at most. */
+.reviewers-table td.cell-two-lines > .reviewer-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.reviewers-table td.cell-actions { vertical-align: top; }
+.reviewers-table td.cell-two-lines > :first-child { font: var(--text-body-small); }
+.reviewers-table td.cell-two-lines > .reviewer-name { display: flex; align-items: center; gap: var(--space-8); color: var(--color-fg-default); font: var(--text-body-small-strong); }
+.reviewer-patterns { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--space-4) var(--space-8); margin: 0; }
+.reviewer-patterns dt { color: var(--color-fg-muted); font: var(--text-body-small); }
+.reviewer-patterns dd { min-width: 0; margin: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-code-small); text-overflow: ellipsis; white-space: pre; }
+.reviewers-table td.cell-two-lines > .cell-mono { color: var(--color-fg-muted); font: var(--text-code-small); white-space: normal; }
+.reviewers-table a.reviewer-defined { color: var(--color-fg-link); }
+
+/* The Add and Change dialog is the Dialog component at the width its screens draw it: the three lists of patterns side
+   by side under their help, and Include beside Max diff lines. */
+.reviewer-dialog { --dialog-width: 560px; }
+.reviewer-pushes { display: grid; gap: var(--space-8); }
+.reviewer-pushes-title { color: var(--color-fg-default); font: var(--text-body-small); }
+.reviewer-pushes-lists { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); }
+.reviewer-include { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12); }
