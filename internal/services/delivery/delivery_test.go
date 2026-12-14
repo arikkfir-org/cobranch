@@ -10,50 +10,21 @@ import (
 	"cobranch.dev/internal/services/delivery"
 )
 
-func TestMatch(t *testing.T) {
-	tests := []struct {
-		pattern, branch string
-		want            bool
-	}{
-		{"main", "main", true},
-		{"main", "mainline", false},
-		{"release-*", "release-1.2", true},
-		{"release-*", "release-", true},
-		{"feature/*", "feature/login", true},
-		{"feature/*", "feature/login/form", false},
-		{"feature/**", "feature/login/form", true},
-		{"feature/**", "feature/", true},
-		{"**", "any/thing", true},
-		{"v?", "v1", true},
-		{"v?", "v10", false},
-		{"?", "/", false},
-		{"fix.1", "fix-1", false},
-		{"fix.1", "fix.1", true},
-		{"[a]", "[a]", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.pattern+" "+tt.branch, func(t *testing.T) {
-			if got := delivery.Match(tt.pattern, tt.branch); got != tt.want {
-				t.Errorf("Match(%q, %q) = %v, want %v", tt.pattern, tt.branch, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestTargetsOf(t *testing.T) {
 	d := code.DeliverySettings{Targets: []code.Target{
 		{Name: "production", Branches: []string{"main"}},
 		{Name: "previews", Branches: []string{"feature/**", "main"}},
 		{Name: "staging", Branches: []string{"release-*"}},
+		{Name: "branches", Branches: []string{"**", "!main", "!release-*"}},
 	}}
 	tests := []struct {
 		branch string
 		want   []string
 	}{
 		{"main", []string{"production", "previews"}},
-		{"feature/a/b", []string{"previews"}},
+		{"feature/a/b", []string{"previews", "branches"}},
 		{"release-2", []string{"staging"}},
-		{"chore", nil},
+		{"chore", []string{"branches"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.branch, func(t *testing.T) {

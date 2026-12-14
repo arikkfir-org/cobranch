@@ -18,6 +18,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // ErrInvalid is a delivery that can't be planned as its /cobranch.yaml declares it: a namespace or a path that its
@@ -99,33 +100,11 @@ type PlannedRoot struct {
 // reads and removes before it applies: such an object may exist already without being any environment's.
 const AdoptAnnotation = "cobranch.dev/adopt"
 
-// Match reports whether branch matches pattern: '*' matches within one segment, '**' across them, '?' one character
-// other than '/', and anything else itself.
-func Match(pattern, branch string) bool {
-	var b strings.Builder
-	b.WriteString("^")
-	for i := 0; i < len(pattern); i++ {
-		switch c := pattern[i]; {
-		case c == '*' && i+1 < len(pattern) && pattern[i+1] == '*':
-			b.WriteString(".*")
-			i++
-		case c == '*':
-			b.WriteString("[^/]*")
-		case c == '?':
-			b.WriteString("[^/]")
-		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
-		}
-	}
-	b.WriteString("$")
-	return regexp.MustCompile(b.String()).MatchString(branch)
-}
-
 // TargetsOf is the targets whose patterns match branch, in the order d declares them: those it has an environment in.
 func TargetsOf(d code.DeliverySettings, branch string) []code.Target {
 	var out []code.Target
 	for _, t := range d.Targets {
-		if slices.ContainsFunc(t.Branches, func(p string) bool { return Match(p, branch) }) {
+		if jobs.MatchList(t.Branches, branch) {
 			out = append(out, t)
 		}
 	}

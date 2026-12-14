@@ -332,7 +332,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Ro
 		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
 	var err error
-	if t.Branches, err = distinctList(branches, "branches", "branches must list one or more branch patterns", anyText); err != nil {
+	if t.Branches, err = patternList(branches, "branches", "branches must list one or more branch patterns"); err != nil {
 		return t, err
 	}
 	terraformCount := 0
