@@ -575,8 +575,10 @@ Delivery into this cluster started with the fourth, in namespaces Cobranch fence
   applied or adopted deletes it, and everything in it.
 - **An upgrade from a version with `delivery.inCluster.enabled` fails its values' check,** naming the keys that are
   gone: remove them, and list the repositories that should keep delivering into this cluster, each with an account.
-  The namespaces the old mode made, their NetworkPolicies, quotas and RoleBindings stay as they are, the operator's
-  from then on.
+  The namespaces the old mode made stay as they are, with their NetworkPolicies, quotas and RoleBindings and with the
+  label that names their environment. A repository that is listed keeps its environments in them, once its account
+  may read and change them, and tearing such an environment down deletes its namespace, as before. A repository left
+  off the list delivers no more, and its namespaces are the operator's to keep or delete.
 - **Forced server-side apply takes fields back** from controllers that set what the repository also declares, such as an
   autoscaler's `replicas`: leave such fields out of the manifests.
 - **CRDs outlive their environments,** by design; they are deleted by hand.

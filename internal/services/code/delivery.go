@@ -28,7 +28,7 @@ type DeliverySettings struct {
 // Target is where the branches its patterns match deliver: a cluster, by the ID of the secret that holds its
 // kubeconfig, or the installation's own cluster when Cluster is nil, and a namespace, which may name Variables. URL,
 // when set, is where its environments answer, which may name Variables too, and which the Console opens.
-// NamespaceLabels, which only a target with a cluster may set, label each namespace Cobranch makes for its
+// NamespaceLabels label each namespace Cobranch makes for its
 // environments, beside Cobranch's own labels, so the namespace meets the cluster's conventions (its pod security
 // level, the labels its gateway admits routes by). EveryRoot is whether the file declares it as an environment, which
 // delivers every root the commit declares, each after the roots it depends on; a target without it delivers every
@@ -248,7 +248,7 @@ func clusterSecretID(node *yaml.Node) (*uuid.UUID, error) {
 }
 
 // parsePlace reads where t's environments live from node, the mapping that holds them, named name: its namespace,
-// its URL and its namespace's labels, which t's cluster, read before, decides whether it may set.
+// its URL and its namespace's labels.
 func parsePlace(name string, node *yaml.Node, t *Target) error {
 	namespace := valueOf(node, "namespace")
 	if namespace == nil || isNull(namespace) {
