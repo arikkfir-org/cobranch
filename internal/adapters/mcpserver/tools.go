@@ -3,10 +3,10 @@ package mcpserver
 import "slices"
 
 // Tools are the server's tools. Every operation of the REST API is one's, or is listed by name in this package's
-// coverage test as one no outside client calls or one still to come, so the tools and the API never drift apart
+// coverage test as one no outside client calls, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools, repositoryTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools, repositoryTools, agentTools, artifactTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -25,6 +25,8 @@ var codeTools = []Tool{
 		Description: "The path of every file in a commit, up to 50,000, to find a file by its name. ref is a branch, a tag or a commit's full name; main when left out."},
 	{Name: "read_file", Operation: "getBlob",
 		Description: "The file at a path of a commit: its text up to 1 MiB, or that it is binary. ref is a branch, a tag or a commit's full name; main when left out."},
+	{Name: "get_raw_file", Operation: "getRaw",
+		Description: "The bytes of the file at a path of a commit, as they are: text as text, an image as an image, anything else in base64, with their media type. ref is a branch, a tag or a commit's full name; main when left out."},
 	{Name: "blame_file", Operation: "getBlame", Description: "Which commit last changed each line of a text file at a path of a commit, as git blame tells it."},
 	{Name: "list_commits", Operation: "listCommits",
 		Description: "A page of a branch's history, nearest first; of a path's history or of the commits whose messages hold a text when asked. A page with one after it answers nextCursor: pass it as cursor for the next."},
@@ -464,4 +466,78 @@ var repositoryTools = []Tool{
 		Description: "A page of what looks like a secret in a public repository's run logs, newest first, never the value; takes repo.manage. Filter by run."},
 	{Name: "decide_log_finding", Operation: "decideLogFinding",
 		Description: "Records a person's decision on a finding in a run's log: fixed (rotated) or dismissed (no secret), with why, or null to take it back; takes repo.manage. ifMatch is the finding's etag or version."},
+}
+
+// agentTools run an organization's agents and their tasks, and the model providers and models the agents run on.
+var agentTools = []Tool{
+	{Name: "list_agents", Operation: "listAgents",
+		Description: "An organization's agents by name, each with its grants, its own and those its repositories' main /cobranch.yaml declares. Their IDs are the agent argument of the other agent tools."},
+	{Name: "create_agent", Operation: "createAgent",
+		Description: "Makes an agent of an organization, a principal it owns, with its first grants; takes agents.create and every permission of each grant. An agent makes no agents."},
+	{Name: "get_agent", Operation: "getAgent", Description: "One of an organization's agents, with its grants, model, image and secrets."},
+	{Name: "update_agent", Operation: "updateAgent",
+		Description: "Changes an agent's name, description, standing instructions or cap; takes being its creator or org.principals.manage, and a person to change its cap. ifMatch is the etag get_agent answered."},
+	{Name: "delete_agent", Operation: "deleteAgent",
+		Description: "Deletes an agent with its grants and tasks; takes org.principals.manage and every permission of its roles. ifMatch is the etag get_agent answered."},
+	{Name: "set_agent_image", Operation: "setAgentImage",
+		Description: "Names the container image an agent's tasks run in, or the installation's with an empty one; takes org.principals.manage, and a person. ifMatch is the agent's etag."},
+	{Name: "set_agent_model", Operation: "setAgentModel",
+		Description: "Puts an agent on one of the organization's models, or on none; takes org.principals.manage, and a person. ifMatch is the agent's etag."},
+	{Name: "set_agent_secrets", Operation: "setAgentSecrets",
+		Description: "Names the secrets an agent's tasks receive, each an environment variable from one of the organization's secrets, in place of those it named; takes org.principals.manage, and a person. ifMatch is the agent's etag."},
+	// Tasks: work assigned to an agent, which the controller runs and whose transcript records what the agent did.
+	{Name: "list_tasks", Operation: "listTasks",
+		Description: "A page of an organization's agents' tasks, newest first; filter by agent, state, repository or branch."},
+	{Name: "assign_task", Operation: "assignTask",
+		Description: "Assigns a task to one of the organization's agents, queued until it runs; what it does is capped by the caller's permissions. Takes agents.assign; an agent assigns no tasks."},
+	{Name: "get_task", Operation: "getTask", Description: "One of an organization's tasks by its number: its agent, state, what it was asked, and its outcome."},
+	{Name: "cancel_task", Operation: "cancelTask", Description: "Cancels a task that hasn't ended; takes being its assigner, or org.principals.manage."},
+	{Name: "list_task_transcript", Operation: "listTranscript",
+		Description: "The entries of a task's transcript in order, numbered above after: what its agent said, the tools it called and their results, and its moves between states."},
+	{Name: "get_task_transcript_entry", Operation: "getTranscriptEntry", Description: "One entry of a task's transcript, by its number."},
+	// Model providers and models, which an organization adds for its agents to run on.
+	{Name: "list_model_providers", Operation: "listModelProviders", Description: "The model providers an organization added, by name, and those the installation knows."},
+	{Name: "get_model_provider", Operation: "getModelProvider", Description: "A model provider an organization added."},
+	{Name: "set_model_provider", Operation: "setModelProvider",
+		Description: "Adds a provider the installation knows to an organization, with the organization secret that holds its API key, with ifNoneMatch *; or names another secret for it, with ifMatch its etag. Takes org.manage."},
+	{Name: "remove_model_provider", Operation: "removeModelProvider",
+		Description: "Removes a model provider from an organization while no agent runs on it; takes org.manage. ifMatch is the provider's etag."},
+	{Name: "list_models", Operation: "listModels", Description: "An organization's models, by provider and name, each with what it costs and the agents on it."},
+	{Name: "get_model", Operation: "getModel", Description: "One of an organization's models, with what it costs and the agents on it."},
+	{Name: "set_model", Operation: "setModel",
+		Description: "Adds a model of an added provider to an organization's models, with what it costs, with ifNoneMatch *; or changes one, such as making it the default, with ifMatch its etag. Takes org.manage."},
+	{Name: "remove_model", Operation: "removeModel",
+		Description: "Removes one of an organization's models while no agent runs on it; takes org.manage. ifMatch is the model's etag."},
+}
+
+// artifactTools read and write an organization's artifacts, documents, diagrams and pages kept in versions, and who
+// reaches them.
+var artifactTools = []Tool{
+	{Name: "list_organization_artifacts", Operation: "listOrganizationArtifacts",
+		Description: "An organization's artifacts the caller may list or read, newest change first, without their bodies; filter by kind, repository or the caller's own."},
+	{Name: "list_repository_artifacts", Operation: "listArtifacts",
+		Description: "The artifacts attached to a repository that the caller may list or read, newest change first, without their bodies."},
+	{Name: "create_organization_artifact", Operation: "createOrganizationArtifact",
+		Description: "Makes an artifact of an organization attached to no repository, a document, diagram or page in Markdown, SVG or HTML, with its first version; only its owner reaches it until it is shared."},
+	{Name: "create_repository_artifact", Operation: "createArtifact",
+		Description: "Makes an artifact attached to a repository, with its first version; takes artifacts.create on the repository. Those who read the repository may reach it, as its audience says."},
+	{Name: "get_artifact", Operation: "getArtifact", Description: "One of an organization's artifacts, with what the caller holds on it, without its versions' bodies."},
+	{Name: "update_artifact", Operation: "updateArtifact",
+		Description: "Changes an artifact's title or summary (artifacts.write), or its audiences (artifacts.manage). ifMatch is the etag get_artifact answered."},
+	{Name: "delete_artifact", Operation: "deleteArtifact",
+		Description: "Deletes an artifact with its versions and every grant on it; takes artifacts.manage on it. ifMatch is the etag get_artifact answered."},
+	{Name: "get_artifact_access", Operation: "getArtifactAccess",
+		Description: "Who reaches an artifact: its audiences, and the roles principals hold on the artifact itself; grants on its repository and organization reach it too."},
+	{Name: "share_artifact", Operation: "shareArtifact",
+		Description: "Gives one of the organization's members, API keys or agents a role on an artifact, in place of any role it held there; takes artifacts.manage on it."},
+	{Name: "unshare_artifact", Operation: "unshareArtifact",
+		Description: "Takes every role a principal holds on an artifact itself; grants on its repository or organization, and its audiences, still reach it. Takes artifacts.manage on it."},
+	{Name: "list_artifact_versions", Operation: "listArtifactVersions", Description: "An artifact's versions, newest first, without their bodies."},
+	{Name: "get_artifact_version", Operation: "getArtifactVersion", Description: "A version of an artifact, 0 for its newest, with its body."},
+	{Name: "get_raw_artifact_version", Operation: "getArtifactVersionRaw",
+		Description: "The body of a version of an artifact, 0 for its newest, as its media type serves it: text as text, an image as an image, anything else in base64."},
+	{Name: "add_artifact_version", Operation: "addArtifactVersion",
+		Description: "Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. ifMatch is the etag get_artifact answered, so a version added meanwhile refuses it."},
+	{Name: "list_my_artifact_access", Operation: "listMyArtifactAccess",
+		Description: "Who lists or reads every artifact the caller owns, in each organization both belong to."},
 }

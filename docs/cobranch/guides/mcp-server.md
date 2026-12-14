@@ -53,6 +53,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_files` | A directory at a branch, a tag or a commit |
 | `find_files` | The path of every file at a branch, a tag or a commit |
 | `read_file` | A file's text, up to 1 MiB |
+| `get_raw_file` | A file's bytes as they are: text as text, an image as an image, anything else in base64 |
 | `blame_file` | Which commit last changed each line of a file |
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
@@ -150,6 +151,23 @@ Each takes the permission the REST API's operation takes, such as `org.manage` t
 | `list_log_findings`, `decide_log_finding` | What looks like a secret in a public repository's run logs; fixes or dismisses one |
 
 A secret's value goes in and never comes out: no tool answers it. Reading a repository's access, roles, mirrors and directory history takes `repo.read`. Changing its settings, and its publication checks and log findings, take `repo.manage`; its mirrors take `repo.mirrors.manage`, and `repo.manage` too for a public remote; its secrets take `secrets.manage` where they live. Granting a role on it takes `org.grants.manage` and every permission the role gives there, and granting a secret `org.grants.manage` and `secrets.read` on the secret.
+
+### Agents, tasks, models and artifacts
+
+| Tool | What it does |
+| --- | --- |
+| `list_agents`, `create_agent`, `get_agent`, `update_agent`, `delete_agent` | An organization's agents; makes one with its instructions and grants; one of them; changes its name, instructions or spending cap; deletes it |
+| `set_agent_image`, `set_agent_model`, `set_agent_secrets` | The image an agent's tasks run in; the model it runs on; the secrets its tasks receive |
+| `list_tasks`, `assign_task`, `get_task`, `cancel_task` | An organization's tasks, by agent, repository, branch or state; assigns an agent a task, perhaps in a branch's chat thread; one of them; cancels it |
+| `list_task_transcript`, `get_task_transcript_entry` | What a task's agent did, entry by entry |
+| `list_model_providers`, `get_model_provider`, `set_model_provider`, `remove_model_provider` | The model providers an organization added and those it may add; adds one with the secret that holds its API key, or names another; removes it |
+| `list_models`, `get_model`, `set_model`, `remove_model` | The models an organization's agents may run on, with their prices; adds or reprices one; removes it |
+| `list_organization_artifacts`, `list_repository_artifacts`, `create_organization_artifact`, `create_repository_artifact` | An organization's or a repository's documents, diagrams, reports and pages; writes one |
+| `get_artifact`, `update_artifact`, `delete_artifact` | One artifact; changes its title, summary or who reaches it; deletes it |
+| `get_artifact_access`, `share_artifact`, `unshare_artifact`, `list_my_artifact_access` | Who reaches an artifact; gives a member, API key or agent a role on it; takes it back; whom the caller let reach all of theirs |
+| `list_artifact_versions`, `get_artifact_version`, `get_raw_artifact_version`, `add_artifact_version` | An artifact's versions; one with its body; its body as its media type serves it; writes the next |
+
+Making an agent takes `agents.create`, and changing one `org.principals.manage`; only a person names an agent's image, model and secrets or changes its spending cap, so a tool connected with a key is refused there. Models and their providers take `org.manage`, assigning tasks `agents.assign`, and artifacts `artifacts.create`, `artifacts.write` or `artifacts.manage` on them. A task's own token appends its transcript, and only a session shares all of a person's artifacts, so no tool does either.
 
 ### Webhooks
 
