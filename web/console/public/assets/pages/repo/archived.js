@@ -1,6 +1,7 @@
 import { commitAnnotations } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
 import { restoreButton } from "../../lib/archived.js";
+import { autoMergedFor } from "../../lib/automerge.js";
 import { branchBadge, descriptionCard } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
 import { openDialog } from "../../lib/dialog.js";
@@ -148,7 +149,8 @@ function archivedTabBar({ path, at }, b, shownTab, changes) {
 }
 
 // archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; who merged it into main, or
-// whose head wanted to merge what, when it was created and the issue it worked on, for a viewer who may read issues.
+// for whom it merged by itself, or whose head wanted to merge what, when it was created and the issue it worked on, for
+// a viewer who may read issues.
 function archivedHeader({ org, orgCan }, b) {
   const title = h("div", { class: "branch-title" }, icon("archive"), h("h1", {}, b.name), h("span", { class: "tag" }, "Archived"),
     b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"));
@@ -156,8 +158,10 @@ function archivedHeader({ org, orgCan }, b) {
   const into = [" into ", h("code", {}, "main")];
   const author = b.commit && b.commit.author;
   const merger = b.merge && b.merge.by;
+  const holder = autoMergedFor(b);
   let what;
-  if (b.merged) what = [merger ? [principalAvatar(merger), h("strong", {}, merger.displayName), " merged it"] : "Merged", ...into];
+  if (holder) what = ["Merged", ...into, " automatically, for " + holder.displayName];
+  else if (b.merged) what = [merger ? [principalAvatar(merger), h("strong", {}, merger.displayName), " merged it"] : "Merged", ...into];
   else what = [author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name), " wanted to merge "] : "Wanted to merge ", commits, ...into];
   const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
     title: b.issue.title }, b.issue.identifier)] : null;

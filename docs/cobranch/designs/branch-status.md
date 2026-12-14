@@ -243,6 +243,9 @@ a client’s stale push is refused; nothing changed, so asking again is safe.
   nothing, unless the requester holds `repo.bypass`; it answers once the push is committed.
 - **Then as any push:** the push worker records the merge, and the branch turns Merged. Code-browsing
   ([ENG-228](https://linear.app/arikkfir/issue/ENG-228)) builds the internal call; this slice adds the merge to it.
+- **Or ahead of time:** someone holding `repo.merge` turns on the branch's auto-merge, and the Git server makes this
+  same merge for them the moment the branch is Ready, never past a requirement
+  ([auto-merge](auto-merge.md#when-it-merges)).
 
 | The requester sees | When |
 | --- | --- |

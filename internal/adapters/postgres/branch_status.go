@@ -168,7 +168,7 @@ func branchOf(r queries.BranchesWaitingForRow) statusBranch {
 
 // restatus works out each branch's status from its facts, its base's merge requirements, the annotations and reviews
 // on its head and the AI reviewer's review task of it, and stores it with the checks behind it, ending its wait for
-// the push worker.
+// the push worker; it queues the merges of those that stand Ready with auto-merge on, and drops those of the others.
 func restatus(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branches []statusBranch) error {
 	if len(branches) == 0 {
 		return nil
@@ -199,19 +199,36 @@ func restatus(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branche
 	if err != nil {
 		return err
 	}
+	var readyIDs, otherIDs []uuid.UUID
+	var readyHeads []string
 	for _, b := range branches {
 		merged := b.MergedHead != nil && *b.MergedHead == b.Head
-		status, checks := code.Evaluate(code.Standing{Requirements: requirements[b.Base], Facts: b.Facts, Annotations: annotations[b.Head],
+		status, err := setStatus(ctx, q, b.ID, code.Standing{Requirements: requirements[b.Base], Facts: b.Facts, Annotations: annotations[b.Head],
 			Reviews: reviews[b.Head], Authors: authors[b.Head], Reviewer: reviewers[b.ID], Merged: merged})
-		encoded, err := json.Marshal(checksJSON(checks))
 		if err != nil {
-			return fmt.Errorf("encoding the checks: %w", err)
+			return err
 		}
-		if err := q.SetBranchStatus(ctx, string(status), encoded, b.ID); err != nil {
-			return fmt.Errorf("storing the status of branch %s: %w", b.ID, err)
+		if status == code.StatusReady {
+			readyIDs, readyHeads = append(readyIDs, b.ID), append(readyHeads, b.Head)
+		} else {
+			otherIDs = append(otherIDs, b.ID)
 		}
 	}
-	return nil
+	return queueAutoMerges(ctx, q, readyIDs, readyHeads, otherIDs)
+}
+
+// setStatus works out the status of the branch of branchID from where it stands, and stores it with the checks behind
+// it.
+func setStatus(ctx context.Context, q *queries.Queries, branchID uuid.UUID, standing code.Standing) (code.BranchStatus, error) {
+	status, checks := code.Evaluate(standing)
+	encoded, err := json.Marshal(checksJSON(checks))
+	if err != nil {
+		return "", fmt.Errorf("encoding the checks: %w", err)
+	}
+	if err := q.SetBranchStatus(ctx, string(status), encoded, branchID); err != nil {
+		return "", fmt.Errorf("storing the status of branch %s: %w", branchID, err)
+	}
+	return status, nil
 }
 
 // requirementsOf is what a merge into the repository's branch needs: nothing when /cobranch.yaml names no such branch.

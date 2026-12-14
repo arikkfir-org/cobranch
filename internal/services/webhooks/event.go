@@ -23,16 +23,17 @@ type Event struct {
 	Organization Organization `json:"organization"`
 	Repository   *Repository  `json:"repository,omitempty"`
 	// Action is what happened to an issue of an issue.changed event: created, changed, deleted, branch_linked or
-	// branch_unlinked.
-	Action   string         `json:"action,omitempty"`
-	Push     *Push          `json:"push,omitempty"`
-	Branch   *Branch        `json:"branch,omitempty"`
-	Review   *Review        `json:"review,omitempty"`
-	Issue    *Issue         `json:"issue,omitempty"`
-	Thread   *Thread        `json:"thread,omitempty"`
-	Message  *Message       `json:"message,omitempty"`
-	Run      *Run           `json:"run,omitempty"`
-	Delivery *EventDelivery `json:"delivery,omitempty"`
+	// branch_unlinked; or to the auto-merge of an auto_merge.changed event: on, taken_over or off.
+	Action    string         `json:"action,omitempty"`
+	Push      *Push          `json:"push,omitempty"`
+	Branch    *Branch        `json:"branch,omitempty"`
+	AutoMerge *AutoMerge     `json:"autoMerge,omitempty"`
+	Review    *Review        `json:"review,omitempty"`
+	Issue     *Issue         `json:"issue,omitempty"`
+	Thread    *Thread        `json:"thread,omitempty"`
+	Message   *Message       `json:"message,omitempty"`
+	Run       *Run           `json:"run,omitempty"`
+	Delivery  *EventDelivery `json:"delivery,omitempty"`
 }
 
 // Actor is who did what an event says: a person, an agent, a job or Cobranch itself, by kind.
@@ -79,6 +80,17 @@ type Branch struct {
 	Status         string    `json:"status,omitempty"`
 	PreviousStatus string    `json:"previousStatus,omitempty"`
 	URL            string    `json:"url,omitempty"`
+}
+
+// AutoMerge is the auto-merge of the event's branch: its holder, whose merge it makes, its method, none for the base's,
+// and once it went off, why, at which head and with what message, as the branch's autoMergeEnded says.
+type AutoMerge struct {
+	Holder  Actor  `json:"holder"`
+	Method  string `json:"method,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Head    string `json:"head,omitempty"`
+	Message string `json:"message,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // Review is a review submitted on a commit, with the live branches at that commit when it was submitted.
@@ -187,6 +199,9 @@ func (e *Event) addURLs(api string) {
 	if e.Branch != nil {
 		branchURL(e.Branch)
 		chat = e.Branch.URL + "/chat"
+		if e.AutoMerge != nil {
+			e.AutoMerge.URL = e.Branch.URL + "/auto-merge"
+		}
 	}
 	if e.Review != nil {
 		e.Review.URL = repo + "/reviews/" + e.Review.ID.String()

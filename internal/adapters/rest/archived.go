@@ -149,6 +149,10 @@ func archivedBranch(b code.ArchivedBranch) ArchivedBranch {
 	if m := b.Merge; m != nil {
 		out.Merge = &BranchMerge{Head: m.Head, By: principal(m.By), At: m.At.UTC()}
 	}
+	if b.AutoMergeEnded != nil {
+		ended := autoMergeEnded(*b.AutoMergeEnded)
+		out.AutoMergeEnded = &ended
+	}
 	return out
 }
 

@@ -89,6 +89,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `get_markdown_diff` | A Markdown file's change between two commits, rendered with what changed marked |
 | `set_branch_description` | Writes a branch's description, as a pull request's |
 | `merge_branch` | Merges a Ready branch into `main` |
+| `get_auto_merge`, `enable_auto_merge`, `disable_auto_merge` | A branch's auto-merge while it is on (while it is off, `get_branch`'s `autoMergeEnded` says why); turns it on, so Cobranch merges the branch for the caller once it is Ready; turns it off |
 | `delete_branch`, `restore_branch` | Deletes a branch's ref, which archives it; brings an archived branch back |
 | `list_archived_branches`, `get_archived_branch` | A repository's archived branches; one of them, by its ID |
 | `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
@@ -228,7 +229,7 @@ A webhook posts an event to an HTTPS address when it happens, so Claude can star
 2. In Cobranch, add a webhook to the organization or a repository, with `create_webhook` or `create_repository_webhook`: the trigger's URL, the events to start on, such as `review.submitted`, body format `text`, and two headers, `Authorization` as `Bearer <token>` and `anthropic-version` as `2023-06-01`. The headers' values are sealed, and never shown again.
 3. Write the routine's prompt to say what to do with the event it is given, which names what happened and where, and connect the routine to Cobranch as above, so it reads the rest through the tools.
 
-The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `review.submitted`, `message.posted`, `issue.changed` and `delivery.ended`. A post that fails is tried again for a day, and `list_webhook_deliveries` shows how each ended.
+The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `review.submitted`, `message.posted`, `issue.changed`, `delivery.ended` and `auto_merge.changed`. A post that fails is tried again for a day, and `list_webhook_deliveries` shows how each ended.
 
 ## When it doesn't work
 

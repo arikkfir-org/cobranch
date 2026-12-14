@@ -20,6 +20,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/limits"
 )
@@ -88,7 +89,7 @@ func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 
 // apply records a push no transaction recorded before: once its refs prove to be where it found them, and the
 // branches its facts were counted from leave facts that hold, it locks the repository's branches and checks the push
-// against their merge requirements, stores the push, moves its refs, stores its commits with the branches it brought
+// against their merge requirements, stores the push, ends the auto-merges it ends, moves its refs, stores its commits with the branches it brought
 // them to, marks the repository's mirrors behind and stores the branches' facts, then tells the push workers.
 func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	after, err := checkRefs(ctx, q, push)
@@ -109,6 +110,9 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 		return err
 	}
 	if err := recordBypasses(ctx, q, orgID, push, violations); err != nil {
+		return err
+	}
+	if err := endAutoMerges(ctx, q, orgID, push, after); err != nil {
 		return err
 	}
 	if err := moveRefs(ctx, q, orgID, push, after[git.DefaultBranch]); err != nil {
@@ -594,6 +598,10 @@ func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 	}
 	if err != nil {
 		return fmt.Errorf("archiving branch %s: %w", name, err)
+	}
+	if err := endAutoMerge(ctx, q, orgID, push.RepoID, archived.ID, name, push.PusherID,
+		autoMergeEndedJSON{Reason: code.AutoMergeArchived, At: at, By: &push.PusherID, Head: archived.Head}); err != nil {
+		return err
 	}
 	return orgEvent(ctx, q, &orgID, push.PusherID, "branch.archived", push.RepoID, map[string]any{
 		"push": push.ID, "branch": name, "branchID": archived.ID, "head": archived.Head, "cause": cause,
