@@ -36,6 +36,8 @@ import (
 	"cobranch.dev/internal/services/repos/repostest"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/secrets/secretstest"
+	"cobranch.dev/internal/services/webhooks"
+	"cobranch.dev/internal/services/webhooks/webhookstest"
 )
 
 // emptyOrgs returns the organizations' service over an empty store.
@@ -80,6 +82,8 @@ type orgFixture struct {
 	artifacts        *artifacts.Service
 	overviewStore    *overviewtest.Store
 	overview         *overview.Service
+	webhookStore     *webhookstest.Store
+	webhooks         *webhooks.Service
 	// providerKey and deployKey are Acme's own secret and website's, as the agents' store knows them.
 	providerKey, deployKey uuid.UUID
 }
@@ -199,7 +203,8 @@ func (f *orgFixture) addChats() {
 	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store))
 }
 
-// setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight.
+// setUpSecrets gives the fixture the secrets' and webhooks' services, on stores that see the organizations', sealing in
+// plain sight, and the webhooks' naming things under https://api.example.com.
 func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.secretStore = secretstest.NewStore(store)
 	f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(store), authtest.Sealer{})
@@ -209,6 +214,8 @@ func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store)).WithChecks(f.publication)
 	f.service.WithChecks(f.publication)
 	f.repos.WithChecks(f.publication)
+	f.webhookStore = webhookstest.NewStore(store)
+	f.webhooks = webhooks.NewService(f.webhookStore, auth.NewAuthorizer(store), authtest.Sealer{}).WithRESTURL("https://api.example.com")
 }
 
 // shaOf is the object name of 40 letter's.
@@ -219,7 +226,8 @@ func (f *orgFixture) query(viewer *auth.Authentication, document string) string 
 	req := httptest.NewRequest("POST", "/", strings.NewReader(`{"query":`+jsonString(document)+`}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", "", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	as(viewer, NewHandler("v1", "", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview,
+		WithWebhooks(f.webhooks))).ServeHTTP(rec, req)
 	return rec.Body.String()
 }
 
