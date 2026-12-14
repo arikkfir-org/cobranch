@@ -143,6 +143,12 @@ export const markStyle = "html{overflow-x:clip}body{padding:var(--space-12) 0}" 
 // what the change added, or the new one ("new"), without what it removed.
 export const sideStyle = (side) => (side === "old" ? ".md-added" : ".md-removed") + "{display:none}";
 
+// splitSides are the sides a rendered change laid out Split shows, left then right, for a file of this status: "old"
+// and "new", with null where the file has no document: the left of one the change added, the right of one it deleted.
+export function splitSides(status) {
+  return [status === "added" ? null : "old", status === "deleted" ? null : "new"];
+}
+
 // hasFolds tells whether a rendered change's HTML folds any of its blocks. No document's own HTML keeps the fold's
 // class, so only the API's folds count.
 export const hasFolds = (html) => html.includes('<details class="md-fold">');

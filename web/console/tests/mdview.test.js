@@ -2,7 +2,7 @@
 // keeps the view its viewer last chose. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chosenView, commentsNote, draftsOn, hasFolds, isMarkdown, markStyle, previewable, previewURL, sidesOf, sideStyle } from "../public/assets/lib/mdview.js";
+import { chosenView, commentsNote, draftsOn, hasFolds, isMarkdown, markStyle, previewable, previewURL, sidesOf, sideStyle, splitSides } from "../public/assets/lib/mdview.js";
 
 // memoryStorage is a Storage that keeps its items in a Map; with broken, every call throws, as a private window's or a
 // full quota's storage may.
@@ -120,4 +120,9 @@ test("hasFolds", async (t) => {
     { name: "no details", html: '<p class="md-added">a</p>', want: false },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(hasFolds(c.html), c.want));
+});
+
+test("splitSides", async (t) => {
+  const cases = [["modified", ["old", "new"]], ["renamed", ["old", "new"]], ["added", [null, "new"]], ["deleted", ["old", null]]];
+  for (const [status, want] of cases) await t.test(status, () => assert.deepEqual(splitSides(status), want));
 });

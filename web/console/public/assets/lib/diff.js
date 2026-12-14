@@ -14,7 +14,7 @@ import { plural } from "./format.js";
 import { banner, checkbox } from "./forms.js";
 import { icon } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
-import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle } from "./mdview.js";
+import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle, splitSides } from "./mdview.js";
 import { popover } from "./menu.js";
 
 // layoutKey is where this browser keeps how its viewer last read a diff, split or unified, on every page.
@@ -278,7 +278,7 @@ function viewSwitch(f, d, preview, card, source, comments, layout) {
     try {
       const rendered = await preview.read();
       if (shown !== "preview") return;
-      const documents = rendered.changed ? renderedChange(rendered.html, layout) : null;
+      const documents = rendered.changed ? renderedChange(rendered.html, layout, f.status) : null;
       if (documents && hasFolds(rendered.html)) folds = foldsOf(documents.frames, (on) => paintFullButton(fullButton, f, on));
       pane.replaceChildren(...previewContent(f, d, documents, comments, () => choose("source")));
       paint(value);
@@ -294,17 +294,22 @@ function viewSwitch(f, d, preview, card, source, comments, layout) {
 }
 
 // renderedChange is a rendered change's HTML in the frames that draw its marks, laid out as layout says: one document
-// with everything the change added and removed, or, split, the old document beside the new. It answers the element
-// that holds them and the frames.
-function renderedChange(html, layout) {
+// with everything the change added and removed, or, split, the old document beside the new. A file the change added
+// has no old document, and one it deleted no new one: status (the file's) leaves that side empty, as a split's lines
+// do. It answers the element that holds them and the frames.
+function renderedChange(html, layout, status) {
   if (layout !== "split") {
     const frame = renderedFrame(html, markStyle);
     return { element: frame, frames: [frame] };
   }
-  const frames = ["old", "new"].map((side) => renderedFrame(html, markStyle + sideStyle(side)));
-  frames[0].title = "Rendered document, before";
-  frames[1].title = "Rendered document, after";
-  return { element: h("div", { class: "diff-preview-split" }, frames), frames };
+  const titles = { old: "Rendered document, before", new: "Rendered document, after" };
+  const sides = splitSides(status).map((side) => {
+    if (!side) return h("div", { class: "diff-filler" });
+    const frame = renderedFrame(html, markStyle + sideStyle(side));
+    frame.title = titles[side];
+    return frame;
+  });
+  return { element: h("div", { class: "diff-preview-split" }, sides), frames: sides.filter((el) => el.tagName === "IFRAME") };
 }
 
 // foldsOf are the folds of a rendered change that frames show, each frame the same document: toggle() opens them all,
