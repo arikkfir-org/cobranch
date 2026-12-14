@@ -286,7 +286,7 @@ var organizationTools = []Tool{
 	{Name: "update_role", Operation: "updateRole",
 		Description: "Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists."},
 	{Name: "delete_role", Operation: "deleteRole",
-		Description: "Deletes a custom role nobody holds, cancelling the invitations that offered it; takes org.grants.manage and every permission of the role."},
+		Description: "Deletes a custom role nobody holds and that isn't the organization's membership role, cancelling the invitations that offered it; takes org.grants.manage and every permission of the role."},
 	{Name: "list_permissions", Operation: "listPermissions", Description: "The permissions a role granted at a scope may hold, from the catalog, each with what it allows."},
 	// Invitations and join requests.
 	{Name: "invite_member", Operation: "invite",
@@ -314,7 +314,7 @@ var organizationTools = []Tool{
 	{Name: "revoke_api_key_role", Operation: "revokeAPIKeyRole",
 		Description: "Takes a role from an API key, as granting it does; a key's last role stays, so delete the key instead."},
 	{Name: "rotate_api_key", Operation: "rotateAPIKey",
-		Description: "Gives an API key a new secret, shown this once, beside the old one, which works until revoked or expired; takes org.principals.manage."},
+		Description: "Gives an API key a new secret, shown this once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage."},
 	{Name: "revoke_api_key_secret", Operation: "revokeAPIKeySecret",
 		Description: "Revokes one of an API key's secrets; a key with no live secret fails every call until rotated. Takes org.principals.manage."},
 	// The caller's own account.
