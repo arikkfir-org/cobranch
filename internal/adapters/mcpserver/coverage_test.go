@@ -13,6 +13,7 @@ import (
 // what it did.
 var exemptOperations = map[string]string{
 	"addMySSHKey":                 "only a session adds an SSH key",
+	"appendTranscript":            "a task's harness appends with its task's token",
 	"createMyToken":               "only a session makes a personal token",
 	"deleteMySSHKey":              "only a session deletes an SSH key",
 	"getDeletedBranch":            "deprecated: get_archived_branch reads an archived branch by its ID, which list_archived_branches finds by name",
@@ -25,6 +26,7 @@ var exemptOperations = map[string]string{
 	"recordMyTaskSpend":           "a task's model proxy reports with its task's token",
 	"reportDeliveryTerraformRoot": "a delivery's pod reports with the delivery's own token",
 	"reportPageViews":             "the Console's pages report their own views",
+	"shareMyArtifacts":            "only a session gives roles on the user",
 	"unshareMyArtifacts":          "only a session takes roles on the user",
 	"uploadManifests":             "a delivery's pod uploads its render with the delivery's own token",
 }
@@ -49,7 +51,6 @@ var pendingOperations = map[string]string{
 	"updateLabel":       "issues",
 	// The rest of the API.
 	"addArtifactVersion":                   "rest",
-	"appendTranscript":                     "rest",
 	"assignTask":                           "rest",
 	"cancelTask":                           "rest",
 	"changeMirror":                         "rest",
@@ -117,7 +118,6 @@ var pendingOperations = map[string]string{
 	"setModelProvider":                     "rest",
 	"setRepositoryVisibility":              "rest",
 	"shareArtifact":                        "rest",
-	"shareMyArtifacts":                     "rest",
 	"startOrganizationPublicationCheck":    "rest",
 	"startPublicationCheck":                "rest",
 	"syncMirror":                           "rest",
