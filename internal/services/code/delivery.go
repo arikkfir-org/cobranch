@@ -224,7 +224,7 @@ func parseTarget(name string, node *yaml.Node) (Target, error) {
 	if branches == nil {
 		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
-	patterns, err := distinctList(branches, "branches", "branches must list one or more branch patterns", anyText)
+	patterns, err := patternList(branches, "branches", "branches must list one or more branch patterns")
 	if err != nil {
 		return t, err
 	}

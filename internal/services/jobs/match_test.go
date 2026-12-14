@@ -30,6 +30,10 @@ func TestMatch(t *testing.T) {
 		{"**/fix", "a/b/fix", true},
 		{"", "", true},
 		{"", "main", false},
+		{"release-*", "release-", true},
+		{"fix.1", "fix-1", false},
+		{"[a]", "[a]", true},
+		{"!main", "!main", true},
 	}
 	for _, tt := range tests {
 		if got := jobs.Match(tt.pattern, tt.name); got != tt.want {
@@ -38,10 +42,41 @@ func TestMatch(t *testing.T) {
 	}
 }
 
+func TestMatchList(t *testing.T) {
+	tests := []struct {
+		name     string
+		patterns []string
+		branch   string
+		want     bool
+	}{
+		{"no patterns match every name", nil, "main", true},
+		{"a pattern takes a name in", []string{"main", "release/*"}, "release/1.0", true},
+		{"no pattern takes it in", []string{"main", "release/*"}, "feature/x", false},
+		{"every branch but main takes a branch", []string{"**", "!main"}, "feature/x", true},
+		{"every branch but main leaves main out", []string{"**", "!main"}, "main", false},
+		{"an exclusion alone starts from every name", []string{"!main"}, "feature/x", true},
+		{"an exclusion alone leaves its own out", []string{"!main"}, "main", false},
+		{"an exclusion wins over a name", []string{"main", "!main"}, "main", false},
+		{"an exclusion wins in any order", []string{"!release/**", "**"}, "release/1.0/rc", false},
+		{"an exclusion of a pattern", []string{"**", "!release/*"}, "release/1.0", false},
+		{"an exclusion of a pattern leaves the rest", []string{"**", "!release/*"}, "release/1.0/rc", true},
+		{"an exclusion takes nothing in", []string{"main", "!feature/*"}, "fix", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := jobs.MatchList(tt.patterns, tt.branch); got != tt.want {
+				t.Errorf("MatchList(%q, %q) = %v, want %v", tt.patterns, tt.branch, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestJobMatches(t *testing.T) {
 	push := jobs.Job{Name: "build", On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main", "release/*"}}}}
 	every := jobs.Job{Name: "build", On: jobs.Triggers{Push: &jobs.PushTrigger{}, Tag: &jobs.TagTrigger{}}}
 	tags := jobs.Job{Name: "release", On: jobs.Triggers{Tag: &jobs.TagTrigger{Tags: []string{"v*"}}}}
+	notMain := jobs.Job{Name: "preview", On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"**", "!main"}},
+		Tag: &jobs.TagTrigger{Tags: []string{"!v*-rc"}}}}
 	follow := jobs.Job{Name: "deploy", On: jobs.Triggers{Annotation: &jobs.AnnotationTrigger{Names: []string{"build", "deploy"},
 		Statuses: []string{"successful"}, Branches: []string{"main"}}}}
 	review := jobs.Job{Name: "merge", On: jobs.Triggers{Review: &jobs.ReviewTrigger{States: []string{"approved"}}}}
@@ -62,6 +97,10 @@ func TestJobMatches(t *testing.T) {
 		{"any tag", every, jobs.Event{Kind: jobs.EventTag, Ref: "refs/tags/anything"}, true},
 		{"a matching tag", tags, jobs.Event{Kind: jobs.EventTag, Ref: "refs/tags/v1.2"}, true},
 		{"another tag", tags, jobs.Event{Kind: jobs.EventTag, Ref: "refs/tags/nightly"}, false},
+		{"a push to a branch it doesn't exclude", notMain, jobs.Event{Kind: jobs.EventPush, Ref: "refs/heads/feature/x"}, true},
+		{"a push to a branch it excludes", notMain, jobs.Event{Kind: jobs.EventPush, Ref: "refs/heads/main"}, false},
+		{"a tag it doesn't exclude", notMain, jobs.Event{Kind: jobs.EventTag, Ref: "refs/tags/v1"}, true},
+		{"a tag it excludes", notMain, jobs.Event{Kind: jobs.EventTag, Ref: "refs/tags/v1-rc"}, false},
 		{"an annotation it follows", follow, jobs.Event{Kind: jobs.EventAnnotation, Ref: "refs/heads/main", Name: "build", State: "successful"}, true},
 		{"its own annotation", follow, jobs.Event{Kind: jobs.EventAnnotation, Ref: "refs/heads/main", Name: "deploy", State: "successful"}, false},
 		{"another status", follow, jobs.Event{Kind: jobs.EventAnnotation, Ref: "refs/heads/main", Name: "build", State: "failed"}, false},

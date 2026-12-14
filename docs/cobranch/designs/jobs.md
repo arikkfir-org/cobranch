@@ -122,6 +122,13 @@ The Git server parses and records each tip’s file in the push’s transaction;
 | `schedule: [{cron}]` | Each slot of a five-field cron, in UTC, at most ten minutes late | `main`'s tip | `main`'s tip |
 | `manual: {}` | A principal with `jobs.run` starts the job on a branch | That branch's head | That branch's head |
 
+`branches` and `tags` list patterns: `*` matches within a segment, `**` across them, `?` one character but `/`. A
+pattern that starts with `!` excludes what the rest of it matches ([ENG-404](https://linear.app/arikkfir/issue/ENG-404)):
+a name matches a list when a pattern takes it in and none excludes it, and a list of exclusions alone starts from every
+name, so `["**", "!main"]` and `["!main"]` both take every branch but `main`. YAML reads an unquoted `!main` as a tag,
+so such a pattern is quoted; a bare `!` excludes nothing, and the file is refused for either. Every list of branch
+patterns in `/cobranch.yaml` and `/cobranch-review.yaml` reads the same way.
+
 **A push queues its runs with its processing; the controller runs them**
 
 ![A push queues its runs with its processing; the controller runs them](jobs/trigger.svg)

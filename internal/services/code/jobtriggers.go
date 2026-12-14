@@ -3,6 +3,7 @@ package code
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -66,7 +67,24 @@ func patterns(node *yaml.Node, key string) ([]string, error) {
 	if node == nil || isNull(node) {
 		return nil, nil
 	}
-	return distinctList(node, key, key+" must be a list of names or patterns such as release/*", func(string) bool { return true })
+	return patternList(node, key, key+" must be a list of names or patterns such as release/*")
+}
+
+// patternList reads a non-empty list of distinct patterns of branches' or tags' names, or answers message. A pattern
+// that starts with ! excludes the names the rest of it matches (jobs.MatchList), so a bare ! is refused, as it excludes
+// nothing, and so is an unquoted !pattern, which YAML reads as a tag on an empty value.
+func patternList(node *yaml.Node, what, message string) ([]string, error) {
+	if node.Kind == yaml.SequenceNode {
+		for _, n := range node.Content {
+			switch {
+			case n.Kind == yaml.ScalarNode && strings.HasPrefix(n.Tag, "!") && !strings.HasPrefix(n.Tag, "!!"):
+				return nil, &SettingsError{Line: n.Line, Message: fmt.Sprintf("%s: quote a pattern that starts with !, such as %q", what, n.Tag)}
+			case n.Kind == yaml.ScalarNode && n.Value == "!":
+				return nil, &SettingsError{Line: n.Line, Message: what + " lists a bare !, which excludes nothing: write the pattern it excludes after it, such as \"!main\""}
+			}
+		}
+	}
+	return distinctList(node, what, message, anyText)
 }
 
 // distinctList reads a non-empty list of distinct non-empty strings that valid accepts, or answers message.
