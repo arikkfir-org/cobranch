@@ -29,15 +29,12 @@ type Tool struct {
 	Operation   string
 }
 
-// hiddenParameters are the query parameters no tool offers: waiting for a change, which goes with the If-None-Match
-// header that tools don't send.
-var hiddenParameters = []string{"waitSeconds"}
-
-// argument is one of a tool's arguments: its name, where the REST request carries it (path, query or body), whether
-// the call must give it, and its JSON Schema.
+// argument is one of a tool's arguments: its name, where the REST request carries it (path, query, header or body),
+// the header it travels as, whether the call must give it, and its JSON Schema.
 type argument struct {
 	name     string
 	in       string
+	header   string
 	required bool
 	schema   any
 }
@@ -47,15 +44,17 @@ type argument struct {
 const mergePatch = "application/merge-patch+json"
 
 // boundTool is a tool bound to its operation in the contract: the request's method and path template, the
-// arguments it takes, the media type of its body, "" without one, and the JSON Schema of the object a success
-// answers, nil for one that answers none.
+// arguments it takes, the media type of its body, "" without one, the JSON Schema of the object a success answers,
+// nil for one that answers none, and the longest the REST API waits for a change in one request, 0 for an operation
+// that doesn't wait for a change.
 type boundTool struct {
-	tool      Tool
-	method    string
-	path      string
-	arguments []argument
-	bodyType  string
-	answers   map[string]any
+	tool            Tool
+	method          string
+	path            string
+	arguments       []argument
+	bodyType        string
+	answers         map[string]any
+	restWaitSeconds int
 }
 
 // bind finds t's operation in spec and reads what it takes and what it answers.
@@ -67,7 +66,8 @@ func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 			}
 			bound := boundTool{tool: t, method: method, path: path}
 			var err error
-			if bound.arguments, err = parameterArguments(spec, slices.Concat(item.Parameters, operation.Parameters)); err != nil {
+			parameters := slices.Concat(item.Parameters, operation.Parameters)
+			if bound.arguments, bound.restWaitSeconds, err = parameterArguments(spec, operation, parameters); err != nil {
 				return boundTool{}, err
 			}
 			body, bodyType, err := bodyArguments(spec, operation)
@@ -84,24 +84,30 @@ func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 	return boundTool{}, fmt.Errorf("the REST API has no operation %s", t.Operation)
 }
 
-// parameterArguments are the arguments an operation's parameters give a tool: its path's and its query's, but the
-// hidden ones.
-func parameterArguments(spec *openapi3.T, parameters openapi3.Parameters) ([]argument, error) {
+// parameterArguments are the arguments parameters, operation's, give a tool: one for each, a header's named after it
+// in camel case (ifMatch, ifNoneMatch), and the waitSeconds of a read that waits for a change with the tool's own
+// bound. It returns the REST API's own bound on that wait too, 0 for an operation that doesn't wait for a change.
+func parameterArguments(spec *openapi3.T, operation *openapi3.Operation, parameters openapi3.Parameters) ([]argument, int, error) {
 	var arguments []argument
+	restWaitSeconds := 0
 	for _, p := range parameters {
-		if p.Value.In == openapi3.ParameterInHeader || slices.Contains(hiddenParameters, p.Value.Name) {
-			continue
-		}
 		schema, err := inline(spec, p.Value.Schema)
 		if err != nil {
-			return nil, fmt.Errorf("reading parameter %s: %w", p.Value.Name, err)
+			return nil, 0, fmt.Errorf("reading parameter %s: %w", p.Value.Name, err)
 		}
 		if object, ok := schema.(map[string]any); ok && p.Value.Description != "" {
 			object["description"] = p.Value.Description
 		}
-		arguments = append(arguments, argument{name: p.Value.Name, in: p.Value.In, required: p.Value.Required, schema: schema})
+		a := argument{name: p.Value.Name, in: p.Value.In, required: p.Value.Required, schema: schema}
+		switch {
+		case p.Value.In == openapi3.ParameterInHeader:
+			a.name, a.header, a.required = headerArgument(p.Value.Name), p.Value.Name, headerRequired(operation, parameters, p.Value)
+		case p.Value.In == openapi3.ParameterInQuery && p.Value.Name == waitParameter && waitsForChange(operation):
+			a.schema, restWaitSeconds = waitArgument(schema)
+		}
+		arguments = append(arguments, a)
 	}
-	return arguments, nil
+	return arguments, restWaitSeconds, nil
 }
 
 // operationID is operation's ID as the contract's source writes it, starting in lower case: the copy the REST
@@ -114,7 +120,7 @@ func operationID(operation *openapi3.Operation) string {
 }
 
 // answerSchema is the JSON Schema of the object operation answers on success, with the nextCursor a tool adds to a
-// page's, or nil when a success answers no JSON object.
+// page's and the etag it adds to an answer with an ETag, or nil when a success answers no JSON object.
 func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (map[string]any, error) {
 	for _, status := range []string{"200", "201", "202"} {
 		response := operation.Responses.Value(status)
@@ -137,6 +143,7 @@ func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (map[string]a
 		if _, paged := response.Value.Headers["Link"]; paged {
 			properties["nextCursor"] = map[string]any{"type": "string", "description": "The cursor of the next page, to pass as cursor, alone or with the same arguments: it holds the page's filters and size too. Absent on the last page."}
 		}
+		conditionalSchema(object, operation, response)
 		return object, nil
 	}
 	return nil, nil
@@ -286,7 +293,11 @@ func (b boundTool) handler(api caller) mcp.ToolHandler {
 		if err != nil {
 			return failed(err.Error()), nil
 		}
-		answered, err := api.call(ctx, req.Extra.Header.Get("Authorization"), restRequest)
+		stretches, err := waits(restRequest.query, b.restWaitSeconds)
+		if err != nil {
+			return failed(err.Error()), nil
+		}
+		answered, err := perform(ctx, api, req.Extra.Header.Get("Authorization"), restRequest, stretches)
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
@@ -308,7 +319,7 @@ func (b boundTool) request(encoded json.RawMessage) (request, error) {
 			return request{}, fmt.Errorf("the arguments are not a JSON object: %w", err)
 		}
 	}
-	r := request{method: b.method, path: b.path, query: url.Values{}, contentType: b.bodyType}
+	r := request{method: b.method, path: b.path, query: url.Values{}, header: http.Header{}, contentType: b.bodyType}
 	body := map[string]json.RawMessage{}
 	for _, a := range b.arguments {
 		value, found := given[a.name]
@@ -336,7 +347,8 @@ func (b boundTool) request(encoded json.RawMessage) (request, error) {
 }
 
 // page is the query of the page that query asks for: where its cursor is a tool's nextCursor, the query that cursor
-// stands for, held to the query parameters the tool takes, in place of the call's own; otherwise query as it is.
+// stands for, held to the query parameters the tool takes, in place of the call's own, but for how long the call
+// waits, which is the call's alone; otherwise query as it is.
 func (b boundTool) page(query url.Values) url.Values {
 	next, found := pageQuery(query.Get("cursor"))
 	if !found {
@@ -348,11 +360,15 @@ func (b boundTool) page(query url.Values) url.Values {
 			paged[a.name] = next[a.name]
 		}
 	}
+	paged.Del(waitParameter)
+	if query.Has(waitParameter) {
+		paged[waitParameter] = query[waitParameter]
+	}
 	return paged
 }
 
 // place puts value, the call's argument a, where the contract places it: in r's path, in its query, an array as one
-// parameter per item, or among body's properties.
+// parameter per item, in its header, or among body's properties.
 func (r *request) place(a argument, value json.RawMessage, body map[string]json.RawMessage) {
 	switch a.in {
 	case openapi3.ParameterInPath:
@@ -361,6 +377,8 @@ func (r *request) place(a argument, value json.RawMessage, body map[string]json.
 		for _, item := range items(value) {
 			r.query.Add(a.name, text(item))
 		}
+	case openapi3.ParameterInHeader:
+		r.header.Set(a.header, headerValue(a.header, text(value)))
 	default:
 		body[a.name] = value
 	}
@@ -385,9 +403,12 @@ func text(value json.RawMessage) string {
 }
 
 // result is the tool's result for what the REST API answered: a success's JSON object as it is, with nextCursor
-// beside its properties when the answer is a page with one after it, and anything else, the API's problem, as the
-// tool's error.
+// beside its properties when the answer is a page with one after it and etag when it has an ETag; a 304's that it is
+// unchanged; and anything else, the API's problem, as the tool's error.
 func result(a answer) *mcp.CallToolResult {
+	if a.status == http.StatusNotModified {
+		return unchangedResult(a.etag)
+	}
 	if a.status < 200 || a.status > 299 {
 		return failed(string(a.body))
 	}
@@ -396,9 +417,12 @@ func result(a answer) *mcp.CallToolResult {
 		// No object: an answer without a body, as a deletion's.
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Done."}}}
 	}
+	// A string always encodes.
 	if a.nextCursor != "" {
-		// A string always encodes.
 		object["nextCursor"], _ = json.Marshal(a.nextCursor)
+	}
+	if a.etag != "" {
+		object[etagProperty], _ = json.Marshal(a.etag)
 	}
 	encoded, err := json.Marshal(object)
 	if err != nil {

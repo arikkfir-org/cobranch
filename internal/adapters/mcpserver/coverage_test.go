@@ -9,13 +9,15 @@ import (
 )
 
 // exemptOperations are the REST operations no tool performs, each with why: only a credential that no outside
-// client holds may call it, or it serves someone other than a caller who signs in.
+// client holds may call it, it serves someone other than a caller who signs in, or it is deprecated and a tool does
+// what it did.
 var exemptOperations = map[string]string{
 	"addMySSHKey":        "only a session adds an SSH key",
 	"createMyToken":      "only a session makes a personal token",
 	"getDeliveryIDToken": "a delivery asks it with its own token",
 	"getIssuerDiscovery": "clouds read an organization's ID token issuer, signed in as nobody",
 	"getIssuerKeys":      "clouds read an organization's ID token issuer, signed in as nobody",
+	"getDeletedBranch":   "deprecated: get_archived_branch reads an archived branch by its ID, which list_archived_branches finds by name",
 	"getMyTask":          "an agent's harness asks it with its task's token",
 	"getRunIDToken":      "a run asks it with its own token",
 	"recordMyTaskSpend":  "a task's model proxy reports with its task's token",
@@ -26,25 +28,8 @@ var exemptOperations = map[string]string{
 // pendingOperations are the REST operations whose tools are still to come, each with the group of tools that will
 // perform it. An operation leaves the list as its tool arrives; the list ends empty.
 var pendingOperations = map[string]string{
-	// Branches: the next slice's.
-	"archiveBranch":               "branches",
-	"deleteArchivedBranch":        "branches",
-	"describeBranch":              "branches",
-	"getArchivedBranch":           "branches",
-	"getArchivedBranchDiff":       "branches",
-	"getArchivedBranchDiffCounts": "branches",
-	"getBranch":                   "branches",
-	"getBranchDiff":               "branches",
-	"getBranchDiffCounts":         "branches",
-	"getDeletedBranch":            "branches",
-	"getMarkdownDiff":             "branches",
-	"listArchivedBranches":        "branches",
-	"listBranches":                "branches",
-	"mergeBranch":                 "branches",
-	"restoreBranch":               "branches",
 	// Conversations and reviews.
 	"deleteAgentConversationMessage":        "conversations",
-	"deleteAnnotation":                      "conversations",
 	"deleteArchivedChatMessage":             "conversations",
 	"deleteChatMessage":                     "conversations",
 	"deleteIssueChatMessage":                "conversations",
@@ -56,8 +41,6 @@ var pendingOperations = map[string]string{
 	"editIssueChatMessage":                  "conversations",
 	"editOrganizationConversationMessage":   "conversations",
 	"editRepositoryConversationMessage":     "conversations",
-	"listAnnotations":                       "conversations",
-	"setAnnotation":                         "conversations",
 	"updateAgentConversationThread":         "conversations",
 	"updateArchivedChatThread":              "conversations",
 	"updateChatThread":                      "conversations",
