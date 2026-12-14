@@ -14504,14 +14504,17 @@ components:
       properties:
         url:
           type: string
+          description: The receiver's https URL, at most 2048 characters, without credentials, which go in a header.
         events:
           type: array
+          description: The kinds of events it wants, at least one.
           items:
             $ref: "#/components/schemas/WebhookEventKind"
         bodyFormat:
           $ref: "#/components/schemas/WebhookBodyFormat"
         headers:
           type: array
+          description: The headers each post carries, at most 4; one named without a value keeps the value it has.
           items:
             $ref: "#/components/schemas/WebhookHeaderChange"
     WebhookDeliveryState:
