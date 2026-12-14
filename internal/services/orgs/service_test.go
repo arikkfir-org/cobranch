@@ -667,6 +667,7 @@ func TestValidation(t *testing.T) {
 		{name: "reserved", check: func() error { return orgs.ValidateSlug("sign-in") }, wantErr: true},
 		{name: "the Back-office's path", check: func() error { return orgs.ValidateSlug("back-office") }, wantErr: true},
 		{name: "the Console's modules' path", check: func() error { return orgs.ValidateSlug("assets") }, wantErr: true},
+		{name: "the MCP server's path", check: func() error { return orgs.ValidateSlug("mcp") }, wantErr: true},
 		{name: "an email", check: func() error { return orgs.ValidateEmail("a@b.example") }},
 		{name: "no @", check: func() error { return orgs.ValidateEmail("ab.example") }, wantErr: true},
 		{name: "an uppercase email", check: func() error { return orgs.ValidateEmail("A@b.example") }, wantErr: true},
