@@ -6399,6 +6399,7 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/diffPaths"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -6879,6 +6880,7 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/diffPaths"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -8467,6 +8469,7 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/sha"
+        - $ref: "#/components/parameters/diffPaths"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -10429,6 +10432,20 @@ components:
       description: The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
       schema:
         type: string
+    diffPaths:
+      name: path
+      in: query
+      description: >-
+        Holds the diff to these paths, as path=src&path=README.md: each a file's or a directory's, which holds every
+        file under it, from the repository's root and taken as it is, not as a pattern; at most 100. A file renamed into
+        them from elsewhere shows as added, and one renamed out of them as deleted. The whole diff when left out.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 100
+        items:
+          type: string
     waitForChange:
       name: waitSeconds
       in: query

@@ -314,6 +314,9 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 	}
 	slices.Sort(paths)
 	for _, p := range paths {
+		if !heldTo(p, req.Paths) {
+			continue
+		}
 		old, had := before[p]
 		content, has := after[p]
 		if had && has && old == content {
@@ -328,6 +331,14 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 		d.Files, d.FilesLeftOut = nil, len(d.Files)
 	}
 	return d, nil
+}
+
+// heldTo says whether a diff held to paths shows the file at path: every file when paths names none, and otherwise one
+// that is a path, or under a directory that is, as Git takes them literally.
+func heldTo(path string, paths []string) bool {
+	return len(paths) == 0 || slices.ContainsFunc(paths, func(held string) bool {
+		return path == held || strings.HasPrefix(path, held+"/")
+	})
 }
 
 // fileDiff is the change at path from old, when the base had it, to content, when the head has it: one hunk.

@@ -30,26 +30,6 @@ var exemptOperations = map[string]string{
 // pendingOperations are the REST operations whose tools are still to come, each with the group of tools that will
 // perform it. An operation leaves the list as its tool arrives; the list ends empty.
 var pendingOperations = map[string]string{
-	// Conversations and reviews.
-	"deleteAgentConversationMessage":        "conversations",
-	"deleteArchivedChatMessage":             "conversations",
-	"deleteChatMessage":                     "conversations",
-	"deleteIssueChatMessage":                "conversations",
-	"deleteOrganizationConversationMessage": "conversations",
-	"deleteRepositoryConversationMessage":   "conversations",
-	"editAgentConversationMessage":          "conversations",
-	"editArchivedChatMessage":               "conversations",
-	"editChatMessage":                       "conversations",
-	"editIssueChatMessage":                  "conversations",
-	"editOrganizationConversationMessage":   "conversations",
-	"editRepositoryConversationMessage":     "conversations",
-	"updateAgentConversationThread":         "conversations",
-	"updateArchivedChatThread":              "conversations",
-	"updateChatThread":                      "conversations",
-	"updateIssueChatThread":                 "conversations",
-	"updateOrganizationConversationThread":  "conversations",
-	"updateRepositoryConversationThread":    "conversations",
-	"updateViewedFiles":                     "conversations",
 	// Issues.
 	"createIssue":       "issues",
 	"createLabel":       "issues",

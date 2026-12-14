@@ -49,7 +49,7 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 		}
 		d = claimedDelivery(row)
 		claimed = true
-		if err := settleDryRun(ctx, q, &d); err != nil {
+		if err := settle(ctx, q, &d); err != nil {
 			return err
 		}
 		var roots []plannedRoot
@@ -130,6 +130,32 @@ func settleDryRun(ctx context.Context, q *queries.Queries, d *deliverer.Delivery
 	}
 	d.DryRun = true
 	return wrapIf(q.SetDeliveryDryRun(ctx, d.ID), "marking delivery "+d.ID.String()+" dry")
+}
+
+// settle marks claimed delivery d with what the default branch's /cobranch.yaml says of its target by now: whether it
+// is dry, and whether it left its cluster.
+func settle(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) error {
+	if err := settleDryRun(ctx, q, d); err != nil {
+		return err
+	}
+	return settleCluster(ctx, q, d)
+}
+
+// settleCluster marks claimed delivery d of a commit when the default branch's /cobranch.yaml names no cluster secret
+// for its target by now while its environment still delivers through one: the controller then moves the environment
+// to its own cluster, for a repository its operator listed.
+func settleCluster(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) error {
+	if d.Kind != code.DeliverCommit || d.Cluster == nil {
+		return nil
+	}
+	main, err := mainSettings(ctx, q, d.RepoID)
+	if err != nil {
+		return err
+	}
+	target, err := delivery.Target(main.Delivery, d.Target)
+	// A target that is gone names nothing, and its environment stays where it is.
+	d.TargetNamesNoCluster = err == nil && target.ClusterSecretID == nil
+	return nil
 }
 
 // planCommit plans the roots of a claimed delivery of a commit, d, and keeps what it runs of Terraform on d and on
