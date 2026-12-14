@@ -44,6 +44,8 @@ func TestReportPageViews(t *testing.T) {
 			want: []string{"organization.agents route 1 0.1", "organization.secrets route 1 0.3", "organization.tasks route 1 0.2", "organization.agents route 1 0", "organization.secrets route 1 0", "organization.tasks route 1 0"}},
 		{name: "a repository's runs, environments and secrets", body: views(view("repository.runs", "route", 100, 1), view("repository.environments", "route", 200, 0), view("repository.secrets", "load", 300, 0)), wantStatus: 204,
 			want: []string{"repository.environments route 1 0.2", "repository.runs route 1 0.1", "repository.secrets load 1 0.3", "repository.environments route 1 0", "repository.runs route 1 1", "repository.secrets load 1 0"}},
+		{name: "an organization's and a repository's webhooks", body: views(view("organization.webhooks", "route", 100, 0), view("repository.webhooks", "load", 200, 1)), wantStatus: 204,
+			want: []string{"organization.webhooks route 1 0.1", "repository.webhooks load 1 0.2", "organization.webhooks route 1 0", "repository.webhooks load 1 1"}},
 		{name: "no views", body: views(), wantStatus: 400},
 		{name: "too many views", body: views(slices.Repeat([]string{view("welcome", "route", 10, 0)}, 21)...), wantStatus: 400},
 		{name: "a page the API lacks beside one it names", body: views(view("welcome", "route", 10, 0), view("admin", "route", 10, 0)), wantStatus: 204,
