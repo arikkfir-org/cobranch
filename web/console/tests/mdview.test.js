@@ -2,7 +2,7 @@
 // keeps the view its viewer last chose. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chosenView, commentsNote, isMarkdown, markStyle, previewable, previewURL } from "../public/assets/lib/mdview.js";
+import { chosenView, commentsNote, draftsOn, isMarkdown, markStyle, previewable, previewURL, sidesOf } from "../public/assets/lib/mdview.js";
 
 // memoryStorage is a Storage that keeps its items in a Map; with broken, every call throws, as a private window's or a
 // full quota's storage may.
@@ -79,4 +79,31 @@ test("commentsNote", async (t) => {
 test("markStyle draws every mark the API writes, with tokens alone", () => {
   for (const mark of [".md-added", ".md-removed", ".md-changed", "ins.md-added", "del.md-removed", "a.md-changed", "figure.diagram).md-added", "figure.diagram.md-changed"]) assert.ok(markStyle.includes(mark), mark);
   assert.doesNotMatch(markStyle, /#[0-9a-f]{3,8}\b|rgb\(/i);
+});
+
+test("sidesOf", async (t) => {
+  const cases = [
+    { name: "a change between two commits", d: { base: "b1", head: "h1" }, f: { path: "README.md" }, want: [["h1", "README.md"], ["b1", "README.md"]] },
+    { name: "a renamed file", d: { base: "b1", head: "h1" }, f: { path: "docs/b.md", oldPath: "docs/a.md" }, want: [["h1", "docs/b.md"], ["b1", "docs/a.md"]] },
+    { name: "a diff without a base", d: { head: "h1" }, f: { path: "README.md" }, want: [["h1", "README.md"]] },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.deepEqual(sidesOf(c.d, c.f), c.want));
+});
+
+test("draftsOn", async (t) => {
+  const draft = (sha, path) => ({ anchor: { sha, path } });
+  const sides = [["h1", "docs/b.md"], ["b1", "docs/a.md"]];
+  const cases = [
+    { name: "none drafted", drafts: [], want: 0 },
+    { name: "one on each side", drafts: [draft("h1", "docs/b.md"), draft("b1", "docs/a.md")], want: 2 },
+    { name: "another file's at the same commits", drafts: [draft("h1", "main.go"), draft("b1", "docs/b.md")], want: 0 },
+    { name: "the same path at another commit", drafts: [draft("x9", "docs/b.md"), draft("h1", "docs/b.md")], want: 1 },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.equal(draftsOn(c.drafts, sides), c.want));
+});
+
+test("chosenView keeps a choice made from either control", () => {
+  const storage = memoryStorage({ "cobranch.diff.markdown": "preview" });
+  chosenView(storage).set("source");
+  assert.equal(chosenView(storage).get(), "source");
 });

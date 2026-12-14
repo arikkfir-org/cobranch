@@ -14,7 +14,7 @@ import { plural } from "./format.js";
 import { banner, checkbox } from "./forms.js";
 import { icon } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
-import { chosenView, commentsNote, markStyle, previewable, previewURL } from "./mdview.js";
+import { chosenView, commentsNote, draftsOn, markStyle, previewable, previewURL, sidesOf } from "./mdview.js";
 import { popover } from "./menu.js";
 
 // layoutKey is where this browser keeps how its viewer last read a diff, split or unified, on every page.
@@ -251,13 +251,15 @@ function viewSwitch(f, d, preview, card, source, comments) {
   // Why the preview didn't show, once it didn't.
   const failed = h("p", { class: "diff-note", hidden: true });
   card.append(failed, pane);
-  const button = (value, label) => h("button", { type: "button", value, "aria-pressed": "false", onclick: () => { preview.view.set(value); show(value); } }, label);
+  const button = (value, label) => h("button", { type: "button", value, "aria-pressed": "false", onclick: () => choose(value) }, label);
   const switcher = h("div", { class: "segmented diff-view", role: "group", "aria-label": "View of " + f.path }, button("source", "Source"), button("preview", "Preview"));
   const paint = (value) => {
     for (const b of switcher.children) b.setAttribute("aria-pressed", String(b.value === value));
     for (const el of source) if (el) el.hidden = value === "preview";
     pane.hidden = value !== "preview";
   };
+  // choose keeps the view its viewer asked for, from the header or from Preview's own way to Source, and shows it.
+  const choose = (value) => { preview.view.set(value); show(value); };
   // shown is the view the card shows now: a rendered change that arrives after its viewer left Preview draws nothing.
   let shown = "source";
   const show = async (value) => {
@@ -268,7 +270,7 @@ function viewSwitch(f, d, preview, card, source, comments) {
     pane.replaceChildren(h("p", { class: "diff-note" }, "Rendering…"));
     try {
       const rendered = await preview.read();
-      if (shown === "preview") pane.replaceChildren(...previewContent(f, d, rendered, comments, () => show("source")));
+      if (shown === "preview") pane.replaceChildren(...previewContent(f, d, rendered, comments, () => choose("source")));
     } catch (err) {
       if (shown !== "preview") return;
       failed.textContent = "The preview couldn't be made: " + err.message;
@@ -284,9 +286,9 @@ function viewSwitch(f, d, preview, card, source, comments) {
 // many threads and drafted comments its lines carry, with a way to Source (toSource), which shows them; then the
 // document in a frame that draws its marks, or, for a change that leaves the document as it was, a line that says so.
 function previewContent(f, d, rendered, comments, toSource) {
-  const sides = [[d.head, f.path], [d.base, f.oldPath || f.path]];
-  const threadCount = comments.threads ? sides.reduce((n, [sha, path]) => n + (sha ? comments.threads.countAt(sha, path) : 0), 0) : 0;
-  const draftCount = comments.drafting ? comments.drafting.comments.filter((c) => sides.some(([sha, path]) => c.anchor.sha === sha && c.anchor.path === path)).length : 0;
+  const sides = sidesOf(d, f);
+  const threadCount = comments.threads ? sides.reduce((n, [sha, path]) => n + comments.threads.countAt(sha, path), 0) : 0;
+  const draftCount = comments.drafting ? draftsOn(comments.drafting.comments, sides) : 0;
   const sourceLink = () => h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: toSource }, "Show Source");
   const note = commentsNote(threadCount, draftCount);
   return [...(note ? [h("p", { class: "diff-note" }, h("span", {}, note), sourceLink())] : []),

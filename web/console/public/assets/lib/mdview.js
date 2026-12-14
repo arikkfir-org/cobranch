@@ -64,6 +64,17 @@ function localStorageOrNone() {
   }
 }
 
+// sidesOf are the sides of file f's change in diff d that comments sit on, each a commit and the file's path there: the
+// head, and the base when the diff has one, where the file has the path it had before a rename.
+export function sidesOf(d, f) {
+  return [[d.head, f.path], ...(d.base ? [[d.base, f.oldPath || f.path]] : [])];
+}
+
+// draftsOn counts the drafted comments among drafts whose anchor is on one of sides.
+export function draftsOn(drafts, sides) {
+  return drafts.filter((c) => sides.some(([sha, path]) => c.anchor.sha === sha && c.anchor.path === path)).length;
+}
+
 // commentsNote says how many threads and drafted comments a file's lines carry, which only Source shows; empty when
 // they carry none.
 export function commentsNote(threadCount, draftCount) {
