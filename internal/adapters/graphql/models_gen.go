@@ -1659,6 +1659,26 @@ type NewMirror struct {
 	OnDrift *MirrorOnDrift `json:"onDrift,omitempty"`
 }
 
+// What makes one of the organization's reviewers; a list left out takes everything, and include left out is none.
+type NewReviewer struct {
+	// One of the organization's own agents, by name in any case.
+	Agent string `json:"agent"`
+	// False without one.
+	Required *bool `json:"required,omitempty"`
+	// At most 100 distinct patterns.
+	Repositories []string `json:"repositories,omitempty"`
+	// At most 100 distinct patterns.
+	Branches []string `json:"branches,omitempty"`
+	// At most 100 distinct patterns.
+	Paths []string `json:"paths,omitempty"`
+	// At most 20000 characters.
+	Instructions *string `json:"instructions,omitempty"`
+	// At most 20 distinct paths or patterns, 256 KiB in all.
+	Include []string `json:"include,omitempty"`
+	// 1 to 20000; 5000 without one.
+	MaxDiffLines *int `json:"maxDiffLines,omitempty"`
+}
+
 // What makes a secret.
 type NewSecret struct {
 	// At most 100 characters, unique where the secret lives.
@@ -1749,6 +1769,8 @@ type Organization struct {
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
 	Repository *Repository `json:"repository,omitempty"`
+	// The organization's reviewers, oldest first; takes org.read of the viewer's own.
+	Reviewers []*Reviewer `json:"reviewers"`
 	// The organization's own secrets, which its repositories' jobs share, by name and never with their values; takes secrets.manage at the organization.
 	Secrets []*Secret `json:"secrets"`
 	// What the organization takes of what its limits cap, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too.
@@ -2188,6 +2210,8 @@ type Repository struct {
 	PublicationCheck *PublicationCheck `json:"publicationCheck,omitempty"`
 	// A page of what Cobranch found that looks like a secret in the logs kept of the repository's runs while it is public, or with runNumber of that run's, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100.
 	LogFindings *LogFindingPage `json:"logFindings"`
+	// Every reviewer of the repository's pushes, read-only here: the organization's whose repositories take it, oldest first, then those its main /cobranch.yaml declares under reviewers, in the file's order. Takes repo.read of the viewer's own.
+	Reviewers []*RepositoryReviewer `json:"reviewers"`
 	// The repository's own secrets, by name and never with their values; takes secrets.manage on the repository.
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
@@ -2224,6 +2248,28 @@ type RepositoryInput struct {
 	// The slug when null or empty.
 	Name        *string `json:"name,omitempty"`
 	Description *string `json:"description,omitempty"`
+}
+
+// A reviewer of a repository's pushes, of either level.
+type RepositoryReviewer struct {
+	Level ReviewerLevel `json:"level"`
+	// The agent's name as the reviewer names it.
+	AgentName string `json:"agentName"`
+	// The agent the name finds, the repository's own before the organization's; null when no agent has it.
+	Agent *PrincipalRef `json:"agent,omitempty"`
+	// Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
+	Required bool `json:"required"`
+	// An organization's reviewer's ID, where it changes; null for a repository's.
+	ReviewerID *string `json:"reviewerID,omitempty"`
+	// A repository's reviewer's line in main's /cobranch.yaml; null for an organization's.
+	Line *int `json:"line,omitempty"`
+	// An organization's reviewer's patterns of repositories' slugs; null for a repository's.
+	Repositories []string `json:"repositories,omitempty"`
+	Branches     []string `json:"branches"`
+	Paths        []string `json:"paths"`
+	Instructions string   `json:"instructions"`
+	Include      []string `json:"include"`
+	MaxDiffLines int      `json:"maxDiffLines"`
 }
 
 // A repository summed up for its organization's list, which alone answers it.
@@ -2285,6 +2331,48 @@ type ReviewRequirements struct {
 	Approvals int `json:"approvals"`
 	// Whether the AI reviewer's approval is required.
 	RequiresAIReview bool `json:"requiresAIReview"`
+}
+
+// One of the organization's reviewers: an agent of its own, whether its approval is required wherever it reviews, the pushes it reviews and its instructions for them. Its patterns read as jobs' branches do: * within a segment, ** across them, ? one character, and a pattern that starts with ! excludes; a list of exclusions alone starts from every name.
+type Reviewer struct {
+	ID    string        `json:"id"`
+	Agent *PrincipalRef `json:"agent"`
+	// Whether its agent's approval is required on every branch it reviews.
+	Required bool `json:"required"`
+	// Patterns of the repositories' slugs it reviews.
+	Repositories []string `json:"repositories"`
+	// Patterns of the branches' names it reviews the pushes of; main too.
+	Branches []string `json:"branches"`
+	// Patterns of the paths it reads; it reviews a push whose branch's change against main touches one.
+	Paths []string `json:"paths"`
+	// What it adds to its agent's own instructions for these reviews.
+	Instructions string `json:"instructions"`
+	// Main's files it reads as instructions, by path or pattern.
+	Include []string `json:"include"`
+	// The most changed lines a review reads.
+	MaxDiffLines int `json:"maxDiffLines"`
+	// The slugs of the organization's live repositories its repositories take today, among those the viewer reads.
+	Takes []string `json:"takes"`
+	// Counts its changes from 1.
+	Version int `json:"version"`
+	// Who added it; null once they are gone.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	// Who last changed it; null once they are gone.
+	UpdatedByID *string   `json:"updatedByID,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// What changes about one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none).
+type ReviewerPatch struct {
+	Agent        *string                     `json:"agent,omitempty"`
+	Required     *bool                       `json:"required,omitempty"`
+	Repositories graphql.Omittable[[]string] `json:"repositories,omitempty"`
+	Branches     graphql.Omittable[[]string] `json:"branches,omitempty"`
+	Paths        graphql.Omittable[[]string] `json:"paths,omitempty"`
+	Instructions *string                     `json:"instructions,omitempty"`
+	Include      graphql.Omittable[[]string] `json:"include,omitempty"`
+	MaxDiffLines *int                        `json:"maxDiffLines,omitempty"`
 }
 
 // A role granted at an organization: built in, or the organization's own.
@@ -6058,6 +6146,64 @@ func (e *ReviewState) UnmarshalJSON(b []byte) error {
 }
 
 func (e ReviewState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a reviewer is defined.
+type ReviewerLevel string
+
+const (
+	// In the organization's settings.
+	ReviewerLevelOrganization ReviewerLevel = "ORGANIZATION"
+	// In the repository's main /cobranch.yaml.
+	ReviewerLevelRepository ReviewerLevel = "REPOSITORY"
+)
+
+var AllReviewerLevel = []ReviewerLevel{
+	ReviewerLevelOrganization,
+	ReviewerLevelRepository,
+}
+
+func (e ReviewerLevel) IsValid() bool {
+	switch e {
+	case ReviewerLevelOrganization, ReviewerLevelRepository:
+		return true
+	}
+	return false
+}
+
+func (e ReviewerLevel) String() string {
+	return string(e)
+}
+
+func (e *ReviewerLevel) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewerLevel(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewerLevel", str)
+	}
+	return nil
+}
+
+func (e ReviewerLevel) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewerLevel) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewerLevel) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

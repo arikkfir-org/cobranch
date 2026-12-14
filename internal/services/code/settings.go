@@ -16,6 +16,7 @@ import (
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/reviewers"
 )
 
 // SettingsError is a SettingsFile that doesn't parse, naming the line at fault, as a push into the default branch that
@@ -37,8 +38,8 @@ func (e *SettingsError) Error() string {
 // Settings are what a SettingsFile says: of the repository, read from the default branch's only; the branches' merge
 // requirements, read from the default branch's only; the jobs, read from the file at the tip an event happened on; the
 // delivery, whose targets are read from the default branch's and roots from the tip being delivered; the repository's
-// agents, read from the default branch's only; and its archive policy, read from the default branch's only. The JSON
-// a store keeps of them leaves the merge requirements out, which it keeps on their own.
+// agents and reviewers, read from the default branch's only; and its archive policy, read from the default branch's
+// only. The JSON a store keeps of them leaves the merge requirements out, which it keeps on their own.
 type Settings struct {
 	Repository jobs.RepositorySettings `json:"repository"`
 	Branches   []git.Requirements      `json:"-"`
@@ -47,6 +48,9 @@ type Settings struct {
 	Delivery DeliverySettings `json:"delivery"`
 	// Agents are by name.
 	Agents []agents.Declared `json:"agents"`
+	// Reviewers are in the file's order; absent from the JSON of a file a store kept before Cobranch read them, which
+	// the store reads as none.
+	Reviewers []reviewers.Declared `json:"reviewers"`
 	// Archive is absent from the JSON of a file a store kept before Cobranch read it, which the store reads as the
 	// default.
 	Archive ArchivePolicy `json:"archive"`
@@ -54,14 +58,15 @@ type Settings struct {
 
 // SettingsKeys are the top-level keys a SettingsFile may have, each read by ParseSettings. A key that configures
 // something new joins them.
-var SettingsKeys = []string{"repository", "branches", "jobs", "delivery", "agents", "archive"}
+var SettingsKeys = []string{"repository", "branches", "jobs", "delivery", "agents", "reviewers", "archive"}
 
 // ParseSettings reads a SettingsFile, or answers a *SettingsError naming the line at fault: its top-level keys are
 // SettingsKeys, and every key under them is checked, so a misspelt key, requirement or trigger refuses the file rather
 // than requiring or running nothing. An empty file says nothing: the repository's defaults, no requirements, no jobs,
-// no delivery, no agents and the default archive policy.
+// no delivery, no agents, no reviewers and the default archive policy.
 func ParseSettings(content []byte) (Settings, error) {
-	out := Settings{Repository: jobs.DefaultRepositorySettings, Jobs: []jobs.Job{}, Agents: []agents.Declared{}, Archive: DefaultArchivePolicy()}
+	out := Settings{Repository: jobs.DefaultRepositorySettings, Jobs: []jobs.Job{}, Agents: []agents.Declared{}, Reviewers: []reviewers.Declared{},
+		Archive: DefaultArchivePolicy()}
 	var doc yaml.Node
 	dec := yaml.NewDecoder(bytes.NewReader(content))
 	if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
@@ -93,6 +98,9 @@ func ParseSettings(content []byte) (Settings, error) {
 		return Settings{}, err
 	}
 	if out.Agents, err = parseAgents(valueOf(root, "agents")); err != nil {
+		return Settings{}, err
+	}
+	if out.Reviewers, err = parseReviewers(valueOf(root, "reviewers")); err != nil {
 		return Settings{}, err
 	}
 	if out.Archive, err = parseArchive(valueOf(root, "archive")); err != nil {

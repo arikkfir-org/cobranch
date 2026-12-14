@@ -39,7 +39,8 @@ Jobs live beside the merge requirements, in the same file. Its three top-level k
 `repository` and `branches` only from `main`, `jobs` from wherever the event happened. Two more came later: `delivery`
 ([delivery](delivery.md)) and `agents`, read only from `main`, which declares the repository's own agents
 ([repository agents](repo-agents.md#repository-agents)), then `archive`, read only from `main`, when Cobranch archives
-the repository's branches by itself ([the policy](branch-archiving.md#the-policy)).
+the repository's branches by itself ([the policy](branch-archiving.md#the-policy)), and `reviewers`, read only from
+`main`, the agents that review its pushes ([review agents](review-agents.md#in-a-repository)).
 
 ```yaml
 # /cobranch.yaml

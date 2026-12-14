@@ -182,6 +182,16 @@ Making an agent takes `agents.create`, and changing one `org.principals.manage`;
 
 Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one, or reading its deliveries, also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`.
 
+### Reviewers
+
+| Tool | What it does |
+| --- | --- |
+| `list_reviewers`, `get_reviewer` | An organization's reviewers: agents of its own, each with the repositories, branches and paths it reviews and its instructions; one of them |
+| `create_reviewer`, `update_reviewer`, `delete_reviewer` | Adds a reviewer of one of the organization's agents, by name; changes one, keeping what it leaves out; removes one, keeping its agent |
+| `list_repository_reviewers` | Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main `/cobranch.yaml` declares under `reviewers` |
+
+Reading an organization's reviewers takes `org.read`, and changing them `org.manage`, which Owner gives; a repository's reviewers take `repo.read` there. A repository's own reviewers change in its main `/cobranch.yaml` alone ([review agents](../designs/review-agents.md#in-a-repository)).
+
 ## Changing what was read, and waiting for a change
 
 An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.

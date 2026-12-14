@@ -1815,6 +1815,165 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/reviewers:
+    get:
+      operationId: listReviewers
+      summary: The organization's reviewers, oldest first, each an agent of its own, the pushes it reviews and its instructions for them; takes org.read of the viewer's own, so a visitor gets 404. Each names the repositories it takes today among those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The reviewers.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewerList"
+        "304":
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createReviewer
+      summary: Adds a reviewer to the organization's settings, of one of its own agents, by name in any case (400 reviewer.agent_invalid without one); takes org.manage. It reviews the pushes of every repository and branch its patterns take, touching a path its paths take, wherever it is, and a repository can't turn it off. Required, its agent's approval is required on every branch it reviews. The organization keeps any number, and one agent may be in any number of them.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewReviewer"
+      responses:
+        "201":
+          description: The reviewer.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The reviewer's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reviewer"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/reviewers/{reviewerID}:
+    get:
+      operationId: getReviewer
+      summary: One of the organization's reviewers; takes org.read of the viewer's own.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/reviewerID"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The reviewer.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reviewer"
+        "304":
+          description: The caller holds the reviewer as it is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateReviewer
+      summary: Changes one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none). Takes org.manage. The change names the reviewer's ETag in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/reviewerID"
+        - $ref: "#/components/parameters/ifMatchReviewer"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ReviewerPatch"
+      responses:
+        "200":
+          description: The reviewer as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reviewer"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteReviewer
+      summary: Removes one of the organization's reviewers; its agent stays. Takes org.manage. The deletion names the reviewer's ETag in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/reviewerID"
+        - $ref: "#/components/parameters/ifMatchReviewer"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/webhooks:
     get:
       operationId: listWebhooks
@@ -5631,6 +5790,40 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/reviewers:
+    get:
+      operationId: listRepositoryReviewers
+      summary: Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The repository's reviewers.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryReviewerList"
+        "304":
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -10664,6 +10857,14 @@ components:
       x-go-name: Name
       schema:
         type: string
+    reviewerID:
+      name: reviewerID
+      in: path
+      required: true
+      description: One of the organization's reviewers, by ID.
+      schema:
+        type: string
+        format: uuid
     webhookID:
       name: webhookID
       in: path
@@ -10754,6 +10955,12 @@ components:
       name: If-Match
       in: header
       description: The ETag of the secret the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+      schema:
+        type: string
+    ifMatchReviewer:
+      name: If-Match
+      in: header
+      description: The ETag of the reviewer the change was made from, which refuses with 412 one changed meanwhile; * names whichever is there.
       schema:
         type: string
     ifMatchWebhook:
@@ -14664,6 +14871,207 @@ components:
         as the text, which a receiver that starts an agent with a text, such as a Claude scheduled task's API trigger,
         takes as it is.
       enum: [event, text]
+    Reviewer:
+      type: object
+      description: >-
+        One of the organization's reviewers: an agent of its own, whether that agent's approval is required wherever it
+        reviews, the pushes it reviews and its instructions for them. Its patterns are read as jobs' branches are: * within
+        a segment, ** across them, ? one character, and a pattern that starts with ! excludes what the rest of it
+        matches; a list of exclusions alone starts from every name.
+      required: [id, agent, required, repositories, branches, paths, instructions, include, maxDiffLines, takes, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent:
+          $ref: "#/components/schemas/Principal"
+        required:
+          type: boolean
+          description: Whether its agent's approval is required on every branch it reviews, as if each of those repositories named the agent under requires.reviews.reviewers.
+        repositories:
+          type: array
+          description: The repositories it reviews, by patterns of their slugs.
+          items:
+            type: string
+        branches:
+          type: array
+          description: The branches it reviews the pushes of, by patterns of their names; main too.
+          items:
+            type: string
+        paths:
+          type: array
+          description: The files it reads, by patterns of their paths from the root; it reviews a push whose branch's change against main touches one.
+          items:
+            type: string
+        instructions:
+          type: string
+          description: What it adds to its agent's own instructions for these reviews.
+        include:
+          type: array
+          description: Main's files it reads as instructions, by their paths from the root or their patterns.
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+          description: The most changed lines a review reads; a larger change gets a Neutral review that says so.
+        takes:
+          type: array
+          description: The slugs of the organization's live repositories its repositories take today, among those the viewer reads.
+          items:
+            type: string
+        version:
+          type: integer
+          format: int64
+          description: Its version, which every change bumps and its ETag carries.
+        createdByID:
+          type: string
+          format: uuid
+          description: Who added it; absent once they are gone.
+        createdAt:
+          type: string
+          format: date-time
+        updatedByID:
+          type: string
+          format: uuid
+          description: Who last changed it; absent once they are gone.
+        updatedAt:
+          type: string
+          format: date-time
+    ReviewerList:
+      type: object
+      required: [reviewers]
+      properties:
+        reviewers:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reviewer"
+    NewReviewer:
+      type: object
+      description: What makes one of the organization's reviewers; a list left out takes everything, and include left out is none.
+      required: [agent]
+      properties:
+        agent:
+          type: string
+          description: One of the organization's own agents, by name in any case.
+        required:
+          type: boolean
+          description: Whether its agent's approval is required wherever it reviews; false when left out.
+        repositories:
+          type: array
+          description: At most 100 distinct patterns of repositories' slugs.
+          items:
+            type: string
+        branches:
+          type: array
+          description: At most 100 distinct patterns of branches' names.
+          items:
+            type: string
+        paths:
+          type: array
+          description: At most 100 distinct patterns of paths from the root.
+          items:
+            type: string
+        instructions:
+          type: string
+          description: At most 20000 characters.
+        include:
+          type: array
+          description: At most 20 distinct paths of main's files, or their patterns, read as instructions, at most 256 KiB in all.
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+          description: 1 to 20000; 5000 when left out.
+    ReviewerPatch:
+      type: object
+      description: What changes about one of the organization's reviewers; a field left out keeps its value.
+      properties:
+        agent:
+          type: string
+          description: One of the organization's own agents, by name in any case.
+        required:
+          type: boolean
+        repositories:
+          type: [array, "null"]
+          description: At most 100 distinct patterns of repositories' slugs; null for every repository.
+          items:
+            type: string
+        branches:
+          type: [array, "null"]
+          description: At most 100 distinct patterns of branches' names; null for every branch.
+          items:
+            type: string
+        paths:
+          type: [array, "null"]
+          description: At most 100 distinct patterns of paths from the root; null for every path.
+          items:
+            type: string
+        instructions:
+          type: string
+          description: At most 20000 characters.
+        include:
+          type: [array, "null"]
+          description: At most 20 distinct paths of main's files, or their patterns; null for none.
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+          description: 1 to 20000.
+    ReviewerLevel:
+      type: string
+      description: Where a reviewer is defined; organization, in the organization's settings; repository, in the repository's main /cobranch.yaml.
+      enum: [organization, repository]
+    RepositoryReviewer:
+      type: object
+      description: A reviewer of a repository's pushes, of either level.
+      required: [level, agentName, required, branches, paths, instructions, include, maxDiffLines]
+      properties:
+        level:
+          $ref: "#/components/schemas/ReviewerLevel"
+        agentName:
+          type: string
+          description: The agent's name as the reviewer names it.
+        agent:
+          $ref: "#/components/schemas/Principal"
+        required:
+          type: boolean
+          description: Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
+        reviewerID:
+          type: string
+          format: uuid
+          description: An organization's reviewer's ID, where it changes.
+        line:
+          type: integer
+          description: The line of a repository's reviewer in main's /cobranch.yaml.
+        repositories:
+          type: array
+          description: An organization's reviewer's patterns of repositories' slugs.
+          items:
+            type: string
+        branches:
+          type: array
+          items:
+            type: string
+        paths:
+          type: array
+          items:
+            type: string
+        instructions:
+          type: string
+        include:
+          type: array
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+    RepositoryReviewerList:
+      type: object
+      required: [reviewers]
+      properties:
+        reviewers:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryReviewer"
     Webhook:
       type: object
       description: >-
