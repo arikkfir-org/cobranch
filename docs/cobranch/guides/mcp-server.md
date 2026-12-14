@@ -149,7 +149,7 @@ Each takes the permission the REST API's operation takes, such as `org.manage` t
 | `…_organization_publication_check…`, `decide_organization_publication_finding` | The same for an organization's own content |
 | `list_log_findings`, `decide_log_finding` | What looks like a secret in a public repository's run logs; fixes or dismisses one |
 
-A secret's value goes in and never comes out: no tool answers it. A repository's settings take `repo.manage`, its mirrors `repo.mirrors.manage`, and secrets `secrets.manage` where they live.
+A secret's value goes in and never comes out: no tool answers it. Reading a repository's access, roles, mirrors and directory history takes `repo.read`. Changing its settings, and its publication checks and log findings, take `repo.manage`; its mirrors take `repo.mirrors.manage`, and `repo.manage` too for a public remote; its secrets take `secrets.manage` where they live. Granting a role on it takes `org.grants.manage` and every permission the role gives there, and granting a secret `org.grants.manage` and `secrets.read` on the secret.
 
 ### Webhooks
 
