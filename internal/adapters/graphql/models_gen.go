@@ -6566,6 +6566,8 @@ const (
 	WebhookEventKindRunEnded WebhookEventKind = "RUN_ENDED"
 	// A delivery ended.
 	WebhookEventKindDeliveryEnded WebhookEventKind = "DELIVERY_ENDED"
+	// A branch's auto-merge turned on, taken over by another, or off, with why.
+	WebhookEventKindAutoMergeChanged WebhookEventKind = "AUTO_MERGE_CHANGED"
 )
 
 var AllWebhookEventKind = []WebhookEventKind{
@@ -6577,11 +6579,12 @@ var AllWebhookEventKind = []WebhookEventKind{
 	WebhookEventKindIssueChanged,
 	WebhookEventKindRunEnded,
 	WebhookEventKindDeliveryEnded,
+	WebhookEventKindAutoMergeChanged,
 }
 
 func (e WebhookEventKind) IsValid() bool {
 	switch e {
-	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded:
+	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded, WebhookEventKindAutoMergeChanged:
 		return true
 	}
 	return false

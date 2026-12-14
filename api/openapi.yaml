@@ -14622,8 +14622,9 @@ components:
         a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a
         private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from
         one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
-        none.
-      enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended]
+        none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, or off, with why.
+      enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended,
+        auto_merge.changed]
     WebhookBodyFormat:
       type: string
       description: >-
@@ -14824,7 +14825,8 @@ components:
         reads through the API with its own credential. Each kind names its own: push a push; branch.merged and
         branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a
         thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action;
-        run.ended a run; delivery.ended a delivery. URLs are absent when the installation's REST API has no public URL.
+        run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action. URLs are
+        absent when the installation's REST API has no public URL.
       required: [id, kind, at, actor, organization]
       properties:
         id:
@@ -14853,8 +14855,10 @@ components:
           $ref: "#/components/schemas/WebhookEventPlace"
         action:
           type: string
-          description: What happened to the issue of an issue.changed event.
-          enum: [created, changed, deleted, branch_linked, branch_unlinked]
+          description: >-
+            What happened to the issue of an issue.changed event, or to the auto-merge of an auto_merge.changed event: on,
+            taken_over by another or off.
+          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, "off"]
         push:
           type: object
           required: [id, commitCount, refCount, refs]
@@ -14881,6 +14885,34 @@ components:
                     type: string
         branch:
           $ref: "#/components/schemas/WebhookEventBranch"
+        autoMerge:
+          type: object
+          description: >-
+            The auto-merge of an auto_merge.changed event's branch: its holder, whose merge it makes, its method, absent for
+            the base's, and once off, why, at which head and with what message, as the branch's autoMergeEnded says.
+          required: [holder]
+          properties:
+            holder:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+            method:
+              $ref: "#/components/schemas/MergeMethod"
+            reason:
+              type: string
+              description: Why it went off, as the branch's autoMergeEnded says; absent while it is on.
+              enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived]
+            head:
+              type: string
+            message:
+              type: string
+            url:
+              type: string
         review:
           type: object
           required: [id, sha, state, branches]

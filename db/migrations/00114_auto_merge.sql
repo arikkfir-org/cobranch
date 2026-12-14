@@ -43,7 +43,45 @@ SELECT close_to_visitors('auto_merges');
 -- until it first goes off, and again once it is turned on. A visitor never reads it, as they read no auto-merge.
 ALTER TABLE branches ADD COLUMN auto_merge_ended jsonb;
 
+-- Webhooks may want auto_merge.changed: a branch's auto-merge turned on, taken over or off.
+ALTER TABLE webhooks DROP CONSTRAINT webhooks_events_check;
+ALTER TABLE webhooks ADD CONSTRAINT webhooks_events_check CHECK (cardinality(events) > 0 AND events <@ ARRAY['push', 'branch.merged',
+    'branch.status_changed', 'review.submitted', 'message.posted', 'issue.changed', 'run.ended', 'delivery.ended', 'auto_merge.changed']);
+
+-- +goose StatementBegin
+-- queue_auto_merge_webhooks queues the webhooks' deliveries of event auto_merge.changed: what happened to the auto-merge
+-- (on, taken_over or off), its branch, and its holder, its method (none for the base's) and, once off, why, at which
+-- head and with what message.
+CREATE FUNCTION queue_auto_merge_webhooks() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NOT webhooks_want(NEW.org_id, NEW.subject_id, 'auto_merge.changed') THEN
+        RETURN NULL;
+    END IF;
+    PERFORM queue_webhook_deliveries(NEW.org_id, NEW.subject_id, 'auto_merge.changed',
+        webhook_event(NEW.id, 'auto_merge.changed', NEW.at, NEW.actor_id, NEW.org_id, NEW.subject_id)
+        || jsonb_build_object('action', NEW.details -> 'action',
+            'branch', jsonb_build_object('id', NEW.details -> 'branchID', 'name', NEW.details -> 'branch'),
+            'autoMerge', jsonb_strip_nulls(jsonb_build_object(
+                'holder', coalesce((SELECT jsonb_build_object('id', p.id, 'name', p.display_name) FROM principals p
+                    WHERE p.id = (NEW.details ->> 'holder')::uuid), jsonb_build_object('id', NEW.details -> 'holder')),
+                'method', nullif(NEW.details ->> 'method', ''), 'reason', NEW.details -> 'reason', 'head', NEW.details -> 'head',
+                'message', NEW.details -> 'message'))));
+    RETURN NULL;
+END
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER queue_auto_merge_webhooks AFTER INSERT ON events FOR EACH ROW
+    WHEN (NEW.org_id IS NOT NULL AND NEW.kind = 'auto_merge.changed') EXECUTE FUNCTION queue_auto_merge_webhooks();
+
 -- +goose Down
--- Rolling back forgets every auto-merge, on or ended; the audit log keeps who turned them on and off.
+-- Rolling back forgets every auto-merge, on or ended; the audit log keeps who turned them on and off. Webhooks stop
+-- wanting auto_merge.changed, and one that wanted nothing else goes, with its deliveries.
+DROP TRIGGER queue_auto_merge_webhooks ON events;
+DROP FUNCTION queue_auto_merge_webhooks();
+DELETE FROM webhooks WHERE events = '{auto_merge.changed}';
+UPDATE webhooks SET events = array_remove(events, 'auto_merge.changed') WHERE 'auto_merge.changed' = ANY (events);
+ALTER TABLE webhooks DROP CONSTRAINT webhooks_events_check;
+ALTER TABLE webhooks ADD CONSTRAINT webhooks_events_check CHECK (cardinality(events) > 0 AND events <@ ARRAY['push', 'branch.merged',
+    'branch.status_changed', 'review.submitted', 'message.posted', 'issue.changed', 'run.ended', 'delivery.ended']);
 ALTER TABLE branches DROP COLUMN auto_merge_ended;
 DROP TABLE auto_merges;

@@ -136,6 +136,12 @@ func TestWithURLs(t *testing.T) {
 			want: map[string]string{"issue": ""}},
 		{name: "a run", event: `{"kind": "run.ended", "organization": {"slug": "acme"}, "repository": {"slug": "website"}, "run": {"number": 4}}`,
 			want: map[string]string{"run": base + "/v1/orgs/acme/repos/website/runs/4"}},
+		{name: "an auto-merge", event: `{"kind": "auto_merge.changed", "action": "off", "organization": {"slug": "acme"}, "repository": {"slug": "website"},
+			"branch": {"name": "feature/login"}, "autoMerge": {"holder": {"id": "0193c3a0-0000-7000-8000-000000000006"}, "reason": "pushed"}}`,
+			want: map[string]string{
+				"branch":    base + "/v1/orgs/acme/repos/website/branches/feature%2Flogin",
+				"autoMerge": base + "/v1/orgs/acme/repos/website/branches/feature%2Flogin/auto-merge",
+			}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -44,11 +44,13 @@ const (
 	KindRunEnded Kind = "run.ended"
 	// KindDeliveryEnded is a delivery into an environment that ended; a resync is none.
 	KindDeliveryEnded Kind = "delivery.ended"
+	// KindAutoMergeChanged is a branch's auto-merge turned on, taken over by another, or off, with why.
+	KindAutoMergeChanged Kind = "auto_merge.changed"
 )
 
 // Kinds are the kinds of events, in the order a webhook lists them.
 var Kinds = []Kind{KindPush, KindBranchMerged, KindBranchStatusChanged, KindReviewSubmitted, KindMessagePosted, KindIssueChanged, KindRunEnded,
-	KindDeliveryEnded}
+	KindDeliveryEnded, KindAutoMergeChanged}
 
 // BodyFormat is how a webhook's posts carry their event.
 type BodyFormat string

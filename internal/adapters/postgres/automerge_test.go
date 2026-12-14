@@ -14,6 +14,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
+	"cobranch.dev/internal/services/webhooks"
 )
 
 // newAutoMergeFixture is jobsFixture after Olivia's pushes into website of main at a, whose /cobranch.yaml requires
@@ -342,6 +343,53 @@ func TestVisitorsReadNoAutoMerges(t *testing.T) {
 		b, err := store.Branch(tt.ctx, f.ledger, "loose")
 		if err != nil || (b.AutoMerge != nil) != tt.wantOn {
 			t.Errorf("%s's Branch() = auto-merge %+v, %v; want on = %v", tt.name, b.AutoMerge, err, tt.wantOn)
+		}
+	}
+}
+
+// TestWebhooksQueueAutoMergeChanges checks that each change of an auto-merge reaches the webhooks that want
+// auto_merge.changed, with what happened, the branch, and the auto-merge's holder, method and why it went off, and no
+// other webhook.
+func TestWebhooksQueueAutoMergeChanges(t *testing.T) {
+	t.Parallel()
+	f := newAutoMergeFixture(t)
+	store, ctx := NewWebhookStore(f.pool), context.Background()
+	org := createWebhook(t, store, f.olivia, f.acme.ID, uuid.Nil, "", webhooks.KindAutoMergeChanged)
+	website := createWebhook(t, store, f.olivia, f.acme.ID, f.website.ID, "", webhooks.KindPush)
+	var version int64
+	if _, err := f.enable(ctx, auth.Principal{ID: f.olivia}, "feature", 0, code.MethodMerge, &version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.enable(ctx, auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.c.DisableAutoMerge(ctx, f.nia, f.website.ID, "feature", version); err != nil {
+		t.Fatal(err)
+	}
+
+	got, events := deliveriesQueued(t, store, org.ID, website.ID)
+	kind := queued{org.ID, webhooks.KindAutoMergeChanged}
+	if want := []queued{kind, kind, kind}; !slices.Equal(got, want) {
+		t.Fatalf("deliveries queued = %v, want %v", got, want)
+	}
+	want := []struct {
+		actor, action, holder, method, reason string
+	}{
+		{f.olivia.String(), "on", f.olivia.String(), "merge", ""},
+		{f.max.String(), "taken_over", f.max.String(), "", ""},
+		{f.nia.String(), "off", f.max.String(), "", "turned_off"},
+	}
+	for i, w := range want {
+		e := events[i]
+		actor, _ := e["actor"].(map[string]any)
+		branch, _ := e["branch"].(map[string]any)
+		am, _ := e["autoMerge"].(map[string]any)
+		holder, _ := am["holder"].(map[string]any)
+		method, _ := am["method"].(string)
+		reason, _ := am["reason"].(string)
+		if actor["id"] != w.actor || e["action"] != w.action || branch["name"] != "feature" || branch["id"] == nil ||
+			holder["id"] != w.holder || method != w.method || reason != w.reason {
+			t.Errorf("event %d = %v, want %+v", i, e, w)
 		}
 	}
 }

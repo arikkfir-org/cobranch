@@ -14484,6 +14484,8 @@ enum WebhookEventKind {
   RUN_ENDED
   "A delivery ended."
   DELIVERY_ENDED
+  "A branch's auto-merge turned on, taken over by another, or off, with why."
+  AUTO_MERGE_CHANGED
 }
 
 "What a webhook's post holds."
