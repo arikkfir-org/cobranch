@@ -14296,7 +14296,7 @@ enum WebhookEventKind {
   PUSH
   "A branch merged."
   BRANCH_MERGED
-  "A branch's status changed, such as to Ready or Blocked."
+  "A branch's status worked out anew, such as Ready or Blocked; never Processing, which says Cobranch is working it out."
   BRANCH_STATUS_CHANGED
   "A review submitted on a branch."
   REVIEW_SUBMITTED

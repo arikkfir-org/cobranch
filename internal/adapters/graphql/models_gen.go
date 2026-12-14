@@ -6457,7 +6457,7 @@ const (
 	WebhookEventKindPush WebhookEventKind = "PUSH"
 	// A branch merged.
 	WebhookEventKindBranchMerged WebhookEventKind = "BRANCH_MERGED"
-	// A branch's status changed, such as to Ready or Blocked.
+	// A branch's status worked out anew, such as Ready or Blocked; never Processing, which says Cobranch is working it out.
 	WebhookEventKindBranchStatusChanged WebhookEventKind = "BRANCH_STATUS_CHANGED"
 	// A review submitted on a branch.
 	WebhookEventKindReviewSubmitted WebhookEventKind = "REVIEW_SUBMITTED"
