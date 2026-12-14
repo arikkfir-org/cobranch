@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -310,9 +311,10 @@ func autoMergePush(p git.Push, version int64) git.Push {
 func TestGitStoreRefusesStaleAutoMerges(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name   string
-		change func(t *testing.T, f *jobsFixture, version int64)
-		wantOn bool
+		name    string
+		change  func(t *testing.T, f *jobsFixture, version int64)
+		wantOn  bool
+		wantErr error
 	}{
 		{name: "taken over", wantOn: true, change: func(t *testing.T, f *jobsFixture, version int64) {
 			if _, err := f.enable(context.Background(), auth.Principal{ID: f.max}, "feature", version, "", &version); err != nil {
@@ -326,6 +328,9 @@ func TestGitStoreRefusesStaleAutoMerges(t *testing.T) {
 		}},
 		{name: "no longer queued at that head", wantOn: true, change: func(t *testing.T, f *jobsFixture, _ int64) {
 			exec(context.Background(), t, f.pool, "UPDATE auto_merges SET queued_head = NULL")
+		}},
+		{name: "holder suspended", wantOn: true, wantErr: code.ErrAutoMergeHolderSuspended, change: func(t *testing.T, f *jobsFixture, _ int64) {
+			exec(context.Background(), t, f.pool, "UPDATE principals SET suspended = true WHERE id = $1", f.olivia)
 		}},
 	}
 	for _, tt := range tests {
@@ -341,8 +346,9 @@ func TestGitStoreRefusesStaleAutoMerges(t *testing.T) {
 			tt.change(t, f, version)
 			p := pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}})
 			p.Brought, p.MayMerge = []git.Brought{{Branch: git.DefaultBranch, Heads: []git.Head{{Branch: "feature", SHA: shaB}}}}, true
-			if err := f.g.Record(ctx, autoMergePush(p, version)); !errors.Is(err, code.ErrAutoMergeChanged) {
-				t.Fatalf("Record() = %v, want %v", err, code.ErrAutoMergeChanged)
+			wantErr := cmp.Or(tt.wantErr, code.ErrAutoMergeChanged)
+			if err := f.g.Record(ctx, autoMergePush(p, version)); !errors.Is(err, wantErr) {
+				t.Fatalf("Record() = %v, want %v", err, wantErr)
 			}
 			main, err := f.c.Branch(ctx, f.website.ID, git.DefaultBranch)
 			if err != nil || main.Head != shaA {

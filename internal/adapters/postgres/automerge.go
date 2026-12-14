@@ -256,12 +256,13 @@ func autoMergeEnds(push git.Push, after map[string]string) map[string]autoMergeE
 // is no longer on at the version that asked, queued at the head it merges: it went off, someone took it over or
 // changed it, the branch stands Ready there no more, or its organization is being deleted, while the Git server built
 // the merge. The push's transaction holds the branches locked, and the auto-merge too once it waits, so none of those
-// changes can come before the push records.
+// changes can come before the push records. It refuses with code.ErrAutoMergeHolderSuspended once the auto-merge's
+// holder was suspended meanwhile.
 func checkAutoMergeWaits(ctx context.Context, q *queries.Queries, push git.Push) error {
 	if push.AutoMergeVersion == 0 || push.MergeHead == nil {
 		return nil
 	}
-	_, err := q.LockWaitingAutoMerge(ctx, queries.LockWaitingAutoMergeParams{RepoID: push.RepoID, Name: push.MergeHead.Branch,
+	suspended, err := q.LockWaitingAutoMerge(ctx, queries.LockWaitingAutoMergeParams{RepoID: push.RepoID, Name: push.MergeHead.Branch,
 		Version: push.AutoMergeVersion, Head: push.MergeHead.SHA})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("merging %s for its auto-merge at version %d: %w", push.MergeHead.Branch, push.AutoMergeVersion,
@@ -269,6 +270,10 @@ func checkAutoMergeWaits(ctx context.Context, q *queries.Queries, push git.Push)
 	}
 	if err != nil {
 		return fmt.Errorf("checking the auto-merge of %s: %w", push.MergeHead.Branch, err)
+	}
+	if suspended {
+		return fmt.Errorf("merging %s for its auto-merge at version %d: %w", push.MergeHead.Branch, push.AutoMergeVersion,
+			code.ErrAutoMergeHolderSuspended)
 	}
 	return nil
 }

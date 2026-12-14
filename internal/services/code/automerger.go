@@ -151,6 +151,8 @@ func (a *AutoMerger) settle(ctx context.Context, m QueuedMerge, err error) error
 	switch {
 	case errors.Is(err, ErrAutoMergeChanged):
 		return nil
+	case errors.Is(err, ErrAutoMergeHolderSuspended):
+		return a.end(ctx, m, AutoMergeHolderCannotMerge, m.Holder.DisplayName+" is suspended")
 	case errors.Is(err, auth.ErrForbidden), errors.Is(err, repos.ErrNotFound):
 		return a.end(ctx, m, AutoMergeHolderCannotMerge, m.Holder.DisplayName+" may no longer merge "+m.Branch)
 	case errors.Is(err, ErrBranchMoved):

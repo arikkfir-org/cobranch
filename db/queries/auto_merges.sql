@@ -50,10 +50,11 @@ DELETE FROM auto_merges WHERE branch_id = @branch_id AND (@any_version::boolean 
 RETURNING principal_id, method;
 
 -- LockWaitingAutoMerge locks the auto-merge of the repository's live branch of a name while it is on at version, queued
--- at head, until the transaction ends: the push that makes its merge records only then, and a deletion of its
--- organization, which ends its auto-merges, waits for it. None otherwise.
+-- at head, until the transaction ends, and answers whether its holder is suspended: the push that makes its merge
+-- records only then, for a holder who isn't, and a deletion of its organization, which ends its auto-merges, waits for
+-- it. None otherwise.
 -- name: LockWaitingAutoMerge :one
-SELECT a.branch_id FROM auto_merges a JOIN branches b ON b.id = a.branch_id
+SELECT p.suspended FROM auto_merges a JOIN branches b ON b.id = a.branch_id JOIN principals p ON p.id = a.principal_id
 WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NULL AND a.version = @version AND a.queued_head = @head::text
 FOR UPDATE OF a;
 

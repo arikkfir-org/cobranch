@@ -85,6 +85,9 @@ var ErrAutoMergeChanged = errors.New("the branch's auto-merge changed since it w
 // ErrAutoMergeOff answers a read or a change of a branch's auto-merge that is off.
 var ErrAutoMergeOff = errors.New("the branch's auto-merge is off")
 
+// ErrAutoMergeHolderSuspended refuses the merge of an auto-merge whose holder was suspended while the merge was built.
+var ErrAutoMergeHolderSuspended = errors.New("the auto-merge's holder is suspended")
+
 // MergeDefault is the code of an auto-merge of the default branch, which merges into nothing.
 const MergeDefault = "branch.default"
 

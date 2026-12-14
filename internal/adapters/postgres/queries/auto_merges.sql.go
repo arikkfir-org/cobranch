@@ -308,7 +308,7 @@ func (q *Queries) ListenAutoMerges(ctx context.Context) error {
 }
 
 const lockWaitingAutoMerge = `-- name: LockWaitingAutoMerge :one
-SELECT a.branch_id FROM auto_merges a JOIN branches b ON b.id = a.branch_id
+SELECT p.suspended FROM auto_merges a JOIN branches b ON b.id = a.branch_id JOIN principals p ON p.id = a.principal_id
 WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND a.version = $3 AND a.queued_head = $4::text
 FOR UPDATE OF a
 `
@@ -321,18 +321,19 @@ type LockWaitingAutoMergeParams struct {
 }
 
 // LockWaitingAutoMerge locks the auto-merge of the repository's live branch of a name while it is on at version, queued
-// at head, until the transaction ends: the push that makes its merge records only then, and a deletion of its
-// organization, which ends its auto-merges, waits for it. None otherwise.
-func (q *Queries) LockWaitingAutoMerge(ctx context.Context, arg LockWaitingAutoMergeParams) (uuid.UUID, error) {
+// at head, until the transaction ends, and answers whether its holder is suspended: the push that makes its merge
+// records only then, for a holder who isn't, and a deletion of its organization, which ends its auto-merges, waits for
+// it. None otherwise.
+func (q *Queries) LockWaitingAutoMerge(ctx context.Context, arg LockWaitingAutoMergeParams) (bool, error) {
 	row := q.db.QueryRow(ctx, lockWaitingAutoMerge,
 		arg.RepoID,
 		arg.Name,
 		arg.Version,
 		arg.Head,
 	)
-	var branch_id uuid.UUID
-	err := row.Scan(&branch_id)
-	return branch_id, err
+	var suspended bool
+	err := row.Scan(&suspended)
+	return suspended, err
 }
 
 const notifyAutoMerges = `-- name: NotifyAutoMerges :exec
