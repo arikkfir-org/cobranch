@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"sync"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"cobranch.dev/internal/adapters/rest"
@@ -24,17 +25,13 @@ const name = "cobranch"
 // the server publishes its protected resource metadata and its 401 points there. The handler keeps no session: any
 // replica answers any request.
 func NewHandler(version string, restURL, gitURL *url.URL, oauth OAuth, client *http.Client) (http.Handler, error) {
-	spec, err := contract()
+	tools, err := restTools()
 	if err != nil {
-		return nil, fmt.Errorf("reading the REST API's contract: %w", err)
+		return nil, err
 	}
 	api := caller{baseURL: restURL.JoinPath("v1"), client: client}
 	server := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Cobranch", Version: version}, &mcp.ServerOptions{Instructions: instructions(gitURL)})
-	for _, t := range Tools() {
-		bound, err := bind(spec, t)
-		if err != nil {
-			return nil, fmt.Errorf("building tool %s: %w", t.Name, err)
-		}
+	for _, bound := range tools {
 		server.AddTool(bound.describe(), bound.handler(api))
 	}
 	served := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
@@ -49,6 +46,29 @@ func NewHandler(version string, restURL, gitURL *url.URL, oauth OAuth, client *h
 // contract is the REST API's contract, read once: reading it takes a moment, and two readers at a time get in each
 // other's way.
 var contract = sync.OnceValues(rest.GetSpec)
+
+// restTools are Tools bound to the REST API's contract, bound once: binding reads every operation's schemas out of
+// the contract, which takes a moment and much memory, and every handler serves the same tools.
+var restTools = sync.OnceValues(func() ([]boundTool, error) {
+	spec, err := contract()
+	if err != nil {
+		return nil, fmt.Errorf("reading the REST API's contract: %w", err)
+	}
+	return bindAll(spec, Tools())
+})
+
+// bindAll binds each of tools to spec.
+func bindAll(spec *openapi3.T, tools []Tool) ([]boundTool, error) {
+	bound := make([]boundTool, 0, len(tools))
+	for _, t := range tools {
+		b, err := bind(spec, t)
+		if err != nil {
+			return nil, fmt.Errorf("building tool %s: %w", t.Name, err)
+		}
+		bound = append(bound, b)
+	}
+	return bound, nil
+}
 
 // instructions tell a client how to work in Cobranch with the server's tools: above all, that code is written with
 // Git, at gitURL when the installation has a Git server, and never through a tool.

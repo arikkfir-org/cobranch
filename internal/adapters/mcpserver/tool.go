@@ -93,7 +93,8 @@ func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 			if bound.defaults, err = defaultArguments(t, bound.arguments); err != nil {
 				return boundTool{}, err
 			}
-			if bound.media, bound.answers, err = answerSchema(spec, operation); err != nil {
+			paged := slices.ContainsFunc(bound.arguments, func(a argument) bool { return a.in == "query" && a.name == "cursor" })
+			if bound.media, bound.answers, err = answerSchema(spec, operation, paged); err != nil {
 				return boundTool{}, err
 			}
 			return bound, bound.check()
@@ -143,8 +144,10 @@ const textMedia = "text/plain"
 
 // answerSchema is the media type operation answers on success, "" for none, and the JSON Schema of the object the tool
 // answers for it: the operation's JSON object, or an object of the text it answers, with the nextCursor a tool adds to
-// a page's and the etag it adds to an answer with an ETag; nil when a success answers neither.
-func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (string, map[string]any, error) {
+// a page's and the etag it adds to an answer with an ETag; nil when a success answers neither. Only a page of a tool
+// that takes a cursor (paged) gets nextCursor: an answer that pages otherwise, such as the home's groups, says its own
+// cursors.
+func answerSchema(spec *openapi3.T, operation *openapi3.Operation, paged bool) (string, map[string]any, error) {
 	for _, status := range []string{"200", "201", "202"} {
 		response := operation.Responses.Value(status)
 		if response == nil || response.Value == nil {
@@ -173,7 +176,7 @@ func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (string, map[
 		if !ok {
 			return "application/json", nil, nil
 		}
-		if _, paged := response.Value.Headers["Link"]; paged {
+		if _, linked := response.Value.Headers["Link"]; linked && paged {
 			properties["nextCursor"] = map[string]any{"type": "string", "description": "The cursor of the next page, to pass as cursor, alone or with the same arguments: it holds the page's filters and size too. Absent on the last page."}
 		}
 		conditionalSchema(object, operation, response)
