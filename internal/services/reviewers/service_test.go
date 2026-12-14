@@ -212,3 +212,22 @@ func TestRepositoryReviewers(t *testing.T) {
 		}
 	}
 }
+
+// failingPublic is Acme's grants, whose public permissions can't be read.
+type failingPublic struct{ *orgstest.Store }
+
+// errGrantsDown is failingPublic's failure.
+var errGrantsDown = errors.New("grants are down")
+
+func (failingPublic) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) {
+	return nil, errGrantsDown
+}
+
+func TestRepositoryReviewersWhenGrantsFail(t *testing.T) {
+	f := newFixture(t)
+	service := reviewers.NewService(f.store, auth.NewAuthorizer(failingPublic{f.orgs}))
+	_, err := service.OfRepository(context.Background(), f.gwen, f.acme, f.legacy)
+	if !errors.Is(err, errGrantsDown) || errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("OfRepository() = %v, want the grants' failure, not a missing repository", err)
+	}
+}
