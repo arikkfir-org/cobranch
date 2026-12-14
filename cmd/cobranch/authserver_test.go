@@ -32,6 +32,17 @@ func TestRunAuthServer(t *testing.T) {
 				{method: "GET", path: "/sign-in?provider=google", wantStatus: 302},
 				{method: "POST", path: "/sign-out", wantStatus: 204},
 				{method: "GET", path: "/v1/version", wantStatus: 404},
+				{method: "GET", path: "/.well-known/oauth-authorization-server", wantStatus: 404},
+				{method: "GET", path: "/authorize", wantStatus: 404},
+				{method: "POST", path: "/token", wantStatus: 404},
+			},
+		},
+		{
+			name: "an MCP server",
+			env:  map[string]string{"COBRANCH_MCP_URL": "https://cobranch.test/mcp"},
+			requests: []request{
+				{method: "GET", path: "/.well-known/oauth-authorization-server", wantStatus: 200, wantBody: `"issuer":"https://cobranch.test/auth"`},
+				{method: "POST", path: "/token", wantStatus: 400, wantBody: `"error":"`},
 			},
 		},
 		{
@@ -61,7 +72,7 @@ func TestRunAuthServer(t *testing.T) {
 			t.Setenv("COBRANCH_DATABASE_URL", postgrestest.Database(t))
 			t.Setenv("COBRANCH_CONSOLE_URL", "https://cobranch.test")
 			t.Setenv("COBRANCH_AUTH_URL", "https://cobranch.test/auth")
-			unset(t, "COBRANCH_SEED", "COBRANCH_AUTH_PROVIDERS", "COBRANCH_AUTH_CLIENT_SECRET_GOOGLE", "COBRANCH_SECRETS_KEY")
+			unset(t, "COBRANCH_SEED", "COBRANCH_AUTH_PROVIDERS", "COBRANCH_AUTH_CLIENT_SECRET_GOOGLE", "COBRANCH_SECRETS_KEY", "COBRANCH_MCP_URL")
 			for k, v := range tt.env {
 				t.Setenv(k, v)
 			}
