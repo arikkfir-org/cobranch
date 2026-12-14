@@ -2,6 +2,7 @@ package code_test
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -74,6 +75,10 @@ func TestRunLogLines(t *testing.T) {
 		{name: "a range", log: log, lines: code.LineRange{From: 2, Count: 2}, wantText: "two\nthree\n", wantTimes: []time.Time{at(2), at(3)}},
 		{name: "from a line to the end", log: log, lines: code.LineRange{From: 4}, wantText: "four\nfive\n", wantTimes: []time.Time{at(4), at(5)}},
 		{name: "a range past the end", log: log, lines: code.LineRange{From: 9, Count: 2}, wantText: ""},
+		{name: "a range as long as an int holds", log: log, lines: code.LineRange{From: 2, Count: math.MaxInt}, wantText: "two\nthree\nfour\nfive\n",
+			wantTimes: []time.Time{at(2), at(3), at(4), at(5)}},
+		{name: "a tail as long as an int holds", log: log, lines: code.LineRange{Count: math.MaxInt}, wantText: "one\ntwo\nthree\nfour\nfive\n",
+			wantTimes: []time.Time{at(1), at(2), at(3), at(4), at(5)}},
 		{name: "a last line without its newline", log: stamped("one\n", "two"), lines: code.LineRange{Count: 1}, wantText: "two", wantTimes: []time.Time{at(2)}},
 		{name: "a log kept before logs kept their times", log: "one\ntwo\nthree\n", lines: code.LineRange{Count: 2}, wantText: "two\nthree\n"},
 		{name: "an empty log", log: "", lines: code.LineRange{Count: 2}, wantText: ""},

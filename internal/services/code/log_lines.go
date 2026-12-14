@@ -49,7 +49,7 @@ func (r LineRange) cut(text []byte, times []time.Time) ([]byte, []time.Time) {
 	case r.From > 0:
 		start = min(r.From-1, len(lines))
 		if r.Count > 0 {
-			end = min(start+r.Count, len(lines))
+			end = start + min(r.Count, len(lines)-start) // Count may be as large as an int holds: no sum may overflow
 		}
 	case r.Count > 0:
 		start = max(len(lines)-r.Count, 0)
