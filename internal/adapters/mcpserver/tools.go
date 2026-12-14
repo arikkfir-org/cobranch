@@ -43,9 +43,9 @@ var jobTools = []Tool{
 	{Name: "list_run_steps", Operation: "getRunSteps",
 		Description: "A run's steps, its pod's containers in the order they run, each with its state, exit code and what the cluster said of it; their names are the containers read_run_log reads."},
 	{Name: "read_run_log", Operation: "getRunLog", Defaults: logLines,
-		Description: "One of a run's containers' logs: its last 200 lines unless lineCount asks for more, or lineCount lines from line fromLine, counted from 1. main is a script's container; list_run_steps names the others."},
+		Description: "One of a run's containers' logs: its last 200 lines, or 200 from line fromLine, counted from 1; lineCount asks for another number. main is a script's container; list_run_steps names the others."},
 	{Name: "read_run_logs", Operation: "getRunLogs", Defaults: logLines,
-		Description: "Every one of a run's containers' logs, the checkout's first: the last 200 lines of each unless lineCount asks for more, or lineCount lines of each from line fromLine, counted from 1."},
+		Description: "Every one of a run's containers' logs, the checkout's first: the last 200 lines of each, or 200 of each from line fromLine, counted from 1; lineCount asks for another number."},
 	{Name: "run_job", Operation: "runJob",
 		Description: "Starts a job that the branch's head declares with a manual trigger, at that head, and answers its run; takes jobs.run."},
 	{Name: "start_run", Operation: "startRun",
@@ -73,9 +73,9 @@ var jobTools = []Tool{
 	{Name: "list_delivery_terraform_roots", Operation: "listDeliveryTerraformRoots",
 		Description: "What a delivery's pod reported of its Terraform roots, in the order it runs them: each one's state, how many resources it adds, changes and destroys, and which."},
 	{Name: "read_delivery_log", Operation: "getDeliveryLog", Defaults: logLines,
-		Description: "The log of one container of one of a delivery's roots: its last 200 lines unless lineCount asks for more, or lineCount lines from line fromLine, counted from 1. container is terraform for a Terraform root's command, render for a Kubernetes root's render."},
+		Description: "The log of one container of one of a delivery's roots: its last 200 lines, or 200 from line fromLine, counted from 1; lineCount asks for another number. container is terraform for a Terraform root's command, render for a Kubernetes root's render."},
 	{Name: "read_delivery_logs", Operation: "getDeliveryLogs", Defaults: logLines,
-		Description: "Every log of a delivery's roots, by root in the order it planned them, each root's preparation first: the last 200 lines of each unless lineCount asks for more, or lineCount lines of each from line fromLine, counted from 1."},
+		Description: "Every log of a delivery's roots, by root in the order it planned them, each root's preparation first: the last 200 lines of each, or 200 of each from line fromLine, counted from 1; lineCount asks for another number."},
 	{Name: "redeliver_environment", Operation: "redeliver",
 		Description: "Queues a delivery of the head of an environment's branch, superseding its deliveries that haven't started applying, and answers it; takes delivery.run."},
 	{Name: "pause_environment", Operation: "pauseEnvironment",
@@ -87,5 +87,7 @@ var jobTools = []Tool{
 }
 
 // logLines are the lines a log tool reads when a call names none: a log's last 200, where a run's or a delivery's
-// failure usually shows, and few enough for a model to read.
-var logLines = map[string]any{"lineCount": 200}
+// failure usually shows, and few enough for a model to read. From a fromLine they are 200 too, so a long log reads on
+// in pages rather than all at once.
+var logLines = map[string]Default{"lineCount": {Value: 200,
+	Description: "How many lines to read of the log, or of each log, at most: from fromLine, or else its last ones. 200 when left out, with or without fromLine: ask for more, or read on from a later fromLine."}}

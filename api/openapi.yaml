@@ -9254,6 +9254,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeliveryLogs"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9299,6 +9301,8 @@ paths:
             "text/plain; charset=utf-8":
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9555,6 +9559,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RunLogs"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9593,6 +9599,8 @@ paths:
             "text/plain; charset=utf-8":
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":

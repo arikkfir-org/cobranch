@@ -71,7 +71,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
-A log tool answers a log's last 200 lines as `text`, unless `lineCount` asks for more, or `fromLine` and `lineCount` for the lines from one, counted from 1.
+A log tool answers a log's last 200 lines as `text`, or 200 from line `fromLine`, counted from 1; `lineCount` asks for another number.
 
 ## When it doesn't work
 

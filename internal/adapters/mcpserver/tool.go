@@ -30,7 +30,15 @@ type Tool struct {
 	Operation   string
 	// Defaults are the values, by argument, that the tool sends for query parameters a call leaves out, such as a log's
 	// lineCount, so that a log reads as its tail; a call's own value wins. Each argument's schema says its default.
-	Defaults map[string]any
+	Defaults map[string]Default
+}
+
+// Default is the value a tool sends for one of its query parameters when a call leaves it out, and what the argument
+// then means to the tool's callers: the contract's description says what the REST API does without it, which no
+// longer holds. An empty Description keeps the contract's.
+type Default struct {
+	Value       any
+	Description string
 }
 
 // hiddenParameters are the query parameters no tool offers: waiting for a change, which goes with the If-None-Match
@@ -180,18 +188,21 @@ func mediaOf(content openapi3.Content, mediaType string) string {
 // query, whose schema then says its default.
 func defaultArguments(t Tool, arguments []argument) (map[string]json.RawMessage, error) {
 	defaults := map[string]json.RawMessage{}
-	for argumentName, value := range t.Defaults {
+	for argumentName, d := range t.Defaults {
 		at := slices.IndexFunc(arguments, func(a argument) bool { return a.name == argumentName && a.in == openapi3.ParameterInQuery })
 		if at < 0 {
 			return nil, fmt.Errorf("tool %s defaults %s, which operation %s takes in no query", t.Name, argumentName, t.Operation)
 		}
-		encoded, err := json.Marshal(value)
+		encoded, err := json.Marshal(d.Value)
 		if err != nil {
 			return nil, fmt.Errorf("encoding tool %s's default of %s: %w", t.Name, argumentName, err)
 		}
 		defaults[argumentName] = encoded
 		if schema, ok := arguments[at].schema.(map[string]any); ok {
-			schema["default"] = value
+			schema["default"] = d.Value
+			if d.Description != "" {
+				schema["description"] = d.Description
+			}
 		}
 	}
 	return defaults, nil
