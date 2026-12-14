@@ -79,6 +79,9 @@ func render(ctx context.Context, dir string, plan delivery.Plan, opts Options) (
 			return nil, fmt.Errorf("%w: %s root %s: %w", ErrRender, root.Kind, root.Path, err)
 		}
 		for _, o := range objects {
+			if err := markAdopting(o, root.Adopt); err != nil {
+				return nil, fmt.Errorf("%w: %s root %s: %w", ErrRender, root.Kind, root.Path, err)
+			}
 			doc, err := yaml.Marshal(o)
 			if err != nil {
 				return nil, fmt.Errorf("%w: %s root %s: encoding %s: %w", ErrRender, root.Kind, root.Path, describe(o), err)
@@ -117,6 +120,25 @@ func renderRoot(ctx context.Context, repo string, root delivery.PlannedRoot, pla
 	default:
 		return renderManifests(ctx, repo, dir, vars)
 	}
+}
+
+// markAdopting sets delivery.AdoptAnnotation on o when its root adopts, and refuses an object that carries it by
+// itself: only a root's adopt says so.
+func markAdopting(o Object, adopt bool) error {
+	metadata, _ := o["metadata"].(map[string]any) // check made sure every object has one
+	annotations, _ := metadata["annotations"].(map[string]any)
+	if _, set := annotations[delivery.AdoptAnnotation]; set {
+		return fmt.Errorf("%s sets annotation %s, which only a root's adopt sets", describe(o), delivery.AdoptAnnotation)
+	}
+	if !adopt || metadata == nil {
+		return nil
+	}
+	if annotations == nil {
+		annotations = map[string]any{}
+		metadata["annotations"] = annotations
+	}
+	annotations[delivery.AdoptAnnotation] = "true"
+	return nil
 }
 
 // inside is rel's path under repo once its links are followed, or an error when they lead outside repo.

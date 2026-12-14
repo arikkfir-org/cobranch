@@ -238,7 +238,7 @@ func checkDependencies(node *yaml.Node, roots []Root) error {
 // variables and, for a chart, its release, values files and values.
 func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	r := Root{Name: name}
-	keys := []string{"path", "dependsOn", "substitute"}
+	keys := []string{"path", "dependsOn", "substitute", "adopt"}
 	switch kind {
 	case "helm":
 		keys = append(keys, "release", "valuesFiles", "values")
@@ -274,7 +274,10 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 			return r, err
 		}
 	}
-	r.Substitute, err = substitute(valueOf(node, "substitute"))
+	if r.Substitute, err = flag(valueOf(node, "substitute"), "substitute"); err != nil {
+		return r, err
+	}
+	r.Adopt, err = flag(valueOf(node, "adopt"), "adopt")
 	return r, err
 }
 

@@ -43,6 +43,7 @@ var parseDeliveryTests = []struct {
     - path: deploy/extras
       targets: [previews]
       substitute: true
+      adopt: true
 `, want: code.DeliverySettings{
 		Targets: []code.Target{
 			{Name: "production", Branches: []string{"main"}, Namespace: "shop"},
@@ -52,7 +53,7 @@ var parseDeliveryTests = []struct {
 			{Path: "deploy/chart", Helm: &code.HelmRoot{Release: "shop", ValuesFiles: []string{"values-${target}.yaml"},
 				Values: map[string]any{"image": map[string]any{"tag": "${commit.short}"}, "replicas": 2}}},
 			{Path: "deploy/overlays/${target}", Kustomize: &code.KustomizeRoot{}},
-			{Path: "deploy/extras", Targets: []string{"previews"}, Substitute: true},
+			{Path: "deploy/extras", Targets: []string{"previews"}, Substitute: true, Adopt: true},
 		},
 	}},
 	{name: "a chart with nothing set", settings: "delivery:\n  roots:\n    - path: chart\n      helm:\n",
@@ -147,6 +148,8 @@ var parseDeliveryTests = []struct {
 		wantErr: "/cobranch.yaml: line 6: targets names \"prod\" twice"},
 	{name: "a root's bad target", settings: "delivery:\n  roots:\n    - path: c\n      targets: [Prod]\n",
 		wantErr: "/cobranch.yaml: line 4: targets must list one or more targets' names"},
+	{name: "adopt as a string", settings: "delivery:\n  roots:\n    - path: c\n      adopt: \"yes\"\n",
+		wantErr: "/cobranch.yaml: line 4: adopt must be true or false"},
 	{name: "substitute as a string", settings: "delivery:\n  roots:\n    - path: c\n      substitute: \"yes\"\n",
 		wantErr: "/cobranch.yaml: line 4: substitute must be true or false"},
 	{name: "not YAML", settings: "delivery: [\n", wantErr: "/cobranch.yaml: line 1: did not find expected node content"},

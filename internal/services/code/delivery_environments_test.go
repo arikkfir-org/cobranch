@@ -32,6 +32,7 @@ var parseEnvironmentsTests = []struct {
       extra:
         path: deploy/extra
         substitute: true
+        adopt: true
     helm:
       chart:
         path: deploy/chart
@@ -65,7 +66,7 @@ var parseEnvironmentsTests = []struct {
 		Roots: []code.Root{
 			{Name: "crds", Path: "deploy/manifests/crds", Kustomize: &code.KustomizeRoot{}},
 			{Name: "app", DependsOn: []string{"crds", "chart"}, Path: "deploy/overlays/${environment}", Kustomize: &code.KustomizeRoot{}},
-			{Name: "extra", Path: "deploy/extra", Substitute: true},
+			{Name: "extra", Path: "deploy/extra", Substitute: true, Adopt: true},
 			{Name: "chart", DependsOn: []string{"crds"}, Path: "deploy/chart", Helm: &code.HelmRoot{Release: "shop", ValuesFiles: []string{"values-${environment}.yaml"},
 				Values: map[string]any{"replicas": 2}}},
 		},
