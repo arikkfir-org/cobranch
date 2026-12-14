@@ -209,6 +209,8 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | `set_branch_description` | Writes the branch's description | `repo.push` |
 | `link_branch_issue`, `unlink_branch_issue` | Links the branch to an issue by hand; unlinks it | `issues.write` |
 | `merge_branch` | Merges a branch that is ready | `repo.merge` |
+| `get_auto_merge` | The branch's auto-merge while it is on: who holds it, how it merges, since when; while it is off, `get_branch`'s `autoMergeEnded` says why | `repo.read` |
+| `enable_auto_merge`, `disable_auto_merge` | Turns auto-merge on, so the branch merges for the caller once it is Ready, or takes it over; turns it off | `repo.merge` |
 | `delete_branch`, `restore_branch` | Deletes a branch, which archives it; restores an archived one | `repo.push` |
 | `list_archived_branches`, `get_archived_branch`, `get_archived_branch_diff`, `count_archived_branch_changes` | Archived branches, by name, person, issue or merge; one by its ID; its diff as archived; its counts | `repo.read` |
 | `delete_archived_branch` | Deletes an archived branch for good | `repo.manage` |
@@ -319,7 +321,8 @@ The webhook is the product’s and knows nothing of Claude: any system that take
 - **Events** are the ones Cobranch already records as activity: `push`; `branch.status_changed`, a status Cobranch
   worked out anew, never Processing, which only says it is working it out; `branch.merged`; `run.ended`;
   `review.submitted`; `message.posted`, in a branch's or an issue's chat, never in a private conversation;
-  `issue.changed`, with what changed; `delivery.ended`. An organization's webhook gets its repositories' events too.
+  `issue.changed`, with what changed; `delivery.ended`; `auto_merge.changed`, a branch's [auto-merge](auto-merge.md)
+  turned on, taken over or off, with why. An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
   The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook, or reads its
   deliveries, must read what its events carry: `repo.read` where the webhook lives, and `issues.read` there for

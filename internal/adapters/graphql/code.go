@@ -70,6 +70,9 @@ type Code interface {
 	Viewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.ViewedFile, error)
 	UpdateViewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, tag string, changes []code.ViewedChange) ([]code.ViewedFile, error)
 	Describe(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, markdown string) (code.BranchDescription, error)
+	AutoMergeOf(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.AutoMerge, error)
+	EnableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, method code.MergeMethod) (code.AutoMerge, code.AutoMergeAction, error)
+	DisableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64) error
 	Description(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.BranchDescription, error)
 	ArchivedDescription(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.BranchDescription, error)
 	RerunRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
@@ -326,23 +329,25 @@ func codeRepo(ctx context.Context, repositoryID string) (code.Viewer, uuid.UUID,
 // Branch is one of a repository's live branches as the schema shows it, with the organization and repository it is
 // of, from which its issue and environments resolve.
 type Branch struct {
-	ID            string             `json:"id"`
-	Name          string             `json:"name"`
-	Head          string             `json:"head"`
-	Commit        *Commit            `json:"commit,omitempty"`
-	CreatedAt     time.Time          `json:"createdAt"`
-	UpdatedAt     time.Time          `json:"updatedAt"`
-	Base          *string            `json:"base,omitempty"`
-	Status        *BranchStatus      `json:"status,omitempty"`
-	Checks        []*BranchCheck     `json:"checks"`
-	Ahead         *int               `json:"ahead,omitempty"`
-	Behind        *int               `json:"behind,omitempty"`
-	Requirements  *MergeRequirements `json:"requirements,omitempty"`
-	Merge         *BranchMerge       `json:"merge,omitempty"`
-	SettingsError *string            `json:"settingsError,omitempty"`
-	AIReview      *AIReview          `json:"aiReview,omitempty"`
-	ManualJobs    []string           `json:"manualJobs"`
-	ArchivePolicy *ArchivePolicy     `json:"archivePolicy,omitempty"`
+	ID             string             `json:"id"`
+	Name           string             `json:"name"`
+	Head           string             `json:"head"`
+	Commit         *Commit            `json:"commit,omitempty"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	UpdatedAt      time.Time          `json:"updatedAt"`
+	Base           *string            `json:"base,omitempty"`
+	Status         *BranchStatus      `json:"status,omitempty"`
+	Checks         []*BranchCheck     `json:"checks"`
+	Ahead          *int               `json:"ahead,omitempty"`
+	Behind         *int               `json:"behind,omitempty"`
+	Requirements   *MergeRequirements `json:"requirements,omitempty"`
+	Merge          *BranchMerge       `json:"merge,omitempty"`
+	SettingsError  *string            `json:"settingsError,omitempty"`
+	AIReview       *AIReview          `json:"aiReview,omitempty"`
+	ManualJobs     []string           `json:"manualJobs"`
+	ArchivePolicy  *ArchivePolicy     `json:"archivePolicy,omitempty"`
+	AutoMerge      *AutoMerge         `json:"autoMerge,omitempty"`
+	AutoMergeEnded *AutoMergeEnded    `json:"autoMergeEnded,omitempty"`
 
 	orgID, repoID uuid.UUID
 }
@@ -372,6 +377,8 @@ type ArchivedBranch struct {
 	AheadCount *int          `json:"aheadCount,omitempty"`
 	Merged     bool          `json:"merged"`
 	Merge      *BranchMerge  `json:"merge,omitempty"`
+	// AutoMergeEnded is why its auto-merge last went off, as it stood when it was archived.
+	AutoMergeEnded *AutoMergeEnded `json:"autoMergeEnded,omitempty"`
 
 	orgID, repoID uuid.UUID
 }
@@ -413,7 +420,65 @@ func branch(b code.Branch) *Branch {
 	if b.AIReview != nil {
 		out.AIReview = aiReview(*b.AIReview)
 	}
+	if b.AutoMerge != nil {
+		out.AutoMerge = autoMerge(*b.AutoMerge)
+	}
+	if b.AutoMergeEnded != nil {
+		out.AutoMergeEnded = autoMergeEnded(*b.AutoMergeEnded)
+	}
 	return out
+}
+
+// autoMerge is a branch's auto-merge as the API shows it.
+func autoMerge(am code.AutoMerge) *AutoMerge {
+	holder := am.Holder
+	out := &AutoMerge{Holder: commitPrincipal(&holder), Since: am.Since.UTC(), Version: int(am.Version)}
+	for method, domain := range mergeMethods {
+		if domain == am.Method {
+			out.Method = &method
+		}
+	}
+	return out
+}
+
+// autoMergeEnded is why a branch's auto-merge went off as the API shows it.
+func autoMergeEnded(ended code.AutoMergeEnded) *AutoMergeEnded {
+	out := &AutoMergeEnded{Reason: AutoMergeEndedReason(strings.ToUpper(string(ended.Reason))), At: ended.At.UTC(), By: commitPrincipal(ended.By)}
+	if ended.Head != "" {
+		out.Head = &ended.Head
+	}
+	if ended.Message != "" {
+		out.Message = &ended.Message
+	}
+	return out
+}
+
+// autoMergeVersion is the version of the auto-merge a change names in expected, or absent without it: a refusal for a
+// version below 1.
+func autoMergeVersion(ctx context.Context, expected *int, absent int64) (int64, error) {
+	if expected == nil {
+		return absent, nil
+	}
+	if *expected < 1 {
+		return 0, refuse(ctx, badUserInput, "version.invalid", "expectedVersion is an auto-merge's version, 1 or more")
+	}
+	return int64(*expected), nil
+}
+
+// autoMergeFail is mergeFail for changes of an auto-merge, what: NOT_FOUND for one that is off, CONFLICT for one that
+// changed since it was read.
+func autoMergeFail(ctx context.Context, err error, what string) error {
+	switch {
+	case errors.Is(err, code.ErrAutoMergeOff):
+		return refuse(ctx, notFound, "auto_merge.off", "the branch's auto-merge is off")
+	case errors.Is(err, code.ErrAutoMergeChanged):
+		return refuse(ctx, conflict, "precondition.failed", "the branch's auto-merge changed since it was read: read it again")
+	}
+	var refused *code.MergeError
+	if errors.As(err, &refused) {
+		return refuse(ctx, conflict, refused.Code, refused.Message)
+	}
+	return fail(ctx, err, "branch", what)
 }
 
 // aiReview is the AI reviewer's task for a branch's head as the API shows it.
@@ -467,6 +532,9 @@ func archivedBranch(b code.ArchivedBranch) *ArchivedBranch {
 	}
 	if m := b.Merge; m != nil {
 		out.Merge = &BranchMerge{Head: m.Head, By: commitPrincipal(m.By), At: m.At.UTC()}
+	}
+	if b.AutoMergeEnded != nil {
+		out.AutoMergeEnded = autoMergeEnded(*b.AutoMergeEnded)
 	}
 	return out
 }

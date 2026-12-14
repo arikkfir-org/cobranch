@@ -224,6 +224,43 @@ func (r *mutationResolver) DescribeBranch(ctx context.Context, repositoryID stri
 	return branchDescription(d), nil
 }
 
+// EnableAutoMerge is the resolver for the enableAutoMerge field.
+func (r *mutationResolver) EnableAutoMerge(ctx context.Context, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) (*AutoMerge, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	version, err := autoMergeVersion(ctx, expectedVersion, 0)
+	if err != nil {
+		return nil, err
+	}
+	var in code.MergeMethod
+	if method != nil {
+		in = mergeMethods[*method]
+	}
+	am, _, err := r.Code.EnableAutoMerge(ctx, v, repoID, branch, version, in)
+	if err != nil {
+		return nil, autoMergeFail(ctx, err, "turning auto-merge on")
+	}
+	return autoMerge(am), nil
+}
+
+// DisableAutoMerge is the resolver for the disableAutoMerge field.
+func (r *mutationResolver) DisableAutoMerge(ctx context.Context, repositoryID string, branch string, expectedVersion *int) (bool, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return false, err
+	}
+	version, err := autoMergeVersion(ctx, expectedVersion, code.AnyAutoMerge)
+	if err != nil {
+		return false, err
+	}
+	if err := r.Code.DisableAutoMerge(ctx, v, repoID, branch, version); err != nil {
+		return false, autoMergeFail(ctx, err, "turning auto-merge off")
+	}
+	return true, nil
+}
+
 // Attention is the resolver for the attention field.
 func (r *organizationResolver) Attention(ctx context.Context, obj *Organization) ([]*AttentionBranch, error) {
 	list, err := resolveOrg(ctx, obj, r.Code.Attention, "listing what needs the viewer")

@@ -206,6 +206,8 @@ func closedToVisitors() []leak {
 	return append(cases, closed(http.MethodPatch, acme), closed(http.MethodDelete, acme),
 		closed(http.MethodPost, acme+"/repos"), closed(http.MethodPatch, website),
 		closed(http.MethodPost, website+"/branches/feature/merge"),
+		closed(http.MethodGet, website+"/branches/feature/auto-merge"), closed(http.MethodPut, website+"/branches/feature/auto-merge"),
+		closed(http.MethodDelete, website+"/branches/feature/auto-merge"),
 		closed(http.MethodDelete, website+"/branches/feature"),
 		closed(http.MethodPut, website+"/commits/"+stacktest.SHA("a")+"/annotations/ci"),
 		closed(http.MethodPost, website+"/commits/"+stacktest.SHA("a")+"/reviews"))

@@ -111,7 +111,7 @@ func (s *Server) receivePack(w http.ResponseWriter, r *http.Request, req request
 	}
 	defer remove()
 	token := s.expect(&pendingPush{ctx: r.Context(), id: id, repo: req.repo, pusher: req.viewer.User.ID, bypass: slices.Contains(req.permissions, repos.PermBypass),
-		dir: dir, received: time.Now(), transport: git.TransportHTTPS})
+		mayMerge: slices.Contains(req.permissions, repos.PermMerge), dir: dir, received: time.Now(), transport: git.TransportHTTPS})
 	defer s.forget(token)
 	w.Header().Set("Content-Type", "application/x-git-receive-pack-result")
 	noCache(w)

@@ -202,7 +202,7 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, 
 	if service == uploadPack {
 		return s.uploadSSH(ctx, ch, protocol, req.visiting, dir)
 	}
-	return s.receiveSSH(ctx, ch, viewer, repo, slices.Contains(req.permissions, repos.PermBypass), dir)
+	return s.receiveSSH(ctx, ch, viewer, repo, req.permissions, dir)
 }
 
 // uploadSSH serves a fetch over SSH, and a visitor's, in protocol v0 as over HTTPS (protocolEnv), only of what its
@@ -224,14 +224,14 @@ func (s *Server) uploadSSH(ctx context.Context, ch ssh.Channel, protocol string,
 }
 
 // receiveSSH serves a push over SSH as receivePack does over HTTPS: the hook records it before Git answers.
-func (s *Server) receiveSSH(ctx context.Context, ch ssh.Channel, viewer auth.Authentication, repo repos.Repository, bypass bool, dir string) uint32 {
+func (s *Server) receiveSSH(ctx context.Context, ch ssh.Channel, viewer auth.Authentication, repo repos.Repository, permissions []string, dir string) uint32 {
 	id, err := uuid.NewV7()
 	if err != nil {
 		slog.ErrorContext(ctx, "Making a push's ID failed", "error", err)
 		return tell(ch, "The push could not start")
 	}
-	token := s.expect(&pendingPush{ctx: ctx, id: id, repo: repo, pusher: viewer.User.ID, bypass: bypass, dir: dir, received: time.Now(),
-		transport: git.TransportSSH})
+	token := s.expect(&pendingPush{ctx: ctx, id: id, repo: repo, pusher: viewer.User.ID, bypass: slices.Contains(permissions, repos.PermBypass),
+		mayMerge: slices.Contains(permissions, repos.PermMerge), dir: dir, received: time.Now(), transport: git.TransportSSH})
 	defer s.forget(token)
 	return s.runSSH(ctx, io.LimitReader(ch, s.cfg.MaxPushSize+pushOverhead), ch, []string{HookURLEnv + "=" + s.hookURL, HookTokenEnv + "=" + token},
 		"receive-pack", dir)

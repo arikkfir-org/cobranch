@@ -35,7 +35,9 @@ type pendingPush struct {
 	repo   repos.Repository
 	pusher uuid.UUID
 	// bypass is whether the pusher's credential holds repo.bypass.
-	bypass   bool
+	bypass bool
+	// mayMerge is whether the pusher's credential holds repo.merge.
+	mayMerge bool
 	dir      string
 	received time.Time
 	// transport is how the push came.
@@ -139,7 +141,7 @@ func (s *Server) receive(p *pendingPush, hr hookRequest) git.Answer {
 	}
 	answer, err := s.recorder.Record(ctx, git.Push{ID: p.id, RepoID: p.repo.ID, OrgID: p.repo.OrgID, PusherID: p.pusher, Transport: p.transport,
 		Updates: updates, Pack: pack, Commits: commits, ReceivedAt: p.received, Requirements: branches.requirements, Facts: branches.facts,
-		Tips: branches.tips, Brought: branches.brought, Bypass: p.bypass,
+		Tips: branches.tips, Brought: branches.brought, Bypass: p.bypass, MayMerge: p.mayMerge,
 		Settings: branches.settings, Peeled: branches.peeled, ReviewSettings: branches.reviewSettings})
 	if err != nil {
 		slog.ErrorContext(ctx, "Recording a push failed", "push", p.id, "repository", p.repo.ID, "error", err)

@@ -49,6 +49,9 @@ type ArchivedBranch struct {
 	Merge *Merge
 	// Description is what it said of itself, rendered at its head, which only reading one archived branch answers.
 	Description BranchDescription
+	// AutoMergeEnded is why its auto-merge last went off, as it stood when it was archived: merged, for a branch its
+	// auto-merge merged. nil when it never had one on, and for a visitor.
+	AutoMergeEnded *AutoMergeEnded
 }
 
 // Merged reports whether b merged at the head it was archived at.

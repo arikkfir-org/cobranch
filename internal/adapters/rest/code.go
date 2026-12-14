@@ -56,6 +56,9 @@ type Code interface {
 	Viewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.ViewedFile, error)
 	UpdateViewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, tag string, changes []code.ViewedChange) ([]code.ViewedFile, error)
 	Describe(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, markdown string) (code.BranchDescription, error)
+	AutoMergeOf(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.AutoMerge, error)
+	EnableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64, method code.MergeMethod) (code.AutoMerge, code.AutoMergeAction, error)
+	DisableAutoMerge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, version int64) error
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
 	DeleteArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, head string) error
@@ -191,6 +194,14 @@ func branch(b code.Branch) Branch {
 	if b.AIReview != nil {
 		r := aiReview(*b.AIReview)
 		out.AiReview = &r
+	}
+	if b.AutoMerge != nil {
+		am := autoMerge(*b.AutoMerge)
+		out.AutoMerge = &am
+	}
+	if b.AutoMergeEnded != nil {
+		ended := autoMergeEnded(*b.AutoMergeEnded)
+		out.AutoMergeEnded = &ended
 	}
 	return out
 }

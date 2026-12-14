@@ -22,6 +22,7 @@ import (
 	"cobranch.dev/internal/adapters/pushworker"
 	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs"
@@ -33,8 +34,11 @@ import (
 	"cobranch.dev/internal/system/telemetry"
 )
 
+// autoMergeSweep is how often the Git server looks for queued auto-merges without a notification, in case one was lost.
+const autoMergeSweep = time.Minute
+
 // runGitServer serves Git's smart HTTP protocol, SSH given an address, the internal call and the health endpoints
-// until ctx ends. Its pushes' hook runs this binary as git-hook. It turns ready once its stores answer and the schema
+// until ctx ends, and makes the merges branches' auto-merges queue. Its pushes' hook runs this binary as git-hook. It turns ready once its stores answer and the schema
 // is at this build's version.
 func runGitServer(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "git-server", buildinfo.Version())
@@ -78,6 +82,11 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 			return serve(ctx, cfg.InternalAddr, cfg.ShutdownTimeout, schema, internal)
 		},
 	}
+	autoMerger := code.NewAutoMerger(postgres.NewCodeStore(pool), gitServer)
+	servers = append(servers, func(ctx context.Context) error {
+		gitserver.RunAutoMerges(ctx, autoMerger, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
+		return nil
+	})
 	if cfg.SSHAddr != "" {
 		ssh, err := sshServer(ctx, cfg, gitServer)
 		if err != nil {

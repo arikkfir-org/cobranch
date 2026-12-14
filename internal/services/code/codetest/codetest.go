@@ -82,6 +82,12 @@ type Store struct {
 	AtWork map[uuid.UUID][]TaskAtWork
 	// Policies holds each repository's archive policy; one left out archives nothing.
 	Policies map[uuid.UUID]*code.ArchivePolicy
+	// AutoMerges are the branches' auto-merges while on, and AutoMergesEnded why each last went off, by branch ID;
+	// Queued are the merges queued, in the order queued, and Versions the last version an auto-merge was given.
+	AutoMerges      map[uuid.UUID]code.AutoMerge
+	AutoMergesEnded map[uuid.UUID]code.AutoMergeEnded
+	Queued          []code.QueuedMerge
+	Versions        int64
 }
 
 // TaskAtWork is an agent task at work on a branch, and its agent's ID.
@@ -104,7 +110,8 @@ func NewStore() *Store {
 		TerraformRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
 		Targets: map[uuid.UUID][]code.Target{},
 		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{},
-		Descriptions: map[uuid.UUID]code.BranchDescription{}}
+		Descriptions: map[uuid.UUID]code.BranchDescription{}, AutoMerges: map[uuid.UUID]code.AutoMerge{},
+		AutoMergesEnded: map[uuid.UUID]code.AutoMergeEnded{}}
 }
 
 // Add records commits in the repository, as push brought them.
@@ -301,11 +308,17 @@ func by(p *code.Principal, id uuid.UUID) bool {
 	return p != nil && p.ID == id
 }
 
-// annotatedBranch is b with its commit's annotations.
+// annotatedBranch is b with its commit's annotations, and its auto-merge.
 func (s *Store) annotatedBranch(repoID uuid.UUID, b code.Branch) code.Branch {
 	if b.Commit != nil {
 		c := s.annotated(repoID, *b.Commit)
 		b.Commit = &c
+	}
+	if am, ok := s.AutoMerges[b.ID]; ok {
+		b.AutoMerge = &am
+	}
+	if ended, ok := s.AutoMergesEnded[b.ID]; ok {
+		b.AutoMergeEnded = &ended
 	}
 	return b
 }

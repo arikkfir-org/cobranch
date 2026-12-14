@@ -101,6 +101,7 @@ type Store interface {
 	TerraformStore
 	ViewedStore
 	DescriptionStore
+	AutoMergeStore
 }
 
 // Service serves a repository's code to the viewers who read it: every operation checks repo.read through the

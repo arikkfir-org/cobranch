@@ -61,6 +61,9 @@ func (s *CodeStore) Branches(ctx context.Context, repoID uuid.UUID) ([]code.Bran
 	if err := s.withReviews(ctx, s.db.Of(Repositories, repoID), out); err != nil {
 		return nil, err
 	}
+	if err := s.withAutoMerges(ctx, s.db.Of(Repositories, repoID), out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -130,8 +133,11 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 	if err := s.withReviews(ctx, s.db.OfAny(Repositories, repoIDs), branches); err != nil {
 		return nil, err
 	}
+	if err := s.withAutoMerges(ctx, s.db.OfAny(Repositories, repoIDs), branches); err != nil {
+		return nil, err
+	}
 	for i := range out {
-		out[i].AIReview = branches[i].AIReview
+		out[i].AIReview, out[i].AutoMerge, out[i].AutoMergeEnded = branches[i].AIReview, branches[i].AutoMerge, branches[i].AutoMergeEnded
 	}
 	return out, nil
 }
@@ -166,10 +172,14 @@ func (s *CodeStore) Branch(ctx context.Context, repoID uuid.UUID, name string) (
 	if err := s.withReviews(ctx, s.db.Of(Repositories, repoID), branches); err != nil {
 		return code.Branch{}, err
 	}
+	if err := s.withAutoMerges(ctx, s.db.Of(Repositories, repoID), branches); err != nil {
+		return code.Branch{}, err
+	}
 	return branches[0], nil
 }
 
-// ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit (code.Store).
+// ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit and why its auto-merge
+// last went off (code.Store).
 func (s *CodeStore) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, name string) (code.ArchivedBranch, error) {
 	r, err := s.db.Of(Repositories, repoID).ArchivedBranchNamed(ctx, repoID, name)
 	if err != nil {
@@ -179,10 +189,14 @@ func (s *CodeStore) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, n
 	if err != nil {
 		return code.ArchivedBranch{}, err
 	}
+	if list, err = s.withAutoMergesEnded(ctx, repoID, list); err != nil {
+		return code.ArchivedBranch{}, err
+	}
 	return list[0], nil
 }
 
-// ArchivedBranch finds one of the repository's archived branches by its ID, with its head commit (code.Store).
+// ArchivedBranch finds one of the repository's archived branches by its ID, with its head commit and why its
+// auto-merge last went off (code.Store).
 func (s *CodeStore) ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (code.ArchivedBranch, error) {
 	r, err := s.db.Of(Repositories, repoID).ArchivedBranch(ctx, repoID, id)
 	if err != nil {
@@ -192,11 +206,14 @@ func (s *CodeStore) ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (c
 	if err != nil {
 		return code.ArchivedBranch{}, err
 	}
+	if list, err = s.withAutoMergesEnded(ctx, repoID, list); err != nil {
+		return code.ArchivedBranch{}, err
+	}
 	return list[0], nil
 }
 
 // ArchivedBranches lists at most limit of the repository's archived branches that filter keeps, latest archived first,
-// from before, each with its head commit (code.Store).
+// from before, each with its head commit and why its auto-merge last went off (code.Store).
 func (s *CodeStore) ArchivedBranches(ctx context.Context, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
 	limit int) ([]code.ArchivedBranch, error) {
 	params := queries.ArchivedBranchesParams{RepoID: repoID, NamePart: filter.NamePart, Merged: filter.Merged, BeforeID: before.ID,
@@ -223,7 +240,10 @@ func (s *CodeStore) ArchivedBranches(ctx context.Context, repoID uuid.UUID, filt
 	for _, r := range rows {
 		out = append(out, archivedBranchFrom(r))
 	}
-	return s.withCommits(ctx, repoID, out)
+	if out, err = s.withCommits(ctx, repoID, out); err != nil {
+		return nil, err
+	}
+	return s.withAutoMergesEnded(ctx, repoID, out)
 }
 
 // ArchivedBranchCount counts the repository's archived branches (code.Store).
