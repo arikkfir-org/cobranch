@@ -142,11 +142,11 @@ function agentsCard(org, agents, working, reviewers, can) {
     can("agents.create") ? h("a", { class: "btn btn-sm", href: base + org.slug + "/agents", "data-nav": "" }, "Make an agent") : null));
 }
 
-// activityCard is Recent activity: what happened last, newest first, each an Activity/Item of whoever did it, what
-// they did and how long ago.
+// activityCard is Recent activity: what happened last, newest first, each an Activity/Item of whoever did it, through
+// which app if one acted as them, what they did and how long ago.
 const activityCard = (list) => card("Recent activity", null, list.length ? h("ol", { class: "activity-list" }, list.map((x) => {
   const who = x.actor.kind ? principalParts(x.actor) : { avatar: machineAvatar("Someone since gone", 20, "server"), name: "Someone since gone" };
-  return h("li", { class: "activity-item" }, who.avatar, h("span", { title: "In " + x.repository }, who.name, " " + happened(x)),
+  return h("li", { class: "activity-item" }, who.avatar, h("span", { title: "In " + x.repository }, who.name, (x.app ? " via " + x.app.name : "") + " " + happened(x)),
     h("time", { datetime: x.at, title: whenExactly(x.at) }, capitalized(ago(x.at))));
 })) : note("Nothing has happened yet."));
 

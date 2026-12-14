@@ -107,7 +107,8 @@ function showConsent(token, request) {
     h("div", { class: "card" }, fact("App", name), fact("From", appHost(request.client.id)), fact("Sends you to", sendsTo(request.redirectURI)), whoFact()),
     onThisComputer(request.redirectURI) ? h("div", { class: "banner banner-warning", role: "note" }, icon("triangle-alert"),
       h("div", { class: "banner-text" }, h("p", {}, name + " gets your approval on this computer. Allow it only if you started it here just now."))) : null,
-    error, form, h("div", { class: "consent-actions consent-answer" }, deny, allow));
+    error, form, h("div", { class: "consent-actions consent-answer" }, deny, allow),
+    h("p", { class: "consent-note" }, "You can end its access at any time in your account, under Connected apps."));
 }
 
 // answer posts the viewer's answer to the Auth server, and answers where their browser goes next, or why it didn't
