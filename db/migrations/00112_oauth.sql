@@ -65,8 +65,34 @@ SELECT close_to_visitors('oauth_authorizations');
 SELECT close_to_visitors('oauth_grants');
 SELECT close_to_visitors('oauth_tokens');
 
+-- The consent page takes the Console's path /authorize, so the slug authorize names no organization any longer. A live
+-- organization that had it moves to authorize-organization, or the first of authorize-organization-2, -3 and on that is
+-- free. Its old slug stays among its slugs, so its API and Git URLs still lead to it.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    o record;
+    candidate text;
+    n int;
+BEGIN
+    FOR o IN SELECT id, slug FROM organizations WHERE slug = 'authorize' AND deleting_at IS NULL LOOP
+        candidate := o.slug || '-organization';
+        n := 1;
+        WHILE EXISTS (SELECT 1 FROM organization_slugs WHERE slug = candidate)
+            OR EXISTS (SELECT 1 FROM organizations WHERE slug = candidate) LOOP
+            n := n + 1;
+            candidate := o.slug || '-organization-' || n;
+        END LOOP;
+        UPDATE organizations SET slug = candidate WHERE id = o.id;
+        INSERT INTO organization_slugs (slug, org_id) VALUES (candidate, o.id);
+    END LOOP;
+END
+$$;
+-- +goose StatementEnd
+
 -- +goose Down
--- Rolling back ends every app's access; the audit log keeps the grants.
+-- Rolling back ends every app's access; the audit log keeps the grants. A moved organization keeps its new slug, and
+-- its old one still leads to it.
 DROP TABLE oauth_tokens;
 DROP TABLE oauth_grants;
 DROP TABLE oauth_authorizations;

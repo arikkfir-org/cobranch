@@ -183,6 +183,42 @@ func TestSecretsMigrationMovesReservedSlugs(t *testing.T) {
 	}
 }
 
+// TestOAuthMigrationMovesAuthorizeOrganizations checks that migration 00112, which gives the Console the consent page at
+// /authorize, moves the organization that had that slug to a free one, and keeps its old slug leading to it.
+func TestOAuthMigrationMovesAuthorizeOrganizations(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	pool := testDatabase(t)
+	if err := newSchema(t, pool, migrationsBefore(t, "00112")).Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Each organization's slugs before the migration, its current one first.
+	ids := insertOrganizations(ctx, t, pool, map[string][]string{"authorize": {"authorize", "consent"}, "taken": {"taken", "authorize-organization"},
+		"acme": {"acme"}})
+	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		org       string
+		wantSlug  string
+		wantSlugs []string
+	}{
+		{org: "authorize", wantSlug: "authorize-organization-2", wantSlugs: []string{"authorize", "authorize-organization-2", "consent"}},
+		{org: "taken", wantSlug: "taken", wantSlugs: []string{"authorize-organization", "taken"}},
+		{org: "acme", wantSlug: "acme", wantSlugs: []string{"acme"}},
+	} {
+		t.Run(tt.org, func(t *testing.T) {
+			var slug string
+			if err := pool.QueryRow(ctx, "SELECT slug FROM organizations WHERE id = $1", ids[tt.org]).Scan(&slug); err != nil || slug != tt.wantSlug {
+				t.Errorf("slug = %q, %v; want %q", slug, err, tt.wantSlug)
+			}
+			if all := organizationSlugs(ctx, t, pool, ids[tt.org]); !slices.Equal(all, tt.wantSlugs) {
+				t.Errorf("slugs = %v, want %v", all, tt.wantSlugs)
+			}
+		})
+	}
+}
+
 // insertRepositories inserts an organization with a repository of each name, which has the slugs slugs names, its
 // current one first, and returns their IDs by name.
 func insertRepositories(ctx context.Context, t *testing.T, pool *pgxpool.Pool, slugs map[string][]string) map[string]uuid.UUID {
@@ -210,6 +246,39 @@ func insertRepositories(ctx context.Context, t *testing.T, pool *pgxpool.Pool, s
 func repositorySlugs(ctx context.Context, t *testing.T, pool *pgxpool.Pool, repo uuid.UUID) []string {
 	t.Helper()
 	rows, err := pool.Query(ctx, "SELECT slug FROM repository_slugs WHERE repo_id = $1 ORDER BY slug", repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	slugs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slugs
+}
+
+// insertOrganizations inserts an organization of each name, which has the slugs slugs names, its current one first, and
+// returns their IDs by name.
+func insertOrganizations(ctx context.Context, t *testing.T, pool *pgxpool.Pool, slugs map[string][]string) map[string]uuid.UUID {
+	t.Helper()
+	ids := map[string]uuid.UUID{}
+	for name, own := range slugs {
+		ids[name] = uuid.New()
+		if _, err := pool.Exec(ctx, "INSERT INTO organizations (id, slug, name, membership_role_id) SELECT $1, $2, $3, id FROM roles LIMIT 1", ids[name], own[0], name); err != nil {
+			t.Fatal(err)
+		}
+		for _, slug := range own {
+			if _, err := pool.Exec(ctx, "INSERT INTO organization_slugs (slug, org_id) VALUES ($1, $2)", slug, ids[name]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return ids
+}
+
+// organizationSlugs are the slugs that lead to the organization, in order.
+func organizationSlugs(ctx context.Context, t *testing.T, pool *pgxpool.Pool, org uuid.UUID) []string {
+	t.Helper()
+	rows, err := pool.Query(ctx, "SELECT slug FROM organization_slugs WHERE org_id = $1 ORDER BY slug", org)
 	if err != nil {
 		t.Fatal(err)
 	}
