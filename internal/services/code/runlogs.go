@@ -61,9 +61,10 @@ func (s *Service) WithRunLogs(archived ArchivedLogs, live LiveLogs, limit int64)
 }
 
 // RunLogs reads one of the repository's runs' logs, the checkout's first and then by container: as the controller kept
-// them once it ended, from its pod while it runs, with the values the run masks hidden either way; it takes
-// repo.read. A run that isn't there is repos.ErrNotFound; one that never started a pod, such as a webhook's, has none.
-func (s *Service) RunLogs(ctx context.Context, v Viewer, repoID uuid.UUID, number int64) ([]RunLog, error) {
+// them once it ended, from its pod while it runs, with the values the run masks hidden either way, each held to lines;
+// it takes repo.read. A run that isn't there is repos.ErrNotFound; one that never started a pod, such as a webhook's,
+// has none.
+func (s *Service) RunLogs(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, lines LineRange) ([]RunLog, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.RunLogs")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
@@ -77,7 +78,7 @@ func (s *Service) RunLogs(ctx context.Context, v Viewer, repoID uuid.UUID, numbe
 	}
 	out := make([]RunLog, 0, len(logs))
 	for container, log := range logs {
-		text, times := unstamp(log)
+		text, times := lines.cut(unstamp(log))
 		out = append(out, RunLog{Container: container, Text: text, Times: times, Live: live})
 	}
 	slices.SortFunc(out, func(a, b RunLog) int {
@@ -88,8 +89,8 @@ func (s *Service) RunLogs(ctx context.Context, v Viewer, repoID uuid.UUID, numbe
 
 // RunLog reads one of a run's containers' logs, as RunLogs does; it takes repo.read. A run, or a container of its, that
 // isn't there, or hasn't logged yet, is repos.ErrNotFound.
-func (s *Service) RunLog(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, container string) (RunLog, error) {
-	logs, err := s.RunLogs(ctx, v, repoID, number)
+func (s *Service) RunLog(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, container string, lines LineRange) (RunLog, error) {
+	logs, err := s.RunLogs(ctx, v, repoID, number, lines)
 	if err != nil {
 		return RunLog{}, err
 	}

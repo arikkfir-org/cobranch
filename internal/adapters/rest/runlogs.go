@@ -6,16 +6,21 @@ import (
 	"strings"
 	"time"
 
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
 )
 
-// GetRunLogs answers one of the repository's runs' logs, each as UTF-8 text.
+// GetRunLogs answers one of the repository's runs' logs, each as UTF-8 text held to the lines the query asks for.
 func (a api) GetRunLogs(ctx context.Context, req GetRunLogsRequestObject) (GetRunLogsResponseObject, error) {
 	v, repo, err := a.viewerAndRepo(ctx, req.Org, req.Repo)
 	if err != nil {
 		return nil, err
 	}
-	logs, err := a.code.RunLogs(ctx, v, repo.ID, req.Number)
+	lines, err := code.NewLineRange(req.Params.FromLine, req.Params.LineCount)
+	if err != nil {
+		return nil, fail(err, "run")
+	}
+	logs, err := a.code.RunLogs(ctx, v, repo.ID, req.Number, lines)
 	if err != nil {
 		return nil, fail(err, "run")
 	}
@@ -49,13 +54,17 @@ func runStep(s jobs.Step) RunStep {
 }
 
 // GetRunLog answers one of a run's containers' logs as UTF-8 text, as its content type says: bytes that aren't UTF-8
-// read as U+FFFD, as GetRunLogs has them.
+// read as U+FFFD, held to the lines the query asks for, as GetRunLogs has them.
 func (a api) GetRunLog(ctx context.Context, req GetRunLogRequestObject) (GetRunLogResponseObject, error) {
 	v, repo, err := a.viewerAndRepo(ctx, req.Org, req.Repo)
 	if err != nil {
 		return nil, err
 	}
-	l, err := a.code.RunLog(ctx, v, repo.ID, req.Number, req.Container)
+	lines, err := code.NewLineRange(req.Params.FromLine, req.Params.LineCount)
+	if err != nil {
+		return nil, fail(err, "log")
+	}
+	l, err := a.code.RunLog(ctx, v, repo.ID, req.Number, req.Container, lines)
 	if err != nil {
 		return nil, fail(err, "log")
 	}
