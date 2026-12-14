@@ -172,16 +172,22 @@ func (r *mutationResolver) SubmitReview(ctx context.Context, repositoryID string
 }
 
 // RequestReview is the resolver for the requestReview field.
-func (r *mutationResolver) RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error) {
+func (r *mutationResolver) RequestReview(ctx context.Context, repositoryID string, branch string, agent *string) (*ReviewTask, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
 	if err != nil {
 		return nil, err
 	}
-	requested, err := r.Code.RequestReview(ctx, v, repoID, branch)
+	requested, err := r.Code.RequestReview(ctx, v, repoID, branch, orEmpty(agent))
+	if errors.Is(err, code.ErrNoReviewAgent) {
+		return nil, refuse(ctx, notFound, "agent.not_found", "no agent of the repository's or its organization's has that name")
+	}
+	if errors.Is(err, code.ErrSeveralReviewAgents) {
+		return nil, refuse(ctx, badUserInput, "review.agent_required", "several agents review this branch: name one")
+	}
 	if err != nil {
 		return nil, fail(ctx, err, "branch", "requesting a review")
 	}
-	return aiReview(requested), nil
+	return reviewTask(requested), nil
 }
 
 // UpdateViewedFiles is the resolver for the updateViewedFiles field.

@@ -314,8 +314,8 @@ func (q *Queries) HasModel(ctx context.Context, orgID uuid.UUID, provider string
 }
 
 const insertAgent = `-- name: InsertAgent :exec
-INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, purpose, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertAgentParams struct {
@@ -325,11 +325,10 @@ type InsertAgentParams struct {
 	Description  string
 	Instructions string
 	BuiltIn      bool
-	Purpose      *string
 	CreatedBy    *uuid.UUID
 }
 
-// InsertAgent records an agent of its organization, perhaps a built-in one made for a purpose.
+// InsertAgent records an agent of its organization.
 func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) error {
 	_, err := q.db.Exec(ctx, insertAgent,
 		arg.ID,
@@ -338,7 +337,6 @@ func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) error 
 		arg.Description,
 		arg.Instructions,
 		arg.BuiltIn,
-		arg.Purpose,
 		arg.CreatedBy,
 	)
 	return err

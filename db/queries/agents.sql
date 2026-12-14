@@ -2,10 +2,10 @@
 -- name: InsertAgentPrincipal :exec
 INSERT INTO principals (id, kind, display_name, org_id, created_by) VALUES (@id, 'agent', @name, @org_id, sqlc.narg(created_by));
 
--- InsertAgent records an agent of its organization, perhaps a built-in one made for a purpose.
+-- InsertAgent records an agent of its organization.
 -- name: InsertAgent :exec
-INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, purpose, created_by)
-VALUES (@id, @org_id, @name, @description, @instructions, @built_in, sqlc.narg(purpose), sqlc.narg(created_by));
+INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, created_by)
+VALUES (@id, @org_id, @name, @description, @instructions, @built_in, sqlc.narg(created_by));
 
 -- Agents lists an organization's agents by name, its own and its repositories', with the display names of their
 -- creators and the slugs of their repositories.

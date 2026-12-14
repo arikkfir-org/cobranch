@@ -128,7 +128,7 @@ pattern that starts with `!` excludes what the rest of it matches ([ENG-404](htt
 a name matches a list when a pattern takes it in and none excludes it, and a list of exclusions alone starts from every
 name, so `["**", "!main"]` and `["!main"]` both take every branch but `main`. YAML reads an unquoted `!main` as a tag,
 so such a pattern is quoted; a bare `!` excludes nothing, and the file is refused for either. Every list of branch
-patterns in `/cobranch.yaml` and `/cobranch-review.yaml` reads the same way.
+patterns in `/cobranch.yaml`, and an organization's reviewers', reads the same way.
 
 **A push queues its runs with its processing; the controller runs them**
 

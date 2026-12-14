@@ -77,7 +77,7 @@ func (j Job) DueSlot(now time.Time, late time.Duration) (time.Time, bool) {
 }
 
 // MatchList reports whether a branch's or a tag's name matches a list of patterns, as every list of them in
-// /cobranch.yaml and /cobranch-review.yaml reads: a pattern that starts with ! excludes the names the rest of it
+// /cobranch.yaml and the reviewers read: a pattern that starts with ! excludes the names the rest of it
 // matches, and every other pattern takes them in. A name matches when a pattern takes it in and none excludes it; a
 // list of exclusions alone, an empty one included, starts from every name. So ["**", "!main"] and ["!main"] both match
 // every branch but main.

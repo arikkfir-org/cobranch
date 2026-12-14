@@ -49,7 +49,7 @@ A branch merges itself exactly when its Merge button would have worked, and neve
 Steps 7 and 8 are the merge that asking Cobranch makes today, for the same principal, through the same checks.
 
 - **The transaction that makes the branch Ready queues its merge,** whatever made it Ready: a push's processing, an
-  annotation, a review, the AI reviewer's task ending ([when the status changes](branch-status.md#when-it-changes)). It
+  annotation, a review, an agent's review task ending ([when the status changes](branch-status.md#when-it-changes)). It
   queues the merge at that head and notifies, in the same transaction, so no Ready branch is missed and none is merged
   twice.
 - **The Git server makes it,** since only it builds merges. Each replica claims queued merges when notified, and every

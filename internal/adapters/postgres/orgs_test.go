@@ -69,13 +69,13 @@ func TestOrgStoreCreate(t *testing.T) {
 	if held, _ := f.s.Permissions(ctx, f.olivia, auth.ScopeInstallation, uuid.Nil); len(held) != 0 {
 		t.Errorf("Olivia holds %v at the installation, want nothing", held)
 	}
-	want := []string{"user.signed_up", "user.signed_up", "user.signed_up", "org.created", "member.joined", "agent.created", "join_request.made", "join_request.approved",
+	want := []string{"user.signed_up", "user.signed_up", "user.signed_up", "org.created", "member.joined", "join_request.made", "join_request.approved",
 		"member.joined"}
 	if got := eventKinds(t, f.pool); !slices.Equal(got, want) {
 		t.Errorf("events = %v, want %v", got, want)
 	}
-	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE org_id = $1", f.acme.ID); n != 6 {
-		t.Errorf("%d events carry Acme's id, want 6", n)
+	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE org_id = $1", f.acme.ID); n != 5 {
+		t.Errorf("%d events carry Acme's id, want 5", n)
 	}
 	// The organization, its slug, Olivia's own membership and Max's, which Olivia approved.
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name IN ('organizations', 'organization_slugs', 'memberships') AND principal_id = $1", f.olivia); n != 4 {
@@ -376,7 +376,7 @@ func TestOrgStoreRolesAndExpiry(t *testing.T) {
 		t.Errorf("Roles() = %+v, %v, want Automation, Guest, Member and Owner", roles, err)
 	}
 	for _, r := range roles {
-		if want := map[string]int{"Automation": 1, "Member": 1, "Owner": 1}[r.Name]; r.HolderCount != want { // Automation: the AI reviewer
+		if want := map[string]int{"Member": 1, "Owner": 1}[r.Name]; r.HolderCount != want {
 			t.Errorf("%s's holders = %d, want %d", r.Name, r.HolderCount, want)
 		}
 	}

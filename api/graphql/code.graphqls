@@ -344,8 +344,8 @@ extend type Mutation {
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
-  "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
-  requestReview(repositoryID: ID!, branch: String!): AIReview!
+  "Asks one of the agents reviewing the branch's head, by name in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of the name answers; without agent, the only one. A name no agent of the repository's or its organization's has is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
+  requestReview(repositoryID: ID!, branch: String!, agent: String): ReviewTask!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
   "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
@@ -520,8 +520,10 @@ type Branch {
   merge: BranchMerge
   "Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it does. Null when it parses, or there is none."
   settingsError: String
-  "The AI reviewer's latest task for its head; null when it has none, and for main, whose pushes it never reviews."
-  aiReview: AIReview
+  "Always null: Cobranch has no built-in reviewer."
+  aiReview: AIReview @deprecated(reason: "Cobranch has no built-in reviewer: reviewTasks lists the review task of each agent reviewing the head.")
+  "The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, for main, whose pushes are never reviewed, and for a visitor, who reads no agent's work."
+  reviewTasks: [ReviewTask!]!
   "The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it (runJob), by name."
   manualJobs: [String!]!
   "When Cobranch archives it by itself, by the repository's policy, whose waits are both null when the policy archives nothing. Null only where the policy doesn't apply: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
@@ -540,7 +542,17 @@ type ArchivePolicy {
   inactiveAfterSeconds: Int
 }
 
-"The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's."
+"An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's."
+type ReviewTask {
+  agent: PrincipalRef!
+  "The task's number among its organization's tasks."
+  taskNumber: Int!
+  state: ReviewTaskState!
+  "Why it waits, failed or was cancelled; null otherwise."
+  reason: String
+}
+
+"Deprecated with Branch.aiReview, which is always null: the built-in reviewer's task for a branch's head."
 type AIReview {
   "The task's number among its organization's tasks."
   taskNumber: Int!
@@ -549,7 +561,21 @@ type AIReview {
   reason: String
 }
 
-"Where the AI reviewer's task for a branch's head stands."
+"Where an agent's review task for a branch's head stands."
+enum ReviewTaskState {
+  "Waits for a member to ask for it: the head was pushed from outside the organization."
+  WAITING
+  QUEUED
+  RUNNING
+  "Ended with its review submitted."
+  SUCCEEDED
+  "Ended without a review, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository."
+  FAILED
+  "Superseded by a newer push, the branch's deletion or a request for another review."
+  CANCELLED
+}
+
+"Deprecated with Branch.aiReview: where the built-in reviewer's task for a branch's head stood."
 enum AIReviewState {
   "Waits for a member to ask for it: the head was pushed from outside the organization."
   WAITING
@@ -659,15 +685,43 @@ enum BranchCheckKind {
   LINEAR_HISTORY
   "Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's."
   APPROVALS
-  "A reviewer whose latest review of its head requests changes; never met."
-  CHANGES_REQUESTED
-  "The AI reviewer's approval of its head."
-  AI
+  "An agent whose own approval of its head is required: one the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head."
+  REVIEWER
+  "A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again."
+  CHANGES_REQUESTED @deprecated(reason: "Changes requested hold a branch back only from a required agent, which REVIEWER checks.")
+  "The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again."
+  AI @deprecated(reason: "Cobranch has no built-in reviewer: REVIEWER checks each required agent's approval.")
   "Its base's tip in it."
   UP_TO_DATE
 }
 
-"How the AI reviewer's approval of a branch's head stands."
+"How a required agent's approval of a branch's head stands."
+enum ReviewerState {
+  "Its review task for the head waits for a member to start it; the branch is Processing."
+  WAITING
+  "Its review task for the head waits to run; the branch is Processing."
+  QUEUED
+  "It reviews the head; the branch is Processing."
+  RUNNING
+  "Its latest review of the head approves it: the one state that meets the check."
+  APPROVED
+  "Its latest review of the head requests changes."
+  CHANGES_REQUESTED
+  "Its review of the head ended without approving it."
+  NOT_APPROVED
+  "Neither a review task nor a review of the head."
+  UNREVIEWED
+  "Its review task for the head failed, for the check's reason."
+  FAILED
+  "Its review task for the head was cancelled, for the check's reason."
+  CANCELLED
+  "None of its reviewers takes the branch's head."
+  NOT_REVIEWING
+  "No agent of the repository's or its organization's has the name."
+  MISSING
+}
+
+"Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood."
 enum AICheckState {
   "Its review task for the head waits for a member to start it; the branch is Processing."
   WAITING
@@ -700,17 +754,21 @@ enum AICheckState {
 "One of a branch's merge requirements and how it stands."
 type BranchCheck {
   kind: BranchCheckKind!
-  "The required annotation's name, for ANNOTATION; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
+  "The required annotation's name, for ANNOTATION; the agent's name, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
   name: String
+  "For REVIEWER, the agent that has the name; null when none has it, and otherwise."
+  agentID: ID
   "The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION."
   status: AnnotationStatus
   "For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise."
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
-  "For AI, how the AI reviewer's approval stands; for APPROVALS that fall short, its open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
-  aiState: AICheckState
-  "For AI, why its review task for the head failed or was cancelled; null otherwise."
+  "For REVIEWER, how the agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
+  reviewerState: ReviewerState
+  "Always null."
+  aiState: AICheckState @deprecated(reason: "Cobranch has no built-in reviewer: reviewerState says how a required agent's approval stands.")
+  "For REVIEWER, why the agent's review task for the head failed or was cancelled; null otherwise."
   reason: String
   met: Boolean!
 }
@@ -725,12 +783,14 @@ type MergeRequirements {
   reviews: ReviewRequirements
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
+"The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!
-  "Whether the AI reviewer's approval is required."
-  requiresAIReview: Boolean!
+  "The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20."
+  reviewers: [String!]!
+  "Always false."
+  requiresAIReview: Boolean! @deprecated(reason: "Cobranch has no built-in reviewer: reviewers names the agents whose approval is required.")
 }
 
 "A page of history, nearest first."

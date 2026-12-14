@@ -338,3 +338,75 @@ func Join(rules []Rules) Joined {
 func (j Joined) Reads(path string) bool {
 	return slices.ContainsFunc(j.Paths, func(p RulesPaths) bool { return jobs.MatchList(p, path) })
 }
+
+// Assemble lists every reviewer of the pushes of the repository of slug: of orgList, the organization's reviewers in
+// their order, those whose repositories take it; then declared, those its main /cobranch.yaml declares, in the file's
+// order, each with the agent of its name in found, by lower-case name, and none when found lacks it.
+func Assemble(slug string, orgList []Reviewer, declared []Declared, found map[string]agents.Principal) []RepositoryReviewer {
+	out := make([]RepositoryReviewer, 0, len(orgList)+len(declared))
+	for _, r := range orgList {
+		if r.TakesRepository(slug) {
+			agent := r.Agent
+			out = append(out, RepositoryReviewer{Level: LevelOrganization, AgentName: r.Agent.DisplayName, Agent: &agent, Required: r.Required,
+				ReviewerID: r.ID, Rules: r.Rules})
+		}
+	}
+	for _, d := range declared {
+		entry := RepositoryReviewer{Level: LevelRepository, AgentName: d.Agent, Line: d.Line, Rules: d.Rules}
+		if agent, ok := found[strings.ToLower(d.Agent)]; ok {
+			entry.Agent = &agent
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+// Names lists names in lower case, sorted and distinct: the keys under which agents are found by name.
+func Names(names ...string) []string {
+	out := make([]string, 0, len(names))
+	for _, n := range names {
+		out = append(out, strings.ToLower(n))
+	}
+	return slices.Compact(slices.Sorted(slices.Values(out)))
+}
+
+// DeclaredNames lists the names of the agents declared names, as Names does.
+func DeclaredNames(declared []Declared) []string {
+	names := make([]string, 0, len(declared))
+	for _, d := range declared {
+		names = append(names, d.Agent)
+	}
+	return Names(names...)
+}
+
+// Reviewing is an agent that reviews a branch's head: the agent, whether a required reviewer of the organization's that
+// names it takes the head, and the rules of each reviewer naming it that takes the head, in the order they apply.
+type Reviewing struct {
+	Agent    agents.Principal
+	Required bool
+	Rules    []Rules
+}
+
+// Taking lists the agents that review the head of a repository's branch whose change touches paths, nil when they
+// aren't known: one for each agent that a reviewer of list (as Assemble lists them) taking the branch and the change
+// names, joining every such reviewer of the agent, ordered by the agents' names. A reviewer without an agent takes
+// nothing.
+func Taking(list []RepositoryReviewer, branch string, paths []string) []Reviewing {
+	var out []Reviewing
+	for _, r := range list {
+		if r.Agent == nil || !r.TakesBranch(branch) || !r.TakesChange(paths) {
+			continue
+		}
+		at := slices.IndexFunc(out, func(g Reviewing) bool { return g.Agent.ID == r.Agent.ID })
+		if at < 0 {
+			out = append(out, Reviewing{Agent: *r.Agent})
+			at = len(out) - 1
+		}
+		out[at].Required = out[at].Required || (r.Level == LevelOrganization && r.Required)
+		out[at].Rules = append(out[at].Rules, r.Rules)
+	}
+	slices.SortStableFunc(out, func(a, b Reviewing) int {
+		return strings.Compare(strings.ToLower(a.Agent.DisplayName), strings.ToLower(b.Agent.DisplayName))
+	})
+	return out
+}

@@ -44,8 +44,8 @@ var AnonymousID = uuid.MustParse("00000000-0000-7000-8000-000000000001")
 // credential, so nobody acts as it.
 var CobranchID = uuid.MustParse("00000000-0000-7000-8000-000000000002")
 
-// The built-in roles, by the IDs migration 2 gives them, and migration 40 RoleOrgAutomation, which the AI reviewer
-// holds: those a sign-in grants, the organizations' and the repositories'.
+// The built-in roles, by the IDs migration 2 gives them, and migration 40 RoleOrgAutomation, for agents that read and
+// review every repository: those a sign-in grants, the organizations' and the repositories'.
 var (
 	RoleInstallationAdmin = uuid.MustParse("00000000-0000-7000-8000-000000000101")
 	RoleInstallationUser  = uuid.MustParse("00000000-0000-7000-8000-000000000102")

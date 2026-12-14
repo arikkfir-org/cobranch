@@ -317,8 +317,8 @@ job and the minute, so a schedule fires once however many replicas run.
 
 ![An agent pod that dies resumes from its saved transcript](architecture/agent-task.svg)
 
-The AI reviewer is a built-in agent of every organization, configured by each repository’s `/cobranch-review.yaml`; the
-push worker gives it a review task on every push.
+Organizations and repositories define their own review agents ([review agents](review-agents.md)); the push worker
+gives each agent that a reviewer taking a push names a review task for it.
 
 - **Live updates.** A client that reconnects passes the last event ID it saw, and the GraphQL server replays from
   `events`.
@@ -388,7 +388,7 @@ agent’s model at any time.
 - **Model providers:** Anthropic (Claude), Google (Gemini), xAI (Grok), OpenAI (GPT) and DeepSeek. An organization adds
   a provider by its credentials, kept as an organization secret that its agents may read.
 - **An admin picks each agent's provider and model** (`org.principals.manage`), so one organization runs several agents
-  on different models, the AI reviewer included. The agent harness reaches every provider through one interface, with an
+  on different models, those that review included. The agent harness reaches every provider through one interface, with an
   adapter each.
 
 ## API conventions
@@ -600,7 +600,7 @@ design, and settled the open questions.
 | The stack above | Octomaton's proven pieces, contracts first | Agreed |
 | Settings take effect from the default branch's `/cobranch.yaml`; clients cannot push under `cobranch/` | A branch's own settings count only once merged | Agreed |
 | Each agent task runs in its own pod, its transcript appended to PostgreSQL as it goes | A restarted pod resumes where it stopped | Agreed |
-| The AI reviewer reads the default branch's `/cobranch-review.yaml` | A branch cannot rewrite its own reviewer's instructions | Agreed |
+| Reviewers are read from the default branch's `/cobranch.yaml` and the organization's settings | A branch cannot rewrite its own reviewer's instructions | Agreed |
 | Later: push limits and the Git server's cache placement. Phase 2: Git LFS and all search, semantic search on pgvector embeddings included. The operator's: backup and restore | Not needed for the foundations | Deferred |
 
 ## Open questions

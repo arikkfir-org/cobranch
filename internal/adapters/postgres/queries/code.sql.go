@@ -456,7 +456,7 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 
 const liveBranch = `-- name: LiveBranch :one
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -481,7 +481,7 @@ type LiveBranchRow struct {
 	RequiredAnnotations []string
 	LinearHistory       *bool
 	RequiredApprovals   *int32
-	RequiredAi          *bool
+	RequiredReviewers   []string
 	MergedHead          *string
 	MergedBase          *string
 	MergedBy            *uuid.UUID
@@ -509,7 +509,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 		&i.RequiredAnnotations,
 		&i.LinearHistory,
 		&i.RequiredApprovals,
-		&i.RequiredAi,
+		&i.RequiredReviewers,
 		&i.MergedHead,
 		&i.MergedBase,
 		&i.MergedBy,
@@ -523,7 +523,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 
 const liveBranches = `-- name: LiveBranches :many
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -549,7 +549,7 @@ type LiveBranchesRow struct {
 	RequiredAnnotations []string
 	LinearHistory       *bool
 	RequiredApprovals   *int32
-	RequiredAi          *bool
+	RequiredReviewers   []string
 	MergedHead          *string
 	MergedBase          *string
 	MergedBy            *uuid.UUID
@@ -561,8 +561,8 @@ type LiveBranchesRow struct {
 
 // LiveBranches lists a repository's live branches, by name: what people browse of its code, as pushes recorded it,
 // each with its status as a request to merge into its base, the last merge recorded of it, what a merge into it needs,
-// when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The AI reviewer's latest task
-// for its head is ReviewTasksAt's, which a visitor doesn't read.
+// when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The latest review task of each
+// agent reviewing its head is ReviewTasksAt's, which a visitor doesn't read.
 func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBranchesRow, error) {
 	rows, err := q.db.Query(ctx, liveBranches, repoID)
 	if err != nil {
@@ -587,7 +587,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 			&i.RequiredAnnotations,
 			&i.LinearHistory,
 			&i.RequiredApprovals,
-			&i.RequiredAi,
+			&i.RequiredReviewers,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,
@@ -608,7 +608,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 
 const openBranchesIn = `-- name: OpenBranchesIn :many
 SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -639,7 +639,7 @@ type OpenBranchesInRow struct {
 	RequiredAnnotations []string
 	LinearHistory       *bool
 	RequiredApprovals   *int32
-	RequiredAi          *bool
+	RequiredReviewers   []string
 	MergedHead          *string
 	MergedBase          *string
 	MergedBy            *uuid.UUID
@@ -678,7 +678,7 @@ func (q *Queries) OpenBranchesIn(ctx context.Context, repoIDs []uuid.UUID, lim i
 			&i.RequiredAnnotations,
 			&i.LinearHistory,
 			&i.RequiredApprovals,
-			&i.RequiredAi,
+			&i.RequiredReviewers,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,

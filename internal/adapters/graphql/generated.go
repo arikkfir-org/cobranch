@@ -335,20 +335,23 @@ type ComplexityRoot struct {
 		Merge          func(childComplexity int) int
 		Name           func(childComplexity int) int
 		Requirements   func(childComplexity int) int
+		ReviewTasks    func(childComplexity int) int
 		SettingsError  func(childComplexity int) int
 		Status         func(childComplexity int) int
 		UpdatedAt      func(childComplexity int) int
 	}
 
 	BranchCheck struct {
-		AiState  func(childComplexity int) int
-		Count    func(childComplexity int) int
-		Kind     func(childComplexity int) int
-		Met      func(childComplexity int) int
-		Name     func(childComplexity int) int
-		Reason   func(childComplexity int) int
-		Required func(childComplexity int) int
-		Status   func(childComplexity int) int
+		AgentID       func(childComplexity int) int
+		AiState       func(childComplexity int) int
+		Count         func(childComplexity int) int
+		Kind          func(childComplexity int) int
+		Met           func(childComplexity int) int
+		Name          func(childComplexity int) int
+		Reason        func(childComplexity int) int
+		Required      func(childComplexity int) int
+		ReviewerState func(childComplexity int) int
+		Status        func(childComplexity int) int
 	}
 
 	BranchDescription struct {
@@ -1054,7 +1057,7 @@ type ComplexityRoot struct {
 		RemoveModel                 func(childComplexity int, organizationID string, provider string, model string, expectedVersion *int) int
 		RemoveModelProvider         func(childComplexity int, organizationID string, provider string, expectedVersion *int) int
 		ReplaceWebhookSigningSecret func(childComplexity int, organizationID string, id string) int
-		RequestReview               func(childComplexity int, repositoryID string, branch string) int
+		RequestReview               func(childComplexity int, repositoryID string, branch string, agent *string) int
 		RequestToJoin               func(childComplexity int, slug string, note *string) int
 		RerunRun                    func(childComplexity int, repositoryID string, number int) int
 		ResolveChatThread           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) int
@@ -1484,6 +1487,14 @@ type ComplexityRoot struct {
 	ReviewRequirements struct {
 		Approvals        func(childComplexity int) int
 		RequiresAIReview func(childComplexity int) int
+		Reviewers        func(childComplexity int) int
+	}
+
+	ReviewTask struct {
+		Agent      func(childComplexity int) int
+		Reason     func(childComplexity int) int
+		State      func(childComplexity int) int
+		TaskNumber func(childComplexity int) int
 	}
 
 	Reviewer struct {
@@ -1861,7 +1872,7 @@ type MutationResolver interface {
 	DeleteArchivedBranch(ctx context.Context, repositoryID string, id string, expectedHead string) (bool, error)
 	DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (bool, error)
 	SubmitReview(ctx context.Context, repositoryID string, sha string, input ReviewInput) (*Review, error)
-	RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error)
+	RequestReview(ctx context.Context, repositoryID string, branch string, agent *string) (*ReviewTask, error)
 	UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) (*ViewedFiles, error)
 	DescribeBranch(ctx context.Context, repositoryID string, branch string, description string, expectedVersion *int) (*BranchDescription, error)
 	EnableAutoMerge(ctx context.Context, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) (*AutoMerge, error)
@@ -3310,6 +3321,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.Requirements(childComplexity), true
+	case "Branch.reviewTasks":
+		if e.ComplexityRoot.Branch.ReviewTasks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.ReviewTasks(childComplexity), true
 	case "Branch.settingsError":
 		if e.ComplexityRoot.Branch.SettingsError == nil {
 			break
@@ -3329,6 +3346,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Branch.UpdatedAt(childComplexity), true
 
+	case "BranchCheck.agentID":
+		if e.ComplexityRoot.BranchCheck.AgentID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchCheck.AgentID(childComplexity), true
 	case "BranchCheck.aiState":
 		if e.ComplexityRoot.BranchCheck.AiState == nil {
 			break
@@ -3371,6 +3394,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchCheck.Required(childComplexity), true
+	case "BranchCheck.reviewerState":
+		if e.ComplexityRoot.BranchCheck.ReviewerState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchCheck.ReviewerState(childComplexity), true
 	case "BranchCheck.status":
 		if e.ComplexityRoot.BranchCheck.Status == nil {
 			break
@@ -6797,7 +6826,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RequestReview(childComplexity, args["repositoryID"].(string), args["branch"].(string)), true
+		return e.ComplexityRoot.Mutation.RequestReview(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["agent"].(*string)), true
 	case "Mutation.requestToJoin":
 		if e.ComplexityRoot.Mutation.RequestToJoin == nil {
 			break
@@ -9339,6 +9368,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ReviewRequirements.RequiresAIReview(childComplexity), true
+	case "ReviewRequirements.reviewers":
+		if e.ComplexityRoot.ReviewRequirements.Reviewers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReviewRequirements.Reviewers(childComplexity), true
+
+	case "ReviewTask.agent":
+		if e.ComplexityRoot.ReviewTask.Agent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReviewTask.Agent(childComplexity), true
+	case "ReviewTask.reason":
+		if e.ComplexityRoot.ReviewTask.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReviewTask.Reason(childComplexity), true
+	case "ReviewTask.state":
+		if e.ComplexityRoot.ReviewTask.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReviewTask.State(childComplexity), true
+	case "ReviewTask.taskNumber":
+		if e.ComplexityRoot.ReviewTask.TaskNumber == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ReviewTask.TaskNumber(childComplexity), true
 
 	case "Reviewer.agent":
 		if e.ComplexityRoot.Reviewer.Agent == nil {
@@ -11941,8 +12001,8 @@ extend type Mutation {
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
-  "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
-  requestReview(repositoryID: ID!, branch: String!): AIReview!
+  "Asks one of the agents reviewing the branch's head, by name in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of the name answers; without agent, the only one. A name no agent of the repository's or its organization's has is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
+  requestReview(repositoryID: ID!, branch: String!, agent: String): ReviewTask!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
   "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
@@ -12117,8 +12177,10 @@ type Branch {
   merge: BranchMerge
   "Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it does. Null when it parses, or there is none."
   settingsError: String
-  "The AI reviewer's latest task for its head; null when it has none, and for main, whose pushes it never reviews."
-  aiReview: AIReview
+  "Always null: Cobranch has no built-in reviewer."
+  aiReview: AIReview @deprecated(reason: "Cobranch has no built-in reviewer: reviewTasks lists the review task of each agent reviewing the head.")
+  "The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, for main, whose pushes are never reviewed, and for a visitor, who reads no agent's work."
+  reviewTasks: [ReviewTask!]!
   "The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it (runJob), by name."
   manualJobs: [String!]!
   "When Cobranch archives it by itself, by the repository's policy, whose waits are both null when the policy archives nothing. Null only where the policy doesn't apply: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
@@ -12137,7 +12199,17 @@ type ArchivePolicy {
   inactiveAfterSeconds: Int
 }
 
-"The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's."
+"An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's."
+type ReviewTask {
+  agent: PrincipalRef!
+  "The task's number among its organization's tasks."
+  taskNumber: Int!
+  state: ReviewTaskState!
+  "Why it waits, failed or was cancelled; null otherwise."
+  reason: String
+}
+
+"Deprecated with Branch.aiReview, which is always null: the built-in reviewer's task for a branch's head."
 type AIReview {
   "The task's number among its organization's tasks."
   taskNumber: Int!
@@ -12146,7 +12218,21 @@ type AIReview {
   reason: String
 }
 
-"Where the AI reviewer's task for a branch's head stands."
+"Where an agent's review task for a branch's head stands."
+enum ReviewTaskState {
+  "Waits for a member to ask for it: the head was pushed from outside the organization."
+  WAITING
+  QUEUED
+  RUNNING
+  "Ended with its review submitted."
+  SUCCEEDED
+  "Ended without a review, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository."
+  FAILED
+  "Superseded by a newer push, the branch's deletion or a request for another review."
+  CANCELLED
+}
+
+"Deprecated with Branch.aiReview: where the built-in reviewer's task for a branch's head stood."
 enum AIReviewState {
   "Waits for a member to ask for it: the head was pushed from outside the organization."
   WAITING
@@ -12256,15 +12342,43 @@ enum BranchCheckKind {
   LINEAR_HISTORY
   "Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's."
   APPROVALS
-  "A reviewer whose latest review of its head requests changes; never met."
-  CHANGES_REQUESTED
-  "The AI reviewer's approval of its head."
-  AI
+  "An agent whose own approval of its head is required: one the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head."
+  REVIEWER
+  "A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again."
+  CHANGES_REQUESTED @deprecated(reason: "Changes requested hold a branch back only from a required agent, which REVIEWER checks.")
+  "The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again."
+  AI @deprecated(reason: "Cobranch has no built-in reviewer: REVIEWER checks each required agent's approval.")
   "Its base's tip in it."
   UP_TO_DATE
 }
 
-"How the AI reviewer's approval of a branch's head stands."
+"How a required agent's approval of a branch's head stands."
+enum ReviewerState {
+  "Its review task for the head waits for a member to start it; the branch is Processing."
+  WAITING
+  "Its review task for the head waits to run; the branch is Processing."
+  QUEUED
+  "It reviews the head; the branch is Processing."
+  RUNNING
+  "Its latest review of the head approves it: the one state that meets the check."
+  APPROVED
+  "Its latest review of the head requests changes."
+  CHANGES_REQUESTED
+  "Its review of the head ended without approving it."
+  NOT_APPROVED
+  "Neither a review task nor a review of the head."
+  UNREVIEWED
+  "Its review task for the head failed, for the check's reason."
+  FAILED
+  "Its review task for the head was cancelled, for the check's reason."
+  CANCELLED
+  "None of its reviewers takes the branch's head."
+  NOT_REVIEWING
+  "No agent of the repository's or its organization's has the name."
+  MISSING
+}
+
+"Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood."
 enum AICheckState {
   "Its review task for the head waits for a member to start it; the branch is Processing."
   WAITING
@@ -12297,17 +12411,21 @@ enum AICheckState {
 "One of a branch's merge requirements and how it stands."
 type BranchCheck {
   kind: BranchCheckKind!
-  "The required annotation's name, for ANNOTATION; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
+  "The required annotation's name, for ANNOTATION; the agent's name, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
   name: String
+  "For REVIEWER, the agent that has the name; null when none has it, and otherwise."
+  agentID: ID
   "The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION."
   status: AnnotationStatus
   "For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise."
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
-  "For AI, how the AI reviewer's approval stands; for APPROVALS that fall short, its open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
-  aiState: AICheckState
-  "For AI, why its review task for the head failed or was cancelled; null otherwise."
+  "For REVIEWER, how the agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
+  reviewerState: ReviewerState
+  "Always null."
+  aiState: AICheckState @deprecated(reason: "Cobranch has no built-in reviewer: reviewerState says how a required agent's approval stands.")
+  "For REVIEWER, why the agent's review task for the head failed or was cancelled; null otherwise."
   reason: String
   met: Boolean!
 }
@@ -12322,12 +12440,14 @@ type MergeRequirements {
   reviews: ReviewRequirements
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
+"The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!
-  "Whether the AI reviewer's approval is required."
-  requiresAIReview: Boolean!
+  "The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20."
+  reviewers: [String!]!
+  "Always false."
+  requiresAIReview: Boolean! @deprecated(reason: "Cobranch has no built-in reviewer: reviewers names the agents whose approval is required.")
 }
 
 "A page of history, nearest first."
@@ -15506,6 +15626,8 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_settingsError(ctx, field)
 	case "aiReview":
 		return ec.fieldContext_Branch_aiReview(ctx, field)
+	case "reviewTasks":
+		return ec.fieldContext_Branch_reviewTasks(ctx, field)
 	case "manualJobs":
 		return ec.fieldContext_Branch_manualJobs(ctx, field)
 	case "archivePolicy":
@@ -15530,12 +15652,16 @@ func (ec *executionContext) childFields_BranchCheck(ctx context.Context, field g
 		return ec.fieldContext_BranchCheck_kind(ctx, field)
 	case "name":
 		return ec.fieldContext_BranchCheck_name(ctx, field)
+	case "agentID":
+		return ec.fieldContext_BranchCheck_agentID(ctx, field)
 	case "status":
 		return ec.fieldContext_BranchCheck_status(ctx, field)
 	case "count":
 		return ec.fieldContext_BranchCheck_count(ctx, field)
 	case "required":
 		return ec.fieldContext_BranchCheck_required(ctx, field)
+	case "reviewerState":
+		return ec.fieldContext_BranchCheck_reviewerState(ctx, field)
 	case "aiState":
 		return ec.fieldContext_BranchCheck_aiState(ctx, field)
 	case "reason":
@@ -17538,10 +17664,26 @@ func (ec *executionContext) childFields_ReviewRequirements(ctx context.Context, 
 	switch field.Name {
 	case "approvals":
 		return ec.fieldContext_ReviewRequirements_approvals(ctx, field)
+	case "reviewers":
+		return ec.fieldContext_ReviewRequirements_reviewers(ctx, field)
 	case "requiresAIReview":
 		return ec.fieldContext_ReviewRequirements_requiresAIReview(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ReviewRequirements", field.Name)
+}
+
+func (ec *executionContext) childFields_ReviewTask(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "agent":
+		return ec.fieldContext_ReviewTask_agent(ctx, field)
+	case "taskNumber":
+		return ec.fieldContext_ReviewTask_taskNumber(ctx, field)
+	case "state":
+		return ec.fieldContext_ReviewTask_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_ReviewTask_reason(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ReviewTask", field.Name)
 }
 
 func (ec *executionContext) childFields_Reviewer(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -20473,6 +20615,14 @@ func (ec *executionContext) field_Mutation_requestReview_args(ctx context.Contex
 		return nil, err
 	}
 	args["branch"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "agent",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["agent"] = arg2
 	return args, nil
 }
 
@@ -28357,6 +28507,38 @@ func (ec *executionContext) fieldContext_Branch_aiReview(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _Branch_reviewTasks(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_reviewTasks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReviewTasks, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*ReviewTask) graphql.Marshaler {
+			return ec.marshalNReviewTask2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTaskᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_reviewTasks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Branch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ReviewTask(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Branch_manualJobs(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -28618,6 +28800,29 @@ func (ec *executionContext) fieldContext_BranchCheck_name(_ context.Context, fie
 	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "String")
 }
 
+func (ec *executionContext) _BranchCheck_agentID(ctx context.Context, field graphql.CollectedField, obj *BranchCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchCheck_agentID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AgentID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BranchCheck_agentID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "ID")
+}
+
 func (ec *executionContext) _BranchCheck_status(ctx context.Context, field graphql.CollectedField, obj *BranchCheck) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -28685,6 +28890,29 @@ func (ec *executionContext) _BranchCheck_required(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_BranchCheck_required(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _BranchCheck_reviewerState(ctx context.Context, field graphql.CollectedField, obj *BranchCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchCheck_reviewerState(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReviewerState, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ReviewerState) graphql.Marshaler {
+			return ec.marshalOReviewerState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewerState(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BranchCheck_reviewerState(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "ReviewerState")
 }
 
 func (ec *executionContext) _BranchCheck_aiState(ctx context.Context, field graphql.CollectedField, obj *BranchCheck) (ret graphql.Marshaler) {
@@ -41172,11 +41400,11 @@ func (ec *executionContext) _Mutation_requestReview(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RequestReview(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string))
+			return ec.Resolvers.Mutation().RequestReview(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["agent"].(*string))
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *AIReview) graphql.Marshaler {
-			return ec.marshalNAIReview2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAIReview(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *ReviewTask) graphql.Marshaler {
+			return ec.marshalNReviewTask2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTask(ctx, selections, v)
 		},
 		true,
 		true,
@@ -41189,7 +41417,7 @@ func (ec *executionContext) fieldContext_Mutation_requestReview(ctx context.Cont
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_AIReview(ctx, field)
+			return ec.childFields_ReviewTask(ctx, field)
 		},
 	}
 	defer func() {
@@ -52643,6 +52871,29 @@ func (ec *executionContext) fieldContext_ReviewRequirements_approvals(_ context.
 	return graphql.NewScalarFieldContext("ReviewRequirements", field, false, false, "Int")
 }
 
+func (ec *executionContext) _ReviewRequirements_reviewers(ctx context.Context, field graphql.CollectedField, obj *ReviewRequirements) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReviewRequirements_reviewers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reviewers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReviewRequirements_reviewers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReviewRequirements", field, false, false, "String")
+}
+
 func (ec *executionContext) _ReviewRequirements_requiresAIReview(ctx context.Context, field graphql.CollectedField, obj *ReviewRequirements) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -52664,6 +52915,107 @@ func (ec *executionContext) _ReviewRequirements_requiresAIReview(ctx context.Con
 }
 func (ec *executionContext) fieldContext_ReviewRequirements_requiresAIReview(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ReviewRequirements", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ReviewTask_agent(ctx context.Context, field graphql.CollectedField, obj *ReviewTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReviewTask_agent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Agent, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PrincipalRef) graphql.Marshaler {
+			return ec.marshalNPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPrincipalRef(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReviewTask_agent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ReviewTask",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PrincipalRef(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ReviewTask_taskNumber(ctx context.Context, field graphql.CollectedField, obj *ReviewTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReviewTask_taskNumber(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TaskNumber, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReviewTask_taskNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReviewTask", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ReviewTask_state(ctx context.Context, field graphql.CollectedField, obj *ReviewTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReviewTask_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ReviewTaskState) graphql.Marshaler {
+			return ec.marshalNReviewTaskState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTaskState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ReviewTask_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReviewTask", field, false, false, "ReviewTaskState")
+}
+
+func (ec *executionContext) _ReviewTask_reason(ctx context.Context, field graphql.CollectedField, obj *ReviewTask) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ReviewTask_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ReviewTask_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ReviewTask", field, false, false, "String")
 }
 
 func (ec *executionContext) _Reviewer_id(ctx context.Context, field graphql.CollectedField, obj *Reviewer) (ret graphql.Marshaler) {
@@ -63444,6 +63796,11 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "reviewTasks":
+			out.Values[i] = ec._Branch_reviewTasks(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "manualJobs":
 			out.Values[i] = ec._Branch_manualJobs(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -63520,6 +63877,11 @@ func (ec *executionContext) _BranchCheck(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "agentID":
+			out.Values[i] = ec._BranchCheck_agentID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "status":
 			out.Values[i] = ec._BranchCheck_status(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -63532,6 +63894,11 @@ func (ec *executionContext) _BranchCheck(ctx context.Context, sel ast.SelectionS
 			}
 		case "required":
 			out.Values[i] = ec._BranchCheck_required(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reviewerState":
+			out.Values[i] = ec._BranchCheck_reviewerState(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -70913,9 +71280,62 @@ func (ec *executionContext) _ReviewRequirements(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "reviewers":
+			out.Values[i] = ec._ReviewRequirements_reviewers(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "requiresAIReview":
 			out.Values[i] = ec._ReviewRequirements_requiresAIReview(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var reviewTaskImplementors = []string{"ReviewTask"}
+
+func (ec *executionContext) _ReviewTask(ctx context.Context, sel ast.SelectionSet, obj *ReviewTask) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, reviewTaskImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ReviewTask")
+		case "agent":
+			out.Values[i] = ec._ReviewTask_agent(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "taskNumber":
+			out.Values[i] = ec._ReviewTask_taskNumber(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._ReviewTask_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._ReviewTask_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -73126,14 +73546,6 @@ func (ec *executionContext) ___Type(ctx context.Context, sel ast.SelectionSet, o
 // endregion **************************** object.gotpl ****************************
 
 // region    ***************************** type.gotpl *****************************
-
-func (ec *executionContext) marshalNAIReview2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAIReview(ctx context.Context, sel ast.SelectionSet, v *AIReview) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "AIReview!")
-		return graphql.Null
-	}
-	return ec._AIReview(ctx, sel, v)
-}
 
 func (ec *executionContext) unmarshalNAIReviewState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAIReviewState(ctx context.Context, v any) (AIReviewState, error) {
 	var res AIReviewState
@@ -75685,6 +76097,40 @@ func (ec *executionContext) marshalNReviewState2cobranchᚗdevᚋinternalᚋadap
 	return v
 }
 
+func (ec *executionContext) marshalNReviewTask2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTaskᚄ(ctx context.Context, sel ast.SelectionSet, v []*ReviewTask) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNReviewTask2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTask(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNReviewTask2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTask(ctx context.Context, sel ast.SelectionSet, v *ReviewTask) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ReviewTask!")
+		return graphql.Null
+	}
+	return ec._ReviewTask(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNReviewTaskState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTaskState(ctx context.Context, v any) (ReviewTaskState, error) {
+	var res ReviewTaskState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNReviewTaskState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewTaskState(ctx context.Context, sel ast.SelectionSet, v ReviewTaskState) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNReviewer2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewerᚄ(ctx context.Context, sel ast.SelectionSet, v []*Reviewer) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -77576,6 +78022,22 @@ func (ec *executionContext) unmarshalOReviewState2ᚖcobranchᚗdevᚋinternal�
 }
 
 func (ec *executionContext) marshalOReviewState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewState(ctx context.Context, sel ast.SelectionSet, v *ReviewState) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOReviewerState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewerState(ctx context.Context, v any) (*ReviewerState, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(ReviewerState)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOReviewerState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐReviewerState(ctx context.Context, sel ast.SelectionSet, v *ReviewerState) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

@@ -26,7 +26,7 @@ type Code interface {
 	DeleteAnnotation(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha, name string, version int64) error
 	Review(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Review, error)
 	SubmitReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error)
-	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.AIReview, error)
+	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, agent string) (code.ReviewTask, error)
 	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
@@ -345,6 +345,7 @@ type Branch struct {
 	Merge          *BranchMerge       `json:"merge,omitempty"`
 	SettingsError  *string            `json:"settingsError,omitempty"`
 	AIReview       *AIReview          `json:"aiReview,omitempty"`
+	ReviewTasks    []*ReviewTask      `json:"reviewTasks"`
 	ManualJobs     []string           `json:"manualJobs"`
 	ArchivePolicy  *ArchivePolicy     `json:"archivePolicy,omitempty"`
 	AutoMerge      *AutoMerge         `json:"autoMerge,omitempty"`
@@ -405,7 +406,8 @@ func branch(b code.Branch) *Branch {
 		}
 		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory}
 		if r.Reviews != nil {
-			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAIReview: r.Reviews.AI}
+			reviewers := append([]string{}, r.Reviews.Reviewers...)
+			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: reviewers}
 		}
 	}
 	if m := b.Merge; m != nil {
@@ -418,8 +420,9 @@ func branch(b code.Branch) *Branch {
 	if p := b.ArchivePolicy; p != nil {
 		out.ArchivePolicy = &ArchivePolicy{MergedAfterSeconds: seconds(p.MergedAfterSeconds), InactiveAfterSeconds: seconds(p.InactiveAfterSeconds)}
 	}
-	if b.AIReview != nil {
-		out.AIReview = aiReview(*b.AIReview)
+	out.ReviewTasks = make([]*ReviewTask, 0, len(b.ReviewTasks))
+	for _, t := range b.ReviewTasks {
+		out.ReviewTasks = append(out.ReviewTasks, reviewTask(t))
 	}
 	if b.AutoMerge != nil {
 		out.AutoMerge = autoMerge(*b.AutoMerge)
@@ -482,11 +485,12 @@ func autoMergeFail(ctx context.Context, err error, what string) error {
 	return fail(ctx, err, "branch", what)
 }
 
-// aiReview is the AI reviewer's task for a branch's head as the API shows it.
-func aiReview(r code.AIReview) *AIReview {
-	out := &AIReview{TaskNumber: int(r.TaskNumber), State: AIReviewState(strings.ToUpper(string(r.State)))}
-	if r.Reason != "" {
-		out.Reason = &r.Reason
+// reviewTask is an agent's review task for a branch's head as the API shows it.
+func reviewTask(t code.ReviewTask) *ReviewTask {
+	out := &ReviewTask{Agent: &PrincipalRef{ID: t.Agent.ID.String(), DisplayName: t.Agent.DisplayName}, TaskNumber: int(t.TaskNumber),
+		State: ReviewTaskState(strings.ToUpper(string(t.State)))}
+	if t.Reason != "" {
+		out.Reason = &t.Reason
 	}
 	return out
 }
@@ -577,7 +581,9 @@ var branchStatuses = map[code.BranchStatus]BranchStatus{
 // checkKinds maps the domain's kinds of checks to the schema's.
 var checkKinds = map[code.CheckKind]BranchCheckKind{
 	code.CheckAnnotation: BranchCheckKindAnnotation, code.CheckLinearHistory: BranchCheckKindLinearHistory, code.CheckApprovals: BranchCheckKindApprovals,
-	code.CheckChangesRequested: BranchCheckKindChangesRequested, code.CheckAI: BranchCheckKindAi, code.CheckUpToDate: BranchCheckKindUpToDate,
+	code.CheckReviewer: BranchCheckKindReviewer, code.CheckUpToDate: BranchCheckKindUpToDate,
+	// The kinds Cobranch works out no more, which a branch's stored checks hold until its status is worked out again.
+	"changes_requested": BranchCheckKindChangesRequested, "ai": BranchCheckKindAi,
 }
 
 // check is one of a branch's checks as the API shows it, each field only where its kind has it.
@@ -590,20 +596,26 @@ func check(c code.Check) *BranchCheck {
 			status := annotationStatuses[c.Status]
 			out.Status = &status
 		}
-	case code.CheckChangesRequested:
+	case "changes_requested":
 		out.Name = &c.Name
 	case code.CheckApprovals:
 		out.Count, out.Required = &c.Count, &c.Required
-		if c.AI != "" {
-			state := AICheckState(strings.ToUpper(string(c.AI)))
-			out.AiState = &state
+		if c.Reviewer != "" {
+			state := ReviewerState(strings.ToUpper(string(c.Reviewer)))
+			out.ReviewerState = &state
 		}
-	case code.CheckAI:
-		state := AICheckState(strings.ToUpper(string(c.AI)))
-		out.AiState = &state
+	case code.CheckReviewer:
+		out.Name = &c.Name
+		if c.AgentID != uuid.Nil {
+			id := c.AgentID.String()
+			out.AgentID = &id
+		}
+		state := ReviewerState(strings.ToUpper(string(c.Reviewer)))
+		out.ReviewerState = &state
 		if c.Reason != "" {
 			out.Reason = &c.Reason
 		}
+	case "ai":
 	default:
 		out.Count = &c.Count
 	}

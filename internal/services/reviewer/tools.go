@@ -61,7 +61,7 @@ func (rv *review) page(from int) string {
 	fmt.Fprintf(&b, "Branch %s at %s against %s: %d files, +%d -%d lines.", rv.task.Branch, short(d.Head), git.DefaultBranch,
 		len(d.Files)+d.FilesLeftOut, d.Additions, d.Deletions)
 	if rv.ignoredFileCount > 0 {
-		fmt.Fprintf(&b, " %s leaves %d more out (`paths.ignore`).", settingsPath, rv.ignoredFileCount)
+		fmt.Fprintf(&b, " Your reviewers' paths leave %d more out.", rv.ignoredFileCount)
 	}
 	if d.FilesLeftOut > 0 {
 		fmt.Fprintf(&b, " %d of them are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)

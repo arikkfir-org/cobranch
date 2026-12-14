@@ -39,6 +39,9 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, Diff{Base: ptr("bbb"), BaseTip: ptr("ccc"), Head: reviewedSHA, Additions: 1, Deletions: 1, Files: []FileDiff{{Status: "renamed",
 			Path: "b.go", OldPath: ptr("a.go"), Additions: 1, Deletions: 1, Hunks: []Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1, Section: "func f()",
 				Lines: []DiffLine{{Kind: "removed", OldLine: ptr(1), Text: "x"}, {Kind: "added", NewLine: ptr(1), Text: "y", NoNewline: ptr(true)}}}}}}})
+	case "GET /v1/orgs/acme/repos/website":
+		answer(w, http.StatusOK, Repository{Id: uuid.New(), Slug: "website", Name: "website", ObjectFormat: "sha1", Visibility: "private",
+			ViewerPermissions: []string{"repo.read", "reviews.submit"}})
 	case "GET blob":
 		if q.Get("ref") != "main" || q.Get("path") != "cobranch-review.yaml" {
 			problem(w, http.StatusNotFound, "path.not_found", "No such file.")
@@ -117,6 +120,12 @@ func TestReviewerReads(t *testing.T) {
 	}
 	if _, err := c.BranchDiff(ctx, "acme", "website", "gone"); !errors.Is(err, reviewer.ErrNotFound) || !strings.Contains(err.Error(), "No such branch.") {
 		t.Errorf("BranchDiff(a branch that is gone) = %v", err)
+	}
+	if held, err := c.Permissions(ctx, "acme", "website"); err != nil || !reflect.DeepEqual(held, []string{"repo.read", "reviews.submit"}) {
+		t.Errorf("Permissions() = %v, %v", held, err)
+	}
+	if _, err := c.Permissions(ctx, "acme", "hidden"); !errors.Is(err, reviewer.ErrNotFound) {
+		t.Errorf("Permissions(a repository it may not see) = %v", err)
 	}
 	f, err := c.File(ctx, "acme", "website", "main", "cobranch-review.yaml")
 	if err != nil || f.Text != "maxDiffLines: 9" || f.Kind != code.KindBlob || f.Commit != "ddd" {

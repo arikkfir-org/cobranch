@@ -85,31 +85,36 @@ function why(b, need) {
 function blocker(c) {
   if (!c) return "blocked";
   switch (c.kind) {
-  case "changes_requested": return "changes requested by " + c.name;
   case "annotation": return c.status === "failed" ? c.name + " failed" : "waiting for " + c.name;
   case "approvals": return "needs " + plural(Math.max(c.required - c.count, 1), "more approval");
   case "linear_history": return plural(c.count, "merge commit") + " to take out";
   case "up_to_date": return plural(c.count, "commit") + " behind main";
-  case "ai": return aiBlocker[c.aiState] || "waiting for the AI review";
+  case "reviewer": return (reviewerBlocker[c.reviewerState] || reviewerBlocker.unreviewed)(c.name);
   default: return "blocked";
   }
 }
 
-// aiBlocker says how the AI review holds a branch back, by its check's state.
-const aiBlocker = {
-  changes_requested: "changes requested by the AI review",
-  not_approved: "not approved by the AI review",
-  unreviewed: "not reviewed by AI yet",
-  failed: "the AI review failed",
-  cancelled: "the AI review was cancelled",
+// reviewerBlocker says how a required agent's approval holds a branch back, by its check's state, of the agent named.
+const reviewerBlocker = {
+  changes_requested: (n) => "changes requested by " + n,
+  not_approved: (n) => "not approved by " + n,
+  unreviewed: (n) => "not reviewed by " + n + " yet",
+  failed: (n) => n + "'s review failed",
+  cancelled: (n) => n + "'s review was cancelled",
+  not_reviewing: (n) => n + " doesn't review it",
+  missing: (n) => "no agent named " + n,
 };
 
-// waiting says what a Processing branch of the viewer's waits for: its jobs, the AI review (where its approval is
-// required, or approvals fall short), or Cobranch working out its last push.
+// pendingReview are the states of a review task that keep a branch Processing.
+const pendingReview = ["waiting", "queued", "running"];
+
+// waiting says what a Processing branch of the viewer's waits for: its jobs, a review (a required agent's, or any
+// while approvals fall short), or Cobranch working out its last push.
 function waiting(b) {
-  const c = b.checks.find((c) => !c.met && (c.kind === "annotation" ? ["pending", "in_progress"].includes(c.status) : c.kind === "ai" || (c.kind === "approvals" && c.aiState)));
+  const c = b.checks.find((c) => !c.met && (c.kind === "annotation" ? ["pending", "in_progress"].includes(c.status)
+    : (c.kind === "reviewer" || c.kind === "approvals") && pendingReview.includes(c.reviewerState)));
   if (c?.kind === "annotation") return c.name + (c.status === "pending" ? " pending on " : " running on ") + shortSHA(b.head);
-  return c ? "waiting for the AI review" : "jobs running on " + shortSHA(b.head);
+  return c ? "waiting for " + (c.kind === "reviewer" ? c.name + "'s review" : "a review") : "jobs running on " + shortSHA(b.head);
 }
 
 // repositoriesCard is Repositories: those pushed to last as Repository rows, each linked to its page over its

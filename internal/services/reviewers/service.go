@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
@@ -269,36 +268,17 @@ func (s *Service) FollowRepository(ctx context.Context, v Viewer, orgID, repoID 
 	return lists, wrap("following the repository's reviewers", err)
 }
 
-// repositoryReviewers is the reviewers of the repository of slug: those of orgList whose repositories take it, then
-// declared, each declared one with the agent its name finds.
+// repositoryReviewers lists every reviewer of the pushes of the repository of slug, as Assemble does, with the agents
+// declared names.
 func (s *Service) repositoryReviewers(ctx context.Context, repoID uuid.UUID, slug string, orgList []Reviewer, declared []Declared) ([]RepositoryReviewer, error) {
-	out := make([]RepositoryReviewer, 0, len(orgList)+len(declared))
-	for _, r := range orgList {
-		if r.TakesRepository(slug) {
-			agent := r.Agent
-			out = append(out, RepositoryReviewer{Level: LevelOrganization, AgentName: r.Agent.DisplayName, Agent: &agent, Required: r.Required,
-				ReviewerID: r.ID, Rules: r.Rules})
+	var found map[string]agents.Principal
+	if len(declared) > 0 {
+		var err error
+		if found, err = s.store.AgentsNamed(ctx, repoID, DeclaredNames(declared)); err != nil {
+			return nil, fmt.Errorf("finding the reviewers' agents: %w", err)
 		}
 	}
-	if len(declared) == 0 {
-		return out, nil
-	}
-	names := make([]string, 0, len(declared))
-	for _, d := range declared {
-		names = append(names, strings.ToLower(d.Agent))
-	}
-	found, err := s.store.AgentsNamed(ctx, repoID, slices.Compact(slices.Sorted(slices.Values(names))))
-	if err != nil {
-		return nil, fmt.Errorf("finding the reviewers' agents: %w", err)
-	}
-	for _, d := range declared {
-		entry := RepositoryReviewer{Level: LevelRepository, AgentName: d.Agent, Line: d.Line, Rules: d.Rules}
-		if agent, ok := found[strings.ToLower(d.Agent)]; ok {
-			entry.Agent = &agent
-		}
-		out = append(out, entry)
-	}
-	return out, nil
+	return Assemble(slug, orgList, declared, found), nil
 }
 
 // answer is r with its Takes, or err.

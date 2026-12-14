@@ -12,7 +12,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 )
 
-// The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's.
+// Deprecated with Branch.aiReview, which is always null: the built-in reviewer's task for a branch's head.
 type AIReview struct {
 	// The task's number among its organization's tasks.
 	TaskNumber int           `json:"taskNumber"`
@@ -449,17 +449,21 @@ type BlameRange struct {
 // One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
 	Kind BranchCheckKind `json:"kind"`
-	// The required annotation's name, for ANNOTATION; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
+	// The required annotation's name, for ANNOTATION; the agent's name, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
 	Name *string `json:"name,omitempty"`
+	// For REVIEWER, the agent that has the name; null when none has it, and otherwise.
+	AgentID *string `json:"agentID,omitempty"`
 	// The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION.
 	Status *AnnotationStatus `json:"status,omitempty"`
 	// For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise.
 	Count *int `json:"count,omitempty"`
 	// For APPROVALS, how many the base requires; null otherwise.
 	Required *int `json:"required,omitempty"`
-	// For AI, how the AI reviewer's approval stands; for APPROVALS that fall short, its open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
+	// For REVIEWER, how the agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
+	ReviewerState *ReviewerState `json:"reviewerState,omitempty"`
+	// Always null.
 	AiState *AICheckState `json:"aiState,omitempty"`
-	// For AI, why its review task for the head failed or was cancelled; null otherwise.
+	// For REVIEWER, why the agent's review task for the head failed or was cancelled; null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	Met    bool    `json:"met"`
 }
@@ -2327,12 +2331,24 @@ type ReviewInput struct {
 	Comments []*ReviewCommentInput `json:"comments"`
 }
 
-// The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+// The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 type ReviewRequirements struct {
 	// 0 to 10.
 	Approvals int `json:"approvals"`
-	// Whether the AI reviewer's approval is required.
+	// The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20.
+	Reviewers []string `json:"reviewers"`
+	// Always false.
 	RequiresAIReview bool `json:"requiresAIReview"`
+}
+
+// An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's.
+type ReviewTask struct {
+	Agent *PrincipalRef `json:"agent"`
+	// The task's number among its organization's tasks.
+	TaskNumber int             `json:"taskNumber"`
+	State      ReviewTaskState `json:"state"`
+	// Why it waits, failed or was cancelled; null otherwise.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // One of the organization's reviewers: an agent of its own, whether its approval is required wherever it reviews, the pushes it reviews and its instructions for them. Its patterns read as jobs' branches do: * within a segment, ** across them, ? one character, and a pattern that starts with ! excludes; a list of exclusions alone starts from every name.
@@ -2842,7 +2858,7 @@ type WebhookHeaderInput struct {
 	Value *string `json:"value,omitempty"`
 }
 
-// How the AI reviewer's approval of a branch's head stands.
+// Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood.
 type AICheckState string
 
 const (
@@ -2933,7 +2949,7 @@ func (e AICheckState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Where the AI reviewer's task for a branch's head stands.
+// Deprecated with Branch.aiReview: where the built-in reviewer's task for a branch's head stood.
 type AIReviewState string
 
 const (
@@ -3640,9 +3656,11 @@ const (
 	BranchCheckKindLinearHistory BranchCheckKind = "LINEAR_HISTORY"
 	// Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's.
 	BranchCheckKindApprovals BranchCheckKind = "APPROVALS"
-	// A reviewer whose latest review of its head requests changes; never met.
+	// An agent whose own approval of its head is required: one the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head.
+	BranchCheckKindReviewer BranchCheckKind = "REVIEWER"
+	// A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again.
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
-	// The AI reviewer's approval of its head.
+	// The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again.
 	BranchCheckKindAi BranchCheckKind = "AI"
 	// Its base's tip in it.
 	BranchCheckKindUpToDate BranchCheckKind = "UP_TO_DATE"
@@ -3652,6 +3670,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 	BranchCheckKindAnnotation,
 	BranchCheckKindLinearHistory,
 	BranchCheckKindApprovals,
+	BranchCheckKindReviewer,
 	BranchCheckKindChangesRequested,
 	BranchCheckKindAi,
 	BranchCheckKindUpToDate,
@@ -3659,7 +3678,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 
 func (e BranchCheckKind) IsValid() bool {
 	switch e {
-	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
+	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindReviewer, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
 		return true
 	}
 	return false
@@ -6153,6 +6172,74 @@ func (e ReviewState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Where an agent's review task for a branch's head stands.
+type ReviewTaskState string
+
+const (
+	// Waits for a member to ask for it: the head was pushed from outside the organization.
+	ReviewTaskStateWaiting ReviewTaskState = "WAITING"
+	ReviewTaskStateQueued  ReviewTaskState = "QUEUED"
+	ReviewTaskStateRunning ReviewTaskState = "RUNNING"
+	// Ended with its review submitted.
+	ReviewTaskStateSucceeded ReviewTaskState = "SUCCEEDED"
+	// Ended without a review, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository.
+	ReviewTaskStateFailed ReviewTaskState = "FAILED"
+	// Superseded by a newer push, the branch's deletion or a request for another review.
+	ReviewTaskStateCancelled ReviewTaskState = "CANCELLED"
+)
+
+var AllReviewTaskState = []ReviewTaskState{
+	ReviewTaskStateWaiting,
+	ReviewTaskStateQueued,
+	ReviewTaskStateRunning,
+	ReviewTaskStateSucceeded,
+	ReviewTaskStateFailed,
+	ReviewTaskStateCancelled,
+}
+
+func (e ReviewTaskState) IsValid() bool {
+	switch e {
+	case ReviewTaskStateWaiting, ReviewTaskStateQueued, ReviewTaskStateRunning, ReviewTaskStateSucceeded, ReviewTaskStateFailed, ReviewTaskStateCancelled:
+		return true
+	}
+	return false
+}
+
+func (e ReviewTaskState) String() string {
+	return string(e)
+}
+
+func (e *ReviewTaskState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewTaskState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewTaskState", str)
+	}
+	return nil
+}
+
+func (e ReviewTaskState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewTaskState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewTaskState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Where a reviewer is defined.
 type ReviewerLevel string
 
@@ -6206,6 +6293,91 @@ func (e *ReviewerLevel) UnmarshalJSON(b []byte) error {
 }
 
 func (e ReviewerLevel) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a required agent's approval of a branch's head stands.
+type ReviewerState string
+
+const (
+	// Its review task for the head waits for a member to start it; the branch is Processing.
+	ReviewerStateWaiting ReviewerState = "WAITING"
+	// Its review task for the head waits to run; the branch is Processing.
+	ReviewerStateQueued ReviewerState = "QUEUED"
+	// It reviews the head; the branch is Processing.
+	ReviewerStateRunning ReviewerState = "RUNNING"
+	// Its latest review of the head approves it: the one state that meets the check.
+	ReviewerStateApproved ReviewerState = "APPROVED"
+	// Its latest review of the head requests changes.
+	ReviewerStateChangesRequested ReviewerState = "CHANGES_REQUESTED"
+	// Its review of the head ended without approving it.
+	ReviewerStateNotApproved ReviewerState = "NOT_APPROVED"
+	// Neither a review task nor a review of the head.
+	ReviewerStateUnreviewed ReviewerState = "UNREVIEWED"
+	// Its review task for the head failed, for the check's reason.
+	ReviewerStateFailed ReviewerState = "FAILED"
+	// Its review task for the head was cancelled, for the check's reason.
+	ReviewerStateCancelled ReviewerState = "CANCELLED"
+	// None of its reviewers takes the branch's head.
+	ReviewerStateNotReviewing ReviewerState = "NOT_REVIEWING"
+	// No agent of the repository's or its organization's has the name.
+	ReviewerStateMissing ReviewerState = "MISSING"
+)
+
+var AllReviewerState = []ReviewerState{
+	ReviewerStateWaiting,
+	ReviewerStateQueued,
+	ReviewerStateRunning,
+	ReviewerStateApproved,
+	ReviewerStateChangesRequested,
+	ReviewerStateNotApproved,
+	ReviewerStateUnreviewed,
+	ReviewerStateFailed,
+	ReviewerStateCancelled,
+	ReviewerStateNotReviewing,
+	ReviewerStateMissing,
+}
+
+func (e ReviewerState) IsValid() bool {
+	switch e {
+	case ReviewerStateWaiting, ReviewerStateQueued, ReviewerStateRunning, ReviewerStateApproved, ReviewerStateChangesRequested, ReviewerStateNotApproved, ReviewerStateUnreviewed, ReviewerStateFailed, ReviewerStateCancelled, ReviewerStateNotReviewing, ReviewerStateMissing:
+		return true
+	}
+	return false
+}
+
+func (e ReviewerState) String() string {
+	return string(e)
+}
+
+func (e *ReviewerState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewerState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewerState", str)
+	}
+	return nil
+}
+
+func (e ReviewerState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewerState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewerState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

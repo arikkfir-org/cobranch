@@ -14,6 +14,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
 )
@@ -72,10 +73,10 @@ type Store struct {
 	ActivityList map[uuid.UUID][]code.Activity
 	Now          time.Time
 	Fail         error
-	// ReviewerOff, when set, is why the organization's AI reviewer reviews nothing: a request for a review answers it.
-	// Tasks is the number of the last task a request for a review started.
-	ReviewerOff error
-	Tasks       int64
+	// ReviewAgents are the agents a request for a review may name, by lower-case name: each reviews every branch but
+	// the default when true, and none when false. Tasks is the number of the last task a request for a review started.
+	ReviewAgents map[string]bool
+	Tasks        int64
 	// Viewed holds each principal's Viewed marks on a repository's branch, by path.
 	Viewed map[string][]code.ViewedFile
 	// Descriptions are the branches' descriptions, by branch ID; a branch without one has none.
@@ -113,7 +114,7 @@ func NewStore() *Store {
 		Targets: map[uuid.UUID][]code.Target{},
 		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{},
 		Descriptions: map[uuid.UUID]code.BranchDescription{}, AutoMerges: map[uuid.UUID]code.AutoMerge{},
-		AutoMergesEnded: map[uuid.UUID]code.AutoMergeEnded{}}
+		AutoMergesEnded: map[uuid.UUID]code.AutoMergeEnded{}, ReviewAgents: map[string]bool{}}
 }
 
 // Add records commits in the repository, as push brought them.
@@ -392,23 +393,46 @@ func (s *Store) SubmitReview(_ context.Context, actor uuid.UUID, repoID uuid.UUI
 	return r, nil
 }
 
-// RequestReview starts the next task for the head of the repository's live branch, Queued, and names it on the branch,
-// as its latest; ReviewerOff when it is set, and repos.ErrNotFound without the branch.
-func (s *Store) RequestReview(_ context.Context, _ uuid.UUID, repoID uuid.UUID, branch string) (code.AIReview, error) {
+// RequestReview starts the next task of the agent of the name for the head of the repository's live branch, Queued,
+// and names it on the branch as the agent's latest; without a name, of the only agent of ReviewAgents that reviews.
+// code.ErrNoReviewAgent for a name ReviewAgents lacks, code.ErrReviewOff for one that reviews nothing,
+// code.ErrSeveralReviewAgents without a name while more than one reviews, and repos.ErrNotFound without the branch.
+func (s *Store) RequestReview(_ context.Context, _ uuid.UUID, repoID uuid.UUID, branch, agent string) (code.ReviewTask, error) {
 	if s.Fail != nil {
-		return code.AIReview{}, s.Fail
+		return code.ReviewTask{}, s.Fail
 	}
 	i := slices.IndexFunc(s.BranchList[repoID], func(b code.Branch) bool { return b.Name == branch })
 	if i < 0 {
-		return code.AIReview{}, repos.ErrNotFound
+		return code.ReviewTask{}, repos.ErrNotFound
 	}
-	if s.ReviewerOff != nil {
-		return code.AIReview{}, s.ReviewerOff
+	if agent == "" {
+		var reviewing []string
+		for name, reviews := range s.ReviewAgents {
+			if reviews {
+				reviewing = append(reviewing, name)
+			}
+		}
+		if len(reviewing) > 1 {
+			return code.ReviewTask{}, code.ErrSeveralReviewAgents
+		}
+		agent = strings.Join(reviewing, "")
+	}
+	reviews, ok := s.ReviewAgents[strings.ToLower(agent)]
+	switch {
+	case agent == "":
+		return code.ReviewTask{}, code.ErrReviewOff
+	case !ok:
+		return code.ReviewTask{}, code.ErrNoReviewAgent
+	case !reviews || branch == git.DefaultBranch:
+		return code.ReviewTask{}, code.ErrReviewOff
 	}
 	s.Tasks++
-	r := code.AIReview{TaskNumber: s.Tasks, State: code.ReviewQueued}
-	s.BranchList[repoID][i].AIReview = &r
-	return r, nil
+	t := code.ReviewTask{Agent: code.Principal{ID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(strings.ToLower(agent))), DisplayName: agent},
+		TaskNumber: s.Tasks, State: code.ReviewQueued}
+	tasks := slices.DeleteFunc(s.BranchList[repoID][i].ReviewTasks, func(r code.ReviewTask) bool { return r.Agent.ID == t.Agent.ID })
+	s.BranchList[repoID][i].ReviewTasks = append(tasks, t)
+	code.SortReviewTasks(s.BranchList[repoID][i].ReviewTasks)
+	return t, nil
 }
 
 // Tags lists the repository's tags in the order they were added.

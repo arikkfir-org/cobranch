@@ -1,0 +1,294 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/reviewers"
+)
+
+// reviewStatus is the branch's status and its review checks: approvals as " count/required", with the state of the
+// review task it waits for, and each required agent's as " name:state", with its reason.
+func reviewStatus(t *testing.T, f *jobsFixture, repoID uuid.UUID, branch string) string {
+	t.Helper()
+	b, err := f.c.Branch(context.Background(), repoID, branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := string(b.Status)
+	for _, c := range b.Checks {
+		switch c.Kind {
+		case code.CheckApprovals:
+			out += fmt.Sprintf(" %d/%d", c.Count, c.Required)
+			if c.Reviewer != "" {
+				out += " " + string(c.Reviewer)
+			}
+		case code.CheckReviewer:
+			out += " " + c.Name + ":" + string(c.Reviewer)
+			if c.Reason != "" {
+				out += ": " + c.Reason
+			}
+		}
+	}
+	return out
+}
+
+// reviewing changes the reviews and review tasks of the website's branch feature, which agent reviews.
+type reviewing struct {
+	f     *jobsFixture
+	t     *testing.T
+	a     *AgentStore
+	agent agents.Agent
+}
+
+// newReviewing makes agent an organization reviewer of every branch, required where required says, and has the
+// website's main require reviews.
+func newReviewing(t *testing.T, f *jobsFixture, agent string, required bool, reviews git.ReviewRequirements) reviewing {
+	t.Helper()
+	s := reviewing{f: f, t: t, a: NewAgentStore(f.pool), agent: reviewAgent(t, f, agent)}
+	in := reviewerInput(t, agent, reviewers.Rules{})
+	in.Required = required
+	if _, err := NewReviewerStore(f.pool).Create(context.Background(), f.olivia, f.acme.ID, uuid.New(), in); err != nil {
+		t.Fatal(err)
+	}
+	s.requires(reviews)
+	return s
+}
+
+// requires has main require reviews: created at shaA, then moved on to shaB, with what that says of the branches based
+// on it.
+func (s reviewing) requires(reviews git.ReviewRequirements, facts ...git.Facts) {
+	olivia := person("Olivia", "olivia@example.com")
+	p := refs(s.f.website.ID, s.f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, olivia))
+	if n := count(s.t, s.f.pool, "SELECT count(*) FROM refs WHERE repo_id = $1 AND name = 'refs/heads/main'", s.f.website.ID); n == 1 {
+		p = refs(s.f.website.ID, s.f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}}, commit(shaB, olivia, shaA))
+	}
+	p.Requirements, p.Facts = []git.Requirements{{Branch: "main", Reviews: &reviews}}, facts
+	s.f.push(s.t, p)
+}
+
+// push pushes feature from old to head, ahead of main by ahead.
+func (s reviewing) push(old, head string, ahead int) func() {
+	return func() {
+		p := refs(s.f.website.ID, s.f.olivia, []git.RefUpdate{{Name: "refs/heads/feature", Old: old, New: head}},
+			commit(head, person("Olivia", "olivia@example.com"), shaA))
+		p.Facts = []git.Facts{{Branch: "feature", Ahead: ahead}}
+		s.f.push(s.t, p)
+	}
+}
+
+// request has Olivia ask the agent for another review of feature.
+func (s reviewing) request() {
+	if _, err := s.f.c.RequestReview(context.Background(), s.f.olivia, s.f.website.ID, "feature", s.agent.Name); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// review has the agent review sha.
+func (s reviewing) review(sha string, state code.ReviewState) func() {
+	return func() {
+		if _, err := s.f.c.SubmitReview(context.Background(), s.agent.ID, s.f.website.ID, sha, code.ReviewInput{State: state, Body: "Looked."}); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+}
+
+// run starts the agent's queued review task, as the controller does when its first pod starts.
+func (s reviewing) run() {
+	ctx := context.Background()
+	var id uuid.UUID
+	if err := s.f.pool.QueryRow(ctx, "SELECT id FROM agent_tasks WHERE state = 'queued' AND agent_id = $1", s.agent.ID).Scan(&id); err != nil {
+		s.t.Fatal(err)
+	}
+	if marked, err := NewTaskPodStore(s.f.pool).MarkRunning(ctx, id); !marked || err != nil {
+		s.t.Fatalf("MarkRunning() = %t, %v", marked, err)
+	}
+}
+
+// running is the agent's running review task.
+func (s reviewing) running() uuid.UUID {
+	var id uuid.UUID
+	if err := s.f.pool.QueryRow(context.Background(), "SELECT id FROM agent_tasks WHERE state = 'running' AND agent_id = $1", s.agent.ID).Scan(&id); err != nil {
+		s.t.Fatal(err)
+	}
+	return id
+}
+
+// end has the harness move the running review task as change says.
+func (s reviewing) end(change agents.StateChange) func() {
+	return func() {
+		body, err := json.Marshal(map[string]string{"state": string(change.State)})
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		if _, _, err := s.a.Append(context.Background(), s.agent.ID, s.running(), agents.Entry{Seq: 1, Kind: agents.EntryState, Body: body}, &change); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+}
+
+// fail has the controller fail the running review task for reason, as it does when its pod fails.
+func (s reviewing) fail(reason string) func() {
+	return func() {
+		if failed, err := NewTaskPodStore(s.f.pool).Fail(context.Background(), s.running(), reason); !failed || err != nil {
+			s.t.Fatalf("Fail() = %t, %v", failed, err)
+		}
+	}
+}
+
+// spend has the running review task's model proxy report a call that read input tokens, which reaches its cap.
+func (s reviewing) spend(input int64) func() {
+	return func() {
+		spend, err := s.a.RecordSpend(context.Background(), s.running(), agents.Usage{ID: uuid.New(), Model: "review-1", InputTokens: input})
+		if err != nil || !spend.Ended {
+			s.t.Fatalf("RecordSpend() = %+v, %v; want the task ended", spend, err)
+		}
+	}
+}
+
+// cancel has Olivia cancel the organization's task.
+func (s reviewing) cancel(number int64) func() {
+	return func() {
+		if _, err := s.a.Cancel(context.Background(), s.f.olivia, s.f.acme.ID, number, agents.AnyVersion); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+}
+
+// model puts the agent on a model priced for its cap.
+func (s reviewing) model() {
+	ctx := context.Background()
+	exec(ctx, s.t, s.f.pool, "INSERT INTO model_providers (org_id, provider) VALUES ($1, 'acme-models')", s.f.acme.ID)
+	exec(ctx, s.t, s.f.pool, "INSERT INTO models (org_id, provider, model, input_price) VALUES ($1, 'acme-models', 'review-1', 3000000)", s.f.acme.ID)
+	exec(ctx, s.t, s.f.pool, "UPDATE agents SET provider = 'acme-models', model = 'review-1', cap = 250000 WHERE principal_id = $1", s.agent.ID)
+}
+
+func TestRequiredReviewerStatus(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	s := newReviewing(t, f, "Critic", false, git.ReviewRequirements{Reviewers: []string{"critic"}})
+	s.model()
+	shaD, failure := strings.Repeat("d", 40), "The model's provider refused the credentials."
+	lost, capped := "Its pod was lost.", "It spent $0.30, reaching its cap of $0.25 a task."
+	steps := []struct {
+		name string
+		do   []func()
+		want string
+	}{
+		{name: "its review of a push keeps it Processing", do: []func(){s.push(git.ZeroSHA, shaC, 1)}, want: "processing critic:queued"},
+		{name: "its task starts running", do: []func(){s.run}, want: "processing critic:running"},
+		{name: "it approves as its task runs", do: []func(){s.review(shaC, code.ReviewApproved)}, want: "processing critic:running"},
+		{name: "its task succeeds", do: []func(){s.end(agents.StateChange{State: agents.TaskSucceeded, Summary: "Approved"})}, want: "ready critic:approved"},
+		{name: "another review, cancelled, leaves the approval standing", do: []func(){s.request, s.cancel(2)}, want: "ready critic:approved"},
+		{name: "it requests changes", do: []func(){s.review(shaC, code.ReviewChangesRequested)}, want: "blocked critic:changes_requested"},
+		{name: "a newer push queues its review", do: []func(){s.push(shaC, shaD, 2)}, want: "processing critic:queued"},
+		{name: "its review fails", do: []func(){s.run, s.end(agents.StateChange{State: agents.TaskFailed, Reason: failure})},
+			want: "blocked critic:failed: " + failure},
+		{name: "another review, which the controller fails", do: []func(){s.request, s.run, s.fail(lost)}, want: "blocked critic:failed: " + lost},
+		{name: "another review, which reaches its cap", do: []func(){s.request, s.run, s.spend(100_000)}, want: "blocked critic:failed: " + capped},
+		{name: "an agent no reviewer names", do: []func(){func() {
+			s.requires(git.ReviewRequirements{Reviewers: []string{"scout"}}, git.Facts{Branch: "feature", Ahead: 2})
+		}},
+			want: "blocked scout:missing"},
+	}
+	for _, step := range steps {
+		for _, do := range step.do {
+			do()
+		}
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
+// TestRequiredOrganizationReviewer checks that an organization's required reviewer is required wherever it reviews,
+// that its approval counts toward approvals, and that changes requested by a reviewer nobody requires don't block.
+func TestRequiredOrganizationReviewer(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	s := newReviewing(t, f, "Critic", true, git.ReviewRequirements{Approvals: 1})
+	helper := reviewing{f: f, t: t, a: s.a, agent: reviewAgent(t, f, "Helper")}
+	orgReviewer(t, f, "helper", reviewers.Rules{})
+	endTasks := func() {
+		exec(context.Background(), t, f.pool, "UPDATE agent_tasks SET state = 'succeeded', ended_at = now() WHERE kind = 'review'")
+	}
+	steps := []struct {
+		name string
+		do   []func()
+		want string
+	}{
+		{name: "both reviews keep it Processing", do: []func(){s.push(git.ZeroSHA, shaC, 1)}, want: "processing 0/1 queued Critic:queued"},
+		{name: "changes requested by a reviewer nobody requires", do: []func(){endTasks, helper.review(shaC, code.ReviewChangesRequested)},
+			want: "blocked 0/1 Critic:not_approved"},
+		{name: "the required reviewer's approval meets both", do: []func(){s.review(shaC, code.ReviewApproved)}, want: "ready 1/1 Critic:approved"},
+	}
+	for _, step := range steps {
+		for _, do := range step.do {
+			do()
+		}
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
+// TestRequiredAgentChanges checks that renaming or deleting a required agent works the branches' statuses out again:
+// main's file requires it by name, and its deletion takes its open review task with it.
+func TestRequiredAgentChanges(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	s := newReviewing(t, f, "Critic", false, git.ReviewRequirements{Reviewers: []string{"critic"}})
+	s.model()
+	rename := func(name string) func() {
+		return func() {
+			if _, err := s.a.UpdateAgent(context.Background(), f.olivia, f.acme.ID, s.agent.ID, agents.AnyVersion, agents.Change{Name: &name}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	remove := func() {
+		if err := s.a.DeleteAgent(context.Background(), f.olivia, f.acme.ID, s.agent.ID, agents.AnyVersion); err != nil {
+			t.Fatal(err)
+		}
+	}
+	steps := []struct {
+		name string
+		do   []func()
+		want string
+	}{
+		{name: "its approval", do: []func(){s.push(git.ZeroSHA, shaC, 1), s.run, s.review(shaC, code.ReviewApproved),
+			s.end(agents.StateChange{State: agents.TaskSucceeded, Summary: "Approved"})}, want: "ready critic:approved"},
+		{name: "renamed, no agent has the name", do: []func(){rename("Judge")}, want: "blocked critic:missing"},
+		{name: "renamed back, its approval stands", do: []func(){rename("Critic")}, want: "ready critic:approved"},
+		{name: "asked for another review", do: []func(){s.request}, want: "processing critic:queued"},
+		{name: "deleted with its open review task", do: []func(){remove}, want: "blocked critic:missing"},
+		{name: "made again under the name", do: []func(){func() { reviewAgent(t, f, "Critic") }}, want: "blocked critic:not_reviewing"},
+	}
+	for _, step := range steps {
+		for _, do := range step.do {
+			do()
+		}
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
+func TestAIRequirementMigration(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	_, err := f.pool.Exec(ctx, `INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, requires_ai_review)
+		VALUES ($1, 'main', $2, '{}', false, true)`, f.website.ID, f.acme.ID)
+	if err == nil || !strings.Contains(err.Error(), "merge_requirements_ai_reviews") {
+		t.Errorf("requiring the AI reviewer's approval without reviews = %v, want the check to refuse it", err)
+	}
+}

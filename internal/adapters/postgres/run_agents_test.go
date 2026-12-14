@@ -62,6 +62,9 @@ func TestRunStoreFindsJobAgents(t *testing.T) {
 	f := newRunFixture(t)
 	f.agentRun(t, git.ZeroSHA, shaA)
 	ctx := context.Background()
+	if err := NewAgentStore(f.pool).CreateAgent(ctx, f.olivia, agents.Agent{ID: v7(), OrgID: f.acme.ID, Name: "Critic"}); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name, agent    string
 		wantRepository bool
@@ -69,7 +72,7 @@ func TestRunStoreFindsJobAgents(t *testing.T) {
 	}{
 		{name: "the repository's", agent: "checker", wantRepository: true},
 		{name: "in another case", agent: "Checker", wantRepository: true},
-		{name: "the organization's", agent: agents.ReviewerName},
+		{name: "the organization's", agent: "Critic"},
 		{name: "none", agent: "nobody", wantErr: runner.ErrNoAgent},
 	}
 	for _, tt := range tests {

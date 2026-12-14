@@ -186,7 +186,7 @@ archive:
 | Runs queued or running | Cancelled by the push worker as it processes the archiving, saying the branch was archived, for whoever archived it; their jobs' annotations fail with the same words. Runs queued on its name after the archiving are a later namesake's and stay | Shown Cancelled |
 | Finished runs, their annotations | Kept; logs for as long as the installation keeps logs | The Jobs tab, as it was |
 | Scheduled and manual jobs | None start on it; Run is not offered | |
-| Agent tasks working on it, the AI reviewer's review of its head among them | A person's Archive names them, 409 `branch.tasks_at_work`, and with `cancelTasks` the push worker cancels them, for that person, saying the branch was archived; a task private to someone else is named only as a private task. The policy waits for them. An agent that archives the branch it works on keeps its own task, and a task asked in the archived branch's conversation afterwards is left to run | Each task's page stays, linked from the conversation |
+| Agent tasks working on it, agents' reviews of its head among them | A person's Archive names them, 409 `branch.tasks_at_work`, and with `cancelTasks` the push worker cancels them, for that person, saying the branch was archived; a task private to someone else is named only as a private task. The policy waits for them. An agent that archives the branch it works on keeps its own task, and a task asked in the archived branch's conversation afterwards is left to run | Each task's page stays, linked from the conversation |
 | Its conversation | Stays open: threads, messages and resolving. A question to an agent there asks for a task that reads the branch at its head and pushes nothing ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)) | Read and written, as on a live branch |
 | Reviews and approvals | Refused with 409: there is nothing left to merge | Shown as they were |
 | Linked issue | The link stays; the issue lists the branch as Archived | Linked from the banner |
@@ -314,7 +314,7 @@ One new tool, `branches`; the rest is Git and the chat tools an agent already ha
   merged is fetched by its head's SHA.
 - **The prompt says when:** before answering why something is as it is, or how a feature evolved, trace the lines to
   their branches and read their conversations; cite the branches read.
-- **The AI reviewer gets it too,** so a review can say "this was tried in `sso-backoff` and dropped, here is why".
+- **Review tasks get it too,** so a review can say "this was tried in `sso-backoff` and dropped, here is why".
 - **Nothing is written.** An agent restores a branch only as a person would, through the API, when its task asks for it
   and its cap allows `repo.push`.
 
@@ -442,7 +442,7 @@ One Linear project, "Archived branches", an issue per slice. Implementation star
 | 3 · Restoring | An archived branch comes back as the same branch through the API and the Console, under its name or another; its conversation continues and its environments are delivered | 2: the APIs; the Console |
 | 4 · Automatic archiving | `archive` in `/cobranch.yaml` is parsed with the push; maintenance archives merged and idle branches and skips protected ones and those at work; unfinished runs and tasks are cancelled or waited for as the plan says | 3: the policy and maintenance; runs and tasks; the merge and archive dialogs |
 | 5 · Tracing | A commit's page, a file's blame and a line's history link the branch that brought the commit, live or archived, through REST, GraphQL and the Console | 1 |
-| 6 · Agents | An agent asked "why" in a chat traces a line to an archived branch, reads its conversation and cites it; the AI reviewer has the tool | 1 |
+| 6 · Agents | An agent asked "why" in a chat traces a line to an archived branch, reads its conversation and cites it; review tasks have the tool | 1 |
 | 7 · Deleting for good | A holder of `repo.manage` deletes one archived branch after typing its name; the event keeps what it was; nobody else is offered it | 1 |
 
 Each slice's design changes ship with it: this page becomes `docs/cobranch/designs/branch-archiving.md`, and the branch

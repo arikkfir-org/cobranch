@@ -62,7 +62,7 @@ func (r *run) branchesRepo() string {
 	return ""
 }
 
-// branchesTools are the tools of a task with a repository, the AI reviewer's included: branches. None for a task
+// branchesTools are the tools of a task with a repository, a review task's included: branches. None for a task
 // without one.
 func (r *run) branchesTools() []Tool {
 	if r.branchesRepo() == "" {

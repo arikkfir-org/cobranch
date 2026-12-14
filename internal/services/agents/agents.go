@@ -98,9 +98,6 @@ type Agent struct {
 	Instructions string
 	// BuiltIn is whether Cobranch made it for the organization: it is never deleted.
 	BuiltIn bool
-	// Purpose is what Cobranch made a built-in agent for, such as PurposeReview: the organization has one agent for
-	// each. Empty for the agents people make.
-	Purpose string
 	// CreatedBy is who created it; nil for a built-in agent, and once its creator is gone.
 	CreatedBy *Principal
 	CreatedAt time.Time

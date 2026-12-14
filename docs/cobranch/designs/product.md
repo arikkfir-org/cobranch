@@ -54,7 +54,7 @@ Each domain has a design of its own, drafted here as a page and linked from this
 | [Delivery](delivery.md) | The built-in GitOps controller: delivery roots in /cobranch.yaml, an environment per branch, apply, prune and health. | Proposed |
 | [Monitoring](monitoring.md) | Metrics for page-view times, code reads and the pack cache, exported over OpenTelemetry. | Proposed |
 | [Agents](agents.md) | Agents as principals, tasks, the agent pod and its harness, and branch chats. | Proposed |
-| [Reviews](reviews.md) | Reviews on commits, required approvals, and the built-in AI reviewer. | Proposed |
+| [Reviews](reviews.md) | Reviews on commits and required approvals; the agents that review are [review agents](review-agents.md)'. | Proposed |
 | [Quotas](quotas.md) | Limits on organizations, repositories and Git data, set in the Back-office and checked on push. | Proposed |
 | [Issues](issues.md) | Issues, their links to branches, and agents taking them as tasks. | Proposed |
 | [Console](console.md) | The Console as static ES modules: a shell, shared modules and a module per page, with no build step. | Proposed |
@@ -154,7 +154,7 @@ transaction](architecture.md#merges-and-settings-take-the-same-road).
 
 **AI review runs on every push; agents work on the tasks users give them**
 
-![AI review runs on every push; agents work on the tasks users give them](product/agents.svg)
+![The agents that reviewers name review pushes; agents work on the tasks users give them](product/agents.svg)
 
 Tasks are such as “implement issue X”, “review branch Y” or “research change Z into an issue”. The agent’s harness saves
 its transcript as it goes, so a restarted pod resumes where it stopped.
@@ -163,7 +163,8 @@ An admin picks each agent's model from the providers the organization holds cred
 Google's Gemini, xAI's Grok, OpenAI's GPT and DeepSeek. One organization can run its reviewer on one model, a
 refactoring agent on another and an agent for small tasks on a third
 ([models](architecture.md#settings-secrets-and-models)). Agents, their tasks, pods and branch chats are in
-[Agents](agents.md); reviews, required approvals and the built-in reviewer in [Reviews and AI review](reviews.md).
+[Agents](agents.md); reviews and required approvals in [Reviews and AI review](reviews.md), and the agents organizations define to review in
+[Review agents](review-agents.md).
 
 ### Delivery
 
@@ -216,7 +217,7 @@ definitions, its default-branch trust boundary and its organization pipelines ar
 | --- | --- |
 | Agents | Principals created by users and owned by the organization, working on assigned tasks with a toolset in Cobranch and beyond |
 | Agent runtime | A long-running pod per agent, from Cobranch's agent image, whose harness saves the transcript as it goes; simple first |
-| AI review | A built-in agent, configured by the repository's `/cobranch-review.yaml` |
+| AI review | No built-in reviewer: organizations and repositories name the agents that review which pushes ([review agents](review-agents.md); a built-in agent configured by `/cobranch-review.yaml` until 2026-12-14) |
 | Settings | Repository and branch settings in `/cobranch.yaml`, Console edits through `cobranch/settings`, in effect on merge; organization settings in the database; the Console shows the settings in effect and every pending change |
 | Secrets | Kept encrypted in organization and repository settings, named by ID in `/cobranch.yaml`, and received only by agents and jobs granted `secrets.read` ([secrets](principals-and-permissions.md#secrets)) |
 | Models | Each agent runs on the provider and model its admin picks: Anthropic, Google, xAI, OpenAI or DeepSeek |
@@ -253,7 +254,7 @@ slice after the ones it waits for. Where it stands:
   [design](branch-status.md#deleting-a-branch)), jobs from `/cobranch.yaml`, run by the built-in controller in a
   namespace per organization ([ENG-214](https://linear.app/arikkfir/issue/ENG-214), [design](jobs.md)), agents that take
   tasks in pods of their own and talk in branch chats ([ENG-215](https://linear.app/arikkfir/issue/ENG-215),
-  [design](agents.md)), reviews and the built-in AI reviewer, which reviews every push and can be required to merge
+  [design](agents.md)), reviews and the review agents organizations define, which review pushes and can be required to merge
   ([ENG-216](https://linear.app/arikkfir/issue/ENG-216), [ENG-250](https://linear.app/arikkfir/issue/ENG-250),
   [ENG-251](https://linear.app/arikkfir/issue/ENG-251), [design](reviews.md)), issues linked to branches and taken by
   agents ([ENG-217](https://linear.app/arikkfir/issue/ENG-217), [design](issues.md)), delivery of every branch to an

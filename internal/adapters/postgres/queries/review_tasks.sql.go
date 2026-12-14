@@ -11,29 +11,42 @@ import (
 	"github.com/google/uuid"
 )
 
-const cancelBranchReviews = `-- name: CancelBranchReviews :many
+const cancelAgentReviews = `-- name: CancelAgentReviews :many
 UPDATE agent_tasks SET state = 'cancelled', ended_at = now(), cancelled_by = $1, reason = $2
-WHERE branch_id = $3 AND kind = 'review' AND state IN ('queued', 'running', 'waiting')
+WHERE branch_id = $3 AND agent_id = $4 AND kind = 'review' AND state IN ('queued', 'running', 'waiting')
 RETURNING id, org_id, number, agent_id
 `
 
-type CancelBranchReviewsRow struct {
+type CancelAgentReviewsParams struct {
+	CancelledBy *uuid.UUID
+	Reason      string
+	BranchID    *uuid.UUID
+	AgentID     uuid.UUID
+}
+
+type CancelAgentReviewsRow struct {
 	ID      uuid.UUID
 	OrgID   uuid.UUID
 	Number  int64
 	AgentID uuid.UUID
 }
 
-// CancelBranchReviews cancels a branch's open review tasks for whoever asked for another review, and answers them.
-func (q *Queries) CancelBranchReviews(ctx context.Context, cancelledBy *uuid.UUID, reason string, branchID *uuid.UUID) ([]CancelBranchReviewsRow, error) {
-	rows, err := q.db.Query(ctx, cancelBranchReviews, cancelledBy, reason, branchID)
+// CancelAgentReviews cancels an agent's open review tasks of a branch for whoever asked it for another review, and
+// answers them.
+func (q *Queries) CancelAgentReviews(ctx context.Context, arg CancelAgentReviewsParams) ([]CancelAgentReviewsRow, error) {
+	rows, err := q.db.Query(ctx, cancelAgentReviews,
+		arg.CancelledBy,
+		arg.Reason,
+		arg.BranchID,
+		arg.AgentID,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CancelBranchReviewsRow
+	var items []CancelAgentReviewsRow
 	for rows.Next() {
-		var i CancelBranchReviewsRow
+		var i CancelAgentReviewsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.OrgID,
@@ -94,13 +107,14 @@ func (q *Queries) CancelStaleReviews(ctx context.Context, repoID *uuid.UUID) ([]
 }
 
 const hasReview = `-- name: HasReview :one
-SELECT EXISTS (SELECT 1 FROM agent_tasks WHERE branch_id = $1 AND sha = $2 AND kind = 'review'
+SELECT EXISTS (SELECT 1 FROM agent_tasks WHERE branch_id = $1 AND sha = $2 AND agent_id = $3 AND kind = 'review'
     AND state IN ('queued', 'running', 'waiting', 'succeeded'))::boolean
 `
 
-// HasReview reports whether a branch has a review task for a head that is still open or ended with its review.
-func (q *Queries) HasReview(ctx context.Context, branchID *uuid.UUID, sha *string) (bool, error) {
-	row := q.db.QueryRow(ctx, hasReview, branchID, sha)
+// HasReview reports whether an agent has a review task for a branch's head that is still open or ended with its
+// review.
+func (q *Queries) HasReview(ctx context.Context, branchID *uuid.UUID, sha *string, agentID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasReview, branchID, sha, agentID)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -117,20 +131,23 @@ func (q *Queries) HoldTask(ctx context.Context, reason string, iD uuid.UUID) err
 }
 
 const reviewTasksAt = `-- name: ReviewTasksAt :many
-SELECT DISTINCT ON (t.branch_id) t.branch_id, t.number, t.state, t.reason
-FROM agent_tasks t JOIN branches b ON b.id = t.branch_id AND b.head = t.sha
+SELECT DISTINCT ON (t.branch_id, t.agent_id) t.branch_id, t.agent_id, a.name AS agent_name, t.number, t.state, t.reason
+FROM agent_tasks t JOIN branches b ON b.id = t.branch_id AND b.head = t.sha JOIN agents a ON a.principal_id = t.agent_id
 WHERE t.branch_id = ANY ($1::uuid[]) AND t.kind = 'review'
-ORDER BY t.branch_id, t.number DESC
+ORDER BY t.branch_id, t.agent_id, t.number DESC
 `
 
 type ReviewTasksAtRow struct {
-	BranchID *uuid.UUID
-	Number   int64
-	State    string
-	Reason   string
+	BranchID  *uuid.UUID
+	AgentID   uuid.UUID
+	AgentName string
+	Number    int64
+	State     string
+	Reason    string
 }
 
-// ReviewTasksAt finds the latest review task of each of the branches at the head the branch is at.
+// ReviewTasksAt finds the latest review task of each agent of each of the branches at the head the branch is at, with
+// the agent's name, by branch and then the agent's name.
 func (q *Queries) ReviewTasksAt(ctx context.Context, branchIds []uuid.UUID) ([]ReviewTasksAtRow, error) {
 	rows, err := q.db.Query(ctx, reviewTasksAt, branchIds)
 	if err != nil {
@@ -142,6 +159,8 @@ func (q *Queries) ReviewTasksAt(ctx context.Context, branchIds []uuid.UUID) ([]R
 		var i ReviewTasksAtRow
 		if err := rows.Scan(
 			&i.BranchID,
+			&i.AgentID,
+			&i.AgentName,
 			&i.Number,
 			&i.State,
 			&i.Reason,
@@ -157,45 +176,20 @@ func (q *Queries) ReviewTasksAt(ctx context.Context, branchIds []uuid.UUID) ([]R
 }
 
 const reviewedBranch = `-- name: ReviewedBranch :one
-SELECT id, head FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL
+SELECT id, head, changed_paths FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL
 `
 
 type ReviewedBranchRow struct {
-	ID   uuid.UUID
-	Head string
+	ID           uuid.UUID
+	Head         string
+	ChangedPaths []string
 }
 
-// ReviewedBranch finds a repository's live branch of a name, and its head.
+// ReviewedBranch finds a repository's live branch of a name, its head, and the paths its change against main touches
+// there, null when they aren't known.
 func (q *Queries) ReviewedBranch(ctx context.Context, repoID uuid.UUID, name string) (ReviewedBranchRow, error) {
 	row := q.db.QueryRow(ctx, reviewedBranch, repoID, name)
 	var i ReviewedBranchRow
-	err := row.Scan(&i.ID, &i.Head)
-	return i, err
-}
-
-const reviewerOf = `-- name: ReviewerOf :one
-SELECT a.principal_id, a.org_id, (a.provider IS NOT NULL)::boolean AS has_model, p.suspended
-FROM repositories r JOIN agents a ON a.org_id = r.org_id AND a.purpose = 'review' JOIN principals p ON p.id = a.principal_id
-WHERE r.id = $1
-`
-
-type ReviewerOfRow struct {
-	PrincipalID uuid.UUID
-	OrgID       uuid.UUID
-	HasModel    bool
-	Suspended   bool
-}
-
-// ReviewerOf finds the AI reviewer of a repository's organization: its agent, whether it has a model, and whether it is
-// suspended.
-func (q *Queries) ReviewerOf(ctx context.Context, id uuid.UUID) (ReviewerOfRow, error) {
-	row := q.db.QueryRow(ctx, reviewerOf, id)
-	var i ReviewerOfRow
-	err := row.Scan(
-		&i.PrincipalID,
-		&i.OrgID,
-		&i.HasModel,
-		&i.Suspended,
-	)
+	err := row.Scan(&i.ID, &i.Head, &i.ChangedPaths)
 	return i, err
 }

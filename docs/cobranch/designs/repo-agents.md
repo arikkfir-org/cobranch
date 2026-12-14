@@ -44,7 +44,6 @@ slices that build it. Choices beyond the four rules are under [Decisions](#decis
 | --- | --- | --- | --- |
 | Organization agent | Its settings page, field Image | The installation's `agents.image` | Whoever may pick its model (`org.principals.manage`), as a person |
 | Repository agent | `agents.<name>.image` in main's `/cobranch.yaml` | The installation's `agents.image` | A push to main |
-| The built-in reviewer | Its settings page, as any organization agent | The installation's `agents.image` | As any organization agent |
 
 - **Any image with `sh` and `git`.** The pod copies Cobranch's static binary in, as it does today ([the agent's
   pod](agents.md#the-agents-pod)); the harness clones and pushes with `git`, and its shell tool runs `sh -c`. The
@@ -195,8 +194,7 @@ Slice 3 runs organization agents without slice 2, and reaches repository agents 
 
 - **Private images.** Organizations may want to name images from a private registry. Recommended later: a pull secret
   built from one of the organization's secrets, named beside the image.
-- **Reviews by repository agents.** The built-in reviewer stays an organization agent, so a repository's review runs in
-  the reviewer's image. Recommended: a later slice lets main's `/cobranch-review.yaml` name a repository agent that
-  reviews in the reviewer's place.
+- **Reviews by repository agents.** Done by [review agents](review-agents.md): a reviewer in main's `/cobranch.yaml` names
+  a repository agent, which reviews in its own image.
 
 Cobranch is a Kfirs project, created by Arik Kfir.
