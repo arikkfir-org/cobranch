@@ -125,8 +125,8 @@ nothing, and `main`'s newest commit always gets its images and its chart.
 
 The cache bucket is `arikkfir-cobranch-ci-cache`. The repository, the bucket and their grants are infra’s ([Artifact
 Registry](../../infra/terraform/gcp.md#artifact-registry), [buckets](../../infra/terraform/gcp.md#buckets));
-ServiceAccount `ci-cobranch-release` and the branches it may run from are delivery’s ([CI
-tenants](../../delivery/platform.md#ci-tenants)). A step of `warm` that fails costs later runs time, never `main` its
+ServiceAccount `ci-cobranch-release` and the branches it may run from are `kfirs/infra`’s ([CI
+tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)). A step of `warm` that fails costs later runs time, never `main` its
 images.
 
 Pipeline `preview` runs on every pull request, as `ci` does, with the same task as `main`: it builds the images of the
@@ -147,7 +147,7 @@ pruned.
 
 Any branch may run as `ci-cobranch-preview`, which writes `cobranch-previews` alone, never `main`’s or the versions’
 repository. The repository is infra’s ([Artifact Registry](../../infra/terraform/gcp.md#artifact-registry)); the
-ServiceAccount and the preview itself are delivery’s ([Cobranch’s
+ServiceAccount is `kfirs/infra`’s ([CI tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)) and the preview itself delivery’s ([Cobranch’s
 previews](../../delivery/designs/cobranch-previews.md)).
 
 ## Releases
@@ -171,8 +171,8 @@ helm install cobranch oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cob
 
 ![A version retags main’s images of a commit and publishes the chart at that version](repository/tag.svg)
 
-The tag’s rights are delivery’s: `ci-cobranch-release` admits `main` and `v*` tags ([CI
-tenants](../../delivery/platform.md#ci-tenants)). The repository keeps every tagged version ([Artifact
+The tag’s rights are `kfirs/infra`’s: `ci-cobranch-release` admits `main` and `v*` tags ([CI
+tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)). The repository keeps every tagged version ([Artifact
 Registry](../../infra/terraform/gcp.md#artifact-registry)).
 
 The images are `main`'s, retagged, so the binary reports the commit's short SHA, and `helm test` checks that every
