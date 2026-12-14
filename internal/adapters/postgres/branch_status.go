@@ -249,13 +249,13 @@ func reviewsFor(ctx context.Context, q *queries.Queries, repoID uuid.UUID, heads
 }
 
 // reviewersFor works out where the AI reviewer stands on each of the branches, by ID, when any of requirements requires
-// its approval: whether it reviews the branch's pushes, and its latest review task of the branch's head. Nothing
-// otherwise.
+// its approval or approvals, which its approval counts toward: whether it reviews the branch's pushes, and its latest
+// review task of the branch's head. Nothing otherwise.
 func reviewersFor(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branches []statusBranch,
 	requirements map[string]git.Requirements) (map[uuid.UUID]code.AIReviewer, error) {
 	required := false
 	for _, req := range requirements {
-		required = required || (req.Reviews != nil && req.Reviews.AI)
+		required = required || (req.Reviews != nil && (req.Reviews.AI || req.Reviews.Approvals > 0))
 	}
 	if !required {
 		return nil, nil

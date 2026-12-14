@@ -433,7 +433,7 @@ type BranchCheck struct {
 	Count *int `json:"count,omitempty"`
 	// For APPROVALS, how many the base requires; null otherwise.
 	Required *int `json:"required,omitempty"`
-	// For AI, how the AI reviewer's approval stands; null otherwise.
+	// For AI, how the AI reviewer's approval stands; for APPROVALS that fall short, its open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
 	AiState *AICheckState `json:"aiState,omitempty"`
 	// For AI, why its review task for the head failed or was cancelled; null otherwise.
 	Reason *string `json:"reason,omitempty"`
@@ -2232,7 +2232,7 @@ type Review struct {
 	HTML string `json:"html"`
 	// Who submitted it; null once they are gone, when it counts no more.
 	Reviewer *PrincipalRef `json:"reviewer,omitempty"`
-	// Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
+	// Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't.
 	ByPerson    bool      `json:"byPerson"`
 	SubmittedAt time.Time `json:"submittedAt"`
 }
@@ -2255,7 +2255,7 @@ type ReviewInput struct {
 	Comments []*ReviewCommentInput `json:"comments"`
 }
 
-// The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+// The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's besides its author's and its pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
 type ReviewRequirements struct {
 	// 0 to 10.
 	Approvals int `json:"approvals"`
@@ -3451,7 +3451,7 @@ const (
 	BranchCheckKindAnnotation BranchCheckKind = "ANNOTATION"
 	// No merge among its commits to merge.
 	BranchCheckKindLinearHistory BranchCheckKind = "LINEAR_HISTORY"
-	// People's approvals of its head, besides its author's and its pusher's.
+	// Approvals of its head: people's, besides its author's and its pusher's, and the AI reviewer's.
 	BranchCheckKindApprovals BranchCheckKind = "APPROVALS"
 	// A reviewer whose latest review of its head requests changes; never met.
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
@@ -3517,7 +3517,7 @@ func (e BranchCheckKind) MarshalJSON() ([]byte, error) {
 type BranchStatus string
 
 const (
-	// The push worker hasn't worked out its last push, or a required annotation on its head is pending or in progress.
+	// The push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI reviewer's task for its head is open where the base requires its approval or its approvals fall short.
 	BranchStatusProcessing BranchStatus = "PROCESSING"
 	// It has commits to merge, and a requirement holds them back.
 	BranchStatusBlocked BranchStatus = "BLOCKED"
@@ -5909,7 +5909,7 @@ func (e RepositoryVisibility) MarshalJSON() ([]byte, error) {
 type ReviewState string
 
 const (
-	// Approves it: a person's approval counts towards a branch's required approvals.
+	// Approves it: a person's approval, or the AI reviewer's, counts towards a branch's required approvals.
 	ReviewStateApproved ReviewState = "APPROVED"
 	// Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another.
 	ReviewStateChangesRequested ReviewState = "CHANGES_REQUESTED"

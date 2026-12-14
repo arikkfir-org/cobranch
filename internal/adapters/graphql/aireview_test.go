@@ -71,3 +71,18 @@ func TestBranchAICheck(t *testing.T) {
 			want: []string{`"reviews":{"approvals":0,"requiresAIReview":true}`}},
 	})
 }
+
+func TestBranchApprovalsWait(t *testing.T) {
+	reviewing := func(f *orgFixture) *auth.Authentication {
+		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
+			b.Checks = []code.Check{{Kind: code.CheckApprovals, Required: 1, AI: code.AIQueued}, {Kind: code.CheckApprovals, Count: 1, Required: 1, Met: true}}
+		})
+		return &f.olivia
+	}
+	document := fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { checks { kind aiState count required met } } } } }`)
+	runOrgCases(t, []orgCase{
+		{name: "approvals that wait for the AI reviewer, and approvals met", viewer: reviewing, document: document,
+			want: []string{`"checks":[{"kind":"APPROVALS","aiState":"QUEUED","count":0,"required":1,"met":false},` +
+				`{"kind":"APPROVALS","aiState":null,"count":1,"required":1,"met":true}]`}},
+	})
+}

@@ -11610,7 +11610,7 @@ input ReviewCommentInput {
 
 "A review's verdict on a commit."
 enum ReviewState {
-  "Approves it: a person's approval counts towards a branch's required approvals."
+  "Approves it: a person's approval, or the AI reviewer's, counts towards a branch's required approvals."
   APPROVED
   "Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another."
   CHANGES_REQUESTED
@@ -11630,7 +11630,7 @@ type Review {
   html: String!
   "Who submitted it; null once they are gone, when it counts no more."
   reviewer: PrincipalRef
-  "Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't."
+  "Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't."
   byPerson: Boolean!
   submittedAt: Time!
 }
@@ -11803,7 +11803,7 @@ type DeletedBranch {
 
 "Where a branch stands as a request to merge into its base, the first that holds."
 enum BranchStatus {
-  "The push worker hasn't worked out its last push, or a required annotation on its head is pending or in progress."
+  "The push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI reviewer's task for its head is open where the base requires its approval or its approvals fall short."
   PROCESSING
   "It has commits to merge, and a requirement holds them back."
   BLOCKED
@@ -11821,7 +11821,7 @@ enum BranchCheckKind {
   ANNOTATION
   "No merge among its commits to merge."
   LINEAR_HISTORY
-  "People's approvals of its head, besides its author's and its pusher's."
+  "Approvals of its head: people's, besides its author's and its pusher's, and the AI reviewer's."
   APPROVALS
   "A reviewer whose latest review of its head requests changes; never met."
   CHANGES_REQUESTED
@@ -11872,7 +11872,7 @@ type BranchCheck {
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
-  "For AI, how the AI reviewer's approval stands; null otherwise."
+  "For AI, how the AI reviewer's approval stands; for APPROVALS that fall short, its open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
   aiState: AICheckState
   "For AI, why its review task for the head failed or was cancelled; null otherwise."
   reason: String
@@ -11889,7 +11889,7 @@ type MergeRequirements {
   reviews: ReviewRequirements
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
+"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's besides its author's and its pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!

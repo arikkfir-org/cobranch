@@ -24,7 +24,8 @@ type ReviewState string
 
 // The three states of a review.
 const (
-	// ReviewApproved approves the commit: it counts towards a branch's required approvals when a person submits it.
+	// ReviewApproved approves the commit: it counts towards a branch's required approvals when a person or the AI
+	// reviewer submits it.
 	ReviewApproved ReviewState = "approved"
 	// ReviewChangesRequested asks for changes, which blocks a branch whose base requires reviews until its reviewer
 	// submits another.
@@ -59,8 +60,8 @@ type Review struct {
 	HTML string
 	// Reviewer is who submitted it; nil once they are gone, when it counts no more.
 	Reviewer *Principal
-	// ByPerson reports whether its reviewer is a person: only people's approvals count towards a branch's required
-	// approvals, not agents' or API keys'.
+	// ByPerson reports whether its reviewer is a person: of approvals, only people's and the AI reviewer's count towards
+	// a branch's required approvals, not other agents' or API keys'.
 	ByPerson    bool
 	SubmittedAt time.Time
 }
