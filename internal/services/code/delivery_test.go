@@ -101,7 +101,7 @@ var parseDeliveryTests = []struct {
 		want: code.DeliverySettings{Targets: []code.Target{{Name: "preview", Branches: []string{"main"}, ClusterSecretID: &labelsCluster, Namespace: "p",
 			NamespaceLabels: map[string]string{"pod-security.kubernetes.io/enforce": "restricted", "team": "web", "empty": ""}}}}},
 	{name: "namespace labels on the installation's cluster", settings: "delivery:\n  targets:\n    prod:\n      branches: [main]\n      namespace: p\n      namespaceLabels:\n        team: web\n",
-		wantErr: "/cobranch.yaml: line 7: namespaceLabels needs a clusterSecretID: the installation's own cluster labels its namespaces itself"},
+		want: code.DeliverySettings{Targets: []code.Target{{Name: "prod", Branches: []string{"main"}, Namespace: "p", NamespaceLabels: map[string]string{"team": "web"}}}}},
 	{name: "namespace labels as a list", settings: "delivery:\n  targets:\n    preview:\n      branches: [main]\n      clusterSecretID: 0190a3a5-1111-7000-8000-000000000001\n      namespace: p\n      namespaceLabels:\n        - team\n",
 		wantErr: "/cobranch.yaml: line 8: namespaceLabels must map one or more label keys to their values"},
 	{name: "a label that is no key", settings: "delivery:\n  targets:\n    preview:\n      branches: [main]\n      clusterSecretID: 0190a3a5-1111-7000-8000-000000000001\n      namespace: p\n      namespaceLabels:\n        team web: x\n",

@@ -19,14 +19,13 @@ const noKey = "this installation has no secrets key to open its secrets with"
 // secret that is gone or that the target may not read, or a kubeconfig the controller won't use.
 func (s *Service) open(ctx context.Context, env Environment) (Target, string, error) {
 	if env.Cluster == nil {
-		// A repository the operator listed delivers as its own account; any other, as the installation delivers them all.
-		if target, listed := s.repositoryTargets[env.RepoID]; listed {
-			return target, "", nil
+		// Only a repository the operator listed delivers into the installation's own cluster, as its own account.
+		if s.own != nil {
+			if target, listed := s.own.Target(env.RepoID); listed {
+				return target, "", nil
+			}
 		}
-		if s.target == nil {
-			return nil, noCluster, nil
-		}
-		return s.target, "", nil
+		return nil, noCluster, nil
 	}
 	id := *env.Cluster
 	if s.clusters == nil || s.secrets == nil {

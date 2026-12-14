@@ -34,8 +34,8 @@ func TestLoadController(t *testing.T) {
 				c.Timeout == time.Hour && c.MaxTimeout == 24*time.Hour && c.LogsMaxBytes == 10<<20 && c.PodSecurity == "restricted" &&
 				c.Quota.Value == nil && c.Affinity.Value == nil && c.OwnerRole == "cobranch-cobranch-controller" && c.Agents.Image == "cobranch:v1" &&
 				c.Agents.Timeout == 24*time.Hour && c.Agents.IdleTimeout == 30*time.Minute && c.Agents.MaxTurns == 200 && c.Agents.ShellTimeout == 10*time.Minute &&
-				c.Agents.MaxTokens == 8192 && c.Agents.Resources.Value.Limits == nil && !c.InCluster &&
-				c.RenderTimeout == 10*time.Minute && c.HealthInterval == 15*time.Second && c.DeliveryPodSecurity == "restricted" &&
+				c.Agents.MaxTokens == 8192 && c.Agents.Resources.Value.Limits == nil && len(c.InClusterRepositories.Value) == 0 &&
+				c.RenderTimeout == 10*time.Minute && c.HealthInterval == 15*time.Second &&
 				c.MaxKeptRenders == 10 && c.DriftInterval == 10*time.Minute && c.BackoffInitial == 30*time.Second && c.BackoffRetries == 5 && c.TeardownTimeout == 10*time.Minute && len(c.ClustersAllowedCIDRs) == 0
 		}},
 		{name: "the chart's maps and lists", env: controllerEnv(map[string]string{
@@ -79,23 +79,14 @@ func TestLoadControllerAgents(t *testing.T) {
 
 func TestLoadControllerDelivery(t *testing.T) {
 	checkControllers(t, []controllerCase{
-		{name: "delivery into this cluster", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER": "true",
-			"COBRANCH_DELIVERY_ACCOUNT": "cobranch-delivery", "COBRANCH_DELIVERY_ROLE": "cobranch-cobranch-delivery",
-			"COBRANCH_DELIVERY_FENCE_ROLE": "cobranch-cobranch-environments", "COBRANCH_DELIVERY_POD_SECURITY": "baseline",
-			"COBRANCH_DELIVERY_INGRESS_FROM":   `[{"matchLabels":{"kubernetes.io/metadata.name":"gateway"}}]`,
-			"COBRANCH_DELIVERY_QUOTA":          `{"pods":"20"}`,
-			"COBRANCH_DELIVERY_RENDER_TIMEOUT": "5m", "COBRANCH_DELIVERY_RENDER_RESOURCES": `{"limits":{"memory":"512Mi"}}`}),
+		{name: "renders' settings", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDER_TIMEOUT": "5m", "COBRANCH_DELIVERY_RENDER_RESOURCES": `{"limits":{"memory":"512Mi"}}`}),
 			check: func(c Controller) bool {
-				return c.InCluster && c.Account == "cobranch-delivery" && c.DeliveryPodSecurity == "baseline" && len(c.IngressFrom.Value) == 1 &&
-					c.DeliveryQuota.Value.Pods().String() == "20" && c.RenderTimeout == 5*time.Minute &&
-					c.RenderResources.Value.Limits.Memory().String() == "512Mi" && c.PodSecurity == "restricted"
+				return c.RenderTimeout == 5*time.Minute && c.RenderResources.Value.Limits.Memory().String() == "512Mi" && c.PodSecurity == "restricted"
 			}},
-		{name: "delivery into this cluster without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER": "true"}),
-			wantErr: "COBRANCH_DELIVERY_ACCOUNT"},
 		{name: "repositories that deliver into this cluster", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"platform","name":"deliverer"}}]`}),
 			check: func(c Controller) bool {
 				listed := c.InClusterRepositories.Value
-				return !c.InCluster && len(listed) == 1 && listed[0].ID.String() == "0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90" &&
+				return len(listed) == 1 && listed[0].ID.String() == "0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90" &&
 					listed[0].ServiceAccount.Namespace == "platform" && listed[0].ServiceAccount.Name == "deliverer"
 			}},
 		{name: "a listed repository without its ID", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"serviceAccount":{"namespace":"platform","name":"deliverer"}}]`}),

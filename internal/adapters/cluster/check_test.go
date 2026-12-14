@@ -21,7 +21,6 @@ var env = Environment{ID: "0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63", Namespace: "sh
 
 var checkTests = []struct {
 	name       string
-	own        bool
 	objs       []object
 	want       []string
 	namespaces []string
@@ -29,31 +28,25 @@ var checkTests = []struct {
 	{name: "namespaced objects take the environment's namespace",
 		objs:       []object{{u: obj("v1", "ConfigMap", "", "a"), namespaced: true}, {u: obj("v1", "Secret", "shop-preview", "b"), namespaced: true}},
 		namespaces: []string{"shop-preview", "shop-preview"}},
-	{name: "a cluster-scoped object in another cluster", objs: []object{{u: obj("rbac.authorization.k8s.io/v1", "ClusterRole", "x", "reader")}},
+	{name: "a cluster-scoped object", objs: []object{{u: obj("rbac.authorization.k8s.io/v1", "ClusterRole", "x", "reader")}},
 		namespaces: []string{""}},
-	{name: "a cluster-scoped object in the installation's cluster", own: true, objs: []object{{u: obj("rbac.authorization.k8s.io/v1", "ClusterRole", "", "reader")}},
-		want: []string{"ClusterRole/reader: it is cluster-scoped, and this installation's cluster takes namespaced objects only"}},
-	{name: "a Namespace", objs: []object{{u: obj("v1", "Namespace", "", "prod")}},
-		want: []string{"Namespace/prod: the environment's namespace is the environment's own; a render may not hold a Namespace"}},
-	{name: "another namespace", objs: []object{{u: obj("v1", "ConfigMap", "kube-system", "a"), namespaced: true}},
-		want: []string{"ConfigMap/a in namespace kube-system: it names a namespace other than the environment's, shop-preview"}},
+	{name: "a Namespace, and an object of another namespace", objs: []object{{u: obj("v1", "Namespace", "", "prod")}, {u: obj("v1", "ConfigMap", "kube-system", "a"), namespaced: true}},
+		namespaces: []string{"", "kube-system"}},
 	{name: "an object twice", objs: []object{{u: obj("v1", "ConfigMap", "", "a"), namespaced: true}, {u: obj("v1", "ConfigMap", "shop-preview", "a"), namespaced: true}},
 		want: []string{"ConfigMap/a in namespace shop-preview: rendered twice"}},
 	{name: "the same name in two versions", objs: []object{{u: obj("apps/v1", "Deployment", "", "a"), namespaced: true}, {u: obj("apps/v1beta1", "Deployment", "", "a"), namespaced: true}},
 		want: []string{"Deployment/a in namespace shop-preview: rendered twice"}},
 	{name: "a name in two kinds", objs: []object{{u: obj("v1", "ConfigMap", "", "a"), namespaced: true}, {u: obj("v1", "Secret", "", "a"), namespaced: true}},
 		namespaces: []string{"shop-preview", "shop-preview"}},
-	{name: "every refusal named", own: true, objs: []object{{u: obj("v1", "Namespace", "", "a")}, {u: obj("v1", "ConfigMap", "other", "b"), namespaced: true}},
-		want: []string{"Namespace/a: the environment's namespace is the environment's own; a render may not hold a Namespace",
-			"ConfigMap/b in namespace other: it names a namespace other than the environment's, shop-preview"}},
+	{name: "every refusal named", objs: []object{{u: obj("v1", "ConfigMap", "", "a"), namespaced: true}, {u: obj("v1", "ConfigMap", "", "a"), namespaced: true},
+		{u: obj("v1", "Secret", "", "b"), namespaced: true}, {u: obj("v1", "Secret", "", "b"), namespaced: true}},
+		want: []string{"ConfigMap/a in namespace shop-preview: rendered twice", "Secret/b in namespace shop-preview: rendered twice"}},
 }
 
 func TestCheck(t *testing.T) {
 	for _, tt := range checkTests {
 		t.Run(tt.name, func(t *testing.T) {
-			e := env
-			e.Own = tt.own
-			accepted, got := check(e, tt.objs)
+			accepted, got := check(env, tt.objs)
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("check() = %q, want %q", got, tt.want)
 			}

@@ -38,8 +38,8 @@ func Decode(render []byte) ([]*unstructured.Unstructured, error) {
 	}
 }
 
-// Apply delivers rendered to env: it checks every object first and, when one is refused (ErrRefused), applies
-// nothing. Then it server-side applies each, forcing conflicts, CRDs first, waiting for them to be Established, and the
+// Apply delivers rendered to env: it checks every object first, asking the cluster whether the delivery's credentials
+// may apply each, and, when one is refused (ErrRefused), applies nothing. Then it server-side applies each, forcing conflicts, CRDs first, waiting for them to be Established, and the
 // rest in Helm's install order, and returns what it applied, in order: the environment's new inventory, which it
 // records before it prunes the previous one's leftovers. When an apply fails partway, it returns what it had applied
 // with the error, which the inventory adds to the previous one's, so nothing applied is ever forgotten.
@@ -61,6 +61,9 @@ func (c *Cluster) apply(ctx context.Context, env Environment, renderedObjects []
 		return nil, err
 	}
 	order(objs)
+	if refusals := c.permitted(ctx, objs); len(refusals) > 0 {
+		return nil, fmt.Errorf("%w: %s", ErrRefused, strings.Join(refusals, "; "))
+	}
 	refs := make([]Ref, 0, len(objs))
 	waited := false
 	for _, o := range objs {

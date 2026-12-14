@@ -746,11 +746,11 @@
           "properties": {
             "default": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "max": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             }
           }
         },
@@ -766,7 +766,7 @@
             },
             "retention": {
               "type": "string",
-              "pattern": "^(([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+)?$"
+              "pattern": "^(([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+)?$"
             }
           }
         },
@@ -823,11 +823,11 @@
         },
         "timeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "idleTimeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "maxTurns": {
           "type": "integer",
@@ -835,7 +835,7 @@
         },
         "shellTimeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "maxTokens": {
           "type": "integer",
@@ -860,7 +860,7 @@
           "properties": {
             "timeout": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "resources": {
               "type": "object"
@@ -873,7 +873,7 @@
           "properties": {
             "timeout": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "resources": {
               "type": "object"
@@ -882,11 +882,11 @@
         },
         "healthInterval": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "driftInterval": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "backoff": {
           "type": "object",
@@ -894,7 +894,7 @@
           "properties": {
             "initial": {
               "type": "string",
-              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "retries": {
               "type": "integer",
@@ -904,7 +904,7 @@
         },
         "teardownTimeout": {
           "type": "string",
-          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "clusters": {
           "type": "object",
@@ -932,46 +932,6 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "enabled": {
-              "type": "boolean"
-            },
-            "podSecurity": {
-              "enum": [
-                "restricted",
-                "baseline",
-                "privileged"
-              ]
-            },
-            "namespaceLabels": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "string"
-              }
-            },
-            "ingressFrom": {
-              "type": "array",
-              "items": {
-                "type": "object"
-              }
-            },
-            "resources": {
-              "type": "object"
-            },
-            "quota": {
-              "type": "object",
-              "additionalProperties": {
-                "type": [
-                  "string",
-                  "number"
-                ]
-              }
-            },
-            "rules": {
-              "type": "array",
-              "items": {
-                "type": "object"
-              }
-            },
             "repositories": {
               "type": "array",
               "items": {

@@ -138,8 +138,6 @@ var parseEnvironmentsTests = []struct {
 		wantErr: "/cobranch.yaml: line 4: dependsOn must list one or more roots' names"},
 	{name: "roots that depend on each other in a circle, across kinds", settings: "delivery:\n  roots:\n    terraform:\n      cloud: {path: infra, dependsOn: [app]}\n    kustomize:\n      crds: {path: crds, dependsOn: [cloud]}\n    manifests:\n      app: {path: deploy, dependsOn: [crds]}\n",
 		wantErr: "/cobranch.yaml: line 3: roots depend on each other in a circle: cloud, then app, then crds, then cloud"},
-	{name: "namespace labels in the installation's cluster", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      kubernetes:\n        namespace: shop\n        namespaceLabels: {tier: web}\n",
-		wantErr: "/cobranch.yaml: line 10: namespaceLabels needs a clusterSecretID: the installation's own cluster labels its namespaces itself"},
 }
 
 func TestParseSettingsEnvironments(t *testing.T) {

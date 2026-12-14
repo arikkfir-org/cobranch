@@ -67,7 +67,7 @@
   <h2>Where the pods run</h2>
   <ul class="know">
     <li><b>A namespace per organization,</b> made with its first run or task (<code>jobcluster.Prepare</code>). Its NetworkPolicies admit no ingress, and egress only to DNS, the internet, and the installation's REST, GraphQL and Git servers.</li>
-    <li><b>Delivery targets are fenced separately.</b> In the installation's own cluster, <code>incluster</code> makes each environment's namespace and applies as an account bound there alone. In another cluster, <code>remote</code> opens the kubeconfig an organization secret holds, from addresses the chart's values admit.</li>
+    <li><b>Delivery targets are bounded by their cluster's RBAC.</b> In the installation's own cluster, <code>incluster</code> applies as the ServiceAccount the installation names for a listed repository, and delivers for no other. In another cluster, <code>remote</code> opens the kubeconfig an organization secret holds, from addresses the chart's values admit.</li>
     <li><b>Outbound calls are filtered.</b> <code>egress</code> refuses webhook receivers and cluster addresses inside ranges the operator excludes.</li>
   </ul>
 </section>

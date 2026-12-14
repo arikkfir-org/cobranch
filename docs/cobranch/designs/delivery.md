@@ -85,14 +85,14 @@ The Git server records each tip’s parsed file in the push’s transaction
 - **`branches`** takes the patterns jobs' `branches` take: `*` within a segment, `**` across them. A branch may match
   several targets, and gets an environment in each.
 - **`clusterSecretID`** is a secret's ID, the secret holding a kubeconfig with one context ([Other clusters](#other-clusters)).
-  Without it, the target is this installation's own cluster ([This installation's
-  cluster](#this-installations-cluster)), which takes only what its operator lets in
-  ([Listed repositories](#listed-repositories)).
-- **`namespace`** is required, and renders to a DNS label: an environment owns exactly one namespace.
+  Without it, the target is this installation's own cluster, which takes only the repositories its operator listed
+  ([This installation's cluster](#this-installations-cluster)).
+- **`namespace`** is required, and renders to a DNS label: the namespace an object takes when it names none. A render
+  may hold objects of other namespaces, and cluster-scoped ones, wherever the delivery's credentials may apply them.
 - **`url`** is optional: where the target's environments answer, an `http` or `https` address, which the Console shows
   and opens. Cobranch routes nothing to it; the render's own ingress does. It takes the variables but the commit's, since
   an environment keeps one address, and follows `main`'s file: changing it there moves every environment's at once.
-- **`namespaceLabels`** is optional, and only for a target with a `clusterSecretID`: the labels Cobranch writes on a namespace it
+- **`namespaceLabels`** is optional: the labels Cobranch writes on a namespace it
   makes for one of the target's environments, beside its own, so the namespace meets that cluster's conventions (its Pod
   Security level, the labels its gateway or its policies select namespaces by). Keys and values are literal: they take no
   variables, and a `${…}` in one is refused. Keys under `cobranch.dev` and its subdomains, keys under exactly `kubernetes.io`
@@ -196,12 +196,15 @@ needs no namespace.
 Every check runs before the first apply, so a render with one refused object changes nothing. Pruning deletes only
 objects that still carry the environment’s label, and never a CRD.
 
-- **Every object is checked before any is applied.** A namespaced object without a namespace takes the environment's;
-  one naming another is refused. A cluster-scoped object is refused in a namespace Cobranch fences in this
-  installation's cluster; for a [listed repository](#listed-repositories) and in another cluster, the RBAC of the
-  delivery's credentials decides. A `Namespace` is refused everywhere: the environment's namespace is the environment's. So
-  is an object of a kind the cluster doesn't serve, or one rendered twice, and a render with a refused object applies
-  nothing.
+- **Every object is checked before any is applied.** A namespaced object without a namespace takes the environment's.
+  An object of a kind the cluster doesn't serve, or one rendered twice, is refused, and a render with a refused object
+  applies nothing.
+- **The cluster's RBAC is the boundary, not Cobranch.** A render may hold any kind, a `Namespace` included, in any
+  namespace, and cluster-scoped objects: what the delivery's credentials may apply, applies
+  ([ENG-386](https://linear.app/arikkfir/issue/ENG-386)). Before the first apply the controller asks the cluster about
+  each object, with a dry run of its apply, and refuses the render, naming the object and the cluster's reason, when
+  the credentials may not apply one, so a render the cluster would stop halfway applies nothing. An object whose
+  namespace or kind only the same render makes can't be asked about yet; the apply itself reports it.
 - **Ownership.** Every object carries the label `cobranch.dev/environment` with the environment's ID. An object that
   already exists with another environment's is refused, always. One that exists without the label is refused too,
   unless its root adopts ([Adoption](#adoption)). So is one the delivery's credentials may not read, since Cobranch
@@ -380,50 +383,19 @@ completions) and when its cluster created it, which the Console shows as its Rea
 
 ### This installation's cluster
 
-**In this installation’s cluster, an environment gets a namespace Cobranch makes and fences**
-
-![In this installation’s cluster, an environment gets a namespace Cobranch makes and fences](delivery/in-cluster.svg)
-
-The controller applies as the delivery account, never as itself, so an environment’s manifests can do only what
-`<release>-delivery` allows, and only in its own namespace. It is off by default: `delivery.inCluster.enabled: false`
-renders none of it.
-
-- **The controller makes the namespace,** labelled with the installation and the environment, enforcing the chart's Pod
-  Security level, `restricted` by default. A namespace that exists without those labels is refused, so a repository
-  can't deliver into `kube-system`, another installation's namespaces or another organization's. So is one named as job
-  namespaces are, starting with `jobs.namespacePrefix`, which the controller tells by their names.
-- **It fences it:** NetworkPolicies admitting traffic only from the namespace itself and from the namespaces
-  `delivery.inCluster.ingressFrom` selects (the operator's Gateway, typically), and letting it out only to DNS and to
-  every address outside `jobs.egress.except`, so an environment reaches neither Cobranch's PostgreSQL nor the cloud's
-  metadata server; a LimitRange and an optional ResourceQuota from `delivery.inCluster.resources` and `quota`.
-- **It applies as `<release>-delivery`,** a ServiceAccount it impersonates, bound in each environment namespace to the
-  ClusterRole of the same name (`admin`'s rules but NetworkPolicy writes, and `delivery.inCluster.rules` for the
-  cluster's CRDs), so a render can do only what a namespace's admin can, there. A render that holds a NetworkPolicy,
-  LimitRange or ResourceQuota is refused, since it would widen the fence, and the admission policy keeps the account off
-  them and off the controller's RoleBindings there, whatever the role grants.
-- **Namespaces outlive an uninstall:** an environment's namespace is the environment's, not the release's, and its
-  teardown deletes it.
-- **`delivery.inCluster.enabled: false`,** the default, renders none of it, and targets without a `clusterSecretID` fail with
-  `this installation requires a clusterSecretID on every target`, but those of [listed repositories](#listed-repositories). An installation that hosts many organizations, such as a hosted
-  service, leaves it off: any organization's target could then make namespaces of any free name.
-
-### Listed repositories
-
-**An operator lets chosen repositories deliver into the installation's own cluster, each as an account of the operator's**
+**The installation's own cluster takes only the repositories its operator listed, each as an account of the operator's**
 
 ```mermaid
 flowchart LR
   T["Target without a<br/>clusterSecretID"] --> L{"Is its repository in<br/>delivery.inCluster.repositories?"}
   L -- yes --> A["The controller applies as the<br/>entry's ServiceAccount"]
   A --> R["The cluster's RBAC for that account<br/>decides what applies, and where"]
-  L -- no --> E{"delivery.inCluster.enabled?"}
-  E -- yes --> F["A namespace Cobranch makes and fences,<br/>as the delivery account"]
-  E -- no --> X["The delivery fails: this installation<br/>requires a clusterSecretID on every target"]
+  L -- no --> X["The delivery fails: this installation<br/>requires a clusterSecretID on every target"]
 ```
 
 An operator who runs their own repositories on an installation that hosts other organizations too needs no second
-cluster for them: `delivery.inCluster.repositories` lists those repositories, by ID, each with a ServiceAccount, whatever
-`delivery.inCluster.enabled` says ([ENG-384](https://linear.app/arikkfir/issue/ENG-384)).
+cluster for them: `delivery.inCluster.repositories` lists those repositories, by ID, each with a ServiceAccount
+([ENG-384](https://linear.app/arikkfir/issue/ENG-384)). Every other repository brings a cluster of its own.
 
 - **An entry is a repository's ID and a ServiceAccount,** `{id, serviceAccount: {namespace, name}}`. The ID, not the
   slug: a slug can be renamed, and taken by another repository afterwards. Several repositories may share an account.
@@ -431,22 +403,22 @@ cluster for them: `delivery.inCluster.repositories` lists those repositories, by
   listed account and no other. For a listed repository, targets without a `clusterSecretID` apply, prune, read health
   and tear down as it.
 - **The account and what it may do are the operator's.** Cobranch makes no ServiceAccount, Role or RoleBinding for a
-  listed repository, and fences nothing: no NetworkPolicy, LimitRange, quota or Pod Security level. It uses the
-  environment's namespace as it is, which the account must be able to read, and makes a missing one only where the
-  account may make namespaces, as it does in [other clusters](#other-clusters). The cluster's RBAC for the account is
-  the whole boundary: cluster-scoped objects apply where it allows them.
-- **The list is the operator's alone.** No API, page or message shows it. A repository that isn't listed delivers as
-  `delivery.inCluster.enabled` says: on, into a namespace Cobranch fences, as every repository does; off, it fails as
-  it always did, with `this installation requires a clusterSecretID on every target`. The message says what the
-  target lacks, not that other repositories are let in.
+  listed repository, and fences nothing: no NetworkPolicy, LimitRange, quota or Pod Security level
+  ([ENG-386](https://linear.app/arikkfir/issue/ENG-386)). It uses the environment's namespace as it is, which the
+  account must be able to read, and makes a missing one only where the account may make namespaces, as it does in
+  [other clusters](#other-clusters). The cluster's RBAC for the account is the whole boundary.
+- **The list is the operator's alone.** No API, page or message shows it. A repository that isn't listed fails with
+  `this installation requires a clusterSecretID on every target`: the message says what the target lacks, not that
+  other repositories are let in.
 - **Listing is trusting:** a listed repository's branches deliver whatever the account may apply. List only
   repositories whose members the operator trusts with that account, and grant it no more than they need.
-- **A repository taken off the list** delivers as one that was never listed. With `delivery.inCluster.enabled: false`
-  its next deliveries fail, and its teardowns of environments that still hold objects, with the same message: what it
-  delivered stays in the cluster, the operator's to remove, so tear its environments down first, while it is still
-  listed. With `delivery.inCluster.enabled: true` it goes on delivering, as the delivery account in a namespace
-  Cobranch fences, which refuses a namespace Cobranch didn't make: taking a repository off the list revokes its
-  delivery into this cluster only where `enabled` is off.
+- **A repository taken off the list** fails its next deliveries, and its teardowns of environments that still hold
+  objects, with the same message: what it delivered stays in the cluster, the operator's to remove. Tear its
+  environments down first, while it is still listed.
+- **Fencing is the operator's.** An installation used to make and fence a namespace for every environment of every
+  repository (`delivery.inCluster.enabled`), refusing whatever would widen the fence. That mode is gone: an operator
+  who wants an account held to a namespace, a quota or a network policy says so in the cluster, with the tools the
+  cluster already has, and Cobranch applies within it.
 
 ### Other clusters
 
@@ -466,10 +438,9 @@ a private cluster’s range.
   nothing more.
 - **Opened with the installation's secrets key,** as jobs' secrets are, for the target alone, and kept open for the next
   delivery to the same kubeconfig: a changed secret is a new cluster.
-- **The namespace** is created when missing, if the kubeconfig may, and labelled as the in-cluster one is, with the
-  target's `namespaceLabels` beside; one that carries another environment's label is refused, and teardown deletes it
-  only if Cobranch created it. In this installation's own cluster a target sets no labels: the chart's Pod Security
-  level is the installation's to set, not a repository's.
+- **The namespace** is created when missing, if the kubeconfig may, and labelled as the installation's and the
+  environment's, with the target's `namespaceLabels` beside; one that carries another environment's label is refused,
+  and teardown deletes it only if Cobranch created it.
 - **Reaching it** is the controller's, never a job pod's, and only outside `jobs.egress.except`, checked at each address
   the controller dials, through no proxy: a kubeconfig can't point the controller at the installation's own network or
   the cloud's metadata server. `delivery.clusters.allowedCIDRs` admits a private cluster's control plane, and the
@@ -546,13 +517,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 
 | Value | Default | What it sets |
 | --- | --- | --- |
-| `delivery.inCluster.enabled` | `false` | Whether targets without a `clusterSecretID` deliver into this installation's cluster; needs `jobs.podsEnabled` |
-| `delivery.inCluster.podSecurity` | `restricted` | The Pod Security level environment namespaces enforce |
-| `delivery.inCluster.namespaceLabels` | None | More labels for environment namespaces |
-| `delivery.inCluster.ingressFrom` | None | Namespace selectors admitted into environment namespaces, such as the Gateway's |
-| `delivery.inCluster.resources`, `quota` | Requests 100m, 128Mi; memory limit 2Gi; no quota | Each environment namespace's LimitRange and ResourceQuota |
-| `delivery.inCluster.rules` | None | More rules for the delivery role: the kinds of the cluster's CRDs renders may hold |
-| `delivery.inCluster.repositories` | None | The repositories that deliver into this installation's cluster whatever `enabled` says, each `{id, serviceAccount: {namespace, name}}`: the controller applies as that account, which the operator makes and grants ([Listed repositories](#listed-repositories)); needs `jobs.podsEnabled` |
+| `delivery.inCluster.repositories` | None | The repositories that deliver into this installation's cluster, each `{id, serviceAccount: {namespace, name}}`: the controller applies as that account, which the operator makes and grants ([This installation's cluster](#this-installations-cluster)); needs `jobs.podsEnabled` |
 | `delivery.render.timeout`, `resources` | 10m; requests 100m, 256Mi, memory limit 1Gi | Render pods |
 | `delivery.healthInterval` | 15s | How often a Progressing environment's health is read again |
 | `delivery.driftInterval` | 10m | How often each environment no delivery works on is compared with its cluster, and re-applied when it drifted, or torn down once its branch or target is gone |
@@ -579,8 +544,8 @@ Git’s, and deliveries are history themselves. Every row carries `org_id`.
 
 ![Five pull requests, each keeping main working; three wait for a part of jobs](delivery/rollout.svg)
 
-An operator upgrading to the fourth who wants delivery into this cluster sets `delivery.inCluster.enabled: true`, which
-grants the chart’s delivery RBAC.
+Delivery into this cluster started with the fourth, in namespaces Cobranch fenced for every repository; since
+[ENG-386](https://linear.app/arikkfir/issue/ENG-386) it is for listed repositories only, as their operator's accounts.
 
 - **The first two need nothing of jobs:** the schema, rendering and `cobranch render`, then applying, pruning and
   health, tested against a real API server. Nothing delivers until the fourth.
@@ -589,9 +554,7 @@ grants the chart’s delivery RBAC.
   target or widens its `branches` makes the other branches' environments from the fifth on; until then, from each
   branch's next push.
 - **The fourth delivers into this installation's cluster, with the operator's consent:** the controller renders,
-  applies, prunes and follows health, and `delivery.inCluster.enabled: true` grants it namespaces, `bind` on the
-  delivery roles and impersonation. Off, the default, those deliveries fail, saying so, and targets with a `clusterSecretID`
-  wait for the fifth.
+  applies, prunes and follows health. Targets with a `clusterSecretID` wait for the fifth.
 - **The fifth delivers into other clusters, tears down and resyncs,** and closes
   [ENG-218](https://linear.app/arikkfir/issue/ENG-218): targets with a `clusterSecretID` deliver through their kubeconfigs;
   deleting a branch, or `main` dropping a target, tears its environments down; and the schedule re-applied every
@@ -605,12 +568,17 @@ grants the chart’s delivery RBAC.
 - **A branch can deliver anything its target's credential allows,** since its roots are its own, until phase 2 pins job
   security for delivery too; `main`'s targets keep a feature branch off production, and the outside-push gate keeps
   strangers out.
-- **In this installation's cluster, environments are the operator's capacity and exposure.** Without
-  `delivery.inCluster.quota`, one organization's environments can fill the nodes, and a LoadBalancer Service costs
-  money: an operator hosting many organizations sets a quota.
-- **Fencing needs a cluster that enforces NetworkPolicies,** as jobs' does.
 - **A listed repository is as strong as its account.** Cobranch fences nothing for it, so an account granted
-  cluster-wide rights hands them to every branch a target of that repository matches.
+  cluster-wide rights hands them to every branch a target of that repository matches, and its environments are the
+  operator's capacity and exposure: quotas and network policies are the operator's to set.
+- **A namespace a render holds is the environment's to prune.** A delivery that stops rendering a `Namespace` it
+  applied or adopted deletes it, and everything in it.
+- **An upgrade from a version with `delivery.inCluster.enabled` fails its values' check,** naming the keys that are
+  gone: remove them, and list the repositories that should keep delivering into this cluster, each with an account.
+  The namespaces the old mode made stay as they are, with their NetworkPolicies, quotas and RoleBindings and with the
+  label that names their environment. A repository that is listed keeps its environments in them, once its account
+  may read and change them, and tearing such an environment down deletes its namespace, as before. A repository left
+  off the list delivers no more, and its namespaces are the operator's to keep or delete.
 - **Forced server-side apply takes fields back** from controllers that set what the repository also declares, such as an
   autoscaler's `replicas`: leave such fields out of the manifests.
 - **CRDs outlive their environments,** by design; they are deleted by hand.
@@ -630,8 +598,8 @@ grants the chart’s delivery RBAC.
 | One principal per target, holding only Secret reader on its cluster's secret | The jobs model: least privilege, audit by name | Proposed |
 | Other clusters through a kubeconfig secret: `https` with an inline CA, a token or a client certificate given inline; no exec plugins, auth providers, files, insecure TLS or proxies; dialled only outside `jobs.egress.except` | No new credential store; the other cluster's RBAC bounds it; the controller runs nothing, reads nothing of its own disk, and reaches nothing of the installation's network for a repository | Proposed |
 | An environment's cluster, as its namespace, is fixed when it is made | Moving objects between clusters takes a teardown in one and a delivery in the other; renaming the target does both | Proposed |
-| This installation's cluster in namespaces the controller makes, fences and applies to as an impersonated, namespace-bound account, off by default | Grants renders nothing cluster-wide; off until an operator consents, since any organization's target can then make a namespace of any free name | Agreed: off by default, a reversible default (Open question 3) |
-| Chosen repositories deliver into this installation's cluster as ServiceAccounts the operator names, unfenced, listed in the chart's values by repository ID | An operator's own repositories need no second cluster; the cluster's RBAC, which the operator already runs, is the boundary; rejected: a list of slugs (a slug can change hands), one shared account (every listed repository would hold the widest grant), and saying the list exists to repositories outside it | Agreed ([ENG-384](https://linear.app/arikkfir/issue/ENG-384)) |
+| The cluster's RBAC, of the delivery's credentials, bounds what a delivery applies; Cobranch refuses no kind or namespace and fences none, and asks the cluster about every object before it applies the first | One boundary, the one the cluster's operator already runs, in this installation's cluster as in any other; rejected: Cobranch's own fence for every repository (it grew a second permission model, and made a hosted installation choose between every tenant in its cluster and none) | Agreed ([ENG-386](https://linear.app/arikkfir/issue/ENG-386)) |
+| Chosen repositories deliver into this installation's cluster as ServiceAccounts the operator names, listed in the chart's values by repository ID | An operator's own repositories need no second cluster; the cluster's RBAC, which the operator already runs, is the boundary; rejected: a list of slugs (a slug can change hands), one shared account (every listed repository would hold the widest grant), and saying the list exists to repositories outside it | Agreed ([ENG-384](https://linear.app/arikkfir/issue/ENG-384)) |
 | Renders kept in the database, beside the delivery, rather than in the object store | The REST server, which takes the upload, holds no object store; a render is at most 16 MiB, and the controller's sweep deletes old ones | Proposed |
 | The upload is a `POST` of a delivery's number, creating its render once | The API's routes name deliveries by number, and a `PUT` would need `If-Match` for a resource the token can't read | Proposed |
 | The render pod's token also reads its repository | The checkout fetches the commit with it, as a run's token does; one token per pod | Proposed |
@@ -651,9 +619,9 @@ grants the chart’s delivery RBAC.
    a branch from testing its own chart changes; targets from the branch would let it deliver anywhere.
 2. **Do renders run in the organization's job namespace, rather than in the controller?** Recommended: yes. It costs a
    pod's start, seconds per delivery, and buys the jobs' sandbox for code the repository controls.
-3. **Is delivery into this installation's cluster on by default?** Taken: off for now, `true` one value away, fenced as
-   above, for an operator who hosts one organization or trusts every organization with namespaces of any free name.
-   Whether a hosted installation hosts its tenants' workloads is the owner's to decide.
+3. **Is delivery into this installation's cluster on by default?** Settled: it is for the repositories the operator
+   lists, and no other ([ENG-384](https://linear.app/arikkfir/issue/ENG-384),
+   [ENG-386](https://linear.app/arikkfir/issue/ENG-386)).
 4. **Does every environment self-heal by default?** Recommended: yes, every 10 minutes. The alternative, reporting drift
    without fixing it, needs a diff view this slice defers.
 
