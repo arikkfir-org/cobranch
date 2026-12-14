@@ -26,6 +26,8 @@ const (
 	PrefixOAuthAccess = "cbo_"
 	// PrefixOAuthRefresh starts an app's refresh token, which gets it new tokens.
 	PrefixOAuthRefresh = "cbf_"
+	// PrefixWebhookSecret starts a webhook's signing secret, which its receiver checks each post's signature with.
+	PrefixWebhookSecret = "cbw_"
 )
 
 const (

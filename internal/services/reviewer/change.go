@@ -35,7 +35,7 @@ func (rv *review) settings(ctx context.Context) (git.ReviewSettings, *harness.Ki
 		endKit := ending(agents.TaskFailed, settingsPath+" doesn't parse: "+err.Error())
 		return git.ReviewSettings{}, &endKit, nil
 	}
-	if !s.Enabled || !slices.ContainsFunc(s.Branches, func(p string) bool { return jobs.Match(p, rv.task.Branch) }) {
+	if !s.Enabled || !jobs.MatchList(s.Branches, rv.task.Branch) {
 		endKit := ending(agents.TaskFailed, settingsPath+" no longer has the AI reviewer review branch "+rv.task.Branch+".")
 		return git.ReviewSettings{}, &endKit, nil
 	}

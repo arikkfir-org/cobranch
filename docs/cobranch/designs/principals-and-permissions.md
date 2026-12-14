@@ -288,7 +288,7 @@ catalog, at the organization: issues add `issues.read`, `issues.write` and `issu
 ([public access](public-access.md#how-a-read-is-answered)), and delivery and agents theirs in their own designs. Artifacts add
 `artifacts.create` at the repository and the rest on an artifact, a person, a repository or the organization
 ([artifacts](artifacts.md#access)). The API lists the permissions a role may hold with a label for people and the area
-each is about (Organization, Repositories, Reviews, Issues, Agents, Secrets, Artifacts), which the Console's role editor
+each is about (Organization, Repositories, Reviews, Issues, Agents, Secrets, Webhooks, Artifacts), which the Console's role editor
 ticks; a test keeps every such permission labelled.
 
 | Permission | Allows |
@@ -320,6 +320,7 @@ ticks; a test keeps every such permission labelled.
 | `jobs.run` | Start manual jobs; re-run and cancel runs |
 | `secrets.manage` | Add, replace and delete secrets in the organization's or a repository's settings |
 | `secrets.read` | Receive a secret's value in one's job runs and agent tasks; no API returns a value |
+| `webhooks.manage` | Add, change and delete the organization's or a repository's webhooks, replace their signing secrets and read their deliveries ([MCP server](mcp-server.md#events)) |
 | `artifacts.create` | Attach new artifacts to a repository ([artifacts](artifacts.md#access)) |
 | `artifacts.list` | See artifacts in lists without opening them; on a person, a repository or an organization |
 | `artifacts.read` | View an artifact, its versions and who reaches it |

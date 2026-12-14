@@ -72,6 +72,9 @@ func TestParseSettingsJobs(t *testing.T) {
 				{Name: "a", On: jobs.Triggers{Manual: &jobs.ManualTrigger{}}, Script: "a", Permissions: jobs.DefaultPermissions, Checkout: true},
 				{Name: "z", On: jobs.Triggers{Manual: &jobs.ManualTrigger{}}, Script: "z", Permissions: jobs.DefaultPermissions, Checkout: true},
 			}},
+		{name: "a push to every branch but main", repository: defaults,
+			settings: "jobs:\n  ci/build:\n    on:\n      push:\n        branches: [\"**\", \"!main\"]\n    script: make build\n",
+			jobs:     []jobs.Job{buildJob(func(j *jobs.Job) { j.On = jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"**", "!main"}}} })}},
 		{name: "every setting of a script", repository: defaults,
 			settings: "jobs:\n  ci/build:\n    on:\n      push:\n        branches: [main, \"release/**\"]\n      tag: {tags: [\"v*\"]}\n" +
 				"    script: make build\n    image: golang:1.27\n    secrets:\n      API_TOKEN: " + secretID + "\n" +
@@ -133,6 +136,10 @@ func TestParseSettingsRefused(t *testing.T) {
 		{name: "no trigger", settings: "jobs:\n  a:\n    script: x\n", wantErr: "/cobranch.yaml: line 3: job a needs on, naming what triggers it"},
 		{name: "an empty on", settings: "jobs:\n  a:\n    on: {}\n    script: x\n", wantErr: "/cobranch.yaml: line 3: job a needs a trigger under on"},
 		{name: "a misspelt trigger", settings: "jobs:\n  a:\n    on: {pushed: }\n    script: x\n", wantErr: `/cobranch.yaml: line 3: on takes no "pushed"`},
+		{name: "a push's bare exclusion", settings: "jobs:\n  a:\n    on:\n      push:\n        branches: [\"!\"]\n    script: x\n",
+			wantErr: `/cobranch.yaml: line 5: branches lists a bare !, which excludes nothing: write the pattern it excludes after it, such as "!main"`},
+		{name: "a tag's unquoted exclusion", settings: "jobs:\n  a:\n    on:\n      tag:\n        tags:\n          - !nightly\n    script: x\n",
+			wantErr: `/cobranch.yaml: line 6: tags: quote a pattern that starts with !, such as "!nightly"`},
 		{name: "no work", settings: "jobs:\n  a:\n    on: {push: }\n", wantErr: "/cobranch.yaml: line 3: job a needs exactly one of pod, script, webhook or agent"},
 		{name: "two kinds of work", settings: "jobs:\n  a:\n    on: {push: }\n    script: x\n    pod: {containers: [{name: a, image: b}]}\n",
 			wantErr: "/cobranch.yaml: line 3: job a needs exactly one of pod, script, webhook or agent"},

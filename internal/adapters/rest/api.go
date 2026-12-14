@@ -45,6 +45,8 @@ type api struct {
 	overview Overview
 	// idTokens is the service of the organizations' issuers; nil serves none.
 	idTokens IDTokens
+	// webhooks is the service of the organizations' and repositories' webhooks; nil serves none.
+	webhooks Webhooks
 	// pages records the Console's page views.
 	pages pageMetrics
 }
@@ -68,7 +70,7 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 		opt(&o)
 	}
 	a := api{version: version, sessions: sessions, orgs: organizations, repos: repositories, code: code, issues: issues, chats: chats, agents: agents,
-		secrets: secrets, mirrors: mirrors, publication: publication, artifacts: artifacts, overview: overview, idTokens: o.idTokens, pages: newPageMetrics(o.meter)}
+		secrets: secrets, mirrors: mirrors, publication: publication, artifacts: artifacts, overview: overview, idTokens: o.idTokens, webhooks: o.webhooks, pages: newPageMetrics(o.meter)}
 	strict := NewStrictHandlerWithOptions(a, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
 		ResponseErrorHandlerFunc: internalError,

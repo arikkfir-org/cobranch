@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -179,7 +178,7 @@ func (r aiReviewer) reviews(branch string) error {
 	switch {
 	case r.offErr != nil:
 		return r.offErr
-	case !r.settings.Enabled || !slices.ContainsFunc(r.settings.Branches, func(p string) bool { return jobs.Match(p, branch) }):
+	case !r.settings.Enabled || !jobs.MatchList(r.settings.Branches, branch):
 		return code.ErrReviewOff
 	}
 	return nil
