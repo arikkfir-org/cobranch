@@ -1,6 +1,6 @@
 // Package incluster delivers into the installation's own cluster, for the repositories its operator listed: the
-// controller applies, prunes, reads and tears down as the ServiceAccount the operator named for the repository, which
-// it impersonates. The cluster's RBAC for that account is the whole boundary: Cobranch makes, binds and fences nothing
+// controller applies, prunes, reads and tears down as the ServiceAccount the operator named for the environment, or else
+// for the repository, which it impersonates. The cluster's RBAC for that account is the whole boundary: Cobranch makes, binds and fences nothing
 // there (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "This installation's
 // cluster").
 package incluster
@@ -15,17 +15,30 @@ import (
 	"cobranch.dev/internal/services/deliverer"
 )
 
-// Repositories are the repositories the operator lets deliver into the cluster, each with the cluster as it delivers
-// into it: deliverer.OwnCluster.
-type Repositories map[uuid.UUID]deliverer.Target
+// Repositories are the repositories the operator lets deliver into the cluster, each with the cluster as its
+// environments deliver into it: deliverer.OwnCluster.
+type Repositories map[uuid.UUID]Repository
+
+// Repository is the cluster as a listed repository delivers into it: as Account, unless the environment's name is in
+// Environments, which then delivers as that account of its own. A nil Account leaves every other environment out.
+type Repository struct {
+	Account      deliverer.Target
+	Environments map[string]deliverer.Target
+}
 
 var _ deliverer.OwnCluster = Repositories(nil)
 
-// Target is the cluster as repository repoID delivers into it; false for one the operator didn't list
-// (deliverer.OwnCluster).
-func (r Repositories) Target(repoID uuid.UUID) (deliverer.Target, bool) {
-	target, listed := r[repoID]
-	return target, listed
+// Target is the cluster as repository repoID delivers its environments named environmentName into it; false for a
+// repository the operator didn't list, or listed without an account for that environment (deliverer.OwnCluster).
+func (r Repositories) Target(repoID uuid.UUID, environmentName string) (deliverer.Target, bool) {
+	repository, listed := r[repoID]
+	if !listed {
+		return nil, false
+	}
+	if target, named := repository.Environments[environmentName]; named {
+		return target, true
+	}
+	return repository.Account, repository.Account != nil
 }
 
 // As is the cluster kube reaches as a repository its operator listed delivers into it: the controller applies, prunes,

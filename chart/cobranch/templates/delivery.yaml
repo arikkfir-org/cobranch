@@ -1,10 +1,15 @@
 {{- /* The repositories the operator lets deliver into this installation's cluster, each as a ServiceAccount of the
-operator's: the controller may act as each such account, and the cluster's RBAC for it, the operator's too, bounds what
+operator's, or as one per environment: the controller may act as each such account, and the cluster's RBAC for it, the operator's too, bounds what
 its repository delivers (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "This
 installation's cluster"). */}}
 {{- $impersonatedAccounts := dict }}
 {{- range include "cobranch.inClusterRepositories" . | fromJsonArray }}
+{{- with .serviceAccount }}
+{{- $_ := set $impersonatedAccounts (printf "%s/%s" .namespace .name) . }}
+{{- end }}
+{{- range .environments }}
 {{- $_ := set $impersonatedAccounts (printf "%s/%s" .serviceAccount.namespace .serviceAccount.name) .serviceAccount }}
+{{- end }}
 {{- end }}
 {{- range $impersonatedAccounts }}
 ---
