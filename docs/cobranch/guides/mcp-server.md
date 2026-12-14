@@ -19,7 +19,7 @@ sequenceDiagram
 
 | | |
 | --- | --- |
-| The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. |
+| The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. Under the Console's host its path is `/mcp`, which no organization's slug may be. |
 | A credential | An API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
 | A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, and `repos.create`, to create repositories; reading a repository's code takes `repo.read` there, which Developer gives. |
 
