@@ -483,6 +483,27 @@ func TestToolsPageByTheirCursor(t *testing.T) {
 	})
 }
 
+// TestOnlyToolsThatTakeACursorAnswerNextCursor holds a page's nextCursor to the tools a client can pass it back to:
+// an answer that pages by cursors of its own, such as the home's, says them in its own properties.
+func TestOnlyToolsThatTakeACursorAnswerNextCursor(t *testing.T) {
+	t.Parallel()
+	_, endpoint := serve(t, "")
+	listed, err := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("ListTools() = %v", err)
+	}
+	for _, tool := range listed.Tools {
+		if tool.OutputSchema == nil {
+			continue
+		}
+		_, answersNextCursor := decodeSchema(t, tool.OutputSchema).Properties["nextCursor"]
+		_, takesCursor := decodeSchema(t, tool.InputSchema).Properties["cursor"]
+		if answersNextCursor != takesCursor {
+			t.Errorf("tool %s: answers nextCursor %t, takes cursor %t; want both or neither", tool.Name, answersNextCursor, takesCursor)
+		}
+	}
+}
+
 // checkCalls makes each of tests' calls as an API key and fails t where its result or the REST API's request differs.
 func checkCalls(t *testing.T, tests []toolCall) {
 	t.Helper()
