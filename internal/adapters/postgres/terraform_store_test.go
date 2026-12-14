@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -470,5 +471,77 @@ func TestDeliveryStoreIssuesIDTokens(t *testing.T) {
 	f.endTerraform(t, d)
 	if err := f.c.IssueDeliveryIDToken(ctx, d.RepoID, d.Number, "sts.example", 9, since, sign); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("IssueDeliveryIDToken() of a delivery that ended = %v, want %v", err, repos.ErrNotFound)
+	}
+}
+
+// kubernetesAfterTerraformFile is terraformFile once its repository adds a Kubernetes root: infra names a namespace,
+// and twin, a second environment of main, names the namespace in %s.
+const kubernetesAfterTerraformFile = `delivery:
+  options:
+    terraform:
+      image: registry.example.com/tools:1
+  roots:
+    terraform:
+      network:
+        path: infra/network
+    manifests:
+      site:
+        path: deploy
+  environments:
+    infra:
+      branches: [main]
+      kubernetes:
+        namespace: infra
+    twin:
+      branches: [main]
+      kubernetes:
+        namespace: %s
+`
+
+// TestDeliveryStoreNamesAnEnvironmentsNamespace has an environment made of Terraform roots alone, which took no
+// namespace, take the one its target names once main adds a Kubernetes root, and keep it from then on; one whose
+// namespace another environment holds is refused, and stays without.
+func TestDeliveryStoreNamesAnEnvironmentsNamespace(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, twinNamespace string
+		wantNamespaces      map[string]string
+		wantRefusal         string
+	}{
+		{name: "each takes its own", twinNamespace: "twin", wantNamespaces: map[string]string{"infra": "infra", "twin": "twin"}},
+		{name: "a held namespace is refused", twinNamespace: "infra", wantNamespaces: map[string]string{"infra": "infra", "twin": ""},
+			wantRefusal: "Namespace infra is environment infra of main's"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			ctx := context.Background()
+			repo := f.website.ID
+			first := strings.Replace(terraformFile, "    previews:\n      branches: [\"feature/**\"]\n", "    twin:\n      branches: [main]\n", 1)
+			f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+				commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", first))
+			f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+				commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-2", fmt.Sprintf(kubernetesAfterTerraformFile, tc.twinNamespace)))
+			envs, err := f.c.Environments(ctx, repo, "")
+			if err != nil || len(envs) != 2 {
+				t.Fatalf("Environments() = %+v, %v, want infra and twin", envs, err)
+			}
+			for _, e := range envs {
+				if want, named := tc.wantNamespaces[e.Target.DisplayName]; !named || e.Namespace != want {
+					t.Errorf("environment %s has namespace %q, want %q", e.Target.DisplayName, e.Namespace, want)
+				}
+			}
+			c, _, err := f.c.Commit(ctx, repo, shaB)
+			if err != nil {
+				t.Fatalf("Commit(b) = %v", err)
+			}
+			refused := slices.ContainsFunc(c.Annotations, func(a code.Annotation) bool {
+				return a.Name == code.DeliveryAnnotation("twin") && a.Status == code.AnnotationFailed && a.Summary == tc.wantRefusal
+			})
+			if refused != (tc.wantRefusal != "") {
+				t.Errorf("Commit(b)'s annotations = %+v, want twin refused: %q", c.Annotations, tc.wantRefusal)
+			}
+		})
 	}
 }

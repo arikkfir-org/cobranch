@@ -36,6 +36,14 @@ RETURNING *;
 -- name: SetNamespaceLabels :exec
 UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND namespace_labels <> @namespace_labels;
 
+-- SetEnvironmentNamespace gives an environment that has no namespace, made while its target had Terraform roots alone,
+-- the cluster and namespace its target now names: nothing of it is anywhere to move. No row for one that has a
+-- namespace, which keeps it for its life.
+-- name: SetEnvironmentNamespace :one
+UPDATE environments SET cluster_secret_id = sqlc.narg(cluster_secret_id), namespace = @namespace
+WHERE id = @id AND namespace = '' AND deleted_at IS NULL
+RETURNING *;
+
 -- SetDriftIntervals keeps how often a target's live environments are compared with their clusters, and their
 -- Terraform roots planned for drift, as the default branch now sets them: null leaves either to the installation.
 -- name: SetDriftIntervals :exec
