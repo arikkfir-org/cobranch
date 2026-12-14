@@ -104,7 +104,7 @@ status](branch-status.md#branch-status), in the same order of rules: Processing 
   agent's reviewers takes the head or anyone has the username. A required person who hasn't approved leaves the branch
   Blocked, naming them, since nothing runs until they review. An approval of the head stands whatever happened since.
   The check comes with its state (kind `reviewer`) and who holds the username, and the status is worked out again as an
-  agent's task moves, as someone reviews or asks for another review, and as the reviewers change. A required reviewer of
+  agent's task moves, as someone reviews or asks for another review, as the reviewers change, and as a username changes hands. A required reviewer of
   the organization's requires its agent this way wherever it reviews.
 - **Changes requested block only from a required reviewer.** Anyone else's request for changes shows, and holds
   nothing.

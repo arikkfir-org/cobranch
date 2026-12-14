@@ -272,14 +272,11 @@ func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID
 }
 
 // changeAgentPrincipal gives the principal of the organization's agent id the name and username c changes, and works out
-// the organization's branches' statuses again for a new name.
+// the organization's branches' statuses again for a new name or username.
 func changeAgentPrincipal(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID, c agents.Change) error {
 	if c.Name != nil {
 		if err := q.RenameAgentPrincipal(ctx, *c.Name, id); err != nil {
 			return fmt.Errorf("renaming agent %s's principal: %w", id, err)
-		}
-		if err := restatusOrg(ctx, q, orgID); err != nil {
-			return err
 		}
 	}
 	if c.Username != nil {
@@ -287,7 +284,10 @@ func changeAgentPrincipal(ctx context.Context, q *queries.Queries, orgID, id uui
 			return fmt.Errorf("changing agent %s's username: %w", id, err)
 		}
 	}
-	return nil
+	if c.Name == nil && c.Username == nil {
+		return nil
+	}
+	return restatusOrg(ctx, q, orgID)
 }
 
 // DeleteAgent deletes one of the organization's agents for actor, with its principal, grants, tasks and reviewers, at

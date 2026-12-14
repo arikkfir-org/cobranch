@@ -49,18 +49,25 @@ func usernameTaken(err error) error {
 	return err
 }
 
-// SetUsername gives user userID username, from version or from any version for auth.AnyVersion, and answers them as
-// they now are; auth.ErrUsernameTaken when another principal holds it, auth.ErrChanged when they changed since version
-// (auth.Store).
+// SetUsername gives user userID username, from version or from any version for auth.AnyVersion, works out again the
+// status of the branches that require the username they leave or the one they take, and answers them as they now are;
+// auth.ErrUsernameTaken when another principal holds it, auth.ErrChanged when they changed since version (auth.Store).
 func (s *AuthStore) SetUsername(ctx context.Context, userID uuid.UUID, version int64, username string) (auth.User, error) {
 	var out auth.User
 	err := s.transact(ctx, "changing the username", userID, func(ctx context.Context, q *queries.Queries) error {
-		_, err := q.SetUsername(ctx, &username, userID, version)
+		before, err := q.Principal(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("reading the user: %w", err)
+		}
+		_, err = q.SetUsername(ctx, &username, userID, version)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return auth.ErrChanged
 		}
 		if err != nil {
 			return fmt.Errorf("setting the username: %w", err)
+		}
+		if err := restatusNaming(ctx, q, derefString(before.Username), username); err != nil {
+			return err
 		}
 		if err := event(ctx, q, userID, "user.username_changed", userID, map[string]any{"username": username}); err != nil {
 			return err

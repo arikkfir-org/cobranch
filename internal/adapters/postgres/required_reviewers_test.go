@@ -300,6 +300,11 @@ func TestRestatusNaming(t *testing.T) {
 		}, want: "blocked Max:approved Maxine:missing"},
 		{name: "the name max leaves and the one they take", do: func() { restatusNamed("max", "Maxine") },
 			want: "blocked Max:missing Maxine:approved"},
+		{name: "max takes their username back", do: func() {
+			if _, err := NewAuthStore(f.pool).SetUsername(ctx, f.max, auth.AnyVersion, "max"); err != nil {
+				t.Fatal(err)
+			}
+		}, want: "blocked Max:approved Maxine:missing"},
 	}
 	for _, step := range steps {
 		step.do()
@@ -355,6 +360,13 @@ func TestRequiredAgentChanges(t *testing.T) {
 			}
 		}
 	}
+	changeUsername := func(username string) func() {
+		return func() {
+			if _, err := s.a.UpdateAgent(context.Background(), f.olivia, f.acme.ID, s.agent.ID, agents.AnyVersion, agents.Change{Username: &username}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	remove := func() {
 		if err := s.a.DeleteAgent(context.Background(), f.olivia, f.acme.ID, s.agent.ID, agents.AnyVersion); err != nil {
 			t.Fatal(err)
@@ -368,6 +380,8 @@ func TestRequiredAgentChanges(t *testing.T) {
 		{name: "its approval", do: []func(){s.push(git.ZeroSHA, shaC, 1), s.run, s.review(shaC, code.ReviewApproved),
 			s.end(agents.StateChange{State: agents.TaskSucceeded, Summary: "Approved"})}, want: "ready critic:approved"},
 		{name: "renamed, its username still names it", do: []func(){rename("Judge")}, want: "ready critic:approved"},
+		{name: "its username changes: the requirement names no one", do: []func(){changeUsername("judge")}, want: "blocked critic:missing"},
+		{name: "its username back", do: []func(){changeUsername("critic")}, want: "ready critic:approved"},
 		{name: "asked for another review", do: []func(){s.request}, want: "processing critic:queued"},
 		{name: "deleted with its open review task", do: []func(){remove}, want: "blocked critic:missing"},
 		{name: "made again under the username, without a grant to review", do: []func(){func() { reviewAgent(t, f, "Critic") }},
