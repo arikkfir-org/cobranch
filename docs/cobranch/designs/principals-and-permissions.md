@@ -182,8 +182,10 @@ through the authorization code flow with PKCE.
 The authorization code half came first, with the MCP server ([signing in with
 OAuth](mcp-server.md#with-oauth-as-a-person)): any app that names itself by its client document asks a person's consent,
 with no registration, and then acts as that person, read only or read and write, in all their organizations or those
-they pick, never beyond what they may do and never managing their tokens, sessions, keys or grants. Apps an organization
-registers, acting as themselves with client credentials, are still to come.
+they pick, never beyond what they may do and never managing their tokens, sessions, keys or grants. The person lists
+and ends those apps in their account, under Connected apps, and those holding `org.principals.manage` list the apps that
+act in their organization. Apps an organization registers, acting as themselves with client credentials, are still to
+come.
 
 ### Workload identities
 

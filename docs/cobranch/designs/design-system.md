@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 138 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 146 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -357,7 +357,7 @@ only cue.
 
 ## Screens
 
-One hundred and thirty-eight screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and forty-six screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -370,6 +370,10 @@ Researcher waits for a task.
 | [Authorize · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94319) | The same in the dark theme |
 | [Authorize · On this computer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94357) | An app that sends the person back to their own computer, with a warning, read and write, in picked organizations |
 | [Authorize · Can't ask](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94462) | A request Cobranch can't put to the person, and why: here, an address the app's document doesn't list |
+| [Account · Connected apps](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-96451) | The person's account with the apps that act as them: each app and where it is from, what it may do and where, when they approved it, when it last acted, and End access |
+| [Account · Connected apps · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-96823) | The same in the dark theme |
+| [Account · Connected apps · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=450-102014) | An account no app acts as yet |
+| [Account · Connected apps · Empty · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=450-102392) | The same in the dark theme |
 | [Overview](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=13-60) | Counters, then tasks, spend and job minutes by day, then the same by repository, over a period: this month, last month or the last 30 days |
 | [Overview · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=131-12276) | An organization with nothing to count yet, and New repository |
 | [Overview · 1024](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=202-28680) | Below 1200 wide the counters wrap, four to a row, and a chart's total goes under its title |
@@ -473,6 +477,10 @@ Researcher waits for a task.
 | [Settings · API keys · Roles menu](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=278-42044) | A key's roles menu open, two roles checked and not yet saved |
 | [Settings · API keys · Roles saving](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=280-549) | A key's roles saving after its menu closed: the new role with a spinning loader-circle |
 | [Settings · API keys · New key](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9086) | Making a key, in a dialog, and its secret shown once |
+| [Settings · Connected apps](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-97276) | For Owners: the apps that act in the organization, each with the member who let it, what it may do and where, when it was approved and when it last acted |
+| [Settings · Connected apps · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-97634) | The same in the dark theme |
+| [Settings · Connected apps · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=450-102768) | An organization where no app acts yet |
+| [Settings · Connected apps · Empty · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=450-103078) | The same in the dark theme |
 | [Settings · Secrets](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9367) | The organization's own secrets, which its repositories' jobs share |
 | [Settings · Secrets · Add secret · Long value](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=254-39928) | Adding a secret whose value is long (a kubeconfig): the value scrolls inside its field, which stops at 320px, and the dialog keeps its actions in reach |
 | [Settings · Webhooks](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-91266) | The organization's webhooks: each receiver, how it posts (the event as JSON or wrapped as text, its sealed headers' names), the events it wants as tags or Every event, and how its last delivery went; Deliveries, Change and Delete |
@@ -515,6 +523,10 @@ Error states are drawn beside the screen they belong to.
 ### Authorize
 
 [![Authorize](design-system/authorize.png)](design-system/authorize.png)
+
+### Account · Connected apps
+
+[![Account, Connected apps](design-system/account-connected-apps.png)](design-system/account-connected-apps.png)
 
 ### Overview
 
@@ -589,6 +601,10 @@ Error states are drawn beside the screen they belong to.
 ### Settings · Members
 
 ![Settings, Members tab](design-system/settings-members.png)
+
+### Settings · Connected apps
+
+[![Settings, Connected apps tab](design-system/settings-connected-apps.png)](design-system/settings-connected-apps.png)
 
 ### Settings · Agents
 
