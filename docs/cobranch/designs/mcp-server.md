@@ -265,8 +265,9 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 - **Complete by test, not by promise.** Every tool names the REST operations it performs. A test walks the API's
   document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
   one list: those that serve a run's, a task's or a delivery's own token, those only a session may call, the public OIDC
-  documents, and the Console's page-view counter. A second list names the operations whose tools are still to come, and
-  ends empty with slice 7. A pull request that adds an operation adds its tool.
+  documents, the Console's page-view counter, and deprecated operations whose replacements have tools. A second list
+  names the operations whose tools are still to come, and ends empty with slice 7. A pull request that adds an operation
+  adds its tool.
 - **Fewer tools than operations.** The API has 269 operations, and many differ only in where they apply: a thread is
   posted the same way in a branch, an issue, a repository or an agent's conversation. One tool with a `where` argument
   covers each such family, so a model sees about half as many tools as there are operations.

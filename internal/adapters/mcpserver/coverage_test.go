@@ -3,7 +3,8 @@ package mcpserver
 import "testing"
 
 // exemptOperations are the REST operations no tool performs, each with why: only a credential that no outside
-// client holds may call it, or it serves someone other than a caller who signs in.
+// client holds may call it, it serves someone other than a caller who signs in, or it is deprecated and a tool does
+// what it did.
 var exemptOperations = map[string]string{
 	"addMySSHKey":        "only a session adds an SSH key",
 	"createMyToken":      "only a session makes a personal token",
