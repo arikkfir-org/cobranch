@@ -2,7 +2,9 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -142,6 +145,10 @@ func operationID(operation *openapi3.Operation) string {
 // an object.
 const textMedia = "text/plain"
 
+// anyMedia is the media type of an answer that is a file's bytes, whatever their type, which a tool answers as an
+// object of their media type and their text, or their bytes in base64 when they are no text.
+const anyMedia = "*/*"
+
 // answerSchema is the media type operation answers on success, "" for none, and the JSON Schema of the object the tool
 // answers for it: the operation's JSON object, or an object of the text it answers, with the nextCursor a tool adds to
 // a page's and the etag it adds to an answer with an ETag; nil when a success answers neither. Only a page of a tool
@@ -163,6 +170,11 @@ func answerSchema(spec *openapi3.T, operation *openapi3.Operation, paged bool) (
 			conditionalSchema(object, operation, response)
 			return text, object, nil
 		}
+		if _, bytes := response.Value.Content[anyMedia]; bytes {
+			object := bytesSchema()
+			conditionalSchema(object, operation, response)
+			return anyMedia, object, nil
+		}
 		media := response.Value.Content.Get("application/json")
 		if media == nil {
 			return "", nil, nil
@@ -183,6 +195,17 @@ func answerSchema(spec *openapi3.T, operation *openapi3.Operation, paged bool) (
 		return "application/json", object, nil
 	}
 	return "", nil, nil
+}
+
+// bytesSchema is the JSON Schema of the object a tool answers for a file's bytes: their media type, and their text
+// or their base64.
+func bytesSchema() map[string]any {
+	return map[string]any{"type": "object", "required": []string{"contentType"}, "properties": map[string]any{
+		"contentType": map[string]any{"type": "string", "description": "The bytes' media type, as the REST API serves them."},
+		"text":        map[string]any{"type": "string", "description": "The bytes, when they are text in UTF-8."},
+		"data": map[string]any{"type": "string", "contentEncoding": "base64",
+			"description": "The bytes in base64, when they are no text; an image comes as an image beside them too."},
+	}}
 }
 
 // mediaOf is the media type among content's whose type, without its parameters, is mediaType, such as
@@ -369,12 +392,18 @@ func (b boundTool) handler(api caller) mcp.ToolHandler {
 			return failed(err.Error()), nil
 		}
 		answered, err := perform(ctx, api, req.Extra.Header.Get("Authorization"), restRequest, stretches)
+		if errors.Is(err, errAnswerTooLarge) {
+			return failed(err.Error()), nil
+		}
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
 			return nil, fmt.Errorf("tool %s: %w", b.tool.Name, err)
 		}
 		span.SetAttributes(attribute.Int("http.response.status_code", answered.status))
+		if b.media == anyMedia {
+			return bytesResult(answered), nil
+		}
 		return result(answered), nil
 	}
 }
@@ -515,6 +544,38 @@ func result(a answer) *mcp.CallToolResult {
 		return failed("the REST API's answer could not be encoded: " + err.Error())
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(encoded)}}, StructuredContent: json.RawMessage(encoded)}
+}
+
+// bytesResult is the tool's result for a file's bytes the REST API answered: an object of their media type with their
+// text, so that text others wrote reaches a client as data, or their base64 when they are no text, beside an image
+// for an image's, so that a client's model sees it; otherwise as result answers.
+func bytesResult(a answer) *mcp.CallToolResult {
+	if a.status == http.StatusNotModified || a.status < 200 || a.status > 299 {
+		return result(a)
+	}
+	media, _, err := mime.ParseMediaType(a.contentType)
+	if err != nil {
+		media = "application/octet-stream"
+	}
+	object := map[string]any{"contentType": a.contentType}
+	textual := strings.HasPrefix(media, "text/") || media == "application/json" || strings.HasSuffix(media, "+json") || strings.HasSuffix(media, "+xml")
+	if textual && utf8.Valid(a.body) {
+		object["text"] = string(a.body)
+	} else {
+		object["data"] = base64.StdEncoding.EncodeToString(a.body)
+	}
+	if a.etag != "" {
+		object[etagProperty] = a.etag
+	}
+	encoded, err := json.Marshal(object)
+	if err != nil {
+		return failed("the REST API's answer could not be encoded: " + err.Error())
+	}
+	content := []mcp.Content{&mcp.TextContent{Text: string(encoded)}}
+	if strings.HasPrefix(media, "image/") && !textual {
+		content = []mcp.Content{&mcp.ImageContent{Data: a.body, MIMEType: media}, &mcp.TextContent{Text: string(encoded)}}
+	}
+	return &mcp.CallToolResult{Content: content, StructuredContent: json.RawMessage(encoded)}
 }
 
 // failed is a tool's error that says why, for the client's model to read and act on.

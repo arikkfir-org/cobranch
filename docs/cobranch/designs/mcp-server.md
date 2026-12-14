@@ -132,6 +132,8 @@ The MCP server keeps nothing between calls, so any replica answers any call.
 - **Results stay small.** A list is one page, and a page with one after it answers `nextCursor` beside its items, to
   pass back as `cursor`, alone: it holds the page's filters and size too; a log is its tail unless a range is asked for;
   a diff can be held to named paths. A file is its text up to 1 MiB today, and a line range once the REST API takes one.
+  `get_raw_file` and `get_raw_artifact_version` answer bytes as they are served, up to 16 MiB: text as `text`, a field
+  of data, and anything else in base64 as `data`, beside the image itself for an image.
 - **A refusal is a tool error Claude can act on:** the REST problem's `code` and detail, such as `branch.not_ready` with
   what the merge still needs. An object the key can't see is `not_found`, as in REST.
 - **Writes carry the version they were decided on.** A result carries its answer's ETag as `etag`, as REST's `ETag`
@@ -293,7 +295,7 @@ A branch is linked to an issue with `link_branch_issue` and unlinked with `unlin
   document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
   one list: those that serve a run's, a task's or a delivery's own token, those only a session may call, the public OIDC
   documents, the Console's page-view counter, and deprecated operations whose replacements have tools. A second list
-  names the operations whose tools are still to come, and ends empty with slice 7. A pull request that adds an operation
+  named the operations whose tools were still to come, until slice 7 gave the last of them theirs. A pull request that adds an operation
   adds its tool.
 - **One tool per operation.** Each REST operation has its own tool, named for what it does and where: a thread is posted
   with `post_branch_message` in a branch and `post_issue_message` in an issue. A model picks a tool by its name without

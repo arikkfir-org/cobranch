@@ -15235,8 +15235,10 @@ components:
       properties:
         title:
           type: string
+          description: 1 to 200 characters.
         summary:
           type: string
+          description: At most 500 characters.
         repositoryAccess:
           $ref: "#/components/schemas/ArtifactReach"
         organizationAccess:
@@ -15345,6 +15347,7 @@ components:
         principalID:
           type: string
           format: uuid
+          description: The ID of one of the organization's members, API keys or agents.
         role:
           $ref: "#/components/schemas/ArtifactRole"
     APIKeyInput:
@@ -15954,10 +15957,13 @@ components:
       properties:
         name:
           type: string
+          description: 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
         description:
           type: string
+          description: At most 1000 characters.
         instructions:
           type: string
+          description: At most 20000 characters of Markdown.
         cap:
           type: [string, "null"]
           description: >-
@@ -16087,6 +16093,7 @@ components:
       properties:
         provider:
           type: string
+          description: A model provider the organization added, by the name the installation knows it by.
         model:
           type: string
           description: The model's name as the provider knows it, 1 to 200 characters on one line.
@@ -16441,6 +16448,7 @@ components:
         agentID:
           type: string
           format: uuid
+          description: The ID of the organization's agent that takes the task.
         title:
           type: string
           description: 1 to 200 characters.
@@ -16450,12 +16458,15 @@ components:
         repositoryID:
           type: string
           format: uuid
+          description: The ID of the repository it works in.
         branchID:
           type: string
           format: uuid
+          description: The ID of one of the repository's live branches.
         branch:
           type: string
           description: The branch's name, without refs/heads/, when branchID doesn't name it.
         threadID:
           type: string
           format: uuid
+          description: The ID of a thread of the branch's chat.
