@@ -9566,6 +9566,8 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/deliveryNumber"
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The delivery's roots' logs.
@@ -9573,6 +9575,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeliveryLogs"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9603,6 +9607,8 @@ paths:
           description: The container's name, such as terraform for a Terraform root's command, render for a Kubernetes root's render, or cobranch-checkout for the checkout's.
           schema:
             type: string
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The log.
@@ -9616,6 +9622,8 @@ paths:
             "text/plain; charset=utf-8":
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9863,6 +9871,8 @@ paths:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/runNumber"
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The run's logs.
@@ -9870,6 +9880,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RunLogs"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -9893,6 +9905,8 @@ paths:
           description: The container's name, such as main for a script's, or cobranch-checkout for the checkout's.
           schema:
             type: string
+        - $ref: "#/components/parameters/fromLine"
+        - $ref: "#/components/parameters/lineCount"
       responses:
         "200":
           description: The log.
@@ -9906,6 +9920,8 @@ paths:
             "text/plain; charset=utf-8":
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -10436,6 +10452,24 @@ components:
       schema:
         type: integer
         format: int64
+        minimum: 1
+    fromLine:
+      name: fromLine
+      in: query
+      description: >-
+        The number of the first line to answer of the log, or of each log, counted from 1; without it the answer ends at
+        the log's last line.
+      schema:
+        type: integer
+        minimum: 1
+    lineCount:
+      name: lineCount
+      in: query
+      description: >-
+        How many lines to answer of the log, or of each log, at most: from fromLine, or else its last ones; every line
+        when left out.
+      schema:
+        type: integer
         minimum: 1
     jobName:
       name: job

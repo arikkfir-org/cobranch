@@ -24,7 +24,7 @@ func withRoots(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 		f.codeStore.RootList[first.ID] = []code.DeliveryRoot{network,
 			{ID: uuid.New(), OrgID: f.acme.ID, Name: "app", Kind: code.RootKubernetes, DependsOn: []string{"network"}, State: code.RootSkipped,
 				Reason: "it depends on root network, which didn't succeed"}}
-		f.code.WithRunLogs(logArchive{network.ID: {"terraform": []byte("\x1b[31mError: \x1b[0mdenied \xff\n"), "cobranch-checkout": []byte("checked out\n")}}, nil, 0)
+		f.code.WithRunLogs(logArchive{network.ID: {"terraform": []byte("Planning\n\x1b[31mError: \x1b[0mdenied \xff\n"), "cobranch-checkout": []byte("checked out\n")}}, nil, 0)
 		if viewer == nil {
 			return nil
 		}
@@ -62,7 +62,7 @@ func TestDeliveryLogsAPI(t *testing.T) {
 			path: fixed(deliveriesPath + "/1/logs"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[DeliveryLogs](t, body).Logs
 				if len(got) != 2 || got[0] != (DeliveryLog{Root: "network", Container: "cobranch-checkout", Text: "checked out\n"}) ||
-					got[1] != (DeliveryLog{Root: "network", Container: "terraform", Text: "\x1b[31mError: \x1b[0mdenied �\n"}) {
+					got[1] != (DeliveryLog{Root: "network", Container: "terraform", Text: "Planning\n\x1b[31mError: \x1b[0mdenied �\n"}) {
 					t.Errorf("logs = %s", body)
 				}
 			}},
@@ -78,10 +78,31 @@ func TestDeliveryLogsAPI(t *testing.T) {
 		{name: "a root's container's, as UTF-8", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1/logs/network/terraform"),
 			wantStatus: 200, wantHeader: http.Header{"Content-Type": {"text/plain; charset=utf-8"}, "X-Content-Type-Options": {"nosniff"}},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if string(body) != "\x1b[31mError: \x1b[0mdenied �\n" {
+				if string(body) != "Planning\n\x1b[31mError: \x1b[0mdenied �\n" {
 					t.Errorf("log = %q", body)
 				}
 			}},
+		{name: "a root's container's last line", viewer: withRoots(maxReading), method: http.MethodGet,
+			path: fixed(deliveriesPath + "/1/logs/network/terraform?lineCount=1"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if string(body) != "\x1b[31mError: \x1b[0mdenied �\n" {
+					t.Errorf("log = %q, want its last line", body)
+				}
+			}},
+		{name: "a root's container's lines from the first", viewer: withRoots(maxReading), method: http.MethodGet,
+			path: fixed(deliveriesPath + "/1/logs/network/terraform?fromLine=1&lineCount=1"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if string(body) != "Planning\n" {
+					t.Errorf("log = %q, want its first line", body)
+				}
+			}},
+		{name: "every log's last line", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1/logs?lineCount=1"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[DeliveryLogs](t, body).Logs
+				if len(got) != 2 || got[0].Text != "checked out\n" || got[1].Text != "\x1b[31mError: \x1b[0mdenied �\n" {
+					t.Errorf("logs = %s, want each one's last line", body)
+				}
+			}},
+		{name: "no lines", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1/logs?lineCount=0"), wantStatus: 400,
+			wantCode: "lines.invalid"},
 		{name: "a container that hasn't logged", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1/logs/network/render"),
 			wantStatus: 404, wantCode: "log.not_found"},
 		{name: "a root that didn't run", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/1/logs/app/render"),

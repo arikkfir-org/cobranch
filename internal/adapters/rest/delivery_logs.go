@@ -31,13 +31,18 @@ func deliveryRoot(r code.DeliveryRoot) DeliveryRoot {
 		StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt)}
 }
 
-// GetDeliveryLogs answers the logs of one of the repository's deliveries' roots, each as UTF-8 text.
+// GetDeliveryLogs answers the logs of one of the repository's deliveries' roots, each as UTF-8 text held to the lines
+// the query asks for.
 func (a api) GetDeliveryLogs(ctx context.Context, req GetDeliveryLogsRequestObject) (GetDeliveryLogsResponseObject, error) {
 	v, repo, err := a.viewerAndRepo(ctx, req.Org, req.Repo)
 	if err != nil {
 		return nil, err
 	}
-	logs, err := a.code.DeliveryLogs(ctx, v, repo.ID, req.Number)
+	lines, err := code.NewLineRange(req.Params.FromLine, req.Params.LineCount)
+	if err != nil {
+		return nil, fail(err, "delivery")
+	}
+	logs, err := a.code.DeliveryLogs(ctx, v, repo.ID, req.Number, lines)
 	if err != nil {
 		return nil, fail(err, "delivery")
 	}
@@ -47,13 +52,17 @@ func (a api) GetDeliveryLogs(ctx context.Context, req GetDeliveryLogsRequestObje
 }
 
 // GetDeliveryLog answers the log of one container of one of a delivery's roots as UTF-8 text, as its content type
-// says: bytes that aren't UTF-8 read as U+FFFD, as GetDeliveryLogs has them.
+// says: bytes that aren't UTF-8 read as U+FFFD, held to the lines the query asks for, as GetDeliveryLogs has them.
 func (a api) GetDeliveryLog(ctx context.Context, req GetDeliveryLogRequestObject) (GetDeliveryLogResponseObject, error) {
 	v, repo, err := a.viewerAndRepo(ctx, req.Org, req.Repo)
 	if err != nil {
 		return nil, err
 	}
-	l, err := a.code.DeliveryLog(ctx, v, repo.ID, req.Number, req.Root, req.Container)
+	lines, err := code.NewLineRange(req.Params.FromLine, req.Params.LineCount)
+	if err != nil {
+		return nil, fail(err, "log")
+	}
+	l, err := a.code.DeliveryLog(ctx, v, repo.ID, req.Number, req.Root, req.Container, lines)
 	if err != nil {
 		return nil, fail(err, "log")
 	}
