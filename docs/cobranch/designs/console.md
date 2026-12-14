@@ -309,6 +309,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | Settings · Roles | Roles, with how many hold each | `roles`, `grants` |
 | Settings · API keys | API keys, with their roles and secrets | `principals`, `grants`, `credentials` |
 | Settings · Secrets, and a repository's | The secrets, and who reads each | `secrets`, `grants` |
+| Settings · Webhooks, and a repository's | The webhooks, and each one's newest delivery | `webhooks`, `webhook_deliveries` |
 | A repository's Settings · Mirrors | Its mirrors, where each stands, and each one's plan and history | `mirrors`, `mirror_syncs`, `publication_checks` and `publication_findings` (a public one's wait) |
 | Settings · Publication, and a repository's | The newest publication check of the organization's own content, or of the repository, where it stands and what it read, and its findings | `publication_checks`, `publication_findings`, `publication_changes` (what the check read changed since, so it went stale) |
 | Settings · Usage | Repositories and Git data against the limits | `repositories`, `packs`, `organization_limits` |
