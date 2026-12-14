@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -126,6 +128,11 @@ func TestDiffsHeldToPaths(t *testing.T) {
 		"commit": func(f *fixture, paths []string) (code.Diff, error) {
 			f.objects.Commit(sha(2), map[string]string{"README.md": "# Hello\n", "a.txt": "a\n"}) // 6's parent
 			return f.service.CommitDiff(t.Context(), f.max, f.repo, sha(6), paths)
+		},
+		"archived branch": func(f *fixture, paths []string) (code.Diff, error) {
+			branch := code.ArchivedBranch{ID: uuid.New(), Head: sha(6), Base: sha(5)}
+			f.store.Archived[f.repo] = append(f.store.Archived[f.repo], branch)
+			return f.service.ArchivedBranchDiff(t.Context(), f.max, f.repo, branch.ID, paths)
 		},
 	}
 	for _, tt := range tests {

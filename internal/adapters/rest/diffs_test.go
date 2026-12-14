@@ -74,24 +74,32 @@ func TestDiffAPI(t *testing.T) {
 
 // A diff held to paths is another answer than the whole diff, and than one held to other paths: its ETag says so.
 func TestDiffAPITagsItsPaths(t *testing.T) {
-	f := newOrgFixture(t)
-	const branch = "/v1/orgs/acme/repos/website/branches/feature/diff"
-	tags := map[string]string{}
-	for _, query := range []string{"", "?path=docs", "?path=README.md", "?path=docs&path=README.md"} {
-		rec := f.serve(&f.olivia, httptest.NewRequest("GET", branch+query, nil))
-		tag := rec.Header().Get("ETag")
-		if rec.Code != 200 || tag == "" {
-			t.Fatalf("%s: status %d, ETag %q", query, rec.Code, tag)
-		}
-		if other, taken := tags[tag]; taken {
-			t.Errorf("%q and %q answer the same ETag %s", other, query, tag)
-		}
-		tags[tag] = query
-		req := httptest.NewRequest("GET", branch+query, nil)
-		req.Header.Set("If-None-Match", tag)
-		if rec := f.serve(&f.olivia, req); rec.Code != http.StatusNotModified {
-			t.Errorf("%s revalidated: status %d, want 304", query, rec.Code)
-		}
+	diffs := map[string]string{
+		"a branch's":           "/v1/orgs/acme/repos/website/branches/feature/diff",
+		"an archived branch's": archivedPath(1, "/diff"),
+	}
+	for name, diff := range diffs {
+		t.Run(name, func(t *testing.T) {
+			f := newOrgFixture(t)
+			viewer := withArchived(olivia)(f)
+			tags := map[string]string{}
+			for _, query := range []string{"", "?path=docs", "?path=README.md", "?path=docs&path=README.md"} {
+				rec := f.serve(viewer, httptest.NewRequest("GET", diff+query, nil))
+				tag := rec.Header().Get("ETag")
+				if rec.Code != 200 || tag == "" {
+					t.Fatalf("%s: status %d, ETag %q", query, rec.Code, tag)
+				}
+				if other, taken := tags[tag]; taken {
+					t.Errorf("%q and %q answer the same ETag %s", other, query, tag)
+				}
+				tags[tag] = query
+				req := httptest.NewRequest("GET", diff+query, nil)
+				req.Header.Set("If-None-Match", tag)
+				if rec := f.serve(viewer, req); rec.Code != http.StatusNotModified {
+					t.Errorf("%s revalidated: status %d, want 304", query, rec.Code)
+				}
+			}
+		})
 	}
 }
 
