@@ -242,7 +242,7 @@ A reviewer defined right after slice 1 deploys reviews from the next push; the C
   per push; each task is its agent's spend, under its caps, as today's reviewer's is
   ([spend](agents.md#spend-and-caps)).
 - **A reviewer is only as good as its instructions.** Any agent's approval counts: a repository that wants a person's
-  eyes too requires one approval more, or names the agents it trusts under `reviewers`.
+  eyes too requires one approval more, or names the people and agents it trusts under `reviewers`, by username.
 
 ## Decisions
 
@@ -256,7 +256,7 @@ A reviewer defined right after slice 1 deploys reviews from the next push; the C
 | Changes requested blocks only from a required reviewer; a branch waits only for reviews that can change its outcome | The requirements say whose word is enough (the owner, 2026-12-14, replacing "any Changes requested blocks" and the wait for every running review) | Agreed 2026-12-14 |
 | An organization reviewer may be `required`: its approval is required wherever it reviews | The owner, 2026-12-14: organization reviewers implicitly part of `reviewers` | Agreed 2026-12-14 |
 | `approvals` and `reviewers` each stand alone or together; a named agent's approval counts toward `approvals`; an empty `reviews` block means one approval | The owner, 2026-12-14: support both, require only one | Agreed 2026-12-14 |
-| `requires.reviews.reviewers` names agents whose approval is required, replacing `ai` | A repository can still require a particular agent's verdict | Agreed 2026-12-14 |
+| `requires.reviews.reviewers` names the people and agents, by username, whose approval is required, replacing `ai` | A repository can still require a particular agent's verdict | Agreed 2026-12-14 |
 | The migration keeps each former reviewer as an ordinary agent and defines no reviewer | History stays; nothing reviews on Cobranch's choice. Rejected: writing an organization reviewer for it, a built-in reviewer in all but name that would also review repositories that had turned reviews off | Agreed 2026-12-14 |
 
 ## Open questions

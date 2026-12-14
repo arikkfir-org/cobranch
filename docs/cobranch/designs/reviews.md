@@ -14,7 +14,7 @@ review](product.md#agents-and-ai-review) on [branch status](branch-status.md) an
 > comments, diffs and jobs on reviews; its AI reviewer and `/cobranch-review.yaml` are gone, and its required `ai` is
 > `reviewers`.
 
-People and agents review commits, and `main`’s `/cobranch.yaml` can require approvals, and the approval of named agents,
+People and agents review commits, and `main`’s `/cobranch.yaml` can require approvals, and the approval of people and agents by username,
 before a branch merges. Every push of a branch gets a review from each agent that a [reviewer](review-agents.md) taking
 it names; their comments open threads in the branch’s chat that point at the code, and each submitted review triggers the
 jobs that listen for one.
@@ -309,7 +309,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   counts the threads and drafted comments the file's lines carry and leads back to them. Preview folds the blocks
   the change left alone, a row counting them that opens in place, and its Full file opens them all; with the page's
   layout Split, it shows the old document beside the new.
-- **The requirements panel** names `main`'s required approvals and agents, and a Blocked branch says which failed, as
+- **The requirements panel** names `main`'s required approvals and reviewers, people and agents by username, and a Blocked branch says which failed, as
   [branch status](branch-status.md#the-console) lists its other checks.
 
 ## APIs
@@ -333,7 +333,7 @@ chat message does. A thread carries the review it is a comment of as `reviewID`.
 and `304` while `If-None-Match` still names it; `GET …/commits/{sha}/reviews` pages with an opaque cursor and
 `Link: rel="next"`, as history does. A branch carries its reviews checks with its others, and its agents' review tasks (`reviewTasks`).
 
-`POST …/branches/{branch}/review` takes `{"agent": "<name>"}`, the agent to review the head again; without a body or a name, it asks the only agent reviewing the head, as it asked the AI reviewer before, so clients of v1 keep working: `409 review.off` when no agent reviews it, and `400 review.agent_required` when more than one does. It answers 202 with the agent's review task, which carries every field the retired `AIReview` did. GraphQL's `requestReview` takes `agent` the same way.
+`POST …/branches/{branch}/review` takes `{"agent": "<username>"}`, the agent to review the head again; without a body or a username, it asks the only agent reviewing the head, as it asked the AI reviewer before, so clients of v1 keep working: `409 review.off` when no agent reviews it, and `400 review.agent_required` when more than one does. It answers 202 with the agent's review task, which carries every field the retired `AIReview` did. GraphQL's `requestReview` takes `agent` the same way.
 
 `…/viewed` answers the viewer's Viewed marks on a branch by path, each with its object (none for a file the branch
 deletes) and when it was made, and Anonymous `403 viewed.signed_in_only`. `PATCH` is a merge patch of them:
