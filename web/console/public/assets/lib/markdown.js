@@ -29,7 +29,9 @@ const frameTokens = [...new Set(frameStyle.match(/--[a-z0-9-]+/g))];
 const fonts = new URL("../fonts.css", import.meta.url);
 
 // frames are the rendered documents' frames on the page, each with what sizes it to its content, which draw again in
-// the theme's colours when it changes, their diagrams too.
+// the theme's colours when it changes, their diagrams too. A frame joins them when it loads, which it does each time
+// it enters the page, and each load drops the frames that have left it, a message's or a page's that was replaced, so
+// their documents aren't kept.
 const frames = new Map();
 onThemeChange(() => frames.forEach((fit, frame) => {
   const style = frame.isConnected && frame.contentDocument && frame.contentDocument.getElementById("tokens");
@@ -60,10 +62,11 @@ export function renderedFrame(html) {
     const doc = frame.contentDocument;
     if (doc && doc.body) frame.style.height = Math.ceil(doc.documentElement.getBoundingClientRect().height) + "px";
   };
-  frames.set(frame, fit);
   frame.addEventListener("load", () => {
     const doc = frame.contentDocument;
     if (!doc) return;
+    frames.forEach((_, other) => { if (!other.isConnected) frames.delete(other); });
+    frames.set(frame, fit);
     fit();
     doc.fonts.ready.then(fit);
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));
