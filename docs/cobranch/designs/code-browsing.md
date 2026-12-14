@@ -137,8 +137,13 @@ answers 304 without a body.
   any other file is refused (`400`, `path.text`). The Git server runs `git blame --incremental` at the commit and
   joins neighbouring runs of one commit. The File screen's Blame draws them
   ([ENG-258](https://linear.app/arikkfir/issue/ENG-258)).
+- **A Markdown file's rendered change.** `GET …/markdown-diff?base=&head=&path=&oldPath=` answers the file at two
+  commits as one rendered document, with what the change added, removed and changed marked on it; a file only one of
+  them holds renders whole, and a file that isn't Markdown is refused (`400`, `path.markdown`). The API server renders
+  both and compares the results, and a diff's Preview shows them ([design](markdown-diffs.md),
+  [ENG-381](https://linear.app/arikkfir/issue/ENG-381)).
 - **GraphQL** answers the same: `Repository.tags`, `tree(ref, path)`, `blob(ref, path)`, `treeCommits(ref, path)`,
-  `paths(ref)` and `blame(ref, path)`, a tree's README included.
+  `paths(ref)`, `blame(ref, path)` and `markdownDiff(base, head, oldPath, path)`, a tree's README included.
 
 ## Markdown
 

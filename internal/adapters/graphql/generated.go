@@ -822,6 +822,15 @@ type ComplexityRoot struct {
 		NextCursor func(childComplexity int) int
 	}
 
+	MarkdownDiff struct {
+		BaseSha func(childComplexity int) int
+		Changed func(childComplexity int) int
+		HTML    func(childComplexity int) int
+		HeadSha func(childComplexity int) int
+		OldPath func(childComplexity int) int
+		Path    func(childComplexity int) int
+	}
+
 	Member struct {
 		DisplayName func(childComplexity int) int
 		JoinedAt    func(childComplexity int) int
@@ -1362,6 +1371,7 @@ type ComplexityRoot struct {
 		ID                       func(childComplexity int) int
 		JobPrincipals            func(childComplexity int) int
 		LogFindings              func(childComplexity int, runNumber *int, first int, after *string) int
+		MarkdownDiff             func(childComplexity int, base *string, head string, oldPath *string, path string) int
 		Mirror                   func(childComplexity int, id string) int
 		MirrorConnection         func(childComplexity int, url string, state *string) int
 		Mirrors                  func(childComplexity int) int
@@ -1877,6 +1887,7 @@ type RepositoryResolver interface {
 	Paths(ctx context.Context, obj *Repository, ref string) (*Paths, error)
 	Blob(ctx context.Context, obj *Repository, ref string, path string) (*File, error)
 	Blame(ctx context.Context, obj *Repository, ref string, path string) (*Blame, error)
+	MarkdownDiff(ctx context.Context, obj *Repository, base *string, head string, oldPath *string, path string) (*MarkdownDiff, error)
 	BranchDiff(ctx context.Context, obj *Repository, name string) (*Diff, error)
 	BranchDiffCounts(ctx context.Context, obj *Repository, name string) (*DiffCounts, error)
 	ArchivedBranchDiff(ctx context.Context, obj *Repository, id string) (*Diff, error)
@@ -5200,6 +5211,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.LogFindingPage.NextCursor(childComplexity), true
+
+	case "MarkdownDiff.baseSHA":
+		if e.ComplexityRoot.MarkdownDiff.BaseSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MarkdownDiff.BaseSha(childComplexity), true
+	case "MarkdownDiff.changed":
+		if e.ComplexityRoot.MarkdownDiff.Changed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MarkdownDiff.Changed(childComplexity), true
+	case "MarkdownDiff.html":
+		if e.ComplexityRoot.MarkdownDiff.HTML == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MarkdownDiff.HTML(childComplexity), true
+	case "MarkdownDiff.headSHA":
+		if e.ComplexityRoot.MarkdownDiff.HeadSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MarkdownDiff.HeadSha(childComplexity), true
+	case "MarkdownDiff.oldPath":
+		if e.ComplexityRoot.MarkdownDiff.OldPath == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MarkdownDiff.OldPath(childComplexity), true
+	case "MarkdownDiff.path":
+		if e.ComplexityRoot.MarkdownDiff.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MarkdownDiff.Path(childComplexity), true
 
 	case "Member.displayName":
 		if e.ComplexityRoot.Member.DisplayName == nil {
@@ -8543,6 +8591,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.LogFindings(childComplexity, args["runNumber"].(*int), args["first"].(int), args["after"].(*string)), true
+	case "Repository.markdownDiff":
+		if e.ComplexityRoot.Repository.MarkdownDiff == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_markdownDiff_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.MarkdownDiff(childComplexity, args["base"].(*string), args["head"].(string), args["oldPath"].(*string), args["path"].(string)), true
 	case "Repository.mirror":
 		if e.ComplexityRoot.Repository.Mirror == nil {
 			break
@@ -10886,6 +10945,8 @@ extend type Repository {
   blob(ref: String! = "main", path: String!): File @visitor
   "Which commit last changed each line of the file at path of the commit ref names, as tree takes them, as git blame tells it, for the file's page to show beside its lines; takes repo.read. Only a file whose text blob shows has one: a symlink, a binary file or one over 1 MiB is a BAD_USER_INPUT error whose reason is path.text. A ref or a path that finds nothing is an error, as for blob."
   blame(ref: String! = "main", path: String!): Blame @visitor
+  "The change of the Markdown file at path between the commits base and head name, as ref names one, rendered as one document with what was added, removed and changed marked on it, for a diff to show beside the file's lines; takes repo.read. oldPath is the file's path at base, for a file the change renamed. Without a base, or when one commit doesn't hold the file, the other's file renders whole, without marks; a file neither holds is a NOT_FOUND error. A path that isn't a Markdown file's is a BAD_USER_INPUT error whose reason is path.markdown, and a symlink, a binary file or one over 1 MiB one whose reason is path.text. An installation without a Git server, or one that renders no Markdown, answers UNAVAILABLE."
+  markdownDiff(base: String, head: String!, oldPath: String, path: String!): MarkdownDiff @visitor
   "A branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. It reads the Git server: an installation without one answers UNAVAILABLE."
   branchDiff(name: String!): Diff @visitor
   "How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE."
@@ -10967,6 +11028,22 @@ type Blame {
   path: String!
   "The file's lines in runs, in order, each the lines one commit last changed."
   ranges: [BlameRange!]!
+}
+
+"The change of a Markdown file between two commits, rendered as one document: the new one, sanitized as a file's html, with what the change added, removed and changed marked by classes no document's own HTML keeps."
+type MarkdownDiff {
+  "The commit base resolved to; null when base was left out or its commit doesn't hold the file."
+  baseSHA: String
+  "The commit head resolved to; null when its commit doesn't hold the file."
+  headSHA: String
+  "The file's path at head from the repository's root."
+  path: String!
+  "The file's path at base; path's unless the change renamed the file."
+  oldPath: String!
+  "The document: class md-added on what only the new file holds (a block, or an ins around words), md-removed on what only the old one held (a block, or a del around words), and md-changed on a block whose words differ and on a link whose target does, its title naming the old one. A file only one commit holds has no marks."
+  html: String!
+  "Whether the rendered document changed: false when the change shows only in the file's source, such as rewrapped lines."
+  changed: Boolean!
 }
 
 "A run of a file's lines that one commit last changed."
@@ -15398,6 +15475,24 @@ func (ec *executionContext) childFields_LogFindingPage(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type LogFindingPage", field.Name)
 }
 
+func (ec *executionContext) childFields_MarkdownDiff(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "baseSHA":
+		return ec.fieldContext_MarkdownDiff_baseSHA(ctx, field)
+	case "headSHA":
+		return ec.fieldContext_MarkdownDiff_headSHA(ctx, field)
+	case "path":
+		return ec.fieldContext_MarkdownDiff_path(ctx, field)
+	case "oldPath":
+		return ec.fieldContext_MarkdownDiff_oldPath(ctx, field)
+	case "html":
+		return ec.fieldContext_MarkdownDiff_html(ctx, field)
+	case "changed":
+		return ec.fieldContext_MarkdownDiff_changed(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MarkdownDiff", field.Name)
+}
+
 func (ec *executionContext) childFields_Member(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "userID":
@@ -16220,6 +16315,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_blob(ctx, field)
 	case "blame":
 		return ec.fieldContext_Repository_blame(ctx, field)
+	case "markdownDiff":
+		return ec.fieldContext_Repository_markdownDiff(ctx, field)
 	case "branchDiff":
 		return ec.fieldContext_Repository_branchDiff(ctx, field)
 	case "branchDiffCounts":
@@ -21369,6 +21466,44 @@ func (ec *executionContext) field_Repository_logFindings_args(ctx context.Contex
 		return nil, err
 	}
 	args["after"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_markdownDiff_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "base",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["base"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "head",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["head"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "oldPath",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["oldPath"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "path",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["path"] = arg3
 	return args, nil
 }
 
@@ -34823,6 +34958,144 @@ func (ec *executionContext) fieldContext_LogFindingPage_nextCursor(_ context.Con
 	return graphql.NewScalarFieldContext("LogFindingPage", field, false, false, "String")
 }
 
+func (ec *executionContext) _MarkdownDiff_baseSHA(ctx context.Context, field graphql.CollectedField, obj *MarkdownDiff) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MarkdownDiff_baseSHA(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BaseSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MarkdownDiff_baseSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MarkdownDiff", field, false, false, "String")
+}
+
+func (ec *executionContext) _MarkdownDiff_headSHA(ctx context.Context, field graphql.CollectedField, obj *MarkdownDiff) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MarkdownDiff_headSHA(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HeadSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MarkdownDiff_headSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MarkdownDiff", field, false, false, "String")
+}
+
+func (ec *executionContext) _MarkdownDiff_path(ctx context.Context, field graphql.CollectedField, obj *MarkdownDiff) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MarkdownDiff_path(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MarkdownDiff_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MarkdownDiff", field, false, false, "String")
+}
+
+func (ec *executionContext) _MarkdownDiff_oldPath(ctx context.Context, field graphql.CollectedField, obj *MarkdownDiff) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MarkdownDiff_oldPath(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OldPath, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MarkdownDiff_oldPath(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MarkdownDiff", field, false, false, "String")
+}
+
+func (ec *executionContext) _MarkdownDiff_html(ctx context.Context, field graphql.CollectedField, obj *MarkdownDiff) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MarkdownDiff_html(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HTML, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MarkdownDiff_html(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MarkdownDiff", field, false, false, "String")
+}
+
+func (ec *executionContext) _MarkdownDiff_changed(ctx context.Context, field graphql.CollectedField, obj *MarkdownDiff) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MarkdownDiff_changed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Changed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MarkdownDiff_changed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MarkdownDiff", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Member_userID(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -48048,6 +48321,50 @@ func (ec *executionContext) fieldContext_Repository_blame(ctx context.Context, f
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Repository_blame_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_markdownDiff(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_markdownDiff(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().MarkdownDiff(ctx, obj, fc.Args["base"].(*string), fc.Args["head"].(string), fc.Args["oldPath"].(*string), fc.Args["path"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *MarkdownDiff) graphql.Marshaler {
+			return ec.marshalOMarkdownDiff2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMarkdownDiff(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_markdownDiff(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MarkdownDiff(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_markdownDiff_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -62137,6 +62454,64 @@ func (ec *executionContext) _LogFindingPage(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var markdownDiffImplementors = []string{"MarkdownDiff"}
+
+func (ec *executionContext) _MarkdownDiff(ctx context.Context, sel ast.SelectionSet, obj *MarkdownDiff) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, markdownDiffImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MarkdownDiff")
+		case "baseSHA":
+			out.Values[i] = ec._MarkdownDiff_baseSHA(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "headSHA":
+			out.Values[i] = ec._MarkdownDiff_headSHA(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "path":
+			out.Values[i] = ec._MarkdownDiff_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "oldPath":
+			out.Values[i] = ec._MarkdownDiff_oldPath(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "html":
+			out.Values[i] = ec._MarkdownDiff_html(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "changed":
+			out.Values[i] = ec._MarkdownDiff_changed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var memberImplementors = []string{"Member"}
 
 func (ec *executionContext) _Member(ctx context.Context, sel ast.SelectionSet, obj *Member) graphql.Marshaler {
@@ -65654,6 +66029,12 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_blame(ctx, field, obj)
+				})
+		case "markdownDiff":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_markdownDiff(ctx, field, obj)
 				})
 		case "branchDiff":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -71839,6 +72220,13 @@ func (ec *executionContext) marshalOMap2map(ctx context.Context, sel ast.Selecti
 	_ = ctx
 	res := graphql.MarshalMap(v)
 	return res
+}
+
+func (ec *executionContext) marshalOMarkdownDiff2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMarkdownDiff(ctx context.Context, sel ast.SelectionSet, v *MarkdownDiff) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._MarkdownDiff(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOMergeInput2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeInput(ctx context.Context, v any) (*MergeInput, error) {

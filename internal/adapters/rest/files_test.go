@@ -350,6 +350,53 @@ func TestBlameAPI(t *testing.T) {
 	})
 }
 
+// TestMarkdownDiffAPI checks a Markdown file's rendered change: its marks, a file only one commit holds, its ETag and
+// what it refuses.
+func TestMarkdownDiffAPI(t *testing.T) {
+	const at = "/v1/orgs/acme/repos/website/markdown-diff"
+	edited := func(f *orgFixture) {
+		f.objects.Commit(shaOf("f"), map[string]string{"README.md": "# Website\n\nHello.\n", "docs/manual.md": "Read me.\n", "NEW.md": "New.\n"}, "edit")
+	}
+	html := func(want string, changed bool, base, head string) func(t *testing.T, f *orgFixture, body []byte) {
+		return func(t *testing.T, _ *orgFixture, body []byte) {
+			t.Helper()
+			got := decode[MarkdownDiff](t, body)
+			if got.Html != want || got.Changed != changed || val(got.BaseSHA) != base || val(got.HeadSHA) != head {
+				t.Errorf("rendered change = %s, want %q, changed %t, from %q to %q", body, want, changed, base, head)
+			}
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "what the change added, marked", viewer: olivia, method: "GET", path: fixed(at + "?base=main&head=edit&path=README.md"), before: edited,
+			wantStatus: 200, check: html("<h1 id=\"user-content-website\">Website</h1>\n<p class=\"md-added\">Hello.</p>\n", true, shaOf("c"), shaOf("f"))},
+		{name: "a renamed file whose document didn't change", viewer: olivia, method: "GET", before: edited,
+			path:       fixed(at + "?base=main&head=edit&path=docs/manual.md&oldPath=docs/guide.md"),
+			wantStatus: 200, check: html("<p>Read me.</p>\n", false, shaOf("c"), shaOf("f"))},
+		{name: "a file the head added, whole", viewer: olivia, method: "GET", path: fixed(at + "?base=main&head=edit&path=NEW.md"), before: edited,
+			wantStatus: 200, check: html("<p>New.</p>\n", true, "", shaOf("f"))},
+		{name: "without a base, the head's file whole", viewer: olivia, method: "GET", path: fixed(at + "?head=main&path=README.md"),
+			wantStatus: 200, check: html("<h1 id=\"user-content-website\">Website</h1>\n", true, "", shaOf("c"))},
+		{name: "its ETag answers 304 while it holds", viewer: olivia, method: "GET", path: fixed(at + "?head=main&path=README.md"), wantStatus: 200,
+			check: func(t *testing.T, f *orgFixture, _ []byte) {
+				tag := f.call(&f.olivia, "GET", at+"?head=main&path=README.md", "").Header().Get("ETag")
+				req := httptest.NewRequest("GET", at+"?head=main&path=README.md", nil)
+				req.Header.Set("If-None-Match", tag)
+				if rec := f.serve(&f.olivia, req); tag == "" || rec.Code != 304 {
+					t.Errorf("ETag %q answered %d, want 304", tag, rec.Code)
+				}
+			}},
+		{name: "a file neither commit holds", viewer: olivia, method: "GET", path: fixed(at + "?base=main&head=main&path=gone.md"), wantStatus: 404,
+			wantCode: "path.not_found"},
+		{name: "a file that isn't Markdown's", viewer: olivia, method: "GET", path: fixed(at + "?head=main&path=logo.png"), wantStatus: 400,
+			wantCode: "path.markdown"},
+		{name: "a head that names nothing", viewer: olivia, method: "GET", path: fixed(at + "?head=gone&path=README.md"), wantStatus: 404,
+			wantCode: "ref.not_found"},
+		{name: "without a head", viewer: olivia, method: "GET", path: fixed(at + "?path=README.md"), wantStatus: 400},
+		{name: "a Member who doesn't read it", viewer: maxim, method: "GET", path: fixed(at + "?head=main&path=README.md"), wantStatus: 404,
+			wantCode: "repository.not_found"},
+	})
+}
+
 func TestFilesWithoutGitServer(t *testing.T) {
 	f := newOrgFixture(t)
 	f.code = code.NewService(f.codeStore, nil, nil, auth.NewAuthorizer(f.store))

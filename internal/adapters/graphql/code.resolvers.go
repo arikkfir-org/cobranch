@@ -501,6 +501,26 @@ func (r *repositoryResolver) Blame(ctx context.Context, obj *Repository, ref str
 	return blameOf(blame), nil
 }
 
+// MarkdownDiff is the resolver for the markdownDiff field.
+func (r *repositoryResolver) MarkdownDiff(ctx context.Context, obj *Repository, base *string, head string, oldPath *string, path string) (*MarkdownDiff, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	d, err := r.Code.MarkdownDiff(ctx, v, repoID, orEmpty(base), head, orEmpty(oldPath), path)
+	if err != nil {
+		return nil, codeFail(ctx, err, "reading the file's rendered change")
+	}
+	out := &MarkdownDiff{Path: d.Path, OldPath: d.OldPath, HTML: d.HTML, Changed: d.Changed}
+	if d.Base != "" {
+		out.BaseSha = &d.Base
+	}
+	if d.Head != "" {
+		out.HeadSha = &d.Head
+	}
+	return out, nil
+}
+
 // BranchDiff is the resolver for the branchDiff field.
 func (r *repositoryResolver) BranchDiff(ctx context.Context, obj *Repository, name string) (*Diff, error) {
 	v, repoID, err := repoOf(ctx, obj)

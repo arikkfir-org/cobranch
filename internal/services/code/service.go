@@ -108,7 +108,7 @@ type Store interface {
 type Service struct {
 	store    Store
 	objects  Objects
-	markdown Renderer
+	markdown DiffRenderer
 	authz    *auth.Authorizer
 	logs     runLogs
 	// rootLogs reads running roots' logs; nil in a Service that reads none.
@@ -123,7 +123,7 @@ type Service struct {
 // NewService returns a Service over store, objects for what only the Git server reads and markdown for rendering
 // Markdown files and READMEs, checking permissions with authz. Without objects, as in an installation that runs no Git
 // server, those reads answer ErrUnavailable; without markdown, Markdown answers as text alone.
-func NewService(store Store, objects Objects, markdown Renderer, authz *auth.Authorizer) *Service {
+func NewService(store Store, objects Objects, markdown DiffRenderer, authz *auth.Authorizer) *Service {
 	if objects == nil {
 		objects = unavailable{}
 	}
