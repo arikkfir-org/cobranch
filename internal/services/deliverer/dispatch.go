@@ -47,6 +47,9 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	span.SetAttributes(deliveryAttrs(d.ID, d.OrgID, d.RepoID, d.Number)...)
 	span.SetAttributes(attribute.String("cobranch.delivery.target", d.Target), attribute.String("cobranch.delivery.kind", string(d.Kind)),
 		attribute.String("cobranch.environment.id", d.EnvironmentID.String()))
+	if err := s.leaveCluster(ctx, &d); err != nil {
+		return true, err
+	}
 	switch {
 	case d.Problem != "":
 		return true, s.fail(ctx, d.ID, d.Problem)
@@ -59,6 +62,30 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 		return true, s.startTeardown(ctx, d)
 	}
 	return true, s.start(ctx, d)
+}
+
+// leaveCluster moves claimed delivery d's environment from the cluster a secret's kubeconfig reaches to this
+// installation's own, when the default branch's file stopped naming that secret for its target and the operator listed
+// its repository: the author says the kubeconfig reached this cluster, so nothing of the environment moves, and it
+// delivers as the account the operator named from now on. A repository the operator didn't list keeps its kubeconfig.
+// It sets d's Problem when the environment's namespace is another's here.
+func (s *Service) leaveCluster(ctx context.Context, d *Delivery) error {
+	if !d.TargetNamesNoCluster || d.Problem != "" || d.Awaits != "" || s.own == nil {
+		return nil
+	}
+	if _, listed := s.own.Target(d.RepoID, d.Target); !listed {
+		return nil
+	}
+	refusal, err := s.store.MoveToOwnCluster(ctx, d.EnvironmentID)
+	switch {
+	case err != nil:
+		return fmt.Errorf("moving environment %s to this installation's cluster: %w", d.EnvironmentID, err)
+	case refusal != "":
+		d.Problem = refusal
+	default:
+		d.Cluster = nil
+	}
+	return nil
 }
 
 // start starts a claimed delivery of a commit, or a look at an environment's Terraform roots: it makes the

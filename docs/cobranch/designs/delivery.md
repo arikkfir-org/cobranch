@@ -144,6 +144,12 @@ none.
   The one exception has nothing to move: an environment made while its target had Terraform roots alone took no
   namespace, and takes the cluster and namespace its target names with the first push after `main` adds a Kubernetes
   root, refused as a new environment's is when another holds that namespace.
+  And an environment leaves its kubeconfig for the installation's own cluster without moving: when `main` stops naming
+  a `clusterSecretID` for its target and the operator listed its repository
+  (`delivery.inCluster.repositories`), its next delivery of a commit forgets the secret, and it delivers as the listed
+  account from then on, in the namespace it has. Dropping the secret says the kubeconfig reached this cluster:
+  Cobranch can't check that, and moves no object. An environment whose namespace another holds in the installation's
+  cluster fails that delivery, saying so, and stays; a repository the operator didn't list keeps its kubeconfig.
 - **Each target is a principal,** created on first use, kind `target`, owned by the repository, never signing in, as
   each job name is ([Who delivers](#who-delivers)).
 - **Ends with its branch,** with its target, or when `main` stops matching the branch: its teardown deletes what it
@@ -606,7 +612,7 @@ Delivery into this cluster started with the fourth, in namespaces Cobranch fence
 | Each delivery reports `delivery/<target>` on its commit, as the target's principal | Merge requirements and job triggers can follow delivery, with no new mechanism | Proposed |
 | One principal per target, holding only Secret reader on its cluster's secret | The jobs model: least privilege, audit by name | Proposed |
 | Other clusters through a kubeconfig secret: `https` with an inline CA, a token or a client certificate given inline; no exec plugins, auth providers, files, insecure TLS or proxies; dialled only outside `jobs.egress.except` | No new credential store; the other cluster's RBAC bounds it; the controller runs nothing, reads nothing of its own disk, and reaches nothing of the installation's network for a repository | Proposed |
-| An environment's cluster, as its namespace, is fixed when it is made; one made of Terraform roots alone, which took neither, takes them once its target names them | Moving objects between clusters takes a teardown in one and a delivery in the other; renaming the target does both | Proposed |
+| An environment's cluster, as its namespace, is fixed when it is made; one made of Terraform roots alone, which took neither, takes them once its target names them, and one whose target drops its `clusterSecretID`, in a repository the operator listed, delivers into the installation's cluster from then on | Moving objects between clusters takes a teardown in one and a delivery in the other; renaming the target does both | Proposed |
 | The cluster's RBAC, of the delivery's credentials, bounds what a delivery applies; Cobranch refuses no kind or namespace and fences none, and asks the cluster about every object before it applies the first | One boundary, the one the cluster's operator already runs, in this installation's cluster as in any other; rejected: Cobranch's own fence for every repository (it grew a second permission model, and made a hosted installation choose between every tenant in its cluster and none) | Agreed ([ENG-386](https://linear.app/arikkfir/issue/ENG-386)) |
 | Chosen repositories deliver into this installation's cluster as ServiceAccounts the operator names, listed in the chart's values by repository ID | An operator's own repositories need no second cluster; the cluster's RBAC, which the operator already runs, is the boundary; rejected: a list of slugs (a slug can change hands), one shared account (every listed repository would hold the widest grant), and saying the list exists to repositories outside it | Agreed ([ENG-384](https://linear.app/arikkfir/issue/ENG-384)) |
 | Renders kept in the database, beside the delivery, rather than in the object store | The REST server, which takes the upload, holds no object store; a render is at most 16 MiB, and the controller's sweep deletes old ones | Proposed |
