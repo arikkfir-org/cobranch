@@ -131,7 +131,7 @@ func (f *artifactFixture) checkVersions(t *testing.T, plan artifacts.Artifact) {
 	}
 	list, err := f.store.Versions(ctx, plan.ID)
 	if err != nil || len(list) != 2 || list[0].Number != 2 || list[0].Size != 14 || list[0].Body != "" || list[0].Author.ID != f.max ||
-		list[1].Number != 1 || list[1].Note != "first" {
+		wrongUsername(t, f.pool, f.max, list[0].Author.Username) || list[1].Number != 1 || list[1].Note != "first" {
 		t.Errorf("Versions() = %+v, %v", list, err)
 	}
 	if first, err := f.store.Version(ctx, plan.ID, 1); err != nil || first.Body != "# Plan\n" || first.ID != plan.ID {

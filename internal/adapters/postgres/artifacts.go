@@ -269,7 +269,7 @@ func (s *ArtifactStore) Versions(ctx context.Context, id uuid.UUID) ([]artifacts
 	taskIDs := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		v := versionOf(queries.ArtifactVersionRow{ArtifactID: r.ArtifactID, Number: r.Number, ID: r.ID, MediaType: r.MediaType,
-			AuthorID: r.AuthorID, AuthorName: r.AuthorName, TaskID: r.TaskID, Note: r.Note, CreatedAt: r.CreatedAt})
+			AuthorID: r.AuthorID, AuthorName: r.AuthorName, AuthorUsername: r.AuthorUsername, TaskID: r.TaskID, Note: r.Note, CreatedAt: r.CreatedAt})
 		v.Size = r.Size
 		out, taskIDs = append(out, v), append(taskIDs, v.TaskID)
 	}

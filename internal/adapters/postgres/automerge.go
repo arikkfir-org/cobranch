@@ -395,7 +395,8 @@ func (s *CodeStore) ClaimAutoMerge(ctx context.Context, until time.Time) (code.Q
 		return code.QueuedMerge{}, false, fmt.Errorf("claiming a queued auto-merge: %w", err)
 	}
 	m := code.QueuedMerge{BranchID: r.BranchID, OrgID: r.OrgID, RepoID: r.RepoID, Branch: r.BranchName, Head: r.QueuedHead,
-		Holder:      auth.Principal{ID: r.PrincipalID, Kind: auth.Kind(r.PrincipalKind), DisplayName: r.PrincipalName, Suspended: r.PrincipalSuspended},
+		Holder: auth.Principal{ID: r.PrincipalID, Kind: auth.Kind(r.PrincipalKind), DisplayName: r.PrincipalName, Username: orEmpty(r.PrincipalUsername),
+			Suspended: r.PrincipalSuspended},
 		HolderEmail: r.PrincipalEmail, Version: r.Version}
 	if r.Method != nil {
 		m.Method = code.MergeMethod(*r.Method)
