@@ -37,7 +37,8 @@ func NewHandler(version, pages string, sessions Sessions, organizations Organiza
 		opt(&o)
 	}
 	resolver := &Resolver{Version: version, Sessions: sessions, Orgs: organizations, Repos: repositories,
-		Code: code, IssueService: issues, Chats: chats, Agents: agents, Secrets: secrets, Mirrors: mirrors, Publication: publication, Artifacts: artifacts, Overview: overview, Webhooks: o.webhooks}
+		Code: code, IssueService: issues, Chats: chats, Agents: agents, Secrets: secrets, Mirrors: mirrors, Publication: publication, Artifacts: artifacts, Overview: overview, Webhooks: o.webhooks,
+		Reviewers: o.reviewers}
 	srv := handler.New(NewExecutableSchema(Config{Resolvers: resolver}))
 	srv.AddTransport(transport.GET{})
 	srv.AddTransport(transport.POST{})

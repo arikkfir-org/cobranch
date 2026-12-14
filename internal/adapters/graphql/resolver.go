@@ -54,4 +54,6 @@ type Resolver struct {
 	Overview Overview
 	// Webhooks is the service of the organizations' and repositories' webhooks; nil serves none.
 	Webhooks Webhooks
+	// Reviewers is the service of the organizations' and repositories' reviewers; nil serves none.
+	Reviewers Reviewers
 }

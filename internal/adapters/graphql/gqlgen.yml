@@ -57,6 +57,7 @@ models:
       labels: { resolver: true }
       secrets: { resolver: true }
       webhooks: { resolver: true }
+      reviewers: { resolver: true }
       artifact: { resolver: true }
       artifacts: { resolver: true }
       modelProviders: { resolver: true }
@@ -96,6 +97,13 @@ models:
     fields:
       assigneeID: { omittable: true }
       repositoryID: { omittable: true }
+  # A null list takes everything again; a field left out keeps it.
+  ReviewerPatch:
+    fields:
+      repositories: { omittable: true }
+      branches: { omittable: true }
+      paths: { omittable: true }
+      include: { omittable: true }
   # A null clears an agent's own cap; a field left out keeps it.
   AgentPatch:
     fields:
@@ -140,6 +148,7 @@ models:
       secrets: { resolver: true }
       jobPrincipals: { resolver: true }
       webhooks: { resolver: true }
+      reviewers: { resolver: true }
       mirrors: { resolver: true }
       mirror: { resolver: true }
       mirrorConnection: { resolver: true }
