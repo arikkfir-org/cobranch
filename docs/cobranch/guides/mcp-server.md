@@ -178,7 +178,9 @@ The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `r
 | --- | --- |
 | `401` when connecting | The request carries no bearer token, something that is neither an API key, a personal token nor an OAuth access token, or one that is unknown, expired or revoked. With `urls.auth`, the answer tells the client where to sign in. |
 | Cobranch can't ask you about this app | The app's client document couldn't be read, or doesn't list the address the app asked to send you back to. Nothing was shared. |
-| `auth.forbidden` signed in with OAuth | You held the grant to other organizations, or you may not do it yourself. Sign in again to choose otherwise. |
+| `organization.not_found` or `repository.not_found` signed in with OAuth | You allowed the app only in other organizations, so this one is hidden from it. Sign in again to choose otherwise. |
+| `auth.forbidden` signed in with OAuth | You may not do it yourself, or it is the installation's administration, which an app never does. |
+| `app.forbidden` signed in with OAuth | The app asked to end one of your sessions or tokens, which an app never does. |
 | `app.read_only` signed in with OAuth | You allowed read only, so the app changes nothing. Sign in again to allow read and write. |
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
 | A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
