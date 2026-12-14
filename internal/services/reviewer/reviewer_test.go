@@ -178,6 +178,12 @@ func renamed(oldPath, path string) code.Diff {
 	return d
 }
 
+// leftOut is d, which leaves another file out.
+func leftOut(d code.Diff) code.Diff {
+	d.FilesLeftOut++
+	return d
+}
+
 // review is a review of head by the reviewer, submitted at.
 func review(state code.ReviewState, at time.Time) code.Review {
 	return code.Review{SHA: head, State: state, Reviewer: &code.Principal{ID: agentID}, SubmittedAt: at}
@@ -231,7 +237,7 @@ func TestPrepare(t *testing.T) {
 			check: ended(agents.TaskSucceeded, "This change changes nothing against main", code.ReviewNeutral)},
 		{name: "a change of only what the reviewers' paths leave out",
 			api:   &api{diff: change("go.sum", "vendor/x.go"), rules: reviewers.Rules{Paths: []string{"!go.sum", "!vendor/**"}}},
-			check: ended(agents.TaskSucceeded, "None of the files this change touches is one my reviewers' paths pick", code.ReviewNeutral)},
+			check: ended(agents.TaskFailed, "No reviewer of Critic's that takes branch feature reads a file this change touches any more.")},
 		{name: "a file renamed out of the reviewers' paths", api: &api{diff: renamed("docs/a.md", "guide/a.md"), rules: reviewers.Rules{Paths: []string{"docs/**"}}},
 			check: reviews},
 		{name: "a change larger than the reviewers let it review", api: &api{diff: big, rules: reviewers.Rules{MaxDiffLines: 5}},
@@ -246,7 +252,12 @@ func TestPrepare(t *testing.T) {
 			check: reviews},
 		{name: "reviewers of which one takes the branch", api: &api{diff: change("go.sum"), list: []reviewers.RepositoryReviewer{
 			ofAgent(reviewers.LevelOrganization, reviewers.Rules{Branches: []string{"!feature"}}), ofAgent(reviewers.LevelRepository, reviewers.Rules{Paths: []string{"!go.sum"}})}},
-			check: ended(agents.TaskSucceeded, "None of the files this change touches is one my reviewers' paths pick", code.ReviewNeutral)},
+			check: ended(agents.TaskFailed, "No reviewer of Critic's that takes branch feature reads a file this change touches any more.")},
+		{name: "a reviewer whose paths leave the change out joins nothing", api: &api{diff: change("docs/a.md"), list: []reviewers.RepositoryReviewer{
+			ofAgent(reviewers.LevelOrganization, reviewers.Rules{MaxDiffLines: 1}), ofAgent(reviewers.LevelRepository, reviewers.Rules{Paths: []string{"terraform/**"}, MaxDiffLines: 100})}},
+			check: ended(agents.TaskSucceeded, "This change has 2 changed lines in the files my reviewers' paths pick, more than the 1 they let me review", code.ReviewNeutral)},
+		{name: "a change whose files aren't all known", api: &api{diff: leftOut(change("docs/a.md")), rules: reviewers.Rules{Paths: []string{"terraform/**"}}},
+			check: reviews},
 		{name: "a failure to read the diff", api: &api{diffErr: errors.New("unavailable")}, wantErr: true},
 		{name: "a failure to submit a neutral review", api: &api{diff: code.Diff{Base: base, Head: head}, submitErr: errors.New("unavailable")}, wantErr: true},
 	}
@@ -313,6 +324,7 @@ func TestInstructions(t *testing.T) {
 		ofAgent(reviewers.LevelOrganization, reviewers.Rules{Instructions: "Flag any handler that answers errors outside RFC 9457.\n",
 			Include: []string{"CONTRIBUTING.md", "docs/*.md"}}),
 		ofAgent(reviewers.LevelRepository, reviewers.Rules{Branches: []string{"release/*"}, Instructions: "Not this branch's."}),
+		ofAgent(reviewers.LevelRepository, reviewers.Rules{Paths: []string{"terraform/**"}, Instructions: "Not this change's."}),
 		ofAgent(reviewers.LevelRepository, reviewers.Rules{Instructions: "  Check the docs too.", Include: []string{"rules/**/*.md", "missing.md", "logo.png", "*.md", "CONTRIBUTING.md"}}),
 	}}
 	kit, err := reviewer.New(a).Prepare(context.Background(), work())
@@ -334,7 +346,7 @@ func TestInstructions(t *testing.T) {
 			t.Errorf("the instructions don't say %q:\n%s", want, kit.Instructions)
 		}
 	}
-	for _, unwanted := range []string{"Doc B.", "Not Markdown.", "Rule top.", "package main", "missing.md", "logo.png", "Not this branch's."} {
+	for _, unwanted := range []string{"Doc B.", "Not Markdown.", "Rule top.", "package main", "missing.md", "logo.png", "Not this branch's.", "Not this change's."} {
 		if strings.Contains(kit.Instructions, unwanted) {
 			t.Errorf("the instructions say %q", unwanted)
 		}

@@ -118,8 +118,8 @@ The task is today’s review task, for whichever agent a reviewer names.
   transaction, as it queues job runs. A newer push of the branch, or its deletion, cancels that branch's open review
   tasks.
 - **One agent reviews a head once.** When several matching reviewers name the same agent, an organization's and a
-  repository's, or two of a repository's, its one task joins them: their instructions and `include` in turn, the
-  organization's first, and the files any of them picks. Two reviews by one principal would only replace each other.
+  repository's, or two of a repository's, its one task joins those whose paths the change touches: their instructions
+  and `include` in turn, the organization's first, and the files any of them picks. Two reviews by one principal would only replace each other.
 - **The task is today's review task,** for that agent: kind `review`, at the head, detached, 30 minutes, ending with
   exactly one review of the head with its comments. Its instructions are Cobranch's review instructions, then the
   agent's own, then its reviewers'.
@@ -183,8 +183,9 @@ The migration keeps the agent and defines no reviewer: who reviews what is each 
 | `ai: true` in a stored requirement | Dropped by the migration; `main`'s file with `ai` refuses its next push into `main` until it names `reviewers` instead |
 | A branch's AI review on its page | Its reviewing agents' reviews, one row each |
 
-- **The migration defines no reviewer.** Reviews stop until an organization or a repository defines one, so nothing
-  reviews on Cobranch's choice, and no repository that had turned reviews off is reviewed again.
+- **The migration defines no reviewer.** No agent reviews by itself until an organization or a repository defines one,
+  so no agent reviews on Cobranch's choice, and no repository that had turned reviews off is reviewed again. People
+  review and approve as before.
 
 ## The Console
 
@@ -222,8 +223,12 @@ A reviewer defined right after slice 1 deploys reviews from the next push; the C
 
 ## Risks
 
-- **Reviews stop at the move.** Until an organization or a repository defines a reviewer, nothing reviews its pushes;
-  the release notes say so, and the former reviewer's page says it reviews nowhere.
+- **Agents' reviews wait for a reviewer at the move.** People review and approve as before; until an organization or a
+  repository defines a reviewer, no agent reviews its pushes by itself. The release notes say so, and the former
+  reviewer's page says it reviews nowhere.
+- **Statuses from before the move.** The migration works out again the statuses whose checks it retires. A required
+  organization reviewer made before the move can't be matched in SQL, so that organization's Ready branches are
+  Processing until their next push, review, or change to its reviewers or agents works them out again.
 - **Every matching agent runs on every push.** An organization reviewer of every repository and branch is a model call
   per push; each task is its agent's spend, under its caps, as today's reviewer's is
   ([spend](agents.md#spend-and-caps)).

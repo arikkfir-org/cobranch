@@ -59,46 +59,75 @@ func (rv *review) reviewers(ctx context.Context) ([]reviewers.RepositoryReviewer
 	return list, nil, nil
 }
 
-// rules joins the rules of those of list that name the task's agent and take its branch, the organization's first. It
-// ends a task that none of them takes any more: one changed since the task was queued.
-func (rv *review) rules(list []reviewers.RepositoryReviewer) (reviewers.Joined, *harness.Kit) {
+// change reads the branch's change. It ends a task whose branch is gone or moved on.
+func (rv *review) change(ctx context.Context) (code.Diff, *harness.Kit, error) {
+	d, err := rv.api.BranchDiff(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch)
+	if errors.Is(err, ErrNotFound) {
+		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" is gone.")
+		return code.Diff{}, &endKit, nil
+	}
+	if err != nil {
+		return code.Diff{}, nil, fmt.Errorf("reading the branch's diff: %w", err)
+	}
+	if d.Head != rv.task.SHA {
+		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" moved on from "+short(rv.task.SHA)+" to "+short(d.Head)+
+			", which a review task of its own reviews.")
+		return code.Diff{}, &endKit, nil
+	}
+	return d, nil, nil
+}
+
+// changedPaths lists the paths change d touches, a renamed file's by both, which the push worker picks reviewers by too:
+// nil when d leaves files out, so that they aren't all known.
+func changedPaths(d code.Diff) []string {
+	if d.FilesLeftOut > 0 {
+		return nil
+	}
+	paths := []string{}
+	for _, f := range d.Files {
+		paths = append(paths, f.Path)
+		if f.OldPath != "" {
+			paths = append(paths, f.OldPath)
+		}
+	}
+	return paths
+}
+
+// rules joins the rules of those of list that name the task's agent and take its branch and its change, which touches
+// paths, the organization's first. It ends a task that none of them takes any more: one changed since the task was
+// queued, or one queued while the change's paths weren't known. A change of nothing is left to read, which says so.
+func (rv *review) rules(list []reviewers.RepositoryReviewer, paths []string) (reviewers.Joined, *harness.Kit) {
 	var rules []reviewers.Rules
+	takesBranch := false
 	for _, r := range list {
-		if r.Agent != nil && r.Agent.ID == rv.task.Agent.ID && r.TakesBranch(rv.task.Branch) {
+		if r.Agent == nil || r.Agent.ID != rv.task.Agent.ID || !r.TakesBranch(rv.task.Branch) {
+			continue
+		}
+		takesBranch = true
+		if len(paths) == 0 || r.TakesChange(paths) {
 			rules = append(rules, r.Rules)
 		}
 	}
-	if len(rules) == 0 {
+	switch {
+	case !takesBranch:
 		endKit := ending(agents.TaskFailed, "No reviewer of "+rv.task.Agent.DisplayName+"'s takes branch "+rv.task.Branch+" any more.")
+		return reviewers.Joined{}, &endKit
+	case len(rules) == 0:
+		endKit := ending(agents.TaskFailed, "No reviewer of "+rv.task.Agent.DisplayName+"'s that takes branch "+rv.task.Branch+
+			" reads a file this change touches any more.")
 		return reviewers.Joined{}, &endKit
 	}
 	return reviewers.Join(rules), nil
 }
 
-// read reads the branch's change, keeping the files the joined reviewers read. It ends a task whose branch is gone or
-// moved on, and reviews a change it may not read as neutral, saying why: one that changes nothing, or none of those
-// files, and one larger than the reviewers' maxDiffLines.
-func (rv *review) read(ctx context.Context, j reviewers.Joined) (*harness.Kit, error) {
-	d, err := rv.api.BranchDiff(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch)
-	if errors.Is(err, ErrNotFound) {
-		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" is gone.")
-		return &endKit, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reading the branch's diff: %w", err)
-	}
-	if d.Head != rv.task.SHA {
-		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" moved on from "+short(rv.task.SHA)+" to "+short(d.Head)+
-			", which a review task of its own reviews.")
-		return &endKit, nil
-	}
+// read keeps the files of change d that the joined reviewers read. It reviews a change it may not read as neutral,
+// saying why: one that changes nothing, and one larger than the reviewers' maxDiffLines.
+func (rv *review) read(ctx context.Context, d code.Diff, j reviewers.Joined) (*harness.Kit, error) {
 	rv.diff, rv.ignoredFileCount = kept(d, j.Reads)
 	lines := rv.diff.Additions + rv.diff.Deletions
 	switch {
 	case len(d.Files) == 0 && d.FilesLeftOut == 0:
 		return rv.neutral(ctx, "This change changes nothing against "+git.DefaultBranch+", so there is nothing to review.")
-	case len(rv.diff.Files) == 0 && rv.diff.FilesLeftOut == 0:
-		return rv.neutral(ctx, "None of the files this change touches is one my reviewers' paths pick, so I reviewed none of it.")
 	case lines > j.MaxDiffLines:
 		return rv.neutral(ctx, "This change has "+strconv.Itoa(lines)+" changed lines in the files my reviewers' paths pick, more than the "+
 			strconv.Itoa(j.MaxDiffLines)+" they let me review (`maxDiffLines`), so I reviewed none of it.")

@@ -157,10 +157,14 @@ func findAgent(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID) (ag
 }
 
 // CreateAgent records the agent, its principal and its grants for actor, under its organization's lock, as every
-// grant is; agents.ErrNameTaken for a name taken (agents.Store).
+// grant is, and works out again the status of the organization's branches, whose requirements may name it;
+// agents.ErrNameTaken for a name taken (agents.Store).
 func (s *AgentStore) CreateAgent(ctx context.Context, actor uuid.UUID, a agents.Agent) error {
 	err := s.db.In(a.OrgID).Transact(ctx, "recording the agent", actor, func(ctx context.Context, q *queries.Queries) error {
-		return insertAgent(ctx, q, actor, a)
+		if err := insertAgent(ctx, q, actor, a); err != nil {
+			return err
+		}
+		return restatusOrg(ctx, q, a.OrgID)
 	})
 	return nameTaken(err)
 }

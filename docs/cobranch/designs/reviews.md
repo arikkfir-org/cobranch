@@ -157,11 +157,11 @@ kind, `review`, and names the repository, the branch and the head.
 Every check reads through the REST API as the reviewer, so it sees what anyone holding Automation sees. A resumed task
 finds its own review and ends rather than reviewing twice.
 
-- **Settled before the model.** The harness checks what needs no judgement first: a review of the head the reviewer
-  already submitted, an agent that may not read the repository, no reviewer of the agent's taking the branch any more, a
-  branch gone or moved on. A change with nothing to read, being empty, touching none of the paths its reviewers read or
-  past the largest `maxDiffLines` among them, gets a Neutral review that says why, submitted by the harness without
-  calling the model.
+- **Settled before the model.** The harness checks what needs no judgement first: an agent without `repo.read` and
+  `reviews.submit` on the repository, a review of the head the agent already submitted, a branch gone or moved on, no
+  reviewer of the agent's taking the branch and its change any more. Only the reviewers that take the change join: their
+  instructions, `include`, paths and `maxDiffLines`. A change with nothing to read, being empty or past the largest
+  `maxDiffLines` among them, gets a Neutral review that says why, submitted by the harness without calling the model.
 - **Two tools** beside the harness's own, less the chat's: a review is all the reviewer posts, and each of its comments
   opens a thread of the branch's chat on its lines, so the task gets neither `read_thread` nor `post_message`.
   `read_diff` answers the branch's diff against `main`, held to the files its reviewers' paths pick, a page at a time, each line with its old

@@ -270,6 +270,7 @@ func TestRequiredAgentChanges(t *testing.T) {
 		{name: "renamed back, its approval stands", do: []func(){rename("Critic")}, want: "ready critic:approved"},
 		{name: "asked for another review", do: []func(){s.request}, want: "processing critic:queued"},
 		{name: "deleted with its open review task", do: []func(){remove}, want: "blocked critic:missing"},
+		{name: "made again under the name", do: []func(){func() { reviewAgent(t, f, "Critic") }}, want: "blocked critic:not_reviewing"},
 	}
 	for _, step := range steps {
 		for _, do := range step.do {

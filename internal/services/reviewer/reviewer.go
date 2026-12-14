@@ -67,8 +67,9 @@ func New(api API) *Reviewer {
 }
 
 // Prepare readies the review task w (harness.Kind): it ends one whose agent may not read the repository or review
-// there, one that already submitted its review, one that no reviewer takes any more, one whose branch moved on, and one
-// whose change it may not read, with a neutral review; and gives any other the instructions, the tools and the timeout.
+// there, one that already submitted its review, one whose branch is gone or moved on, one that no reviewer takes any
+// more, and one whose change it may not read, with a neutral review; and gives any other the instructions, the tools
+// and the timeout.
 func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, error) {
 	t := w.Task
 	ctx, span := tracer.Start(ctx, "reviewer.Reviewer.Prepare", trace.WithAttributes(attribute.String("cobranch.org.slug", w.OrgSlug),
@@ -89,11 +90,15 @@ func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, err
 	if submittedReview, err := rv.submitted(ctx); err != nil || submittedReview != nil {
 		return reviewed(submittedReview), recordFailure(span, err)
 	}
-	joined, endKit := rv.rules(list)
+	d, endKit, err := rv.change(ctx)
+	if err != nil || endKit != nil {
+		return orEnd(endKit), recordFailure(span, err)
+	}
+	joined, endKit := rv.rules(list, changedPaths(d))
 	if endKit != nil {
 		return *endKit, nil
 	}
-	if endKit, err = rv.read(ctx, joined); err != nil || endKit != nil {
+	if endKit, err = rv.read(ctx, d, joined); err != nil || endKit != nil {
 		return orEnd(endKit), recordFailure(span, err)
 	}
 	instructions, err := rv.instructions(ctx, joined)

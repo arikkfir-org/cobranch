@@ -1,8 +1,8 @@
 -- Reviews by the agents that organizations and repositories name, with no built-in reviewer
 -- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md, "The built-in reviewer
 -- goes"). Each organization's former reviewer stays an ordinary agent of its own, keeping its name, model, grants and
--- history, and reviews only where a reviewer names it; no reviewer is defined here, so nothing reviews until an
--- organization or a repository defines one. agents.purpose, merge_requirements.requires_ai_review and review_settings
+-- history, and reviews only where a reviewer names it; no reviewer is defined here, so no agent reviews by itself until
+-- an organization or a repository defines one, while people review as before. agents.purpose, merge_requirements.requires_ai_review and review_settings
 -- stay while the release before this one reads them, and go with a later release.
 -- +goose Up
 
@@ -48,6 +48,15 @@ UPDATE branches b SET checks = k.checks, status = CASE
     ELSE 'ready' END
 FROM kept k
 WHERE b.id = k.id;
+
+-- An organization that made a reviewer required before this release has branches whose stored status leaves it out:
+-- the reviewer's agent's approval, which merges into the branches it takes now need. Which branches it takes, its
+-- patterns say, and SQL can't match them, so each Ready branch of such an organization is Processing instead, which no
+-- merge goes through, until its next push, a review of its head, or a change to the organization's reviewers or agents
+-- works its status out again.
+UPDATE branches b SET status = 'processing'
+WHERE b.status = 'ready' AND b.archived_at IS NULL
+  AND EXISTS (SELECT 1 FROM org_reviewers r WHERE r.org_id = b.org_id AND r.required);
 
 -- +goose Down
 

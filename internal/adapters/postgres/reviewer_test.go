@@ -356,6 +356,48 @@ func TestReviewAgentsMigration(t *testing.T) {
 	}
 }
 
+func TestReviewAgentsMigrationRequiredReviewers(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	pool := testDatabase(t)
+	org, other, repo := builtInReviewers(ctx, t, pool)
+	otherRepo := uuid.New()
+	exec(ctx, t, pool, "INSERT INTO repositories (id, org_id, slug, name) VALUES ($1, $2, 'api', 'api')", otherRepo, other)
+	exec(ctx, t, pool, `INSERT INTO org_reviewers (id, org_id, agent_id, required)
+		SELECT uuidv7(), org_id, principal_id, org_id = $1 FROM agents WHERE org_id IN ($1, $2)`, org, other)
+	tests := []struct {
+		name, status  string
+		orgID, repoID uuid.UUID
+		archived      bool
+		wantStatus    string
+	}{
+		{name: "Ready, of an organization with a required reviewer", status: "ready", orgID: org, repoID: repo, wantStatus: "processing"},
+		{name: "Blocked, of an organization with a required reviewer", status: "blocked", orgID: org, repoID: repo, wantStatus: "blocked"},
+		{name: "archived Ready, of an organization with a required reviewer", status: "ready", orgID: org, repoID: repo, archived: true,
+			wantStatus: "ready"},
+		{name: "Ready, of an organization whose reviewers aren't required", status: "ready", orgID: other, repoID: otherRepo, wantStatus: "ready"},
+	}
+	ids := make([]uuid.UUID, len(tests))
+	for i, tt := range tests {
+		ids[i] = uuid.New()
+		exec(ctx, t, pool, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, base, ahead, behind, status, checks, archived_at, archive_cause)
+			VALUES ($1, $2, $3, $4, $5, now(), now(), 'main', 1, 0, $6, '[]', CASE WHEN $7 THEN now() END, CASE WHEN $7 THEN 'request' END)`,
+			ids[i], tt.orgID, tt.repoID, fmt.Sprintf("b%d", i), strings.Repeat("c", 40), tt.status, tt.archived)
+	}
+	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for i, tt := range tests {
+		var status string
+		if err := pool.QueryRow(ctx, "SELECT status FROM branches WHERE id = $1", ids[i]).Scan(&status); err != nil {
+			t.Fatal(err)
+		}
+		if status != tt.wantStatus {
+			t.Errorf("%s: status = %s, want %s", tt.name, status, tt.wantStatus)
+		}
+	}
+}
+
 // builtInReviewers migrates pool to before migration 00116 and gives two organizations their built-in reviewers: the
 // organization of repository website, whose reviewer keeps the description Cobranch gave it and whose main requires
 // its approval, and another, whose reviewer's description was changed. It returns both organizations and the repository.
