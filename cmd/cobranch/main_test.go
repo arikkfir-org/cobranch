@@ -42,6 +42,8 @@ func TestRun(t *testing.T) {
 			"COBRANCH_MODEL": "test-model", "COBRANCH_MODEL_KEY_FILE": "/nonexistent/key", "COBRANCH_REST_URL": "http://127.0.0.1:1",
 			"COBRANCH_TOKEN_FILE": "/nonexistent/token"}, wantCode: 1,
 			wantStderr: "cobranch model-proxy: reading the provider's key: open /nonexistent/key: no such file or directory\n"},
+		{name: "MCP server with no REST API to call", args: []string{"mcp-server"}, wantCode: 1,
+			wantStderr: "cobranch mcp-server: configuring: reading the MCP server's configuration from the COBRANCH_ variables: required key REST_URL missing value\n"},
 		{name: "push worker polling at no interval", args: []string{"push-worker"}, env: map[string]string{"COBRANCH_PUSH_POLL_INTERVAL": "often"}, wantCode: 1,
 			wantStderr: "cobranch push-worker: configuring: reading push-worker's configuration from the COBRANCH_ variables: envconfig.Process: assigning COBRANCH_PUSH_POLL_INTERVAL to PollInterval: converting 'often' to type time.Duration. details: time: invalid duration \"often\"\n"},
 		{name: "a hook outside a push", args: []string{"git-hook"}, wantCode: 1, wantStderr: git.MessageNotRecorded + "\n"},

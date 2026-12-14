@@ -1,0 +1,59 @@
+// Package mcpserver serves Cobranch to Model Context Protocol clients, such as Claude: tools that do what the REST API
+// does, for the caller whose credential each request carries. It is a client of the REST API and holds nothing of its
+// own: every tool call becomes REST requests with the caller's own credential, so the REST API's checks decide what a
+// caller may do, and a tool's result is the REST API's answer.
+package mcpserver
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"sync"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"cobranch.dev/internal/adapters/rest"
+)
+
+// name is what the server calls itself to its clients.
+const name = "cobranch"
+
+// NewHandler serves the Model Context Protocol over HTTP for a server built as version: every tool of Tools, each
+// calling the REST API at restURL through client with the request's own bearer credential, which it checks first.
+// gitURL is where Git clients reach the Git server, which the server's instructions name; nil without one. The
+// handler keeps no session: any replica answers any request.
+func NewHandler(version string, restURL, gitURL *url.URL, client *http.Client) (http.Handler, error) {
+	spec, err := contract()
+	if err != nil {
+		return nil, fmt.Errorf("reading the REST API's contract: %w", err)
+	}
+	api := caller{baseURL: restURL.JoinPath("v1"), client: client}
+	server := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Cobranch", Version: version}, &mcp.ServerOptions{Instructions: instructions(gitURL)})
+	for _, t := range Tools() {
+		bound, err := bind(spec, t)
+		if err != nil {
+			return nil, fmt.Errorf("building tool %s: %w", t.Name, err)
+		}
+		server.AddTool(bound.describe(), bound.handler(api))
+	}
+	served := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	return authenticate(api, served), nil
+}
+
+// contract is the REST API's contract, read once: reading it takes a moment, and two readers at a time get in each
+// other's way.
+var contract = sync.OnceValues(rest.GetSpec)
+
+// instructions tell a client how to work in Cobranch with the server's tools: above all, that code is written with
+// Git, at gitURL when the installation has a Git server, and never through a tool.
+func instructions(gitURL *url.URL) string {
+	text := "Cobranch is a development platform: organizations hold Git repositories, and work happens on branches that merge into main. " +
+		"These tools do what Cobranch's REST API does, as the credential you connected with, and answer what the API answers. " +
+		"Most tools take org and repo, an organization's and a repository's slugs: list_organizations and list_repositories find them. " +
+		"A refused call answers the API's problem, whose code names what went wrong. " +
+		"Write code with Git, not with these tools: no tool changes a file or makes a commit. Clone the repository, commit, and push a branch."
+	if gitURL != nil {
+		text += fmt.Sprintf(" A repository's Git URL is %s/<org>/<repo>.git, over HTTPS, with an API key or a personal token as the password and any username.", gitURL)
+	}
+	return text
+}

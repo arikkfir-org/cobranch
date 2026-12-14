@@ -40,7 +40,7 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
 
 - **Routes.** Every workload serves as if it were alone, so you choose where each lives: a host each, or paths on one
   host (`https://cobranch.example.com/api`), the prefix stripped. Route them from your Gateway, or set `urls.console`,
-  `urls.rest`, `urls.graphql`, `urls.auth`, `urls.admin`, `urls.backOffice` and `urls.git` with `httpRoute.enabled` for an HTTPRoute each. Keep every URL under one
+  `urls.rest`, `urls.graphql`, `urls.auth`, `urls.admin`, `urls.backOffice`, `urls.git` and `urls.mcp` with `httpRoute.enabled` for an HTTPRoute each. Keep every URL under one
   parent domain: the session cookie is set for the one host they share, or else for their nearest common parent. The
   Console's pages route in the browser under `urls.console`'s path, so set it when a route mounts the Console at a prefix.
 - **Sign-in.** Set `urls.console` and `urls.auth`, the Console's and the Auth server's public URLs: without `urls.auth`
@@ -51,6 +51,11 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
   organizations. Left unset, `auth.signUpPolicy` and `organizations.selfServe` are the Back-office's to change (anyone signs
   up, and creates organizations, until an administrator changes them); set, the Back-office only shows them. Without a provider the Console says sign-in isn't set up yet either
   ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md)).
+- **MCP server.** Set `urls.mcp` to run the MCP server, where Model Context Protocol clients such as Claude connect
+  with an API key or a personal token as their bearer token
+  ([connecting Claude](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/guides/mcp-server.md)). It calls the
+  REST server through its Service and takes no database and no secret; its clients carry no cookie, so its URL needn't
+  share the others' parent domain.
 - **Back-office.** Set `urls.admin` and `urls.backOffice`, together, to run the Admin server and the Back-office, where
   the administrators that `auth.admins` names list and create organizations, enter one (recorded in its audit trail),
   list the users and change the installation's settings and identity providers. Both may stay on a gateway only your

@@ -1,0 +1,9 @@
+{{- /* The MCP server comes with urls.mcp. It only calls the REST API, through the REST server's Service, with each
+caller's own credential: it takes no database and no secret. */}}
+{{- if .Values.urls.mcp }}
+{{- $env := list (dict "name" "COBRANCH_REST_URL" "value" (printf "http://%s-rest-server" (include "cobranch.fullname" .))) }}
+{{- with .Values.urls.git }}
+{{- $env = append $env (dict "name" "COBRANCH_GIT_URL" "value" .) }}
+{{- end }}
+{{- include "cobranch.server" (dict "root" . "component" "mcp-server" "values" .Values.mcpServer "client" true "env" (toYaml $env)) }}
+{{- end }}

@@ -542,6 +542,33 @@ func LoadModelProxy() (ModelProxy, error) {
 	return c, nil
 }
 
+// MCPServer configures mcp-server, which serves Cobranch to Model Context Protocol clients as a client of the REST
+// API.
+type MCPServer struct {
+	// HTTPAddr is the address the server listens on.
+	HTTPAddr string `envconfig:"HTTP_ADDR" default:":8080"`
+	// REST is the REST server's URL as the server reaches it, which every tool calls with its caller's credential.
+	REST URL `envconfig:"REST_URL" required:"true"`
+	// Git is the Git server's public URL, which the server's instructions name as where code is written; empty in an
+	// installation without a Git server.
+	Git URL `envconfig:"GIT_URL"`
+	// ShutdownTimeout bounds how long the server waits for requests in flight once asked to stop. It must end before
+	// the pod's grace period does.
+	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
+}
+
+// LoadMCPServer reads the MCP server's configuration from the environment.
+func LoadMCPServer() (MCPServer, error) {
+	var c MCPServer
+	if err := envconfig.Process(Prefix, &c); err != nil {
+		return MCPServer{}, fmt.Errorf("reading the MCP server's configuration from the COBRANCH_ variables: %w", err)
+	}
+	if c.REST.URL == nil {
+		return MCPServer{}, errors.New("COBRANCH_REST_URL is required")
+	}
+	return c, nil
+}
+
 // Size is a number of bytes, written as Kubernetes writes quantities: a number, with Ki, Mi, Gi or Ti after it.
 type Size int64
 

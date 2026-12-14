@@ -608,6 +608,32 @@ func TestLoadModelProxy(t *testing.T) {
 	}
 }
 
+func TestLoadMCPServer(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    MCPServer
+		wantErr bool
+	}{
+		{name: "defaults", env: map[string]string{"COBRANCH_REST_URL": "http://rest"},
+			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), ShutdownTimeout: 20 * time.Second}},
+		{name: "with a Git server", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_GIT_URL": "https://git.example.com/"},
+			want: MCPServer{HTTPAddr: ":8080", REST: mustURL(t, "http://rest"), Git: mustURL(t, "https://git.example.com"), ShutdownTimeout: 20 * time.Second}},
+		{name: "no REST API to call", env: map[string]string{}, wantErr: true},
+		{name: "an empty REST URL", env: map[string]string{"COBRANCH_REST_URL": ""}, wantErr: true},
+		{name: "a Git URL that isn't one", env: map[string]string{"COBRANCH_REST_URL": "http://rest", "COBRANCH_GIT_URL": "git"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadMCPServer()
+			if (err != nil) != tt.wantErr || (!tt.wantErr && !reflect.DeepEqual(got, tt.want)) {
+				t.Errorf("LoadMCPServer() = %+v, %v", got, err)
+			}
+		})
+	}
+}
+
 func TestLoadMirrorWorker(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -63,6 +63,7 @@ Each domain has a design of its own, drafted here as a page and linked from this
 | [Push scanning](push-scanning.md) | Pushes to public repositories scanned for secrets before they land, and run logs as they are archived. | Proposed |
 | [Markdown diffs](markdown-diffs.md) | A Preview on every Markdown file in a diff: the document rendered, with what was added, removed and changed marked on it. | Agreed |
 | [Mermaid diagrams](mermaid-diagrams.md) | Mermaid diagrams drawn in every Markdown view, in the Console’s own look, without letting a document run anything. | Agreed |
+| [MCP server](mcp-server.md) | Cobranch’s tools over the Model Context Protocol, so Claude works in an installation as a person or as an API key, with webhooks that start it. | Agreed |
 | [Helm chart](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8) | How one chart installs and upgrades Cobranch on any cluster. | Decided |
 | [Repository](repository.md) | The monorepo, its continuous integration and its docs. | Decided |
 | [Design system](design-system.md) | Tokens, type, components and the core screens. | Approved |
@@ -307,8 +308,8 @@ Planned after the foundations, each with a design of its own when its turn comes
 - **An MCP server and a Claude Code integration:** Cobranch serves its tools over MCP, so AI clients such as Claude Code
   work with an installation directly, and a Claude Code integration adds that connection with skills for Cobranch's
   workflows and mods that bring Cobranch into its interface. Like the Terraform provider, the MCP server is a client of
-  the APIs with no privileges of its own, and waits for their shape to settle
-  ([ENG-231](https://linear.app/arikkfir/issue/ENG-231)).
+  the APIs with no privileges of its own ([the design](mcp-server.md),
+  [ENG-231](https://linear.app/arikkfir/issue/ENG-231)).
 - **Continuous documentation:** AI keeps scanning a repository's code and documents it in virtual READMEs, one for the
   repository and one for every directory, covering its contents, the product or system it builds, its design and its
   architecture, which the Console shows where it shows a README. The repository's settings give it context, guidelines
