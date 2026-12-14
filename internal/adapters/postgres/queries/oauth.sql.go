@@ -225,6 +225,42 @@ func (q *Queries) OAuthCodeGrant(ctx context.Context, codeHash []byte) (*uuid.UU
 	return grant_id, err
 }
 
+const oAuthGrantsOf = `-- name: OAuthGrantsOf :many
+SELECT id, principal_id, client_id, client_name, redirect_uri, access, org_ids, resource, created_at, last_used_at FROM oauth_grants WHERE principal_id = $1 ORDER BY created_at DESC, id DESC
+`
+
+// OAuthGrantsOf lists the grants a person gave apps, newest first.
+func (q *Queries) OAuthGrantsOf(ctx context.Context, principalID uuid.UUID) ([]OauthGrant, error) {
+	rows, err := q.db.Query(ctx, oAuthGrantsOf, principalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OauthGrant
+	for rows.Next() {
+		var i OauthGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.PrincipalID,
+			&i.ClientID,
+			&i.ClientName,
+			&i.RedirectURI,
+			&i.Access,
+			&i.OrgIDs,
+			&i.Resource,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const oAuthRequest = `-- name: OAuthRequest :one
 SELECT request_hash, client_id, client_name, redirect_uri, state, code_challenge, resource, expires_at, principal_id, access, org_ids, code_hash, grant_id FROM oauth_authorizations WHERE request_hash = $1 AND code_hash IS NULL
 `
@@ -296,6 +332,56 @@ func (q *Queries) OAuthToken(ctx context.Context, tokenHash []byte) (OAuthTokenR
 		&i.Principal.Version,
 	)
 	return i, err
+}
+
+const organizationOAuthGrants = `-- name: OrganizationOAuthGrants :many
+SELECT g.id, g.principal_id, g.client_id, g.client_name, g.redirect_uri, g.access, g.org_ids, g.resource, g.created_at, g.last_used_at, p.display_name, p.kind
+FROM oauth_grants g
+JOIN memberships m ON m.user_id = g.principal_id AND m.org_id = $1
+JOIN principals p ON p.id = g.principal_id
+WHERE g.org_ids IS NULL OR $1 = ANY (g.org_ids)
+ORDER BY g.created_at DESC, g.id DESC
+`
+
+type OrganizationOAuthGrantsRow struct {
+	OauthGrant  OauthGrant
+	DisplayName string
+	Kind        string
+}
+
+// OrganizationOAuthGrants lists the grants that let apps act in an organization, newest first, each with its person: a
+// member's grants that reach every organization of theirs or name it.
+func (q *Queries) OrganizationOAuthGrants(ctx context.Context, orgID uuid.UUID) ([]OrganizationOAuthGrantsRow, error) {
+	rows, err := q.db.Query(ctx, organizationOAuthGrants, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrganizationOAuthGrantsRow
+	for rows.Next() {
+		var i OrganizationOAuthGrantsRow
+		if err := rows.Scan(
+			&i.OauthGrant.ID,
+			&i.OauthGrant.PrincipalID,
+			&i.OauthGrant.ClientID,
+			&i.OauthGrant.ClientName,
+			&i.OauthGrant.RedirectURI,
+			&i.OauthGrant.Access,
+			&i.OauthGrant.OrgIDs,
+			&i.OauthGrant.Resource,
+			&i.OauthGrant.CreatedAt,
+			&i.OauthGrant.LastUsedAt,
+			&i.DisplayName,
+			&i.Kind,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const touchOAuthGrant = `-- name: TouchOAuthGrant :exec

@@ -230,7 +230,8 @@ func event(ctx context.Context, q *queries.Queries, actorID uuid.UUID, kind stri
 	return orgEvent(ctx, q, nil, actorID, kind, subjectID, details)
 }
 
-// orgEvent appends to the activity log an event that happened in organization orgID, or in none when nil.
+// orgEvent appends to the activity log an event that happened in organization orgID, or in none when nil, with the
+// app the actor acted through (actingApp).
 func orgEvent(ctx context.Context, q *queries.Queries, orgID *uuid.UUID, actorID uuid.UUID, kind string, subjectID uuid.UUID, details map[string]any) error {
 	if details == nil {
 		details = map[string]any{}
@@ -239,12 +240,25 @@ func orgEvent(ctx context.Context, q *queries.Queries, orgID *uuid.UUID, actorID
 	if err != nil {
 		return fmt.Errorf("encoding the event's details: %w", err)
 	}
-	if err := q.InsertEvent(ctx, queries.InsertEventParams{
-		ActorID: actorID, Kind: kind, SubjectID: &subjectID, Details: encoded, OrgID: orgID,
-	}); err != nil {
+	params := queries.InsertEventParams{ActorID: actorID, Kind: kind, SubjectID: &subjectID, Details: encoded, OrgID: orgID}
+	if app, ok := actingApp(ctx, actorID); ok {
+		params.ClientID, params.ClientName = &app.ID, &app.Name
+	}
+	if err := q.InsertEvent(ctx, params); err != nil {
 		return fmt.Errorf("recording the event: %w", err)
 	}
 	return nil
+}
+
+// actingApp is the app an event's actor acted through: the one whose access token the request comes with, when it
+// acts as actorID. Cobranch's own work that a request starts, such as a push's archiving, acts as someone else and
+// names none.
+func actingApp(ctx context.Context, actorID uuid.UUID) (auth.OAuthClient, bool) {
+	v, ok := auth.Viewer(ctx)
+	if !ok || v.Credential.Kind != auth.CredentialOAuth || v.User.ID != actorID {
+		return auth.OAuthClient{}, false
+	}
+	return v.Credential.OAuth.Client, true
 }
 
 // sessionOf is the domain's view of a sessions row.

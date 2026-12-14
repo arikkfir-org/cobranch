@@ -72,7 +72,7 @@ func activityPage(page code.ActivityPage) *ActivityPage {
 func activity(x code.Activity) *Activity {
 	out := &Activity{ID: x.ID.String(), At: x.At.UTC(), Kind: ActivityKind(strings.ToUpper(string(x.Kind))), Repository: x.Repo,
 		Actor: &Actor{ID: x.Actor.ID.String(), DisplayName: x.Actor.DisplayName, Username: optional(x.Actor.Username),
-			Kind: x.Actor.Kind}}
+			Kind: x.Actor.Kind}, App: appOf(x.Actor.App)}
 	switch x.Kind {
 	case code.ActivityPushed, code.ActivityMerged:
 		out.Refs = mapAll(x.Refs, func(u git.RefUpdate) *RefUpdate { return &RefUpdate{Name: u.Name, OldSha: u.Old, NewSha: u.New} })

@@ -68,6 +68,8 @@ type Activity struct {
 	At    time.Time    `json:"at"`
 	Kind  ActivityKind `json:"kind"`
 	Actor *Actor       `json:"actor"`
+	// The app the actor did it through, if they let one act as them; null for none.
+	App *App `json:"app,omitempty"`
 	// The repository's slug.
 	Repository string `json:"repository"`
 	// A push's refs, each with the object it was at and the one it is at; all zeros for none.
@@ -270,6 +272,14 @@ type AnnotationInput struct {
 	Summary string `json:"summary"`
 	// Where its details are, an absolute http or https URL of at most 2048 bytes; none when empty.
 	Link string `json:"link"`
+}
+
+// An app a person let act as them through OAuth, as its client document names it.
+type App struct {
+	// The URL of the app's client document, which is its client ID.
+	ID string `json:"id"`
+	// The name its client document gave it.
+	Name string `json:"name"`
 }
 
 // When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task.
@@ -680,6 +690,24 @@ type CommitPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 	// How many commits the whole history holds, the query's alone when it has one, as git rev-list --count counts them; on the first page only, the one without after, and null on later ones.
 	Total *int `json:"total,omitempty"`
+}
+
+// An app a person let act as them through OAuth: what it may do, where, when they approved it and when it last acted.
+type ConnectedApp struct {
+	// The person's grant to the app.
+	ID  string `json:"id"`
+	App *App   `json:"app"`
+	// Where the app has the person sent back after they approve it; a loopback address for an app on their own computer.
+	RedirectURI string             `json:"redirectURI"`
+	Access      ConnectedAppAccess `json:"access"`
+	// The organizations the app acts in, when the person picked them; null for every organization of theirs. An organization's list names only that organization.
+	OrganizationIDs []string `json:"organizationIDs,omitempty"`
+	// The person who let the app in; null in their own list.
+	Person *Actor `json:"person,omitempty"`
+	// When the person approved the app.
+	CreatedAt time.Time `json:"createdAt"`
+	// When the app last acted, to within a minute; null until it first does.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 }
 
 // Which of the viewer's own conversations a change or a subscription names: the one about the organization, about one of its repositories, or with one of its agents; naming both a repository and an agent is refused (BAD_USER_INPUT, conversation.invalid).
@@ -1116,7 +1144,9 @@ type IssueEvent struct {
 	Kind string `json:"kind"`
 	// Who did it; null once they are gone.
 	Actor *IssuePrincipal `json:"actor,omitempty"`
-	At    time.Time       `json:"at"`
+	// The app the actor did it through, if they let one act as them; null for none.
+	App *App      `json:"app,omitempty"`
+	At  time.Time `json:"at"`
 	// The fields an issue.changed changed.
 	Changes []*IssueChange `json:"changes"`
 	// The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds.
@@ -1770,6 +1800,8 @@ type Organization struct {
 	Roles []*Role `json:"roles"`
 	// The API keys, with their roles and secrets, by name; takes org.principals.manage.
 	APIKeys []*APIKey `json:"apiKeys"`
+	// The apps that act here as its members, who let them, newest first, each with its member; takes org.principals.manage. Only the member who let an app in ends its access, from their account.
+	ConnectedApps []*ConnectedApp `json:"connectedApps"`
 	// The organization's agents by name, each with its grants; takes org.read.
 	Agents []*Agent `json:"agents"`
 	// One of the organization's agents by ID: null unless it is there; takes org.read.
@@ -2819,6 +2851,8 @@ type User struct {
 	Sessions []*Session `json:"sessions"`
 	// The user's personal tokens that are not revoked, expired ones included, newest first.
 	PersonalTokens []*PersonalToken `json:"personalTokens"`
+	// The apps the user let act as them through OAuth, newest first.
+	ConnectedApps []*ConnectedApp `json:"connectedApps"`
 	// The user's SSH keys, newest first.
 	SSHKeys []*SSHKey `json:"sshKeys"`
 	// How Cobranch looks to the user, wherever they sign in: the defaults, at version 0, until they first change one.
@@ -3937,6 +3971,64 @@ func (e *ChatUpdateKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e ChatUpdateKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a person let an app do as them.
+type ConnectedAppAccess string
+
+const (
+	// Read alone.
+	ConnectedAppAccessRead ConnectedAppAccess = "READ"
+	// Read and write.
+	ConnectedAppAccessWrite ConnectedAppAccess = "WRITE"
+)
+
+var AllConnectedAppAccess = []ConnectedAppAccess{
+	ConnectedAppAccessRead,
+	ConnectedAppAccessWrite,
+}
+
+func (e ConnectedAppAccess) IsValid() bool {
+	switch e {
+	case ConnectedAppAccessRead, ConnectedAppAccessWrite:
+		return true
+	}
+	return false
+}
+
+func (e ConnectedAppAccess) String() string {
+	return string(e)
+}
+
+func (e *ConnectedAppAccess) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ConnectedAppAccess(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ConnectedAppAccess", str)
+	}
+	return nil
+}
+
+func (e ConnectedAppAccess) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ConnectedAppAccess) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ConnectedAppAccess) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

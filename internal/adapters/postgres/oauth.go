@@ -9,6 +9,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // The OAuth rows (db/migrations/00112_oauth.sql) belong to a person, not to an organization: a grant may reach several.
@@ -125,18 +126,33 @@ func (s *AuthStore) OAuthToken(ctx context.Context, tokenHash []byte) (auth.OAut
 	if err != nil {
 		return auth.OAuthToken{}, auth.User{}, wrap("reading the app's token", err)
 	}
-	g := row.OauthGrant
 	token := auth.OAuthToken{Kind: auth.OAuthTokenKind(row.OauthToken.Kind), ExpiresAt: row.OauthToken.ExpiresAt,
-		UsedAt: orZero(row.OauthToken.UsedAt), Grant: auth.OAuthGrant{
-			ID: g.ID, PrincipalID: g.PrincipalID, Client: auth.OAuthClient{ID: g.ClientID, Name: g.ClientName},
-			RedirectURI: g.RedirectURI, Access: auth.OAuthAccess(g.Access), OrgIDs: g.OrgIDs, Resource: g.Resource,
-			CreatedAt: g.CreatedAt, LastUsedAt: orZero(g.LastUsedAt),
-		}}
+		UsedAt: orZero(row.OauthToken.UsedAt), Grant: oauthGrant(row.OauthGrant)}
 	u, err := s.user(ctx, row.Principal)
 	if err != nil {
 		return auth.OAuthToken{}, auth.User{}, err
 	}
 	return token, u, nil
+}
+
+// oauthGrant is the domain's view of an oauth_grants row.
+func oauthGrant(g queries.OauthGrant) auth.OAuthGrant {
+	return auth.OAuthGrant{ID: g.ID, PrincipalID: g.PrincipalID, Client: auth.OAuthClient{ID: g.ClientID, Name: g.ClientName},
+		RedirectURI: g.RedirectURI, Access: auth.OAuthAccess(g.Access), OrgIDs: g.OrgIDs, Resource: g.Resource,
+		CreatedAt: g.CreatedAt, LastUsedAt: orZero(g.LastUsedAt)}
+}
+
+// OAuthGrants lists the grants principalID gave apps, newest first.
+func (s *AuthStore) OAuthGrants(ctx context.Context, principalID uuid.UUID) ([]auth.OAuthGrant, error) {
+	rows, err := s.db.Everywhere(personal).OAuthGrantsOf(ctx, principalID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the grants: %w", err)
+	}
+	grants := make([]auth.OAuthGrant, 0, len(rows))
+	for _, g := range rows {
+		grants = append(grants, oauthGrant(g))
+	}
+	return grants, nil
 }
 
 // RefreshOAuthGrant marks a refresh token used and gives its grant new tokens, once.
@@ -188,4 +204,22 @@ func (s *AuthStore) DeleteExpiredOAuth(ctx context.Context, now time.Time) (int6
 		return nil
 	})
 	return total, err
+}
+
+// ConnectedApps lists the apps that act in the organization as its members, newest first, each with its member: a
+// grant that names organizations names this one alone, as the organization sees nothing of the member's others.
+func (s *OrgStore) ConnectedApps(ctx context.Context, orgID uuid.UUID) ([]orgs.ConnectedApp, error) {
+	rows, err := s.db.In(orgID).OrganizationOAuthGrants(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the connected apps of organization %s: %w", orgID, err)
+	}
+	apps := make([]orgs.ConnectedApp, 0, len(rows))
+	for _, r := range rows {
+		grant := oauthGrant(r.OauthGrant)
+		if grant.OrgIDs != nil {
+			grant.OrgIDs = []uuid.UUID{orgID}
+		}
+		apps = append(apps, orgs.ConnectedApp{Grant: grant, Person: auth.Principal{ID: grant.PrincipalID, DisplayName: r.DisplayName, Kind: auth.Kind(r.Kind)}})
+	}
+	return apps, nil
 }

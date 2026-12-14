@@ -218,7 +218,7 @@ func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (Issue
 }
 
 const issueEvents = `-- name: IssueEvents :many
-SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name, p.username AS actor_username
+SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name, p.username AS actor_username, e.client_id, e.client_name
 FROM events e LEFT JOIN principals p ON p.id = e.actor_id
 WHERE e.subject_id = $1 AND e.kind LIKE 'issue.%'
 ORDER BY e.seq
@@ -232,9 +232,12 @@ type IssueEventsRow struct {
 	ActorID       uuid.UUID
 	ActorName     *string
 	ActorUsername *string
+	ClientID      *string
+	ClientName    *string
 }
 
-// IssueEvents lists an issue's activity, oldest first, with the display names of those who acted.
+// IssueEvents lists an issue's activity, oldest first, with the display names of those who acted and the apps they
+// acted through.
 func (q *Queries) IssueEvents(ctx context.Context, issueID *uuid.UUID) ([]IssueEventsRow, error) {
 	rows, err := q.db.Query(ctx, issueEvents, issueID)
 	if err != nil {
@@ -252,6 +255,8 @@ func (q *Queries) IssueEvents(ctx context.Context, issueID *uuid.UUID) ([]IssueE
 			&i.ActorID,
 			&i.ActorName,
 			&i.ActorUsername,
+			&i.ClientID,
+			&i.ClientName,
 		); err != nil {
 			return nil, err
 		}

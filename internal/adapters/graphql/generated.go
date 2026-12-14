@@ -84,6 +84,7 @@ type ComplexityRoot struct {
 
 	Activity struct {
 		Actor            func(childComplexity int) int
+		App              func(childComplexity int) int
 		At               func(childComplexity int) int
 		Branch           func(childComplexity int) int
 		Commits          func(childComplexity int) int
@@ -186,6 +187,11 @@ type ComplexityRoot struct {
 		Summary     func(childComplexity int) int
 		UpdatedAt   func(childComplexity int) int
 		Version     func(childComplexity int) int
+	}
+
+	App struct {
+		ID   func(childComplexity int) int
+		Name func(childComplexity int) int
 	}
 
 	ArchivePolicy struct {
@@ -459,6 +465,17 @@ type ComplexityRoot struct {
 		Commits    func(childComplexity int) int
 		NextCursor func(childComplexity int) int
 		Total      func(childComplexity int) int
+	}
+
+	ConnectedApp struct {
+		Access          func(childComplexity int) int
+		App             func(childComplexity int) int
+		CreatedAt       func(childComplexity int) int
+		ID              func(childComplexity int) int
+		LastUsedAt      func(childComplexity int) int
+		OrganizationIDs func(childComplexity int) int
+		Person          func(childComplexity int) int
+		RedirectURI     func(childComplexity int) int
 	}
 
 	DeletedBranch struct {
@@ -736,6 +753,7 @@ type ComplexityRoot struct {
 
 	IssueEvent struct {
 		Actor   func(childComplexity int) int
+		App     func(childComplexity int) int
 		At      func(childComplexity int) int
 		Branch  func(childComplexity int) int
 		Changes func(childComplexity int) int
@@ -1057,6 +1075,7 @@ type ComplexityRoot struct {
 		EditConversationMessage     func(childComplexity int, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) int
 		EditIssueChatMessage        func(childComplexity int, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) int
 		EnableAutoMerge             func(childComplexity int, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) int
+		EndConnectedApp             func(childComplexity int, id string) int
 		GrantAPIKeyRole             func(childComplexity int, organizationID string, id string, roleID string) int
 		GrantRepositoryRole         func(childComplexity int, repositoryID string, principalID string, roleID string) int
 		GrantRole                   func(childComplexity int, organizationID string, userID string, roleID string) int
@@ -1154,6 +1173,7 @@ type ComplexityRoot struct {
 		Artifacts               func(childComplexity int, kind *ArtifactKind, repositoryID *string, mine *bool) int
 		Attention               func(childComplexity int) int
 		AvailableModelProviders func(childComplexity int) int
+		ConnectedApps           func(childComplexity int) int
 		Conversation            func(childComplexity int, first int, after *string) int
 		CreatedAt               func(childComplexity int) int
 		ID                      func(childComplexity int) int
@@ -1764,6 +1784,7 @@ type ComplexityRoot struct {
 
 	User struct {
 		ArtifactAccess func(childComplexity int) int
+		ConnectedApps  func(childComplexity int) int
 		DisplayName    func(childComplexity int) int
 		Emails         func(childComplexity int) int
 		ID             func(childComplexity int) int
@@ -1877,6 +1898,7 @@ type MutationResolver interface {
 	RevokeSession(ctx context.Context, id string) (bool, error)
 	CreatePersonalToken(ctx context.Context, input PersonalTokenInput) (*PersonalTokenCreated, error)
 	RevokePersonalToken(ctx context.Context, id string) (bool, error)
+	EndConnectedApp(ctx context.Context, id string) (bool, error)
 	AddSSHKey(ctx context.Context, input SSHKeyInput) (*SSHKey, error)
 	DeleteSSHKey(ctx context.Context, id string) (bool, error)
 	UpdatePreferences(ctx context.Context, input PreferencesPatch, expectedVersion *int) (*Preferences, error)
@@ -2005,6 +2027,7 @@ type OrganizationResolver interface {
 	JoinRequests(ctx context.Context, obj *Organization) ([]*JoinRequest, error)
 	Roles(ctx context.Context, obj *Organization) ([]*Role, error)
 	APIKeys(ctx context.Context, obj *Organization) ([]*APIKey, error)
+	ConnectedApps(ctx context.Context, obj *Organization) ([]*ConnectedApp, error)
 	Agents(ctx context.Context, obj *Organization) ([]*Agent, error)
 	Agent(ctx context.Context, obj *Organization, id string) (*Agent, error)
 	Tasks(ctx context.Context, obj *Organization, agent *string, states []TaskState, repositoryID *string, branchID *string, first int, after *string) (*TaskPage, error)
@@ -2115,6 +2138,7 @@ type TaskResolver interface {
 type UserResolver interface {
 	Sessions(ctx context.Context, obj *User) ([]*Session, error)
 	PersonalTokens(ctx context.Context, obj *User) ([]*PersonalToken, error)
+	ConnectedApps(ctx context.Context, obj *User) ([]*ConnectedApp, error)
 	SSHKeys(ctx context.Context, obj *User) ([]*SSHKey, error)
 	Preferences(ctx context.Context, obj *User) (*Preferences, error)
 	ArtifactAccess(ctx context.Context, obj *User) ([]*ArtifactGrant, error)
@@ -2264,6 +2288,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Activity.Actor(childComplexity), true
+	case "Activity.app":
+		if e.ComplexityRoot.Activity.App == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Activity.App(childComplexity), true
 	case "Activity.at":
 		if e.ComplexityRoot.Activity.At == nil {
 			break
@@ -2728,6 +2758,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Annotation.Version(childComplexity), true
+
+	case "App.id":
+		if e.ComplexityRoot.App.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.App.ID(childComplexity), true
+	case "App.name":
+		if e.ComplexityRoot.App.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.App.Name(childComplexity), true
 
 	case "ArchivePolicy.inactiveAfterSeconds":
 		if e.ComplexityRoot.ArchivePolicy.InactiveAfterSeconds == nil {
@@ -3895,6 +3938,55 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CommitPage.Total(childComplexity), true
+
+	case "ConnectedApp.access":
+		if e.ComplexityRoot.ConnectedApp.Access == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.Access(childComplexity), true
+	case "ConnectedApp.app":
+		if e.ComplexityRoot.ConnectedApp.App == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.App(childComplexity), true
+	case "ConnectedApp.createdAt":
+		if e.ComplexityRoot.ConnectedApp.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.CreatedAt(childComplexity), true
+	case "ConnectedApp.id":
+		if e.ComplexityRoot.ConnectedApp.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.ID(childComplexity), true
+	case "ConnectedApp.lastUsedAt":
+		if e.ComplexityRoot.ConnectedApp.LastUsedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.LastUsedAt(childComplexity), true
+	case "ConnectedApp.organizationIDs":
+		if e.ComplexityRoot.ConnectedApp.OrganizationIDs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.OrganizationIDs(childComplexity), true
+	case "ConnectedApp.person":
+		if e.ComplexityRoot.ConnectedApp.Person == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.Person(childComplexity), true
+	case "ConnectedApp.redirectURI":
+		if e.ComplexityRoot.ConnectedApp.RedirectURI == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ConnectedApp.RedirectURI(childComplexity), true
 
 	case "DeletedBranch.commit":
 		if e.ComplexityRoot.DeletedBranch.Commit == nil {
@@ -5074,6 +5166,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueEvent.Actor(childComplexity), true
+	case "IssueEvent.app":
+		if e.ComplexityRoot.IssueEvent.App == nil {
+			break
+		}
+
+		return e.ComplexityRoot.IssueEvent.App(childComplexity), true
 	case "IssueEvent.at":
 		if e.ComplexityRoot.IssueEvent.At == nil {
 			break
@@ -6777,6 +6875,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.EnableAutoMerge(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["method"].(*MergeMethod), args["expectedVersion"].(*int)), true
+	case "Mutation.endConnectedApp":
+		if e.ComplexityRoot.Mutation.EndConnectedApp == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_endConnectedApp_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.EndConnectedApp(childComplexity, args["id"].(string)), true
 	case "Mutation.grantAPIKeyRole":
 		if e.ComplexityRoot.Mutation.GrantAPIKeyRole == nil {
 			break
@@ -7678,6 +7787,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.AvailableModelProviders(childComplexity), true
+	case "Organization.connectedApps":
+		if e.ComplexityRoot.Organization.ConnectedApps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Organization.ConnectedApps(childComplexity), true
 	case "Organization.conversation":
 		if e.ComplexityRoot.Organization.Conversation == nil {
 			break
@@ -10679,6 +10794,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.User.ArtifactAccess(childComplexity), true
+	case "User.connectedApps":
+		if e.ComplexityRoot.User.ConnectedApps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.User.ConnectedApps(childComplexity), true
 	case "User.displayName":
 		if e.ComplexityRoot.User.DisplayName == nil {
 			break
@@ -12954,6 +13075,8 @@ type Activity {
   at: Time!
   kind: ActivityKind!
   actor: Actor!
+  "The app the actor did it through, if they let one act as them; null for none."
+  app: App
   "The repository's slug."
   repository: String!
   "A push's refs, each with the object it was at and the one it is at; all zeros for none."
@@ -13609,6 +13732,8 @@ type IssueEvent {
   kind: String!
   "Who did it; null once they are gone."
   actor: IssuePrincipal
+  "The app the actor did it through, if they let one act as them; null for none."
+  app: App
   at: Time!
   "The fields an issue.changed changed."
   changes: [IssueChange!]!
@@ -14680,6 +14805,8 @@ type Mutation {
   createPersonalToken(input: PersonalTokenInput!): PersonalTokenCreated!
   "Revokes one of the viewer's personal tokens; the next request with it fails. False when the viewer has no such token."
   revokePersonalToken(id: ID!): Boolean!
+  "Ends the access the viewer gave an app; its tokens stop working at once. An app's own token ends none (FORBIDDEN, app.forbidden): an app ends its own access by revoking its token. False when the viewer gave no such app access."
+  endConnectedApp(id: ID!): Boolean!
   "Adds an SSH key that acts as the viewer over SSH, as their session would; only from a session, never from a token or an API key."
   addSSHKey(input: SSHKeyInput!): SSHKey!
   "Deletes one of the viewer's SSH keys; the next connection with it fails; only from a session, never from a token or an API key. False when the viewer has no such key."
@@ -14736,6 +14863,8 @@ type User {
   sessions: [Session!]!
   "The user's personal tokens that are not revoked, expired ones included, newest first."
   personalTokens: [PersonalToken!]!
+  "The apps the user let act as them through OAuth, newest first."
+  connectedApps: [ConnectedApp!]!
   "The user's SSH keys, newest first."
   sshKeys: [SSHKey!]!
   "How Cobranch looks to the user, wherever they sign in: the defaults, at version 0, until they first change one."
@@ -14791,6 +14920,40 @@ type PersonalToken {
   "When the token stops working."
   expiresAt: Time!
   lastUsedAt: Time
+}
+
+"An app a person let act as them through OAuth, as its client document names it."
+type App {
+  "The URL of the app's client document, which is its client ID."
+  id: String!
+  "The name its client document gave it."
+  name: String!
+}
+
+"An app a person let act as them through OAuth: what it may do, where, when they approved it and when it last acted."
+type ConnectedApp {
+  "The person's grant to the app."
+  id: ID!
+  app: App!
+  "Where the app has the person sent back after they approve it; a loopback address for an app on their own computer."
+  redirectURI: String!
+  access: ConnectedAppAccess!
+  "The organizations the app acts in, when the person picked them; null for every organization of theirs. An organization's list names only that organization."
+  organizationIDs: [ID!]
+  "The person who let the app in; null in their own list."
+  person: Actor
+  "When the person approved the app."
+  createdAt: Time!
+  "When the app last acted, to within a minute; null until it first does."
+  lastUsedAt: Time
+}
+
+"What a person let an app do as them."
+enum ConnectedAppAccess {
+  "Read alone."
+  READ
+  "Read and write."
+  WRITE
 }
 
 "What makes a personal token."
@@ -14963,6 +15126,8 @@ type Organization {
   roles: [Role!]!
   "The API keys, with their roles and secrets, by name; takes org.principals.manage."
   apiKeys: [APIKey!]!
+  "The apps that act here as its members, who let them, newest first, each with its member; takes org.principals.manage. Only the member who let an app in ends its access, from their account."
+  connectedApps: [ConnectedApp!]!
 }
 
 "An API key: a principal of the organization that a script acts as, with the roles it holds there and its secrets."
@@ -15545,6 +15710,8 @@ func (ec *executionContext) childFields_Activity(ctx context.Context, field grap
 		return ec.fieldContext_Activity_kind(ctx, field)
 	case "actor":
 		return ec.fieldContext_Activity_actor(ctx, field)
+	case "app":
+		return ec.fieldContext_Activity_app(ctx, field)
 	case "repository":
 		return ec.fieldContext_Activity_repository(ctx, field)
 	case "refs":
@@ -15745,6 +15912,16 @@ func (ec *executionContext) childFields_Annotation(ctx context.Context, field gr
 		return ec.fieldContext_Annotation_version(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Annotation", field.Name)
+}
+
+func (ec *executionContext) childFields_App(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_App_id(ctx, field)
+	case "name":
+		return ec.fieldContext_App_name(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type App", field.Name)
 }
 
 func (ec *executionContext) childFields_ArchivePolicy(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -16291,6 +16468,28 @@ func (ec *executionContext) childFields_CommitPage(ctx context.Context, field gr
 		return ec.fieldContext_CommitPage_total(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CommitPage", field.Name)
+}
+
+func (ec *executionContext) childFields_ConnectedApp(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_ConnectedApp_id(ctx, field)
+	case "app":
+		return ec.fieldContext_ConnectedApp_app(ctx, field)
+	case "redirectURI":
+		return ec.fieldContext_ConnectedApp_redirectURI(ctx, field)
+	case "access":
+		return ec.fieldContext_ConnectedApp_access(ctx, field)
+	case "organizationIDs":
+		return ec.fieldContext_ConnectedApp_organizationIDs(ctx, field)
+	case "person":
+		return ec.fieldContext_ConnectedApp_person(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_ConnectedApp_createdAt(ctx, field)
+	case "lastUsedAt":
+		return ec.fieldContext_ConnectedApp_lastUsedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ConnectedApp", field.Name)
 }
 
 func (ec *executionContext) childFields_DeletedBranch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -16847,6 +17046,8 @@ func (ec *executionContext) childFields_IssueEvent(ctx context.Context, field gr
 		return ec.fieldContext_IssueEvent_kind(ctx, field)
 	case "actor":
 		return ec.fieldContext_IssueEvent_actor(ctx, field)
+	case "app":
+		return ec.fieldContext_IssueEvent_app(ctx, field)
 	case "at":
 		return ec.fieldContext_IssueEvent_at(ctx, field)
 	case "changes":
@@ -17439,6 +17640,8 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_roles(ctx, field)
 	case "apiKeys":
 		return ec.fieldContext_Organization_apiKeys(ctx, field)
+	case "connectedApps":
+		return ec.fieldContext_Organization_connectedApps(ctx, field)
 	case "agents":
 		return ec.fieldContext_Organization_agents(ctx, field)
 	case "agent":
@@ -18619,6 +18822,8 @@ func (ec *executionContext) childFields_User(ctx context.Context, field graphql.
 		return ec.fieldContext_User_sessions(ctx, field)
 	case "personalTokens":
 		return ec.fieldContext_User_personalTokens(ctx, field)
+	case "connectedApps":
+		return ec.fieldContext_User_connectedApps(ctx, field)
 	case "sshKeys":
 		return ec.fieldContext_User_sshKeys(ctx, field)
 	case "preferences":
@@ -20558,6 +20763,20 @@ func (ec *executionContext) field_Mutation_enableAutoMerge_args(ctx context.Cont
 		return nil, err
 	}
 	args["expectedVersion"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_endConnectedApp_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -24723,6 +24942,38 @@ func (ec *executionContext) fieldContext_Activity_actor(_ context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _Activity_app(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Activity_app(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.App, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *App) graphql.Marshaler {
+			return ec.marshalOApp2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐApp(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Activity_app(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Activity",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_App(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Activity_repository(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26497,6 +26748,52 @@ func (ec *executionContext) _Annotation_version(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_Annotation_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Annotation", field, false, false, "Int")
+}
+
+func (ec *executionContext) _App_id(ctx context.Context, field graphql.CollectedField, obj *App) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_App_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_App_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("App", field, false, false, "String")
+}
+
+func (ec *executionContext) _App_name(ctx context.Context, field graphql.CollectedField, obj *App) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_App_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_App_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("App", field, false, false, "String")
 }
 
 func (ec *executionContext) _ArchivePolicy_mergedAfterSeconds(ctx context.Context, field graphql.CollectedField, obj *ArchivePolicy) (ret graphql.Marshaler) {
@@ -31344,6 +31641,208 @@ func (ec *executionContext) fieldContext_CommitPage_total(_ context.Context, fie
 	return graphql.NewScalarFieldContext("CommitPage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _ConnectedApp_id(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ConnectedApp", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ConnectedApp_app(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_app(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.App, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *App) graphql.Marshaler {
+			return ec.marshalNApp2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐApp(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_app(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ConnectedApp",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_App(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ConnectedApp_redirectURI(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_redirectURI(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RedirectURI, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_redirectURI(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ConnectedApp", field, false, false, "String")
+}
+
+func (ec *executionContext) _ConnectedApp_access(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_access(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Access, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ConnectedAppAccess) graphql.Marshaler {
+			return ec.marshalNConnectedAppAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedAppAccess(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_access(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ConnectedApp", field, false, false, "ConnectedAppAccess")
+}
+
+func (ec *executionContext) _ConnectedApp_organizationIDs(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_organizationIDs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OrganizationIDs, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalOID2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_organizationIDs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ConnectedApp", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ConnectedApp_person(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_person(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Person, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Actor) graphql.Marshaler {
+			return ec.marshalOActor2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐActor(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_person(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ConnectedApp",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Actor(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ConnectedApp_createdAt(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ConnectedApp", field, false, false, "Time")
+}
+
+func (ec *executionContext) _ConnectedApp_lastUsedAt(ctx context.Context, field graphql.CollectedField, obj *ConnectedApp) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ConnectedApp_lastUsedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastUsedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ConnectedApp_lastUsedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ConnectedApp", field, false, false, "Time")
+}
+
 func (ec *executionContext) _DeletedBranch_name(ctx context.Context, field graphql.CollectedField, obj *DeletedBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -36054,6 +36553,38 @@ func (ec *executionContext) fieldContext_IssueEvent_actor(_ context.Context, fie
 	return fc, nil
 }
 
+func (ec *executionContext) _IssueEvent_app(ctx context.Context, field graphql.CollectedField, obj *IssueEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_IssueEvent_app(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.App, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *App) graphql.Marshaler {
+			return ec.marshalOApp2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐApp(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_IssueEvent_app(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "IssueEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_App(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _IssueEvent_at(ctx context.Context, field graphql.CollectedField, obj *IssueEvent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40453,6 +40984,50 @@ func (ec *executionContext) fieldContext_Mutation_revokePersonalToken(ctx contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_revokePersonalToken_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_endConnectedApp(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_endConnectedApp(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().EndConnectedApp(ctx, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_endConnectedApp(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_endConnectedApp_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -46355,6 +46930,38 @@ func (ec *executionContext) fieldContext_Organization_apiKeys(_ context.Context,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_APIKey(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Organization_connectedApps(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_connectedApps(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Organization().ConnectedApps(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*ConnectedApp) graphql.Marshaler {
+			return ec.marshalNConnectedApp2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedAppᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_connectedApps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Organization",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ConnectedApp(ctx, field)
 		},
 	}
 	return fc, nil
@@ -58540,6 +59147,38 @@ func (ec *executionContext) fieldContext_User_personalTokens(_ context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _User_connectedApps(ctx context.Context, field graphql.CollectedField, obj *User) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_User_connectedApps(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.User().ConnectedApps(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*ConnectedApp) graphql.Marshaler {
+			return ec.marshalNConnectedApp2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedAppᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_User_connectedApps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "User",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ConnectedApp(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _User_sshKeys(ctx context.Context, field graphql.CollectedField, obj *User) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -63823,6 +64462,11 @@ func (ec *executionContext) _Activity(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "app":
+			out.Values[i] = ec._Activity_app(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "repository":
 			out.Values[i] = ec._Activity_repository(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -64433,6 +65077,44 @@ func (ec *executionContext) _Annotation(ctx context.Context, sel ast.SelectionSe
 			}
 		case "version":
 			out.Values[i] = ec._Annotation_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var appImplementors = []string{"App"}
+
+func (ec *executionContext) _App(ctx context.Context, sel ast.SelectionSet, obj *App) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, appImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("App")
+		case "id":
+			out.Values[i] = ec._App_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._App_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -66170,6 +66852,74 @@ func (ec *executionContext) _CommitPage(ctx context.Context, sel ast.SelectionSe
 			}
 		case "total":
 			out.Values[i] = ec._CommitPage_total(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var connectedAppImplementors = []string{"ConnectedApp"}
+
+func (ec *executionContext) _ConnectedApp(ctx context.Context, sel ast.SelectionSet, obj *ConnectedApp) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, connectedAppImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ConnectedApp")
+		case "id":
+			out.Values[i] = ec._ConnectedApp_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "app":
+			out.Values[i] = ec._ConnectedApp_app(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "redirectURI":
+			out.Values[i] = ec._ConnectedApp_redirectURI(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "access":
+			out.Values[i] = ec._ConnectedApp_access(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "organizationIDs":
+			out.Values[i] = ec._ConnectedApp_organizationIDs(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "person":
+			out.Values[i] = ec._ConnectedApp_person(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._ConnectedApp_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastUsedAt":
+			out.Values[i] = ec._ConnectedApp_lastUsedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -67950,6 +68700,11 @@ func (ec *executionContext) _IssueEvent(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "app":
+			out.Values[i] = ec._IssueEvent_app(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "at":
 			out.Values[i] = ec._IssueEvent_at(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -69688,6 +70443,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "endConnectedApp":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_endConnectedApp(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "addSSHKey":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_addSSHKey(ctx, field)
@@ -70737,6 +71499,12 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Organization_apiKeys(ctx, field, obj)
+				})
+		case "connectedApps":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_connectedApps(ctx, field, obj)
 				})
 		case "agents":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -74591,6 +75359,12 @@ func (ec *executionContext) _User(ctx context.Context, sel ast.SelectionSet, obj
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._User_personalTokens(ctx, field, obj)
 				})
+		case "connectedApps":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._User_connectedApps(ctx, field, obj)
+				})
 		case "sshKeys":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -75685,6 +76459,14 @@ func (ec *executionContext) marshalNAnnotationStatus2cobranchᚗdevᚋinternal�
 	return v
 }
 
+func (ec *executionContext) marshalNApp2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐApp(ctx context.Context, sel ast.SelectionSet, v *App) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "App!")
+		return graphql.Null
+	}
+	return ec._App(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNArchiveCause2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArchiveCause(ctx context.Context, v any) (ArchiveCause, error) {
 	var res ArchiveCause
 	err := res.UnmarshalGQL(v)
@@ -76095,6 +76877,40 @@ func (ec *executionContext) marshalNCommitPage2ᚖcobranchᚗdevᚋinternalᚋad
 		return graphql.Null
 	}
 	return ec._CommitPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNConnectedApp2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedAppᚄ(ctx context.Context, sel ast.SelectionSet, v []*ConnectedApp) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNConnectedApp2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedApp(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNConnectedApp2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedApp(ctx context.Context, sel ast.SelectionSet, v *ConnectedApp) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ConnectedApp!")
+		return graphql.Null
+	}
+	return ec._ConnectedApp(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNConnectedAppAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedAppAccess(ctx context.Context, v any) (ConnectedAppAccess, error) {
+	var res ConnectedAppAccess
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNConnectedAppAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConnectedAppAccess(ctx context.Context, sel ast.SelectionSet, v ConnectedAppAccess) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNConversationScope2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐConversationScope(ctx context.Context, v any) (ConversationScope, error) {
@@ -78994,6 +79810,13 @@ func (ec *executionContext) marshalOAny2interface(ctx context.Context, sel ast.S
 	_ = ctx
 	res := graphql.MarshalAny(v)
 	return res
+}
+
+func (ec *executionContext) marshalOApp2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐApp(ctx context.Context, sel ast.SelectionSet, v *App) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._App(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOArchivePolicy2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArchivePolicy(ctx context.Context, sel ast.SelectionSet, v *ArchivePolicy) graphql.Marshaler {

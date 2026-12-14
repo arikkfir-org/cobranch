@@ -3,12 +3,14 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -121,5 +123,85 @@ func TestAuthStoreDeleteExpiredOAuth(t *testing.T) {
 	}
 	if n := count(t, s.db.pool, "SELECT count(*) FROM oauth_grants WHERE principal_id = $1", up.Principal.ID); n != 0 {
 		t.Errorf("%d grants left, want none", n)
+	}
+}
+
+// TestConnectedApps checks a person's list of the apps they let in, and an organization's: Max's apps reach Acme when
+// they reach every organization of his or name it, and a grant that names organizations names Acme alone there; Nia's
+// app reaches every organization of hers, none of them Acme. Every user signUp makes is called Alice.
+func TestConnectedApps(t *testing.T) {
+	t.Parallel()
+	f := newOrgFixture(t)
+	auths := NewAuthStore(f.pool)
+	ctx := context.Background()
+	elsewhere := uuid.New()
+	everywhere := tradedGrant(t, auths, f.max, nil, nil)
+	picked := tradedGrant(t, auths, f.max, []uuid.UUID{f.acme.ID, elsewhere}, nil)
+	tradedGrant(t, auths, f.max, []uuid.UUID{elsewhere}, nil)
+	tradedGrant(t, auths, f.nia, nil, nil)
+	mine, err := auths.OAuthGrants(ctx, f.max)
+	if err != nil || len(mine) != 3 || mine[0].Client.Name != "Claude" {
+		t.Fatalf("OAuthGrants(Max) = %+v, %v, want his three grants", mine, err)
+	}
+	if i := slices.IndexFunc(mine, func(g auth.OAuthGrant) bool { return g.ID == picked.ID }); i < 0 || !slices.Equal(mine[i].OrgIDs, []uuid.UUID{f.acme.ID, elsewhere}) {
+		t.Errorf("OAuthGrants(Max) = %+v, want the grant naming both organizations he picked", mine)
+	}
+	apps, err := f.s.ConnectedApps(ctx, f.acme.ID)
+	if err != nil {
+		t.Fatalf("ConnectedApps() = %v", err)
+	}
+	var got []string
+	for _, a := range apps {
+		got = append(got, fmt.Sprintf("%s %s %v", a.Person.DisplayName, a.Grant.ID, a.Grant.OrgIDs))
+	}
+	want := []string{
+		fmt.Sprintf("Alice %s %v", picked.ID, []uuid.UUID{f.acme.ID}),
+		fmt.Sprintf("Alice %s %v", everywhere.ID, []uuid.UUID(nil)),
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("ConnectedApps(Acme) = %v, want %v", got, want)
+	}
+}
+
+// TestEventsNameTheApp checks that an event records the app its actor acted through: one whose token the request
+// comes with as the actor, and none for an actor the request doesn't act as.
+func TestEventsNameTheApp(t *testing.T) {
+	t.Parallel()
+	s, pool := authStore(t)
+	up := alice(t, s)
+	claude := auth.OAuthClient{ID: "https://claude.ai/oauth/mcp-oauth-client-metadata", Name: "Claude"}
+	app := auth.Authentication{User: auth.User{Principal: up.Principal}, Credential: auth.Credential{Kind: auth.CredentialOAuth, PrincipalID: up.Principal.ID,
+		OAuth: auth.OAuthGrant{Client: claude}}}
+	tests := []struct {
+		name    string
+		ctx     context.Context
+		actorID uuid.UUID
+		want    string
+	}{
+		{name: "the person, through the app", ctx: auth.WithViewer(context.Background(), app), actorID: up.Principal.ID, want: claude.ID + " Claude"},
+		{name: "Cobranch, on the app's request", ctx: auth.WithViewer(context.Background(), app), actorID: auth.CobranchID, want: " "},
+		{name: "the person, from a session", ctx: auth.WithViewer(context.Background(), auth.Authentication{User: auth.User{Principal: up.Principal}}),
+			actorID: up.Principal.ID, want: " "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			subjectID := uuid.New()
+			err := s.transact(tt.ctx, "recording", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+				return event(ctx, q, tt.actorID, "test.recorded", subjectID, nil)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got string
+			if err := pool.QueryRow(context.Background(), "SELECT coalesce(client_id, '') || ' ' || coalesce(client_name, '') FROM events WHERE subject_id = $1",
+				subjectID).Scan(&got); err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("the event names app %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
