@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/url"
 	"slices"
@@ -98,7 +99,7 @@ func TestWaits(t *testing.T) {
 		{name: "within the REST API's own", waitSeconds: "15", restMax: 15, want: []int{15}},
 		{name: "past the REST API's own", waitSeconds: "16", restMax: 15, want: []int{15, 1}},
 		{name: "the longest", waitSeconds: "50", restMax: 15, want: []int{15, 15, 15, 5}},
-		{name: "a REST API that names no bound", waitSeconds: "50", want: []int{50}},
+		{name: "a tool that doesn't wait for a change", waitSeconds: "15", want: []int{-1}},
 		{name: "past the longest", waitSeconds: "51", restMax: 15, wantErr: true},
 		{name: "negative", waitSeconds: "-1", restMax: 15, wantErr: true},
 		{name: "not a number", waitSeconds: "soon", restMax: 15, wantErr: true},
@@ -113,6 +114,43 @@ func TestWaits(t *testing.T) {
 			got, err := waits(query, tt.restMax)
 			if (err != nil) != tt.wantErr || !slices.Equal(got, tt.want) {
 				t.Errorf("waits(%s, %d) = %v, %v; want %v, error %t", tt.waitSeconds, tt.restMax, got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestOnlyReadsThatWaitForAChangeWaitLonger(t *testing.T) {
+	t.Parallel()
+	spec, err := contract()
+	if err != nil {
+		t.Fatalf("contract() = %v", err)
+	}
+	tests := []struct {
+		name            string
+		operation       string
+		wantMaximum     string
+		wantRESTMaximum int
+	}{
+		{name: "a read that waits for its answer to change", operation: "getRepository", wantMaximum: "50", wantRESTMaximum: 15},
+		{name: "a conversation's updates, which wait for one of their own", operation: "listOrganizationConversationUpdates", wantMaximum: "15"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			bound, err := bind(spec, Tool{Name: tt.operation, Operation: tt.operation})
+			if err != nil {
+				t.Fatalf("bind(%s) = %v", tt.operation, err)
+			}
+			at := slices.IndexFunc(bound.arguments, func(a argument) bool { return a.name == waitParameter })
+			if at < 0 {
+				t.Fatalf("%s takes no %s", tt.operation, waitParameter)
+			}
+			schema, _ := bound.arguments[at].schema.(map[string]any)
+			if maximum := fmt.Sprint(schema["maximum"]); maximum != tt.wantMaximum {
+				t.Errorf("%s's %s is at most %s, want %s", tt.operation, waitParameter, maximum, tt.wantMaximum)
+			}
+			if bound.restWaitSeconds != tt.wantRESTMaximum {
+				t.Errorf("%s waits for a change at most %d seconds a request, want %d", tt.operation, bound.restWaitSeconds, tt.wantRESTMaximum)
 			}
 		})
 	}

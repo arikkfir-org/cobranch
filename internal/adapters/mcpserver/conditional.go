@@ -21,8 +21,8 @@ import (
 // the REST API's own longest wait, which the tool makes up by asking again.
 
 const (
-	// waitParameter is the REST API's query parameter by which a read waits for its answer to change from the one
-	// If-None-Match names.
+	// waitParameter is the REST API's query parameter by which a read waits: for its answer to change from the one
+	// If-None-Match names, or, as a conversation's updates do, for something of its own.
 	waitParameter = "waitSeconds"
 	// maxWaitSeconds bounds how long a tool waits for a change: under the minute that MCP clients give a call unless
 	// told otherwise, so the answer reaches the client before it gives up on the call.
@@ -72,10 +72,18 @@ func headerValue(header, value string) string {
 	return strconv.Quote(value)
 }
 
-// waitArgument is the schema of a tool's waitSeconds, in place of schema, the REST API's: bounded by maxWaitSeconds,
-// and saying so. It returns the REST API's own bound too, which each of the tool's requests keeps to; 0 for none.
+// waitsForChange says whether operation's waitSeconds waits for its answer to change from the one If-None-Match names:
+// whether it answers 304 once the wait is up. Another operation's waitSeconds, such as a conversation's updates', waits
+// for something else and ends otherwise, so its tool takes it as the REST API does.
+func waitsForChange(operation *openapi3.Operation) bool {
+	return operation.Responses.Value(strconv.Itoa(http.StatusNotModified)) != nil
+}
+
+// waitArgument is the schema of the waitSeconds of a tool that waits for a change, in place of schema, the REST
+// API's: bounded by maxWaitSeconds, and saying so. It returns the REST API's own bound too, which each of the tool's
+// requests keeps to: maxWaitSeconds where it names none.
 func waitArgument(schema any) (map[string]any, int) {
-	restMax := 0
+	restMax := maxWaitSeconds
 	if object, ok := schema.(map[string]any); ok {
 		if maximum, ok := object["maximum"].(float64); ok {
 			restMax = int(maximum)
@@ -86,18 +94,18 @@ func waitArgument(schema any) (map[string]any, int) {
 			"the answer comes as soon as it changes, or answers unchanged once the time is up. 0, or without ifNoneMatch, answers at once.", maxWaitSeconds)}, restMax
 }
 
-// waits are the waits, in seconds, a read asks the REST API for, one request each, to wait as long as query's
-// waitSeconds asks: stretches of at most restMax seconds, the REST API's own bound, or one of any length when restMax
-// is 0. A request that doesn't wait makes one request with none.
+// waits are the waits, in seconds, a read asks the REST API for, one request each, to wait for a change as long as
+// query's waitSeconds asks: stretches of at most restMax seconds, the REST API's own bound. A read that doesn't wait
+// for a change, or whose tool doesn't (restMax 0), makes one request with query's waitSeconds as it is.
 func waits(query url.Values, restMax int) ([]int, error) {
-	if !query.Has(waitParameter) {
+	if restMax <= 0 || !query.Has(waitParameter) {
 		return []int{-1}, nil
 	}
 	seconds, err := strconv.Atoi(query.Get(waitParameter))
 	if err != nil || seconds < 0 || seconds > maxWaitSeconds {
 		return nil, fmt.Errorf("argument %s is a whole number of seconds from 0 to %d", waitParameter, maxWaitSeconds)
 	}
-	if restMax <= 0 || seconds <= restMax {
+	if seconds <= restMax {
 		return []int{seconds}, nil
 	}
 	var stretches []int
@@ -108,8 +116,8 @@ func waits(query url.Values, restMax int) ([]int, error) {
 }
 
 // perform makes r of api with authorization, once for each of stretches, the waits that waits worked out, until an
-// answer is anything but 304: a 304 says the answer hasn't changed yet, and the next request waits on. -1 makes a
-// request that doesn't wait.
+// answer is anything but 304: a 304 says the answer hasn't changed yet, and the next request waits on. -1 makes the
+// request as r asks it.
 func perform(ctx context.Context, api caller, authorization string, r request, stretches []int) (answer, error) {
 	var answered answer
 	for _, seconds := range stretches {
