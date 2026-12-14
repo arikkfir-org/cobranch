@@ -3,7 +3,7 @@ package mcpserver
 import "slices"
 
 // Tools are the server's tools. Every operation of the REST API is one's, or is listed by name in this package's
-// coverage test as one no outside client calls or one still to come, so the tools and the API never drift apart
+// coverage test as one no outside client calls, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
 	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools, repositoryTools, agentTools, artifactTools)

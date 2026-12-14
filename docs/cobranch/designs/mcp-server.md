@@ -293,7 +293,7 @@ A branch is linked to an issue with `link_branch_issue` and unlinked with `unlin
   document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
   one list: those that serve a run's, a task's or a delivery's own token, those only a session may call, the public OIDC
   documents, the Console's page-view counter, and deprecated operations whose replacements have tools. A second list
-  names the operations whose tools are still to come, and ends empty with slice 7. A pull request that adds an operation
+  named the operations whose tools were still to come, until slice 7 gave the last of them theirs. A pull request that adds an operation
   adds its tool.
 - **One tool per operation.** Each REST operation has its own tool, named for what it does and where: a thread is posted
   with `post_branch_message` in a branch and `post_issue_message` in an issue. A model picks a tool by its name without
