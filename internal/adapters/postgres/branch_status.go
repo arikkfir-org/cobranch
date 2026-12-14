@@ -291,13 +291,46 @@ func restatusOrg(ctx context.Context, q *queries.Queries, orgID uuid.UUID) error
 	if err != nil {
 		return fmt.Errorf("finding the organization's branches: %w", err)
 	}
+	branches := make([]queries.BranchesWaitingForRow, len(rows))
+	for i, r := range rows {
+		branches[i] = queries.BranchesWaitingForRow(r)
+	}
+	return restatusEach(ctx, q, branches)
+}
+
+// restatusNaming works out again the status of the live branches that have a base, but those that wait for the push
+// worker, whose base requires the review of one of usernames, in every organization q's scope sees, once a username
+// changes hands: the name a person or an agent leaves now names no one, and the one they take names them.
+func restatusNaming(ctx context.Context, q *queries.Queries, usernames ...string) error {
+	lower := make([]string, 0, len(usernames))
+	for _, u := range usernames {
+		if u != "" {
+			lower = append(lower, strings.ToLower(u))
+		}
+	}
+	if len(lower) == 0 {
+		return nil
+	}
+	rows, err := q.BranchesNaming(ctx, lower)
+	if err != nil {
+		return fmt.Errorf("finding the branches that require %v: %w", lower, err)
+	}
+	branches := make([]queries.BranchesWaitingForRow, len(rows))
+	for i, r := range rows {
+		branches[i] = queries.BranchesWaitingForRow(r)
+	}
+	return restatusEach(ctx, q, branches)
+}
+
+// restatusEach works out again the status of rows' branches, a repository at a time.
+func restatusEach(ctx context.Context, q *queries.Queries, rows []queries.BranchesWaitingForRow) error {
 	byRepo := map[uuid.UUID][]statusBranch{}
 	var repoIDs []uuid.UUID
 	for _, r := range rows {
 		if _, ok := byRepo[r.RepoID]; !ok {
 			repoIDs = append(repoIDs, r.RepoID)
 		}
-		byRepo[r.RepoID] = append(byRepo[r.RepoID], branchOf(queries.BranchesWaitingForRow(r)))
+		byRepo[r.RepoID] = append(byRepo[r.RepoID], branchOf(r))
 	}
 	for _, repoID := range repoIDs {
 		if err := restatus(ctx, q, repoID, byRepo[repoID]); err != nil {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
@@ -257,6 +258,51 @@ func TestRequiredPersonStatus(t *testing.T) {
 		for _, do := range step.do {
 			do()
 		}
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
+// TestRestatusNaming checks that a username changing hands works out again the status of the branches that require it,
+// the name left behind and the name taken, and leaves the others as they stood.
+func TestRestatusNaming(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	exec(ctx, t, f.pool, "UPDATE principals SET username = NULL WHERE username IN ('max', 'maxine', 'ghost')")
+	exec(ctx, t, f.pool, "UPDATE principals SET username = 'max' WHERE id = $1", f.max)
+	exec(ctx, t, f.pool, "INSERT INTO grants (principal_id, role_id, scope, scope_id, source) VALUES ($1, $2, 'repository', $3, 'grant')",
+		f.max, auth.RoleDeveloper, f.website.ID)
+	s := reviewing{f: f, t: t}
+	s.requires(git.ReviewRequirements{Reviewers: []string{"Max", "Maxine"}})
+	s.push(git.ZeroSHA, shaC, 1)()
+	if _, err := f.c.SubmitReview(ctx, f.max, f.website.ID, shaC, code.ReviewInput{State: code.ReviewApproved, Body: "Looked."}); err != nil {
+		t.Fatal(err)
+	}
+	restatusNamed := func(usernames ...string) {
+		err := f.c.db.Everywhere("a username changes hands").Transact(ctx, "restatus", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+			return restatusNaming(ctx, q, usernames...)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	steps := []struct {
+		name string
+		do   func()
+		want string
+	}{
+		{name: "before the change", do: func() {}, want: "blocked Max:approved Maxine:missing"},
+		{name: "max becomes maxine: another name's change leaves the branch as it stood", do: func() {
+			exec(ctx, t, f.pool, "UPDATE principals SET username = 'maxine' WHERE id = $1", f.max)
+			restatusNamed("ghost")
+		}, want: "blocked Max:approved Maxine:missing"},
+		{name: "the name max leaves and the one they take", do: func() { restatusNamed("max", "Maxine") },
+			want: "blocked Max:missing Maxine:approved"},
+	}
+	for _, step := range steps {
+		step.do()
 		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
 			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
 		}

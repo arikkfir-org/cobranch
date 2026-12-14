@@ -48,6 +48,17 @@ WHERE b.org_id = $1 AND b.archived_at IS NULL AND b.base IS NOT NULL AND b.pendi
 ORDER BY b.id
 FOR UPDATE;
 
+-- BranchesNaming lists the live branches that have a base, but those that wait for the push worker, whose status
+-- requires the review of a username of usernames (lower case), in every organization the scope sees, by ID, locked
+-- until the transaction ends: those whose status a username's change works out again.
+-- name: BranchesNaming :many
+SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head, b.changed_paths FROM branches b
+WHERE b.archived_at IS NULL AND b.base IS NOT NULL AND b.pending_push_id IS NULL
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE jsonb_typeof(b.checks) WHEN 'array' THEN b.checks ELSE '[]' END) c
+    WHERE c->>'kind' = 'reviewer' AND lower(c->>'name') = ANY(@usernames::text[]))
+ORDER BY b.id
+FOR UPDATE;
+
 -- SetChangedPaths stores the paths a live branch's change against main touches at its head, which a push to it
 -- brought: null when they aren't known.
 -- name: SetChangedPaths :batchexec
