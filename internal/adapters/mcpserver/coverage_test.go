@@ -1,6 +1,12 @@
 package mcpserver
 
-import "testing"
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
+)
 
 // exemptOperations are the REST operations no tool performs, each with why: only a credential that no outside
 // client holds may call it, or it serves someone other than a caller who signs in.
@@ -50,49 +56,8 @@ var pendingOperations = map[string]string{
 	"editIssueChatMessage":                  "conversations",
 	"editOrganizationConversationMessage":   "conversations",
 	"editRepositoryConversationMessage":     "conversations",
-	"getAgentConversationMessage":           "conversations",
-	"getAgentConversationThread":            "conversations",
-	"getArchivedChatMessage":                "conversations",
-	"getArchivedChatThread":                 "conversations",
-	"getChatMessage":                        "conversations",
-	"getChatThread":                         "conversations",
-	"getIssueChatMessage":                   "conversations",
-	"getIssueChatThread":                    "conversations",
-	"getOrganizationConversationMessage":    "conversations",
-	"getOrganizationConversationThread":     "conversations",
-	"getRepositoryConversationMessage":      "conversations",
-	"getRepositoryConversationThread":       "conversations",
-	"getReview":                             "conversations",
-	"getViewedFiles":                        "conversations",
-	"listAgentConversationThreads":          "conversations",
-	"listAgentConversationUpdates":          "conversations",
 	"listAnnotations":                       "conversations",
-	"listArchivedChatThreads":               "conversations",
-	"listArchivedChatUpdates":               "conversations",
-	"listChatThreads":                       "conversations",
-	"listChatUpdates":                       "conversations",
-	"listIssueChatThreads":                  "conversations",
-	"listIssueChatUpdates":                  "conversations",
-	"listOrganizationConversationThreads":   "conversations",
-	"listOrganizationConversationUpdates":   "conversations",
-	"listRepositoryConversationThreads":     "conversations",
-	"listRepositoryConversationUpdates":     "conversations",
-	"listReviews":                           "conversations",
-	"postAgentConversationMessage":          "conversations",
-	"postArchivedChatMessage":               "conversations",
-	"postChatMessage":                       "conversations",
-	"postIssueChatMessage":                  "conversations",
-	"postOrganizationConversationMessage":   "conversations",
-	"postRepositoryConversationMessage":     "conversations",
-	"requestReview":                         "conversations",
 	"setAnnotation":                         "conversations",
-	"startAgentConversationThread":          "conversations",
-	"startArchivedChatThread":               "conversations",
-	"startChatThread":                       "conversations",
-	"startIssueChatThread":                  "conversations",
-	"startOrganizationConversationThread":   "conversations",
-	"startRepositoryConversationThread":     "conversations",
-	"submitReview":                          "conversations",
 	"updateAgentConversationThread":         "conversations",
 	"updateArchivedChatThread":              "conversations",
 	"updateChatThread":                      "conversations",
@@ -328,3 +293,149 @@ func performedOperations(t *testing.T) map[string]string {
 	}
 	return performed
 }
+
+// TestNoOperationTakesANameTwice holds the contract to naming every operation's arguments apart, its own path and
+// query parameters and its body's properties, whatever the body's media type, so that each can be a tool's argument:
+// a clash fails here when the operation is added, not when its tool comes.
+func TestNoOperationTakesANameTwice(t *testing.T) {
+	t.Parallel()
+	spec, err := contract()
+	if err != nil {
+		t.Fatalf("contract() = %v", err)
+	}
+	for _, item := range spec.Paths.Map() {
+		for _, operation := range item.Operations() {
+			name, err := repeatedArgument(spec, slices.Concat(item.Parameters, operation.Parameters), operation.RequestBody)
+			switch {
+			case err != nil:
+				t.Errorf("reading what %s takes: %v", operationID(operation), err)
+			case name != "":
+				t.Errorf("%s takes %s twice; name the path parameter after what it identifies", operationID(operation), name)
+			}
+		}
+	}
+}
+
+// repeatedArgument is the name an operation takes twice, among its parameters and its body's properties in any of
+// the body's media types, or "" when it takes none twice.
+func repeatedArgument(spec *openapi3.T, parameters openapi3.Parameters, body *openapi3.RequestBodyRef) (string, error) {
+	var bodies []map[string]any
+	if body != nil {
+		for mediaType, media := range body.Value.Content {
+			schema, err := inline(spec, media.Schema)
+			if err != nil {
+				return "", fmt.Errorf("reading its %s body: %w", mediaType, err)
+			}
+			object, _ := schema.(map[string]any)
+			properties, _ := object["properties"].(map[string]any)
+			bodies = append(bodies, properties)
+		}
+	}
+	if len(bodies) == 0 {
+		bodies = append(bodies, nil)
+	}
+	for _, properties := range bodies {
+		seen := map[string]bool{}
+		for _, p := range parameters {
+			if seen[p.Value.Name] {
+				return p.Value.Name, nil
+			}
+			seen[p.Value.Name] = true
+		}
+		for propertyName := range properties {
+			if seen[propertyName] {
+				return propertyName, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+// TestRepeatedArgument checks repeatedArgument on a contract of its own, whose bodies come in each media type the
+// REST API's do.
+func TestRepeatedArgument(t *testing.T) {
+	t.Parallel()
+	spec, err := openapi3.NewLoader().LoadFromData([]byte(namesContract))
+	if err != nil {
+		t.Fatalf("loading the contract: %v", err)
+	}
+	tests := []struct {
+		operation string
+		want      string
+	}{
+		{operation: "jsonClash", want: "id"},
+		{operation: "mergePatchClash", want: "id"},
+		{operation: "queryClash", want: "id"},
+		{operation: "namedApart", want: ""},
+		{operation: "yamlBody", want: ""},
+		{operation: "noBody", want: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.operation, func(t *testing.T) {
+			t.Parallel()
+			for _, item := range spec.Paths.Map() {
+				for _, operation := range item.Operations() {
+					if operation.OperationID != test.operation {
+						continue
+					}
+					got, err := repeatedArgument(spec, slices.Concat(item.Parameters, operation.Parameters), operation.RequestBody)
+					if err != nil || got != test.want {
+						t.Errorf("repeatedArgument() = %q, %v; want %q, nil", got, err, test.want)
+					}
+					return
+				}
+			}
+			t.Fatalf("the contract has no operation %s", test.operation)
+		})
+	}
+}
+
+// namesContract is TestRepeatedArgument's contract: an operation whose path ID shares a name with its JSON body's
+// property, with its merge patch's, and with its own query parameter, and others that take every name once.
+const namesContract = `
+openapi: 3.1.0
+info: {title: names, version: "1"}
+paths:
+  /things/{id}:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: jsonClash
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {id: {type: string}, title: {type: string}}}
+      responses: {"204": {description: done}}
+    patch:
+      operationId: mergePatchClash
+      requestBody:
+        content:
+          application/merge-patch+json:
+            schema: {type: object, properties: {id: {type: string}}}
+      responses: {"204": {description: done}}
+    get:
+      operationId: queryClash
+      parameters:
+        - {name: id, in: query, schema: {type: string}}
+      responses: {"204": {description: done}}
+  /others/{otherID}:
+    parameters:
+      - {name: otherID, in: path, required: true, schema: {type: string}}
+    post:
+      operationId: namedApart
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {id: {type: string}}}
+      responses: {"204": {description: done}}
+    put:
+      operationId: yamlBody
+      requestBody:
+        content:
+          application/yaml:
+            schema: {type: string}
+      responses: {"204": {description: done}}
+    get:
+      operationId: noBody
+      responses: {"204": {description: done}}
+`

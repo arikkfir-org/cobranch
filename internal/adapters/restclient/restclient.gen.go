@@ -1094,7 +1094,7 @@ type Commit struct {
 	// Author A commit's author or committer as the commit writes them.
 	Author Person `json:"author"`
 
-	// Branch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+	// Branch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{archivedBranchID}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
 	Branch *CommitBranch `json:"branch,omitempty"`
 
 	// Committer A commit's author or committer as the commit writes them.
@@ -1116,7 +1116,7 @@ type Commit struct {
 	Tree      string `json:"tree"`
 }
 
-// CommitBranch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+// CommitBranch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{archivedBranchID}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
 type CommitBranch struct {
 	// Archived Whether it is archived.
 	Archived bool `json:"archived"`
@@ -1696,14 +1696,14 @@ type AgentID = openapi_types.UUID
 // ArchivedBranchID defines model for archivedBranchID.
 type ArchivedBranchID = openapi_types.UUID
 
+// ArtifactID defines model for artifactID.
+type ArtifactID = openapi_types.UUID
+
 // ArtifactVersionNumber defines model for artifactVersionNumber.
 type ArtifactVersionNumber = int32
 
 // BranchName defines model for branch.
 type BranchName = string
-
-// Id defines model for id.
-type Id = openapi_types.UUID
 
 // IfMatchArtifact defines model for ifMatchArtifact.
 type IfMatchArtifact = string
@@ -2277,27 +2277,27 @@ type ClientInterface interface {
 
 	// GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-	GetArtifact(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+	GetArtifact(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddArtifactVersionWithBody Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersionWithBody(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersionWithBody(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AddArtifactVersion Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersion(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-	GetArtifactVersion(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+	GetArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
@@ -2402,51 +2402,51 @@ type ClientInterface interface {
 
 	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-	GetArchivedBranch(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+	GetArchivedBranch(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-	ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+	ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StartArchivedChatThreadWithBody Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StartArchivedChatThread Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-	GetArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+	GetArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostArchivedChatMessageWithBody Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostArchivedChatMessage Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-	ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+	ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateArtifactWithBody Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
 	//
@@ -2834,9 +2834,9 @@ func (c *Client) CreateOrganizationArtifact(ctx context.Context, org Org, body C
 
 // GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-func (c *Client) GetArtifact(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArtifactRequest(c.Server, org, id, params)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+func (c *Client) GetArtifact(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArtifactRequest(c.Server, org, artifactID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2851,9 +2851,9 @@ func (c *Client) GetArtifact(ctx context.Context, org Org, id Id, params *GetArt
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *Client) AddArtifactVersionWithBody(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddArtifactVersionRequestWithBody(c.Server, org, id, params, contentType, body)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *Client) AddArtifactVersionWithBody(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddArtifactVersionRequestWithBody(c.Server, org, artifactID, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2868,9 +2868,9 @@ func (c *Client) AddArtifactVersionWithBody(ctx context.Context, org Org, id Id,
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *Client) AddArtifactVersion(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddArtifactVersionRequest(c.Server, org, id, params, body)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *Client) AddArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddArtifactVersionRequest(c.Server, org, artifactID, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2883,9 +2883,9 @@ func (c *Client) AddArtifactVersion(ctx context.Context, org Org, id Id, params 
 
 // GetArtifactVersion A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-func (c *Client) GetArtifactVersion(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArtifactVersionRequest(c.Server, org, id, version, params)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+func (c *Client) GetArtifactVersion(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArtifactVersionRequest(c.Server, org, artifactID, version, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3169,9 +3169,9 @@ func (c *Client) ListArchivedBranches(ctx context.Context, org Org, repo Repo, p
 
 // GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-func (c *Client) GetArchivedBranch(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArchivedBranchRequest(c.Server, org, repo, id, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+func (c *Client) GetArchivedBranch(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArchivedBranchRequest(c.Server, org, repo, archivedBranchID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3184,9 +3184,9 @@ func (c *Client) GetArchivedBranch(ctx context.Context, org Org, repo Repo, id A
 
 // ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-func (c *Client) ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListArchivedChatThreadsRequest(c.Server, org, repo, id, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+func (c *Client) ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListArchivedChatThreadsRequest(c.Server, org, repo, archivedBranchID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3201,9 +3201,9 @@ func (c *Client) ListArchivedChatThreads(ctx context.Context, org Org, repo Repo
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *Client) StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewStartArchivedChatThreadRequestWithBody(c.Server, org, repo, id, contentType, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *Client) StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartArchivedChatThreadRequestWithBody(c.Server, org, repo, archivedBranchID, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3218,9 +3218,9 @@ func (c *Client) StartArchivedChatThreadWithBody(ctx context.Context, org Org, r
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *Client) StartArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewStartArchivedChatThreadRequest(c.Server, org, repo, id, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *Client) StartArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartArchivedChatThreadRequest(c.Server, org, repo, archivedBranchID, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3233,9 +3233,9 @@ func (c *Client) StartArchivedChatThread(ctx context.Context, org Org, repo Repo
 
 // GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-func (c *Client) GetArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetArchivedChatThreadRequest(c.Server, org, repo, id, threadID, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+func (c *Client) GetArchivedChatThread(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArchivedChatThreadRequest(c.Server, org, repo, archivedBranchID, threadID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3250,9 +3250,9 @@ func (c *Client) GetArchivedChatThread(ctx context.Context, org Org, repo Repo, 
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *Client) PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostArchivedChatMessageRequestWithBody(c.Server, org, repo, id, threadID, contentType, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *Client) PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArchivedChatMessageRequestWithBody(c.Server, org, repo, archivedBranchID, threadID, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3267,9 +3267,9 @@ func (c *Client) PostArchivedChatMessageWithBody(ctx context.Context, org Org, r
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *Client) PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostArchivedChatMessageRequest(c.Server, org, repo, id, threadID, body)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *Client) PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArchivedChatMessageRequest(c.Server, org, repo, archivedBranchID, threadID, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3282,9 +3282,9 @@ func (c *Client) PostArchivedChatMessage(ctx context.Context, org Org, repo Repo
 
 // ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-func (c *Client) ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListArchivedChatUpdatesRequest(c.Server, org, repo, id, params)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+func (c *Client) ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListArchivedChatUpdatesRequest(c.Server, org, repo, archivedBranchID, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4241,7 +4241,7 @@ func NewCreateOrganizationArtifactRequestWithBody(server string, org Org, conten
 }
 
 // NewGetArtifactRequest constructs an http.Request for the GetArtifact method
-func NewGetArtifactRequest(server string, org Org, id Id, params *GetArtifactParams) (*http.Request, error) {
+func NewGetArtifactRequest(server string, org Org, artifactID ArtifactID, params *GetArtifactParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4253,7 +4253,7 @@ func NewGetArtifactRequest(server string, org Org, id Id, params *GetArtifactPar
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifactID", artifactID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -4297,18 +4297,18 @@ func NewGetArtifactRequest(server string, org Org, id Id, params *GetArtifactPar
 }
 
 // NewAddArtifactVersionRequest calls the generic AddArtifactVersion builder with application/json body
-func NewAddArtifactVersionRequest(server string, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody) (*http.Request, error) {
+func NewAddArtifactVersionRequest(server string, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAddArtifactVersionRequestWithBody(server, org, id, params, "application/json", bodyReader)
+	return NewAddArtifactVersionRequestWithBody(server, org, artifactID, params, "application/json", bodyReader)
 }
 
 // NewAddArtifactVersionRequestWithBody constructs an http.Request for the AddArtifactVersion method, with any body, and a specified content type
-func NewAddArtifactVersionRequestWithBody(server string, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader) (*http.Request, error) {
+func NewAddArtifactVersionRequestWithBody(server string, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4320,7 +4320,7 @@ func NewAddArtifactVersionRequestWithBody(server string, org Org, id Id, params 
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifactID", artifactID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -4366,7 +4366,7 @@ func NewAddArtifactVersionRequestWithBody(server string, org Org, id Id, params 
 }
 
 // NewGetArtifactVersionRequest constructs an http.Request for the GetArtifactVersion method
-func NewGetArtifactVersionRequest(server string, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams) (*http.Request, error) {
+func NewGetArtifactVersionRequest(server string, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -4378,7 +4378,7 @@ func NewGetArtifactVersionRequest(server string, org Org, id Id, version Artifac
 
 	var pathParam1 string
 
-	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "artifactID", artifactID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5400,7 +5400,7 @@ func NewListArchivedBranchesRequest(server string, org Org, repo Repo, params *L
 }
 
 // NewGetArchivedBranchRequest constructs an http.Request for the GetArchivedBranch method
-func NewGetArchivedBranchRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams) (*http.Request, error) {
+func NewGetArchivedBranchRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5419,7 +5419,7 @@ func NewGetArchivedBranchRequest(server string, org Org, repo Repo, id ArchivedB
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5490,7 +5490,7 @@ func NewGetArchivedBranchRequest(server string, org Org, repo Repo, id ArchivedB
 }
 
 // NewListArchivedChatThreadsRequest constructs an http.Request for the ListArchivedChatThreads method
-func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams) (*http.Request, error) {
+func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5509,7 +5509,7 @@ func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, id Arc
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5577,18 +5577,18 @@ func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, id Arc
 }
 
 // NewStartArchivedChatThreadRequest calls the generic StartArchivedChatThread builder with application/json body
-func NewStartArchivedChatThreadRequest(server string, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody) (*http.Request, error) {
+func NewStartArchivedChatThreadRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewStartArchivedChatThreadRequestWithBody(server, org, repo, id, "application/json", bodyReader)
+	return NewStartArchivedChatThreadRequestWithBody(server, org, repo, archivedBranchID, "application/json", bodyReader)
 }
 
 // NewStartArchivedChatThreadRequestWithBody constructs an http.Request for the StartArchivedChatThread method, with any body, and a specified content type
-func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader) (*http.Request, error) {
+func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5607,7 +5607,7 @@ func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5638,7 +5638,7 @@ func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo
 }
 
 // NewGetArchivedChatThreadRequest constructs an http.Request for the GetArchivedChatThread method
-func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams) (*http.Request, error) {
+func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5657,7 +5657,7 @@ func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, id Archi
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5708,18 +5708,18 @@ func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, id Archi
 }
 
 // NewPostArchivedChatMessageRequest calls the generic PostArchivedChatMessage builder with application/json body
-func NewPostArchivedChatMessageRequest(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody) (*http.Request, error) {
+func NewPostArchivedChatMessageRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewPostArchivedChatMessageRequestWithBody(server, org, repo, id, threadID, "application/json", bodyReader)
+	return NewPostArchivedChatMessageRequestWithBody(server, org, repo, archivedBranchID, threadID, "application/json", bodyReader)
 }
 
 // NewPostArchivedChatMessageRequestWithBody constructs an http.Request for the PostArchivedChatMessage method, with any body, and a specified content type
-func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader) (*http.Request, error) {
+func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5738,7 +5738,7 @@ func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -5776,7 +5776,7 @@ func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo
 }
 
 // NewListArchivedChatUpdatesRequest constructs an http.Request for the ListArchivedChatUpdates method
-func NewListArchivedChatUpdatesRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams) (*http.Request, error) {
+func NewListArchivedChatUpdatesRequest(server string, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -5795,7 +5795,7 @@ func NewListArchivedChatUpdatesRequest(server string, org Org, repo Repo, id Arc
 
 	var pathParam2 string
 
-	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "archivedBranchID", archivedBranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
 	if err != nil {
 		return nil, err
 	}
@@ -7750,29 +7750,29 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-	GetArtifactWithResponse(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+	GetArtifactWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
 
 	// AddArtifactVersionWithBodyWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
 
 	// AddArtifactVersionWithResponse Adds an artifact's next version, which becomes the one it shows; takes artifacts.write on it. The addition names the ETag of the artifact it was made from in If-Match, and a version added meanwhile refuses it with 412; without it, the answer is 428. An id of a version the caller added to this artifact already answers that version, with 200, so a call sent again adds nothing more.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-	AddArtifactVersionWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
+	// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+	AddArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error)
 
 	// GetArtifactVersionWithResponse A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-	GetArtifactVersionWithResponse(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error)
+	// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+	GetArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error)
 
 	// ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
@@ -7897,57 +7897,57 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-	GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+	GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error)
 
 	// ListArchivedChatThreadsWithResponse A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-	ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+	ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error)
 
 	// StartArchivedChatThreadWithBodyWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
 
 	// StartArchivedChatThreadWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-	StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
 
 	// GetArchivedChatThreadWithResponse One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-	GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+	GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error)
 
 	// PostArchivedChatMessageWithBodyWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
 
 	// PostArchivedChatMessageWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-	PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
 
 	// ListArchivedChatUpdatesWithResponse The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-	ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error)
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+	ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error)
 
 	// CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
 	//
@@ -12984,9 +12984,9 @@ func (c *ClientWithResponses) CreateOrganizationArtifactWithResponse(ctx context
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id} (the `GetArtifact` operationId).
-func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, org Org, id Id, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error) {
-	rsp, err := c.GetArtifact(ctx, org, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID} (the `GetArtifact` operationId).
+func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *GetArtifactParams, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error) {
+	rsp, err := c.GetArtifact(ctx, org, artifactID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -12997,9 +12997,9 @@ func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, org O
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *ClientWithResponses) AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
-	rsp, err := c.AddArtifactVersionWithBody(ctx, org, id, params, contentType, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *ClientWithResponses) AddArtifactVersionWithBodyWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
+	rsp, err := c.AddArtifactVersionWithBody(ctx, org, artifactID, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13010,9 +13010,9 @@ func (c *ClientWithResponses) AddArtifactVersionWithBodyWithResponse(ctx context
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/artifacts/{id}/versions (the `AddArtifactVersion` operationId).
-func (c *ClientWithResponses) AddArtifactVersionWithResponse(ctx context.Context, org Org, id Id, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
-	rsp, err := c.AddArtifactVersion(ctx, org, id, params, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/artifacts/{artifactID}/versions (the `AddArtifactVersion` operationId).
+func (c *ClientWithResponses) AddArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, params *AddArtifactVersionParams, body AddArtifactVersionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddArtifactVersionResponse, error) {
+	rsp, err := c.AddArtifactVersion(ctx, org, artifactID, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13023,9 +13023,9 @@ func (c *ClientWithResponses) AddArtifactVersionWithResponse(ctx context.Context
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
-func (c *ClientWithResponses) GetArtifactVersionWithResponse(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error) {
-	rsp, err := c.GetArtifactVersion(ctx, org, id, version, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/artifacts/{artifactID}/versions/{version} (the `GetArtifactVersion` operationId).
+func (c *ClientWithResponses) GetArtifactVersionWithResponse(ctx context.Context, org Org, artifactID ArtifactID, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error) {
+	rsp, err := c.GetArtifactVersion(ctx, org, artifactID, version, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13257,9 +13257,9 @@ func (c *ClientWithResponses) ListArchivedBranchesWithResponse(ctx context.Conte
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
-func (c *ClientWithResponses) GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error) {
-	rsp, err := c.GetArchivedBranch(ctx, org, repo, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID} (the `GetArchivedBranch` operationId).
+func (c *ClientWithResponses) GetArchivedBranchWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*GetArchivedBranchResponse, error) {
+	rsp, err := c.GetArchivedBranch(ctx, org, repo, archivedBranchID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13270,9 +13270,9 @@ func (c *ClientWithResponses) GetArchivedBranchWithResponse(ctx context.Context,
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
-func (c *ClientWithResponses) ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error) {
-	rsp, err := c.ListArchivedChatThreads(ctx, org, repo, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat (the `ListArchivedChatThreads` operationId).
+func (c *ClientWithResponses) ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error) {
+	rsp, err := c.ListArchivedChatThreads(ctx, org, repo, archivedBranchID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13283,9 +13283,9 @@ func (c *ClientWithResponses) ListArchivedChatThreadsWithResponse(ctx context.Co
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *ClientWithResponses) StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
-	rsp, err := c.StartArchivedChatThreadWithBody(ctx, org, repo, id, contentType, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *ClientWithResponses) StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
+	rsp, err := c.StartArchivedChatThreadWithBody(ctx, org, repo, archivedBranchID, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13296,9 +13296,9 @@ func (c *ClientWithResponses) StartArchivedChatThreadWithBodyWithResponse(ctx co
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
-func (c *ClientWithResponses) StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
-	rsp, err := c.StartArchivedChatThread(ctx, org, repo, id, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *ClientWithResponses) StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
+	rsp, err := c.StartArchivedChatThread(ctx, org, repo, archivedBranchID, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13309,9 +13309,9 @@ func (c *ClientWithResponses) StartArchivedChatThreadWithResponse(ctx context.Co
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
-func (c *ClientWithResponses) GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error) {
-	rsp, err := c.GetArchivedChatThread(ctx, org, repo, id, threadID, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+func (c *ClientWithResponses) GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error) {
+	rsp, err := c.GetArchivedChatThread(ctx, org, repo, archivedBranchID, threadID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13322,9 +13322,9 @@ func (c *ClientWithResponses) GetArchivedChatThreadWithResponse(ctx context.Cont
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *ClientWithResponses) PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
-	rsp, err := c.PostArchivedChatMessageWithBody(ctx, org, repo, id, threadID, contentType, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *ClientWithResponses) PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
+	rsp, err := c.PostArchivedChatMessageWithBody(ctx, org, repo, archivedBranchID, threadID, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13335,9 +13335,9 @@ func (c *ClientWithResponses) PostArchivedChatMessageWithBodyWithResponse(ctx co
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
-func (c *ClientWithResponses) PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
-	rsp, err := c.PostArchivedChatMessage(ctx, org, repo, id, threadID, body, reqEditors...)
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *ClientWithResponses) PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
+	rsp, err := c.PostArchivedChatMessage(ctx, org, repo, archivedBranchID, threadID, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -13348,9 +13348,9 @@ func (c *ClientWithResponses) PostArchivedChatMessageWithResponse(ctx context.Co
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
-func (c *ClientWithResponses) ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error) {
-	rsp, err := c.ListArchivedChatUpdates(ctx, org, repo, id, params, reqEditors...)
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{archivedBranchID}/chat/updates (the `ListArchivedChatUpdates` operationId).
+func (c *ClientWithResponses) ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, archivedBranchID ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error) {
+	rsp, err := c.ListArchivedChatUpdates(ctx, org, repo, archivedBranchID, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

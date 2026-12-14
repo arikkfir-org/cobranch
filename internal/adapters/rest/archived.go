@@ -53,12 +53,12 @@ func (a api) RestoreBranch(ctx context.Context, req RestoreBranchRequestObject) 
 	if req.Body != nil && req.Body.Name != nil {
 		name = *req.Body.Name
 	}
-	name, err = a.code.RestoreBranch(ctx, v, repo.ID, req.Id, name)
+	name, err = a.code.RestoreBranch(ctx, v, repo.ID, req.ArchivedBranchID, name)
 	if err != nil {
 		return nil, restoreFail(err)
 	}
 	location := BaseURL + "/orgs/" + url.PathEscape(req.Org) + "/repos/" + url.PathEscape(req.Repo) + "/branches/" + url.PathEscape(name)
-	return RestoreBranch201JSONResponse{Body: RestoredBranch{Id: req.Id, Name: name}, Headers: RestoreBranch201ResponseHeaders{Location: location}}, nil
+	return RestoreBranch201JSONResponse{Body: RestoredBranch{Id: req.ArchivedBranchID, Name: name}, Headers: RestoreBranch201ResponseHeaders{Location: location}}, nil
 }
 
 // restoreFail is fail for restorings: 409 for a restoring Cobranch won't make, under a name a live branch has
@@ -182,14 +182,14 @@ func (a api) GetArchivedBranch(ctx context.Context, req GetArchivedBranchRequest
 		return nil, err
 	}
 	return readList(ctx, waits, func(ctx context.Context) (shownArchivedBranch, error) {
-		b, err := a.code.ArchivedBranch(ctx, v, repo.ID, req.Id)
+		b, err := a.code.ArchivedBranch(ctx, v, repo.ID, req.ArchivedBranchID)
 		if err != nil {
 			return shownArchivedBranch{}, fail(err, "branch")
 		}
-		link, err := a.issues.OfArchivedBranch(ctx, v, repo.OrgID, repo.ID, req.Id)
+		link, err := a.issues.OfArchivedBranch(ctx, v, repo.OrgID, repo.ID, req.ArchivedBranchID)
 		return shownArchivedBranch{b, link}, failIssue(err)
 	}, func(ctx context.Context) (<-chan shownArchivedBranch, error) {
-		return a.followArchivedBranch(ctx, v, repo, req.Id)
+		return a.followArchivedBranch(ctx, v, repo, req.ArchivedBranchID)
 	}, func(branchView shownArchivedBranch) (GetArchivedBranchResponseObject, bool, error) {
 		out := archivedBranch(branchView.branch)
 		if branchView.link != nil {
@@ -230,7 +230,7 @@ func (a api) DeleteArchivedBranch(ctx context.Context, req DeleteArchivedBranchR
 	if err != nil {
 		return nil, err
 	}
-	if err := a.code.DeleteArchivedBranch(ctx, v, repo.ID, req.Id, head); err != nil {
+	if err := a.code.DeleteArchivedBranch(ctx, v, repo.ID, req.ArchivedBranchID, head); err != nil {
 		return nil, deleteArchivedFail(err)
 	}
 	return DeleteArchivedBranch204Response{}, nil
