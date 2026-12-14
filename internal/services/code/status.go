@@ -37,7 +37,7 @@ const (
 	CheckAnnotation CheckKind = "annotation"
 	// CheckLinearHistory is the base requiring that no commit to merge is a merge.
 	CheckLinearHistory CheckKind = "linear_history"
-	// CheckApprovals is the base requiring people's approvals of the branch's head.
+	// CheckApprovals is the base requiring approvals of the branch's head, people's and the AI reviewer's.
 	CheckApprovals CheckKind = "approvals"
 	// CheckChangesRequested is a reviewer whose latest review of the branch's head requests changes, where the base
 	// requires reviews.
@@ -88,8 +88,9 @@ func (s AIState) pending() bool {
 
 // Check is one of a branch's requirements and how it stands: for an annotation, its name and status, "" while the head
 // carries none; for linear history, the merges among its commits to merge; for approvals, the approvals that count
-// and the Required ones; for changes requested, its reviewer's name; for the AI reviewer, its state and why its review
-// task failed or was cancelled; for up to date, the base's commits it lacks.
+// and the Required ones, and, while they fall short, the state of the AI reviewer's open review task of the head; for
+// changes requested, its reviewer's name; for the AI reviewer, its state and why its review task failed or was
+// cancelled; for up to date, the base's commits it lacks.
 type Check struct {
 	Kind     CheckKind
 	Name     string
@@ -127,12 +128,12 @@ type Standing struct {
 
 // Evaluate is a branch's status, the first of the five that holds, and the checks behind it: each annotation its base
 // requires, linear history and reviews when required, and being up to date. A required annotation that runs, or the
-// AI reviewer's open review task where its approval is required, keeps the branch Processing.
+// AI reviewer's open review task where its approval is required or approvals fall short, keeps the branch Processing.
 func Evaluate(s Standing) (BranchStatus, []Check) {
 	checks := Checks(s)
 	running := slices.ContainsFunc(checks, func(c Check) bool {
 		return (c.Kind == CheckAnnotation && (c.Status == AnnotationPending || c.Status == AnnotationInProgress)) ||
-			(c.Kind == CheckAI && c.AI.pending())
+			((c.Kind == CheckAI || c.Kind == CheckApprovals) && c.AI.pending())
 	})
 	blocked := slices.ContainsFunc(checks, func(c Check) bool { return !c.Met })
 	switch {
@@ -176,20 +177,14 @@ func Checks(s Standing) []Check {
 	return append(checks, Check{Kind: CheckUpToDate, Count: s.Facts.Behind, Met: s.Facts.Behind == 0})
 }
 
-// reviewChecks lists how a head's reviews meet required: its approvals, when it requires any, counting each person's
-// latest review that approves it, besides those of authors; the AI reviewer's approval, when it requires it; then each
-// other reviewer whose latest review requests changes, in the order they first reviewed it.
+// reviewChecks lists how a head's reviews meet required: its approvals, when it requires any; the AI reviewer's
+// approval, when it requires it; then each other reviewer whose latest review requests changes, in the order they
+// first reviewed it.
 func reviewChecks(requirements git.ReviewRequirements, reviews []Review, authors []uuid.UUID, reviewer AIReviewer) []Check {
 	latest := Latest(reviews)
 	var checks []Check
 	if requirements.Approvals > 0 {
-		approvals := 0
-		for _, r := range latest {
-			if r.State == ReviewApproved && r.ByPerson && !slices.Contains(authors, r.Reviewer.ID) {
-				approvals++
-			}
-		}
-		checks = append(checks, Check{Kind: CheckApprovals, Count: approvals, Required: requirements.Approvals, Met: approvals >= requirements.Approvals})
+		checks = append(checks, approvalsCheck(requirements.Approvals, latest, authors, reviewer))
 	}
 	if requirements.AI {
 		checks = append(checks, aiCheck(latest, reviewer))
@@ -200,6 +195,25 @@ func reviewChecks(requirements git.ReviewRequirements, reviews []Review, authors
 		}
 	}
 	return checks
+}
+
+// approvalsCheck is how a head's approvals meet required, counting each person's latest review that approves it,
+// besides those of authors, and the AI reviewer's: an approval is an approval. Other agents' and API keys' don't
+// count, since a branch's author may direct them. While the approvals fall short, the reviewer's open review task of
+// the head keeps the check pending, with the task's state.
+func approvalsCheck(required int, latest []Review, authors []uuid.UUID, reviewer AIReviewer) Check {
+	approvals := 0
+	for _, r := range latest {
+		counted := r.ByPerson || isReviewer(r, reviewer.ID)
+		if r.State == ReviewApproved && counted && !slices.Contains(authors, r.Reviewer.ID) {
+			approvals++
+		}
+	}
+	c := Check{Kind: CheckApprovals, Count: approvals, Required: required, Met: approvals >= required}
+	if task := reviewer.Task; !c.Met && task != nil && task.State.Open() {
+		c.AI = AIState(task.State)
+	}
+	return c
 }
 
 // aiCheck is how the AI reviewer's approval of a head stands: pending while its review task for the head is open; then

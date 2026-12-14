@@ -200,3 +200,65 @@ func checkEvaluate(t *testing.T, in code.Standing, want code.BranchStatus, wantC
 		t.Errorf("checks = %+v, want %+v", checks, wantChecks)
 	}
 }
+
+func TestEvaluateReviewerApproval(t *testing.T) {
+	alice, bob, reviewer := uuid.New(), uuid.New(), uuid.New()
+	by := func(id uuid.UUID, name string, state code.ReviewState) code.Review {
+		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ByPerson: id == alice}
+	}
+	approved := by(reviewer, "AI reviewer", code.ReviewApproved)
+	task := func(state code.ReviewTaskState) code.AIReviewer {
+		return code.AIReviewer{ID: reviewer, Task: &code.AIReview{TaskNumber: 7, State: state}}
+	}
+	reviews := func(approvals int, ai bool) git.Requirements {
+		return git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: approvals, AI: ai}}
+	}
+	upToDate := code.Check{Kind: code.CheckUpToDate, Met: true}
+	approvals := func(n, required int, state code.AIState) code.Check {
+		return code.Check{Kind: code.CheckApprovals, Count: n, Required: required, AI: state, Met: n >= required}
+	}
+	tests := []struct {
+		name         string
+		requirements git.Requirements
+		reviews      []code.Review
+		reviewer     code.AIReviewer
+		want         code.BranchStatus
+		wantChecks   []code.Check
+	}{
+		{name: "the reviewer's approval is the one required", requirements: reviews(1, false), reviews: []code.Review{approved},
+			reviewer: task(code.ReviewSucceeded), want: code.StatusReady, wantChecks: []code.Check{approvals(1, 1, ""), upToDate}},
+		{name: "a person's approval is the one required", requirements: reviews(1, false), reviews: []code.Review{by(alice, "Alice", code.ReviewApproved)},
+			reviewer: task(code.ReviewSucceeded), want: code.StatusReady, wantChecks: []code.Check{approvals(1, 1, ""), upToDate}},
+		{name: "the reviewer's approval beside a person's", requirements: reviews(2, false),
+			reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), approved}, reviewer: task(code.ReviewSucceeded),
+			want: code.StatusReady, wantChecks: []code.Check{approvals(2, 2, ""), upToDate}},
+		{name: "the reviewer's approval counts once", requirements: reviews(2, false), reviews: []code.Review{approved, approved},
+			reviewer: task(code.ReviewSucceeded), want: code.StatusBlocked, wantChecks: []code.Check{approvals(1, 2, ""), upToDate}},
+		{name: "another agent's approval doesn't count", requirements: reviews(1, false),
+			reviews:  []code.Review{by(bob, "Bot", code.ReviewApproved)},
+			reviewer: task(code.ReviewSucceeded), want: code.StatusBlocked, wantChecks: []code.Check{approvals(0, 1, ""), upToDate}},
+		{name: "the reviewer still reviewing keeps the branch processing", requirements: reviews(1, false),
+			reviewer: task(code.ReviewRunning), want: code.StatusProcessing, wantChecks: []code.Check{approvals(0, 1, code.AIRunning), upToDate}},
+		{name: "a review task waiting for a member keeps the branch processing", requirements: reviews(1, false),
+			reviewer: task(code.ReviewWaiting), want: code.StatusProcessing, wantChecks: []code.Check{approvals(0, 1, code.AIWaiting), upToDate}},
+		{name: "a person's approval while the reviewer reviews", requirements: reviews(1, false), reviews: []code.Review{by(alice, "Alice", code.ReviewApproved)},
+			reviewer: task(code.ReviewQueued), want: code.StatusReady, wantChecks: []code.Check{approvals(1, 1, ""), upToDate}},
+		{name: "a review asked for again after its approval", requirements: reviews(1, false), reviews: []code.Review{approved},
+			reviewer: task(code.ReviewRunning), want: code.StatusReady, wantChecks: []code.Check{approvals(1, 1, ""), upToDate}},
+		{name: "a failed review task leaves the count short", requirements: reviews(1, false),
+			reviewer: code.AIReviewer{ID: reviewer, Task: &code.AIReview{TaskNumber: 7, State: code.ReviewFailed, Reason: "Timed out"}},
+			want:     code.StatusBlocked, wantChecks: []code.Check{approvals(0, 1, ""), upToDate}},
+		{name: "the reviewer's request for changes blocks as anyone's", requirements: reviews(1, false),
+			reviews:  []code.Review{by(alice, "Alice", code.ReviewApproved), by(reviewer, "AI reviewer", code.ReviewChangesRequested)},
+			reviewer: task(code.ReviewSucceeded), want: code.StatusBlocked,
+			wantChecks: []code.Check{approvals(1, 1, ""), {Kind: code.CheckChangesRequested, Name: "AI reviewer"}, upToDate}},
+		{name: "with ai required too, its approval meets both", requirements: reviews(1, true), reviews: []code.Review{approved},
+			reviewer: task(code.ReviewSucceeded), want: code.StatusReady,
+			wantChecks: []code.Check{approvals(1, 1, ""), {Kind: code.CheckAI, AI: code.AIApproved, Met: true}, upToDate}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkEvaluate(t, code.Standing{Requirements: tt.requirements, Facts: git.Facts{Ahead: 1}, Reviews: tt.reviews, Reviewer: tt.reviewer}, tt.want, tt.wantChecks)
+		})
+	}
+}
