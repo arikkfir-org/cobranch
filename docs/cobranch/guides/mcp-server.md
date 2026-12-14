@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, takes branches from push to merge, and files and tracks issues. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -21,7 +21,7 @@ sequenceDiagram
 | --- | --- |
 | The MCP server | The chart runs it once `urls.mcp` names its public URL, such as `https://mcp.cobranch.example.com` or `https://cobranch.example.com/mcp`. With `httpRoute.enabled`, the chart routes it too. |
 | A credential | An API key of your organization, which acts as itself with the roles you give it, or a personal token, which acts as you. Create a key in the Console, under the organization's settings, API keys: its secret is shown once. |
-| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, and `repos.create`, to create repositories; reading a repository's code takes `repo.read` there, which Developer gives. |
+| A role for the key | The tools do exactly what the key may. Member gives `org.read`, to see the organization, `repos.create`, to create repositories, and `issues.read` and `issues.write`, to file and change issues; deleting issues and managing labels take `issues.manage`, which Owner gives; reading a repository's code takes `repo.read` there, which Developer gives. |
 
 ## In Claude's apps
 
@@ -66,6 +66,11 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
 | `delete_archived_branch` | Deletes an archived branch for good |
 | `list_annotations`, `set_annotation`, `delete_annotation` | A commit's annotations, its checks; sets or deletes the caller's own |
+| `list_issues`, `get_issue` | An organization's issues, by state, assignee, repository, labels or text; one of them |
+| `create_issue`, `update_issue`, `delete_issue` | Files an issue; changes, moves or closes it; deletes one filed by mistake |
+| `list_issue_branches`, `list_issue_activity` | The branches linked to an issue; what happened to it |
+| `link_branch_issue`, `unlink_branch_issue` | Links a branch to an issue by hand; unlinks it |
+| `list_labels`, `get_label`, `create_label`, `update_label`, `delete_label` | An organization's labels |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
