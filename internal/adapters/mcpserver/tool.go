@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
@@ -27,6 +28,9 @@ type Tool struct {
 	Name        string
 	Description string
 	Operation   string
+	// Defaults are the values, by argument, that the tool sends for query parameters a call leaves out, such as a log's
+	// lineCount, so that a log reads as its tail; a call's own value wins. Each argument's schema says its default.
+	Defaults map[string]any
 }
 
 // hiddenParameters are the query parameters no tool offers: waiting for a change, which goes with the If-None-Match
@@ -47,14 +51,17 @@ type argument struct {
 const mergePatch = "application/merge-patch+json"
 
 // boundTool is a tool bound to its operation in the contract: the request's method and path template, the
-// arguments it takes, the media type of its body, "" without one, and the JSON Schema of the object a success
-// answers, nil for one that answers none.
+// arguments it takes with the values it sends for those a call leaves out, the media type of its body, "" without
+// one, the media type a success answers, and the JSON Schema of the object the tool answers for it, nil for one that
+// answers none.
 type boundTool struct {
 	tool      Tool
 	method    string
 	path      string
 	arguments []argument
+	defaults  map[string]json.RawMessage
 	bodyType  string
+	media     string
 	answers   map[string]any
 }
 
@@ -75,7 +82,10 @@ func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 				return boundTool{}, err
 			}
 			bound.arguments, bound.bodyType = append(bound.arguments, body...), bodyType
-			if bound.answers, err = answerSchema(spec, operation); err != nil {
+			if bound.defaults, err = defaultArguments(t, bound.arguments); err != nil {
+				return boundTool{}, err
+			}
+			if bound.media, bound.answers, err = answerSchema(spec, operation); err != nil {
 				return boundTool{}, err
 			}
 			return bound, bound.check()
@@ -113,33 +123,78 @@ func operationID(operation *openapi3.Operation) string {
 	return strings.ToLower(operation.OperationID[:1]) + operation.OperationID[1:]
 }
 
-// answerSchema is the JSON Schema of the object operation answers on success, with the nextCursor a tool adds to a
-// page's, or nil when a success answers no JSON object.
-func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (map[string]any, error) {
+// textMedia is the media type of an answer that is text, such as a log, which a tool answers as the text property of
+// an object.
+const textMedia = "text/plain"
+
+// answerSchema is the media type operation answers on success, "" for none, and the JSON Schema of the object the tool
+// answers for it: the operation's JSON object, with the nextCursor a tool adds to a page's, or an object of the text
+// it answers; nil when a success answers neither.
+func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (string, map[string]any, error) {
 	for _, status := range []string{"200", "201", "202"} {
 		response := operation.Responses.Value(status)
 		if response == nil || response.Value == nil {
 			continue
 		}
+		if text := mediaOf(response.Value.Content, textMedia); text != "" {
+			description := ""
+			if response.Value.Description != nil {
+				description = *response.Value.Description
+			}
+			return text, map[string]any{"type": "object", "required": []string{"text"},
+				"properties": map[string]any{"text": map[string]any{"type": "string", "description": description}}}, nil
+		}
 		media := response.Value.Content.Get("application/json")
 		if media == nil {
-			return nil, nil
+			return "", nil, nil
 		}
 		schema, err := inline(spec, media.Schema)
 		if err != nil {
-			return nil, fmt.Errorf("reading the answer of %s: %w", operation.OperationID, err)
+			return "", nil, fmt.Errorf("reading the answer of %s: %w", operation.OperationID, err)
 		}
 		object, _ := schema.(map[string]any)
 		properties, ok := object["properties"].(map[string]any)
 		if !ok {
-			return nil, nil
+			return "application/json", nil, nil
 		}
 		if _, paged := response.Value.Headers["Link"]; paged {
 			properties["nextCursor"] = map[string]any{"type": "string", "description": "The cursor of the next page, to pass as cursor, alone or with the same arguments: it holds the page's filters and size too. Absent on the last page."}
 		}
-		return object, nil
+		return "application/json", object, nil
 	}
-	return nil, nil
+	return "", nil, nil
+}
+
+// mediaOf is the media type among content's whose type, without its parameters, is mediaType, such as
+// "text/plain; charset=utf-8" for text/plain, or "" when content has none.
+func mediaOf(content openapi3.Content, mediaType string) string {
+	for each := range content {
+		if parsed, _, err := mime.ParseMediaType(each); err == nil && parsed == mediaType {
+			return each
+		}
+	}
+	return ""
+}
+
+// defaultArguments are t's Defaults as the JSON values a call would give, each checked to name one of arguments in a
+// query, whose schema then says its default.
+func defaultArguments(t Tool, arguments []argument) (map[string]json.RawMessage, error) {
+	defaults := map[string]json.RawMessage{}
+	for argumentName, value := range t.Defaults {
+		at := slices.IndexFunc(arguments, func(a argument) bool { return a.name == argumentName && a.in == openapi3.ParameterInQuery })
+		if at < 0 {
+			return nil, fmt.Errorf("tool %s defaults %s, which operation %s takes in no query", t.Name, argumentName, t.Operation)
+		}
+		encoded, err := json.Marshal(value)
+		if err != nil {
+			return nil, fmt.Errorf("encoding tool %s's default of %s: %w", t.Name, argumentName, err)
+		}
+		defaults[argumentName] = encoded
+		if schema, ok := arguments[at].schema.(map[string]any); ok {
+			schema["default"] = value
+		}
+	}
+	return defaults, nil
 }
 
 // bodyArguments are the arguments operation's body gives a tool, one for each of its properties, and the body's
@@ -308,13 +363,12 @@ func (b boundTool) request(encoded json.RawMessage) (request, error) {
 			return request{}, fmt.Errorf("the arguments are not a JSON object: %w", err)
 		}
 	}
-	r := request{method: b.method, path: b.path, query: url.Values{}, contentType: b.bodyType}
+	r := request{method: b.method, path: b.path, query: url.Values{}, contentType: b.bodyType, accept: b.media}
 	body := map[string]json.RawMessage{}
 	for _, a := range b.arguments {
-		value, found := given[a.name]
+		value, found := b.valueOf(given, a)
 		delete(given, a.name)
-		removes := a.in == "body" && b.bodyType == mergePatch
-		if !found || (string(value) == "null" && !removes) {
+		if !found {
 			if a.required {
 				return request{}, fmt.Errorf("argument %s is required", a.name)
 			}
@@ -375,6 +429,17 @@ func items(value json.RawMessage) []json.RawMessage {
 	return array
 }
 
+// valueOf is the value a call whose arguments are given gives a, or else the tool's default of a, and whether either
+// is there. A null stands for an argument left out, but in a merge patch's body, where it removes the field.
+func (b boundTool) valueOf(given map[string]json.RawMessage, a argument) (json.RawMessage, bool) {
+	value, found := given[a.name]
+	if found && (string(value) != "null" || (a.in == "body" && b.bodyType == mergePatch)) {
+		return value, true
+	}
+	value, found = b.defaults[a.name]
+	return value, found
+}
+
 // text is a JSON value as a path or a query carries it: a string's characters, and anything else as JSON writes it.
 func text(value json.RawMessage) string {
 	var s string
@@ -385,14 +450,19 @@ func text(value json.RawMessage) string {
 }
 
 // result is the tool's result for what the REST API answered: a success's JSON object as it is, with nextCursor
-// beside its properties when the answer is a page with one after it, and anything else, the API's problem, as the
-// tool's error.
+// beside its properties when the answer is a page with one after it, or its text as the object's text property, so
+// that text others wrote, such as a log, reaches a client as data; anything else, the API's problem, is the tool's
+// error.
 func result(a answer) *mcp.CallToolResult {
 	if a.status < 200 || a.status > 299 {
 		return failed(string(a.body))
 	}
 	var object map[string]json.RawMessage
-	if err := json.Unmarshal(a.body, &object); err != nil {
+	if media, _, err := mime.ParseMediaType(a.contentType); err == nil && media == textMedia {
+		// A string always encodes.
+		text, _ := json.Marshal(string(a.body))
+		object = map[string]json.RawMessage{"text": text}
+	} else if err := json.Unmarshal(a.body, &object); err != nil {
 		// No object: an answer without a body, as a deletion's.
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "Done."}}}
 	}
