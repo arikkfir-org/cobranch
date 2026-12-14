@@ -79,7 +79,7 @@ const AnyAutoMerge int64 = -1
 
 // ErrAutoMergeChanged answers a change to a branch's auto-merge that is at another version than the one it names, or
 // is on while it names none; and refuses the merge of an auto-merge that went off, changed, or no longer waits at that
-// head, while the merge was built.
+// head, or whose organization is being deleted, while the merge was built.
 var ErrAutoMergeChanged = errors.New("the branch's auto-merge changed since it was read")
 
 // ErrAutoMergeOff answers a read or a change of a branch's auto-merge that is off.

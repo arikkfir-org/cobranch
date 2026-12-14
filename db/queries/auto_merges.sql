@@ -49,11 +49,18 @@ RETURNING version, created_at;
 DELETE FROM auto_merges WHERE branch_id = @branch_id AND (@any_version::boolean OR version = @version)
 RETURNING principal_id, method;
 
--- AutoMergeWaitsAt reports whether the auto-merge of the repository's live branch of a name is on at version, queued at
--- head: the push that makes its merge records only then.
--- name: AutoMergeWaitsAt :one
-SELECT EXISTS (SELECT 1 FROM auto_merges a JOIN branches b ON b.id = a.branch_id
-    WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NULL AND a.version = @version AND a.queued_head = @head::text);
+-- LockWaitingAutoMerge locks the auto-merge of the repository's live branch of a name while it is on at version, queued
+-- at head, until the transaction ends: the push that makes its merge records only then, and a deletion of its
+-- organization, which ends its auto-merges, waits for it. None otherwise.
+-- name: LockWaitingAutoMerge :one
+SELECT a.branch_id FROM auto_merges a JOIN branches b ON b.id = a.branch_id
+WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NULL AND a.version = @version AND a.queued_head = @head::text
+FOR UPDATE OF a;
+
+-- DeleteOrganizationAutoMerges ends the auto-merges of an organization being deleted, whose work ends at once: no
+-- merge it queued, or that a Git server builds, lands after.
+-- name: DeleteOrganizationAutoMerges :exec
+DELETE FROM auto_merges WHERE org_id = @org_id;
 
 -- SetAutoMergeEnded says why and when a branch's auto-merge last went off, NULL once it is turned on again.
 -- name: SetAutoMergeEnded :exec

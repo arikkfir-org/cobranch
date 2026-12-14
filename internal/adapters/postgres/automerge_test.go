@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/services/webhooks"
 )
@@ -497,5 +498,28 @@ func TestClaimSkipsDeletingAutoMerges(t *testing.T) {
 				t.Errorf("ClaimAutoMerge() while deleting = %+v, %v, %v; want none", m, claimed, err)
 			}
 		})
+	}
+}
+
+// TestOrgDeletionEndsAutoMerges checks that deleting an organization ends its branches' auto-merges at once, so a merge
+// a Git server claimed before and records after doesn't land.
+func TestOrgDeletionEndsAutoMerges(t *testing.T) {
+	t.Parallel()
+	f := newAutoMergeFixture(t)
+	var version int64
+	if _, err := f.enable(context.Background(), auth.Principal{ID: f.olivia}, "feature", 0, "", &version); err != nil {
+		t.Fatal(err)
+	}
+	f.pass(t)
+	if err := NewOrgStore(f.pool).Delete(context.Background(), f.olivia, f.acme.ID, orgs.AnyVersion, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if on := f.queuedHead(t, "feature"); on != "off" {
+		t.Errorf("feature's auto-merge = %q once its organization is deleting, want off", on)
+	}
+	p := pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}})
+	p.Brought, p.MayMerge = []git.Brought{{Branch: git.DefaultBranch, Heads: []git.Head{{Branch: "feature", SHA: shaB}}}}, true
+	if err := f.g.Record(context.Background(), autoMergePush(p, version)); !errors.Is(err, code.ErrAutoMergeChanged) {
+		t.Errorf("Record() of the claimed merge = %v, want %v", err, code.ErrAutoMergeChanged)
 	}
 }

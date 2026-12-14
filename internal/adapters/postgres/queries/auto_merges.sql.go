@@ -77,32 +77,6 @@ func (q *Queries) AutoMergeNamed(ctx context.Context, repoID uuid.UUID, name str
 	return i, err
 }
 
-const autoMergeWaitsAt = `-- name: AutoMergeWaitsAt :one
-SELECT EXISTS (SELECT 1 FROM auto_merges a JOIN branches b ON b.id = a.branch_id
-    WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND a.version = $3 AND a.queued_head = $4::text)
-`
-
-type AutoMergeWaitsAtParams struct {
-	RepoID  uuid.UUID
-	Name    string
-	Version int64
-	Head    string
-}
-
-// AutoMergeWaitsAt reports whether the auto-merge of the repository's live branch of a name is on at version, queued at
-// head: the push that makes its merge records only then.
-func (q *Queries) AutoMergeWaitsAt(ctx context.Context, arg AutoMergeWaitsAtParams) (bool, error) {
-	row := q.db.QueryRow(ctx, autoMergeWaitsAt,
-		arg.RepoID,
-		arg.Name,
-		arg.Version,
-		arg.Head,
-	)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const autoMergesOf = `-- name: AutoMergesOf :many
 SELECT b.id AS branch_id, a.principal_id, h.display_name AS holder_name, a.method, a.version, a.created_at, b.auto_merge_ended,
     e.display_name AS ended_by_name
@@ -264,6 +238,17 @@ func (q *Queries) DeleteAutoMerge(ctx context.Context, branchID uuid.UUID, anyVe
 	return i, err
 }
 
+const deleteOrganizationAutoMerges = `-- name: DeleteOrganizationAutoMerges :exec
+DELETE FROM auto_merges WHERE org_id = $1
+`
+
+// DeleteOrganizationAutoMerges ends the auto-merges of an organization being deleted, whose work ends at once: no
+// merge it queued, or that a Git server builds, lands after.
+func (q *Queries) DeleteOrganizationAutoMerges(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrganizationAutoMerges, orgID)
+	return err
+}
+
 const dropAutoMerge = `-- name: DropAutoMerge :exec
 UPDATE auto_merges SET queued_head = NULL, claimed_until = NULL
 WHERE branch_id = $1 AND version = $2 AND queued_head = $3::text
@@ -320,6 +305,34 @@ LISTEN cobranch_auto_merges
 func (q *Queries) ListenAutoMerges(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, listenAutoMerges)
 	return err
+}
+
+const lockWaitingAutoMerge = `-- name: LockWaitingAutoMerge :one
+SELECT a.branch_id FROM auto_merges a JOIN branches b ON b.id = a.branch_id
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND a.version = $3 AND a.queued_head = $4::text
+FOR UPDATE OF a
+`
+
+type LockWaitingAutoMergeParams struct {
+	RepoID  uuid.UUID
+	Name    string
+	Version int64
+	Head    string
+}
+
+// LockWaitingAutoMerge locks the auto-merge of the repository's live branch of a name while it is on at version, queued
+// at head, until the transaction ends: the push that makes its merge records only then, and a deletion of its
+// organization, which ends its auto-merges, waits for it. None otherwise.
+func (q *Queries) LockWaitingAutoMerge(ctx context.Context, arg LockWaitingAutoMergeParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockWaitingAutoMerge,
+		arg.RepoID,
+		arg.Name,
+		arg.Version,
+		arg.Head,
+	)
+	var branch_id uuid.UUID
+	err := row.Scan(&branch_id)
+	return branch_id, err
 }
 
 const notifyAutoMerges = `-- name: NotifyAutoMerges :exec

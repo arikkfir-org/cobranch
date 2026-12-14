@@ -18,8 +18,8 @@ const deletedReason = "its organization was deleted"
 
 // Delete makes the organization Deleting at `at` for actor, if it is live and at version (any with orgs.AnyVersion),
 // in one transaction that names actor: it frees its slugs, deletes its memberships, invitations and join requests, the
-// grants there of whoever isn't its own and its API keys' secrets, and cancels its runs and tasks that haven't ended and
-// its deliveries that haven't started applying (orgs.Store).
+// grants there of whoever isn't its own and its API keys' secrets, cancels its runs and tasks that haven't ended and its
+// deliveries that haven't started applying, and ends its branches' auto-merges (orgs.Store).
 func (s *OrgStore) Delete(ctx context.Context, actor, orgID uuid.UUID, version int64, at time.Time) error {
 	return s.transact(ctx, s.db.In(orgID), "deleting the organization", actor, func(ctx context.Context, q *queries.Queries) error {
 		current, err := q.LockOrganizationVersion(ctx, orgID)
@@ -43,6 +43,9 @@ func (s *OrgStore) Delete(ctx context.Context, actor, orgID uuid.UUID, version i
 		}
 		if err := q.CancelOrganizationWork(ctx, deletedReason, orgID, actor); err != nil {
 			return fmt.Errorf("cancelling the organization's work: %w", err)
+		}
+		if err := q.DeleteOrganizationAutoMerges(ctx, orgID); err != nil {
+			return fmt.Errorf("ending the organization's auto-merges: %w", err)
 		}
 		return nil
 	})
