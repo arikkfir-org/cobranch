@@ -147,7 +147,7 @@ pruned.
 
 Any branch may run as `ci-cobranch-preview`, which writes `cobranch-previews` alone, never `main`’s or the versions’
 repository. The repository is infra’s ([Artifact Registry](../../infra/terraform/gcp.md#artifact-registry)); the
-ServiceAccount and the preview itself are delivery’s ([Cobranch’s
+ServiceAccount is `kfirs/infra`’s ([CI tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)) and the preview itself delivery’s ([Cobranch’s
 previews](../../delivery/designs/cobranch-previews.md)).
 
 ## Releases
