@@ -312,5 +312,29 @@ func TestWebhookDeliveries(t *testing.T) {
 			_, err := f.service.Deliveries(ctx, f.gwen, f.acme, f.ci.ID, webhooks.Cursor{}, 0)
 			return passed(err)
 		}},
+		{name: "a manager who reads no repository may not read the organization's", wantErr: webhooks.ErrEventsUnreadable,
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Deliveries(ctx, f.hookKeeper(), f.acme, f.claude.ID, webhooks.Cursor{}, 0)
+				return passed(err)
+			}},
+		{name: "a Guest who maintains the repository may not read those of a webhook of issues", wantErr: webhooks.ErrEventsUnreadable,
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				ci := f.store.Webhooks[f.ci.ID]
+				ci.Events = issueEvents
+				f.store.Webhooks[f.ci.ID] = ci
+				_, err := f.service.Deliveries(ctx, f.guestMaintainer(), f.acme, f.ci.ID, webhooks.Cursor{}, 0)
+				return passed(err)
+			}},
+		{name: "a Guest who maintains the repository may not read issues it posted before a change", wantErr: webhooks.ErrEventsUnreadable,
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				f.store.DeliveriesByWebhook[f.ci.ID] = []webhooks.Delivery{{ID: uuid.New(), EventKind: webhooks.KindIssueChanged, Event: json.RawMessage(`{"kind": "issue.changed"}`)}}
+				_, err := f.service.Deliveries(ctx, f.guestMaintainer(), f.acme, f.ci.ID, webhooks.Cursor{}, 0)
+				return passed(err)
+			}},
+		{name: "a Guest who maintains the repository reads those of pushes", run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+			f.store.DeliveriesByWebhook[f.ci.ID] = []webhooks.Delivery{{ID: uuid.New(), EventKind: webhooks.KindPush, Event: json.RawMessage(`{"kind": "push"}`)}}
+			_, err := f.service.Deliveries(ctx, f.guestMaintainer(), f.acme, f.ci.ID, webhooks.Cursor{}, 0)
+			return passed(err)
+		}},
 	})
 }

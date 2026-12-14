@@ -279,12 +279,15 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID, id uuid.UUID, ver
 }
 
 // Deliveries reads a page of a webhook's deliveries, newest first, after before (the newest when zero), of at most
-// limit (DefaultPageSize when 0), each event as its post carried it; it takes webhooks.manage where the webhook lives.
+// limit (DefaultPageSize when 0), each event as its post carried it; it takes webhooks.manage where the webhook lives,
+// and reading what its events carry, those it gets now and those of the page, which it may have got before a change
+// (ErrEventsUnreadable).
 func (s *Service) Deliveries(ctx context.Context, v Viewer, orgID, id uuid.UUID, before Cursor, limit int) (_ DeliveryPage, err error) {
 	ctx, span := tracer.Start(ctx, "webhooks.Service.Deliveries", trace.WithAttributes(orgAttr(orgID), webhookAttr(id)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	if _, err := s.managed(ctx, v, orgID, id); err != nil {
+	w, err := s.managed(ctx, v, orgID, id)
+	if err != nil {
 		return DeliveryPage{}, err
 	}
 	switch {
@@ -296,6 +299,13 @@ func (s *Service) Deliveries(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 	page, err := s.store.Deliveries(ctx, id, before, limit)
 	if err != nil {
 		return DeliveryPage{}, fmt.Errorf("listing the webhook's deliveries: %w", err)
+	}
+	kinds := slices.Clone(w.Events)
+	for _, d := range page.Deliveries {
+		kinds = append(kinds, d.EventKind)
+	}
+	if err := s.reads(ctx, v, orgID, w.RepoID, kinds); err != nil {
+		return DeliveryPage{}, err
 	}
 	for i, d := range page.Deliveries {
 		if page.Deliveries[i].Event, err = WithURLs(d.Event, s.restURL); err != nil {
