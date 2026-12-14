@@ -133,18 +133,18 @@ export function reviewAgents(b) {
     .sort((x, y) => x.agent.displayName.localeCompare(y.agent.displayName));
 }
 
-// taskStanding is how an agent's latest review task of a branch's head stands, as its row of Review agents says it:
-// its icon and tone, what it does or did, whether it is still open, and whether it waits for a member to start it. A
-// task that succeeded stands as the agent's latest review of the head does, and an agent with no task (t null) hasn't
-// reviewed the head. reviews are the head's.
-export function taskStanding(t, reviews, sha) {
-  if (!t) return { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed " + sha, waiting: true };
-  if (t.state === "waiting") return { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true };
-  if (t.state === "queued") return { icon: "clock", tone: "neutral", words: "Queued", open: true };
-  if (t.state === "running") return { icon: "loader-circle", tone: "info", words: "Reviewing " + sha, open: true };
-  if (t.state === "failed" || t.state === "cancelled") return { icon: "circle-x", tone: "danger", words: because(capitalized(t.state), t.reason) };
-  const review = latestReviews(reviews).find((r) => r.reviewer && r.reviewer.id === t.agent.id);
-  if (!review) return { icon: "message-square", tone: "neutral", words: "Done without a review of " + sha };
+// taskStanding is how an agent reviewing a branch's head stands, as its row of Review agents says it, from an item of
+// reviewAgents: its icon and tone, what it does or did, whether its task is still open, and whether it waits for a
+// member to start it. A task that ended well, and an agent with no task, stand as the agent's latest review of the head
+// does; an agent with neither hasn't reviewed the head. reviews are the head's.
+export function taskStanding({ agent, task }, reviews, sha) {
+  if (task && task.state === "waiting") return { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true };
+  if (task && task.state === "queued") return { icon: "clock", tone: "neutral", words: "Queued", open: true };
+  if (task && task.state === "running") return { icon: "loader-circle", tone: "info", words: "Reviewing " + sha, open: true };
+  if (task && (task.state === "failed" || task.state === "cancelled")) return { icon: "circle-x", tone: "danger", words: because(capitalized(task.state), task.reason) };
+  const review = latestReviews(reviews).find((r) => r.reviewer && r.reviewer.id === agent.id);
+  if (!review) return task ? { icon: "message-square", tone: "neutral", words: "Done without a review of " + sha }
+    : { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed " + sha, waiting: true };
   if (review.state === "approved") return { icon: "circle-check", tone: "success", words: "Approved " + sha };
   if (review.state === "changes_requested") return { icon: "circle-alert", tone: "warning", words: "Changes requested on " + sha };
   return { icon: "message-square", tone: "neutral", words: "Commented on " + sha };

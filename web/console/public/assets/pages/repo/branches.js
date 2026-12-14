@@ -105,8 +105,8 @@ async function tabContent(ctx, b, tab, envs) {
 
 // reviewAgentsCard is Review agents: each agent reviewing b's head, a row each (Pattern/Review agent row), with how
 // its latest review task stands, Required for an agent whose approval b's base requires, and, for a viewer who may
-// push, Start review for a task that waits for a member or a required agent with none yet, or Review again once its
-// task ended; null when no agent reviews it.
+// push, Start review for a task that waits for a member or a required agent that hasn't reviewed the head, or Review
+// again once it has; null when no agent reviews it.
 function reviewAgentsCard({ org, path, can, fail }, b) {
   const agents = reviewAgents(b);
   if (!agents.length || !b.commit) return null;
@@ -118,7 +118,7 @@ function reviewAgentsCard({ org, path, can, fail }, b) {
       .then(render, (err) => { button.disabled = false; fail(err); });
   };
   const row = ({ agent, task }) => {
-    const s = taskStanding(task, b.commit.reviews, sha);
+    const s = taskStanding({ agent, task }, b.commit.reviews, sha);
     const label = s.waiting ? "Start review" : s.open ? null : "Review again";
     return h("li", { class: "review-agent-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon)),
       h("span", { class: "review-agent-name" }, agent.displayName), required.has(agent.id) ? h("span", { class: "tag" }, "Required") : null,

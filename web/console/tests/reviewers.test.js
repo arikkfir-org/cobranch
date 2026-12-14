@@ -172,26 +172,29 @@ test("latestReviews keeps each reviewer's latest review in the order they first 
   assert.deepEqual(latestReviews(undefined), []);
 });
 
-test("taskStanding says how an agent's latest review task of the head stands", () => {
+test("taskStanding says how an agent reviewing the head stands", () => {
   const reviews = [{ reviewer: security, state: "changes_requested" }, { reviewer: migrations, state: "approved" }, { reviewer: noa, state: "neutral" },
     { reviewer: migrations, state: "neutral" }];
+  const other = { id: "a-other", displayName: "Other" };
   const cases = [
-    { name: "waiting", t: { agent: security, state: "waiting" }, want: { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true } },
-    { name: "queued", t: { agent: security, state: "queued" }, want: { icon: "clock", tone: "neutral", words: "Queued", open: true } },
-    { name: "running", t: { agent: security, state: "running" }, want: { icon: "loader-circle", tone: "info", words: "Reviewing 9f3c2e1", open: true } },
-    { name: "failed", t: { agent: security, state: "failed", reason: "the agent has no model" },
+    { name: "waiting", a: { agent: security, task: { state: "waiting" } }, want: { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true } },
+    { name: "queued", a: { agent: security, task: { state: "queued" } }, want: { icon: "clock", tone: "neutral", words: "Queued", open: true } },
+    { name: "running", a: { agent: security, task: { state: "running" } }, want: { icon: "loader-circle", tone: "info", words: "Reviewing 9f3c2e1", open: true } },
+    { name: "failed", a: { agent: security, task: { state: "failed", reason: "the agent has no model" } },
       want: { icon: "circle-x", tone: "danger", words: "Failed: the agent has no model" } },
-    { name: "cancelled", t: { agent: security, state: "cancelled" }, want: { icon: "circle-x", tone: "danger", words: "Cancelled" } },
-    { name: "succeeded, changes requested", t: { agent: security, state: "succeeded" },
+    { name: "cancelled", a: { agent: security, task: { state: "cancelled" } }, want: { icon: "circle-x", tone: "danger", words: "Cancelled" } },
+    { name: "succeeded, changes requested", a: { agent: security, task: { state: "succeeded" } },
       want: { icon: "circle-alert", tone: "warning", words: "Changes requested on 9f3c2e1" } },
-    { name: "succeeded, its latest review neutral", t: { agent: migrations, state: "succeeded" },
+    { name: "succeeded, its latest review neutral", a: { agent: migrations, task: { state: "succeeded" } },
       want: { icon: "message-square", tone: "neutral", words: "Commented on 9f3c2e1" } },
-    { name: "succeeded without a review", t: { agent: { id: "a-other", displayName: "Other" }, state: "succeeded" },
+    { name: "succeeded without a review", a: { agent: other, task: { state: "succeeded" } },
       want: { icon: "message-square", tone: "neutral", words: "Done without a review of 9f3c2e1" } },
-    { name: "no task yet", t: null, want: { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed 9f3c2e1", waiting: true } },
+    { name: "no task, but a review of the head", a: { agent: security, task: null },
+      want: { icon: "circle-alert", tone: "warning", words: "Changes requested on 9f3c2e1" } },
+    { name: "no task and no review", a: { agent: other, task: null }, want: { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed 9f3c2e1", waiting: true } },
   ];
-  for (const c of cases) assert.deepEqual(taskStanding(c.t, reviews, sha), c.want, c.name);
-  assert.deepEqual(taskStanding({ agent: migrations, state: "succeeded" }, [{ reviewer: migrations, state: "approved" }], sha),
+  for (const c of cases) assert.deepEqual(taskStanding(c.a, reviews, sha), c.want, c.name);
+  assert.deepEqual(taskStanding({ agent: migrations, task: { state: "succeeded" } }, [{ reviewer: migrations, state: "approved" }], sha),
     { icon: "circle-check", tone: "success", words: "Approved 9f3c2e1" }, "succeeded, approved");
 });
 
