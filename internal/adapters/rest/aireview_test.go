@@ -101,3 +101,23 @@ func TestBranchAICheckAPI(t *testing.T) {
 			}},
 	})
 }
+
+func TestBranchApprovalsWaitAPI(t *testing.T) {
+	reviewing := func(f *orgFixture) *auth.Authentication {
+		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
+			b.Status = code.StatusProcessing
+			b.Checks = []code.Check{{Kind: code.CheckApprovals, Required: 1, AI: code.AIRunning}, {Kind: code.CheckUpToDate, Met: true}}
+		})
+		return &f.olivia
+	}
+	runOrgCases(t, []orgCase{
+		{name: "approvals that wait for the AI reviewer", viewer: reviewing, method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/repos/website/branches/feature"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				c := decode[Branch](t, body).Checks
+				if len(c) != 2 || c[0].Kind != BranchCheckKindApprovals || c[0].AiState == nil || *c[0].AiState != AICheckStateRunning ||
+					c[0].Count == nil || *c[0].Count != 0 || c[0].Required == nil || *c[0].Required != 1 || c[1].AiState != nil {
+					t.Errorf("checks = %s", body)
+				}
+			}},
+	})
+}

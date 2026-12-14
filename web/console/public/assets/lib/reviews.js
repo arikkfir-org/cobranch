@@ -84,7 +84,7 @@ function reviewItem(c, r, older) {
   const reviewer = r.reviewer;
   const agent = reviewer && agents.has(reviewer.id);
   const kind = agent ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent")
-    : r.byPerson ? null : h("span", { class: "tag", title: "Only people's approvals count towards required approvals" }, "Not a person");
+    : r.byPerson ? null : h("span", { class: "tag", title: "Only people's and the AI reviewer's approvals count towards required approvals" }, "Not a person");
   return h("li", { class: "review" + (older ? " earlier" : "") },
     h("div", { class: "review-header" }, reviewer ? principalAvatar(reviewer, 24, !agent && !r.byPerson) : null,
       h("strong", { class: "review-who" }, reviewer ? reviewer.displayName : "A principal since gone"), kind,

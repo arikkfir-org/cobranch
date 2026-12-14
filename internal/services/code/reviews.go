@@ -59,8 +59,8 @@ type Review struct {
 	HTML string
 	// Reviewer is who submitted it; nil once they are gone, when it counts no more.
 	Reviewer *Principal
-	// ByPerson reports whether its reviewer is a person: only people's approvals count towards a branch's required
-	// approvals, not agents' or API keys'.
+	// ByPerson reports whether its reviewer is a person: of approvals, only people's and the AI reviewer's count towards
+	// a branch's required approvals, not other agents' or API keys'.
 	ByPerson    bool
 	SubmittedAt time.Time
 }
