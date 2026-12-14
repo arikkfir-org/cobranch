@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 61 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 119 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 122 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -352,13 +352,14 @@ only cue.
 
 ## Screens
 
-One hundred and nineteen screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and twenty-two screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
 | Screen | Shows |
 | --- | --- |
 | [Sign in](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=12-2) | Google, GitHub and SSO, or email; a link to sign up |
+| [Sign up: username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120683) | Step 1 of 2: keep the username sign-up made of the email, or pick another, checked as it is typed; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120745) mode beside it |
 | [Sign up: organization](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=12-79) | Step 2 of 2: create an organization or ask to join one |
 | [Overview](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=13-60) | Counters, then tasks, spend and job minutes by day, then the same by repository, over a period: this month, last month or the last 30 days |
 | [Overview · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=131-12276) | An organization with nothing to count yet, and New repository |
@@ -420,6 +421,7 @@ Researcher waits for a task.
 | [Issue · 1024](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-22671) | Below 1100 wide the properties go under the activity |
 | [Issue · Phone](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-23300) | At 390, stacked the same way |
 | [Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=68-2926) | Tabs Agents, Activity and Quotas; each agent's model, status and cap |
+| [Agents · New agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-119895) | Making an agent, in a dialog: its name, its username (the name shaped to fit until one is typed, checked as it is typed), what it is for, its instructions and its first roles; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120048) mode beside it |
 | [Agents · Activity](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5230) | What the organization's agents did, newest first |
 | [Agents · Quotas](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5627) | Spend this month, by agent against its cap and by model |
 | [Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=64-2654) | Working on, Queue and History of its tasks, its settings, and your private chat with it |
@@ -473,10 +475,11 @@ Researcher waits for a task.
 | [Settings · Reviewers · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-109322) | An organization with no reviewer: nothing reviews its pushes until it names one, with Add reviewer; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108406) mode beside it |
 | [Settings · Reviewers · Add reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108113) | Adding a reviewer, in a dialog: the agent, Required, the repositories, branches and paths it reviews (a pattern a line), its instructions, the files of main it reads as instructions and the most diff lines it reads; [Change reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108548) is the same, filled, and [Delete reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108942) asks first; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108300) mode beside it |
 | [Settings · Usage](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9789) | What the organization uses against the installation's limits, and each repository's Git data |
-| [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, then its repositories' agents, read-only |
+| [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, its username beside its name, then its repositories' agents, read-only |
 | [Settings · Models](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=71-3605) | Providers (a secret and the models it serves) and models with their prices, the agents on each and the default; no cap, which is each agent's |
 | [Settings · Models · Add model](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=92-4735) | Adding a model, in a dialog |
 | [Settings · Models · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=92-4960) | Models before any provider is added |
+| [Account · Change username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117382) | Account's Profile names the username, whose button changes it in a dialog that checks the name as it is typed: [Taken](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117687) says so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117536) mode beside each |
 
 Error states are drawn beside the screen they belong to.
 

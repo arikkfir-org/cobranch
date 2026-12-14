@@ -86,8 +86,8 @@ branches:
 
 ## The Console and APIs
 
-- **The welcome page** a new person lands on asks for the username, with the one sign-up gave, checking it as it is
-  typed.
+- **The welcome page** a new person lands on (a sign-up that would return to the Console's home returns there) asks
+  for the username, with the one sign-up gave, checking it as it is typed.
 - **Profile and agent settings** show and change it. **Creating an agent** asks for it.
 - **REST:** `username` on every principal; `GET /v1/usernames/{username}` answers whether it is taken, to a signed-in
   caller, without saying by whom; `PATCH /v1/me` and the agent's `PATCH` change it, 409 when taken.

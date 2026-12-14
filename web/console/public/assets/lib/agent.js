@@ -13,6 +13,8 @@ import { drawAgain, followLists, readTagged } from "./live.js";
 import { go } from "./router.js";
 import { remember } from "./sidebar.js";
 import { agents as agentIDs, base, me, roles } from "./state.js";
+import { suggestedUsername } from "./usernamedata.js";
+import { usernameField } from "./usernames.js";
 
 // micros is an amount the API writes in US dollars, such as 3.30, in millionths of a dollar, for sums and shares.
 export const micros = (amount) => Math.round(Number(amount || 0) * 1e6);
@@ -320,13 +322,18 @@ export async function readProviderKey(org, a, provider) {
     .catch((err) => { if (err.code !== "grant.exists") throw new Error("The model is picked, but the agent may not read the provider's key: " + err.message); });
 }
 
-// newAgent asks for an agent's name, what it is for, its standing instructions and its first roles (at the
+// newAgent asks for an agent's name and username, what it is for, its standing instructions and its first roles (at the
 // organization, and perhaps one on a repository, each one whose every permission the viewer holds there), makes it on
 // the organization's default model, lets it read that model's provider key when can says the viewer manages the
 // organization's grants and reads its secrets, so its tasks run, and opens its page.
 export async function newAgent(org, can = () => false) {
   const repos = await api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories, () => []);
   const name = input({ required: true, maxlength: 100, placeholder: "Release notes writer" });
+  // The username is the name shaped to fit, until the viewer types one of their own.
+  const username = usernameField({});
+  let typedUsername = false;
+  username.input.addEventListener("input", () => { typedUsername = true; });
+  name.addEventListener("input", () => { if (!typedUsername) username.set(suggestedUsername(name.value)); });
   const description = input({ maxlength: 1000, placeholder: "Writes the release notes of every version" });
   const instructions = textarea({ maxlength: 20000, rows: 4, placeholder: "What every task of it starts from, in Markdown." });
   const picks = roles.map((r) => checkbox(h("input", { type: "checkbox", value: r.id }), r.name));
@@ -339,14 +346,16 @@ export async function newAgent(org, can = () => false) {
     if (chosen) api("GET", "/orgs/" + org.slug + "/repos/" + chosen.slug + "/roles").then((d) => repoRole.append(...d.roles.map((r) => h("option", { value: r.id }, r.name))), () => {});
   });
   openDialog({ title: "New agent", action: "Make the agent",
-    body: [field("Name", name), field("Description", description), field("Instructions", markCode(instructions), "It starts on the organization's default model, which Settings · Agents changes."),
+    body: [field("Name", name), username.el, field("Description", description), field("Instructions", markCode(instructions), "It starts on the organization's default model, which Settings · Agents changes."),
       h("div", { class: "field" }, h("span", { class: "field-label" }, "Roles"), h("div", { class: "agent-picks" }, picks),
         h("span", { class: "field-help" }, "Only roles whose every permission you hold. With none that sees the organization, it gets Guest, so it can talk in conversations.")),
       field("A role on a repository", h("div", { class: "agent-pair" }, selectBox(repo), selectBox(repoRole)))],
     submit: async () => {
+      if (!(await username.check())) throw Object.assign(new Error("Pick a username that is free."), { shown: true });
       const grants = picks.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => ({ roleID: c.value }));
       if (repo.value && repoRole.value) grants.push({ roleID: repoRole.value, repositoryID: repo.value });
-      const createdAgent = await api("POST", "/orgs/" + org.slug + "/agents", { name: name.value, description: description.value, instructions: instructions.value, grants });
+      const createdAgent = await api("POST", "/orgs/" + org.slug + "/agents", { name: name.value, username: username.input.value.trim(), description: description.value,
+        instructions: instructions.value, grants });
       // Best effort: the agent is made either way, and a task that can't read the key says so in its chat.
       if (createdAgent.provider && can("org.grants.manage") && can("secrets.read")) await readProviderKey(org, createdAgent, createdAgent.provider).catch(() => {});
       go("/" + org.slug + "/agents/" + createdAgent.id);

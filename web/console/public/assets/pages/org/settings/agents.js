@@ -9,6 +9,7 @@ import { followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
 import { go } from "../../../lib/router.js";
 import { base } from "../../../lib/state.js";
+import { usernameField } from "../../../lib/usernames.js";
 
 export const tab = { label: "Agents", order: 40 };
 export const allowed = (can) => can("agents.create") || can("org.principals.manage");
@@ -92,7 +93,7 @@ function remove(org, a) {
     () => api("DELETE", "/orgs/" + org.slug + "/agents/" + a.id, undefined, { "If-Match": `"${a.version}"` }).then(() => go(tabPath(org), true)));
 }
 
-// editor is agent a's editor (Card): its name, model and cap, what it is for, the image its tasks run in, its standing
+// editor is agent a's editor (Card): its name, username, model and cap, what it is for, the image its tasks run in, its standing
 // instructions, the secrets its tasks receive and its grants, with Cancel and Save. Its creator changes its words; a viewer who manages the
 // organization's principals changes the rest too, and one who manages its grants lets it read its provider's key.
 async function editor(org, a, can, redraw) {
@@ -102,6 +103,7 @@ async function editor(org, a, can, redraw) {
   const key = (m) => m.provider + "\n" + m.name;
   const current = a.provider ? a.provider + "\n" + a.model : "";
   const name = input({ required: true, maxlength: 100, value: a.name });
+  const username = usernameField({ value: a.username, own: a.username, ownHelp: "Unique among people and agents." });
   const model = h("select", { disabled: !manage }, h("option", { value: "" }, "Not set"),
     models.map((m) => h("option", { value: key(m), selected: key(m) === current }, m.name + (m.default ? " (default)" : ""))),
     current && !models.some((m) => key(m) === current) ? h("option", { value: current, selected: true }, a.model) : "");
@@ -113,12 +115,12 @@ async function editor(org, a, can, redraw) {
   instructions.value = a.instructions;
   const secrets = secretLines(a, ownSecrets, manage);
   const save = h("button", { class: "btn btn-primary", type: "submit" }, "Save");
-  const changes = { name, description, image, instructions, cap, model, readKey, secrets };
+  const changes = { name, username, description, image, instructions, cap, model, readKey, secrets };
   return h("form", { class: "card settings-agent", onsubmit: (e) => { e.preventDefault(); saveAgent(org, a, can, changes, current, save, error).then(() => redraw(a.id, true), () => {}); } },
     h("header", { class: "card-header" }, h("h2", { class: "card-title" }, a.name), h("span", { class: "card-meta" }, "editing"),
       manage && !a.builtIn ? h("button", { class: "btn btn-danger btn-sm", type: "button", onclick: () => remove(org, a) }, "Delete agent") : ""),
     h("div", { class: "card-body" }, error.el,
-      h("div", { class: "settings-agent-fields" }, field("Name", name),
+      h("div", { class: "settings-agent-fields" }, field("Name", name), username.el,
         field("Model", selectBox(model), manage ? [h("span", {}, "From Settings · Models."), can("org.grants.manage") ? checkbox(readKey, "Let it read the new model's provider key") : ""] : "Changed by whoever manages the organization's principals."),
         field("Cap per task", cap, "Optional. A task fails once it spends this much, in US dollars.")),
       field("Description", description, "One line, shown on the Agents page and in menus."),
@@ -128,8 +130,8 @@ async function editor(org, a, can, redraw) {
     h("footer", { class: "card-footer" }, h("button", { class: "btn", type: "button", onclick: () => go(tabPath(org)) }, "Cancel"), save));
 }
 
-// saveAgent saves what changed in agent a's editor, each step on the version the last one answered: its words and cap,
-// then its model, letting it read the model's provider key when asked, then its image, then its secrets. It shows what failed and
+// saveAgent saves what changed in agent a's editor, each step on the version the last one answered: its words, username
+// and cap, then its model, letting it read the model's provider key when asked, then its image, then its secrets. It shows what failed and
 // rejects, leaving the editor as the viewer filled it.
 async function saveAgent(org, a, can, c, current, button, error) {
   const path = "/orgs/" + org.slug + "/agents/" + a.id;
@@ -138,6 +140,11 @@ async function saveAgent(org, a, can, c, current, button, error) {
   error.el.hidden = true;
   try {
     const patch = { name: c.name.value, description: c.description.value, instructions: c.instructions.value };
+    const typed = c.username.input.value.trim().toLowerCase();
+    if (typed !== a.username) {
+      if (!(await c.username.check())) throw new Error("Pick a username that is free.");
+      patch.username = typed;
+    }
     if (manage && c.cap.value.trim() !== (a.cap || "")) patch.cap = c.cap.value.trim() || null;
     let now = await api("PATCH", path, patch, { "If-Match": `"${a.version}"` });
     if (manage && c.model.value !== current) {
