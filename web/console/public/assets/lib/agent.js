@@ -124,18 +124,20 @@ export const eventGlyphs = { queued: ["clock", "neutral"], started: ["sparkles",
   failed: ["circle-x", "danger"], cancelled: ["ban", "neutral"] };
 const verbs = { queued: "Queued", started: "Started", succeeded: "Finished", failed: "Failed", cancelled: "Cancelled" };
 
-// eventText says what happened, with the task's number when numbered: who queued it, who it acts for, what it said it
-// did, or why it failed or was cancelled.
-export function eventText(e, numbered) {
+// eventParts says what happened, with the task's number when numbered, in parts: who queued it, who it acts for, what it
+// said it did, or why it failed or was cancelled, with who(principal) in place of each principal it names (the
+// Console's Principal; its name by default). eventText is the same in words, for a title or a filter.
+export function eventParts(e, numbered, who = (p) => p.displayName) {
   const t = e.task;
   const head = verbs[e.kind] + (numbered ? " #" + t.number : "");
-  const by = (p) => p ? p.displayName : null;
-  if (e.kind === "queued") return head + (by(t.assignedBy) ? " by " + by(t.assignedBy) : "");
-  if (e.kind === "started") return head + (by(t.assignedBy) ? ", acting for " + by(t.assignedBy) : "");
-  if (e.kind === "succeeded") return head + (t.summary ? ": " + t.summary : "");
-  if (e.kind === "cancelled") return head + (by(t.cancelledBy) ? " by " + by(t.cancelledBy) : "") + (t.reason ? ". " + t.reason : "");
-  return head + (t.reason ? ". " + t.reason : "");
+  const reason = t.reason ? ". " + t.reason : "";
+  if (e.kind === "queued") return t.assignedBy ? [head + " by ", who(t.assignedBy)] : [head];
+  if (e.kind === "started") return t.assignedBy ? [head + ", acting for ", who(t.assignedBy)] : [head];
+  if (e.kind === "succeeded") return [head + (t.summary ? ": " + t.summary : "")];
+  if (e.kind === "cancelled") return t.cancelledBy ? [head + " by ", who(t.cancelledBy), reason] : [head + reason];
+  return [head + reason];
 }
+export const eventText = (e, numbered) => eventParts(e, numbered).join("");
 // eventIcon is an event's icon in its tone.
 export const eventIcon = (e) => h("span", { class: "event-icon tone-" + eventGlyphs[e.kind][1] }, icon(eventGlyphs[e.kind][0]));
 
@@ -274,7 +276,7 @@ function factsCard(a, providers, report) {
 // activityCard is what happened to agent a's latest tasks, the newest five events.
 function activityCard(a, tasks) {
   const latest = events(tasks).slice(0, 5);
-  return card("Activity", "", latest.length ? h("div", { class: "agent-facts" }, latest.map((e) => fact(since(e.at), eventText(e, true))))
+  return card("Activity", "", latest.length ? h("div", { class: "agent-facts" }, latest.map((e) => fact(since(e.at), eventParts(e, true, (p) => principal(p, { machine: e.task.kind === "job" })))))
     : emptyState("activity", "No activity yet", a.name + " has not run a task."));
 }
 

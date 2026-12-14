@@ -5,9 +5,10 @@ import { agents, agentsOrg, base } from "./state.js";
 
 // A person or an agent wherever the Console names one (Figma's Principal): its avatar (a person's or a bot's glyph
 // until people have pictures and agents images) and its name, the whole a link to its page, and the Principal card
-// that hovering or focusing it opens (docs/cobranch/designs/usernames.md). An agent's page is in the organization the
-// sidebar lists it in, or org when the caller names one; a person has no page yet (ENG-414), so theirs is no link,
-// but still opens its card. A machine (an API key, a job) shows its avatar and name alone.
+// that hovering or focusing it opens (docs/cobranch/designs/usernames.md). An agent is told apart and described by the
+// agents of the organization shown, which load before its page draws, or by the record and org the caller names; its
+// page is in that organization. A person has no page yet (ENG-414), so theirs is no link, but still opens its card. A
+// machine (an API key, a job) shows its avatar and name alone.
 
 // hoverDelay and leaveDelay are how long, in milliseconds, the pointer rests on a principal before its card opens, and
 // how long the card waits after the pointer leaves both before it closes: long enough to cross the gap between them.
@@ -18,10 +19,11 @@ const machineGlyphs = { job: "cog", api_key: "key-round" };
 
 // shownOf is p as principal and principalParts show it, with the organization whose agent it is, and its page: an
 // agent's when its organization is known, unless p is nested in a link to something else (a row that opens a version),
-// which a link can't hold. agent marks p as an agent where the organization's agents don't list it; machine as a
-// machine, unless it is an agent.
-function shownOf(p, { agent = false, machine = false, org = null, nested = false } = {}) {
-  const listed = agents.get(p.id || p.principalID);
+// which a link can't hold. agent marks p as an agent where the organization's agents don't list it; record is its
+// agent's record where they can't (an agent of another organization, org); machine marks p as a machine, unless it is
+// an agent.
+function shownOf(p, { agent = false, machine = false, org = null, record = null, nested = false } = {}) {
+  const listed = record || agents.get(p.id || p.principalID);
   const shown = shownPrincipal(p, listed || (agent ? p : null));
   if (machine && shown.kind === "person") shown.kind = "machine";
   const orgOf = shown.kind === "agent" ? org || (listed ? agentsOrg : null) : null;
@@ -37,8 +39,8 @@ function face({ shown, glyph }, size) {
 }
 
 // principal is p as the Console names a person or an agent: its avatar at size and its name, a link to its page with
-// its card on hover or focus. opts: size (20, 24, 32 or 40), agent, machine and nested as shownOf takes them, and org,
-// the organization whose agent p is. Nested in another link, it opens its card on hover alone.
+// its card on hover or focus. opts: size (20, 24, 32 or 40), agent, record, machine and nested as shownOf takes them,
+// and org, the organization whose agent p is. Nested in another link, it opens its card on hover alone.
 export function principal(p, opts = {}) {
   const s = shownOf(p, opts);
   const name = h("span", { class: "principal-name" }, s.shown.name);

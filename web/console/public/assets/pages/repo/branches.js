@@ -1,7 +1,7 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
-import { autoMergeMethods, autoMergeOffReason, autoMergedFor, mergeMethods, methodWords } from "../../lib/automerge.js";
+import { autoMergeMethods, autoMergeOffParts, autoMergedFor, mergeMethods, methodWords } from "../../lib/automerge.js";
 import { branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { dialog } from "../../lib/dialog.js";
@@ -306,8 +306,8 @@ function autoMergeRow(ctx, b) {
     return checkRow("git-merge", "info", ["Merges by itself once Ready, for ", principal(a.holder)],
       h("span", { title: whenExactly(a.since) }, (a.method ? methodWords[a.method] : "As " + b.base + " allows") + " · turned on " + fromNow(a.since)), off);
   }
-  const why = b.autoMergeEnded && autoMergeOffReason(b.autoMergeEnded);
-  return why ? checkRow("circle-slash", "neutral", "Auto-merge went off: " + why, h("span", { title: whenExactly(b.autoMergeEnded.at) }, fromNow(b.autoMergeEnded.at))) : null;
+  const why = b.autoMergeEnded && autoMergeOffParts(b.autoMergeEnded, (p) => principal(p));
+  return why ? checkRow("circle-slash", "neutral", ["Auto-merge went off: ", why], h("span", { title: whenExactly(b.autoMergeEnded.at) }, fromNow(b.autoMergeEnded.at))) : null;
 }
 
 // turnOffAutoMerge turns b's auto-merge off from button, at the version the page shows: one turned on again since

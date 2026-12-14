@@ -61,7 +61,7 @@ async function showAccount(main, createdToken = null) {
   const fail = (err) => { error.querySelector("p").textContent = err.message; error.hidden = false; };
   const refresh = (freshToken) => showAccount(main, freshToken || null).catch(fail);
   const [tokens, keys, access] = await Promise.all([api("GET", "/me/tokens").then((d) => d.tokens), api("GET", "/me/ssh-keys").then((d) => d.sshKeys),
-    api("GET", "/me/artifact-access").then((d) => d.grants)]);
+    api("GET", "/me/artifact-access").then((d) => d.grants).then(withAgents)]);
   main.replaceChildren(pageHeader({ title: "Account", description: "Who you are to Cobranch, the tokens that act as you, the keys that push as you, and who sees all your artifacts. Your name and email come from sign-in; your username is yours to change." }),
     ...[error, createdToken ? revealToken(createdToken) : null, profile(refresh), tokensCard(tokens, refresh, fail), keysCard(keys, refresh, fail),
       accessCard(access, refresh, fail)].filter(Boolean));
@@ -130,6 +130,17 @@ function keysCard(keys, refresh, fail) {
       : empty("key-round", "No SSH keys", "An SSH key acts as you over SSH, with everything your roles give: Git signs in with it instead of a password."));
 }
 
+// withAgents is grants, each agent grantee's with the organization it is an agent of (org) and its record (record), as
+// its Principal card describes it, which a grant, spanning the viewer's organizations, doesn't carry: read from those
+// organizations' agents, when an agent holds one.
+async function withAgents(grants) {
+  if (!grants.some((g) => g.kind === "agent")) return grants;
+  const agentsByID = new Map();
+  // An organization whose agents the viewer may not read leaves its agents as the grant names them: no page, no details.
+  await Promise.all(orgs.map((o) => api("GET", "/orgs/" + o.slug + "/agents").then((d) => d.agents.forEach((a) => agentsByID.set(a.id, { org: o, record: a })), () => {})));
+  return grants.map((g) => ({ ...g, ...agentsByID.get(g.principalID) }));
+}
+
 // accessRoles are the roles a person gives on themselves, which reach every artifact they own in each organization they
 // share with the grantee.
 const accessRoles = { lister: "Lists your artifacts", viewer: "Reads your artifacts" };
@@ -139,7 +150,7 @@ const accessRoles = { lister: "Lists your artifacts", viewer: "Reads your artifa
 function accessCard(grants, refresh, fail) {
   const unshare = (g) => ask("Stop sharing with " + g.displayName + "?", "They keep what is shared with them one artifact at a time, and what their own roles reach.", "Stop sharing",
     () => api("DELETE", "/me/artifact-access/" + g.principalID).then(() => refresh()));
-  const row = (g) => h("tr", {}, h("td", {}, principal(g)),
+  const row = (g) => h("tr", {}, h("td", {}, principal(g, { org: g.org, record: g.record })),
     h("td", {}, accessRoles[g.role] || g.role),
     h("td", {}, h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Stop sharing with " + g.displayName, title: "Stop sharing",
       onclick: () => unshare(g).catch(fail) }, icon("x"))));

@@ -61,8 +61,8 @@ export default function show({ org, main, can, sub, rest, head }) {
 }
 
 // agentItems are the organization's agents as the sidebar lists them, but the retired, each marked while one of its tasks runs, and
-// the lists they came from, which the sidebar follows; it keeps them too, for the conversation pane to tell an
-// agent's message from a person's, and for a Principal card to describe an agent.
+// the lists they came from, which the sidebar follows; it keeps this newer read of them too, for the conversation pane
+// to tell an agent's message from a person's, and for a Principal card to describe an agent.
 async function agentItems({ org }) {
   const agentsPath = "/orgs/" + org.slug + "/agents", runningPath = "/orgs/" + org.slug + "/tasks?state=running&limit=100";
   const [agents, running] = await Promise.all([readTagged(agentsPath), readTagged(runningPath).catch(() => null)]);

@@ -319,7 +319,7 @@ function issueFacts({ org, issue, can, choices, save }) {
     menu("Repository", issue.repository ? issue.repository.slug : "No repository", (choose) => [
       item("No repository", !issue.repository, () => choose("No repository", { repositoryID: null })),
       repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryID: r.id }), icon("folder-git-2")))]),
-    fact("Created", h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt) + " by " + (issue.createdBy ? issue.createdBy.displayName : "someone since gone"))),
+    fact("Created", [h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt)), " by ", issue.createdBy ? principal(issue.createdBy, { org }) : "someone since gone"]),
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
 }
