@@ -141,11 +141,11 @@ none.
 - **Its cluster and namespace are set when it is made,** and kept for its life, so `namespace` takes no `${commit}`,
   `${commit.short}` or `${namespace}`. A target whose `clusterSecretID` changes keeps delivering its environments where they
   are; to move them, rename the target, and `main`'s push tears the old environments down and makes new ones.
-  The one exception has nothing to move: an environment made while its target had Terraform roots alone took no
+  One exception has nothing to move: an environment made while its target had Terraform roots alone took no
   namespace, and takes the cluster and namespace its target names with the first push after `main` adds a Kubernetes
   root, refused as a new environment's is when another holds that namespace.
-  And an environment leaves its kubeconfig for the installation's own cluster without moving: when `main` stops naming
-  a `clusterSecretID` for its target and the operator listed its repository
+  The other is an environment that leaves its kubeconfig for the installation's own cluster without moving: when
+  `main` stops naming a `clusterSecretID` for its target and the operator listed its repository
   (`delivery.inCluster.repositories`), its next delivery of a commit forgets the secret, and it delivers as the listed
   account from then on, in the namespace it has. Dropping the secret says the kubeconfig reached this cluster:
   Cobranch can't check that, and moves no object. An environment whose namespace another holds in the installation's

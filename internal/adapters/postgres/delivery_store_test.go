@@ -422,31 +422,36 @@ func (f *deliveryFixture) claimEach(t *testing.T, targetCount int, finish bool) 
 	return production
 }
 
-// checkMoved checks whether environment id delivers into the installation's own cluster by now, in namespace shop.
-func (f *deliveryFixture) checkMoved(t *testing.T, id uuid.UUID, want bool) {
+// checkMoved checks whether environment id delivers into the installation's own cluster by now, in the namespace it
+// had.
+func (f *deliveryFixture) checkMoved(t *testing.T, id uuid.UUID, want bool, namespace string) {
 	t.Helper()
 	envs, err := f.c.Environments(context.Background(), f.website.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range envs {
-		if e.ID == id && ((e.ClusterSecretID == nil) != want || e.Namespace != "shop") {
-			t.Errorf("production after the move = %+v, want it moved: %t, in namespace shop", e, want)
+		if e.ID == id && ((e.ClusterSecretID == nil) != want || e.Namespace != namespace) {
+			t.Errorf("production after the move = %+v, want it moved: %t, in namespace %q", e, want, namespace)
 		}
 	}
 }
 
 // TestDeliveryStoreMovesToOwnCluster marks a claimed delivery whose target stopped naming its cluster secret on main
 // while its environment still delivers through one, and moves that environment to the installation's own cluster,
-// where it keeps its namespace; one whose namespace another environment holds there is refused and stays.
+// where it keeps its namespace; one whose namespace another environment holds there is refused and stays, and one
+// without a namespace, of Terraform roots alone, shares none with another such environment.
 func TestDeliveryStoreMovesToOwnCluster(t *testing.T) {
 	t.Parallel()
 	const twin = "    twin:\n      branches: [main]\n      namespace: shop\n"
 	tests := []struct {
-		name, otherTargets, wantRefusal string
+		name, otherTargets, wantRefusal, wantNamespace string
+		// withoutNamespaces takes the environments' namespaces away, as environments of Terraform roots alone have none.
+		withoutNamespaces bool
 	}{
-		{name: "a namespace nobody holds here"},
-		{name: "a namespace another environment holds here", otherTargets: twin,
+		{name: "a namespace nobody holds here", wantNamespace: "shop"},
+		{name: "no namespace, as another environment here", otherTargets: twin, withoutNamespaces: true},
+		{name: "a namespace another environment holds here", otherTargets: twin, wantNamespace: "shop",
 			wantRefusal: "Namespace shop is another environment's in this installation's cluster"},
 	}
 	for _, tc := range tests {
@@ -468,12 +473,15 @@ func TestDeliveryStoreMovesToOwnCluster(t *testing.T) {
 			if second := f.claimEach(t, targetCount, false); !second.TargetNamesNoCluster || second.Cluster == nil {
 				t.Fatalf("production's second delivery = %+v, want it marked: its target dropped its secret", second)
 			}
+			if tc.withoutNamespaces {
+				exec(ctx, t, f.pool, "UPDATE environments SET namespace = '' WHERE repo_id = $1", repo)
+			}
 			for range 2 { // the second finds nothing left to move
 				if refusal, err := f.d.MoveToOwnCluster(ctx, first.EnvironmentID); err != nil || refusal != tc.wantRefusal {
 					t.Fatalf("MoveToOwnCluster() = %q, %v, want %q", refusal, err, tc.wantRefusal)
 				}
 			}
-			f.checkMoved(t, first.EnvironmentID, tc.wantRefusal == "")
+			f.checkMoved(t, first.EnvironmentID, tc.wantRefusal == "", tc.wantNamespace)
 		})
 	}
 }

@@ -103,7 +103,11 @@ func (s *DeliveryStore) MoveToOwnCluster(ctx context.Context, environmentID uuid
 		if err != nil {
 			return fmt.Errorf("reading environment %s's cluster: %w", environmentID, err)
 		}
-		_, err = q.NamespaceHolder(ctx, nil, env.Namespace)
+		// An environment of Terraform roots alone has no namespace, and shares none.
+		err = pgx.ErrNoRows
+		if env.Namespace != "" {
+			_, err = q.NamespaceHolder(ctx, nil, env.Namespace)
+		}
 		switch {
 		case err == nil:
 			refusal = "Namespace " + env.Namespace + " is another environment's in this installation's cluster"
