@@ -33,47 +33,7 @@ var exemptOperations = map[string]string{
 
 // pendingOperations are the REST operations whose tools are still to come, each with the group of tools that will
 // perform it. An operation leaves the list as its tool arrives; the list ends empty.
-var pendingOperations = map[string]string{
-	// The rest of the API.
-	"addArtifactVersion":         "rest",
-	"assignTask":                 "rest",
-	"cancelTask":                 "rest",
-	"createAgent":                "rest",
-	"createArtifact":             "rest",
-	"createOrganizationArtifact": "rest",
-	"deleteAgent":                "rest",
-	"deleteArtifact":             "rest",
-	"getAgent":                   "rest",
-	"getArtifact":                "rest",
-	"getArtifactAccess":          "rest",
-	"getArtifactVersion":         "rest",
-	"getArtifactVersionRaw":      "rest",
-	"getModel":                   "rest",
-	"getModelProvider":           "rest",
-	"getRaw":                     "rest",
-	"getTask":                    "rest",
-	"getTranscriptEntry":         "rest",
-	"listAgents":                 "rest",
-	"listArtifactVersions":       "rest",
-	"listArtifacts":              "rest",
-	"listModelProviders":         "rest",
-	"listModels":                 "rest",
-	"listMyArtifactAccess":       "rest",
-	"listOrganizationArtifacts":  "rest",
-	"listTasks":                  "rest",
-	"listTranscript":             "rest",
-	"removeModel":                "rest",
-	"removeModelProvider":        "rest",
-	"setAgentImage":              "rest",
-	"setAgentModel":              "rest",
-	"setAgentSecrets":            "rest",
-	"setModel":                   "rest",
-	"setModelProvider":           "rest",
-	"shareArtifact":              "rest",
-	"unshareArtifact":            "rest",
-	"updateAgent":                "rest",
-	"updateArtifact":             "rest",
-}
+var pendingOperations = map[string]string{}
 
 // TestEveryOperationIsAccountedFor holds the tools to the REST API: each of its operations is a tool's, exempt or
 // pending, and in one of them alone, so an operation added to the API fails here until someone decides its tool.
