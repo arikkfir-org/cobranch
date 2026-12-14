@@ -468,7 +468,7 @@ func ofArchived(fields func(f *orgFixture) string) func(*orgFixture) string {
 }
 
 // addArchived gives website three archived branches, an hour apart: fix/one, which Olivia archived unmerged;
-// feature/two, which she merged at its head, works on issue 7 and a push archived; and fix/three, the latest.
+// feature/two, which her auto-merge merged at its head, works on issue 7 and a push archived; and fix/three, the latest.
 func addArchived(f *orgFixture) {
 	by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
 	ahead := 2
@@ -476,7 +476,8 @@ func addArchived(f *orgFixture) {
 		{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(1), ArchivedBy: by,
 			Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
 		{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(2), Cause: git.ArchivePushed,
-			Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)}},
+			Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)},
+			AutoMergeEnded: &code.AutoMergeEnded{Reason: code.AutoMergeMerged, At: archivedAt(0), By: by, Head: shaOf("d")}},
 		{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(3), Cause: git.ArchiveRequested},
 	}
 	f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
@@ -539,6 +540,10 @@ func TestArchivedBranchQuery(t *testing.T) {
 				`","aheadCount":2,"merged":false,"merge":null}`}},
 		{name: "one a push archived after its merge", viewer: olivia, document: one(archivedID(2).String(), "cause merged merge { head } archivedBy { displayName }"),
 			want: []string{`"archivedBranch":{"cause":"PUSH","merged":true,"merge":{"head":"` + shaOf("d") + `"},"archivedBy":null}`}},
+		{name: "one its auto-merge merged", viewer: olivia, document: one(archivedID(2).String(), "autoMergeEnded { reason by { displayName } head }"),
+			want: []string{`"archivedBranch":{"autoMergeEnded":{"reason":"MERGED","by":{"displayName":"Olivia"},"head":"` + shaOf("d") + `"}}`}},
+		{name: "one that never had auto-merge on", viewer: olivia, document: one(archivedID(1).String(), "autoMergeEnded { reason }"),
+			want: []string{`"archivedBranch":{"autoMergeEnded":null}`}},
 		{name: "the issue it worked on", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(2).String(), "issue { issue { identifier } linkedBy }"),
 			want: []string{`"archivedBranch":{"issue":{"issue":{"identifier":"ACME-1"},"linkedBy":"NAME"}}`}},
 		{name: "one that worked on no issue", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(1).String(), "issue { linkedBy }"),

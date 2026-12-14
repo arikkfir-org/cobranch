@@ -42,6 +42,9 @@ type MergeRequest struct {
 	Method MergeMethod
 	By     Merger
 	Bypass bool
+	// ByAutoMerge is whether the branch's auto-merge asks for it, for its holder, By: the merge then ends it as
+	// merged, not merged by hand.
+	ByAutoMerge bool
 }
 
 // Merger is who asks for a merge, as its commit writes them: their name, and their verified email, "" for a principal
@@ -146,10 +149,16 @@ func validateMerge(in MergeInput) error {
 
 // linearHistory reports whether b's base requires linear history; false for the default branch, which has none.
 func (s *Service) linearHistory(ctx context.Context, repoID uuid.UUID, b Branch) (bool, error) {
+	return linearHistory(ctx, s.store, repoID, b)
+}
+
+// linearHistory reports whether b's base, as store reads it, requires linear history; false for the default branch,
+// which has none.
+func linearHistory(ctx context.Context, store Store, repoID uuid.UUID, b Branch) (bool, error) {
 	if b.Base == "" {
 		return false, nil
 	}
-	base, err := s.store.Branch(ctx, repoID, b.Base)
+	base, err := store.Branch(ctx, repoID, b.Base)
 	if errors.Is(err, repos.ErrNotFound) {
 		return false, nil
 	}

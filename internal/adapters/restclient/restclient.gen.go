@@ -252,6 +252,39 @@ func (e ArtifactReach) Valid() bool {
 	}
 }
 
+// Defines values for AutoMergeEndedReason.
+const (
+	AutoMergeEndedReasonArchived          AutoMergeEndedReason = "archived"
+	AutoMergeEndedReasonHolderCannotMerge AutoMergeEndedReason = "holder_cannot_merge"
+	AutoMergeEndedReasonMerged            AutoMergeEndedReason = "merged"
+	AutoMergeEndedReasonMergedByHand      AutoMergeEndedReason = "merged_by_hand"
+	AutoMergeEndedReasonPushed            AutoMergeEndedReason = "pushed"
+	AutoMergeEndedReasonRefused           AutoMergeEndedReason = "refused"
+	AutoMergeEndedReasonTurnedOff         AutoMergeEndedReason = "turned_off"
+)
+
+// Valid indicates whether the value is a known member of the AutoMergeEndedReason enum.
+func (e AutoMergeEndedReason) Valid() bool {
+	switch e {
+	case AutoMergeEndedReasonArchived:
+		return true
+	case AutoMergeEndedReasonHolderCannotMerge:
+		return true
+	case AutoMergeEndedReasonMerged:
+		return true
+	case AutoMergeEndedReasonMergedByHand:
+		return true
+	case AutoMergeEndedReasonPushed:
+		return true
+	case AutoMergeEndedReasonRefused:
+		return true
+	case AutoMergeEndedReasonTurnedOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BranchCheckKind.
 const (
 	BranchCheckKindAi               BranchCheckKind = "ai"
@@ -480,6 +513,24 @@ func (e LinkedBy) Valid() bool {
 	}
 }
 
+// Defines values for MergeMethod.
+const (
+	FastForward MergeMethod = "fast_forward"
+	Merge       MergeMethod = "merge"
+)
+
+// Valid indicates whether the value is a known member of the MergeMethod enum.
+func (e MergeMethod) Valid() bool {
+	switch e {
+	case FastForward:
+		return true
+	case Merge:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PushTransport.
 const (
 	Api   PushTransport = "api"
@@ -670,6 +721,9 @@ type ArchivedBranch struct {
 	// ArchivedBy Who archived it, a person or Cobranch by the policy of main's /cobranch.yaml; left out when no one was recorded, or once they are gone.
 	ArchivedBy *Principal `json:"archivedBy,omitempty"`
 
+	// AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
+	AutoMergeEnded *AutoMergeEnded `json:"autoMergeEnded,omitempty"`
+
 	// Base main's tip when it was archived, which a branch archived unmerged shows its changes against; left out when the repository had no main then.
 	Base *string `json:"base,omitempty"`
 
@@ -805,6 +859,41 @@ type ArtifactVersion struct {
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 }
 
+// AutoMerge A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is Ready, as if they pressed Merge, by method. Left out of a branch while it is off, and of every branch a visitor reads.
+type AutoMerge struct {
+	// Holder Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	Holder Principal `json:"holder"`
+
+	// Method How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
+	Method *MergeMethod `json:"method,omitempty"`
+
+	// Since When its holder turned it on, or took it over.
+	Since time.Time `json:"since"`
+
+	// Version Names it as it is now, its ETag; versions never repeat, across an auto-merge turned off and on again.
+	Version int64 `json:"version"`
+}
+
+// AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
+type AutoMergeEnded struct {
+	At time.Time `json:"at"`
+
+	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	By *Principal `json:"by,omitempty"`
+
+	// Head The head the merge took in, the push moved the branch to, or the merge was refused or archived at.
+	Head *string `json:"head,omitempty"`
+
+	// Message The refusal, or why the holder could not merge; left out otherwise.
+	Message *string `json:"message,omitempty"`
+
+	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
+	Reason AutoMergeEndedReason `json:"reason"`
+}
+
+// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
+type AutoMergeEndedReason string
+
 // Branch One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.
 type Branch struct {
 	// Ahead How many commits it has that its base lacks; left out until a push works it out.
@@ -815,6 +904,12 @@ type Branch struct {
 
 	// ArchivePolicy When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never, and a policy that archives nothing leaves both out. A branch the policy doesn't apply to leaves it out: main, one main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task works on waits for the task.
 	ArchivePolicy *ArchivePolicy `json:"archivePolicy,omitempty"`
+
+	// AutoMerge A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is Ready, as if they pressed Merge, by method. Left out of a branch while it is off, and of every branch a visitor reads.
+	AutoMerge *AutoMerge `json:"autoMerge,omitempty"`
+
+	// AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
+	AutoMergeEnded *AutoMergeEnded `json:"autoMergeEnded,omitempty"`
 
 	// Base The branch it merges into, main.
 	Base *string `json:"base,omitempty"`
@@ -1305,6 +1400,9 @@ type Member struct {
 	Roles    []Role             `json:"roles"`
 	UserID   openapi_types.UUID `json:"userID"`
 }
+
+// MergeMethod How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
+type MergeMethod string
 
 // MergeRequirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
 type MergeRequirements struct {

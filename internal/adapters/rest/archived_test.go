@@ -23,8 +23,8 @@ func archivedID(n int) uuid.UUID {
 }
 
 // withArchived is viewer once website has three archived branches, an hour apart from now: fix/one, which Olivia
-// archived unmerged; feature/two, which she merged at its head, works on issue 7 and a push archived; and fix/three,
-// the latest.
+// archived unmerged; feature/two, which her auto-merge merged at its head, works on issue 7 and a push archived; and
+// fix/three, the latest.
 func withArchived(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
 		by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
@@ -33,7 +33,8 @@ func withArchived(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFi
 			{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: now, ArchivedAt: now.Add(time.Hour), ArchivedBy: by,
 				Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
 			{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: now, ArchivedAt: now.Add(2 * time.Hour), Cause: git.ArchivePushed,
-				Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: now}},
+				Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: now},
+				AutoMergeEnded: &code.AutoMergeEnded{Reason: code.AutoMergeMerged, At: now, By: by, Head: shaOf("d")}},
 			{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: now, ArchivedAt: now.Add(3 * time.Hour), Cause: git.ArchiveRequested},
 		}
 		f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
@@ -118,11 +119,14 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 					t.Errorf("fix/one = %s", body)
 				}
 			}},
-		{name: "one a push archived after its merge", viewer: withArchived(olivia), method: "GET", path: fixed(two), wantStatus: 200,
+		{name: "one a push archived after its auto-merge merged it", viewer: withArchived(olivia), method: "GET", path: fixed(two), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[ArchivedBranch](t, body)
 				if got.Cause != ArchiveCausePush || !got.Merged || got.Merge == nil || got.Merge.Head != shaOf("d") || got.ArchivedBy != nil {
 					t.Errorf("feature/two = %s", body)
+				}
+				if e := got.AutoMergeEnded; e == nil || e.Reason != AutoMergeEndedReasonMerged || e.By == nil || e.Head == nil || *e.Head != shaOf("d") {
+					t.Errorf("feature/two's autoMergeEnded = %s, want merged by its auto-merge, for Olivia", body)
 				}
 			}},
 		{name: "the issue it worked on", viewer: withArchived(withIssues(withArchivedLink(olivia))), method: "GET", path: fixed(two), wantStatus: 200,

@@ -400,6 +400,30 @@ type AttentionBranch struct {
 	Need       AttentionNeed `json:"need"`
 }
 
+// A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is READY, as if they merged it, by method.
+type AutoMerge struct {
+	// Who turned it on, or took it over, whose merge it makes.
+	Holder *PrincipalRef `json:"holder"`
+	// How it merges; null for the base's way at that moment, a fast-forward where it requires linear history and a merge commit otherwise.
+	Method *MergeMethod `json:"method,omitempty"`
+	// When its holder turned it on, or took it over.
+	Since time.Time `json:"since"`
+	// Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again.
+	Version int `json:"version"`
+}
+
+// Why and when a branch's auto-merge last went off, until someone turns it on again.
+type AutoMergeEnded struct {
+	Reason AutoMergeEndedReason `json:"reason"`
+	At     time.Time            `json:"at"`
+	// Who stopped it: who turned it off, pushed, merged or archived it, or the holder whose merge it couldn't make; null once they are gone.
+	By *PrincipalRef `json:"by,omitempty"`
+	// The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise.
+	Head *string `json:"head,omitempty"`
+	// The refusal, or why the holder could not merge; null otherwise.
+	Message *string `json:"message,omitempty"`
+}
+
 // Which commit last changed each line of a file at a commit.
 type Blame struct {
 	// The commit the ref resolved to.
@@ -3438,6 +3462,79 @@ func (e *AttentionNeed) UnmarshalJSON(b []byte) error {
 }
 
 func (e AttentionNeed) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Why a branch's auto-merge went off.
+type AutoMergeEndedReason string
+
+const (
+	// Auto-merge merged the branch, for its holder.
+	AutoMergeEndedReasonMerged AutoMergeEndedReason = "MERGED"
+	// Someone merged the branch, by a push or by asking Cobranch.
+	AutoMergeEndedReasonMergedByHand AutoMergeEndedReason = "MERGED_BY_HAND"
+	// Someone holding repo.merge turned it off.
+	AutoMergeEndedReasonTurnedOff AutoMergeEndedReason = "TURNED_OFF"
+	// Someone who may not merge the branch pushed to it.
+	AutoMergeEndedReasonPushed AutoMergeEndedReason = "PUSHED"
+	// When the merge came, its holder no longer held repo.merge, or was suspended or gone.
+	AutoMergeEndedReasonHolderCannotMerge AutoMergeEndedReason = "HOLDER_CANNOT_MERGE"
+	// The merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse.
+	AutoMergeEndedReasonRefused AutoMergeEndedReason = "REFUSED"
+	// The branch was archived.
+	AutoMergeEndedReasonArchived AutoMergeEndedReason = "ARCHIVED"
+)
+
+var AllAutoMergeEndedReason = []AutoMergeEndedReason{
+	AutoMergeEndedReasonMerged,
+	AutoMergeEndedReasonMergedByHand,
+	AutoMergeEndedReasonTurnedOff,
+	AutoMergeEndedReasonPushed,
+	AutoMergeEndedReasonHolderCannotMerge,
+	AutoMergeEndedReasonRefused,
+	AutoMergeEndedReasonArchived,
+}
+
+func (e AutoMergeEndedReason) IsValid() bool {
+	switch e {
+	case AutoMergeEndedReasonMerged, AutoMergeEndedReasonMergedByHand, AutoMergeEndedReasonTurnedOff, AutoMergeEndedReasonPushed, AutoMergeEndedReasonHolderCannotMerge, AutoMergeEndedReasonRefused, AutoMergeEndedReasonArchived:
+		return true
+	}
+	return false
+}
+
+func (e AutoMergeEndedReason) String() string {
+	return string(e)
+}
+
+func (e *AutoMergeEndedReason) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = AutoMergeEndedReason(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid AutoMergeEndedReason", str)
+	}
+	return nil
+}
+
+func (e AutoMergeEndedReason) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *AutoMergeEndedReason) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e AutoMergeEndedReason) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -260,6 +260,8 @@ func organizationAndCodeChanges() []string {
 		`inviteMember(organizationID: ` + acmeID + `, email: "nia@example.com", roleID: "` + auth.RoleMember.String() + `") { id }`,
 		`setRepositoryVisibility(id: ` + websiteID + `, visibility: PRIVATE) { visibility }`,
 		`mergeBranch(repositoryID: ` + websiteID + `, branch: "feature") { __typename }`,
+		`enableAutoMerge(repositoryID: ` + websiteID + `, branch: "feature") { version }`,
+		`disableAutoMerge(repositoryID: ` + websiteID + `, branch: "feature")`,
 		`archiveBranch(repositoryID: ` + websiteID + `, branch: "feature")`,
 		`setAnnotation(repositoryID: ` + websiteID + `, sha: "` + stacktest.SHA("a") + `", name: "ci", input: ` + annotation + `) { id }`,
 	}

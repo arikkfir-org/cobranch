@@ -85,6 +85,28 @@ func (s *Server) mergeFor(ctx context.Context, viewer auth.User, repoID uuid.UUI
 	return s.merge(ctx, repo, req)
 }
 
+// MergeFor makes req's merge in repository repoID for holder, the holder of its branch's auto-merge, with the checks
+// the merge API makes for whoever asks for a merge: they see the repository and hold repo.merge
+// (code.HolderMerges). An auto-merge never bypasses, so req never asks to.
+func (s *Server) MergeFor(ctx context.Context, holder auth.User, repoID uuid.UUID, req code.MergeRequest) (code.MergeResult, error) {
+	ctx, span := tracer.Start(ctx, "gitserver.Server.MergeFor", trace.WithAttributes(
+		attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", req.Branch),
+		attribute.String("cobranch.merge.method", string(req.Method))))
+	defer span.End()
+	if req.Bypass {
+		return code.MergeResult{}, fmt.Errorf("%w: an auto-merge never bypasses", auth.ErrForbidden)
+	}
+	if err := validMerge(req); err != nil {
+		return code.MergeResult{}, fmt.Errorf("merging %s for its auto-merge: %w", req.Branch, err)
+	}
+	mergeResult, err := s.mergeFor(ctx, holder, repoID, req)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		return code.MergeResult{}, err
+	}
+	return mergeResult, nil
+}
+
 // answerChange answers a merge, a deletion or a restoring of a branch, what, that failed: 403 for one the viewer may
 // not ask for,
 // 404 with the code of what it didn't find, 409 for one Cobranch won't make, or 500, logged, for anything else.
@@ -271,7 +293,7 @@ func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repositor
 	return git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo.ID, OrgID: repo.OrgID, PusherID: req.By.ID, Transport: git.TransportAPI, Updates: updates,
 		Pack: pack, Commits: commits, ReceivedAt: time.Now(), Requirements: branches.requirements, Facts: branches.facts,
 		Tips: branches.tips, Brought: branches.brought, Bypass: req.Bypass, MergeHead: &git.Head{Branch: req.Branch, SHA: req.Head},
-		Settings: branches.settings, Peeled: branches.peeled, ReviewSettings: branches.reviewSettings}, nil
+		Settings: branches.settings, Peeled: branches.peeled, ReviewSettings: branches.reviewSettings, MayMerge: true, ByAutoMerge: req.ByAutoMerge}, nil
 }
 
 // mergePack packs the objects merge commit brings that its parents lack, and uploads the pack.

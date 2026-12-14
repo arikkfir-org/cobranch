@@ -113,6 +113,11 @@ type Branch struct {
 	// Description is what it says of itself, rendered, which only reading one branch answers; the default branch has
 	// none.
 	Description BranchDescription
+	// AutoMerge is its auto-merge while it is on; nil while it is off, and for a visitor, who reads none.
+	AutoMerge *AutoMerge
+	// AutoMergeEnded is why and when its auto-merge last went off, until it is turned on again; nil when it never
+	// went off, and for a visitor.
+	AutoMergeEnded *AutoMergeEnded
 }
 
 // Merge is a merge of a branch into its base that a push made: the head it brought in, the base's tip it was made

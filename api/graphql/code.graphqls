@@ -350,6 +350,52 @@ extend type Mutation {
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
   "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
   describeBranch(repositoryID: ID!, branch: String!, description: String!, expectedVersion: Int): BranchDescription!
+  "Turns one of the repository's branches' auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method, the moment it is READY, and at once when it is READY already, as if they merged it; takes repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. Without expectedVersion it turns on one that is off, and one that is on is refused (CONFLICT, precondition.failed); with it, the viewer takes over or changes the method of the one at that version, refused so once it changed. main merges into nothing (CONFLICT, branch.default); a branch with nothing to merge is refused (CONFLICT, branch.nothing_to_merge), and a MERGE where main requires linear history (BAD_USER_INPUT, method.invalid). A push by someone who may merge the branch leaves it on; anyone else's turns it off."
+  enableAutoMerge(repositoryID: ID!, branch: String!, method: MergeMethod, expectedVersion: Int): AutoMerge!
+  "Turns one of the repository's branches' auto-merge off, whoever holds it, and answers true; takes repo.merge. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed); one that is off is refused (NOT_FOUND, auto_merge.off). The branch's autoMergeEnded then says who turned it off."
+  disableAutoMerge(repositoryID: ID!, branch: String!, expectedVersion: Int): Boolean!
+}
+
+"A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is READY, as if they merged it, by method."
+type AutoMerge {
+  "Who turned it on, or took it over, whose merge it makes."
+  holder: PrincipalRef!
+  "How it merges; null for the base's way at that moment, a fast-forward where it requires linear history and a merge commit otherwise."
+  method: MergeMethod
+  "When its holder turned it on, or took it over."
+  since: Time!
+  "Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again."
+  version: Int!
+}
+
+"Why and when a branch's auto-merge last went off, until someone turns it on again."
+type AutoMergeEnded {
+  reason: AutoMergeEndedReason!
+  at: Time!
+  "Who stopped it: who turned it off, pushed, merged or archived it, or the holder whose merge it couldn't make; null once they are gone."
+  by: PrincipalRef
+  "The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise."
+  head: String
+  "The refusal, or why the holder could not merge; null otherwise."
+  message: String
+}
+
+"Why a branch's auto-merge went off."
+enum AutoMergeEndedReason {
+  "Auto-merge merged the branch, for its holder."
+  MERGED
+  "Someone merged the branch, by a push or by asking Cobranch."
+  MERGED_BY_HAND
+  "Someone holding repo.merge turned it off."
+  TURNED_OFF
+  "Someone who may not merge the branch pushed to it."
+  PUSHED
+  "When the merge came, its holder no longer held repo.merge, or was suspended or gone."
+  HOLDER_CANNOT_MERGE
+  "The merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse."
+  REFUSED
+  "The branch was archived."
+  ARCHIVED
 }
 
 "What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown."
@@ -478,6 +524,10 @@ type Branch {
   manualJobs: [String!]!
   "When Cobranch archives it by itself, by the repository's policy, whose waits are both null when the policy archives nothing. Null only where the policy doesn't apply: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
   archivePolicy: ArchivePolicy
+  "Its auto-merge while it is on; null while it is off, and for a visitor, who reads none."
+  autoMerge: AutoMerge
+  "Why and when its auto-merge last went off, until someone turns it on again; null when it never went off, and for a visitor."
+  autoMergeEnded: AutoMergeEnded
 }
 
 "When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task."
@@ -556,6 +606,8 @@ type ArchivedBranch {
   merged: Boolean!
   "The last merge recorded of it into its base; null when none was."
   merge: BranchMerge
+  "Why and when its auto-merge last went off, as it stood when it was archived: reason MERGED, by its holder, for a branch its auto-merge merged. Null when it never had one on, and for a visitor."
+  autoMergeEnded: AutoMergeEnded
 }
 
 "A page of a repository's archived branches."

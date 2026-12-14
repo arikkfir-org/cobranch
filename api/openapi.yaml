@@ -7789,6 +7789,123 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/branches/{branch}/auto-merge:
+    get:
+      operationId: getAutoMerge
+      summary: >-
+        The branch's auto-merge while it is on: who holds it, by what method it merges and since when; takes repo.read.
+        Cobranch merges the branch for its holder the moment it is Ready, as if they pressed Merge. While it is off the
+        answer is 404 auto_merge.off, and the branch's autoMergeEnded says why it last went off. Its ETag is its version,
+        which turning it off or taking it over names in If-Match.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The branch's auto-merge.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoMerge"
+        "304":
+          description: The auto-merge is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: enableAutoMerge
+      summary: >-
+        Turns the branch's auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method,
+        the moment it is Ready, and at once when it is Ready already; takes repo.merge. It never bypasses a requirement,
+        even for a viewer with repo.bypass. A new auto-merge names If-None-Match * (201); taking over someone else's,
+        or changing the method, names its ETag in If-Match (200); without either, the answer is 428, and once it changed,
+        412. main merges into nothing, answering 409 branch.default; a branch with nothing to merge answers 409
+        branch.nothing_to_merge, and a merge commit where main requires linear history 400 method.invalid. A push by
+        someone who may merge the branch leaves it on; anyone else's turns it off.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/ifMatchAutoMerge"
+        - $ref: "#/components/parameters/ifNoneMatchAutoMerge"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutoMergeInput"
+      responses:
+        "200":
+          description: The auto-merge, taken over or changed.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoMerge"
+        "201":
+          description: The auto-merge, turned on.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoMerge"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: disableAutoMerge
+      summary: >-
+        Turns the branch's auto-merge off, whoever holds it; takes repo.merge. It names the ETag it was decided on in
+        If-Match, or * for whichever is on: without it, the answer is 428, and once it changed, 412. An auto-merge that is
+        off answers 404 auto_merge.off. The branch's autoMergeEnded then says who turned it off.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/branch"
+        - $ref: "#/components/parameters/ifMatchAutoMerge"
+      responses:
+        "204":
+          description: Turned off.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/branches/{branch}/chat:
     get:
       operationId: listChatThreads
@@ -10594,6 +10711,18 @@ components:
       description: The version of the description the change was made from, quoted, as its ETag; it refuses with 412 a change made meanwhile. * names whichever is there.
       schema:
         type: string
+    ifMatchAutoMerge:
+      name: If-Match
+      in: header
+      description: The version of the auto-merge the change was decided on, quoted, as its ETag; it refuses with 412 one changed meanwhile, or turned off. * names whichever is on.
+      schema:
+        type: string
+    ifNoneMatchAutoMerge:
+      name: If-None-Match
+      in: header
+      description: "*, to turn on an auto-merge that is off: one that is on refuses with 412."
+      schema:
+        type: string
     ifMatchViewed:
       name: If-Match
       in: header
@@ -11720,6 +11849,62 @@ components:
           description: The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it, by name.
         description:
           $ref: "#/components/schemas/BranchDescription"
+        autoMerge:
+          $ref: "#/components/schemas/AutoMerge"
+        autoMergeEnded:
+          $ref: "#/components/schemas/AutoMergeEnded"
+    AutoMerge:
+      type: object
+      description: >-
+        A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is Ready, as if they
+        pressed Merge, by method. Left out of a branch while it is off, and of every branch a visitor reads.
+      required: [holder, since, version]
+      properties:
+        holder:
+          $ref: "#/components/schemas/Principal"
+        method:
+          $ref: "#/components/schemas/MergeMethod"
+        since:
+          type: string
+          format: date-time
+          description: When its holder turned it on, or took it over.
+        version:
+          type: integer
+          format: int64
+          description: Names it as it is now, its ETag; versions never repeat, across an auto-merge turned off and on again.
+    AutoMergeInput:
+      type: object
+      description: How an auto-merge merges.
+      properties:
+        method:
+          $ref: "#/components/schemas/MergeMethod"
+    AutoMergeEnded:
+      type: object
+      description: >-
+        Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose
+        auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was
+        archived: reason merged, by its holder, for a branch its auto-merge merged.
+      required: [reason, at]
+      properties:
+        reason:
+          type: string
+          description: >-
+            merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone
+            holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came
+            and its holder no longer held repo.merge, was suspended or gone; refused, when the merge was refused for
+            good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
+          enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived]
+        at:
+          type: string
+          format: date-time
+        by:
+          $ref: "#/components/schemas/Principal"
+        head:
+          type: string
+          description: The head the merge took in, the push moved the branch to, or the merge was refused or archived at.
+        message:
+          type: string
+          description: The refusal, or why the holder could not merge; left out otherwise.
     AIReview:
       type: object
       description: >-
@@ -11878,6 +12063,8 @@ components:
           $ref: "#/components/schemas/BranchIssue"
         description:
           $ref: "#/components/schemas/BranchDescription"
+        autoMergeEnded:
+          $ref: "#/components/schemas/AutoMergeEnded"
     BranchDescription:
       type: object
       description: >-

@@ -192,20 +192,21 @@ type ComplexityRoot struct {
 	}
 
 	ArchivedBranch struct {
-		AheadCount  func(childComplexity int) int
-		ArchivedAt  func(childComplexity int) int
-		ArchivedBy  func(childComplexity int) int
-		Base        func(childComplexity int) int
-		Cause       func(childComplexity int) int
-		Commit      func(childComplexity int) int
-		CreatedAt   func(childComplexity int) int
-		Description func(childComplexity int) int
-		Head        func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Issue       func(childComplexity int) int
-		Merge       func(childComplexity int) int
-		Merged      func(childComplexity int) int
-		Name        func(childComplexity int) int
+		AheadCount     func(childComplexity int) int
+		ArchivedAt     func(childComplexity int) int
+		ArchivedBy     func(childComplexity int) int
+		AutoMergeEnded func(childComplexity int) int
+		Base           func(childComplexity int) int
+		Cause          func(childComplexity int) int
+		Commit         func(childComplexity int) int
+		CreatedAt      func(childComplexity int) int
+		Description    func(childComplexity int) int
+		Head           func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Issue          func(childComplexity int) int
+		Merge          func(childComplexity int) int
+		Merged         func(childComplexity int) int
+		Name           func(childComplexity int) int
 	}
 
 	ArchivedBranchPage struct {
@@ -286,6 +287,21 @@ type ComplexityRoot struct {
 		Repository func(childComplexity int) int
 	}
 
+	AutoMerge struct {
+		Holder  func(childComplexity int) int
+		Method  func(childComplexity int) int
+		Since   func(childComplexity int) int
+		Version func(childComplexity int) int
+	}
+
+	AutoMergeEnded struct {
+		At      func(childComplexity int) int
+		By      func(childComplexity int) int
+		Head    func(childComplexity int) int
+		Message func(childComplexity int) int
+		Reason  func(childComplexity int) int
+	}
+
 	Blame struct {
 		CommitSha func(childComplexity int) int
 		Path      func(childComplexity int) int
@@ -300,26 +316,28 @@ type ComplexityRoot struct {
 	}
 
 	Branch struct {
-		AIReview      func(childComplexity int) int
-		Ahead         func(childComplexity int) int
-		ArchivePolicy func(childComplexity int) int
-		Base          func(childComplexity int) int
-		Behind        func(childComplexity int) int
-		Checks        func(childComplexity int) int
-		Commit        func(childComplexity int) int
-		CreatedAt     func(childComplexity int) int
-		Description   func(childComplexity int) int
-		Environments  func(childComplexity int) int
-		Head          func(childComplexity int) int
-		ID            func(childComplexity int) int
-		Issue         func(childComplexity int) int
-		ManualJobs    func(childComplexity int) int
-		Merge         func(childComplexity int) int
-		Name          func(childComplexity int) int
-		Requirements  func(childComplexity int) int
-		SettingsError func(childComplexity int) int
-		Status        func(childComplexity int) int
-		UpdatedAt     func(childComplexity int) int
+		AIReview       func(childComplexity int) int
+		Ahead          func(childComplexity int) int
+		ArchivePolicy  func(childComplexity int) int
+		AutoMerge      func(childComplexity int) int
+		AutoMergeEnded func(childComplexity int) int
+		Base           func(childComplexity int) int
+		Behind         func(childComplexity int) int
+		Checks         func(childComplexity int) int
+		Commit         func(childComplexity int) int
+		CreatedAt      func(childComplexity int) int
+		Description    func(childComplexity int) int
+		Environments   func(childComplexity int) int
+		Head           func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Issue          func(childComplexity int) int
+		ManualJobs     func(childComplexity int) int
+		Merge          func(childComplexity int) int
+		Name           func(childComplexity int) int
+		Requirements   func(childComplexity int) int
+		SettingsError  func(childComplexity int) int
+		Status         func(childComplexity int) int
+		UpdatedAt      func(childComplexity int) int
 	}
 
 	BranchCheck struct {
@@ -1010,9 +1028,11 @@ type ComplexityRoot struct {
 		DeleteSecret                func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DeleteWebhook               func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DescribeBranch              func(childComplexity int, repositoryID string, branch string, description string, expectedVersion *int) int
+		DisableAutoMerge            func(childComplexity int, repositoryID string, branch string, expectedVersion *int) int
 		EditChatMessage             func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, body string, expectedVersion *int) int
 		EditConversationMessage     func(childComplexity int, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) int
 		EditIssueChatMessage        func(childComplexity int, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) int
+		EnableAutoMerge             func(childComplexity int, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) int
 		GrantAPIKeyRole             func(childComplexity int, organizationID string, id string, roleID string) int
 		GrantRepositoryRole         func(childComplexity int, repositoryID string, principalID string, roleID string) int
 		GrantRole                   func(childComplexity int, organizationID string, userID string, roleID string) int
@@ -1805,6 +1825,8 @@ type MutationResolver interface {
 	RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error)
 	UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) (*ViewedFiles, error)
 	DescribeBranch(ctx context.Context, repositoryID string, branch string, description string, expectedVersion *int) (*BranchDescription, error)
+	EnableAutoMerge(ctx context.Context, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) (*AutoMerge, error)
+	DisableAutoMerge(ctx context.Context, repositoryID string, branch string, expectedVersion *int) (bool, error)
 	StartConversationThread(ctx context.Context, scope ConversationScope, input ChatThreadInput) (*ChatThread, error)
 	PostConversationMessage(ctx context.Context, scope ConversationScope, threadID string, input ChatMessageInput) (*ChatMessage, error)
 	EditConversationMessage(ctx context.Context, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error)
@@ -2620,6 +2642,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArchivedBranch.ArchivedBy(childComplexity), true
+	case "ArchivedBranch.autoMergeEnded":
+		if e.ComplexityRoot.ArchivedBranch.AutoMergeEnded == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArchivedBranch.AutoMergeEnded(childComplexity), true
 	case "ArchivedBranch.base":
 		if e.ComplexityRoot.ArchivedBranch.Base == nil {
 			break
@@ -3024,6 +3052,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AttentionBranch.Repository(childComplexity), true
 
+	case "AutoMerge.holder":
+		if e.ComplexityRoot.AutoMerge.Holder == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMerge.Holder(childComplexity), true
+	case "AutoMerge.method":
+		if e.ComplexityRoot.AutoMerge.Method == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMerge.Method(childComplexity), true
+	case "AutoMerge.since":
+		if e.ComplexityRoot.AutoMerge.Since == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMerge.Since(childComplexity), true
+	case "AutoMerge.version":
+		if e.ComplexityRoot.AutoMerge.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMerge.Version(childComplexity), true
+
+	case "AutoMergeEnded.at":
+		if e.ComplexityRoot.AutoMergeEnded.At == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMergeEnded.At(childComplexity), true
+	case "AutoMergeEnded.by":
+		if e.ComplexityRoot.AutoMergeEnded.By == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMergeEnded.By(childComplexity), true
+	case "AutoMergeEnded.head":
+		if e.ComplexityRoot.AutoMergeEnded.Head == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMergeEnded.Head(childComplexity), true
+	case "AutoMergeEnded.message":
+		if e.ComplexityRoot.AutoMergeEnded.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMergeEnded.Message(childComplexity), true
+	case "AutoMergeEnded.reason":
+		if e.ComplexityRoot.AutoMergeEnded.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMergeEnded.Reason(childComplexity), true
+
 	case "Blame.commitSHA":
 		if e.ComplexityRoot.Blame.CommitSha == nil {
 			break
@@ -3086,6 +3170,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.ArchivePolicy(childComplexity), true
+	case "Branch.autoMerge":
+		if e.ComplexityRoot.Branch.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.AutoMerge(childComplexity), true
+	case "Branch.autoMergeEnded":
+		if e.ComplexityRoot.Branch.AutoMergeEnded == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.AutoMergeEnded(childComplexity), true
 	case "Branch.base":
 		if e.ComplexityRoot.Branch.Base == nil {
 			break
@@ -6361,6 +6457,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DescribeBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["description"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.disableAutoMerge":
+		if e.ComplexityRoot.Mutation.DisableAutoMerge == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_disableAutoMerge_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DisableAutoMerge(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.editChatMessage":
 		if e.ComplexityRoot.Mutation.EditChatMessage == nil {
 			break
@@ -6394,6 +6501,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.EditIssueChatMessage(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["messageID"].(string), args["body"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.enableAutoMerge":
+		if e.ComplexityRoot.Mutation.EnableAutoMerge == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_enableAutoMerge_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.EnableAutoMerge(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["method"].(*MergeMethod), args["expectedVersion"].(*int)), true
 	case "Mutation.grantAPIKeyRole":
 		if e.ComplexityRoot.Mutation.GrantAPIKeyRole == nil {
 			break
@@ -11568,6 +11686,52 @@ extend type Mutation {
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
   "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
   describeBranch(repositoryID: ID!, branch: String!, description: String!, expectedVersion: Int): BranchDescription!
+  "Turns one of the repository's branches' auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method, the moment it is READY, and at once when it is READY already, as if they merged it; takes repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. Without expectedVersion it turns on one that is off, and one that is on is refused (CONFLICT, precondition.failed); with it, the viewer takes over or changes the method of the one at that version, refused so once it changed. main merges into nothing (CONFLICT, branch.default); a branch with nothing to merge is refused (CONFLICT, branch.nothing_to_merge), and a MERGE where main requires linear history (BAD_USER_INPUT, method.invalid). A push by someone who may merge the branch leaves it on; anyone else's turns it off."
+  enableAutoMerge(repositoryID: ID!, branch: String!, method: MergeMethod, expectedVersion: Int): AutoMerge!
+  "Turns one of the repository's branches' auto-merge off, whoever holds it, and answers true; takes repo.merge. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed); one that is off is refused (NOT_FOUND, auto_merge.off). The branch's autoMergeEnded then says who turned it off."
+  disableAutoMerge(repositoryID: ID!, branch: String!, expectedVersion: Int): Boolean!
+}
+
+"A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is READY, as if they merged it, by method."
+type AutoMerge {
+  "Who turned it on, or took it over, whose merge it makes."
+  holder: PrincipalRef!
+  "How it merges; null for the base's way at that moment, a fast-forward where it requires linear history and a merge commit otherwise."
+  method: MergeMethod
+  "When its holder turned it on, or took it over."
+  since: Time!
+  "Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again."
+  version: Int!
+}
+
+"Why and when a branch's auto-merge last went off, until someone turns it on again."
+type AutoMergeEnded {
+  reason: AutoMergeEndedReason!
+  at: Time!
+  "Who stopped it: who turned it off, pushed, merged or archived it, or the holder whose merge it couldn't make; null once they are gone."
+  by: PrincipalRef
+  "The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise."
+  head: String
+  "The refusal, or why the holder could not merge; null otherwise."
+  message: String
+}
+
+"Why a branch's auto-merge went off."
+enum AutoMergeEndedReason {
+  "Auto-merge merged the branch, for its holder."
+  MERGED
+  "Someone merged the branch, by a push or by asking Cobranch."
+  MERGED_BY_HAND
+  "Someone holding repo.merge turned it off."
+  TURNED_OFF
+  "Someone who may not merge the branch pushed to it."
+  PUSHED
+  "When the merge came, its holder no longer held repo.merge, or was suspended or gone."
+  HOLDER_CANNOT_MERGE
+  "The merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse."
+  REFUSED
+  "The branch was archived."
+  ARCHIVED
 }
 
 "What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown."
@@ -11696,6 +11860,10 @@ type Branch {
   manualJobs: [String!]!
   "When Cobranch archives it by itself, by the repository's policy, whose waits are both null when the policy archives nothing. Null only where the policy doesn't apply: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
   archivePolicy: ArchivePolicy
+  "Its auto-merge while it is on; null while it is off, and for a visitor, who reads none."
+  autoMerge: AutoMerge
+  "Why and when its auto-merge last went off, until someone turns it on again; null when it never went off, and for a visitor."
+  autoMergeEnded: AutoMergeEnded
 }
 
 "When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task."
@@ -11774,6 +11942,8 @@ type ArchivedBranch {
   merged: Boolean!
   "The last merge recorded of it into its base; null when none was."
   merge: BranchMerge
+  "Why and when its auto-merge last went off, as it stood when it was archived: reason MERGED, by its holder, for a branch its auto-merge merged. Null when it never had one on, and for a visitor."
+  autoMergeEnded: AutoMergeEnded
 }
 
 "A page of a repository's archived branches."
@@ -14702,6 +14872,8 @@ func (ec *executionContext) childFields_ArchivedBranch(ctx context.Context, fiel
 		return ec.fieldContext_ArchivedBranch_merged(ctx, field)
 	case "merge":
 		return ec.fieldContext_ArchivedBranch_merge(ctx, field)
+	case "autoMergeEnded":
+		return ec.fieldContext_ArchivedBranch_autoMergeEnded(ctx, field)
 	case "description":
 		return ec.fieldContext_ArchivedBranch_description(ctx, field)
 	case "issue":
@@ -14866,6 +15038,36 @@ func (ec *executionContext) childFields_AttentionBranch(ctx context.Context, fie
 	return nil, fmt.Errorf("no field named %q was found under type AttentionBranch", field.Name)
 }
 
+func (ec *executionContext) childFields_AutoMerge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "holder":
+		return ec.fieldContext_AutoMerge_holder(ctx, field)
+	case "method":
+		return ec.fieldContext_AutoMerge_method(ctx, field)
+	case "since":
+		return ec.fieldContext_AutoMerge_since(ctx, field)
+	case "version":
+		return ec.fieldContext_AutoMerge_version(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AutoMerge", field.Name)
+}
+
+func (ec *executionContext) childFields_AutoMergeEnded(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "reason":
+		return ec.fieldContext_AutoMergeEnded_reason(ctx, field)
+	case "at":
+		return ec.fieldContext_AutoMergeEnded_at(ctx, field)
+	case "by":
+		return ec.fieldContext_AutoMergeEnded_by(ctx, field)
+	case "head":
+		return ec.fieldContext_AutoMergeEnded_head(ctx, field)
+	case "message":
+		return ec.fieldContext_AutoMergeEnded_message(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AutoMergeEnded", field.Name)
+}
+
 func (ec *executionContext) childFields_Blame(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "commitSHA":
@@ -14928,6 +15130,10 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_manualJobs(ctx, field)
 	case "archivePolicy":
 		return ec.fieldContext_Branch_archivePolicy(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_Branch_autoMerge(ctx, field)
+	case "autoMergeEnded":
+		return ec.fieldContext_Branch_autoMergeEnded(ctx, field)
 	case "description":
 		return ec.fieldContext_Branch_description(ctx, field)
 	case "environments":
@@ -18960,6 +19166,36 @@ func (ec *executionContext) field_Mutation_describeBranch_args(ctx context.Conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_disableAutoMerge_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branch"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_editChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -19119,6 +19355,44 @@ func (ec *executionContext) field_Mutation_editIssueChatMessage_args(ctx context
 		return nil, err
 	}
 	args["expectedVersion"] = arg5
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_enableAutoMerge_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branch"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "method",
+		func(ctx context.Context, v any) (*MergeMethod, error) {
+			return ec.unmarshalOMergeMethod2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeMethod(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["method"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg3
 	return args, nil
 }
 
@@ -25289,6 +25563,38 @@ func (ec *executionContext) fieldContext_ArchivedBranch_merge(_ context.Context,
 	return fc, nil
 }
 
+func (ec *executionContext) _ArchivedBranch_autoMergeEnded(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArchivedBranch_autoMergeEnded(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMergeEnded, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AutoMergeEnded) graphql.Marshaler {
+			return ec.marshalOAutoMergeEnded2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMergeEnded(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ArchivedBranch_autoMergeEnded(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ArchivedBranch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AutoMergeEnded(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ArchivedBranch_description(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -26715,6 +27021,231 @@ func (ec *executionContext) fieldContext_AttentionBranch_need(_ context.Context,
 	return graphql.NewScalarFieldContext("AttentionBranch", field, false, false, "AttentionNeed")
 }
 
+func (ec *executionContext) _AutoMerge_holder(ctx context.Context, field graphql.CollectedField, obj *AutoMerge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMerge_holder(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Holder, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PrincipalRef) graphql.Marshaler {
+			return ec.marshalNPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPrincipalRef(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMerge_holder(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AutoMerge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PrincipalRef(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AutoMerge_method(ctx context.Context, field graphql.CollectedField, obj *AutoMerge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMerge_method(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Method, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *MergeMethod) graphql.Marshaler {
+			return ec.marshalOMergeMethod2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeMethod(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMerge_method(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMerge", field, false, false, "MergeMethod")
+}
+
+func (ec *executionContext) _AutoMerge_since(ctx context.Context, field graphql.CollectedField, obj *AutoMerge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMerge_since(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Since, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMerge_since(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMerge", field, false, false, "Time")
+}
+
+func (ec *executionContext) _AutoMerge_version(ctx context.Context, field graphql.CollectedField, obj *AutoMerge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMerge_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMerge_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMerge", field, false, false, "Int")
+}
+
+func (ec *executionContext) _AutoMergeEnded_reason(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMergeEnded_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v AutoMergeEndedReason) graphql.Marshaler {
+			return ec.marshalNAutoMergeEndedReason2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMergeEndedReason(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMergeEnded_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMergeEnded", field, false, false, "AutoMergeEndedReason")
+}
+
+func (ec *executionContext) _AutoMergeEnded_at(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMergeEnded_at(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.At, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMergeEnded_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMergeEnded", field, false, false, "Time")
+}
+
+func (ec *executionContext) _AutoMergeEnded_by(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMergeEnded_by(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.By, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PrincipalRef) graphql.Marshaler {
+			return ec.marshalOPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPrincipalRef(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMergeEnded_by(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AutoMergeEnded",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PrincipalRef(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AutoMergeEnded_head(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMergeEnded_head(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Head, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMergeEnded_head(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMergeEnded", field, false, false, "String")
+}
+
+func (ec *executionContext) _AutoMergeEnded_message(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMergeEnded_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMergeEnded_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMergeEnded", field, false, false, "String")
+}
+
 func (ec *executionContext) _Blame_commitSHA(ctx context.Context, field graphql.CollectedField, obj *Blame) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -27334,6 +27865,70 @@ func (ec *executionContext) fieldContext_Branch_archivePolicy(_ context.Context,
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ArchivePolicy(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Branch_autoMerge(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AutoMerge) graphql.Marshaler {
+			return ec.marshalOAutoMerge2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMerge(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Branch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AutoMerge(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Branch_autoMergeEnded(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_autoMergeEnded(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMergeEnded, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AutoMergeEnded) graphql.Marshaler {
+			return ec.marshalOAutoMergeEnded2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMergeEnded(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_autoMergeEnded(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Branch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AutoMergeEnded(ctx, field)
 		},
 	}
 	return fc, nil
@@ -40151,6 +40746,94 @@ func (ec *executionContext) fieldContext_Mutation_describeBranch(ctx context.Con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_describeBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_enableAutoMerge(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_enableAutoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().EnableAutoMerge(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["method"].(*MergeMethod), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AutoMerge) graphql.Marshaler {
+			return ec.marshalNAutoMerge2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMerge(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_enableAutoMerge(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AutoMerge(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_enableAutoMerge_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_disableAutoMerge(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_disableAutoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DisableAutoMerge(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_disableAutoMerge(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_disableAutoMerge_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -60370,6 +61053,11 @@ func (ec *executionContext) _ArchivedBranch(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "autoMergeEnded":
+			out.Values[i] = ec._ArchivedBranch_autoMergeEnded(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "description":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -60896,6 +61584,107 @@ func (ec *executionContext) _AttentionBranch(ctx context.Context, sel ast.Select
 	return out
 }
 
+var autoMergeImplementors = []string{"AutoMerge"}
+
+func (ec *executionContext) _AutoMerge(ctx context.Context, sel ast.SelectionSet, obj *AutoMerge) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, autoMergeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AutoMerge")
+		case "holder":
+			out.Values[i] = ec._AutoMerge_holder(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "method":
+			out.Values[i] = ec._AutoMerge_method(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "since":
+			out.Values[i] = ec._AutoMerge_since(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._AutoMerge_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var autoMergeEndedImplementors = []string{"AutoMergeEnded"}
+
+func (ec *executionContext) _AutoMergeEnded(ctx context.Context, sel ast.SelectionSet, obj *AutoMergeEnded) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, autoMergeEndedImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AutoMergeEnded")
+		case "reason":
+			out.Values[i] = ec._AutoMergeEnded_reason(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "at":
+			out.Values[i] = ec._AutoMergeEnded_at(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "by":
+			out.Values[i] = ec._AutoMergeEnded_by(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "head":
+			out.Values[i] = ec._AutoMergeEnded_head(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._AutoMergeEnded_message(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var blameImplementors = []string{"Blame"}
 
 func (ec *executionContext) _Blame(ctx context.Context, sel ast.SelectionSet, obj *Blame) graphql.Marshaler {
@@ -61080,6 +61869,16 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 			}
 		case "archivePolicy":
 			out.Values[i] = ec._Branch_archivePolicy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "autoMerge":
+			out.Values[i] = ec._Branch_autoMerge(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "autoMergeEnded":
+			out.Values[i] = ec._Branch_autoMergeEnded(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -65603,6 +66402,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "describeBranch":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_describeBranch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "enableAutoMerge":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_enableAutoMerge(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "disableAutoMerge":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_disableAutoMerge(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -70978,6 +71791,24 @@ func (ec *executionContext) marshalNAttentionNeed2cobranchᚗdevᚋinternalᚋad
 	return v
 }
 
+func (ec *executionContext) marshalNAutoMerge2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMerge(ctx context.Context, sel ast.SelectionSet, v *AutoMerge) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AutoMerge!")
+		return graphql.Null
+	}
+	return ec._AutoMerge(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNAutoMergeEndedReason2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMergeEndedReason(ctx context.Context, v any) (AutoMergeEndedReason, error) {
+	var res AutoMergeEndedReason
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAutoMergeEndedReason2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMergeEndedReason(ctx context.Context, sel ast.SelectionSet, v AutoMergeEndedReason) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNBlameRange2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBlameRangeᚄ(ctx context.Context, sel ast.SelectionSet, v []*BlameRange) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -74064,6 +74895,20 @@ func (ec *executionContext) marshalOArtifactVersion2ᚖcobranchᚗdevᚋinternal
 		return graphql.Null
 	}
 	return ec._ArtifactVersion(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOAutoMerge2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMerge(ctx context.Context, sel ast.SelectionSet, v *AutoMerge) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._AutoMerge(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOAutoMergeEnded2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAutoMergeEnded(ctx context.Context, sel ast.SelectionSet, v *AutoMergeEnded) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._AutoMergeEnded(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOBlame2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐBlame(ctx context.Context, sel ast.SelectionSet, v *Blame) graphql.Marshaler {

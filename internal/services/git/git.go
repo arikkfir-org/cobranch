@@ -141,6 +141,11 @@ type Push struct {
 	Brought []Brought
 	// Bypass is whether the pusher holds repo.bypass, which pushes past merge requirements.
 	Bypass bool
+	// MayMerge is whether the pusher holds repo.merge. A push to a branch by someone who doesn't turns its auto-merge
+	// off: they don't ride on someone else's say-so.
+	MayMerge bool
+	// ByAutoMerge is whether the push is a merge that a branch's auto-merge asked of Cobranch for its holder.
+	ByAutoMerge bool
 	// MergeHead is the branch a merge asked of Cobranch (TransportAPI) merges, at the head it merges: it must be Ready
 	// there, whatever its base requires, unless the pusher holds repo.bypass. nil for a client's push.
 	MergeHead *Head
