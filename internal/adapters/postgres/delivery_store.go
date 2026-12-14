@@ -91,6 +91,36 @@ func (s *DeliveryStore) Token(ctx context.Context, deliveryID uuid.UUID, hash []
 	return wrapIf(err, "recording delivery "+deliveryID.String()+"'s token")
 }
 
+// MoveToOwnCluster has an environment that delivers through a cluster secret deliver into the installation's own
+// cluster from now on, in the namespace it has (deliverer.Store).
+func (s *DeliveryStore) MoveToOwnCluster(ctx context.Context, environmentID uuid.UUID) (string, error) {
+	refusal := ""
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "moving an environment to the installation's cluster", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		env, err := q.EnvironmentNamespace(ctx, environmentID)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && env.ClusterSecretID == nil) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("reading environment %s's cluster: %w", environmentID, err)
+		}
+		// An environment of Terraform roots alone has no namespace, and shares none.
+		err = pgx.ErrNoRows
+		if env.Namespace != "" {
+			_, err = q.NamespaceHolder(ctx, nil, env.Namespace)
+		}
+		switch {
+		case err == nil:
+			refusal = "Namespace " + env.Namespace + " is another environment's in this installation's cluster"
+			return nil
+		case !errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("finding who holds namespace %s: %w", env.Namespace, err)
+		}
+		_, err = q.ForgetEnvironmentCluster(ctx, environmentID)
+		return wrapIf(err, "forgetting environment "+environmentID.String()+"'s cluster secret")
+	})
+	return refusal, err
+}
+
 // MarkRendering marks a queued delivery rendering and its target's annotation In progress (deliverer.Store).
 func (s *DeliveryStore) MarkRendering(ctx context.Context, deliveryID uuid.UUID) (bool, error) {
 	marked := false
