@@ -14,15 +14,15 @@ func (j Job) Matches(e Event) bool {
 	branch, isBranch := strings.CutPrefix(e.Ref, "refs/heads/")
 	switch e.Kind {
 	case EventPush:
-		return on.Push != nil && isBranch && anyMatch(on.Push.Branches, branch)
+		return on.Push != nil && isBranch && MatchList(on.Push.Branches, branch)
 	case EventTag:
 		tag, isTag := strings.CutPrefix(e.Ref, "refs/tags/")
-		return on.Tag != nil && isTag && anyMatch(on.Tag.Tags, tag)
+		return on.Tag != nil && isTag && MatchList(on.Tag.Tags, tag)
 	case EventAnnotation:
 		return on.Annotation != nil && isBranch && e.Name != j.Name && slices.Contains(on.Annotation.Names, e.Name) &&
-			slices.Contains(on.Annotation.Statuses, e.State) && anyMatch(on.Annotation.Branches, branch)
+			slices.Contains(on.Annotation.Statuses, e.State) && MatchList(on.Annotation.Branches, branch)
 	case EventReview:
-		return on.Review != nil && isBranch && slices.Contains(on.Review.States, e.State) && anyMatch(on.Review.Branches, branch)
+		return on.Review != nil && isBranch && slices.Contains(on.Review.States, e.State) && MatchList(on.Review.Branches, branch)
 	case EventPosted:
 		return on.Event != nil && slices.Contains(on.Event.Names, e.Name)
 	case EventSchedule:
@@ -76,12 +76,24 @@ func (j Job) DueSlot(now time.Time, late time.Duration) (time.Time, bool) {
 	return due, !due.IsZero()
 }
 
-// anyMatch reports whether name matches one of patterns, or whether there are none, which matches every name.
-func anyMatch(patterns []string, name string) bool {
-	if len(patterns) == 0 {
-		return true
+// MatchList reports whether a branch's or a tag's name matches a list of patterns, as every list of them in
+// /cobranch.yaml and /cobranch-review.yaml reads: a pattern that starts with ! excludes the names the rest of it
+// matches, and every other pattern takes them in. A name matches when a pattern takes it in and none excludes it; a
+// list of exclusions alone, an empty one included, starts from every name. So ["**", "!main"] and ["!main"] both match
+// every branch but main.
+func MatchList(patterns []string, name string) bool {
+	excludesOnly, included := true, false
+	for _, p := range patterns {
+		if excluded, ok := strings.CutPrefix(p, "!"); ok {
+			if Match(excluded, name) {
+				return false
+			}
+			continue
+		}
+		excludesOnly = false
+		included = included || Match(p, name)
 	}
-	return slices.ContainsFunc(patterns, func(p string) bool { return Match(p, name) })
+	return included || excludesOnly
 }
 
 // Match reports whether a branch's or a tag's name matches pattern: * matches any characters but /, ** any at all, ?

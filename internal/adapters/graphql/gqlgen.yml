@@ -56,6 +56,7 @@ models:
       task: { resolver: true }
       labels: { resolver: true }
       secrets: { resolver: true }
+      webhooks: { resolver: true }
       artifact: { resolver: true }
       artifacts: { resolver: true }
       modelProviders: { resolver: true }
@@ -138,6 +139,7 @@ models:
       deliveryTargets: { resolver: true }
       secrets: { resolver: true }
       jobPrincipals: { resolver: true }
+      webhooks: { resolver: true }
       mirrors: { resolver: true }
       mirror: { resolver: true }
       mirrorConnection: { resolver: true }
@@ -177,6 +179,9 @@ models:
   Secret:
     fields:
       access: { resolver: true }
+  Webhook:
+    fields:
+      deliveries: { resolver: true }
   Artifact:
     fields:
       versions: { resolver: true }

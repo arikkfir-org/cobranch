@@ -82,8 +82,9 @@ The Git server records each tip’s parsed file in the push’s transaction
 
 - **One target per name,** the map's key: 1 to 40 lowercase letters, digits and `-`, starting with a letter, since it
   becomes part of the target's principal, its annotation and often a namespace.
-- **`branches`** takes the patterns jobs' `branches` take: `*` within a segment, `**` across them. A branch may match
-  several targets, and gets an environment in each.
+- **`branches`** takes the patterns jobs' `branches` take: `*` within a segment, `**` across them, and `!` in front of
+  one to exclude what it matches, so `["**", "!main"]` takes every branch but `main` ([Triggers](jobs.md#triggers)). A
+  branch may match several targets, and gets an environment in each.
 - **`clusterSecretID`** is a secret's ID, the secret holding a kubeconfig with one context ([Other clusters](#other-clusters)).
   Without it, the target is this installation's own cluster, which takes only the repositories its operator listed
   ([This installation's cluster](#this-installations-cluster)).

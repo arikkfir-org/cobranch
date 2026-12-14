@@ -229,7 +229,8 @@ its organization pays for.
   a misspelt one refuses the file rather than being ignored. `include` names at most 20 paths or globs, read at review
   time from `main`'s tip, 256 KiB in all; `paths.ignore` at most 100 globs; `instructions` hold at most 20,000
   characters; `maxDiffLines` runs from 1 to 20,000, the most a diff holds. Patterns match as the jobs' branch patterns
-  do: `*` within a name, `**` across them.
+  do: `*` within a name, `**` across them; in `branches`, a pattern that starts with `!` excludes the branches it
+  matches ([Triggers](jobs.md#triggers)).
 - **No model in the file.** The organization's admin picks the reviewer's model, so a repository can't choose what its
   organization pays for.
 

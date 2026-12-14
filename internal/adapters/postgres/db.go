@@ -75,6 +75,8 @@ const (
 	Invitations         Table = "invitations"
 	JoinRequests        Table = "join_requests"
 	Roles               Table = "roles"
+	Webhooks            Table = "webhooks"
+	WebhookDeliveries   Table = "webhook_deliveries"
 )
 
 // Why the work of Everywhere spans organizations.

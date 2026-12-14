@@ -43,6 +43,9 @@ type Controller struct {
 	// after runs that ended otherwise.
 	PollInterval  time.Duration `envconfig:"JOBS_POLL_INTERVAL" default:"5s"`
 	SweepInterval time.Duration `envconfig:"JOBS_SWEEP_INTERVAL" default:"5m"`
+	// PublicRESTURL is the REST API's public URL, the chart's urls.rest, at which webhooks' events link what they name;
+	// without one they link nothing.
+	PublicRESTURL URL `envconfig:"REST_URL"`
 	Jobs
 	Agents Agents
 	Delivery
