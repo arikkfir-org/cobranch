@@ -2,9 +2,11 @@ import { api, apiPage } from "./api.js";
 import { orgPages } from "./assets.js";
 import { markCode } from "./codemarks.js";
 import { ask } from "./dialog.js";
+import { diagramSource } from "./diagrams.js";
 import { h } from "./dom.js";
 import { ago, shortSHA, whenExactly } from "./format.js";
 import { avatar, icon, machineAvatar } from "./icons.js";
+import { renderedFrame } from "./markdown.js";
 import { popover } from "./menu.js";
 import { agents, base, me } from "./state.js";
 
@@ -19,12 +21,25 @@ export const linesAnchor = (start, end) => "#L" + start + (end > start ? "-L" + 
 const messageTags = new Set(["P", "BR", "HR", "EM", "STRONG", "DEL", "S", "CODE", "PRE", "BLOCKQUOTE", "UL", "OL", "LI", "H1", "H2", "H3", "H4", "H5",
   "H6", "TABLE", "THEAD", "TBODY", "TR", "TH", "TD", "A", "IMG", "DETAILS", "SUMMARY", "INPUT", "SUP", "SUB", "SPAN", "DIV"]);
 
+// diagramFrame is a message's mermaid block as a small rendered document of its own (lib/markdown.js), which draws
+// the block as its diagram where the message had it: a message's elements are the page's, where a drawing, which
+// comes from a document anyone wrote, must not be, so each diagram gets a frame that runs nothing.
+function diagramFrame(source) {
+  const code = document.createElement("code");
+  code.className = "language-mermaid";
+  code.textContent = source;
+  return renderedFrame("<pre>" + code.outerHTML + "</pre>");
+}
+
 // messageBody is a chat message's rendered HTML as the page's elements: links to the Console's pages stay in the
-// Console, other links open in a new tab, and only web addresses are followed or shown.
+// Console, other links open in a new tab, and only web addresses are followed or shown. A mermaid block draws as its
+// diagram, in a frame of its own.
 export function messageBody(html) {
   const copy = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
     if (node.nodeType !== Node.ELEMENT_NODE) return null;
+    const source = diagramSource(node);
+    if (source !== null) return diagramFrame(source);
     const children = [...node.childNodes].map(copy);
     if (!messageTags.has(node.tagName)) return children;
     const el = document.createElement(node.tagName);

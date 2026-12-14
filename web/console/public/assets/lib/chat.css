@@ -10,6 +10,8 @@
 .message .body pre, .chat-message-body pre { padding: var(--space-8) var(--space-12); overflow-x: auto; border-radius: var(--radius-md); background: var(--color-bg-sunken); font: var(--text-code-medium); }
 .message .body code, .chat-message-body code { font: var(--text-code-medium); }
 .message .body img, .chat-message-body img { max-width: 100%; }
+/* A message's Mermaid diagram, in its own frame (messageBody). */
+.message .body iframe.markdown, .chat-message-body iframe.markdown { margin: 0 0 var(--space-8); }
 .message .body table, .chat-message-body table { border-collapse: collapse; display: block; overflow-x: auto; }
 .message .body th, .message .body td, .chat-message-body th, .chat-message-body td { padding: var(--space-4) var(--space-8); border: 1px solid var(--color-border-default); }
 .message .text { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -22,8 +22,8 @@ The Figma screen. The diagram is the one that shows as code in `kfirs/infra` tod
   changes.
 - **No controls on it.** It sits in the text like an image.
 - **Every diagram type Mermaid has**: flowcharts, sequence, state, class and entity diagrams, Gantt charts and the rest.
-- **In Figma:** File · Markdown · Diagram, its Dark, Diagram can't be drawn and Diagram at full size, on the [design
-  system](design-system.md)'s Screens page.
+- **In Figma:** File · Markdown · Diagram, its Dark, Diagram can't be drawn, Diagram at full size, and Branch · Chat ·
+  Diagram with its Dark, on the [design system](design-system.md)'s Screens page.
 
 **The same in the dark theme**
 
@@ -88,7 +88,8 @@ The dashed arrow is Mermaid's answer. Messages are the only thing that crosses i
 - **The API does not change.** It already answers the block as code marked `language-mermaid`. REST, GraphQL and agents
   keep reading the source.
 - **Chat messages, comments and reviews are not framed**, so there each diagram gets a small no-script frame of its own
-  (slice 3).
+  (slice 3): the message's other blocks stay the page's own elements, and the frame sits among them, as tall as its
+  drawing.
 
 **A document with a diagram: nothing changes until the Console finds the block**
 

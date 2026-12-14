@@ -11,7 +11,7 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "h1{font:var(--text-heading-medium);letter-spacing:var(--text-heading-medium-tracking)}" +
   "h2{font:var(--text-heading-small);letter-spacing:var(--text-heading-small-tracking)}" +
   "h3,h4,h5,h6{font:var(--text-body-medium-strong);letter-spacing:var(--text-body-medium-strong-tracking)}" +
-  "h1,h2,h3,h4,h5,h6,p,ul,ol,table,pre,blockquote,details{margin:0 0 var(--space-12)}ul,ol{padding-left:var(--space-20)}li+li{margin-top:var(--space-4)}" +
+  "h1,h2,h3,h4,h5,h6,p,ul,ol,table,pre,blockquote,details,figure{margin:0 0 var(--space-12)}ul,ol{padding-left:var(--space-20)}li+li{margin-top:var(--space-4)}" +
   "code{font:var(--text-code-medium);padding:0 var(--space-4);border-radius:var(--radius-sm);background:var(--color-bg-code)}" +
   "pre{padding:var(--space-12);overflow:auto;border-radius:var(--radius-md);background:var(--color-bg-sunken)}" +
   "pre code{padding:0;font:var(--text-code-small);background:none}" +
@@ -19,7 +19,7 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "blockquote{margin-left:0;padding:0 var(--space-16);color:var(--color-fg-muted);border-left:4px solid var(--color-border-default)}" +
   "hr{border:0;border-top:1px solid var(--color-border-default)}li>input[type=checkbox]{margin:0 .4em 0 -1.3em}kbd{font:var(--text-code-small);" +
   "padding:0 var(--space-4);border:1px solid var(--color-border-default);border-radius:var(--radius-sm)}" +
-  "figure.diagram{margin:0 0 var(--space-12);overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto}p.diagram-error{color:var(--color-status-danger-fg)}" +
+  "figure.diagram{overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto;vertical-align:top}p.diagram-error{color:var(--color-status-danger-fg)}" +
   "figure.diagram-shrunk{cursor:zoom-in;border-radius:var(--radius-sm)}figure.diagram-shrunk:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}";
 
 // frameTokens are the tokens frameStyle draws with.
@@ -58,7 +58,7 @@ export function renderedFrame(html) {
   let width = 0;
   const fit = () => {
     const doc = frame.contentDocument;
-    if (doc && doc.body) frame.style.height = doc.documentElement.scrollHeight + "px";
+    if (doc && doc.body) frame.style.height = Math.ceil(doc.documentElement.getBoundingClientRect().height) + "px";
   };
   frames.set(frame, fit);
   frame.addEventListener("load", () => {

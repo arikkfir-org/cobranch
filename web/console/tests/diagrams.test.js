@@ -2,7 +2,7 @@
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clean, drawer, drawingWidth, look, markShrunk, markShrunkDiagrams, reason, shrunkDiagram } from "../public/assets/lib/diagrams.js";
+import { clean, diagramSource, drawer, drawingWidth, look, markShrunk, markShrunkDiagrams, reason, shrunkDiagram } from "../public/assets/lib/diagrams.js";
 
 // fakeTimers are timers a test fires by hand: fire(ms) runs the pending timeout that waits ms.
 function fakeTimers() {
@@ -250,4 +250,19 @@ test("markShrunkDiagrams marks every diagram of a frame's document, and nothing 
   markShrunkDiagrams({ contentDocument: { querySelectorAll: (selector) => (selector === "figure.diagram" ? figures : []) } });
   assert.deepEqual(figures.map((figure) => figure.classes.has("diagram-shrunk")), [true, false]);
   markShrunkDiagrams({ contentDocument: null });
+});
+
+test("diagramSource reads a mermaid block's source and nothing else's", () => {
+  const element = (tagName, className, textContent, children = []) => ({ tagName, className, textContent, children });
+  const cases = [
+    { name: "a mermaid block", node: element("PRE", "", "", [element("CODE", "language-mermaid", "flowchart LR\n  A --> B\n")]), source: "flowchart LR\n  A --> B\n" },
+    { name: "an empty mermaid block", node: element("PRE", "", "", [element("CODE", "language-mermaid", "")]), source: "" },
+    { name: "a block of another language", node: element("PRE", "", "", [element("CODE", "language-go", "package main")]), source: null },
+    { name: "a block of no language", node: element("PRE", "", "", [element("CODE", "", "flowchart LR")]), source: null },
+    { name: "inline code marked mermaid", node: element("CODE", "language-mermaid", "flowchart LR"), source: null },
+    { name: "a pre without code", node: element("PRE", "", "flowchart LR"), source: null },
+    { name: "a pre with two children", node: element("PRE", "", "", [element("CODE", "language-mermaid", "a"), element("CODE", "language-mermaid", "b")]), source: null },
+    { name: "a paragraph", node: element("P", "", "flowchart LR", [element("CODE", "language-mermaid", "flowchart LR")]), source: null },
+  ];
+  for (const c of cases) assert.equal(diagramSource(c.node), c.source, c.name);
 });
