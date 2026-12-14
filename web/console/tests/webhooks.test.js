@@ -13,7 +13,7 @@ class Element {
   append(...children) { this.children.push(...children); }
 }
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag) };
-const { answered, clock, deliveryLine, eventKinds, eventTags, standingOf, webhookBody } = await import("../public/assets/lib/webhookdata.js");
+const { answered, clock, deliveryLine, eventKinds, eventTags, standingOf, wantedEvents, webhookBody } = await import("../public/assets/lib/webhookdata.js");
 
 test("webhookBody", async (t) => {
   const cases = [
@@ -51,10 +51,27 @@ test("eventTags", async (t) => {
   const cases = [
     { name: "every event is one tag", events: eventKinds.map(([kind]) => kind), want: [["tag tone-info", "Every event"]] },
     { name: "some events are a tag each, in the Events field's order", events: ["run.ended", "push"], want: [["tag", "Push"], ["tag", "Run ended"]] },
-    { name: "an event the Console doesn't know shows nothing", events: ["review.submitted", "branch.renamed"], want: [["tag", "Review submitted"]] },
+    { name: "an event the Console doesn't list yet shows by its API name", events: ["branch.renamed", "review.submitted"], want: [["tag", "Review submitted"], ["tag", "branch.renamed"]] },
+    {
+      name: "every event and one the Console doesn't list yet",
+      events: [...eventKinds.map(([kind]) => kind), "branch.renamed"],
+      want: [["tag tone-info", "Every event"], ["tag", "branch.renamed"]],
+    },
   ];
   for (const c of cases) {
     await t.test(c.name, () => assert.deepEqual(shown(eventTags(c.events)), c.want));
+  }
+});
+
+test("wantedEvents", async (t) => {
+  const cases = [
+    { name: "a new webhook sends what is checked", checked: ["push"], current: [], want: ["push"] },
+    { name: "unchecking a listed kind drops it", checked: ["push"], current: ["push", "run.ended"], want: ["push"] },
+    { name: "a kind the Console doesn't list yet is kept", checked: ["push"], current: ["push", "branch.renamed"], want: ["push", "branch.renamed"] },
+    { name: "the auto-merge kind is listed, so unchecking it drops it", checked: [], current: ["auto_merge.changed"], want: [] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.deepEqual(wantedEvents(c.checked, c.current), c.want));
   }
 });
 

@@ -6,7 +6,7 @@ import { capitalized, fromNow } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { render } from "./router.js";
-import { clock, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, webhookBody } from "./webhookdata.js";
+import { clock, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, wantedEvents, webhookBody } from "./webhookdata.js";
 
 // maxHeaders is the most headers a webhook's posts carry, as the API holds them.
 const maxHeaders = 4;
@@ -135,7 +135,7 @@ function webhookForm(w) {
         : "Up to four, such as the receiver’s token. Values are sealed like secrets and never shown again.")),
   ];
   const value = () => {
-    const events = boxes.filter((b) => b.checked).map((b) => b.value);
+    const events = wantedEvents(boxes.filter((b) => b.checked).map((b) => b.value), w ? w.events : []);
     const headers = [...rows.children].map((r) => [...r.querySelectorAll("input")].map((headerInput) => headerInput.value));
     return webhookBody(url.value, events, bodyFormat, headers);
   };
