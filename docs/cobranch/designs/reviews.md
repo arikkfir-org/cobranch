@@ -279,13 +279,15 @@ adds them to it.
 - **Built by the Git server** on code browsing's internal call, in a throwaway repository of one snapshot: `git diff`
   with renames found, each file's status, its old and new paths, the objects of its content before and after, and its
   hunks.
+- **Held to paths:** a request may name up to 100 paths (`path`, repeated), and the diff then holds only the files at
+  them or under them, matched as literal paths ([ENG-392](https://linear.app/arikkfir/issue/ENG-392)).
 - **Up to limits:** 3,000 files, and 20,000 lines and 4 MiB of their text in all, past which the answer says what it
   left out; a file past 5,000 lines or 1 MiB, or with a line past 64 KiB, or binary, is listed with its counts but
   without hunks. The limits bound the Git server's work and memory, and the API servers', as well as the answer: it
   reads `git diff`'s listing of files as Git prints it, only as far as the files it lists while counting the rest, and
   the patch only as far as the limits, going through no more than 4 MiB of the files it leaves out before it leaves out
-  the rest. An answer's ETag is the pair of commits, which never change, so a client revalidates rather than reads it
-  again.
+  the rest. An answer's ETag is the pair of commits, which never change, and the paths it is held to, so a client
+  revalidates rather than reads it again.
 - **Its counts alone:** a branch's diff's counts (its files, and the lines it adds and removes, in full, whatever the
   limits) come from `git diff`'s count of each file's lines alone, with no listing of files and no patch, so a branch's
   page counts its Files changed tab on every tab without reading the change.
