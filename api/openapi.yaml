@@ -13207,7 +13207,7 @@ components:
       properties:
         name:
           type: string
-          description: Its name, unique among the organization's roles.
+          description: Its name, 1 to 50 characters, unique among the organization's roles.
         description:
           type: string
           description: What it is for.
@@ -13222,7 +13222,7 @@ components:
       properties:
         name:
           type: string
-          description: Its name, unique among the organization's roles.
+          description: Its name, 1 to 50 characters, unique among the organization's roles.
         description:
           type: string
           description: What it is for.
@@ -14390,7 +14390,7 @@ components:
       properties:
         name:
           type: string
-          description: Its name, unique among the organization's API keys.
+          description: Its name, 1 to 100 characters.
         roleIDs:
           type: array
           description: The roles the key holds at the organization; at least one.
