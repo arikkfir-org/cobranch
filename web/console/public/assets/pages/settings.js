@@ -3,6 +3,7 @@ import { ask, dialog, openDialog } from "../lib/dialog.js";
 import { h } from "../lib/dom.js";
 import { avatar, icon } from "../lib/icons.js";
 import { pageHeader, signOut, themeSwitch } from "../lib/layout.js";
+import { principal } from "../lib/principal.js";
 import { me, orgs, permissions, setMe } from "../lib/state.js";
 import { usernameField } from "../lib/usernames.js";
 
@@ -138,7 +139,7 @@ const accessRoles = { lister: "Lists your artifacts", viewer: "Reads your artifa
 function accessCard(grants, refresh, fail) {
   const unshare = (g) => ask("Stop sharing with " + g.displayName + "?", "They keep what is shared with them one artifact at a time, and what their own roles reach.", "Stop sharing",
     () => api("DELETE", "/me/artifact-access/" + g.principalID).then(() => refresh()));
-  const row = (g) => h("tr", {}, h("td", {}, h("div", { class: "cell-person" }, avatar(g.displayName, g.kind === "agent"), h("span", {}, g.displayName))),
+  const row = (g) => h("tr", {}, h("td", {}, principal(g)),
     h("td", {}, accessRoles[g.role] || g.role),
     h("td", {}, h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Stop sharing with " + g.displayName, title: "Stop sharing",
       onclick: () => unshare(g).catch(fail) }, icon("x"))));

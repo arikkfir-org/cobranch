@@ -4,6 +4,7 @@ import { h } from "../../../lib/dom.js";
 import { checkbox, failure, field, input, selectBox, textarea } from "../../../lib/forms.js";
 import { icon } from "../../../lib/icons.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
+import { principal } from "../../../lib/principal.js";
 import { instructionsLine, patternText, reviewerBody, takesWords } from "../../../lib/reviewerdata.js";
 import { reviewerCell, reviewsCell, sectionHeader } from "../../../lib/reviewers.js";
 import { render } from "../../../lib/router.js";
@@ -30,7 +31,7 @@ async function showReviewers(org, main, can, actions) {
   const row = (r) => {
     const [count, slugs] = takesWords(r);
     return h("tr", {},
-      reviewerCell(r.agent.displayName, r.required ? h("span", { class: "tag" }, "Required") : null, instructionsLine(r)),
+      reviewerCell(principal(r.agent, { agent: true, org }), r.required ? h("span", { class: "tag" }, "Required") : null, instructionsLine(r)),
       reviewsCell(r),
       h("td", { class: "cell-two-lines" }, h("span", {}, count), slugs ? h("span", { class: "cell-mono", title: r.takes.join(", ") }, slugs) : null),
       manage ? h("td", { class: "cell-actions" }, ghost("Change", () => reviewerDialog(org, item(r), r).catch(error.fail)),

@@ -47,8 +47,10 @@ Whoever a username names, a file that lists it means exactly that one.
 - **Changing it** is allowed, for a person in their profile and for an agent in its settings, by whoever may edit it.
   The old username is free again at once: files and settings that named it must be changed with it, and each place that
   reads a username says when one no longer resolves.
-- **Shown** beside the display name wherever a principal is shown, and returned by every API that returns a principal,
-  as `username`.
+- **Shown** on the card that hovering or focusing a principal opens. Every person and agent shows as its avatar (a
+  profile picture or an agent's image once they exist, until then a person or bot glyph) and its name, the whole a link
+  to its page (a person's once people have pages, [ENG-414](https://linear.app/arikkfir/issue/ENG-414)). Every API that
+  returns a principal returns its `username`.
 
 ## Everyone who exists
 

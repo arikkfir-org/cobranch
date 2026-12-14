@@ -2,7 +2,8 @@ import { plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
 import { whenExactly } from "./format.js";
-import { icon, principalAvatar } from "./icons.js";
+import { icon } from "./icons.js";
+import { principalFace } from "./principal.js";
 import { render } from "./router.js";
 import { me } from "./state.js";
 
@@ -47,7 +48,7 @@ export function commitAnnotations(path, c, can, fail, pageOf = () => null) {
     const s = annotationStatuses[a.status];
     return h("li", { class: "annotation-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon, s.word)),
       annotationName(a, pageOf), h("span", { class: "row-description", title: plainText(a.summary) || null }, plainText(a.summary) || ""),
-      a.principal ? principalAvatar(a.principal) : null,
+      a.principal ? principalFace(a.principal) : null,
       h("span", { class: "row-aside", title: (a.principal ? a.principal.displayName : "A principal since gone") + " · started " + whenExactly(a.startedAt) }, took(a)),
       deletable(a) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Delete " + a.name, title: "Delete " + a.name,
         onclick: () => confirm("Delete annotation " + a.name + " of " + c.sha.slice(0, 7) + "?") && remove(a) }, icon("trash-2")) : null);

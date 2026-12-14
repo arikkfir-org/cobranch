@@ -1,11 +1,11 @@
-import { agentPage } from "../../lib/agent.js";
 import { branchBadge, reviewingCheck } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
-import { ago, capitalized, plural, shortSHA, since, whenExactly } from "../../lib/format.js";
-import { actorAvatar, avatar, icon } from "../../lib/icons.js";
+import { ago, capitalized, plural, separated, shortSHA, since, whenExactly } from "../../lib/format.js";
+import { icon, machineAvatar } from "../../lib/icons.js";
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { visibilities } from "../../lib/organization.js";
+import { author as principalAuthor, authorFace, principalParts } from "../../lib/principal.js";
 import { reviewerState, reviewingShort, reviewsWhat } from "../../lib/reviewerdata.js";
 import { base } from "../../lib/state.js";
 
@@ -33,9 +33,8 @@ export default async function show({ org, main, can }) {
   const answers = await Promise.all(paths.map((p, i) => i === 3 || i === 5 ? readTagged(p).catch(() => null) : readTagged(p)));
   const [attention, repositories, agents, working, activity, reviewers] = [answers[0].data.branches, answers[1].data.repositories, answers[2].data.agents,
     answers[3] ? answers[3].data.tasks : [], answers[4].data.activity, answers[5] ? answers[5].data.reviewers : []];
-  const agentIDs = new Set(agents.map((a) => a.id));
   main.replaceChildren(h("div", { class: "activity-columns" },
-    h("div", { class: "activity-main" }, attentionCard(org, attention, agentIDs), repositoriesCard(org, repositories, can)),
+    h("div", { class: "activity-main" }, attentionCard(org, attention), repositoriesCard(org, repositories, can)),
     h("div", { class: "activity-side" }, agentsCard(org, agents.filter((a) => !a.retiredAt), working, reviewers, can), activityCard(activity))));
   const drawn = main.firstElementChild;
   const still = () => drawn.isConnected;
@@ -53,28 +52,22 @@ const note = (text) => h("p", { class: "card-body card-note" }, text);
 
 // attentionCard is Needs your attention: each branch that needs the viewer as a Branch row, its name linked to its
 // page over its repository, its base and why it needs them, then its status and its head's author.
-function attentionCard(org, list, agentIDs) {
+function attentionCard(org, list) {
   const row = ({ repository, branch: b, need }) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("a", { class: "row-title", href: base + org.slug + "/" + repository + "/branches/" + b.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" }, b.name),
-    h("span", { class: "row-meta" }, [repository, "into " + (b.base || "main"), ...why(b, need)].join(" · "))),
-  b.status ? branchBadge(b.status) : null, author(b, agentIDs));
+    h("span", { class: "row-meta" }, separated([repository, "into " + (b.base || "main"), ...why(b, need)]))),
+  b.status ? branchBadge(b.status) : null, author(b));
   return card("Needs your attention", list.length ? h("span", { class: "card-meta" }, branches(list.length)) : null,
     list.length ? h("ul", { class: "list" }, list.map(row)) : note("Nothing needs you right now."));
 }
 
-// author is the avatar of whoever wrote a branch's head, named on hover: an agent's, or a person's.
-function author(b, agentIDs) {
-  const person = b.commit?.author;
-  if (!person) return null;
-  const el = avatar(person.principal?.displayName || person.name, !!person.principal && agentIDs.has(person.principal.id));
-  el.title = person.principal?.displayName || person.name;
-  return el;
-}
+// author is the avatar of whoever wrote a branch's head, opening their card: an agent's, or a person's.
+const author = (b) => b.commit ? authorFace(b.commit.author) : null;
 
 // why says why a branch needs the viewer, in the parts its row's meta joins: who opened it and what it waits for
 // from them, or what holds it back, or what it waits for.
 function why(b, need) {
-  const by = "opened by " + (b.commit?.author.principal?.displayName || b.commit?.author.name || "someone");
+  const by = ["opened by ", b.commit ? principalAuthor(b.commit.author) : "someone"];
   switch (need) {
   case "review": return [by, "waiting for your review"];
   case "merge": return [by, "waiting for your merge"];
@@ -140,18 +133,22 @@ function agentsCard(org, agents, working, reviewers, can) {
     return reviews ? { state: agentStates[1], does: reviews } : { state: agentStates[2], does: "Waiting for a task" };
   };
   const rows = agents.map((a) => ({ a, ...at(a) })).sort((x, y) => agentStates.indexOf(x.state) - agentStates.indexOf(y.state) || x.a.name.localeCompare(y.a.name));
-  const row = ({ a, state, does }) => h("li", { class: "agent-row" }, avatar(a.name, true, 24), h("div", { class: "row-text" },
-    h("a", { class: "row-title", href: agentPage(org, a.id), "data-nav": "" }, a.name), h("span", { class: "row-meta" }, does)),
-  h("span", { class: "tag tone-" + state.tone }, state.word));
+  const row = ({ a, state, does }) => {
+    const named = principalParts(a, { agent: true, org, size: 24 }, "row-title");
+    return h("li", { class: "agent-row" }, named.avatar, h("div", { class: "row-text" }, named.name, h("span", { class: "row-meta" }, does)),
+      h("span", { class: "tag tone-" + state.tone }, state.word));
+  };
   return card("Agents at work", null, rows.length ? h("ul", { class: "list" }, rows.map(row)) : h("div", { class: "card-body card-note activity-none" }, "No agent yet.",
     can("agents.create") ? h("a", { class: "btn btn-sm", href: base + org.slug + "/agents", "data-nav": "" }, "Make an agent") : null));
 }
 
 // activityCard is Recent activity: what happened last, newest first, each an Activity/Item of whoever did it, what
 // they did and how long ago.
-const activityCard = (list) => card("Recent activity", null, list.length ? h("ol", { class: "activity-list" }, list.map((x) => h("li", { class: "activity-item" },
-  actorAvatar(x.actor), h("span", { title: "In " + x.repository }, (x.actor.kind ? x.actor.displayName : "Someone since gone") + " " + happened(x)),
-  h("time", { datetime: x.at, title: whenExactly(x.at) }, capitalized(ago(x.at)))))) : note("Nothing has happened yet."));
+const activityCard = (list) => card("Recent activity", null, list.length ? h("ol", { class: "activity-list" }, list.map((x) => {
+  const who = x.actor.kind ? principalParts(x.actor) : { avatar: machineAvatar("Someone since gone", 20, "server"), name: "Someone since gone" };
+  return h("li", { class: "activity-item" }, who.avatar, h("span", { title: "In " + x.repository }, who.name, " " + happened(x)),
+    h("time", { datetime: x.at, title: whenExactly(x.at) }, capitalized(ago(x.at))));
+})) : note("Nothing has happened yet."));
 
 // refName is a ref's name as people say it: a branch's or a tag's without its prefix.
 const refName = (ref) => ref.replace(/^refs\/(heads|tags)\//, "");

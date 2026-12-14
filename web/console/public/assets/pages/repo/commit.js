@@ -5,10 +5,11 @@ import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { foldedFiles } from "../../lib/folds.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
-import { authorAvatar, icon } from "../../lib/icons.js";
+import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
+import { author, principal } from "../../lib/principal.js";
 import { commitReviews } from "../../lib/reviews.js";
 import { render } from "../../lib/router.js";
 import { me } from "../../lib/state.js";
@@ -80,20 +81,19 @@ function shaButton(sha) {
 // live or archived, its parents, who committed it when someone else did, who pushed it and how, whether it is signed,
 // and the people its message names as co-authors.
 function commitMeta(at, c) {
-  const name = (p) => (p.principal ? p.principal.displayName : p.name);
   const samePerson = (a, b) => (a.principal && b.principal ? a.principal.id === b.principal.id : a.name === b.name && a.email === b.email);
   const parents = c.parents.map((p, i) => [i ? ", " : null, h("a", { href: at.commit(p), "data-nav": "" }, shortSHA(p))]);
-  const pusher = c.push.pusher ? c.push.pusher.displayName : "a user since gone";
+  const pusher = c.push.pusher ? principal(c.push.pusher) : "a user since gone";
   const how = c.push.transport === "api" ? " through the API" : " over " + c.push.transport.toUpperCase();
   const coAuthors = c.message.split("\n").map((line) => line.match(coAuthor)).filter((m) => m && m[1]).map((m) => m[1]);
   const clause = (...parts) => h("span", { class: "commit-meta-part" }, ...parts);
   return h("p", { class: "commit-meta" },
-    clause(authorAvatar(c.author, 20), h("strong", { title: c.author.email }, name(c.author)),
+    clause(author(c.author),
       h("span", { title: "Written " + whenExactly(c.author.at) + ", committed " + whenExactly(c.committer.at) }, "committed " + fromNow(c.committer.at) + (c.branch ? " on" : "")),
       c.branch ? broughtBy(at, c.branch) : null),
     parents.length ? clause(h("span", {}, c.parents.length > 1 ? "· parents" : "· parent"), h("span", { class: "commit-meta-shas" }, parents)) : null,
-    samePerson(c.author, c.committer) ? null : clause(h("span", { title: c.committer.email }, "· committed by " + name(c.committer))),
-    clause(h("span", { title: "Pushed " + whenExactly(c.push.at) }, "· pushed by " + pusher + how,
+    samePerson(c.author, c.committer) ? null : clause(h("span", {}, "· committed by "), author(c.committer)),
+    clause(h("span", { title: "Pushed " + whenExactly(c.push.at) }, "· pushed by ", pusher, how,
       c.signature ? h("span", { title: "Cobranch doesn't check signatures yet" }, ", signed") : null)),
     coAuthors.length ? clause(h("span", {}, "· Co-authored-by " + coAuthors.join(", "))) : null);
 }

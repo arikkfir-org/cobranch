@@ -7,6 +7,7 @@ import { banner, checkbox, failure, field, input, selectBox, textarea } from "..
 import { avatar, icon } from "../../../lib/icons.js";
 import { followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
+import { opensCard } from "../../../lib/principal.js";
 import { go } from "../../../lib/router.js";
 import { base } from "../../../lib/state.js";
 import { usernameField } from "../../../lib/usernames.js";
@@ -38,8 +39,8 @@ async function showAgents(org, main, can, editing, saved = false) {
   const redraw = (id, ok) => showAgents(org, main, can, id, ok).catch(error.fail);
   const open = agents.find((a) => a.id === editing && mayEdit(a, can));
   const row = (a) => h("tr", { class: a === open ? "row-selected" : "" },
-    h("td", {}, h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
-      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : ""))),
+    h("td", {}, opensCard(h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
+      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : "")), a, { agent: true, org })),
     h("td", { class: a.model ? "cell-mono" : "settings-agents-unset" }, a.model || "Not set"),
     h("td", { class: a.cap ? "cell-mono" : "cell-muted" }, a.cap ? "$" + a.cap : "—"),
     h("td", { class: Object.keys(a.secrets).length ? "cell-mono" : "cell-muted" }, Object.keys(a.secrets).join(", ") || "—"),
@@ -62,8 +63,8 @@ async function showAgents(org, main, can, editing, saved = false) {
 function repositoryAgents(org, declared, report, monthly) {
   const mono = (text, none) => h("td", { class: text ? "cell-mono" : "cell-muted" }, text || none);
   const row = (a) => h("tr", {},
-    h("td", {}, h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
-      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : ""))),
+    h("td", {}, opensCard(h("a", { class: "agents-agent agents-agent-small", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 24),
+      h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : "")), a, { agent: true, org })),
     h("td", {}, h("a", { href: base + org.slug + "/" + a.repositorySlug, "data-nav": "" }, a.repositorySlug)), mono(a.model, "Not set"), mono(a.image, "The installation's"), mono(a.permissions.join(", "), "None"),
     h("td", {}, report ? String(monthly.get(a.id) || 0) : "–"),
     h("td", { class: "cell-actions" }, rowMenu(org, a, () => false)));

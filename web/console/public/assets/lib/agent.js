@@ -6,13 +6,14 @@ import { api } from "./api.js";
 import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { ago, capitalized, plural } from "./format.js";
+import { ago, capitalized, plural, separated } from "./format.js";
 import { banner, checkbox, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
+import { principal, principalFace } from "./principal.js";
 import { go } from "./router.js";
 import { remember } from "./sidebar.js";
-import { agents as agentIDs, base, me, roles } from "./state.js";
+import { base, me, roles } from "./state.js";
 import { suggestedUsername } from "./usernamedata.js";
 import { usernameField } from "./usernames.js";
 
@@ -66,8 +67,6 @@ export const worksIn = (a, repoID) => !a.retiredAt && (!a.repositoryID || a.repo
 // retiredBadge is a retired agent's status (Badge/Quiet), Retired; none for one main's /cobranch.yaml declares.
 export const retiredBadge = (a) => a.retiredAt ? quiet("Retired", "neutral") : null;
 
-// whoAvatar is a principal's avatar, an agent's when the organization's agents (state.js) count it.
-export const whoAvatar = (p, size = 20) => avatar(p.displayName, agentIDs.has(p.id), size);
 // agentPage is the address of an agent's page.
 export const agentPage = (org, id) => base + org.slug + "/agents/" + id;
 // taskPage is the address of a task's page, under its agent's: t's own agent's, or agent's for a task that doesn't name
@@ -106,7 +105,7 @@ export const taskRow = (org, t) => taskLink(org, t, "agent-task",
   h("span", { class: "agent-task-number" }, "#" + t.number),
   h("span", { class: "row-text" }, h("span", { class: "row-title" }, taskTitle(t)), h("span", { class: "row-meta" }, place(t))),
   stateBadge(t.state), h("span", { class: "agent-task-spend" }, spendOf(t)), h("span", { class: "agent-task-when" }, momentOf(t)),
-  t.assignedBy ? whoAvatar(t.assignedBy) : h("span", { class: "agent-task-nobody" }));
+  t.assignedBy ? principalFace(t.assignedBy, { machine: t.kind === "job", nested: !hiddenTask(t) }) : h("span", { class: "agent-task-nobody" }));
 
 // events are what happened to tasks, newest first: each was queued, perhaps started, and perhaps ended in its state.
 // The tasks' own moments are all there is, so a task that waited and went on shows no event for it.
@@ -212,16 +211,17 @@ function showName(org, a) {
 function agentHeader(org, a, can, tasks, refresh) {
   const origin = a.retiredAt ? "retired " + since(a.retiredAt) + " from " + a.repositorySlug + "'s main /cobranch.yaml"
     : a.repositoryID ? "declared in " + a.repositorySlug + "'s main /cobranch.yaml"
-      : a.builtIn ? "built in" : a.createdBy ? "created " + since(a.createdAt) + " by " + a.createdBy.displayName : "";
-  const meta = [a.provider ? providerName(a.provider) : "", a.model || (a.retiredAt ? "" : "no model yet"), origin,
-    a.description || (tasks.length ? "" : "no tasks")].filter(Boolean).join(" · ");
+      : a.builtIn ? "built in" : a.createdBy ? ["created " + since(a.createdAt) + " by ", principal(a.createdBy)] : "";
+  const meta = h("p", { class: "page-header-description agent-header-meta" }, separated([a.provider ? providerName(a.provider) : "", a.model || (a.retiredAt ? "" : "no model yet"), origin,
+    a.description || (tasks.length ? "" : "no tasks")]));
+  meta.title = meta.textContent;
   const assign = can("agents.assign") && !a.retiredAt ? h("button", { class: "btn btn-primary", type: "button", disabled: !a.model,
     title: a.model ? "" : a.name + " needs a model first", onclick: () => assignTask(org, [a], a, refresh) }, icon("plus"), "Assign a task") : "";
   return h("header", { class: "page-header agent-header" }, avatar(a.name, true, 40),
     h("div", { class: "page-header-text" },
       h("div", { class: "app-page-heading-title" }, h("h1", { class: "page-header-title" }, a.name), h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent"),
         retiredBadge(a) || statusBadge(tasks.some(workingTask))),
-      h("p", { class: "page-header-description agent-header-meta", title: meta }, meta)),
+      meta),
     h("div", { class: "page-header-actions" },
       a.repositoryID ? h("a", { class: "btn", href: declaredIn(org, a), "data-nav": "" }, icon("file"), "Open /cobranch.yaml")
         : mayEdit(a, can) ? h("a", { class: "btn", href: editorPage(org, a), "data-nav": "" }, icon("pencil"), "Edit") : "", assign));

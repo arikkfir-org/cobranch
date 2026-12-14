@@ -3,7 +3,8 @@ import { messageBody } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, whenExactly } from "./format.js";
-import { icon, principalAvatar } from "./icons.js";
+import { icon } from "./icons.js";
+import { principal } from "./principal.js";
 import { render } from "./router.js";
 import { agents } from "./state.js";
 
@@ -92,8 +93,8 @@ function reviewItem(c, r, older) {
   const kind = agent ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent")
     : r.byPerson ? null : h("span", { class: "tag", title: notPersonTitles[r.reviewerKind] || notPersonTitles.job }, "Not a person");
   return h("li", { class: "review" + (older ? " earlier" : "") },
-    h("div", { class: "review-header" }, reviewer ? principalAvatar(reviewer, 24, !agent && !r.byPerson) : null,
-      h("strong", { class: "review-who" }, reviewer ? reviewer.displayName : "A principal since gone"), kind,
+    h("div", { class: "review-header" }, reviewer ? principal(reviewer, { size: 24, agent, machine: !r.byPerson })
+      : h("strong", { class: "review-who" }, "A principal since gone"), kind,
       h("span", { class: "review-when", title: whenExactly(r.submittedAt) }, "on " + shortSHA(c.sha) + " · " + fromNow(r.submittedAt)), reviewBadge(r.state)),
     r.html ? h("div", { class: "review-body chat-message-body" }, messageBody(r.html)) : r.body ? h("pre", { class: "review-body" }, r.body) : null);
 }

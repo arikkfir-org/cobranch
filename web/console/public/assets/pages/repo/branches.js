@@ -11,7 +11,7 @@ import { banner, checkbox, field, input } from "../../lib/forms.js";
 import { environmentsOf } from "../../lib/environments.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
-import { authorAvatar, icon } from "../../lib/icons.js";
+import { icon } from "../../lib/icons.js";
 import { issueBadge } from "../../lib/issues.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
@@ -24,6 +24,7 @@ import { branchJobs } from "../../lib/runs.js";
 import { base, me, setCarried } from "../../lib/state.js";
 import { countTabs } from "../../lib/tabs.js";
 import { mergeCard, repositoryBranches } from "./index.js";
+import { author as authorPrincipal, principal } from "../../lib/principal.js";
 
 // branches/ shows a branch's page, and the repository's branches without a name: their address before they became
 // the repository's first tab (index.js), which they light.
@@ -187,13 +188,13 @@ function branchHeader(ctx, b, envs, required) {
 // and the issue it works on, for a viewer who may read issues: the organization's, or the repository's, as a visitor.
 function branchMeta({ org, at, can, orgCan }, b) {
   const author = b.commit && b.commit.author;
-  const who = author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name)] : [];
+  const who = author ? [authorPrincipal(author)] : [];
   const into = [" into ", h("code", {}, b.base)];
   const head = h("a", { href: at.commit(b.head), "data-nav": "" }, h("code", {}, shortSHA(b.head)));
   const holder = autoMergedFor(b);
   let what;
   if (!b.status) what = [...who, author ? " pushed " : "At ", head, " · updated ", fromNow(b.updatedAt)];
-  else if (b.status === "merged") what = ["Merged", ...into, holder ? " automatically, for " + holder.displayName : b.merge && b.merge.by ? " by " + b.merge.by.displayName : "", " ",
+  else if (b.status === "merged") what = ["Merged", ...into, holder ? [" automatically, for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " ",
     fromNow(b.merge ? b.merge.at : b.updatedAt)];
   else if (b.ahead === undefined) what = [...who, " pushed ", head, "; Cobranch is working out what it would merge", ...into];
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
@@ -240,7 +241,7 @@ function statusReason({ at }, b, tab) {
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
   if (b.status === "merged") {
     const holder = autoMergedFor(b);
-    return ["Merged into " + b.base, [holder ? "Automatically, for " + holder.displayName : ["By ", b.merge && b.merge.by ? b.merge.by.displayName : "a principal since gone"], " · ",
+    return ["Merged into " + b.base, [holder ? ["Automatically, for ", principal(holder)] : ["By ", b.merge && b.merge.by ? principal(b.merge.by) : "a principal since gone"], " · ",
       b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
   }
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];
@@ -285,7 +286,7 @@ function checkRows({ org }, b) {
     rows.push(checkRow(s.icon, s.tone, c.name + " approves", [s.detail(sha, c.reason), t ? [" · ", reviewTaskLink(org, t)] : null]));
   }
   for (const reviewer of adviceFrom(b, b.commit ? b.commit.reviews : [])) {
-    rows.push(checkRow("message-square", "neutral", reviewer.displayName + " requested changes", "Advice: not a required reviewer"));
+    rows.push(checkRow("message-square", "neutral", [principal(reviewer), " requested changes"], "Advice: not a required reviewer"));
   }
   for (const c of of("up_to_date")) rows.push(checkRow(...met(c), ["Up to date with ", h("code", {}, b.base)], plural(c.count, "commit") + " behind"));
   const linear = of("linear_history")[0];
@@ -302,7 +303,7 @@ function autoMergeRow(ctx, b) {
   const a = b.autoMerge;
   if (a) {
     const off = mayMerge(ctx, b) ? h("button", { class: "btn btn-sm", type: "button", onclick: (e) => turnOffAutoMerge(ctx, b, e.currentTarget) }, "Turn off") : null;
-    return checkRow("git-merge", "info", "Merges by itself once Ready, for " + a.holder.displayName,
+    return checkRow("git-merge", "info", ["Merges by itself once Ready, for ", principal(a.holder)],
       h("span", { title: whenExactly(a.since) }, (a.method ? methodWords[a.method] : "As " + b.base + " allows") + " · turned on " + fromNow(a.since)), off);
   }
   const why = b.autoMergeEnded && autoMergeOffReason(b.autoMergeEnded);

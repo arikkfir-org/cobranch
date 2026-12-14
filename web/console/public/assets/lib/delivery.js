@@ -6,6 +6,7 @@ import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldC
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { logText } from "./logtext.js";
+import { principal } from "./principal.js";
 import { render } from "./router.js";
 import { duration } from "./runs.js";
 import { config, follows } from "./state.js";
@@ -86,7 +87,7 @@ function stateBadge(d) {
 // that it hasn't.
 function metaLine(at, d) {
   const parts = [d.kind === "teardown" ? "tears down what the environment holds" : d.subject ? subject(d.subject) : null,
-    (causes[d.trigger] || d.trigger) + (d.startedBy ? " by " + d.startedBy.displayName : "")];
+    [causes[d.trigger] || d.trigger, d.startedBy ? [" by ", principal(d.startedBy)] : null]];
   if (d.state === "waiting") parts.push("waiting for a member to start it");
   else if (!d.startedAt) parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
   else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), took(d.startedAt, d.endedAt));

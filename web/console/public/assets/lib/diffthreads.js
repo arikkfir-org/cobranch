@@ -10,6 +10,7 @@ import { h } from "./dom.js";
 import { ago, whenExactly } from "./format.js";
 import { avatar, icon } from "./icons.js";
 import { openThread } from "./pane.js";
+import { principal, principalParts } from "./principal.js";
 import { agents, me } from "./state.js";
 
 // pages bounds how many pages of a conversation's threads a diff reads: 1,000 threads.
@@ -91,7 +92,7 @@ function threadView(t, c) {
     error.hidden = true;
     if (t.resolvedAt) {
       el.replaceChildren(h("div", { class: "diff-thread-comment diff-thread-resolved" }, icon("circle-check"),
-        h("span", {}, "Resolved" + (t.resolvedBy ? " by " + t.resolvedBy.displayName : "")), h("span", { class: "spacer" }),
+        h("span", {}, "Resolved", t.resolvedBy ? [" by ", principal(t.resolvedBy)] : null), h("span", { class: "spacer" }),
         may() ? h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: toggle }, "Reopen") : null), error);
       return;
     }
@@ -109,11 +110,11 @@ function threadView(t, c) {
 // it and when, over its Markdown.
 function messageView(m) {
   const agent = !!m.taskNumber || (!!m.author && agents.has(m.author.id));
-  const name = m.author ? m.author.displayName : "Someone since gone";
-  const body = m.deletedAt ? h("p", { class: "chat-message-body muted" }, "Deleted" + (m.deletedBy ? " by " + m.deletedBy.displayName : "") + ".")
+  const who = m.author ? principalParts(m.author, { agent, size: 24 }) : { avatar: avatar("Someone since gone", agent, 24), name: h("strong", {}, "Someone since gone") };
+  const body = m.deletedAt ? h("p", { class: "chat-message-body muted" }, "Deleted", m.deletedBy ? [" by ", principal(m.deletedBy)] : null, ".")
     : m.html ? h("div", { class: "chat-message-body" }, messageBody(m.html)) : h("p", { class: "chat-message-body chat-message-text" }, m.body);
-  return h("div", { class: "diff-thread-message" }, avatar(name, agent, 24),
-    h("div", { class: "diff-thread-text" }, h("div", { class: "chat-message-header" }, h("strong", {}, name),
+  return h("div", { class: "diff-thread-message" }, who.avatar,
+    h("div", { class: "diff-thread-text" }, h("div", { class: "chat-message-header" }, who.name,
       agent ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent") : null,
       h("time", { datetime: m.createdAt, title: whenExactly(m.createdAt) }, ago(m.createdAt))), body));
 }
