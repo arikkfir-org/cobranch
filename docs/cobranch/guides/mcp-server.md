@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, and creates repositories; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge; it follows their jobs' runs and their environments' deliveries, reads their logs, and reruns or redelivers them. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -56,6 +56,16 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `blame_file` | Which commit last changed each line of a file |
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
+| `list_branches`, `get_branch` | A repository's live branches; one of them, Cobranch's pull request: its head, status, checks, what a merge still needs, description and issue |
+| `get_branch_diff`, `count_branch_changes` | A branch's change against `main`, file by file; how many files and lines it changes |
+| `get_markdown_diff` | A Markdown file's change between two commits, rendered with what changed marked |
+| `set_branch_description` | Writes a branch's description, as a pull request's |
+| `merge_branch` | Merges a Ready branch into `main` |
+| `delete_branch`, `restore_branch` | Deletes a branch's ref, which archives it; brings an archived branch back |
+| `list_archived_branches`, `get_archived_branch` | A repository's archived branches; one of them, by its ID |
+| `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
+| `delete_archived_branch` | Deletes an archived branch for good |
+| `list_annotations`, `set_annotation`, `delete_annotation` | A commit's annotations, its checks; sets or deletes the caller's own |
 | `list_jobs` | A repository's jobs that have run |
 | `list_runs`, `get_run`, `list_run_steps` | A repository's runs, by branch, commit, job or state; one; its steps, with how each ended |
 | `read_run_log`, `read_run_logs` | One container's log of a run, or every container's |
@@ -92,6 +102,18 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 
 A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Reading a branch's chat takes `repo.read` and writing in it `messages.post`; an issue's takes `issues.read` and `issues.write`; submitting a review takes `reviews.submit`.
 
+## Changing what was read, and waiting for a change
+
+An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.
+
+| To | Pass | And the tool |
+| --- | --- | --- |
+| Change an object only while it is the one you read | The read's `etag` as `ifMatch` | Answers the changed object, or the REST API's `412` once it changed meanwhile. Where the REST API refuses a change without `If-Match`, the tool requires `ifMatch`; `*` changes whichever is there. |
+| Wait for an object or a list to change | The last answer's `etag` as `ifNoneMatch`, and `waitSeconds`, up to 50 | Answers as soon as it changes, or `{"etag": …, "unchanged": true}` once the time is up. Ask again with the same `etag` to wait on. |
+| Know whether you still hold the latest | The last answer's `etag` as `ifNoneMatch` alone | Answers it again if it changed, or `unchanged` at once. |
+
+The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
+
 ## When it doesn't work
 
 | What you see | Why |
@@ -100,3 +122,4 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
 | A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
+| A tool's error with `precondition.failed` | The object changed since the read whose `etag` the call passed as `ifMatch`: read it again, and decide again. |
