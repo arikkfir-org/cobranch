@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/live"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -88,6 +89,31 @@ func (s *Service) place(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) 
 	return nil
 }
 
+// issueKinds are the events that carry an issue: its changes, and the messages of its chat.
+var issueKinds = []Kind{KindIssueChanged, KindMessagePosted}
+
+// reads checks that v may read what a webhook's events carry, where it lives, so that a webhook posts nothing its
+// manager may not read: every repository's, for an organization's webhook (repo.read at the organization; a
+// repository's webhook took repo.read there already, in place), and issues, for the events that carry one (issues.read
+// there). ErrEventsUnreadable otherwise.
+func (s *Service) reads(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, events []Kind) error {
+	scope, scopeID := auth.ScopeOrganization, orgID
+	if repoID != uuid.Nil {
+		scope, scopeID = auth.ScopeRepository, repoID
+	}
+	permissions, err := s.authz.Holds(ctx, v.ID, scope, scopeID)
+	if err != nil {
+		return fmt.Errorf("reading the viewer's permissions: %w", err)
+	}
+	switch {
+	case !slices.Contains(permissions, repos.PermRead):
+		return fmt.Errorf("%w: %s at the %s", ErrEventsUnreadable, repos.PermRead, scope)
+	case slices.ContainsFunc(events, func(k Kind) bool { return slices.Contains(issueKinds, k) }) && !slices.Contains(permissions, issues.PermRead):
+		return fmt.Errorf("%w: %s at the %s", ErrEventsUnreadable, issues.PermRead, scope)
+	}
+	return nil
+}
+
 // managed finds one of the organization's webhooks for v, who manages the webhooks where it lives: ErrNotFound when v
 // can't see that place, auth.ErrForbidden without webhooks.manage there.
 func (s *Service) managed(ctx context.Context, v Viewer, orgID, id uuid.UUID) (Webhook, error) {
@@ -141,7 +167,8 @@ func (s *Service) Get(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ Web
 }
 
 // Create adds a webhook to the organization's settings (repoID uuid.Nil) or to one of its repositories', with a
-// signing secret of its own, which it answers this once; it takes webhooks.manage there.
+// signing secret of its own, which it answers this once; it takes webhooks.manage there, and reading what its events
+// carry (reads).
 func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, in Input) (_ Signed, err error) {
 	ctx, span := tracer.Start(ctx, "webhooks.Service.Create", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
@@ -151,6 +178,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	}
 	in, err = Validate(in, nil)
 	if err != nil {
+		return Signed{}, err
+	}
+	if err := s.reads(ctx, v, orgID, repoID, in.Events); err != nil {
 		return Signed{}, err
 	}
 	if s.sealer == nil {
@@ -173,14 +203,19 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	return Signed{Webhook: w, SigningSecret: secret}, nil
 }
 
-// Replace replaces what a manager sets of a webhook, if it is still at version (any with AnyVersion): a header left
-// without a value keeps the one it has; it takes webhooks.manage where the webhook lives.
+// Replace replaces what a manager sets of a webhook, if it is still at version (any with AnyVersion): a change names
+// its body format, which only an addition may leave out, and a header left without a value keeps the one it has; it
+// takes webhooks.manage where the webhook lives, and reading what its events carry (reads).
 func (s *Service) Replace(ctx context.Context, v Viewer, orgID, id uuid.UUID, version int64, in Input) (_ Webhook, err error) {
 	ctx, span := tracer.Start(ctx, "webhooks.Service.Replace", trace.WithAttributes(orgAttr(orgID), webhookAttr(id)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	if _, err := s.managed(ctx, v, orgID, id); err != nil {
+	current, err := s.managed(ctx, v, orgID, id)
+	if err != nil {
 		return Webhook{}, err
+	}
+	if in.BodyFormat == "" {
+		return Webhook{}, &auth.ValidationError{Field: "bodyFormat", Code: "webhook.body_format_invalid", Message: "a webhook's change names its body format, event or text"}
 	}
 	keptNames, sealedKept, err := s.store.SealedHeaders(ctx, id)
 	if err != nil {
@@ -188,6 +223,9 @@ func (s *Service) Replace(ctx context.Context, v Viewer, orgID, id uuid.UUID, ve
 	}
 	in, err = Validate(in, keptNames)
 	if err != nil {
+		return Webhook{}, err
+	}
+	if err := s.reads(ctx, v, orgID, current.RepoID, in.Events); err != nil {
 		return Webhook{}, err
 	}
 	if s.sealer == nil {

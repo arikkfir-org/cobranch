@@ -85,10 +85,15 @@ func webhookInput(body *NewWebhook) webhooks.Input {
 	return in
 }
 
-// webhookChange is what a webhook's replacement asks for; a header without a value keeps the one it has.
-func webhookChange(body *ReplaceWebhookJSONRequestBody) webhooks.Input {
+// webhookChange is what a webhook's replacement asks for; a header without a value keeps the one it has. A
+// replacement names every header it keeps, so one that leaves out headers, rather than naming none, is refused: it
+// would drop them all.
+func webhookChange(body *ReplaceWebhookJSONRequestBody) (webhooks.Input, error) {
 	if body == nil {
-		return webhooks.Input{}
+		return webhooks.Input{}, nil
+	}
+	if body.Headers == nil {
+		return webhooks.Input{}, refuse(http.StatusBadRequest, "webhook.headers_invalid", "A webhook's change names its headers: [] for none.")
 	}
 	return webhooks.Input{URL: body.Url, Events: mapAll(body.Events, func(k WebhookEventKind) webhooks.Kind { return webhooks.Kind(k) }),
 		BodyFormat: webhooks.BodyFormat(body.BodyFormat), Headers: mapAll(body.Headers, func(h WebhookHeaderChange) webhooks.Header {
@@ -97,7 +102,7 @@ func webhookChange(body *ReplaceWebhookJSONRequestBody) webhooks.Input {
 				out.Value = *h.Value
 			}
 			return out
-		})}
+		})}, nil
 }
 
 // webhookTag is w's ETag: its version, quoted.
@@ -120,6 +125,9 @@ func webhookFail(err error, kind string) error {
 	case errors.Is(err, webhooks.ErrTooMany):
 		return refuse(http.StatusConflict, "webhook.too_many",
 			"This place has "+strconv.Itoa(webhooks.MaxWebhooks)+" webhooks, the most it keeps: delete one first.")
+	case errors.Is(err, webhooks.ErrEventsUnreadable):
+		return refuse(http.StatusForbidden, "webhook.events_forbidden",
+			"You may not read all that these events carry: an organization's webhook takes repo.read at the organization, and issue.changed and message.posted take issues.read where the webhook lives.")
 	case errors.Is(err, webhooks.ErrNoSecretsKey):
 		return refuse(http.StatusConflict, "secrets_key.missing", "This installation has no secrets key to seal a webhook's secrets with: its operator sets one.")
 	}
@@ -296,7 +304,11 @@ func (a api) ReplaceWebhook(ctx context.Context, req ReplaceWebhookRequestObject
 	if err != nil {
 		return nil, err
 	}
-	w, err := a.webhooks.Replace(ctx, v, org.ID, req.WebhookID, match, webhookChange(req.Body))
+	change, err := webhookChange(req.Body)
+	if err != nil {
+		return nil, err
+	}
+	w, err := a.webhooks.Replace(ctx, v, org.ID, req.WebhookID, match, change)
 	if err != nil {
 		return nil, webhookFail(err, "webhook")
 	}

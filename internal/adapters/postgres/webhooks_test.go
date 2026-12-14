@@ -281,7 +281,7 @@ func TestWebhookDeliveriesQueue(t *testing.T) {
 }
 
 // assertDeliveriesPaged fails t unless the webhook's three deliveries come newest first, two to a page, with the first
-// one claimed delivered and the second due again.
+// one claimed delivered, with no next try, and the second due again.
 func assertDeliveriesPaged(t *testing.T, store *WebhookStore, webhookID, first, second uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
@@ -294,11 +294,13 @@ func assertDeliveriesPaged(t *testing.T, store *WebhookStore, webhookID, first, 
 		t.Fatalf("Deliveries(after) = %+v, %v", rest, err)
 	}
 	ended := rest.Deliveries[0]
-	if ended.State != webhooks.DeliveryDelivered || ended.StatusCode != 204 || ended.AttemptCount != 1 || ended.EndedAt.IsZero() || ended.AttemptedAt.IsZero() {
-		t.Errorf("the delivered one = %+v", ended)
+	if ended.State != webhooks.DeliveryDelivered || ended.StatusCode != 204 || ended.AttemptCount != 1 || ended.EndedAt.IsZero() || ended.AttemptedAt.IsZero() ||
+		!ended.DueAt.IsZero() {
+		t.Errorf("the delivered one = %+v, want it ended without a next try", ended)
 	}
 	retried := page.Deliveries[1]
-	if retried.ID != second || retried.State != webhooks.DeliveryPending || retried.StatusCode != 503 || retried.Reason != "busy" || !retried.EndedAt.IsZero() {
+	if retried.ID != second || retried.State != webhooks.DeliveryPending || retried.StatusCode != 503 || retried.Reason != "busy" || !retried.EndedAt.IsZero() ||
+		retried.DueAt.IsZero() {
 		t.Errorf("the one due again = %+v", retried)
 	}
 }

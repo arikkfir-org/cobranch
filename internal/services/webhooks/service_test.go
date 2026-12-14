@@ -75,6 +75,25 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
+// issueEvents are the events that carry an issue: its changes, and the messages of its chat.
+var issueEvents = []webhooks.Kind{webhooks.KindMessagePosted, webhooks.KindIssueChanged}
+
+// hookKeeper is a member of Acme whose custom role manages webhooks but reads none of its repositories.
+func (f *fixture) hookKeeper() webhooks.Viewer {
+	keeper := orgs.Role{ID: uuid.New(), Name: "Hook keeper", Permissions: []string{"org.view", "org.read", "webhooks.manage"}}
+	f.orgs.RoleList = append(f.orgs.RoleList, keeper)
+	v := user("Kim")
+	f.orgs.AddMember(f.acme, v.ID, keeper.ID)
+	return v
+}
+
+// guestMaintainer is Gwen once she maintains website too: she manages its webhooks and reads its code, but, a Guest
+// of Acme, none of its issues.
+func (f *fixture) guestMaintainer() webhooks.Viewer {
+	f.orgs.Grant(f.gwen.ID, auth.RoleMaintainer, auth.ScopeRepository, f.website)
+	return f.gwen
+}
+
 // manageCase is an operation of the service on the fixture, and the error it should answer.
 type manageCase struct {
 	name    string
@@ -197,6 +216,24 @@ func TestCreateWebhooks(t *testing.T) {
 			_, err := service.Create(ctx, f.olivia, f.acme, uuid.Nil, routine)
 			return passed(err)
 		}},
+		{name: "one who reads no repository may not add one to the organization", wantErr: webhooks.ErrEventsUnreadable,
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Create(ctx, f.hookKeeper(), f.acme, uuid.Nil, webhooks.Input{URL: "https://hooks.example.com", Events: []webhooks.Kind{webhooks.KindPush}})
+				return passed(err)
+			}},
+		{name: "a Maintainer who reads issues adds their events to the repository", run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+			_, err := f.service.Create(ctx, f.max, f.acme, f.website, webhooks.Input{URL: "https://hooks.example.com", Events: issueEvents})
+			return passed(err)
+		}},
+		{name: "a Maintainer who reads no issues may not add their events", wantErr: webhooks.ErrEventsUnreadable,
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Create(ctx, f.guestMaintainer(), f.acme, f.website, webhooks.Input{URL: "https://hooks.example.com", Events: issueEvents[1:]})
+				return passed(err)
+			}},
+		{name: "a Maintainer who reads no issues adds a branch's events", run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+			_, err := f.service.Create(ctx, f.guestMaintainer(), f.acme, f.website, webhooks.Input{URL: "https://hooks.example.com", Events: []webhooks.Kind{webhooks.KindPush}})
+			return passed(err)
+		}},
 	})
 }
 
@@ -220,9 +257,19 @@ func TestChangeWebhooks(t *testing.T) {
 			return nil
 		}},
 		{name: "a change at another version", wantErr: webhooks.ErrChanged, run: func(ctx context.Context, _ *testing.T, f *fixture) error {
-			_, err := f.service.Replace(ctx, f.max, f.acme, f.ci.ID, 1, webhooks.Input{URL: f.ci.URL, Events: f.ci.Events})
+			_, err := f.service.Replace(ctx, f.max, f.acme, f.ci.ID, 1, webhooks.Input{URL: f.ci.URL, Events: f.ci.Events, BodyFormat: webhooks.BodyEvent})
 			return passed(err)
 		}},
+		{name: "a change that names no body format", wantErr: &auth.ValidationError{Code: "webhook.body_format_invalid"},
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Replace(ctx, f.max, f.acme, f.ci.ID, 2, webhooks.Input{URL: f.ci.URL, Events: f.ci.Events})
+				return passed(err)
+			}},
+		{name: "a change to issues' events by a Maintainer who reads no issues", wantErr: webhooks.ErrEventsUnreadable,
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Replace(ctx, f.guestMaintainer(), f.acme, f.ci.ID, 2, webhooks.Input{URL: f.ci.URL, Events: issueEvents, BodyFormat: webhooks.BodyEvent})
+				return passed(err)
+			}},
 		{name: "a new signing secret", run: func(ctx context.Context, t *testing.T, f *fixture) error {
 			signed, err := f.service.RotateSigningSecret(ctx, f.max, f.acme, f.ci.ID)
 			if err == nil && (!strings.HasPrefix(signed.SigningSecret, auth.PrefixWebhookSecret) || signed.Version != 3) {

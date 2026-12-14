@@ -212,7 +212,10 @@ func (s *WebhookStore) Deliveries(ctx context.Context, webhookID uuid.UUID, befo
 // deliveryOf is the domain's view of a webhook_deliveries row.
 func deliveryOf(r queries.WebhookDeliveriesRow) webhooks.Delivery {
 	out := webhooks.Delivery{ID: r.ID, EventID: r.EventID, EventKind: webhooks.Kind(r.EventKind), Event: r.Event, State: webhooks.DeliveryState(r.State),
-		QueuedAt: r.QueuedAt, DueAt: r.DueAt, AttemptCount: int(r.AttemptCount), Reason: r.Reason}
+		QueuedAt: r.QueuedAt, AttemptCount: int(r.AttemptCount), Reason: r.Reason}
+	if out.State == webhooks.DeliveryPending {
+		out.DueAt = r.DueAt
+	}
 	if r.AttemptedAt != nil {
 		out.AttemptedAt = *r.AttemptedAt
 	}

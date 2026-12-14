@@ -102,7 +102,7 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `replace_webhook_signing_secret` | Replaces a webhook's signing secret, and answers the new one, this once |
 | `list_webhook_deliveries` | A webhook's deliveries, newest first, with how each ended |
 
-Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too.
+Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`.
 
 ## Changing what was read, and waiting for a change
 

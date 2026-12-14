@@ -109,6 +109,9 @@ func webhookFail(ctx context.Context, err error, kind, what string) error {
 		return refuse(ctx, conflict, "webhook.too_many", "this place has "+strconv.Itoa(webhooks.MaxWebhooks)+" webhooks, the most it keeps: delete one first")
 	case errors.Is(err, webhooks.ErrNoSecretsKey):
 		return refuse(ctx, conflict, "secrets_key.missing", "this installation has no secrets key to seal a webhook's secrets with: its operator sets one")
+	case errors.Is(err, webhooks.ErrEventsUnreadable):
+		return refuse(ctx, forbidden, "webhook.events_forbidden", "you may not read all that these events carry: an organization's webhook takes repo.read "+
+			"at the organization, and issue.changed and message.posted take issues.read where the webhook lives")
 	}
 	return fail(ctx, err, kind, what)
 }

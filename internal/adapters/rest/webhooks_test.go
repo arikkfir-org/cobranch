@@ -119,6 +119,10 @@ func TestChangeWebhooksAPI(t *testing.T) {
 					t.Errorf("replaced %s, headers %v, %v", body, headers, err)
 				}
 			}},
+		{name: "replace one without naming its body format", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""), header: ifMatchHeader(`"1"`),
+			body: `{"url":"https://x.example.com","events":["push"],"headers":[{"name":"Authorization"}]}`, wantStatus: 400, wantCode: "webhook.body_format_invalid"},
+		{name: "replace one without naming its headers", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""), header: ifMatchHeader(`"1"`),
+			body: `{"url":"https://x.example.com","events":["push"],"bodyFormat":"text"}`, wantStatus: 400, wantCode: "webhook.headers_invalid"},
 		{name: "replace one without If-Match", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""),
 			body: `{"url":"https://x.example.com","events":["push"],"bodyFormat":"event","headers":[]}`, wantStatus: 428, wantCode: "precondition.required"},
 		{name: "replace one that changed", viewer: olivia, method: "PUT", path: webhookPath(ciHook, ""), header: ifMatchHeader(`"1"`),
@@ -145,6 +149,9 @@ func TestWebhookDeliveriesAPI(t *testing.T) {
 				if len(got.Deliveries) != 2 || got.Deliveries[0].StatusCode == nil || *got.Deliveries[0].StatusCode != 200 ||
 					!strings.Contains(string(got.Deliveries[0].Event), `"url":"https://api.example.com/v1/orgs/acme/repos/website"`) {
 					t.Errorf("deliveries = %s", rec.Body)
+				}
+				if got.Deliveries[0].DueAt != nil || got.Deliveries[0].EndedAt == nil {
+					t.Errorf("a delivered one = %s, want it ended without a next try", rec.Body)
 				}
 				if link := rec.Header().Get("Link"); !strings.HasPrefix(link, "<?cursor=") || !strings.Contains(link, "limit=2") {
 					t.Errorf("Link = %q", link)

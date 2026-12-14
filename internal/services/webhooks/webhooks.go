@@ -130,7 +130,7 @@ type Delivery struct {
 	Event    json.RawMessage
 	State    DeliveryState
 	QueuedAt time.Time
-	// DueAt is when a pending delivery is tried next.
+	// DueAt is when a pending delivery is tried next; zero once it ended.
 	DueAt        time.Time
 	AttemptCount int
 	// AttemptedAt is when it was last tried, StatusCode what the receiver answered then (0 for no answer), and Reason
@@ -196,6 +196,10 @@ var (
 	// ErrNoSecretsKey is a webhook to add or change on an installation that has no secrets key to seal its signing
 	// secret and its headers with.
 	ErrNoSecretsKey = errors.New("the installation has no secrets key")
+	// ErrEventsUnreadable is a webhook to add or change whose events carry what its manager may not read: an
+	// organization's webhook without repo.read at the organization, or issues' events without issues.read where it
+	// lives. It is an auth.ErrForbidden.
+	ErrEventsUnreadable = fmt.Errorf("%w: the webhook's events carry what the viewer may not read", auth.ErrForbidden)
 )
 
 // HeadersAbout is what a webhook's headers are sealed for: its row alone, so sealed headers copied to another row
