@@ -1843,7 +1843,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createWebhook
-      summary: Adds a webhook to the organization's settings, which Cobranch posts each event it names to, of the organization and of every repository of it, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage at the organization. Each post is signed in X-Cobranch-Signature, sha256= and the hex HMAC-SHA256 of its body keyed with the signing secret, and names the event's kind in X-Cobranch-Event and the delivery in X-Cobranch-Delivery; the event's own id tells a repeat. The headers' values are sealed and never shown again. The receiver is an https URL, which Cobranch never posts to inside the cluster it runs in; a delivery whose receiver doesn't answer 2xx is tried again, after waits that double, for a day. An organization keeps at most 20 webhooks of its own (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
+      summary: Adds a webhook to the organization's settings, which Cobranch posts each event it names to, of the organization and of every repository of it, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage at the organization. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Each post is signed in X-Cobranch-Signature, sha256= and the hex HMAC-SHA256 of its body keyed with the signing secret, and names the event's kind in X-Cobranch-Event and the delivery in X-Cobranch-Delivery; the event's own id tells a repeat. The headers' values are sealed and never shown again. The receiver is an https URL, which Cobranch never posts to inside the cluster it runs in; a delivery whose receiver doesn't answer 2xx is tried again, after waits that double, for a day. An organization keeps at most 20 webhooks of its own (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -1912,7 +1912,7 @@ paths:
           $ref: "#/components/responses/Problem"
     put:
       operationId: replaceWebhook
-      summary: Replaces what the body sets of a webhook, its receiver, its events, its body's format and its headers; a header without a value keeps the one it has, and a header left out goes. Takes webhooks.manage where it lives. Deliveries already queued post to it as it is when each is tried. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: Replaces what the body sets of a webhook, its receiver, its events, its body's format and its headers; a header without a value keeps the one it has, and a header left out goes. Takes webhooks.manage where it lives. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Deliveries already queued post to it as it is when each is tried. The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/webhookID"
@@ -2001,7 +2001,7 @@ paths:
   /orgs/{org}/webhooks/{webhookID}/deliveries:
     get:
       operationId: listWebhookDeliveries
-      summary: A page of a webhook's deliveries, newest first, each with its event as its posts carry it and how posting it went; takes webhooks.manage where the webhook lives. Deliveries are kept for 30 days. With If-None-Match and wait, it waits up to wait seconds for the page to change, a delivery queued or tried, before it answers 304.
+      summary: A page of a webhook's deliveries, newest first, each with its event as its posts carry it and how posting it went; takes webhooks.manage where the webhook lives. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Deliveries are kept for 30 days. With If-None-Match and wait, it waits up to wait seconds for the page to change, a delivery queued or tried, before it answers 304.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/webhookID"
@@ -5661,7 +5661,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createRepositoryWebhook
-      summary: Adds a webhook to the repository's settings, which Cobranch posts each event of the repository it names to, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage on the repository. Its posts are those of an organization's webhook (createWebhook). A repository keeps at most 20 webhooks (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
+      summary: Adds a webhook to the repository's settings, which Cobranch posts each event of the repository it names to, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage on the repository. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Its posts are those of an organization's webhook (createWebhook). A repository keeps at most 20 webhooks (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"

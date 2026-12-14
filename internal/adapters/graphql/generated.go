@@ -14252,9 +14252,9 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Adds a webhook to the organization's settings or, with repositoryID, to one of its repositories', and answers it with its signing secret, which no later read shows; takes webhooks.manage there. Its signing secret and its headers' values are sealed with the installation's secrets key: without one, it is refused (CONFLICT, secrets_key.missing). A place keeps at most 20 webhooks (CONFLICT, webhook.too_many)."
+  "Adds a webhook to the organization's settings or, with repositoryID, to one of its repositories', and answers it with its signing secret, which no later read shows; takes webhooks.manage there. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). Its signing secret and its headers' values are sealed with the installation's secrets key: without one, it is refused (CONFLICT, secrets_key.missing). A place keeps at most 20 webhooks (CONFLICT, webhook.too_many)."
   createWebhook(organizationID: ID!, repositoryID: ID, input: NewWebhook!): SignedWebhook!
-  "Replaces the URL, events, body format and headers of one of the organization's webhooks, its repositories' included; a header without a value keeps the one it has. Takes webhooks.manage on it. With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
+  "Replaces the URL, events, body format and headers of one of the organization's webhooks, its repositories' included; a header without a value keeps the one it has. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
   updateWebhook(organizationID: ID!, id: ID!, input: WebhookChange!, expectedVersion: Int): Webhook!
   "Deletes a webhook and its deliveries, and answers true; takes webhooks.manage on it. With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
   deleteWebhook(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
@@ -14285,7 +14285,7 @@ type Webhook {
   "Who last changed it; null once they are gone."
   updatedByID: ID
   updatedAt: Time!
-  "A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. first is 1 to 100."
+  "A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). first is 1 to 100."
   deliveries(first: Int! = 30, after: String): WebhookDeliveryPage!
 }
 

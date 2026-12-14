@@ -2679,7 +2679,7 @@ type Webhook struct {
 	// Who last changed it; null once they are gone.
 	UpdatedByID *string   `json:"updatedByID,omitempty"`
 	UpdatedAt   time.Time `json:"updatedAt"`
-	// A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. first is 1 to 100.
+	// A page of its deliveries, newest first, kept 30 days; from the newest or from after, where the previous page's nextCursor says the next one starts. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). first is 1 to 100.
 	Deliveries *WebhookDeliveryPage `json:"deliveries"`
 }
 
