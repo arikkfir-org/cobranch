@@ -78,13 +78,19 @@ export function commitReviews(path, c, can, fail, drafting) {
   return card;
 }
 
-// reviewItem is a review (Review): its reviewer, Agent for an agent and Not a person for a key, the commit and when,
-// its state, and its body beneath.
+// notPersonTitles say whether the approvals of a reviewer that is not a person count, by its kind.
+const notPersonTitles = {
+  api_key: "An API key's approval counts towards required approvals, as a person's does",
+  job: "A job's approval doesn't count towards required approvals",
+};
+
+// reviewItem is a review (Review): its reviewer, Agent for an agent and Not a person for a key or a job, the commit and
+// when, its state, and its body beneath.
 function reviewItem(c, r, older) {
   const reviewer = r.reviewer;
   const agent = reviewer && agents.has(reviewer.id);
   const kind = agent ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent")
-    : r.byPerson ? null : h("span", { class: "tag", title: "Only people's and the AI reviewer's approvals count towards required approvals" }, "Not a person");
+    : r.byPerson ? null : h("span", { class: "tag", title: notPersonTitles[r.reviewerKind] || notPersonTitles.job }, "Not a person");
   return h("li", { class: "review" + (older ? " earlier" : "") },
     h("div", { class: "review-header" }, reviewer ? principalAvatar(reviewer, 24, !agent && !r.byPerson) : null,
       h("strong", { class: "review-who" }, reviewer ? reviewer.displayName : "A principal since gone"), kind,

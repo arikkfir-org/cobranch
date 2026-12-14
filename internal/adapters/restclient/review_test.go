@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/reviewer"
 )
@@ -59,11 +60,11 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // reviews answers the commit's reviews in two pages.
 func (a *codeAPI) reviews(w http.ResponseWriter, cursor string) {
-	page := []Review{{Id: uuid.New(), Sha: reviewedSHA, State: "approved", Body: "One.", ByPerson: true, SubmittedAt: time.Unix(1, 0).UTC()}}
+	page := []Review{{Id: uuid.New(), Sha: reviewedSHA, State: "approved", Body: "One.", ByPerson: true, ReviewerKind: "user", SubmittedAt: time.Unix(1, 0).UTC()}}
 	if cursor == "" {
 		w.Header().Set("Link", `<?cursor=second&limit=100>; rel="next"`)
 	} else {
-		page[0].Body, page[0].Reviewer = "Two.", &Principal{Id: agentID, DisplayName: "AI reviewer"}
+		page[0].Body, page[0].Reviewer, page[0].ByPerson, page[0].ReviewerKind = "Two.", &Principal{Id: agentID, DisplayName: "AI reviewer"}, false, "agent"
 	}
 	answer(w, http.StatusOK, map[string]any{"reviews": page})
 }
@@ -129,7 +130,8 @@ func TestReviewerReads(t *testing.T) {
 		t.Errorf("Tree() = %+v, %v", tree, err)
 	}
 	reviews, err := c.Reviews(ctx, "acme", "website", reviewedSHA)
-	if err != nil || len(reviews) != 2 || reviews[0].Body != "One." || reviews[0].Reviewer != nil || reviews[1].Reviewer == nil || reviews[1].Reviewer.ID != agentID {
+	if err != nil || len(reviews) != 2 || reviews[0].Body != "One." || reviews[0].Reviewer != nil || reviews[0].ReviewerKind != auth.KindUser ||
+		reviews[1].Reviewer == nil || reviews[1].Reviewer.ID != agentID || reviews[1].ReviewerKind != auth.KindAgent {
 		t.Errorf("Reviews() = %+v, %v", reviews, err)
 	}
 }

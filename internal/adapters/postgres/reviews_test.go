@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/repos"
@@ -21,7 +22,7 @@ func TestCodeStoreSubmitReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if changes.Reviewer == nil || changes.Reviewer.ID != f.max || changes.Reviewer.DisplayName == "" || !changes.ByPerson || changes.SHA != f.shaD ||
+	if changes.Reviewer == nil || changes.Reviewer.ID != f.max || changes.Reviewer.DisplayName == "" || changes.ReviewerKind != auth.KindUser || changes.SHA != f.shaD ||
 		changes.State != code.ReviewChangesRequested || changes.Body != "Rename the handler" || changes.SubmittedAt.IsZero() {
 		t.Fatalf("SubmitReview() = %+v", changes)
 	}
