@@ -129,8 +129,8 @@ The MCP server keeps nothing between calls, so any replica answers any call.
   and timestamps, as structured content. Both schemas are read from the API's document when the server starts, so the
   document stays the one place that says them. A model that has seen a branch from one tool recognizes it from another.
 - **Results stay small.** A list is one page, and a page with one after it answers `nextCursor` beside its items, to
-  pass back as `cursor`; a log is its tail unless a range is asked for; a diff can be held to named paths. A file is its
-  text up to 1 MiB today, and a line range once the REST API takes one.
+  pass back as `cursor`, alone: it holds the page's filters and size too; a log is its tail unless a range is asked for;
+  a diff can be held to named paths. A file is its text up to 1 MiB today, and a line range once the REST API takes one.
 - **A refusal is a tool error Claude can act on:** the REST problem's `code` and detail, such as `branch.not_ready` with
   what the merge still needs. An object the key can't see is `not_found`, as in REST.
 - **Writes carry the version they were decided on.** A tool that changes an object takes the `version` its read

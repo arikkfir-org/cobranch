@@ -57,7 +57,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
 
-A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page.
+A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
 ## When it doesn't work
 

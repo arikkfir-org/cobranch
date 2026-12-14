@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net/http"
@@ -69,8 +70,10 @@ func (c caller) call(ctx context.Context, authorization string, r request) (answ
 	return answer{status: resp.StatusCode, body: read, nextCursor: nextCursor(resp.Header.Values("Link"))}, nil
 }
 
-// nextCursor is the cursor of the page after the one whose Link headers are links: the cursor parameter of the link
-// whose relation is next, as the REST API writes it (<?cursor=...>; rel="next"), or "" on the last page.
+// nextCursor is the cursor of the page after the one whose Link headers are links: the whole query of the link whose
+// relation is next, as the REST API writes it (<?cursor=...&limit=...>; rel="next"), encoded as one opaque string, or
+// "" on the last page. The REST API's next link repeats the page's filters and size beside its cursor, and its cursor
+// means nothing without them, so a tool's cursor carries them all: a client passes it back alone.
 func nextCursor(links []string) string {
 	for _, link := range links {
 		target, relation, found := strings.Cut(link, ">;")
@@ -78,10 +81,24 @@ func nextCursor(links []string) string {
 			continue
 		}
 		parsed, err := url.Parse(strings.TrimPrefix(target, "<"))
-		if err != nil {
+		if err != nil || !parsed.Query().Has("cursor") {
 			return ""
 		}
-		return parsed.Query().Get("cursor")
+		return base64.RawURLEncoding.EncodeToString([]byte(parsed.RawQuery))
 	}
 	return ""
+}
+
+// pageQuery is the query that cursor, a tool's nextCursor, stands for, and whether cursor is one: any other string is
+// a cursor of the REST API's own, which goes to it as it is.
+func pageQuery(cursor string) (url.Values, bool) {
+	decoded, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return nil, false
+	}
+	query, err := url.ParseQuery(string(decoded))
+	if err != nil || !query.Has("cursor") {
+		return nil, false
+	}
+	return query, true
 }

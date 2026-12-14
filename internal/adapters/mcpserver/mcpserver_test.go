@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -289,25 +290,29 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 	}
 }
 
+// toolCall is a call of a tool against a fake REST API that answers answer at at, with the request the REST API
+// must see, nil for none, and the result or the error the tool must answer.
+type toolCall struct {
+	name       string
+	tool       string
+	arguments  map[string]any
+	answer     fakeAnswer
+	at         string
+	wantCall   *seen
+	wantResult string
+	wantError  string
+}
+
 func TestToolsCallTheRESTAPIAsTheCaller(t *testing.T) {
 	t.Parallel()
 	problem := `{"type":"about:blank","title":"Not Found","status":404,"code":"repository.not_found","requestID":"r1"}`
-	tests := []struct {
-		name       string
-		tool       string
-		arguments  map[string]any
-		answer     fakeAnswer
-		at         string
-		wantCall   *seen
-		wantResult string
-		wantError  string
-	}{
+	tests := []toolCall{
 		{name: "a read with a query", tool: "read_file", arguments: map[string]any{"org": "acme", "repo": "api", "path": "docs/read me.md", "ref": "feature/x"},
 			at: "GET /v1/orgs/acme/repos/api/blob", answer: fakeAnswer{status: 200, body: `{"path":"docs/read me.md","text":"hello"}`},
 			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/blob?path=docs%2Fread+me.md&ref=feature%2Fx"}, wantResult: `{"path":"docs/read me.md","text":"hello"}`},
 		{name: "a page with one after it", tool: "list_commits", arguments: map[string]any{"org": "acme", "repo": "api", "limit": 2},
 			at: "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, link: `<?cursor=abc&limit=2>; rel="next"`, body: `{"commits":[]}`},
-			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?limit=2"}, wantResult: `{"commits":[],"nextCursor":"abc"}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?limit=2"}, wantResult: `{"commits":[],"nextCursor":"` + pageCursor("cursor=abc&limit=2") + `"}`},
 		{name: "a creation with a body", tool: "create_repository", arguments: map[string]any{"org": "acme", "slug": "api", "name": "API"},
 			at: "POST /v1/orgs/acme/repos", answer: fakeAnswer{status: 201, body: `{"slug":"api"}`},
 			wantCall: &seen{method: "POST", target: "/v1/orgs/acme/repos", body: `{"name":"API","slug":"api"}`}, wantResult: `{"slug":"api"}`},
@@ -321,6 +326,33 @@ func TestToolsCallTheRESTAPIAsTheCaller(t *testing.T) {
 			wantError: "the tool takes no argument waitSeconds"},
 		{name: "a required argument left out", tool: "read_file", arguments: map[string]any{"org": "acme", "repo": "api"}, wantError: "argument path is required"},
 	}
+	checkCalls(t, tests)
+}
+
+func TestToolsPageByTheirCursor(t *testing.T) {
+	t.Parallel()
+	checkCalls(t, []toolCall{
+		{name: "the next page of a filtered list, by its cursor alone", tool: "list_commits",
+			arguments: map[string]any{"org": "acme", "repo": "api", "cursor": pageCursor("cursor=abc&limit=2&parents=all&path=docs&q=fix")},
+			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc&limit=2&parents=all&path=docs&q=fix"}, wantResult: `{"commits":[]}`},
+		{name: "the next page's cursor wins over repeated arguments", tool: "list_commits",
+			arguments: map[string]any{"org": "acme", "repo": "api", "limit": 5, "q": "other", "cursor": pageCursor("cursor=abc&limit=2&q=fix")},
+			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc&limit=2&q=fix"}, wantResult: `{"commits":[]}`},
+		{name: "a cursor holds only what the tool takes", tool: "list_commits",
+			arguments: map[string]any{"org": "acme", "repo": "api", "cursor": pageCursor("cursor=abc&waitSeconds=30&other=1")},
+			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc"}, wantResult: `{"commits":[]}`},
+		{name: "a cursor of the REST API's own goes as it is", tool: "list_commits", arguments: map[string]any{"org": "acme", "repo": "api", "cursor": "abc", "q": "fix"},
+			at: "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
+			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc&q=fix"}, wantResult: `{"commits":[]}`},
+	})
+}
+
+// checkCalls makes each of tests' calls as an API key and fails t where its result or the REST API's request differs.
+func checkCalls(t *testing.T, tests []toolCall) {
+	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -361,4 +393,9 @@ func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError st
 	if structured, _ := json.Marshal(got.StructuredContent); got.IsError || text != wantResult || string(structured) != wantResult {
 		t.Errorf("the result is error %t, text %q, structured %s; want %s", got.IsError, text, structured, wantResult)
 	}
+}
+
+// pageCursor is the tools' cursor for the page that query, a next link's, asks for.
+func pageCursor(query string) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(query))
 }

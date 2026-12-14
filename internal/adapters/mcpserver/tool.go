@@ -129,7 +129,7 @@ func answerSchema(spec *openapi3.T, operation *openapi3.Operation) (map[string]a
 			return nil, nil
 		}
 		if _, paged := response.Value.Headers["Link"]; paged {
-			properties["nextCursor"] = map[string]any{"type": "string", "description": "The cursor of the next page, to pass as cursor; absent on the last page."}
+			properties["nextCursor"] = map[string]any{"type": "string", "description": "The cursor of the next page, to pass as cursor, alone or with the same arguments: it holds the page's filters and size too. Absent on the last page."}
 		}
 		return object, nil
 	}
@@ -318,6 +318,7 @@ func (b boundTool) request(encoded json.RawMessage) (request, error) {
 	for unknown := range given {
 		return request{}, fmt.Errorf("the tool takes no argument %s", unknown)
 	}
+	r.query = b.page(r.query)
 	if takesBody {
 		var err error
 		if r.body, err = json.Marshal(body); err != nil {
@@ -325,6 +326,22 @@ func (b boundTool) request(encoded json.RawMessage) (request, error) {
 		}
 	}
 	return r, nil
+}
+
+// page is the query of the page that query asks for: where its cursor is a tool's nextCursor, the query that cursor
+// stands for, held to the query parameters the tool takes, in place of the call's own; otherwise query as it is.
+func (b boundTool) page(query url.Values) url.Values {
+	next, found := pageQuery(query.Get("cursor"))
+	if !found {
+		return query
+	}
+	paged := url.Values{}
+	for _, a := range b.arguments {
+		if a.in == openapi3.ParameterInQuery && next.Has(a.name) {
+			paged.Set(a.name, next.Get(a.name))
+		}
+	}
+	return paged
 }
 
 // text is a JSON value as a path or a query carries it: a string's characters, and anything else as JSON writes it.
