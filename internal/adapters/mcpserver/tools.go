@@ -6,7 +6,7 @@ import "slices"
 // coverage test as one no outside client calls or one still to come, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -252,6 +252,93 @@ var jobTools = []Tool{
 // in pages rather than all at once.
 var logLines = map[string]Default{"lineCount": {Value: 200,
 	Description: "How many lines to read of the log, or of each log, at most: from fromLine, or else its last ones. 200 when left out, with or without fromLine: ask for more, or read on from a later fromLine."}}
+
+// organizationTools run organizations and what the caller holds in them: an organization's settings, visibility and
+// figures, its members, roles, invitations, join requests and API keys, the caller's own account, and the
+// installation's home.
+var organizationTools = []Tool{
+	{Name: "create_organization", Operation: "createOrganization",
+		Description: "Creates an organization with the caller its first Owner; takes orgs.create. Its slug names it in every other tool."},
+	{Name: "get_organization", Operation: "getOrganization",
+		Description: "An organization by its slug or an old slug of its: its name, settings, visibility, issue key and what the caller may do there."},
+	{Name: "update_organization", Operation: "updateOrganization",
+		Description: "Changes an organization's name, slug, membership role, sign-in providers, issue key or whether it takes join requests; takes org.manage. ifMatch is the etag get_organization answered."},
+	{Name: "delete_organization", Operation: "deleteOrganization",
+		Description: "Deletes an organization with everything it holds, for everyone, at once; nothing brings it back. Takes org.manage; ifMatch is the etag get_organization answered."},
+	{Name: "set_organization_visibility", Operation: "setOrganizationVisibility",
+		Description: "Turns an organization public or private; takes org.manage. Public needs an installation that allows it and a clean, current publication check; private takes every repository private with it. ifMatch is the organization's etag."},
+	{Name: "leave_organization", Operation: "leaveOrganization", Description: "Leaves an organization, dropping every role the caller holds there; its last Owner can't."},
+	{Name: "get_organization_overview", Operation: "getOrganizationOverview",
+		Description: "How an organization's work stands and what it did over a period of days: members, repositories, agents, open issues, Ready and Blocked branches, tasks, runs, and each day's and repository's share."},
+	{Name: "list_organization_activity", Operation: "listOrganizationActivity",
+		Description: "A page of what happened in an organization's repositories the caller reads, newest first: pushes, merges into main, reviews, deliveries, new repositories, mirrors' troubles, branches deleted for good."},
+	{Name: "list_branches_needing_attention", Operation: "listOrganizationAttention",
+		Description: "The organization's branches that need the caller, at most 20: Blocked ones they wrote to fix, others' heads to review, Ready ones to merge, and Processing ones of theirs to watch."},
+	{Name: "get_organization_usage", Operation: "getOrganizationUsage",
+		Description: "What an organization takes of what its limits cap, such as repositories and Git data, each against its limit, with each repository's Git data."},
+	{Name: "get_organization_spend", Operation: "getOrganizationSpend",
+		Description: "What an organization's agents spent in a month: each agent's tasks and their cost, its costliest tasks, and what each model's calls read, wrote and cost."},
+	// Members and roles.
+	{Name: "list_members", Operation: "listMembers", Description: "An organization's members, each with the roles they hold there."},
+	{Name: "remove_member", Operation: "removeMember",
+		Description: "Removes a member from an organization with every role they hold; takes org.members.manage and every permission of those roles."},
+	{Name: "grant_member_role", Operation: "grantRole",
+		Description: "Gives a member one of the organization's roles, by its ID from list_roles; takes org.grants.manage and every permission of the role."},
+	{Name: "revoke_member_role", Operation: "revokeRole",
+		Description: "Takes a role from a member; takes org.grants.manage and every permission of the role. The last Owner keeps Owner."},
+	{Name: "list_roles", Operation: "listRoles", Description: "The roles an organization grants, the built-in ones first and then its own, each with its permissions."},
+	{Name: "create_role", Operation: "createRole",
+		Description: "Defines a custom role of an organization from permissions list_permissions names at scope organization; takes org.grants.manage and every permission it lists."},
+	{Name: "update_role", Operation: "updateRole",
+		Description: "Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists."},
+	{Name: "delete_role", Operation: "deleteRole",
+		Description: "Deletes a custom role nobody holds and that isn't the organization's membership role, cancelling the invitations that offered it; takes org.grants.manage and every permission of the role."},
+	{Name: "list_permissions", Operation: "listPermissions", Description: "The permissions a role granted at a scope may hold, from the catalog, each with what it allows."},
+	// Invitations and join requests.
+	{Name: "invite_member", Operation: "invite",
+		Description: "Invites an email address to an organization, with the membership role or another; takes org.members.manage, and a role other than the membership role takes org.grants.manage and every permission of the role too."},
+	{Name: "list_invitations", Operation: "listInvitations", Description: "An organization's invitations that wait for an answer, oldest first; takes org.members.manage."},
+	{Name: "cancel_invitation", Operation: "cancelInvitation", Description: "Cancels an invitation that waits; takes org.members.manage."},
+	{Name: "list_my_invitations", Operation: "listMyInvitations", Description: "The invitations waiting for the caller's verified email addresses, oldest first."},
+	{Name: "accept_invitation", Operation: "acceptInvitation", Description: "Joins an organization through an invitation to one of the caller's verified email addresses."},
+	{Name: "decline_invitation", Operation: "declineInvitation", Description: "Declines an invitation to one of the caller's verified email addresses."},
+	{Name: "request_to_join", Operation: "requestToJoin",
+		Description: "Asks to join an organization by its slug, with a note for its managers; one that takes no requests answers not found."},
+	{Name: "list_join_requests", Operation: "listJoinRequests", Description: "The requests to join an organization that wait, oldest first; takes org.members.manage."},
+	{Name: "approve_join_request", Operation: "approveJoinRequest",
+		Description: "Makes a requester a member, with the membership role or another; takes org.members.manage, and a role other than the membership role takes org.grants.manage and every permission of the role too."},
+	{Name: "decline_join_request", Operation: "declineJoinRequest", Description: "Declines a request to join that waits; takes org.members.manage."},
+	{Name: "list_my_join_requests", Operation: "listMyJoinRequests", Description: "The caller's requests to join organizations that still wait, oldest first."},
+	// API keys: an organization's principals for scripts and services, which only a person makes or changes.
+	{Name: "list_api_keys", Operation: "listAPIKeys", Description: "An organization's API keys by name, each with its roles and secrets; takes org.principals.manage."},
+	{Name: "create_api_key", Operation: "createAPIKey",
+		Description: "Makes an API key holding roles at an organization and answers its first secret, shown this once; takes org.principals.manage, and org.grants.manage and every permission of its roles. Only a person makes keys."},
+	{Name: "delete_api_key", Operation: "deleteAPIKey",
+		Description: "Deletes an API key with its secrets and grants, so every call with it fails; takes org.principals.manage and every permission of its roles."},
+	{Name: "grant_api_key_role", Operation: "grantAPIKeyRole",
+		Description: "Gives an API key another role at its organization; takes org.principals.manage, org.grants.manage and every permission of the role. Only a person changes a key's roles."},
+	{Name: "revoke_api_key_role", Operation: "revokeAPIKeyRole",
+		Description: "Takes a role from an API key, as granting it does; a key's last role stays, so delete the key instead."},
+	{Name: "rotate_api_key", Operation: "rotateAPIKey",
+		Description: "Gives an API key a new secret, shown this once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage."},
+	{Name: "revoke_api_key_secret", Operation: "revokeAPIKeySecret",
+		Description: "Revokes one of an API key's secrets; a key with no live secret fails every call until rotated. Takes org.principals.manage."},
+	// The caller's own account.
+	{Name: "get_my_preferences", Operation: "getMyPreferences", Description: "How Cobranch looks to the caller, such as the Console's theme; only a person has preferences."},
+	{Name: "update_my_preferences", Operation: "updateMyPreferences",
+		Description: "Changes the caller's preferences named, such as theme. ifMatch is the etag get_my_preferences answered, or *."},
+	{Name: "get_my_usage", Operation: "getMyUsage", Description: "What the caller takes of what their own limits cap, such as the organizations they created, each against its limit."},
+	{Name: "list_my_sessions", Operation: "listMySessions", Description: "The caller's live sign-in sessions, newest first."},
+	{Name: "revoke_my_session", Operation: "revokeMySession", Description: "Ends one of the caller's sign-in sessions, which signs that browser out."},
+	{Name: "list_my_tokens", Operation: "listMyTokens", Description: "The caller's personal tokens that are not revoked, expired ones too, newest first."},
+	{Name: "revoke_my_token", Operation: "revokeMyToken", Description: "Revokes one of the caller's personal tokens, so every call with it fails."},
+	{Name: "list_my_ssh_keys", Operation: "listMySSHKeys", Description: "The SSH keys the caller pushes and fetches with, newest first."},
+	// The installation.
+	{Name: "get_home", Operation: "getHome",
+		Description: "The installation's home as the caller sees it: the repositories they read through a grant of their own, and public ones, each group latest pushed first."},
+	{Name: "get_installation", Operation: "getInstallation", Description: "What the installation allows of public organizations and repositories."},
+	{Name: "get_version", Operation: "getVersion", Description: "The version of Cobranch that serves the installation."},
+}
 
 // webhookTools manage the webhooks Cobranch posts an organization's or a repository's events to, such as a Claude
 // routine's API trigger, and read how each post went.

@@ -112,6 +112,27 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 
 A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Resolving a thread and editing or deleting a message take `ifMatch`: its `version`, as a list of threads shows it, or its `etag`. Reading a branch's chat takes `repo.read` and writing in it `messages.post`, and resolving another's thread or deleting another's message `messages.moderate`; an issue's takes `issues.read`, `issues.write` and `issues.manage`; submitting a review takes `reviews.submit`.
 
+### Organizations, members and keys
+
+| Tool | What it does |
+| --- | --- |
+| `create_organization`, `get_organization`, `update_organization`, `delete_organization` | Creates an organization; reads one with its settings; changes its name, slug, membership role, sign-in providers, issue key or whether it takes join requests; deletes it with everything it holds |
+| `set_organization_visibility`, `leave_organization` | Turns an organization public or private; leaves it |
+| `get_organization_overview`, `list_organization_activity`, `list_branches_needing_attention` | How its work stands over a period of days; what happened in its repositories; the branches that need the caller |
+| `get_organization_usage`, `get_organization_spend` | What it takes of its limits; what its agents spent in a month |
+| `list_members`, `remove_member`, `grant_member_role`, `revoke_member_role` | Its members with their roles; removes one; gives or takes a role |
+| `list_roles`, `create_role`, `update_role`, `delete_role`, `list_permissions` | Its roles, built-in and custom; defines, redefines and deletes a custom one; the permissions a role may hold |
+| `invite_member`, `list_invitations`, `cancel_invitation` | Invites an email address; the invitations that wait; cancels one |
+| `list_my_invitations`, `accept_invitation`, `decline_invitation` | The caller's invitations; joins through one or declines it |
+| `request_to_join`, `list_join_requests`, `approve_join_request`, `decline_join_request`, `list_my_join_requests` | Asks to join; the requests that wait; approves or declines one; the caller's own |
+| `list_api_keys`, `create_api_key`, `delete_api_key` | An organization's API keys with their roles and secrets; makes one, answering its secret once; deletes one |
+| `grant_api_key_role`, `revoke_api_key_role`, `rotate_api_key`, `revoke_api_key_secret` | Gives or takes a key's role; gives it a new secret beside the old; revokes a secret |
+| `get_my_preferences`, `update_my_preferences`, `get_my_usage` | The caller's preferences, such as the Console's theme; changes them; what the caller takes of their own limits |
+| `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens and SSH keys; ends a session; revokes a token |
+| `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |
+
+Each takes the permission the REST API's operation takes, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
+
 ### Webhooks
 
 | Tool | What it does |

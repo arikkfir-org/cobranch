@@ -271,6 +271,7 @@ paths:
         - name: id
           in: path
           required: true
+          description: The session's ID, as the user's sessions list it.
           schema:
             type: string
             format: uuid
@@ -336,6 +337,7 @@ paths:
         - name: id
           in: path
           required: true
+          description: The token's ID, as the user's tokens list it.
           schema:
             type: string
             format: uuid
@@ -732,6 +734,7 @@ paths:
         - name: scope
           in: query
           required: true
+          description: Where the role is granted; organization, the one scope a role is defined at.
           schema:
             type: string
             enum: [organization]
@@ -774,6 +777,7 @@ paths:
                   description: 2 to 39 lowercase letters, digits and single hyphens, unique among organizations and their old slugs.
                 name:
                   type: string
+                  description: The name people read, such as Acme Inc.
       responses:
         "201":
           description: The organization.
@@ -1211,6 +1215,7 @@ paths:
                 roleID:
                   type: string
                   format: uuid
+                  description: The role's ID, among the organization's roles.
       responses:
         "204":
           description: Granted.
@@ -1348,7 +1353,7 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: deleteRole
-      summary: Deletes a custom role nobody holds, cancelling the invitations that offered it; takes org.grants.manage and every permission of the role.
+      summary: Deletes a custom role nobody holds and that isn't the organization's membership role, cancelling the invitations that offered it; takes org.grants.manage and every permission of the role.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/role"
@@ -1518,6 +1523,7 @@ paths:
                 roleID:
                   type: string
                   format: uuid
+                  description: The role's ID, among the organization's roles.
       responses:
         "204":
           description: Granted.
@@ -2544,6 +2550,7 @@ paths:
               properties:
                 email:
                   type: string
+                  description: The email address invited; whoever verifies it in their account may accept.
                 roleID:
                   type: string
                   format: uuid
@@ -10830,6 +10837,7 @@ components:
       name: role
       in: path
       required: true
+      description: A role's ID, among the organization's roles.
       x-go-name: RoleID
       schema:
         type: string
@@ -10864,6 +10872,7 @@ components:
       name: id
       in: path
       required: true
+      description: The ID of the object the path names, such as an invitation or a session, as its list answers it.
       schema:
         type: string
         format: uuid
@@ -11027,9 +11036,9 @@ components:
           enum: [sign-in, home, welcome, settings, help, help.components, connect, organization, organization.members,
             organization.roles, organization.api-keys, organization.settings, organization.new-repository, organization.issues,
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
-            organization.secrets, organization.publication, organization.usage, organization.artifacts, repository.code, repository.file,
+            organization.secrets, organization.webhooks, organization.publication, organization.usage, organization.artifacts, repository.code, repository.file,
             repository.commits, repository.commit, repository.branches, repository.branch, repository.changes,
-            repository.runs, repository.environments, repository.issues, repository.secrets, repository.mirrors, repository.publication, repository.access, repository.settings, repository.artifacts,
+            repository.runs, repository.environments, repository.issues, repository.secrets, repository.mirrors, repository.webhooks, repository.publication, repository.access, repository.settings, repository.artifacts,
             repository.agents]
         navigation:
           type: string
@@ -11240,13 +11249,17 @@ components:
       properties:
         slug:
           type: string
+          description: Its new slug, 2 to 39 lowercase letters, digits and single hyphens; the old one keeps leading to it.
         name:
           type: string
+          description: The name people read.
         membershipRoleID:
           type: string
           format: uuid
+          description: The role everyone who joins gets, among the organization's roles.
         acceptsJoinRequests:
           type: boolean
+          description: Whether users may ask to join by its slug.
         providers:
           type: array
           description: The identity providers members may sign in with, by ID. Empty, all of the installation's; left out or null, as before.
@@ -11288,6 +11301,7 @@ components:
         visibility:
           type: string
           enum: [private, public]
+          description: public, which everyone sees while the installation allows public access, and a repository only while its organization is public too; private, which only those granted it see.
     Home:
       type: object
       description: The installation's home as a viewer sees it.
@@ -13714,8 +13728,10 @@ components:
       properties:
         name:
           type: string
+          description: Its name, 1 to 50 characters, unique among the organization's roles.
         description:
           type: string
+          description: What it is for.
         permissions:
           type: array
           description: From the permissions listed at scope organization; at least one.
@@ -13727,10 +13743,13 @@ components:
       properties:
         name:
           type: string
+          description: Its name, 1 to 50 characters, unique among the organization's roles.
         description:
           type: string
+          description: What it is for.
         permissions:
           type: array
+          description: Every permission it holds from now on, from the permissions listed at scope organization; at least one.
           items:
             type: string
     Member:
@@ -15322,6 +15341,7 @@ components:
       properties:
         name:
           type: string
+          description: Its name, 1 to 100 characters.
         roleIDs:
           type: array
           description: The roles the key holds at the organization; at least one.
@@ -15331,8 +15351,10 @@ components:
         expiresAt:
           type: string
           format: date-time
+          description: When its first secret stops working, in the future; not with neverExpires.
         neverExpires:
           type: boolean
+          description: True for a first secret with no end; not with expiresAt.
     APIKeyCreated:
       type: object
       description: A key and a secret of its, which is shown here and never again.
