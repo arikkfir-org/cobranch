@@ -51,10 +51,14 @@ export function checkShort(b, c) {
   return plural(c.count, "commit") + " behind " + b.base;
 }
 
+// reviewingCheck is b's check that waits for the AI reviewer's review of its head: its approval, where required, or
+// approvals that fall short, which its approval counts toward.
+export const reviewingCheck = (b) => b.checks.find((c) => (c.kind === "ai" || c.kind === "approvals") && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
+
 // processingWhat names what keeps b Processing, in a few words.
 export function processingWhat(b) {
   const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
-  const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
+  const reviewing = reviewingCheck(b);
   if (running) return running.name + " " + annotationStatuses[running.status].word.toLowerCase();
   return reviewing ? "AI review " + aiCheckStates[reviewing.aiState].word.toLowerCase() : "processing its last push";
 }
