@@ -200,13 +200,16 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_branches` | Live branches, or archived ones, with each one's status | `repo.read` |
+| `list_branches` | Live branches, with each one's status | `repo.read` |
 | `get_branch` | One branch: head, status, what a merge needs, description, issue | `repo.read` |
-| `get_branch_diff` | Its diff against its base, whole or for named paths | `repo.read` |
+| `get_branch_diff`, `count_branch_changes` | Its diff against its base, whole or for named paths; how many files and lines it changes | `repo.read` |
+| `get_markdown_diff` | A Markdown file's change between two commits, rendered with its changes marked | `repo.read` |
 | `set_branch_description` | Writes the branch's description | `repo.push` |
 | `link_branch_issue` | Sets or clears the issue the branch works on | `issues.write` |
 | `merge_branch` | Merges a branch that is ready | `repo.merge` |
 | `delete_branch`, `restore_branch` | Deletes a branch, which archives it; restores an archived one | `repo.push` |
+| `list_archived_branches`, `get_archived_branch`, `get_archived_branch_diff`, `count_archived_branch_changes` | Archived branches, by name, person, issue or merge; one by its ID; its diff as archived; its counts | `repo.read` |
+| `delete_archived_branch` | Deletes an archived branch for good | `repo.manage` |
 | `list_annotations` | A commit's annotations | `repo.read` |
 | `set_annotation`, `delete_annotation` | Sets or removes the key's own annotation on a commit | `annotations.write` |
 

@@ -395,8 +395,8 @@ func checkCalls(t *testing.T, tests []toolCall) {
 	}
 }
 
-// checkResult fails t unless got is the object wantResult, as text and as structured content, or, when wantError is
-// set, an error whose text holds it.
+// checkResult fails t unless got is the object wantResult, as text and as structured content, or the text wantResult
+// alone for an answer without an object, or, when wantError is set, an error whose text holds it.
 func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError string) {
 	t.Helper()
 	text := got.Content[0].(*mcp.TextContent).Text
@@ -406,7 +406,12 @@ func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError st
 		}
 		return
 	}
-	if structured, _ := json.Marshal(got.StructuredContent); got.IsError || text != wantResult || string(structured) != wantResult {
+	structured, _ := json.Marshal(got.StructuredContent) // the SDK decoded it from JSON
+	if got.StructuredContent == nil {
+		// An answer without an object, as a deletion's, is its text alone.
+		structured = []byte(text)
+	}
+	if got.IsError || text != wantResult || string(structured) != wantResult {
 		t.Errorf("the result is error %t, text %q, structured %s; want %s", got.IsError, text, structured, wantResult)
 	}
 }

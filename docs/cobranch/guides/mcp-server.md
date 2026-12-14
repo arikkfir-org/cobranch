@@ -1,6 +1,6 @@
 # Connecting Claude to Cobranch
 
-Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, and creates repositories. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
+Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or any other MCP client, works in an installation directly: it finds repositories, reads their code and history, creates repositories, and takes branches from push to merge. This guide connects a client with an API key; the [design](../designs/mcp-server.md) says why it is built this way and what comes next.
 
 ```mermaid
 sequenceDiagram
@@ -56,6 +56,16 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `blame_file` | Which commit last changed each line of a file |
 | `list_commits`, `get_commit`, `get_commit_diff` | History of a branch or a path; one commit; its change |
 | `list_tags` | A repository's tags |
+| `list_branches`, `get_branch` | A repository's live branches; one of them, Cobranch's pull request: its head, status, checks, what a merge still needs, description and issue |
+| `get_branch_diff`, `count_branch_changes` | A branch's change against `main`, file by file; how many files and lines it changes |
+| `get_markdown_diff` | A Markdown file's change between two commits, rendered with what changed marked |
+| `set_branch_description` | Writes a branch's description, as a pull request's |
+| `merge_branch` | Merges a Ready branch into `main` |
+| `delete_branch`, `restore_branch` | Deletes a branch's ref, which archives it; brings an archived branch back |
+| `list_archived_branches`, `get_archived_branch` | A repository's archived branches; one of them, by its ID |
+| `get_archived_branch_diff`, `count_archived_branch_changes` | An archived branch's change as it was when archived; its counts |
+| `delete_archived_branch` | Deletes an archived branch for good |
+| `list_annotations`, `set_annotation`, `delete_annotation` | A commit's annotations, its checks; sets or deletes the caller's own |
 
 A page of a list that has another after it answers `nextCursor`: pass it as `cursor` for the next page. It holds the page's filters and size too, so it is enough alone, and it wins over arguments repeated beside it.
 
