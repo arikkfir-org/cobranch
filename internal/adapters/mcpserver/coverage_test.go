@@ -31,52 +31,8 @@ var exemptOperations = map[string]string{
 	"uploadManifests":             "a delivery's pod uploads its render with the delivery's own token",
 }
 
-// pendingOperations are the REST operations whose tools are still to come, each with the group of tools that will
-// perform it. An operation leaves the list as its tool arrives; the list ends empty.
-var pendingOperations = map[string]string{
-	// The rest of the API.
-	"addArtifactVersion":         "rest",
-	"assignTask":                 "rest",
-	"cancelTask":                 "rest",
-	"createAgent":                "rest",
-	"createArtifact":             "rest",
-	"createOrganizationArtifact": "rest",
-	"deleteAgent":                "rest",
-	"deleteArtifact":             "rest",
-	"getAgent":                   "rest",
-	"getArtifact":                "rest",
-	"getArtifactAccess":          "rest",
-	"getArtifactVersion":         "rest",
-	"getArtifactVersionRaw":      "rest",
-	"getModel":                   "rest",
-	"getModelProvider":           "rest",
-	"getRaw":                     "rest",
-	"getTask":                    "rest",
-	"getTranscriptEntry":         "rest",
-	"listAgents":                 "rest",
-	"listArtifactVersions":       "rest",
-	"listArtifacts":              "rest",
-	"listModelProviders":         "rest",
-	"listModels":                 "rest",
-	"listMyArtifactAccess":       "rest",
-	"listOrganizationArtifacts":  "rest",
-	"listTasks":                  "rest",
-	"listTranscript":             "rest",
-	"removeModel":                "rest",
-	"removeModelProvider":        "rest",
-	"setAgentImage":              "rest",
-	"setAgentModel":              "rest",
-	"setAgentSecrets":            "rest",
-	"setModel":                   "rest",
-	"setModelProvider":           "rest",
-	"shareArtifact":              "rest",
-	"unshareArtifact":            "rest",
-	"updateAgent":                "rest",
-	"updateArtifact":             "rest",
-}
-
-// TestEveryOperationIsAccountedFor holds the tools to the REST API: each of its operations is a tool's, exempt or
-// pending, and in one of them alone, so an operation added to the API fails here until someone decides its tool.
+// TestEveryOperationIsAccountedFor holds the tools to the REST API: each of its operations is a tool's or exempt,
+// and not both, so an operation added to the API fails here until someone decides its tool.
 func TestEveryOperationIsAccountedFor(t *testing.T) {
 	t.Parallel()
 	spec, err := contract()
@@ -92,16 +48,16 @@ func TestEveryOperationIsAccountedFor(t *testing.T) {
 	performed := performedOperations(t)
 	for operation := range operations {
 		count := 0
-		for _, listed := range []map[string]string{performed, exemptOperations, pendingOperations} {
+		for _, listed := range []map[string]string{performed, exemptOperations} {
 			if listed[operation] != "" {
 				count++
 			}
 		}
 		if count != 1 {
-			t.Errorf("operation %s is listed %d times among the tools, exemptOperations and pendingOperations; want once: give it a tool, or list it", operation, count)
+			t.Errorf("operation %s is listed %d times among the tools and exemptOperations; want once: give it a tool, or exempt it", operation, count)
 		}
 	}
-	for _, listed := range []map[string]string{performed, exemptOperations, pendingOperations} {
+	for _, listed := range []map[string]string{performed, exemptOperations} {
 		for operation := range listed {
 			if !operations[operation] {
 				t.Errorf("operation %s is listed, and the REST API has none of that name", operation)

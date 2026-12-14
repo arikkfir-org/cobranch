@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,9 +13,13 @@ import (
 	"strings"
 )
 
-// answerLimit caps how much of a REST answer a tool reads: above the largest the API gives, a file's text of 1 MiB
-// as JSON.
+// answerLimit caps how much of a REST answer a tool reads: above the largest JSON the API gives, a file's text of 1 MiB
+// as JSON. A file's bytes above it are the tool's error.
 const answerLimit = 16 << 20
+
+// errAnswerTooLarge is the error of an answer over answerLimit, which the tool answers as its error rather than
+// failing the call.
+var errAnswerTooLarge = errors.New("the answer is too large for a tool to read")
 
 // caller calls the REST API under baseURL, its /v1, through client.
 type caller struct {
@@ -75,7 +80,7 @@ func (c caller) call(ctx context.Context, authorization string, r request) (answ
 		return answer{}, fmt.Errorf("reading the REST API's answer to %s %s: %w", r.method, r.path, err)
 	}
 	if len(read) > answerLimit {
-		return answer{}, fmt.Errorf("the REST API's answer to %s %s is over %d bytes", r.method, r.path, answerLimit)
+		return answer{}, fmt.Errorf("the REST API's answer to %s %s is over %d bytes: %w", r.method, r.path, answerLimit, errAnswerTooLarge)
 	}
 	return answer{status: resp.StatusCode, body: read, contentType: resp.Header.Get("Content-Type"), nextCursor: nextCursor(resp.Header.Values("Link")),
 		etag: resp.Header.Get("ETag")}, nil
