@@ -6,14 +6,7 @@ import { capitalized, fromNow } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { render } from "./router.js";
-
-// eventKinds are the events a webhook may want, by the API's name and as the Console labels them, in the order its
-// Events field lists them: down the first column, then the second.
-export const eventKinds = [
-  ["push", "Push"], ["branch.merged", "Branch merged"], ["branch.status_changed", "Branch status changed"], ["review.submitted", "Review submitted"],
-  ["message.posted", "Message posted"], ["issue.changed", "Issue changed"], ["run.ended", "Run ended"], ["delivery.ended", "Delivery ended"],
-];
-const kindLabels = new Map(eventKinds);
+import { clock, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, webhookBody } from "./webhookdata.js";
 
 // maxHeaders is the most headers a webhook's posts carry, as the API holds them.
 const maxHeaders = 4;
@@ -39,21 +32,10 @@ const hostOf = (url) => {
 const formatOf = (w) => (w.bodyFormat === "text" ? "Wrapped as text" : "Event as JSON") + " · " +
   (w.headerNames.length ? (w.headerNames.length > 1 ? "headers " : "header ") + w.headerNames.join(", ") : "no headers");
 
-// clock is the time of day of at, as a retry's next try names it.
-const clock = (at) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-
-// answered is what the receiver answered a delivery's last try: its status line, which the delivery's reason holds
-// when the post failed, or its code alone, or what went wrong when nothing answered.
-const answered = (d) => {
-  const said = (d.reason || "").replace(/^the receiver answered /, "");
-  if (d.statusCode && said.startsWith(String(d.statusCode))) return said;
-  if (d.statusCode) return String(d.statusCode) + ({ 200: " OK", 201: " Created", 202: " Accepted", 204: " No Content" }[d.statusCode] || "");
-  return said ? "no answer (" + said + ")" : "no answer";
-};
-
-// standings are how a delivery's state reads and in which tone; a pending one tried already is retrying.
-const standingOf = (d) => d.state === "delivered" ? ["Delivered", "success"] : d.state === "failed" ? ["Failed", "danger"]
-  : d.attemptCount ? ["Retrying", "warning"] : ["Pending", "info"];
+// newestDelivery reads the page of a webhook's newest delivery at path, tagged, or answers null when the viewer may not
+// read what the webhook's events carry (403) or the webhook went after its list was read (404): its row then draws
+// without it, as the rest of the list still does.
+const newestDelivery = (path) => readTagged(path).catch((err) => ([403, 404].includes(err.status) ? null : Promise.reject(err)));
 
 // lastDelivery is a webhook's Last delivery cell: how its newest delivery stands and when, or that it has none.
 function lastDelivery(d) {
@@ -63,21 +45,19 @@ function lastDelivery(d) {
   return h("td", {}, h("div", { class: "webhook-last" }, h("span", { class: "badge-quiet tone-" + tone }, word), h("span", { class: "cell-muted" }, at)));
 }
 
-// eventTags are the events a webhook wants as tags, or one that says it wants every event.
-const eventTags = (events) => events.length === eventKinds.length ? h("span", { class: "tag tone-info" }, "Every event")
-  : eventKinds.filter(([kind]) => events.includes(kind)).map(([, label]) => h("span", { class: "tag" }, label));
-
 // webhooksSections lists the webhooks at path, an organization's or a repository's, each with its receiver, how it
 // posts, the events it wants and how its last delivery went, with Add webhook, in actions when the page gives its
 // heading's actions, otherwise beside the section's header, and each row's Deliveries, Change and Delete. A signing
-// secret the API just answered shows above them, once. description is the header's line; fail shows what went wrong
-// reading a webhook's deliveries; follow, when given, hears the path and the ETag of each list it read, the webhooks
-// and each one's newest delivery, for a page that follows them.
+// secret the API just answered shows above them, once. A webhook whose deliveries the viewer may not read draws
+// without its last delivery and Deliveries. description is the header's line; fail shows what went wrong reading a
+// webhook's deliveries; follow, when given, hears the path and the ETag of each list it read, the webhooks and each
+// one's newest delivery, for a page that follows them.
 export async function webhooksSections(org, path, { actions, description, fail, follow }) {
   const item = (w) => "/orgs/" + org.slug + "/webhooks/" + w.id;
   const answer = await readTagged(path);
   const list = answer.data.webhooks;
-  const lasts = await Promise.all(list.map((w) => readTagged(item(w) + "/deliveries?limit=1")));
+  const newest = (w) => item(w) + "/deliveries?limit=1";
+  const lasts = await Promise.all(list.map((w) => newestDelivery(newest(w))));
   const addButton = () => h("button", { class: "btn btn-primary", type: "button", onclick: () => addWebhook(path) }, icon("plus"), "Add webhook");
   if (actions) actions.replaceChildren(addButton());
   const ghost = (label, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick }, label);
@@ -85,14 +65,15 @@ export async function webhooksSections(org, path, { actions, description, fail, 
   const row = (w, i) => h("tr", {},
     h("td", { class: "cell-two-lines" }, h("code", { title: w.url }, w.url), h("span", {}, formatOf(w))),
     h("td", {}, h("div", { class: "webhook-events" }, eventTags(w.events))),
-    lastDelivery(lasts[i].data.deliveries[0]),
-    h("td", { class: "cell-actions" }, ghost("Deliveries", () => showDeliveries(item(w), w).catch(fail)), ghost("Change", () => changeWebhook(item(w), w, ifMatch(w))),
+    lasts[i] ? lastDelivery(lasts[i].data.deliveries[0]) : h("td", {}),
+    h("td", { class: "cell-actions" }, lasts[i] ? ghost("Deliveries", () => showDeliveries(item(w), w).catch(fail)) : null,
+      ghost("Change", () => changeWebhook(item(w), w, ifMatch(w))),
       ghost("Delete", () => openDialog({ title: "Delete the webhook to " + hostOf(w.url) + "?", action: "Delete", danger: true,
         body: h("p", {}, "Cobranch stops posting to it, and its deliveries go with it."),
         submit: () => api("DELETE", item(w), undefined, ifMatch(w)).then(render) }))));
   const header = h("header", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Webhooks"),
     h("p", { class: "section-header-description" }, description)), actions ? null : addButton());
-  if (follow) [[path, answer.tag], ...list.map((w, i) => [item(w) + "/deliveries?limit=1", lasts[i].tag])].forEach(([p, tag]) => follow(p, tag));
+  if (follow) [[path, answer.tag], ...list.flatMap((w, i) => (lasts[i] ? [[newest(w), lasts[i].tag]] : []))].forEach(([p, tag]) => follow(p, tag));
   const shown = signedSecret && list.some((w) => w.id === signedSecret.webhook.id) ? signedSecret : null;
   return [
     shown ? reveal(shown) : "",
@@ -134,7 +115,7 @@ function webhookForm(w) {
   const counted = () => { addHeader.disabled = rows.children.length >= maxHeaders; };
   const headerRow = (name, sealed) => {
     const nameInput = input({ "aria-label": "Header name", required: true, maxlength: 100, value: name, placeholder: "Authorization" });
-    const valueInput = input({ "aria-label": "Header value", type: "password", autocomplete: "off", required: !sealed, placeholder: sealed ? "Sealed · type to replace" : "Value" });
+    const valueInput = input({ "aria-label": "Header value", type: "password", autocomplete: "off", required: sealed ? null : true, placeholder: sealed ? "Sealed · type to replace" : "Value" });
     rows.append(h("div", { class: "webhook-header" }, nameInput, valueInput,
       h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Remove header", title: "Remove header",
         onclick: (e) => { e.currentTarget.closest(".webhook-header").remove(); counted(); } }, icon("x"))));
@@ -155,12 +136,8 @@ function webhookForm(w) {
   ];
   const value = () => {
     const events = boxes.filter((b) => b.checked).map((b) => b.value);
-    if (!events.length) throw Object.assign(new Error("Choose at least one event."), { status: 400 });
-    const headers = [...rows.children].map((r) => {
-      const [name, headerValue] = r.querySelectorAll("input");
-      return headerValue.value ? { name: name.value.trim(), value: headerValue.value } : { name: name.value.trim() };
-    });
-    return { url: url.value.trim(), events, bodyFormat, headers };
+    const headers = [...rows.children].map((r) => [...r.querySelectorAll("input")].map((headerInput) => headerInput.value));
+    return webhookBody(url.value, events, bodyFormat, headers);
   };
   return { body, value, focus: () => url.focus() };
 }
@@ -194,17 +171,6 @@ function changeWebhook(item, w, ifMatch) {
     } }, "New signing secret"),
     submit: () => api("PUT", item, form.value(), ifMatch).then(render) });
   dialog.classList.add("webhook-dialog");
-}
-
-// tryWord is how a delivery's tries count, as its line says it.
-const tryWord = (n) => n === 1 ? "the first try" : "try " + n;
-
-// deliveryLine is what a delivery's second line says of its tries: what answered the last, and when the next comes.
-function deliveryLine(d) {
-  if (d.state === "delivered") return answered(d) + " on " + tryWord(d.attemptCount) + ".";
-  if (d.state === "failed") return (d.statusCode ? "Gave up after a day: " + tryWord(d.attemptCount) + " got " + answered(d) : capitalized(d.reason || "Gave up")) + ".";
-  if (!d.attemptCount) return "Waiting for its first try.";
-  return capitalized(tryWord(d.attemptCount)) + " got " + answered(d) + ". Trying again at " + clock(d.dueAt) + ".";
 }
 
 // showDeliveries lists a webhook's newest deliveries: when each event was queued, its kind, how it stands, and what
