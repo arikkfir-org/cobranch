@@ -31,8 +31,8 @@ func nullUSD(u agents.USD) *int64 {
 	return &v
 }
 
-// model is the domain's view of a models row, with its creator's name and the agents on it.
-func model(m queries.Model, creator *string, on []agents.Principal) agents.Model {
+// model is the domain's view of a models row, with its creator's name and username and the agents on it.
+func model(m queries.Model, creator, creatorUsername *string, on []agents.Principal) agents.Model {
 	out := agents.Model{OrgID: m.OrgID, Provider: m.Provider, Name: m.Model, InputPrice: agents.USD(m.InputPrice),
 		OutputPrice: agents.USD(m.OutputPrice), Default: m.IsDefault, Agents: on, CreatedAt: m.CreatedAt,
 		UpdatedAt: m.UpdatedAt, Version: m.Version}
@@ -40,7 +40,7 @@ func model(m queries.Model, creator *string, on []agents.Principal) agents.Model
 		out.Agents = []agents.Principal{}
 	}
 	if m.CreatedBy != nil && creator != nil {
-		out.CreatedBy = &agents.Principal{ID: *m.CreatedBy, DisplayName: *creator}
+		out.CreatedBy = &agents.Principal{ID: *m.CreatedBy, DisplayName: *creator, Username: orEmpty(creatorUsername)}
 	}
 	return out
 }
@@ -57,7 +57,7 @@ func modelAgents(ctx context.Context, q *queries.Queries, orgID uuid.UUID) (map[
 	out := map[modelKey][]agents.Principal{}
 	for _, r := range rows {
 		k := modelKey{r.Provider, r.Model}
-		out[k] = append(out[k], agents.Principal{ID: r.PrincipalID, DisplayName: r.Name})
+		out[k] = append(out[k], agents.Principal{ID: r.PrincipalID, DisplayName: r.Name, Username: orEmpty(r.Username)})
 	}
 	return out, nil
 }
@@ -74,7 +74,7 @@ func (s *AgentStore) Models(ctx context.Context, orgID uuid.UUID) ([]agents.Mode
 	}
 	out := make([]agents.Model, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, model(r.Model, r.CreatorName, on[modelKey{r.Model.Provider, r.Model.Model}]))
+		out = append(out, model(r.Model, r.CreatorName, r.CreatorUsername, on[modelKey{r.Model.Provider, r.Model.Model}]))
 	}
 	return out, nil
 }
@@ -94,7 +94,7 @@ func findModel(ctx context.Context, q *queries.Queries, orgID uuid.UUID, provide
 	if err != nil {
 		return agents.Model{}, err
 	}
-	return model(r.Model, r.CreatorName, on[modelKey{provider, name}]), nil
+	return model(r.Model, r.CreatorName, r.CreatorUsername, on[modelKey{provider, name}]), nil
 }
 
 // PutModel adds a model of a provider the organization added to its models for actor, or changes one of them under

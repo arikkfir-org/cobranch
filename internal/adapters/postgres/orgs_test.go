@@ -140,6 +140,11 @@ func TestOrgStoreMembers(t *testing.T) {
 	if names := roleNames(members); !slices.Equal(names, []string{"Member", "Owner"}) {
 		t.Errorf("roles held = %v, want a Member and an Owner", names)
 	}
+	for _, m := range members {
+		if wrongUsername(t, f.pool, m.UserID, m.Username) {
+			t.Errorf("member %s's username = %q, want theirs", m.UserID, m.Username)
+		}
+	}
 	if emails, want := memberEmails(members), map[uuid.UUID]string{f.olivia: "olivia@example.com", f.max: "max@example.com"}; !maps.Equal(emails, want) {
 		t.Errorf("members' emails = %v, want %v", emails, want)
 	}

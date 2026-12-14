@@ -388,7 +388,7 @@ func (q *Queries) MemberByEmail(ctx context.Context, orgID uuid.UUID, email stri
 }
 
 const members = `-- name: Members :many
-SELECT m.user_id, m.joined_at, p.display_name,
+SELECT m.user_id, m.joined_at, p.display_name, p.username,
        coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = m.user_id
                  ORDER BY e.verified DESC, e.created_at, e.email LIMIT 1), '')::text AS email
 FROM memberships m JOIN principals p ON p.id = m.user_id
@@ -399,6 +399,7 @@ type MembersRow struct {
 	UserID      uuid.UUID
 	JoinedAt    time.Time
 	DisplayName string
+	Username    *string
 	Email       string
 }
 
@@ -417,6 +418,7 @@ func (q *Queries) Members(ctx context.Context, orgID uuid.UUID) ([]MembersRow, e
 			&i.UserID,
 			&i.JoinedAt,
 			&i.DisplayName,
+			&i.Username,
 			&i.Email,
 		); err != nil {
 			return nil, err

@@ -1,12 +1,12 @@
 -- ModelProviders lists the providers an organization added, by name, with the names of their secrets.
 -- name: ModelProviders :many
-SELECT sqlc.embed(p), s.name AS secret_name, c.display_name AS creator_name
+SELECT sqlc.embed(p), s.name AS secret_name, c.display_name AS creator_name, c.username AS creator_username
 FROM model_providers p LEFT JOIN secrets s ON s.id = p.secret_id LEFT JOIN principals c ON c.id = p.created_by
 WHERE p.org_id = @org_id ORDER BY p.provider;
 
 -- ModelProvider finds a provider an organization added, with the name of its secret.
 -- name: ModelProvider :one
-SELECT sqlc.embed(p), s.name AS secret_name, c.display_name AS creator_name
+SELECT sqlc.embed(p), s.name AS secret_name, c.display_name AS creator_name, c.username AS creator_username
 FROM model_providers p LEFT JOIN secrets s ON s.id = p.secret_id LEFT JOIN principals c ON c.id = p.created_by
 WHERE p.org_id = @org_id AND p.provider = @provider;
 
@@ -63,20 +63,21 @@ RETURNING version;
 
 -- Models lists an organization's models, by provider and name, with the names of their creators.
 -- name: Models :many
-SELECT sqlc.embed(m), c.display_name AS creator_name
+SELECT sqlc.embed(m), c.display_name AS creator_name, c.username AS creator_username
 FROM models m LEFT JOIN principals c ON c.id = m.created_by
 WHERE m.org_id = @org_id ORDER BY m.provider, m.model;
 
 -- Model finds one of an organization's models, with the name of its creator.
 -- name: Model :one
-SELECT sqlc.embed(m), c.display_name AS creator_name
+SELECT sqlc.embed(m), c.display_name AS creator_name, c.username AS creator_username
 FROM models m LEFT JOIN principals c ON c.id = m.created_by
 WHERE m.org_id = @org_id AND m.provider = @provider AND m.model = @name;
 
 -- ModelAgents lists the agents of an organization that run on its models, by name, with the model each runs on.
 -- name: ModelAgents :many
-SELECT principal_id, name, provider::text AS provider, model::text AS model FROM agents
-WHERE org_id = @org_id AND provider IS NOT NULL ORDER BY lower(name), principal_id;
+SELECT a.principal_id, a.name, p.username, a.provider::text AS provider, a.model::text AS model
+FROM agents a JOIN principals p ON p.id = a.principal_id
+WHERE a.org_id = @org_id AND a.provider IS NOT NULL ORDER BY lower(a.name), a.principal_id;
 
 -- LockModel holds one of an organization's models until the transaction ends, and answers its version.
 -- name: LockModel :one

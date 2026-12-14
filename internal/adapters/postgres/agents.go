@@ -363,18 +363,22 @@ type taskRow struct {
 	t                                   queries.AgentTask
 	agent                               string
 	assigner, canceller, repo, branchOf *string
-	spent, input, output, cap           int64
-	run                                 *int64
+	// agentUsername, assignerUsername and cancellerUsername are the usernames of the agent, the assigner and the
+	// canceller.
+	agentUsername, assignerUsername, cancellerUsername *string
+	spent, input, output, cap                          int64
+	run                                                *int64
 }
 
 // task is the domain's view of a task's row.
 func task(r taskRow) agents.Task {
 	t := r.t
-	out := agents.Task{ID: t.ID, OrgID: t.OrgID, Number: t.Number, Agent: agents.Principal{ID: t.AgentID, DisplayName: r.agent}, Kind: t.Kind,
+	agent := agents.Principal{ID: t.AgentID, DisplayName: r.agent, Username: orEmpty(r.agentUsername)}
+	out := agents.Task{ID: t.ID, OrgID: t.OrgID, Number: t.Number, Agent: agent, Kind: t.Kind,
 		Title: t.Title, Instructions: t.Instructions, Private: t.Private, State: agents.TaskState(t.State), Reason: t.Reason, Summary: t.Summary,
 		CreatedAt: t.CreatedAt, StartedAt: zero(t.StartedAt), EndedAt: zero(t.EndedAt), Version: t.Version}
-	out.AssignedBy = taskPrincipal(t.AssignedBy, r.assigner)
-	out.CancelledBy = taskPrincipal(t.CancelledBy, r.canceller)
+	out.AssignedBy = taskPrincipal(t.AssignedBy, r.assigner, r.assignerUsername)
+	out.CancelledBy = taskPrincipal(t.CancelledBy, r.canceller, r.cancellerUsername)
 	if t.RepoID != nil && r.repo != nil {
 		out.RepoID, out.RepoSlug = *t.RepoID, *r.repo
 	}
@@ -395,12 +399,12 @@ func task(r taskRow) agents.Task {
 	return out
 }
 
-// taskPrincipal is the principal of id and name, or nil without either.
-func taskPrincipal(id *uuid.UUID, name *string) *agents.Principal {
+// taskPrincipal is the principal of id, name and username, or nil without an id or a name.
+func taskPrincipal(id *uuid.UUID, name, username *string) *agents.Principal {
 	if id == nil || name == nil {
 		return nil
 	}
-	return &agents.Principal{ID: *id, DisplayName: *name}
+	return &agents.Principal{ID: *id, DisplayName: *name, Username: orEmpty(username)}
 }
 
 // zero is *at, or the zero time for nil.
@@ -442,8 +446,9 @@ func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFi
 	}
 	out := make([]agents.Task, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, task(taskRow{r.AgentTask, r.AgentName, r.AssignerName, r.CancellerName, r.RepoSlug, r.BranchName, r.Spent, r.InputTokens,
-			r.OutputTokens, r.Cap, r.RunNumber}))
+		out = append(out, task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
+			branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
+			spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cap: r.Cap, run: r.RunNumber}))
 	}
 	return out, nil
 }
@@ -459,8 +464,9 @@ func findTask(ctx context.Context, q *queries.Queries, orgID uuid.UUID, number i
 	if err != nil {
 		return agents.Task{}, fmt.Errorf("finding task %d: %w", number, notFound(err))
 	}
-	return task(taskRow{r.AgentTask, r.AgentName, r.AssignerName, r.CancellerName, r.RepoSlug, r.BranchName, r.Spent, r.InputTokens, r.OutputTokens,
-		r.Cap, r.RunNumber}), nil
+	return task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
+		branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
+		spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cap: r.Cap, run: r.RunNumber}), nil
 }
 
 // Assign numbers the task in its organization and records it for actor, Queued, and answers it; orgs.ErrNotFound

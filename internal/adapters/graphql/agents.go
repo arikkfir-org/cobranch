@@ -47,7 +47,7 @@ func agentPrincipal(p *agents.Principal) *PrincipalRef {
 	if p == nil {
 		return nil
 	}
-	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // text is a pointer to s, or nil for empty.

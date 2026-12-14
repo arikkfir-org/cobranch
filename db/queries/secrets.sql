@@ -66,7 +66,7 @@ ORDER BY s.id;
 
 -- SecretGrantees lists the principals holding a grant on a secret, by display name.
 -- name: SecretGrantees :many
-SELECT DISTINCT p.id, p.kind, p.display_name FROM grants g JOIN principals p ON p.id = g.principal_id
+SELECT DISTINCT p.id, p.kind, p.display_name, p.username FROM grants g JOIN principals p ON p.id = g.principal_id
 WHERE g.scope = 'secret' AND g.scope_id = @secret_id::uuid ORDER BY p.display_name, p.id;
 
 -- DeleteSecretGrantsAt takes every role the principal holds on the organization's secrets, its repositories' included:

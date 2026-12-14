@@ -56,7 +56,7 @@ type spendStep struct {
 func spendSteps(f *taskPodFixture, around, again, later agents.Task) []spendStep {
 	now := time.Now()
 	hour, earlier := now.Add(-time.Hour), now.AddDate(0, 0, -40)
-	scout := agents.AgentSpend{Agent: agents.Principal{ID: f.scout.ID, DisplayName: "Scout"}, Provider: "anthropic", Model: "test-model", Cap: 1_000_000,
+	scout := agents.AgentSpend{Agent: agents.Principal{ID: f.scout.ID, DisplayName: "Scout", Username: "scout"}, Provider: "anthropic", Model: "test-model", Cap: 1_000_000,
 		TaskCount: 3, FailedOnCap: 1, ActiveTaskCount: 2, Spent: 1_800_000, Costliest: &agents.TaskCost{Number: again.Number, Title: "Look again", Spent: 1_200_000}}
 	unread, hidden := scout, scout
 	unread.Costliest, hidden.Costliest = &agents.TaskCost{Number: around.Number, Title: "Look around", Spent: 600_000}, nil
@@ -108,7 +108,7 @@ func TestSpendStore(t *testing.T) {
 			bySpender[a.Agent.ID] = a
 		}
 		if !reflect.DeepEqual(bySpender[f.scout.ID], s.wantScout) || !reflect.DeepEqual(got.Models, s.wantModels) ||
-			!reflect.DeepEqual(bySpender[finder.ID], agents.AgentSpend{Agent: agents.Principal{ID: finder.ID, DisplayName: "Finder"}}) {
+			!reflect.DeepEqual(bySpender[finder.ID], agents.AgentSpend{Agent: agents.Principal{ID: finder.ID, DisplayName: "Finder", Username: "finder"}}) {
 			t.Errorf("%s: Spend() =\n%+v\nwant Scout %+v, Finder idle and models %+v", s.name, got, s.wantScout, s.wantModels)
 		}
 		for i := 1; i < len(got.Agents); i++ {

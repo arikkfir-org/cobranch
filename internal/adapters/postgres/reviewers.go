@@ -38,7 +38,8 @@ func wrapReviewer(what string, err error) error {
 // orgReviewerOf is the domain's view of an org_reviewers row with its agent's name, which every query reading one
 // answers in the same columns.
 func orgReviewerOf(r queries.OrgReviewerRow) reviewers.Reviewer {
-	out := reviewers.Reviewer{ID: r.ID, OrgID: r.OrgID, Agent: agents.Principal{ID: r.AgentID, DisplayName: r.AgentName}, Required: r.Required,
+	out := reviewers.Reviewer{ID: r.ID, OrgID: r.OrgID, Agent: agents.Principal{ID: r.AgentID, DisplayName: r.AgentName, Username: orEmpty(r.AgentUsername)},
+		Required: r.Required,
 		Rules: reviewers.Rules{Repositories: r.Repositories, Branches: r.Branches, Paths: r.Paths, Instructions: r.Instructions,
 			Include: nonNil(r.Include), MaxDiffLines: int(r.MaxDiffLines)},
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}

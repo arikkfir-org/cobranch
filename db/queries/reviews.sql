@@ -1,14 +1,14 @@
 -- ReviewsOf lists the reviews on those of a repository's commits that shas name, by commit and in the order they were
 -- submitted, with the display names and kinds of their reviewers.
 -- name: ReviewsOf :many
-SELECT sqlc.embed(r), p.display_name AS reviewer_display_name, p.kind AS reviewer_kind
+SELECT sqlc.embed(r), p.display_name AS reviewer_display_name, p.username AS reviewer_username, p.kind AS reviewer_kind
 FROM reviews r LEFT JOIN principals p ON p.id = r.reviewer_id
 WHERE r.repo_id = @repo_id AND r.sha = ANY (@shas::text[])
 ORDER BY r.sha, r.submitted_at, r.id;
 
 -- ReviewOf finds one of a repository's reviews, with the display name and kind of its reviewer.
 -- name: ReviewOf :one
-SELECT sqlc.embed(r), p.display_name AS reviewer_display_name, p.kind AS reviewer_kind
+SELECT sqlc.embed(r), p.display_name AS reviewer_display_name, p.username AS reviewer_username, p.kind AS reviewer_kind
 FROM reviews r LEFT JOIN principals p ON p.id = r.reviewer_id
 WHERE r.repo_id = $1 AND r.id = $2;
 
@@ -27,7 +27,7 @@ WHERE c.repo_id = @repo_id AND c.sha = ANY (@shas::text[]);
 -- ReviewsPage lists at most lim of the reviews on one of a repository's commits, in the order they were submitted,
 -- after the one named after, or from the first when after is null; none when after names no review of that commit.
 -- name: ReviewsPage :many
-SELECT sqlc.embed(r), p.display_name AS reviewer_display_name, p.kind AS reviewer_kind
+SELECT sqlc.embed(r), p.display_name AS reviewer_display_name, p.username AS reviewer_username, p.kind AS reviewer_kind
 FROM reviews r LEFT JOIN principals p ON p.id = r.reviewer_id
 WHERE r.repo_id = @repo_id AND r.sha = @sha
   AND (sqlc.narg(after)::uuid IS NULL OR (r.submitted_at, r.id) > (

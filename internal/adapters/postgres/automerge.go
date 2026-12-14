@@ -34,15 +34,15 @@ func (s *CodeStore) AutoMergeOf(ctx context.Context, repoID uuid.UUID, name stri
 	if err != nil {
 		return nil, wrapRepo("reading the branch's auto-merge", err)
 	}
-	return autoMergeOf(r.PrincipalID, r.HolderName, r.Method, r.Version, r.CreatedAt), nil
+	return autoMergeOf(r.PrincipalID, r.HolderName, r.HolderUsername, r.Method, r.Version, r.CreatedAt), nil
 }
 
 // autoMergeOf is the auto-merge a row's columns hold: nil for one that is off, without a holder.
-func autoMergeOf(holderID *uuid.UUID, holderName, method *string, version *int64, since *time.Time) *code.AutoMerge {
+func autoMergeOf(holderID *uuid.UUID, holderName, holderUsername, method *string, version *int64, since *time.Time) *code.AutoMerge {
 	if holderID == nil || version == nil || since == nil {
 		return nil
 	}
-	am := &code.AutoMerge{Holder: code.Principal{ID: *holderID}, Version: *version, Since: *since}
+	am := &code.AutoMerge{Holder: code.Principal{ID: *holderID, Username: orEmpty(holderUsername)}, Version: *version, Since: *since}
 	if holderName != nil {
 		am.Holder.DisplayName = *holderName
 	}
@@ -102,7 +102,8 @@ func setAutoMerge(ctx context.Context, q *queries.Queries, b queries.AutoMergeBr
 	if method != "" {
 		methodColumn = (*string)(&method)
 	}
-	am := code.AutoMerge{Holder: code.Principal{ID: actor.ID, DisplayName: actor.DisplayName}, Method: method}
+	am := code.AutoMerge{Holder: code.Principal{ID: actor.ID, DisplayName: actor.DisplayName, Username: actor.Username},
+		Method: method}
 	if version == code.AnyAutoMerge && b.Version != nil {
 		version = *b.Version
 	}
@@ -320,8 +321,8 @@ func (s *CodeStore) withAutoMerges(ctx context.Context, scope Scope, branches []
 		if !ok {
 			continue
 		}
-		branches[i].AutoMerge = autoMergeOf(r.PrincipalID, r.HolderName, r.Method, r.Version, r.CreatedAt)
-		if branches[i].AutoMergeEnded, err = autoMergeEndedOf(r.AutoMergeEnded, r.EndedByName); err != nil {
+		branches[i].AutoMerge = autoMergeOf(r.PrincipalID, r.HolderName, r.HolderUsername, r.Method, r.Version, r.CreatedAt)
+		if branches[i].AutoMergeEnded, err = autoMergeEndedOf(r.AutoMergeEnded, r.EndedByName, r.EndedByUsername); err != nil {
 			return err
 		}
 	}
@@ -341,7 +342,7 @@ func (s *CodeStore) withAutoMergesEnded(ctx context.Context, repoID uuid.UUID, l
 	}
 	for i := range list {
 		if r, ok := rows[list[i].ID]; ok {
-			if list[i].AutoMergeEnded, err = autoMergeEndedOf(r.AutoMergeEnded, r.EndedByName); err != nil {
+			if list[i].AutoMergeEnded, err = autoMergeEndedOf(r.AutoMergeEnded, r.EndedByName, r.EndedByUsername); err != nil {
 				return nil, err
 			}
 		}
@@ -367,8 +368,8 @@ func autoMergesOf(ctx context.Context, scope Scope, ids []uuid.UUID) (map[uuid.U
 }
 
 // autoMergeEndedOf is why a branch's auto-merge last went off as its column keeps it, naming who stopped it by
-// byName: nil for none, and By nil once they are gone.
-func autoMergeEndedOf(column []byte, byName *string) (*code.AutoMergeEnded, error) {
+// byName and byUsername: nil for none, and By nil once they are gone.
+func autoMergeEndedOf(column []byte, byName, byUsername *string) (*code.AutoMergeEnded, error) {
 	if column == nil {
 		return nil, nil
 	}
@@ -378,7 +379,7 @@ func autoMergeEndedOf(column []byte, byName *string) (*code.AutoMergeEnded, erro
 	}
 	ended := &code.AutoMergeEnded{Reason: j.Reason, At: j.At, Head: j.Head, Message: j.Message}
 	if j.By != nil && byName != nil {
-		ended.By = &code.Principal{ID: *j.By, DisplayName: *byName}
+		ended.By = &code.Principal{ID: *j.By, DisplayName: *byName, Username: orEmpty(byUsername)}
 	}
 	return ended, nil
 }

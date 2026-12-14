@@ -41,10 +41,10 @@ WHERE a.org_id = @org_id::uuid AND (sqlc.narg(repo_id)::uuid IS NULL OR a.repo_i
 ORDER BY a.id;
 
 -- name: Artifact :one
-SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, a.branch, a.head_version,
-       v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
-       a.updated_at
+SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, ow.username AS owner_username, a.title, a.summary, a.kind,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, ag.username AS agent_username, a.task_id, a.branch, a.head_version,
+       v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, cb.username AS created_by_username, a.created_at, a.updated_by,
+       ub.display_name AS updated_by_name, ub.username AS updated_by_username, a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
 JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
@@ -55,10 +55,10 @@ WHERE a.id = $1;
 
 -- Artifacts reads the artifacts ids names, newest change first.
 -- name: Artifacts :many
-SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, a.branch, a.head_version,
-       v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
-       a.updated_at
+SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, ow.username AS owner_username, a.title, a.summary, a.kind,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, ag.username AS agent_username, a.task_id, a.branch, a.head_version,
+       v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, cb.username AS created_by_username, a.created_at, a.updated_by,
+       ub.display_name AS updated_by_name, ub.username AS updated_by_username, a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
 JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
@@ -104,13 +104,13 @@ DELETE FROM artifacts WHERE id = $1;
 
 -- ArtifactVersions lists an artifact's versions, newest first, without their bodies.
 -- name: ArtifactVersions :many
-SELECT v.artifact_id, v.number, v.id, v.media_type, octet_length(v.body)::bigint AS size, v.author_id, p.display_name AS author_name,
+SELECT v.artifact_id, v.number, v.id, v.media_type, octet_length(v.body)::bigint AS size, v.author_id, p.display_name AS author_name, p.username AS author_username,
        v.task_id, v.note, v.created_at
 FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 ORDER BY v.number DESC;
 
 -- name: ArtifactVersion :one
-SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.author_id, p.display_name AS author_name,
+SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.author_id, p.display_name AS author_name, p.username AS author_username,
        v.task_id, v.note, v.created_at
 FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 AND v.number = $2;
@@ -126,7 +126,7 @@ SELECT artifact_id, number, author_id FROM artifact_versions WHERE id = $1;
 
 -- ArtifactGrantees lists the roles principals hold on an artifact itself, by display name.
 -- name: ArtifactGrantees :many
-SELECT p.id, p.kind, p.display_name, g.role_id FROM grants g JOIN principals p ON p.id = g.principal_id
+SELECT p.id, p.kind, p.display_name, p.username, g.role_id FROM grants g JOIN principals p ON p.id = g.principal_id
 WHERE g.scope = 'artifact' AND g.scope_id = @artifact_id::uuid ORDER BY p.display_name, p.id, g.role_id;
 
 -- DeleteArtifactGrants takes every role the principal holds on the artifact.
@@ -142,7 +142,7 @@ WHERE g.principal_id = @principal_id AND g.scope = 'artifact' AND g.scope_id = a
 -- PersonGrantees lists the roles principals hold on the person, by display name: those that reach the artifacts the
 -- person owns.
 -- name: PersonGrantees :many
-SELECT p.id, p.kind, p.display_name, g.role_id FROM grants g JOIN principals p ON p.id = g.principal_id
+SELECT p.id, p.kind, p.display_name, p.username, g.role_id FROM grants g JOIN principals p ON p.id = g.principal_id
 WHERE g.scope = 'user' AND g.scope_id = @user_id::uuid ORDER BY p.display_name, p.id, g.role_id;
 
 -- DeletePersonGrants takes every role the principal holds on the person.
@@ -152,7 +152,7 @@ DELETE FROM grants WHERE principal_id = @principal_id AND scope = 'user' AND sco
 -- Colleague finds a user who is a member of an organization the person is, or an agent of one: those the person may
 -- grant a role on themselves.
 -- name: Colleague :one
-SELECT p.id, p.kind, p.display_name FROM principals p
+SELECT p.id, p.kind, p.display_name, p.username FROM principals p
 WHERE p.id = @principal_id AND p.id <> @user_id::uuid AND (
     (p.kind = 'user' AND EXISTS (SELECT 1 FROM memberships m JOIN memberships theirs ON theirs.org_id = m.org_id
                                  WHERE m.user_id = @user_id::uuid AND theirs.user_id = p.id))

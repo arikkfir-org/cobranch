@@ -79,29 +79,30 @@ func (q *Queries) OrgAgentNamed(ctx context.Context, orgID uuid.UUID, name strin
 }
 
 const orgReviewer = `-- name: OrgReviewer :one
-SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, r.required, r.repositories, r.branches, r.paths, r.instructions, r.include,
+SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, p.username AS agent_username, r.required, r.repositories, r.branches, r.paths, r.instructions, r.include,
     r.max_diff_lines, r.version, r.created_by, r.created_at, r.updated_by, r.updated_at
-FROM org_reviewers r JOIN agents a ON a.principal_id = r.agent_id
+FROM org_reviewers r JOIN agents a ON a.principal_id = r.agent_id JOIN principals p ON p.id = r.agent_id
 WHERE r.id = $1 AND r.org_id = $2
 `
 
 type OrgReviewerRow struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	AgentID      uuid.UUID
-	AgentName    string
-	Required     bool
-	Repositories []string
-	Branches     []string
-	Paths        []string
-	Instructions string
-	Include      []string
-	MaxDiffLines int32
-	Version      int64
-	CreatedBy    *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedBy    *uuid.UUID
-	UpdatedAt    time.Time
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	AgentID       uuid.UUID
+	AgentName     string
+	AgentUsername *string
+	Required      bool
+	Repositories  []string
+	Branches      []string
+	Paths         []string
+	Instructions  string
+	Include       []string
+	MaxDiffLines  int32
+	Version       int64
+	CreatedBy     *uuid.UUID
+	CreatedAt     time.Time
+	UpdatedBy     *uuid.UUID
+	UpdatedAt     time.Time
 }
 
 // OrgReviewer finds one of an organization's reviewers, with its agent's name.
@@ -113,6 +114,7 @@ func (q *Queries) OrgReviewer(ctx context.Context, iD uuid.UUID, orgID uuid.UUID
 		&i.OrgID,
 		&i.AgentID,
 		&i.AgentName,
+		&i.AgentUsername,
 		&i.Required,
 		&i.Repositories,
 		&i.Branches,
@@ -147,29 +149,30 @@ func (q *Queries) OrgReviewerForUpdate(ctx context.Context, iD uuid.UUID, orgID 
 }
 
 const orgReviewers = `-- name: OrgReviewers :many
-SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, r.required, r.repositories, r.branches, r.paths, r.instructions, r.include,
+SELECT r.id, r.org_id, r.agent_id, a.name AS agent_name, p.username AS agent_username, r.required, r.repositories, r.branches, r.paths, r.instructions, r.include,
     r.max_diff_lines, r.version, r.created_by, r.created_at, r.updated_by, r.updated_at
-FROM org_reviewers r JOIN agents a ON a.principal_id = r.agent_id
+FROM org_reviewers r JOIN agents a ON a.principal_id = r.agent_id JOIN principals p ON p.id = r.agent_id
 WHERE r.org_id = $1 ORDER BY r.created_at, r.id
 `
 
 type OrgReviewersRow struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	AgentID      uuid.UUID
-	AgentName    string
-	Required     bool
-	Repositories []string
-	Branches     []string
-	Paths        []string
-	Instructions string
-	Include      []string
-	MaxDiffLines int32
-	Version      int64
-	CreatedBy    *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedBy    *uuid.UUID
-	UpdatedAt    time.Time
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	AgentID       uuid.UUID
+	AgentName     string
+	AgentUsername *string
+	Required      bool
+	Repositories  []string
+	Branches      []string
+	Paths         []string
+	Instructions  string
+	Include       []string
+	MaxDiffLines  int32
+	Version       int64
+	CreatedBy     *uuid.UUID
+	CreatedAt     time.Time
+	UpdatedBy     *uuid.UUID
+	UpdatedAt     time.Time
 }
 
 // OrgReviewers lists an organization's reviewers, oldest first, each with its agent's name.
@@ -187,6 +190,7 @@ func (q *Queries) OrgReviewers(ctx context.Context, orgID uuid.UUID) ([]OrgRevie
 			&i.OrgID,
 			&i.AgentID,
 			&i.AgentName,
+			&i.AgentUsername,
 			&i.Required,
 			&i.Repositories,
 			&i.Branches,
@@ -211,8 +215,8 @@ func (q *Queries) OrgReviewers(ctx context.Context, orgID uuid.UUID) ([]OrgRevie
 }
 
 const reviewerAgentsNamed = `-- name: ReviewerAgentsNamed :many
-SELECT DISTINCT ON (lower(a.name)) lower(a.name)::text AS key, a.principal_id, a.name
-FROM agents a JOIN repositories r ON r.org_id = a.org_id
+SELECT DISTINCT ON (lower(a.name)) lower(a.name)::text AS key, a.principal_id, a.name, p.username
+FROM agents a JOIN repositories r ON r.org_id = a.org_id JOIN principals p ON p.id = a.principal_id
 WHERE r.id = $1 AND lower(a.name) = ANY ($2::text[]) AND a.retired_at IS NULL AND (a.repo_id = r.id OR a.repo_id IS NULL)
 ORDER BY lower(a.name), a.repo_id IS NULL
 `
@@ -221,6 +225,7 @@ type ReviewerAgentsNamedRow struct {
 	Key         string
 	PrincipalID uuid.UUID
 	Name        string
+	Username    *string
 }
 
 // ReviewerAgentsNamed finds the agents a repository's reviewers name, by their names in any case: for each, the
@@ -234,7 +239,12 @@ func (q *Queries) ReviewerAgentsNamed(ctx context.Context, repoID uuid.UUID, nam
 	var items []ReviewerAgentsNamedRow
 	for rows.Next() {
 		var i ReviewerAgentsNamedRow
-		if err := rows.Scan(&i.Key, &i.PrincipalID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.Key,
+			&i.PrincipalID,
+			&i.Name,
+			&i.Username,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

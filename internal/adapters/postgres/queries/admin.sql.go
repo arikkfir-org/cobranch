@@ -95,7 +95,7 @@ func (q *Queries) AdminOrganizations(ctx context.Context, arg AdminOrganizations
 }
 
 const adminUsers = `-- name: AdminUsers :many
-SELECT p.id, p.display_name, p.suspended, p.created_at,
+SELECT p.id, p.display_name, p.username, p.suspended, p.created_at,
     coalesce((SELECT array_agg(e.email ORDER BY e.email) FROM principal_emails e WHERE e.principal_id = p.id), '{}')::text[] AS emails,
     coalesce((SELECT array_agg(e.verified ORDER BY e.email) FROM principal_emails e WHERE e.principal_id = p.id), '{}')::boolean[] AS verified,
     coalesce((SELECT array_agg(DISTINCT i.issuer ORDER BY i.issuer) FROM identities i WHERE i.principal_id = p.id), '{}')::text[] AS issuers,
@@ -113,6 +113,7 @@ LIMIT $3
 type AdminUsersRow struct {
 	ID            uuid.UUID
 	DisplayName   string
+	Username      *string
 	Suspended     bool
 	CreatedAt     time.Time
 	Emails        []string
@@ -138,6 +139,7 @@ func (q *Queries) AdminUsers(ctx context.Context, after *uuid.UUID, pattern stri
 		if err := rows.Scan(
 			&i.ID,
 			&i.DisplayName,
+			&i.Username,
 			&i.Suspended,
 			&i.CreatedAt,
 			&i.Emails,

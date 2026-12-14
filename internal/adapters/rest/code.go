@@ -118,7 +118,7 @@ func principal(p *code.Principal) *Principal {
 	if p == nil {
 		return nil
 	}
-	return &Principal{Id: p.ID, DisplayName: p.DisplayName}
+	return &Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // actor is who did something, with their kind, as the API shows them; nil for nobody.
@@ -126,7 +126,7 @@ func actor(a *code.Actor) *Actor {
 	if a == nil {
 		return nil
 	}
-	return &Actor{Id: a.ID, DisplayName: a.DisplayName, Kind: a.Kind}
+	return &Actor{Id: a.ID, DisplayName: a.DisplayName, Username: optional(a.Username), Kind: a.Kind}
 }
 
 func person(p code.Person) Person {
@@ -676,7 +676,8 @@ func (a api) RequestReview(ctx context.Context, req RequestReviewRequestObject) 
 
 // reviewTask is an agent's review task for a branch's head as the API shows it.
 func reviewTask(t code.ReviewTask) ReviewTask {
-	out := ReviewTask{Agent: Principal{Id: t.Agent.ID, DisplayName: t.Agent.DisplayName}, TaskNumber: t.TaskNumber, State: ReviewTaskState(t.State)}
+	out := ReviewTask{Agent: Principal{Id: t.Agent.ID, DisplayName: t.Agent.DisplayName, Username: optional(t.Agent.Username)},
+		TaskNumber: t.TaskNumber, State: ReviewTaskState(t.State)}
 	if t.Reason != "" {
 		out.Reason = &t.Reason
 	}

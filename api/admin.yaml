@@ -649,6 +649,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide; absent for one who holds none.
         emails:
           type: array
           items:
@@ -731,6 +734,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide; absent for one who holds none.
         emails:
           type: array
           items:

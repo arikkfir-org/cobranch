@@ -134,6 +134,8 @@ type ArtifactRepository {
 type ArtifactPrincipal {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
 }
 
 "A version of an artifact, which never changes."
@@ -173,6 +175,8 @@ type ArtifactGrant {
   "user, api_key or agent."
   kind: String!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   role: ArtifactRole!
 }
 

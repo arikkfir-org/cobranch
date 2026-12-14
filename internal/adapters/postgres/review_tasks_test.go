@@ -172,7 +172,8 @@ func TestCodeStoreRequestReview(t *testing.T) {
 	f.push(t, refs(repo, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, olivia)))
 	f.push(t, refs(repo, f.nia, []git.RefUpdate{{Name: "refs/heads/outside", Old: git.ZeroSHA, New: shaB}}, commit(shaB, olivia, shaA)))
 	got, err := f.c.RequestReview(ctx, f.max, repo, "outside", "CRITIC")
-	if err != nil || got.TaskNumber != 2 || got.State != code.ReviewQueued || got.Agent.ID != critic.ID || got.Agent.DisplayName != "Critic" {
+	if err != nil || got.TaskNumber != 2 || got.State != code.ReviewQueued || got.Agent.ID != critic.ID || got.Agent.DisplayName != "Critic" ||
+		wrongUsername(t, f.pool, critic.ID, got.Agent.Username) {
 		t.Fatalf("RequestReview() = %+v, %v, want task 2 of Critic's, queued", got, err)
 	}
 	want := []string{"#1 outside@b Critic cancelled: Another review was asked for.", "#2 outside@b Critic queued"}

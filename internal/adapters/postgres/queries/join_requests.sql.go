@@ -103,7 +103,7 @@ func (q *Queries) InsertJoinRequest(ctx context.Context, arg InsertJoinRequestPa
 }
 
 const joinRequest = `-- name: JoinRequest :one
-SELECT j.id, j.org_id, j.user_id, j.note, j.state, j.created_at, j.expires_at, j.decided_at, j.decided_by, o.slug, o.name, p.display_name FROM join_requests j
+SELECT j.id, j.org_id, j.user_id, j.note, j.state, j.created_at, j.expires_at, j.decided_at, j.decided_by, o.slug, o.name, p.display_name, p.username FROM join_requests j
     JOIN organizations o ON o.id = j.org_id JOIN principals p ON p.id = j.user_id
 WHERE j.id = $1
 `
@@ -113,6 +113,7 @@ type JoinRequestRow struct {
 	Slug        string
 	Name        string
 	DisplayName string
+	Username    *string
 }
 
 // JoinRequest finds a join request with its organization's slug and name and its user's display name.
@@ -132,12 +133,13 @@ func (q *Queries) JoinRequest(ctx context.Context, id uuid.UUID) (JoinRequestRow
 		&i.Slug,
 		&i.Name,
 		&i.DisplayName,
+		&i.Username,
 	)
 	return i, err
 }
 
 const joinRequestsOf = `-- name: JoinRequestsOf :many
-SELECT j.id, j.org_id, j.user_id, j.note, j.state, j.created_at, j.expires_at, j.decided_at, j.decided_by, o.slug, o.name, p.display_name FROM join_requests j
+SELECT j.id, j.org_id, j.user_id, j.note, j.state, j.created_at, j.expires_at, j.decided_at, j.decided_by, o.slug, o.name, p.display_name, p.username FROM join_requests j
     JOIN organizations o ON o.id = j.org_id JOIN principals p ON p.id = j.user_id
 WHERE j.user_id = $1 AND j.state = 'pending' AND j.expires_at > $2::timestamptz ORDER BY j.created_at, j.id
 `
@@ -147,6 +149,7 @@ type JoinRequestsOfRow struct {
 	Slug        string
 	Name        string
 	DisplayName string
+	Username    *string
 }
 
 // JoinRequestsOf lists a user's requests that wait, oldest first.
@@ -172,6 +175,7 @@ func (q *Queries) JoinRequestsOf(ctx context.Context, userID uuid.UUID, now time
 			&i.Slug,
 			&i.Name,
 			&i.DisplayName,
+			&i.Username,
 		); err != nil {
 			return nil, err
 		}
@@ -184,7 +188,7 @@ func (q *Queries) JoinRequestsOf(ctx context.Context, userID uuid.UUID, now time
 }
 
 const pendingJoinRequests = `-- name: PendingJoinRequests :many
-SELECT j.id, j.org_id, j.user_id, j.note, j.state, j.created_at, j.expires_at, j.decided_at, j.decided_by, o.slug, o.name, p.display_name FROM join_requests j
+SELECT j.id, j.org_id, j.user_id, j.note, j.state, j.created_at, j.expires_at, j.decided_at, j.decided_by, o.slug, o.name, p.display_name, p.username FROM join_requests j
     JOIN organizations o ON o.id = j.org_id JOIN principals p ON p.id = j.user_id
 WHERE j.org_id = $1 AND j.state = 'pending' AND j.expires_at > $2::timestamptz ORDER BY j.created_at, j.id
 `
@@ -194,6 +198,7 @@ type PendingJoinRequestsRow struct {
 	Slug        string
 	Name        string
 	DisplayName string
+	Username    *string
 }
 
 // PendingJoinRequests lists the requests waiting at an organization, oldest first.
@@ -219,6 +224,7 @@ func (q *Queries) PendingJoinRequests(ctx context.Context, orgID uuid.UUID, now 
 			&i.Slug,
 			&i.Name,
 			&i.DisplayName,
+			&i.Username,
 		); err != nil {
 			return nil, err
 		}

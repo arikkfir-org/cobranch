@@ -214,7 +214,7 @@ func commitPrincipal(p *code.Principal) *PrincipalRef {
 	if p == nil {
 		return nil
 	}
-	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // actor is who did something, with their kind, as the API shows them; nil for nobody.
@@ -222,7 +222,7 @@ func actor(a *code.Actor) *Actor {
 	if a == nil {
 		return nil
 	}
-	return &Actor{ID: a.ID.String(), DisplayName: a.DisplayName, Kind: a.Kind}
+	return &Actor{ID: a.ID.String(), DisplayName: a.DisplayName, Username: optional(a.Username), Kind: a.Kind}
 }
 
 func person(p code.Person) *Person {
@@ -487,8 +487,8 @@ func autoMergeFail(ctx context.Context, err error, what string) error {
 
 // reviewTask is an agent's review task for a branch's head as the API shows it.
 func reviewTask(t code.ReviewTask) *ReviewTask {
-	out := &ReviewTask{Agent: &PrincipalRef{ID: t.Agent.ID.String(), DisplayName: t.Agent.DisplayName}, TaskNumber: int(t.TaskNumber),
-		State: ReviewTaskState(strings.ToUpper(string(t.State)))}
+	agent := &PrincipalRef{ID: t.Agent.ID.String(), DisplayName: t.Agent.DisplayName, Username: optional(t.Agent.Username)}
+	out := &ReviewTask{Agent: agent, TaskNumber: int(t.TaskNumber), State: ReviewTaskState(strings.ToUpper(string(t.State)))}
 	if t.Reason != "" {
 		out.Reason = &t.Reason
 	}

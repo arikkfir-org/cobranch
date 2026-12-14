@@ -75,7 +75,7 @@ func (q *Queries) InsertIssue(ctx context.Context, arg InsertIssueParams) error 
 }
 
 const issueAssignee = `-- name: IssueAssignee :one
-SELECT p.id, p.display_name, p.kind FROM principals p
+SELECT p.id, p.display_name, p.username, p.kind FROM principals p
 WHERE p.id = $1
   AND (EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = $2 AND m.user_id = p.id)
        OR EXISTS (SELECT 1 FROM agents ag WHERE ag.org_id = $2 AND ag.principal_id = p.id))
@@ -84,6 +84,7 @@ WHERE p.id = $1
 type IssueAssigneeRow struct {
 	ID          uuid.UUID
 	DisplayName string
+	Username    *string
 	Kind        string
 }
 
@@ -92,13 +93,18 @@ type IssueAssigneeRow struct {
 func (q *Queries) IssueAssignee(ctx context.Context, principalID uuid.UUID, orgID uuid.UUID) (IssueAssigneeRow, error) {
 	row := q.db.QueryRow(ctx, issueAssignee, principalID, orgID)
 	var i IssueAssigneeRow
-	err := row.Scan(&i.ID, &i.DisplayName, &i.Kind)
+	err := row.Scan(
+		&i.ID,
+		&i.DisplayName,
+		&i.Username,
+		&i.Kind,
+	)
 	return i, err
 }
 
 const issueByNumber = `-- name: IssueByNumber :one
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
-       c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+       c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
@@ -113,16 +119,18 @@ WHERE i.org_id = $1 AND i.number = $2
 `
 
 type IssueByNumberRow struct {
-	Issue        Issue
-	OrgSlug      string
-	IssueKey     string
-	AssigneeName *string
-	AssigneeKind *string
-	CreatorName  *string
-	RepoSlug     *string
-	RepoName     *string
-	Labels       []byte
-	Branch       []byte
+	Issue            Issue
+	OrgSlug          string
+	IssueKey         string
+	AssigneeName     *string
+	AssigneeUsername *string
+	AssigneeKind     *string
+	CreatorName      *string
+	CreatorUsername  *string
+	RepoSlug         *string
+	RepoName         *string
+	Labels           []byte
+	Branch           []byte
 }
 
 // IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
@@ -149,8 +157,10 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.OrgSlug,
 		&i.IssueKey,
 		&i.AssigneeName,
+		&i.AssigneeUsername,
 		&i.AssigneeKind,
 		&i.CreatorName,
+		&i.CreatorUsername,
 		&i.RepoSlug,
 		&i.RepoName,
 		&i.Labels,
@@ -208,19 +218,20 @@ func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (Issue
 }
 
 const issueEvents = `-- name: IssueEvents :many
-SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name
+SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name, p.username AS actor_username
 FROM events e LEFT JOIN principals p ON p.id = e.actor_id
 WHERE e.subject_id = $1 AND e.kind LIKE 'issue.%'
 ORDER BY e.seq
 `
 
 type IssueEventsRow struct {
-	ID        uuid.UUID
-	Kind      string
-	At        time.Time
-	Details   []byte
-	ActorID   uuid.UUID
-	ActorName *string
+	ID            uuid.UUID
+	Kind          string
+	At            time.Time
+	Details       []byte
+	ActorID       uuid.UUID
+	ActorName     *string
+	ActorUsername *string
 }
 
 // IssueEvents lists an issue's activity, oldest first, with the display names of those who acted.
@@ -240,6 +251,7 @@ func (q *Queries) IssueEvents(ctx context.Context, issueID *uuid.UUID) ([]IssueE
 			&i.Details,
 			&i.ActorID,
 			&i.ActorName,
+			&i.ActorUsername,
 		); err != nil {
 			return nil, err
 		}
@@ -252,7 +264,7 @@ func (q *Queries) IssueEvents(ctx context.Context, issueID *uuid.UUID) ([]IssueE
 }
 
 const issueTaskStarts = `-- name: IssueTaskStarts :many
-SELECT t.id, t.number, t.started_at::timestamptz AS started_at, t.agent_id, p.display_name AS agent_name, t.repo_id, b.name AS branch_name
+SELECT t.id, t.number, t.started_at::timestamptz AS started_at, t.agent_id, p.display_name AS agent_name, p.username AS agent_username, t.repo_id, b.name AS branch_name
 FROM agent_tasks t
 JOIN principals p ON p.id = t.agent_id
 LEFT JOIN branches b ON b.id = t.branch_id
@@ -261,13 +273,14 @@ ORDER BY t.started_at, t.id
 `
 
 type IssueTaskStartsRow struct {
-	ID         uuid.UUID
-	Number     int64
-	StartedAt  time.Time
-	AgentID    uuid.UUID
-	AgentName  string
-	RepoID     *uuid.UUID
-	BranchName *string
+	ID            uuid.UUID
+	Number        int64
+	StartedAt     time.Time
+	AgentID       uuid.UUID
+	AgentName     string
+	AgentUsername *string
+	RepoID        *uuid.UUID
+	BranchName    *string
 }
 
 // IssueTaskStarts lists the tasks an issue's assignments gave agents that have started, oldest first: each with its
@@ -287,6 +300,7 @@ func (q *Queries) IssueTaskStarts(ctx context.Context, issueID *uuid.UUID) ([]Is
 			&i.StartedAt,
 			&i.AgentID,
 			&i.AgentName,
+			&i.AgentUsername,
 			&i.RepoID,
 			&i.BranchName,
 		); err != nil {
@@ -342,8 +356,8 @@ func (q *Queries) IssueTasks(ctx context.Context, issueIds []uuid.UUID) ([]Issue
 }
 
 const listIssues = `-- name: ListIssues :many
-SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
-       c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
+SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.username AS assignee_username, a.kind AS assignee_kind,
+       c.display_name AS creator_name, c.username AS creator_username, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
@@ -382,16 +396,18 @@ type ListIssuesParams struct {
 }
 
 type ListIssuesRow struct {
-	Issue        Issue
-	OrgSlug      string
-	IssueKey     string
-	AssigneeName *string
-	AssigneeKind *string
-	CreatorName  *string
-	RepoSlug     *string
-	RepoName     *string
-	Labels       []byte
-	Branch       []byte
+	Issue            Issue
+	OrgSlug          string
+	IssueKey         string
+	AssigneeName     *string
+	AssigneeUsername *string
+	AssigneeKind     *string
+	CreatorName      *string
+	CreatorUsername  *string
+	RepoSlug         *string
+	RepoName         *string
+	Labels           []byte
+	Branch           []byte
 }
 
 // ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
@@ -437,8 +453,10 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.OrgSlug,
 			&i.IssueKey,
 			&i.AssigneeName,
+			&i.AssigneeUsername,
 			&i.AssigneeKind,
 			&i.CreatorName,
+			&i.CreatorUsername,
 			&i.RepoSlug,
 			&i.RepoName,
 			&i.Labels,

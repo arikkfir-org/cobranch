@@ -28,6 +28,12 @@ func usernameOf(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) string {
 	return derefString(username)
 }
 
+// wrongUsername says whether username, which a read answered for principal id, is empty or isn't the one id holds.
+func wrongUsername(t *testing.T, pool *pgxpool.Pool, id uuid.UUID, username string) bool {
+	t.Helper()
+	return username == "" || username != usernameOf(t, pool, id)
+}
+
 // TestAuthStoreSignUpUsername signs people up in turn, each taking the first numbering of their username that nobody
 // holds and that isn't reserved.
 func TestAuthStoreSignUpUsername(t *testing.T) {

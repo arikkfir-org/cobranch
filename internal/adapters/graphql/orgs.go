@@ -237,7 +237,7 @@ func (r *mutationResolver) changeGrant(ctx context.Context, organizationID, prin
 }
 
 func member(m orgs.Member) *Member {
-	return &Member{UserID: m.UserID.String(), DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
+	return &Member{UserID: m.UserID.String(), DisplayName: m.DisplayName, Username: optional(m.Username), JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
 }
 
 func invitation(i orgs.Invitation) *Invitation {
@@ -247,7 +247,7 @@ func invitation(i orgs.Invitation) *Invitation {
 
 func joinRequest(r orgs.JoinRequest) *JoinRequest {
 	return &JoinRequest{ID: r.ID.String(), OrganizationID: r.OrgID.String(), OrganizationSlug: r.OrgSlug, OrganizationName: r.OrgName,
-		UserID: r.UserID.String(), UserName: r.UserName, Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
+		UserID: r.UserID.String(), UserName: r.UserName, UserUsername: optional(r.UserUsername), Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
 }
 
 // nonNil is s, or an empty slice for nil, so the API shows [] rather than null.

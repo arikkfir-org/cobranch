@@ -49,7 +49,9 @@ const (
 type Actor struct {
 	ID          uuid.UUID
 	DisplayName string
-	Kind        string
+	// Username is its username; empty for a principal that holds none, such as a job.
+	Username string
+	Kind     string
 }
 
 // ActivityDelivery is the delivery an ActivityDelivered ended: its number, what it did, the branch of the environment

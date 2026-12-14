@@ -127,14 +127,15 @@ func (q *Queries) LockModelProvider(ctx context.Context, orgID uuid.UUID, provid
 }
 
 const model = `-- name: Model :one
-SELECT m.org_id, m.provider, m.model, m.input_price, m.output_price, m.is_default, m.created_by, m.created_at, m.updated_at, m.version, c.display_name AS creator_name
+SELECT m.org_id, m.provider, m.model, m.input_price, m.output_price, m.is_default, m.created_by, m.created_at, m.updated_at, m.version, c.display_name AS creator_name, c.username AS creator_username
 FROM models m LEFT JOIN principals c ON c.id = m.created_by
 WHERE m.org_id = $1 AND m.provider = $2 AND m.model = $3
 `
 
 type ModelRow struct {
-	Model       Model
-	CreatorName *string
+	Model           Model
+	CreatorName     *string
+	CreatorUsername *string
 }
 
 // Model finds one of an organization's models, with the name of its creator.
@@ -153,6 +154,7 @@ func (q *Queries) Model(ctx context.Context, orgID uuid.UUID, provider string, n
 		&i.Model.UpdatedAt,
 		&i.Model.Version,
 		&i.CreatorName,
+		&i.CreatorUsername,
 	)
 	return i, err
 }
@@ -170,13 +172,15 @@ func (q *Queries) ModelAgentCount(ctx context.Context, orgID uuid.UUID, provider
 }
 
 const modelAgents = `-- name: ModelAgents :many
-SELECT principal_id, name, provider::text AS provider, model::text AS model FROM agents
-WHERE org_id = $1 AND provider IS NOT NULL ORDER BY lower(name), principal_id
+SELECT a.principal_id, a.name, p.username, a.provider::text AS provider, a.model::text AS model
+FROM agents a JOIN principals p ON p.id = a.principal_id
+WHERE a.org_id = $1 AND a.provider IS NOT NULL ORDER BY lower(a.name), a.principal_id
 `
 
 type ModelAgentsRow struct {
 	PrincipalID uuid.UUID
 	Name        string
+	Username    *string
 	Provider    string
 	Model       string
 }
@@ -194,6 +198,7 @@ func (q *Queries) ModelAgents(ctx context.Context, orgID uuid.UUID) ([]ModelAgen
 		if err := rows.Scan(
 			&i.PrincipalID,
 			&i.Name,
+			&i.Username,
 			&i.Provider,
 			&i.Model,
 		); err != nil {
@@ -208,15 +213,16 @@ func (q *Queries) ModelAgents(ctx context.Context, orgID uuid.UUID) ([]ModelAgen
 }
 
 const modelProvider = `-- name: ModelProvider :one
-SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name
+SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name, c.username AS creator_username
 FROM model_providers p LEFT JOIN secrets s ON s.id = p.secret_id LEFT JOIN principals c ON c.id = p.created_by
 WHERE p.org_id = $1 AND p.provider = $2
 `
 
 type ModelProviderRow struct {
-	ModelProvider ModelProvider
-	SecretName    *string
-	CreatorName   *string
+	ModelProvider   ModelProvider
+	SecretName      *string
+	CreatorName     *string
+	CreatorUsername *string
 }
 
 // ModelProvider finds a provider an organization added, with the name of its secret.
@@ -233,20 +239,22 @@ func (q *Queries) ModelProvider(ctx context.Context, orgID uuid.UUID, provider s
 		&i.ModelProvider.Version,
 		&i.SecretName,
 		&i.CreatorName,
+		&i.CreatorUsername,
 	)
 	return i, err
 }
 
 const modelProviders = `-- name: ModelProviders :many
-SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name
+SELECT p.org_id, p.provider, p.secret_id, p.created_by, p.created_at, p.updated_at, p.version, s.name AS secret_name, c.display_name AS creator_name, c.username AS creator_username
 FROM model_providers p LEFT JOIN secrets s ON s.id = p.secret_id LEFT JOIN principals c ON c.id = p.created_by
 WHERE p.org_id = $1 ORDER BY p.provider
 `
 
 type ModelProvidersRow struct {
-	ModelProvider ModelProvider
-	SecretName    *string
-	CreatorName   *string
+	ModelProvider   ModelProvider
+	SecretName      *string
+	CreatorName     *string
+	CreatorUsername *string
 }
 
 // ModelProviders lists the providers an organization added, by name, with the names of their secrets.
@@ -269,6 +277,7 @@ func (q *Queries) ModelProviders(ctx context.Context, orgID uuid.UUID) ([]ModelP
 			&i.ModelProvider.Version,
 			&i.SecretName,
 			&i.CreatorName,
+			&i.CreatorUsername,
 		); err != nil {
 			return nil, err
 		}
@@ -281,14 +290,15 @@ func (q *Queries) ModelProviders(ctx context.Context, orgID uuid.UUID) ([]ModelP
 }
 
 const models = `-- name: Models :many
-SELECT m.org_id, m.provider, m.model, m.input_price, m.output_price, m.is_default, m.created_by, m.created_at, m.updated_at, m.version, c.display_name AS creator_name
+SELECT m.org_id, m.provider, m.model, m.input_price, m.output_price, m.is_default, m.created_by, m.created_at, m.updated_at, m.version, c.display_name AS creator_name, c.username AS creator_username
 FROM models m LEFT JOIN principals c ON c.id = m.created_by
 WHERE m.org_id = $1 ORDER BY m.provider, m.model
 `
 
 type ModelsRow struct {
-	Model       Model
-	CreatorName *string
+	Model           Model
+	CreatorName     *string
+	CreatorUsername *string
 }
 
 // Models lists an organization's models, by provider and name, with the names of their creators.
@@ -313,6 +323,7 @@ func (q *Queries) Models(ctx context.Context, orgID uuid.UUID) ([]ModelsRow, err
 			&i.Model.UpdatedAt,
 			&i.Model.Version,
 			&i.CreatorName,
+			&i.CreatorUsername,
 		); err != nil {
 			return nil, err
 		}

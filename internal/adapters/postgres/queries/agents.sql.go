@@ -596,10 +596,11 @@ func (q *Queries) RetireRepositoryAgents(ctx context.Context, repoID *uuid.UUID,
 }
 
 const task = `-- name: Task :one
-SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
+SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id
@@ -612,17 +613,20 @@ WHERE t.org_id = $1 AND t.number = $2
 `
 
 type TaskRow struct {
-	AgentTask     AgentTask
-	AgentName     string
-	AssignerName  *string
-	CancellerName *string
-	RepoSlug      *string
-	BranchName    *string
-	Spent         int64
-	InputTokens   int64
-	OutputTokens  int64
-	Cap           int64
-	RunNumber     *int64
+	AgentTask         AgentTask
+	AgentName         string
+	AgentUsername     *string
+	AssignerName      *string
+	AssignerUsername  *string
+	CancellerName     *string
+	CancellerUsername *string
+	RepoSlug          *string
+	BranchName        *string
+	Spent             int64
+	InputTokens       int64
+	OutputTokens      int64
+	Cap               int64
+	RunNumber         *int64
 }
 
 // Task finds one of an organization's tasks by its number, with the names of its agent, assigner, canceller,
@@ -656,8 +660,11 @@ func (q *Queries) Task(ctx context.Context, orgID uuid.UUID, number int64) (Task
 		&i.AgentTask.CapReached,
 		&i.AgentTask.RunID,
 		&i.AgentName,
+		&i.AgentUsername,
 		&i.AssignerName,
+		&i.AssignerUsername,
 		&i.CancellerName,
+		&i.CancellerUsername,
 		&i.RepoSlug,
 		&i.BranchName,
 		&i.Spent,
@@ -688,10 +695,11 @@ func (q *Queries) TaskBranch(ctx context.Context, repoID uuid.UUID, iD *uuid.UUI
 }
 
 const tasks = `-- name: Tasks :many
-SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
+SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.instructions, t.repo_id, t.branch_id, t.thread_id, t.state, t.reason, t.summary, t.cancelled_by, t.created_at, t.started_at, t.ended_at, t.version, t.issue_id, t.sha, t.private, t.cap_reached, t.run_id, ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
     rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id
@@ -724,17 +732,20 @@ type TasksParams struct {
 }
 
 type TasksRow struct {
-	AgentTask     AgentTask
-	AgentName     string
-	AssignerName  *string
-	CancellerName *string
-	RepoSlug      *string
-	BranchName    *string
-	Spent         int64
-	InputTokens   int64
-	OutputTokens  int64
-	Cap           int64
-	RunNumber     *int64
+	AgentTask         AgentTask
+	AgentName         string
+	AgentUsername     *string
+	AssignerName      *string
+	AssignerUsername  *string
+	CancellerName     *string
+	CancellerUsername *string
+	RepoSlug          *string
+	BranchName        *string
+	Spent             int64
+	InputTokens       int64
+	OutputTokens      int64
+	Cap               int64
+	RunNumber         *int64
 }
 
 // Tasks lists at most lim of an organization's tasks, newest first, numbered below before when it isn't null, of the
@@ -786,8 +797,11 @@ func (q *Queries) Tasks(ctx context.Context, arg TasksParams) ([]TasksRow, error
 			&i.AgentTask.CapReached,
 			&i.AgentTask.RunID,
 			&i.AgentName,
+			&i.AgentUsername,
 			&i.AssignerName,
+			&i.AssignerUsername,
 			&i.CancellerName,
+			&i.CancellerUsername,
 			&i.RepoSlug,
 			&i.BranchName,
 			&i.Spent,
