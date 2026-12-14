@@ -20,9 +20,10 @@ const name = "cobranch"
 
 // NewHandler serves the Model Context Protocol over HTTP for a server built as version: every tool of Tools, each
 // calling the REST API at restURL through client with the request's own bearer credential, which it checks first.
-// gitURL is where Git clients reach the Git server, which the server's instructions name; nil without one. The
-// handler keeps no session: any replica answers any request.
-func NewHandler(version string, restURL, gitURL *url.URL, client *http.Client) (http.Handler, error) {
+// gitURL is where Git clients reach the Git server, which the server's instructions name; nil without one. With oauth,
+// the server publishes its protected resource metadata and its 401 points there. The handler keeps no session: any
+// replica answers any request.
+func NewHandler(version string, restURL, gitURL *url.URL, oauth OAuth, client *http.Client) (http.Handler, error) {
 	spec, err := contract()
 	if err != nil {
 		return nil, fmt.Errorf("reading the REST API's contract: %w", err)
@@ -37,7 +38,12 @@ func NewHandler(version string, restURL, gitURL *url.URL, client *http.Client) (
 		server.AddTool(bound.describe(), bound.handler(api))
 	}
 	served := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
-	return authenticate(api, served), nil
+	mux := http.NewServeMux()
+	if oauth.offered() {
+		mux.HandleFunc("GET "+metadataPath, oauth.serveMetadata)
+	}
+	mux.Handle("/", authenticate(api, oauth, served))
+	return mux, nil
 }
 
 // contract is the REST API's contract, read once: reading it takes a moment, and two readers at a time get in each

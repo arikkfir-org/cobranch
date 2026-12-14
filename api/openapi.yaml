@@ -279,6 +279,8 @@ paths:
           description: Revoked.
         "401":
           $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
         default:
@@ -343,6 +345,8 @@ paths:
         "204":
           description: Revoked.
         "401":
+          $ref: "#/components/responses/Problem"
+        "403":
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"

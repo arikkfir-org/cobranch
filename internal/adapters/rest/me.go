@@ -92,6 +92,9 @@ func (a api) RevokeMySession(ctx context.Context, req RevokeMySessionRequestObje
 		return RevokeMySession401ApplicationProblemPlusJSONResponse{unauthenticated(ctx)}, nil
 	}
 	err := a.sessions.Revoke(ctx, v.User.ID, req.Id)
+	if errors.Is(err, auth.ErrForbidden) {
+		return nil, refuse(http.StatusForbidden, "app.forbidden", "An app never manages its person's sessions or tokens.")
+	}
 	if errors.Is(err, auth.ErrNotFound) {
 		return RevokeMySession404ApplicationProblemPlusJSONResponse(problem(ctx, http.StatusNotFound, "session.not_found", "You have no such session.")), nil
 	}

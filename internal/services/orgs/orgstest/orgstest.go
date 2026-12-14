@@ -302,6 +302,26 @@ func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID)
 	return nil, nil
 }
 
+// OrganizationOf names the organization a repository, a secret or an artifact is in, as Repos, Secrets and Artifacts
+// hold them.
+func (s *Store) OrganizationOf(_ context.Context, scope auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
+	switch scope {
+	case auth.ScopeRepository:
+		if orgID, ok := s.Repos[scopeID]; ok {
+			return orgID, nil
+		}
+	case auth.ScopeSecret:
+		if at, ok := s.Secrets[scopeID]; ok {
+			return at[0], nil
+		}
+	case auth.ScopeArtifact:
+		if at, ok := s.Artifacts[scopeID]; ok {
+			return at.OrgID, nil
+		}
+	}
+	return uuid.Nil, auth.ErrNotFound
+}
+
 // PublicArtifacts lists the organization's artifacts, the repository's for a repoID, that everyone lists and reads, as
 // Public answers, in no particular order.
 func (s *Store) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {

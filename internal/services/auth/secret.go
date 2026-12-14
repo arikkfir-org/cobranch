@@ -22,6 +22,10 @@ const (
 	PrefixTaskToken = "cba_"
 	// PrefixDeliveryToken starts a delivery's token, which its render pod checks out and uploads with.
 	PrefixDeliveryToken = "cbd_"
+	// PrefixOAuthAccess starts an app's access token, which acts as the person who let the app in.
+	PrefixOAuthAccess = "cbo_"
+	// PrefixOAuthRefresh starts an app's refresh token, which gets it new tokens.
+	PrefixOAuthRefresh = "cbf_"
 )
 
 const (

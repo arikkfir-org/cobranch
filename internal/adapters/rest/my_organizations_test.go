@@ -107,6 +107,16 @@ func (s *lockedStore) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UU
 	return ids, nil
 }
 
+func (s *lockedStore) OrganizationOf(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	orgID, err := s.Store.OrganizationOf(ctx, scope, scopeID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("finding the organization: %w", err)
+	}
+	return orgID, nil
+}
+
 // change changes the store under its lock.
 func (s *lockedStore) change(fn func(*orgstest.Store)) {
 	s.mu.Lock()

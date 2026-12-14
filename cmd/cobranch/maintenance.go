@@ -103,7 +103,8 @@ func checkPublicMirrors(ctx context.Context, pool *pgxpool.Pool) error {
 	return nil
 }
 
-// deleteExpired deletes the sign-in flows, sessions, task tokens, invitations and join requests that expired.
+// deleteExpired deletes the sign-in flows, sessions, task tokens, apps' requests and tokens, invitations and join
+// requests that expired.
 func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 	signIn := auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{})
 	flows, sessions, err := signIn.DeleteExpired(ctx)
@@ -114,12 +115,16 @@ func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("maintaining the database: %w", err)
 	}
+	oauthRows, err := signIn.DeleteExpiredOAuth(ctx)
+	if err != nil {
+		return fmt.Errorf("maintaining the database: %w", err)
+	}
 	orgStore := postgres.NewOrgStore(pool)
 	invitations, requests, err := orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)).DeleteExpired(ctx)
 	if err != nil {
 		return fmt.Errorf("maintaining the database: %w", err)
 	}
-	slog.InfoContext(ctx, "Deleted what expired", "signInFlows", flows, "sessions", sessions, "taskTokens", taskTokens, "invitations", invitations, "joinRequests", requests)
+	slog.InfoContext(ctx, "Deleted what expired", "signInFlows", flows, "sessions", sessions, "taskTokens", taskTokens, "oauthRows", oauthRows, "invitations", invitations, "joinRequests", requests)
 	return nil
 }
 

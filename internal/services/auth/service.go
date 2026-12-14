@@ -105,6 +105,34 @@ type Store interface {
 	// SavePreferences writes a person's preferences as them, if they are still at version (0 before their first
 	// change), and answers them as written; ErrPreferencesChanged otherwise.
 	SavePreferences(ctx context.Context, userID uuid.UUID, p Preferences, version int64) (Preferences, error)
+	OAuthStore
+}
+
+// OAuthStore keeps OAuth's authorization requests, grants and tokens, the secrets hashed.
+type OAuthStore interface {
+	// CreateOAuthRequest records an app's authorization request, under its token's hash.
+	CreateOAuthRequest(ctx context.Context, requestHash []byte, r OAuthRequest) error
+	// OAuthRequest reads an authorization request that waits for its person's answer; ErrNotFound once answered.
+	OAuthRequest(ctx context.Context, requestHash []byte) (OAuthRequest, error)
+	// AllowOAuthRequest records a person's yes to a request that waits for one, with the hash of the code it gives the
+	// app and when that expires; ErrNotFound once answered.
+	AllowOAuthRequest(ctx context.Context, requestHash []byte, approval OAuthApproval, codeHash []byte, codeExpiresAt time.Time) error
+	// DenyOAuthRequest deletes a request its person refused; ErrNotFound once answered.
+	DenyOAuthRequest(ctx context.Context, requestHash []byte) error
+	// OAuthCode reads the authorization a code was given for, traded or not.
+	OAuthCode(ctx context.Context, codeHash []byte) (OAuthCode, error)
+	// TradeOAuthCode makes grant, with its tokens, for a code, as the code's person: once, ErrCodeTraded after.
+	TradeOAuthCode(ctx context.Context, codeHash []byte, grant OAuthGrant, tokens []IssuedOAuthToken) error
+	// OAuthToken reads an app's token by its hash, with its grant and the grant's person.
+	OAuthToken(ctx context.Context, tokenHash []byte) (OAuthToken, User, error)
+	// RefreshOAuthGrant marks refresh token tokenHash used at usedAt and gives grant grantID tokens: once, ErrTokenUsed
+	// after.
+	RefreshOAuthGrant(ctx context.Context, tokenHash []byte, grantID uuid.UUID, usedAt time.Time, tokens []IssuedOAuthToken) error
+	// EndOAuthGrant ends grant id of principalID, as them, its tokens with it; ErrNotFound when they hold no such grant.
+	EndOAuthGrant(ctx context.Context, principalID, id uuid.UUID) error
+	// DeleteExpiredOAuth deletes the requests, codes and tokens that expired before now, and the grants they leave with
+	// no token, and counts them.
+	DeleteExpiredOAuth(ctx context.Context, now time.Time) (int64, error)
 }
 
 // Settings is the installation's sign-in configuration, from the chart's values. A sign-up setting they leave unset
@@ -132,7 +160,9 @@ type Service struct {
 	// storedProviders are the Back-office's providers, when the service offers them (UseStoredProviders).
 	storedProviders *storedProviders
 	settings        Settings
-	now             func() time.Time
+	// oauth is what the service authorizes apps with, when it does (OfferOAuth).
+	oauth *oauth
+	now   func() time.Time
 }
 
 // NewService returns a Service over store, trusting providers, under settings.
@@ -378,7 +408,7 @@ type Authentication struct {
 
 // Authenticate resolves a token to who it acts as: a session token (the cookie's) to its user, a personal token to
 // its user, an API key's secret to the key, a run's token to the run's job, a task token to its task's agent, a
-// delivery's token to its target.
+// delivery's token to its target, an app's access token to the person who let the app in.
 // ErrUnauthenticated when it matches nothing, expired, was revoked or its principal is suspended. A live credential is
 // marked used, at most once a minute.
 func (s *Service) Authenticate(ctx context.Context, token string) (Authentication, error) {
@@ -395,6 +425,8 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Authenticatio
 		return s.authenticateTaskToken(ctx, Hash(token))
 	case ValidSecret(PrefixDeliveryToken, token):
 		return s.authenticateCredential(ctx, Hash(token), CredentialDeliveryToken)
+	case ValidSecret(PrefixOAuthAccess, token):
+		return s.authenticateOAuth(ctx, Hash(token))
 	}
 	return Authentication{}, ErrUnauthenticated
 }
@@ -450,8 +482,12 @@ func (s *Service) Sessions(ctx context.Context, userID uuid.UUID) ([]Session, er
 	return live, nil
 }
 
-// Revoke revokes session id of user userID; the next request with its cookie fails.
+// Revoke revokes session id of user userID; the next request with its cookie fails. An app's token revokes none
+// (ErrForbidden).
 func (s *Service) Revoke(ctx context.Context, userID, id uuid.UUID) error {
+	if err := refuseApps(ctx); err != nil {
+		return err
+	}
 	if err := s.store.Revoke(ctx, userID, id, s.now()); err != nil {
 		return fmt.Errorf("revoking the session: %w", err)
 	}

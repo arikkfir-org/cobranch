@@ -205,6 +205,9 @@ const (
 	// delivery's organization and repository, to check its commit out, and uploads its render, which no other
 	// credential may.
 	CredentialDeliveryToken CredentialKind = "delivery_token"
+	// CredentialOAuth is an app's access token, which acts as the person who let the app in, held to what they let it
+	// do (OAuthGrant).
+	CredentialOAuth CredentialKind = "oauth"
 )
 
 // Credential is a secret that acts as a principal: an API key's or a user's personal token, shown once when made and
@@ -238,6 +241,9 @@ type Credential struct {
 	OrgID, RepoID uuid.UUID
 	// Task is the task a task token works; zero for the others.
 	Task TaskGrant
+	// OAuth is what an app's access token may do, as its grant says; zero for the others. Its ID is the grant's and
+	// its Name the app's.
+	OAuth OAuthGrant
 }
 
 // TaskGrant is what a task token acts for: its task, the task's organization, and its assigner, whose permissions cap

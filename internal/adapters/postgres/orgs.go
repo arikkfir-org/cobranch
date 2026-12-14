@@ -173,6 +173,28 @@ func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, perm
 	return ids, nil
 }
 
+// OrganizationOf names the organization a repository, a secret or an artifact is in.
+func (s *OrgStore) OrganizationOf(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
+	var (
+		orgID uuid.UUID
+		err   error
+	)
+	switch scope {
+	case auth.ScopeRepository:
+		orgID, err = s.db.Of(Repositories, scopeID).Checking().RepositoryOrganization(ctx, scopeID)
+	case auth.ScopeSecret:
+		orgID, err = s.db.Of(Secrets, scopeID).Checking().SecretOrganization(ctx, scopeID)
+	case auth.ScopeArtifact:
+		orgID, err = s.db.Of(Artifacts, scopeID).Checking().ArtifactOrganization(ctx, scopeID)
+	default:
+		return uuid.Nil, auth.ErrNotFound
+	}
+	if err != nil {
+		return uuid.Nil, wrap("finding the organization of the "+string(scope), err)
+	}
+	return orgID, nil
+}
+
 // PublicArtifacts lists the IDs of the organization's artifacts, those attached to the repository for a repoID, that
 // everyone lists and reads, as Public answers at each.
 func (s *OrgStore) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {

@@ -99,8 +99,12 @@ func (s *Service) Tokens(ctx context.Context, userID uuid.UUID) ([]Credential, e
 	return tokens, nil
 }
 
-// RevokeToken revokes personal token id of user userID, or ErrNotFound; the next request with it fails.
+// RevokeToken revokes personal token id of user userID, or ErrNotFound; the next request with it fails. An app's token
+// revokes none (ErrForbidden).
 func (s *Service) RevokeToken(ctx context.Context, userID, id uuid.UUID) error {
+	if err := refuseApps(ctx); err != nil {
+		return err
+	}
 	if err := s.store.RevokeToken(ctx, userID, id, s.now()); err != nil {
 		return fmt.Errorf("revoking the token: %w", err)
 	}

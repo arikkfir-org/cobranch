@@ -106,6 +106,17 @@ SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN rol
 WHERE g.principal_id = @principal_id AND g.scope = @scope AND g.scope_id IS NOT DISTINCT FROM sqlc.narg(scope_id)::uuid
 ORDER BY 1;
 
+-- RepositoryOrganization, SecretOrganization and ArtifactOrganization name the organization a repository, a secret or
+-- an artifact is in, for a credential held to some organizations.
+-- name: RepositoryOrganization :one
+SELECT org_id FROM repositories WHERE id = @id;
+
+-- name: SecretOrganization :one
+SELECT org_id FROM secrets WHERE id = @id;
+
+-- name: ArtifactOrganization :one
+SELECT org_id FROM artifacts WHERE id = @id;
+
 -- PublicOrganizationPermissions lists what Anonymous's grants give at the organization, which everyone holds there:
 -- none while the installation forbids public access. Anonymous's grants are anonymous_grants(): in a preview, the one
 -- that turning the organization or a repository public would write counts too.

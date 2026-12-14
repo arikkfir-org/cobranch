@@ -69,7 +69,9 @@ type Store struct {
 	// version as another browser's change would.
 	Saved  map[uuid.UUID]auth.Preferences
 	Racing int
-	Fail   error
+	// OAuthRows are the apps' requests, codes, grants and tokens.
+	OAuthRows OAuth
+	Fail      error
 }
 
 // Task is an agent's task as task tokens see it: what it grants, its agent, and whether it ended.
@@ -240,6 +242,10 @@ func (s *Store) DeleteSSHKey(_ context.Context, userID, id uuid.UUID) error {
 
 // TouchCredential marks credential id, of kind, used at usedAt.
 func (s *Store) TouchCredential(_ context.Context, id uuid.UUID, kind auth.CredentialKind, usedAt time.Time) error {
+	if kind == auth.CredentialOAuth {
+		s.touchOAuthGrant(id, usedAt)
+		return nil
+	}
 	for k, c := range s.Credentials {
 		if c.ID == id && c.Kind == kind {
 			c.LastUsedAt = usedAt

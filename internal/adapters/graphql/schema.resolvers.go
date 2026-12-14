@@ -27,6 +27,8 @@ func (r *mutationResolver) RevokeSession(ctx context.Context, id string) (bool, 
 	}
 	err = r.Sessions.Revoke(ctx, v.User.ID, sessionID)
 	switch {
+	case errors.Is(err, auth.ErrForbidden):
+		return false, refuse(ctx, forbidden, "app.forbidden", "an app never manages its person's sessions or tokens")
 	case errors.Is(err, auth.ErrNotFound):
 		return false, nil
 	case err != nil:
