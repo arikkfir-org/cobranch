@@ -18,12 +18,14 @@ import (
 	"cobranch.dev/internal/services/auth"
 )
 
-// seen is a request the fake REST API received.
+// seen is a request the fake REST API received, with its conditions.
 type seen struct {
 	method        string
 	target        string
 	authorization string
 	body          string
+	ifMatch       string
+	ifNoneMatch   string
 }
 
 // fakeREST is a REST API that answers what a test sets for each path, and remembers every request but the
@@ -37,10 +39,14 @@ type fakeREST struct {
 	meStatus int
 }
 
+// fakeAnswer is what the fake answers for a method and a path: its status, its Link and ETag headers and its body,
+// after answering 304 unchanged times, each with the same ETag.
 type fakeAnswer struct {
-	status int
-	link   string
-	body   string
+	status    int
+	link      string
+	etag      string
+	body      string
+	unchanged int
 }
 
 func (f *fakeREST) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -51,10 +57,20 @@ func (f *fakeREST) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(f.meStatus)
 		return
 	}
-	f.requests = append(f.requests, seen{method: r.Method, target: r.URL.RequestURI(), authorization: r.Header.Get("Authorization"), body: string(body)})
+	f.requests = append(f.requests, seen{method: r.Method, target: r.URL.RequestURI(), authorization: r.Header.Get("Authorization"), body: string(body),
+		ifMatch: r.Header.Get("If-Match"), ifNoneMatch: r.Header.Get("If-None-Match")})
 	a, found := f.answers[r.Method+" "+r.URL.Path]
 	if !found {
 		a = fakeAnswer{status: http.StatusOK, body: `{"id":"u1","displayName":"Key"}`}
+	}
+	if a.etag != "" {
+		w.Header().Set("ETag", a.etag)
+	}
+	if a.unchanged > 0 {
+		a.unchanged--
+		f.answers[r.Method+" "+r.URL.Path] = a
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 	if a.link != "" {
 		w.Header().Set("Link", a.link)
@@ -260,10 +276,10 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		wantAnswered string
 	}{
 		{tool: "whoami", wantRequired: []string{}, wantReadOnly: true, wantAnswered: "displayName"},
-		{tool: "list_repositories", wantRequired: []string{"org"}, wantReadOnly: true, wantAnswered: "repositories"},
-		{tool: "read_file", wantRequired: []string{"org", "path", "repo"}, wantOptional: []string{"ref"}, wantReadOnly: true, wantAnswered: "text"},
-		{tool: "list_commits", wantRequired: []string{"org", "repo"}, wantOptional: []string{"branch", "cursor", "limit", "parents", "path", "q", "ref"}, wantReadOnly: true,
-			wantAnswered: "nextCursor"},
+		{tool: "list_repositories", wantRequired: []string{"org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "repositories"},
+		{tool: "read_file", wantRequired: []string{"org", "path", "repo"}, wantOptional: []string{"ifNoneMatch", "ref"}, wantReadOnly: true, wantAnswered: "text"},
+		{tool: "list_commits", wantRequired: []string{"org", "repo"},
+			wantOptional: []string{"branch", "cursor", "ifNoneMatch", "limit", "parents", "path", "q", "ref", "waitSeconds"}, wantReadOnly: true, wantAnswered: "nextCursor"},
 		{tool: "create_repository", wantRequired: []string{"org", "slug"}, wantOptional: []string{"description", "name"}, wantAnswered: "viewerPermissions"},
 	}
 	if len(listed.Tools) != len(Tools()) {
@@ -342,7 +358,7 @@ func TestToolsPageByTheirCursor(t *testing.T) {
 			arguments: map[string]any{"org": "acme", "repo": "api", "limit": 5, "q": "other", "cursor": pageCursor("cursor=abc&limit=2&q=fix")},
 			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
 			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc&limit=2&q=fix"}, wantResult: `{"commits":[]}`},
-		{name: "a cursor holds only what the tool takes", tool: "list_commits",
+		{name: "a cursor holds only what the tool takes, and never how long to wait", tool: "list_commits",
 			arguments: map[string]any{"org": "acme", "repo": "api", "cursor": pageCursor("cursor=abc&waitSeconds=30&other=1")},
 			at:        "GET /v1/orgs/acme/repos/api/commits", answer: fakeAnswer{status: 200, body: `{"commits":[]}`},
 			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/api/commits?cursor=abc"}, wantResult: `{"commits":[]}`},
@@ -381,8 +397,8 @@ func checkCalls(t *testing.T, tests []toolCall) {
 	}
 }
 
-// checkResult fails t unless got is the object wantResult, as text and as structured content, or, when wantError is
-// set, an error whose text holds it.
+// checkResult fails t unless got is the object wantResult, as text and as structured content, or the text wantResult
+// alone for an answer without an object, or, when wantError is set, an error whose text holds it.
 func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError string) {
 	t.Helper()
 	text := got.Content[0].(*mcp.TextContent).Text
@@ -392,7 +408,12 @@ func checkResult(t *testing.T, got *mcp.CallToolResult, wantResult, wantError st
 		}
 		return
 	}
-	if structured, _ := json.Marshal(got.StructuredContent); got.IsError || text != wantResult || string(structured) != wantResult {
+	structured, _ := json.Marshal(got.StructuredContent) // the SDK decoded it from JSON
+	if got.StructuredContent == nil {
+		// An answer without an object, as a deletion's, is its text alone.
+		structured = []byte(text)
+	}
+	if got.IsError || text != wantResult || string(structured) != wantResult {
 		t.Errorf("the result is error %t, text %q, structured %s; want %s", got.IsError, text, structured, wantResult)
 	}
 }
