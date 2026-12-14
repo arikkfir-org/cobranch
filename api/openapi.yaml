@@ -12291,8 +12291,10 @@ components:
       properties:
         title:
           type: string
+          description: 1 to 200 characters on one line.
         description:
           type: string
+          description: Markdown, at most 65536 characters.
         state:
           $ref: "#/components/schemas/IssueState"
         priority:
@@ -12363,20 +12365,24 @@ components:
       properties:
         name:
           type: string
+          description: 1 to 50 characters on one line, unlike the organization's other labels' whatever their case.
         color:
           $ref: "#/components/schemas/LabelColor"
         description:
           type: string
+          description: What it is for, at most 200 characters on one line.
     LabelPatch:
       type: object
       description: What changes a label, as a merge patch; a field left out keeps its value.
       properties:
         name:
           type: string
+          description: 1 to 50 characters on one line, unlike the organization's other labels' whatever their case.
         color:
           $ref: "#/components/schemas/LabelColor"
         description:
           type: string
+          description: What it is for, at most 200 characters on one line.
     IssueEvent:
       type: object
       description: Something that happened to an issue.

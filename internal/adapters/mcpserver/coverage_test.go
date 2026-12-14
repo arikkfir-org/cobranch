@@ -34,21 +34,6 @@ var exemptOperations = map[string]string{
 // pendingOperations are the REST operations whose tools are still to come, each with the group of tools that will
 // perform it. An operation leaves the list as its tool arrives; the list ends empty.
 var pendingOperations = map[string]string{
-	// Issues.
-	"createIssue":       "issues",
-	"createLabel":       "issues",
-	"deleteIssue":       "issues",
-	"deleteLabel":       "issues",
-	"getIssue":          "issues",
-	"getLabel":          "issues",
-	"linkBranch":        "issues",
-	"listIssueActivity": "issues",
-	"listIssueBranches": "issues",
-	"listIssues":        "issues",
-	"listLabels":        "issues",
-	"unlinkBranch":      "issues",
-	"updateIssue":       "issues",
-	"updateLabel":       "issues",
 	// The rest of the API.
 	"addArtifactVersion":                   "rest",
 	"assignTask":                           "rest",
