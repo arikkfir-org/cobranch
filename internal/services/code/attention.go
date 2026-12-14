@@ -131,7 +131,7 @@ func needOf(viewer uuid.UUID, b RepoBranch, mayMerge, mayReview bool) (Need, boo
 	switch {
 	case b.Status == StatusBlocked && wrote:
 		return NeedFix, true
-	case mayReview && !wrote && waitsForApproval(b) && !reviewed(viewer, b):
+	case mayReview && !wrote && waitsForApproval(viewer, b) && !reviewed(viewer, b):
 		return NeedReview, true
 	case b.Status == StatusReady && mayMerge:
 		return NeedMerge, true
@@ -141,9 +141,12 @@ func needOf(viewer uuid.UUID, b RepoBranch, mayMerge, mayReview bool) (Need, boo
 	return "", false
 }
 
-// waitsForApproval reports whether b's approvals check is unmet.
-func waitsForApproval(b RepoBranch) bool {
-	return slices.ContainsFunc(b.Checks, func(c Check) bool { return c.Kind == CheckApprovals && !c.Met })
+// waitsForApproval reports whether b waits for an approval viewer may give: its approvals check is unmet, or its check
+// of viewer as a required reviewer is.
+func waitsForApproval(viewer uuid.UUID, b RepoBranch) bool {
+	return slices.ContainsFunc(b.Checks, func(c Check) bool {
+		return !c.Met && (c.Kind == CheckApprovals || (c.Kind == CheckReviewer && c.PrincipalID == viewer))
+	})
 }
 
 // reviewed reports whether viewer reviewed b's head.

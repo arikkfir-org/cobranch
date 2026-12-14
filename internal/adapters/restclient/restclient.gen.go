@@ -318,6 +318,24 @@ func (e BranchCheckKind) Valid() bool {
 	}
 }
 
+// Defines values for BranchCheckReviewerKind.
+const (
+	Agent BranchCheckReviewerKind = "agent"
+	User  BranchCheckReviewerKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the BranchCheckReviewerKind enum.
+func (e BranchCheckReviewerKind) Valid() bool {
+	switch e {
+	case Agent:
+		return true
+	case User:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BranchStatus.
 const (
 	BranchStatusBlocked    BranchStatus = "blocked"
@@ -673,6 +691,7 @@ func (e ReviewTaskState) Valid() bool {
 const (
 	ReviewerCheckStateApproved         ReviewerCheckState = "approved"
 	ReviewerCheckStateCancelled        ReviewerCheckState = "cancelled"
+	ReviewerCheckStateCannotApprove    ReviewerCheckState = "cannot_approve"
 	ReviewerCheckStateChangesRequested ReviewerCheckState = "changes_requested"
 	ReviewerCheckStateFailed           ReviewerCheckState = "failed"
 	ReviewerCheckStateMissing          ReviewerCheckState = "missing"
@@ -690,6 +709,8 @@ func (e ReviewerCheckState) Valid() bool {
 	case ReviewerCheckStateApproved:
 		return true
 	case ReviewerCheckStateCancelled:
+		return true
+	case ReviewerCheckStateCannotApprove:
 		return true
 	case ReviewerCheckStateChangesRequested:
 		return true
@@ -1118,7 +1139,7 @@ type Branch struct {
 	// SettingsError Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it does. Left out when it parses, or there is none.
 	SettingsError *string `json:"settingsError,omitempty"`
 
-	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 
 	// UpdatedAt When a push last moved it.
@@ -1127,7 +1148,7 @@ type Branch struct {
 
 // BranchCheck One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
-	// AgentID For reviewer, the agent that has the name; left out when none has it.
+	// AgentID For reviewer, principalID again when it is an agent's; left out for a person.
 	AgentID *openapi_types.UUID `json:"agentID,omitempty"`
 
 	// AiState Deprecated, and always left out, as kind ai is.
@@ -1137,18 +1158,24 @@ type BranchCheck struct {
 	// Count For linear_history, the merges among its commits to merge; for approvals, the approvals that count; for up_to_date, the commits of its base it lacks.
 	Count *int `json:"count,omitempty"`
 
-	// Kind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, an agent whose own approval of its head is required, as the base names it under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
+	// Kind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
 	Kind BranchCheckKind `json:"kind"`
 	Met  bool            `json:"met"`
 
-	// Name The required annotation's name, for annotation; the agent's name, as required, for reviewer.
+	// Name The required annotation's name, for annotation; the username, as required, for reviewer.
 	Name *string `json:"name,omitempty"`
 
-	// Reason For reviewer, why the agent's task for the head failed or was cancelled.
+	// PrincipalID For reviewer, the person or agent who holds the username; left out when nobody does.
+	PrincipalID *openapi_types.UUID `json:"principalID,omitempty"`
+
+	// Reason For reviewer, why they can't approve the head (cannot_approve): they wrote or pushed this head, are suspended, or lack reviews.submit on the repository; or why the agent's task for the head failed or was cancelled.
 	Reason *string `json:"reason,omitempty"`
 
 	// Required For approvals, how many the base requires.
 	Required *int `json:"required,omitempty"`
+
+	// ReviewerKind For reviewer, whether principalID is a person (user) or an agent; left out with it.
+	ReviewerKind *BranchCheckReviewerKind `json:"reviewerKind,omitempty"`
 
 	// ReviewerState For reviewer, how the agent's approval stands; for approvals that fall short, the state of an open review task of the head (waiting, queued or running), which keeps the branch Processing.
 	ReviewerState *ReviewerCheckState `json:"reviewerState,omitempty"`
@@ -1157,8 +1184,11 @@ type BranchCheck struct {
 	Status *AnnotationStatus `json:"status,omitempty"`
 }
 
-// BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, an agent whose own approval of its head is required, as the base names it under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
+// BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
 type BranchCheckKind string
+
+// BranchCheckReviewerKind For reviewer, whether principalID is a person (user) or an agent; left out with it.
+type BranchCheckReviewerKind string
 
 // BranchDescription What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown. Only reading one branch answers it, live or archived; main has none.
 type BranchDescription struct {
@@ -1207,7 +1237,7 @@ type BranchMerge struct {
 	Head string `json:"head"`
 }
 
-// BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+// BranchStatus Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 type BranchStatus string
 
 // ChatAnchor Points a thread at lines startLine to endLine of the file at path of a commit; it stays there when the branch moves on.
@@ -1544,7 +1574,7 @@ type IssueBranch struct {
 	// Repository The repository an issue is about; absent for none, and for a viewer who doesn't read it.
 	Repository IssueRepository `json:"repository"`
 
-	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a merge took its head into its base; ready otherwise.
+	// Status Where a branch stands as a request to merge into its base, the first that holds: processing while the push worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required agent's review task for its head is open, or any review task for its head is while its approvals fall short; blocked when it has commits to merge and a requirement holds them back, a required person's approval among them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
 	Status *BranchStatus `json:"status,omitempty"`
 }
 
@@ -1586,7 +1616,7 @@ type MergeRequirements struct {
 	// LinearHistory Whether no merge commit may come in.
 	LinearHistory bool `json:"linearHistory"`
 
-	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
+	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
 }
 
@@ -1766,7 +1796,7 @@ type RepositoryReviewer struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
 
-	// AgentName The agent's name as the reviewer names it.
+	// AgentName The agent's username as the reviewer names it.
 	AgentName    string   `json:"agentName"`
 	Branches     []string `json:"branches"`
 	Include      []string `json:"include"`
@@ -1863,7 +1893,7 @@ type ReviewInput struct {
 	State ReviewState `json:"state"`
 }
 
-// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
+// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 type ReviewRequirements struct {
 	Approvals int `json:"approvals"`
 
@@ -1871,7 +1901,7 @@ type ReviewRequirements struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	RequiresAIReview bool `json:"requiresAIReview"`
 
-	// Reviewers The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20.
+	// Reviewers The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20.
 	Reviewers []string `json:"reviewers"`
 }
 
@@ -1896,7 +1926,7 @@ type ReviewTask struct {
 // ReviewTaskState waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
 type ReviewTaskState string
 
-// ReviewerCheckState For reviewer, how a required agent's approval of the head stands: waiting, queued or running, its review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its task for the head, with the reason; not_reviewing, none of the agent's reviewers takes the branch's head; missing, no agent of the repository's or its organization's has the name.
+// ReviewerCheckState For reviewer, how a required person's or agent's approval of the head stands: waiting, queued or running, an agent's review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, their latest review of the head; unreviewed, neither a task nor a review of the head, which for a person blocks the branch until they review it; failed or cancelled, an agent's task for the head, with the reason; not_reviewing, none of the agent's reviewers takes the branch's head; missing, nobody holds the username; cannot_approve, they can't approve the head, with the reason.
 type ReviewerCheckState string
 
 // ReviewerLevel Where a reviewer is defined; organization, in the organization's settings; repository, in the repository's main /cobranch.yaml.
@@ -3025,7 +3055,7 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 	ListRepositoryConversationUpdates(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+	// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
 	ListRepositoryReviewers(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4152,7 +4182,7 @@ func (c *Client) ListRepositoryConversationUpdates(ctx context.Context, org Org,
 	return c.Client.Do(req)
 }
 
-// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+// ListRepositoryReviewers Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
 //
 // Corresponds with GET /orgs/{org}/repos/{repo}/reviewers (the `ListRepositoryReviewers` operationId).
 func (c *Client) ListRepositoryReviewers(ctx context.Context, org Org, repo Repo, params *ListRepositoryReviewersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8785,7 +8815,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 	ListRepositoryConversationUpdatesWithResponse(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*ListRepositoryConversationUpdatesResponse, error)
 
-	// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+	// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -14542,7 +14572,7 @@ func (c *ClientWithResponses) ListRepositoryConversationUpdatesWithResponse(ctx 
 	return ParseListRepositoryConversationUpdatesResponse(rsp)
 }
 
-// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+// ListRepositoryReviewersWithResponse Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
 //
 // Returns a wrapper object for the known response body format(s).
 //

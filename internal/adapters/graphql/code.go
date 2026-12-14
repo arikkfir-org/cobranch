@@ -606,9 +606,12 @@ func check(c code.Check) *BranchCheck {
 		}
 	case code.CheckReviewer:
 		out.Name = &c.Name
-		if c.AgentID != uuid.Nil {
-			id := c.AgentID.String()
-			out.AgentID = &id
+		if c.PrincipalID != uuid.Nil {
+			id, kind := c.PrincipalID.String(), string(c.ReviewerKind)
+			out.PrincipalID, out.ReviewerKind = &id, &kind
+			if c.ReviewerKind == auth.KindAgent {
+				out.AgentID = &id
+			}
 		}
 		state := ReviewerState(strings.ToUpper(string(c.Reviewer)))
 		out.ReviewerState = &state

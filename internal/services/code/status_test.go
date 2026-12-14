@@ -136,13 +136,13 @@ func TestEvaluateRequiredReviewer(t *testing.T) {
 	}
 	approved, changes := by(security, "Security", code.ReviewApproved), by(security, "Security", code.ReviewChangesRequested)
 	required := func(state code.ReviewTaskState, reason string) code.RequiredReviewer {
-		return code.RequiredReviewer{Name: "Security", AgentID: security, Reviews: true,
+		return code.RequiredReviewer{Name: "Security", PrincipalID: security, Kind: auth.KindAgent, Reviews: true,
 			Task: &code.ReviewTask{Agent: code.Principal{ID: security, DisplayName: "Security"}, TaskNumber: 7, State: state, Reason: reason}}
 	}
 	reviewers := git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Reviewers: []string{"Security"}}}
 	upToDate := code.Check{Kind: code.CheckUpToDate, Met: true}
 	check := func(state code.ReviewerState, reason string) code.Check {
-		return code.Check{Kind: code.CheckReviewer, Name: "Security", AgentID: security, Reviewer: state, Reason: reason, Met: state == code.ReviewerApproved}
+		return code.Check{Kind: code.CheckReviewer, Name: "Security", PrincipalID: security, ReviewerKind: auth.KindAgent, Reviewer: state, Reason: reason, Met: state == code.ReviewerApproved}
 	}
 	tests := []struct {
 		name       string
@@ -166,26 +166,84 @@ func TestEvaluateRequiredReviewer(t *testing.T) {
 			required: required(code.ReviewSucceeded, ""), want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerChangesRequested, ""), upToDate}},
 		{name: "the reviewer only comments", reviews: []code.Review{by(security, "Security", code.ReviewNeutral)},
 			required: required(code.ReviewSucceeded, ""), want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerNotApproved, ""), upToDate}},
-		{name: "the reviewer behind the head", reviews: []code.Review{approved}, authors: []uuid.UUID{security},
-			required: required(code.ReviewSucceeded, ""), want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerNotApproved, ""), upToDate}},
+		{name: "the reviewer behind the head can't approve it", reviews: []code.Review{approved}, authors: []uuid.UUID{security},
+			required: required(code.ReviewSucceeded, ""), want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerCannotApprove, code.BarredAuthor), upToDate}},
 		{name: "its review task failed", required: required(code.ReviewFailed, "The model's provider refused the credentials."),
 			want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerFailed, "The model's provider refused the credentials."), upToDate}},
 		{name: "its review task was cancelled", required: required(code.ReviewCancelled, "Cancelled"), want: code.StatusBlocked,
 			wantChecks: []code.Check{check(code.ReviewerCancelled, "Cancelled"), upToDate}},
-		{name: "no review task and no review", required: code.RequiredReviewer{Name: "Security", AgentID: security, Reviews: true},
+		{name: "no review task and no review", required: code.RequiredReviewer{Name: "Security", PrincipalID: security, Kind: auth.KindAgent, Reviews: true},
 			want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerUnreviewed, ""), upToDate}},
-		{name: "none of its reviewers takes the head", required: code.RequiredReviewer{Name: "Security", AgentID: security},
+		{name: "none of its reviewers takes the head", required: code.RequiredReviewer{Name: "Security", PrincipalID: security, Kind: auth.KindAgent},
 			want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerNotReviewing, ""), upToDate}},
-		{name: "no agent has the name", required: code.RequiredReviewer{Name: "Security"}, want: code.StatusBlocked,
+		{name: "nobody has the username", required: code.RequiredReviewer{Name: "Security"}, want: code.StatusBlocked,
 			wantChecks: []code.Check{{Kind: code.CheckReviewer, Name: "Security", Reviewer: code.ReviewerMissing}, upToDate}},
 		{name: "an approval stands once none of its reviewers takes the head", reviews: []code.Review{approved},
-			required: code.RequiredReviewer{Name: "Security", AgentID: security}, want: code.StatusReady,
+			required: code.RequiredReviewer{Name: "Security", PrincipalID: security, Kind: auth.KindAgent}, want: code.StatusReady,
 			wantChecks: []code.Check{check(code.ReviewerApproved, ""), upToDate}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			in := code.Standing{Requirements: reviewers, Facts: git.Facts{Ahead: 1}, Reviews: tt.reviews, Authors: tt.authors,
 				Required: []code.RequiredReviewer{tt.required}}
+			checkEvaluate(t, in, tt.want, tt.wantChecks)
+		})
+	}
+}
+
+func TestEvaluateRequiredPerson(t *testing.T) {
+	alice, bob, security := uuid.New(), uuid.New(), uuid.New()
+	by := func(id uuid.UUID, state code.ReviewState) code.Review {
+		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id}, ReviewerKind: kindOf(id, security)}
+	}
+	person := func(barred string) code.RequiredReviewer {
+		return code.RequiredReviewer{Name: "alice", PrincipalID: alice, Kind: auth.KindUser, Barred: barred}
+	}
+	check := func(state code.ReviewerState, reason string) code.Check {
+		return code.Check{Kind: code.CheckReviewer, Name: "alice", PrincipalID: alice, ReviewerKind: auth.KindUser, Reviewer: state,
+			Reason: reason, Met: state == code.ReviewerApproved}
+	}
+	reviewing := code.RequiredReviewer{Name: "security", PrincipalID: security, Kind: auth.KindAgent, Reviews: true,
+		Task: &code.ReviewTask{Agent: code.Principal{ID: security}, TaskNumber: 7, State: code.ReviewRunning}}
+	upToDate := code.Check{Kind: code.CheckUpToDate, Met: true}
+	tests := []struct {
+		name       string
+		reviews    []code.Review
+		authors    []uuid.UUID
+		required   []code.RequiredReviewer
+		want       code.BranchStatus
+		wantChecks []code.Check
+	}{
+		{name: "waiting for the person blocks", required: []code.RequiredReviewer{person("")}, want: code.StatusBlocked,
+			wantChecks: []code.Check{check(code.ReviewerUnreviewed, ""), upToDate}},
+		{name: "another's approval isn't theirs", reviews: []code.Review{by(bob, code.ReviewApproved)}, required: []code.RequiredReviewer{person("")},
+			want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerUnreviewed, ""), upToDate}},
+		{name: "the person approves", reviews: []code.Review{by(alice, code.ReviewApproved)}, required: []code.RequiredReviewer{person("")},
+			want: code.StatusReady, wantChecks: []code.Check{check(code.ReviewerApproved, ""), upToDate}},
+		{name: "the person requests changes", reviews: []code.Review{by(alice, code.ReviewChangesRequested)},
+			required: []code.RequiredReviewer{person("")}, want: code.StatusBlocked,
+			wantChecks: []code.Check{check(code.ReviewerChangesRequested, ""), upToDate}},
+		{name: "the person only comments", reviews: []code.Review{by(alice, code.ReviewNeutral)}, required: []code.RequiredReviewer{person("")},
+			want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerNotApproved, ""), upToDate}},
+		{name: "the person pushed the head", reviews: []code.Review{by(alice, code.ReviewApproved)}, authors: []uuid.UUID{alice},
+			required: []code.RequiredReviewer{person("")}, want: code.StatusBlocked,
+			wantChecks: []code.Check{check(code.ReviewerCannotApprove, code.BarredAuthor), upToDate}},
+		{name: "the person may not review in the repository", required: []code.RequiredReviewer{person(code.BarredPermission)},
+			want: code.StatusBlocked, wantChecks: []code.Check{check(code.ReviewerCannotApprove, code.BarredPermission), upToDate}},
+		{name: "the person is suspended", reviews: []code.Review{by(alice, code.ReviewChangesRequested)},
+			required: []code.RequiredReviewer{person(code.BarredSuspended)}, want: code.StatusBlocked,
+			wantChecks: []code.Check{check(code.ReviewerCannotApprove, code.BarredSuspended), upToDate}},
+		{name: "an approval stands once the person may no longer review", reviews: []code.Review{by(alice, code.ReviewApproved)},
+			required: []code.RequiredReviewer{person(code.BarredPermission)}, want: code.StatusReady,
+			wantChecks: []code.Check{check(code.ReviewerApproved, ""), upToDate}},
+		{name: "an agent reviewing beside the person keeps the branch processing", required: []code.RequiredReviewer{person(""), reviewing},
+			want: code.StatusProcessing, wantChecks: []code.Check{check(code.ReviewerUnreviewed, ""), {Kind: code.CheckReviewer, Name: "security",
+				PrincipalID: security, ReviewerKind: auth.KindAgent, Reviewer: code.ReviewerRunning}, upToDate}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := code.Standing{Requirements: git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Reviewers: []string{"alice"}}},
+				Facts: git.Facts{Ahead: 1}, Reviews: tt.reviews, Authors: tt.authors, Required: tt.required}
 			checkEvaluate(t, in, tt.want, tt.wantChecks)
 		})
 	}
@@ -256,7 +314,7 @@ func TestEvaluateApprovalsWhileReviewed(t *testing.T) {
 		{name: "a required reviewer's approval counts toward approvals", requirements: git.Requirements{Branch: "main",
 			Reviews: &git.ReviewRequirements{Approvals: 1, Reviewers: []string{"Critic"}}}, reviews: []code.Review{approved},
 			tasks: task(code.ReviewSucceeded), want: code.StatusReady,
-			wantChecks: []code.Check{approvals(1, 1, ""), {Kind: code.CheckReviewer, Name: "Critic", AgentID: critic, Reviewer: code.ReviewerApproved, Met: true}, upToDate}},
+			wantChecks: []code.Check{approvals(1, 1, ""), {Kind: code.CheckReviewer, Name: "Critic", PrincipalID: critic, ReviewerKind: auth.KindAgent, Reviewer: code.ReviewerApproved, Met: true}, upToDate}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -272,7 +330,7 @@ func checkReviewed(t *testing.T, critic uuid.UUID, requirements git.Requirements
 	t.Helper()
 	in := code.Standing{Requirements: requirements, Facts: git.Facts{Ahead: 1}, Reviews: reviews, Tasks: tasks}
 	for _, name := range in.Requirements.Reviews.Reviewers {
-		in.Required = append(in.Required, code.RequiredReviewer{Name: name, AgentID: critic, Reviews: true, Task: &tasks[0]})
+		in.Required = append(in.Required, code.RequiredReviewer{Name: name, PrincipalID: critic, Kind: auth.KindAgent, Reviews: true, Task: &tasks[0]})
 	}
 	checkEvaluate(t, in, want, wantChecks)
 }

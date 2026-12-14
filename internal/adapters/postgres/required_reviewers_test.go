@@ -10,13 +10,14 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/reviewers"
 )
 
 // reviewStatus is the branch's status and its review checks: approvals as " count/required", with the state of the
-// review task it waits for, and each required agent's as " name:state", with its reason.
+// review task it waits for, and each required reviewer's as " username:state", with its reason.
 func reviewStatus(t *testing.T, f *jobsFixture, repoID uuid.UUID, branch string) string {
 	t.Helper()
 	b, err := f.c.Branch(context.Background(), repoID, branch)
@@ -54,6 +55,7 @@ type reviewing struct {
 func newReviewing(t *testing.T, f *jobsFixture, agent string, required bool, reviews git.ReviewRequirements) reviewing {
 	t.Helper()
 	s := reviewing{f: f, t: t, a: NewAgentStore(f.pool), agent: reviewAgent(t, f, agent)}
+	grantReviews(t, f, s.agent.ID)
 	in := reviewerInput(t, agent, reviewers.Rules{})
 	in.Required = required
 	if _, err := NewReviewerStore(f.pool).Create(context.Background(), f.olivia, f.acme.ID, uuid.New(), in); err != nil {
@@ -61,6 +63,13 @@ func newReviewing(t *testing.T, f *jobsFixture, agent string, required bool, rev
 	}
 	s.requires(reviews)
 	return s
+}
+
+// grantReviews grants the agent Automation at Acme, which reviewers hold to review its repositories.
+func grantReviews(t *testing.T, f *jobsFixture, agentID uuid.UUID) {
+	t.Helper()
+	exec(context.Background(), t, f.pool, "INSERT INTO grants (principal_id, role_id, scope, scope_id, source) VALUES ($1, $2, 'organization', $3, 'grant')",
+		agentID, auth.RoleOrgAutomation, f.acme.ID)
 }
 
 // requires has main require reviews: created at shaA, then moved on to shaB, with what that says of the branches based
@@ -209,6 +218,51 @@ func TestRequiredReviewerStatus(t *testing.T) {
 	}
 }
 
+// TestRequiredPersonStatus checks that a person main requires by username blocks the branch until they approve its
+// head, and that a username nobody holds, or someone who can't approve the head, blocks it too, saying so.
+func TestRequiredPersonStatus(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	exec(ctx, t, f.pool, "UPDATE principals SET username = NULL WHERE username IN ('max', 'nia', 'olivia', 'ghost')")
+	exec(ctx, t, f.pool, "UPDATE principals SET username = CASE id WHEN $1 THEN 'max' WHEN $2 THEN 'nia' ELSE 'olivia' END WHERE id IN ($1, $2, $3)",
+		f.max, f.nia, f.olivia)
+	exec(ctx, t, f.pool, "INSERT INTO grants (principal_id, role_id, scope, scope_id, source) VALUES ($1, $2, 'repository', $3, 'grant')",
+		f.max, auth.RoleDeveloper, f.website.ID)
+	s := reviewing{f: f, t: t}
+	s.requires(git.ReviewRequirements{Reviewers: []string{"Max"}})
+	by := func(id uuid.UUID, state code.ReviewState) func() {
+		return func() {
+			if _, err := f.c.SubmitReview(ctx, id, f.website.ID, shaC, code.ReviewInput{State: state, Body: "Looked."}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	steps := []struct {
+		name string
+		do   []func()
+		want string
+	}{
+		{name: "waiting for the person blocks", do: []func(){s.push(git.ZeroSHA, shaC, 1)}, want: "blocked Max:unreviewed"},
+		{name: "another's approval isn't theirs", do: []func(){by(f.olivia, code.ReviewApproved)}, want: "blocked Max:unreviewed"},
+		{name: "they comment", do: []func(){by(f.max, code.ReviewNeutral)}, want: "blocked Max:not_approved"},
+		{name: "they request changes", do: []func(){by(f.max, code.ReviewChangesRequested)}, want: "blocked Max:changes_requested"},
+		{name: "they approve", do: []func(){by(f.max, code.ReviewApproved)}, want: "ready Max:approved"},
+		{name: "main requires the pusher, someone who may not review, and nobody", do: []func(){func() {
+			s.requires(git.ReviewRequirements{Reviewers: []string{"max", "olivia", "nia", "ghost"}}, git.Facts{Branch: "feature", Ahead: 1})
+		}},
+			want: "blocked max:approved olivia:cannot_approve: wrote or pushed this head nia:cannot_approve: lacks reviews.submit on this repository ghost:missing"},
+	}
+	for _, step := range steps {
+		for _, do := range step.do {
+			do()
+		}
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
 // TestRequiredOrganizationReviewer checks that an organization's required reviewer is required wherever it reviews,
 // that its approval counts toward approvals, and that changes requested by a reviewer nobody requires don't block.
 func TestRequiredOrganizationReviewer(t *testing.T) {
@@ -225,10 +279,10 @@ func TestRequiredOrganizationReviewer(t *testing.T) {
 		do   []func()
 		want string
 	}{
-		{name: "both reviews keep it Processing", do: []func(){s.push(git.ZeroSHA, shaC, 1)}, want: "processing 0/1 queued Critic:queued"},
+		{name: "both reviews keep it Processing", do: []func(){s.push(git.ZeroSHA, shaC, 1)}, want: "processing 0/1 queued critic:queued"},
 		{name: "changes requested by a reviewer nobody requires", do: []func(){endTasks, helper.review(shaC, code.ReviewChangesRequested)},
-			want: "blocked 0/1 Critic:not_approved"},
-		{name: "the required reviewer's approval meets both", do: []func(){s.review(shaC, code.ReviewApproved)}, want: "ready 1/1 Critic:approved"},
+			want: "blocked 0/1 critic:not_approved"},
+		{name: "the required reviewer's approval meets both", do: []func(){s.review(shaC, code.ReviewApproved)}, want: "ready 1/1 critic:approved"},
 	}
 	for _, step := range steps {
 		for _, do := range step.do {
@@ -241,7 +295,8 @@ func TestRequiredOrganizationReviewer(t *testing.T) {
 }
 
 // TestRequiredAgentChanges checks that renaming or deleting a required agent works the branches' statuses out again:
-// main's file requires it by name, and its deletion takes its open review task with it.
+// main's file requires it by its username, which its display name doesn't change, and its deletion takes its open
+// review task with it.
 func TestRequiredAgentChanges(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)
@@ -266,11 +321,11 @@ func TestRequiredAgentChanges(t *testing.T) {
 	}{
 		{name: "its approval", do: []func(){s.push(git.ZeroSHA, shaC, 1), s.run, s.review(shaC, code.ReviewApproved),
 			s.end(agents.StateChange{State: agents.TaskSucceeded, Summary: "Approved"})}, want: "ready critic:approved"},
-		{name: "renamed, no agent has the name", do: []func(){rename("Judge")}, want: "blocked critic:missing"},
-		{name: "renamed back, its approval stands", do: []func(){rename("Critic")}, want: "ready critic:approved"},
+		{name: "renamed, its username still names it", do: []func(){rename("Judge")}, want: "ready critic:approved"},
 		{name: "asked for another review", do: []func(){s.request}, want: "processing critic:queued"},
 		{name: "deleted with its open review task", do: []func(){remove}, want: "blocked critic:missing"},
-		{name: "made again under the name", do: []func(){func() { reviewAgent(t, f, "Critic") }}, want: "blocked critic:not_reviewing"},
+		{name: "made again under the username, without a grant to review", do: []func(){func() { reviewAgent(t, f, "Critic") }},
+			want: "blocked critic:cannot_approve: lacks reviews.submit on this repository"},
 	}
 	for _, step := range steps {
 		for _, do := range step.do {

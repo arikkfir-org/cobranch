@@ -61,7 +61,7 @@ agents. Someone with `org.manage` adds, changes or removes them.
 - **A repository can't turn one off.** An organization reviewer reviews wherever its own patterns say, which is what an
   organization-wide security reviewer is for. The organization narrows it with its `repositories` and `branches`.
 - **`required: true`** makes its agent's approval required on every branch it reviews, as if each of those repositories
-  named the agent under `requires.reviews.reviewers` ([what a merge needs](#what-a-merge-needs)). Without it, the
+  named the agent's username under `requires.reviews.reviewers` ([what a merge needs](#what-a-merge-needs)). Without it, the
   reviewer's verdict counts like anyone's.
 
 ### In a repository
@@ -71,7 +71,7 @@ A repository defines any number of reviewers of its own in `main`'s `/cobranch.y
 ```yaml
 # /cobranch.yaml on main
 reviewers:
-  - agent: staging-check             # the repository's own agent, or the organization's
+  - agent: staging-check             # an agent's username: the repository's own agent, or the organization's
     branches: ["staging-*"]
     instructions: |
       Check the change is safe to deploy to staging.
@@ -82,9 +82,11 @@ reviewers:
     maxDiffLines: 5000               # a larger change gets a Neutral review that says so
 ```
 
-- **The agent** is the repository's own, from `agents` in the same file ([repository
-  agents](repo-agents.md#repository-agents)), or else the organization's of that name. Its model, image, instructions
-  and secrets are the agent's, as for a job that names it.
+- **The agent** is named by its username, from the one namespace of people's and agents' usernames
+  ([usernames](https://claude.ai/artifact/S16PfDfxNee4EQCX5joov7)): the repository's own, from `agents` in the same file
+  ([repository agents](repo-agents.md#repository-agents)), whose name there is its username, or the organization's.
+  With no order of lookup, a username names one agent. Its model, image, instructions and secrets are the agent's, as for
+  a job that names it.
 - **From `main` alone.** A reviewer's verdict can count toward merging, so a branch never adds, drops or rewrites its
   own reviewers: a change to `reviewers` takes effect when it merges. A push that brings a broken entry into `main` is
   refused, naming the line.
@@ -128,7 +130,7 @@ The task is today’s review task, for whichever agent a reviewer names.
   reaches every repository. Without them, or without a model, its task fails as it starts, saying which, and the branch
   shows it.
 - **Outside pushes wait** for a member to start them, as jobs do.
-- **Review again:** a member with `repo.push` asks one agent, by name, for another review of the head.
+- **Review again:** a member with `repo.push` asks one agent, by its username, for another review of the head.
 
 ## What a merge needs
 
@@ -138,7 +140,7 @@ branches:
     requires:
       reviews:
         approvals: 1                 # any approval of the head counts, a person's or an agent's
-        reviewers: [security]        # these agents' own approval of the head is required
+        reviewers: [security, dana]  # these usernames' own approval of the head is required: an agent's and a person's
 ```
 
 - **Many reviews, one conclusion.** A head may hold reviews from several agents and people, and its page shows each
@@ -146,24 +148,27 @@ branches:
   required reviewer's. Changes requested by anyone else is advice and blocks nothing: the requirements say whose word is
   enough. A required reviewer that requests changes hasn't approved, so it blocks.
 - **`approvals` counts any reviewer's approval,** as any agent's ([ENG-405](https://linear.app/arikkfir/issue/ENG-405)).
-- **`reviewers` replaces `ai`:** agents whose approval of the head is required, joined by the agents of the
-  organization's `required` reviewers that take the branch. Where none of a named agent's reviewers takes the branch's
-  pushes, the branch is Blocked, saying that the agent doesn't review it.
+- **`reviewers` replaces `ai`:** the usernames of the people and agents whose approval of the head is required, joined
+  by the agents of the organization's `required` reviewers that take the branch. Where none of a named agent's
+  reviewers takes the branch's pushes, the branch is Blocked, saying that the agent doesn't review it. A username no one
+  has blocks, saying so, and so does one whose holder can't approve the head: they wrote or pushed it, are suspended,
+  or lack `reviews.submit` on the repository. An approval they gave before stands.
 - **Either key alone, or both.** A file states `approvals`, `reviewers`, or both, and each is checked on its own; a
   named agent's approval also counts toward `approvals`, so the two never conflict:
 
 | `reviews` says | A merge needs |
 | --- | --- |
 | `approvals: 2` | Any two approvals |
-| `reviewers: [security, style]` | Both agents' approvals; no count beyond them |
+| `reviewers: [security, dana]` | Both their approvals, an agent's and a person's; no count beyond them |
 | `approvals: 3`, `reviewers: [security]` | Three approvals, one of them `security`'s |
-| `approvals: 2`, `reviewers: [a, b, c]` | All three agents' approvals, which already make two |
+| `approvals: 2`, `reviewers: [a, b, c]` | All three's approvals, which already make two |
 | `{}`, an empty block | One approval, as `approvals: 1` |
 | No `reviews` block | No approval |
 
 - **The branch waits for its required reviewers.** While a required reviewer's task for the head is waiting, queued or
   running, or approvals are short and any review task is, the branch is Processing; once they end, it is Ready when the
-  requirements are met, and otherwise Blocked, naming what is short and each required agent that didn't approve and why.
+  requirements are met, and otherwise Blocked, naming what is short and each required reviewer who didn't approve and
+  why. Waiting for a required person is Blocked, naming them: nothing runs until they review.
   A review that can't change the outcome holds nothing: with approvals met, the others' reviews carry on while the
   branch merges.
 
@@ -193,8 +198,10 @@ The migration keeps the agent and defines no reviewer: who reviews what is each 
   required, its repositories, branches and paths, its instructions, and the repositories each takes today.
 - **A repository's settings** list every reviewer of its pushes, the organization's and its own, read-only, each linking
   where it is defined.
-- **A branch's page** shows a row per agent reviewing its head: waiting, queued, running, failed with the reason, or its
-  review; each with **Review again**, or **Start review** while it waits for a member.
+- **A branch's page** lists its **Reviewers**: a row per agent reviewing its head, waiting, queued, running, failed with
+  the reason, or its review, each with **Review again**, or **Start review** while it waits for a member; and a row per
+  required person, with their review, that they haven't reviewed it, or why they can't approve it. Nothing asks a person
+  for a review, so their row has no button.
 - **The requirements** of a merge, on a branch's page and its repository's, name the approvals and each required
   reviewer. A required reviewer's request for changes blocks the merge; anyone else's shows as advice.
 - **Figma first,** as every visual change ([design to code](design-system.md#screens)).
@@ -207,7 +214,7 @@ The migration keeps the agent and defines no reviewer: who reviews what is each 
 | None | `GET …/repos/{repo}/reviewers`: every reviewer of the repository's pushes, both levels |
 | `POST …/branches/{branch}/review` asks the AI reviewer | Takes `{"agent": "security"}`; without one, the only agent reviewing the head |
 | `Branch.aiReview` | `Branch.reviewTasks`: one per agent reviewing the head |
-| Check kind `ai` | Check kind `reviewer`, with the agent's name |
+| Check kind `ai` | Check kind `reviewer`, with the username, `principalID` and `reviewerKind` (`user` or `agent`) of who holds it, `agentID` for an agent, and state `cannot_approve` with its reason |
 | The organization's reviewer in the agents' APIs | An agent like any other |
 
 - **Data:** table `org_reviewers` (organization, agent, `required`, `repositories`, `branches`, `paths`, `instructions`,

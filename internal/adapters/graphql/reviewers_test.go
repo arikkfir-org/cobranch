@@ -18,7 +18,7 @@ import (
 func (f *orgFixture) setUpReviewers(store *orgstest.Store) {
 	f.reviewerStore = reviewerstest.NewStore(store)
 	f.reviewerStore.Slugs[f.website.ID] = "website"
-	f.reviewerStore.OrgAgents[f.acme.ID] = []agents.Principal{{ID: uuid.New(), DisplayName: "security"}, {ID: uuid.New(), DisplayName: "style"}}
+	f.reviewerStore.OrgAgents[f.acme.ID] = []agents.Principal{{ID: uuid.New(), DisplayName: "security", Username: "security"}, {ID: uuid.New(), DisplayName: "style", Username: "style"}}
 	f.reviewerStore.Declared[f.website.ID] = []reviewers.Declared{{Agent: "style", Line: 4,
 		Rules: reviewers.Rules{Branches: []string{"**"}, Paths: []string{"web/**"}, Include: []string{}, MaxDiffLines: reviewers.DefaultMaxDiffLines}}}
 	f.reviewers = reviewers.NewService(f.reviewerStore, auth.NewAuthorizer(store))

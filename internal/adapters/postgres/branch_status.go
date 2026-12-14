@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
-	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/reviewers"
@@ -32,17 +33,20 @@ type statusBranch struct {
 	ChangedPaths []string
 }
 
-// checkJSON is how a branch's row keeps a check behind its status.
+// checkJSON is how a branch's row keeps a check behind its status. A reviewer's check kept before a person could be
+// one names its agent by AgentID alone, which reads as an agent's PrincipalID.
 type checkJSON struct {
-	Kind     code.CheckKind        `json:"kind"`
-	Name     string                `json:"name,omitempty"`
-	AgentID  uuid.UUID             `json:"agentID,omitzero"`
-	Status   code.AnnotationStatus `json:"status,omitempty"`
-	Count    int                   `json:"count,omitempty"`
-	Required int                   `json:"required,omitempty"`
-	Reviewer code.ReviewerState    `json:"reviewer,omitempty"`
-	Reason   string                `json:"reason,omitempty"`
-	Met      bool                  `json:"met"`
+	Kind         code.CheckKind        `json:"kind"`
+	Name         string                `json:"name,omitempty"`
+	PrincipalID  uuid.UUID             `json:"principalID,omitzero"`
+	ReviewerKind auth.Kind             `json:"reviewerKind,omitempty"`
+	AgentID      uuid.UUID             `json:"agentID,omitzero"`
+	Status       code.AnnotationStatus `json:"status,omitempty"`
+	Count        int                   `json:"count,omitempty"`
+	Required     int                   `json:"required,omitempty"`
+	Reviewer     code.ReviewerState    `json:"reviewer,omitempty"`
+	Reason       string                `json:"reason,omitempty"`
+	Met          bool                  `json:"met"`
 }
 
 // recordFacts stores what the push's objects say of the repository's branches once it applies, in the push's
@@ -259,7 +263,7 @@ func requirementsOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, b
 }
 
 // reviewsFor lists the reviews on the repository's commits that heads name, and who is behind them, by commit, when
-// any of requirements requires reviews or any branch of reviewing requires an agent's approval; nothing otherwise.
+// any of requirements requires reviews or any branch of reviewing requires a reviewer's approval; nothing otherwise.
 func reviewsFor(ctx context.Context, q *queries.Queries, repoID uuid.UUID, heads []string, requirements map[string]git.Requirements,
 	reviewing map[uuid.UUID]branchReviewing) (map[string][]code.Review, map[string][]uuid.UUID, error) {
 	needed := false
@@ -316,10 +320,12 @@ func annotationsAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, sh
 	return out, nil
 }
 
+// checksJSON is checks as a branch's row keeps them.
 func checksJSON(checks []code.Check) []checkJSON {
 	out := make([]checkJSON, 0, len(checks))
 	for _, c := range checks {
-		out = append(out, checkJSON(c))
+		out = append(out, checkJSON{Kind: c.Kind, Name: c.Name, PrincipalID: c.PrincipalID, ReviewerKind: c.ReviewerKind, Status: c.Status,
+			Count: c.Count, Required: c.Required, Reviewer: c.Reviewer, Reason: c.Reason, Met: c.Met})
 	}
 	return out
 }
@@ -335,7 +341,12 @@ func checksOf(encoded []byte) ([]code.Check, error) {
 	}
 	out := make([]code.Check, 0, len(rows))
 	for _, c := range rows {
-		out = append(out, code.Check(c))
+		check := code.Check{Kind: c.Kind, Name: c.Name, PrincipalID: c.PrincipalID, ReviewerKind: c.ReviewerKind, Status: c.Status,
+			Count: c.Count, Required: c.Required, Reviewer: c.Reviewer, Reason: c.Reason, Met: c.Met}
+		if c.PrincipalID == uuid.Nil && c.AgentID != uuid.Nil {
+			check.PrincipalID, check.ReviewerKind = c.AgentID, auth.KindAgent
+		}
+		out = append(out, check)
 	}
 	return out, nil
 }
@@ -349,21 +360,33 @@ func int32Of(n *int) *int32 {
 	return &v
 }
 
-// branchReviewing is where the agents reviewing a branch's head stand: those whose approval of it is required, and each
-// agent's latest review task of it, by the agents' names.
+// branchReviewing is where the reviewers of a branch's head stand: the people and agents whose approval of it is
+// required, and each agent's latest review task of it, by the agents' names.
 type branchReviewing struct {
 	required []code.RequiredReviewer
 	tasks    []code.ReviewTask
 }
 
-// reviewingOf works out, for each of the branches by ID, the agents whose approval of its head is required (those its
-// base's requirements name, then the agents of the organization's required reviewers that take the head) and each
-// agent's latest review task of the head.
+// reviewingOf works out, for each of the branches by ID, the people and agents whose approval of its head is required
+// (those whose usernames its base's requirements name, then the agents of the organization's required reviewers that
+// take the head) and each agent's latest review task of the head.
 func reviewingOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branches []statusBranch,
 	requirements map[string]git.Requirements) (map[uuid.UUID]branchReviewing, error) {
 	list, err := reviewersOf(ctx, q, repoID)
 	if err != nil {
 		return nil, err
+	}
+	ids := make([]uuid.UUID, 0, len(branches))
+	taking := make(map[uuid.UUID][]reviewers.Reviewing, len(branches))
+	agentIDs := []uuid.UUID{}
+	for _, b := range branches {
+		ids = append(ids, b.ID)
+		taking[b.ID] = reviewers.Taking(list.list, b.Name, b.ChangedPaths)
+		for _, g := range taking[b.ID] {
+			if g.Required {
+				agentIDs = append(agentIDs, g.Agent.ID)
+			}
+		}
 	}
 	var names []string
 	for _, req := range requirements {
@@ -371,13 +394,9 @@ func reviewingOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, bran
 			names = append(names, req.Reviews.Reviewers...)
 		}
 	}
-	named, err := agentsNamed(ctx, q, repoID, reviewers.Names(names...))
+	found, err := requiredPrincipals(ctx, q, repoID, reviewers.Names(names...), agentIDs)
 	if err != nil {
 		return nil, err
-	}
-	ids := make([]uuid.UUID, 0, len(branches))
-	for _, b := range branches {
-		ids = append(ids, b.ID)
 	}
 	rows, err := q.ReviewTasksAt(ctx, ids)
 	if err != nil {
@@ -386,25 +405,68 @@ func reviewingOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, bran
 	tasks := reviewTasksOf(rows)
 	out := make(map[uuid.UUID]branchReviewing, len(branches))
 	for _, b := range branches {
-		taking := reviewers.Taking(list.list, b.Name, b.ChangedPaths)
-		out[b.ID] = branchReviewing{required: requiredReviewers(requirements[b.Base], named, taking, tasks[b.ID]), tasks: tasks[b.ID]}
+		out[b.ID] = branchReviewing{required: requiredReviewers(requirements[b.Base], found, taking[b.ID], tasks[b.ID]), tasks: tasks[b.ID]}
 	}
 	return out, nil
 }
 
-// requiredReviewers lists the agents whose approval of a head is required: those req names, as named finds them by
-// lower-case name, then the agents of the organization's required reviewers among taking, those reviewing the head;
-// each once, with whether it reviews the head and its latest review task of it, among tasks.
-func requiredReviewers(req git.Requirements, named map[string]agents.Principal, taking []reviewers.Reviewing, tasks []code.ReviewTask) []code.RequiredReviewer {
+// requiredPrincipal is a person or an agent whose approval a branch may require: who they are, their username, and why
+// they can't approve in the repository, "" when they can.
+type requiredPrincipal struct {
+	ID       uuid.UUID
+	Kind     auth.Kind
+	Username string
+	Barred   string
+}
+
+// foundPrincipals are the people and agents requiredPrincipals finds, by lower-case username and by ID.
+type foundPrincipals struct {
+	byUsername map[string]requiredPrincipal
+	byID       map[uuid.UUID]requiredPrincipal
+}
+
+// requiredPrincipals finds the people and agents who hold usernames, lower-case, and the agents of agentIDs, each
+// barred from approving in the repository when suspended or without reviews.submit there. Nothing for neither.
+func requiredPrincipals(ctx context.Context, q *queries.Queries, repoID uuid.UUID, usernames []string, agentIDs []uuid.UUID) (foundPrincipals, error) {
+	out := foundPrincipals{byUsername: map[string]requiredPrincipal{}, byID: map[uuid.UUID]requiredPrincipal{}}
+	if len(usernames) == 0 && len(agentIDs) == 0 {
+		return out, nil
+	}
+	rows, err := q.RequiredReviewers(ctx, queries.RequiredReviewersParams{RepoID: repoID, Permission: code.PermReview, Usernames: nonNil(usernames),
+		PrincipalIDs: agentIDs})
+	if err != nil {
+		return out, fmt.Errorf("finding the required reviewers %v: %w", usernames, err)
+	}
+	for _, r := range rows {
+		p := requiredPrincipal{ID: r.ID, Kind: auth.Kind(r.Kind), Username: r.Username}
+		switch {
+		case r.Suspended:
+			p.Barred = code.BarredSuspended
+		case !r.HoldsPermission:
+			p.Barred = code.BarredPermission
+		}
+		out.byID[r.ID] = p
+		if r.Username != "" {
+			out.byUsername[r.Username] = p
+		}
+	}
+	return out, nil
+}
+
+// requiredReviewers lists the people and agents whose approval of a head is required: those whose usernames req
+// names, as found finds them, then the agents of the organization's required reviewers among taking, those reviewing
+// the head, by their usernames; each once, with why they can't approve and, for an agent, whether it reviews the head
+// and its latest review task of it, among tasks.
+func requiredReviewers(req git.Requirements, found foundPrincipals, taking []reviewers.Reviewing, tasks []code.ReviewTask) []code.RequiredReviewer {
 	var out []code.RequiredReviewer
-	add := func(name string, agentID uuid.UUID) {
-		if agentID != uuid.Nil && slices.ContainsFunc(out, func(r code.RequiredReviewer) bool { return r.AgentID == agentID }) {
+	add := func(name string, p requiredPrincipal) {
+		if p.ID != uuid.Nil && slices.ContainsFunc(out, func(r code.RequiredReviewer) bool { return r.PrincipalID == p.ID }) {
 			return
 		}
-		r := code.RequiredReviewer{Name: name, AgentID: agentID}
-		if agentID != uuid.Nil {
-			r.Reviews = slices.ContainsFunc(taking, func(g reviewers.Reviewing) bool { return g.Agent.ID == agentID })
-			if at := slices.IndexFunc(tasks, func(t code.ReviewTask) bool { return t.Agent.ID == agentID }); at >= 0 {
+		r := code.RequiredReviewer{Name: name, PrincipalID: p.ID, Kind: p.Kind, Barred: p.Barred}
+		if p.Kind == auth.KindAgent {
+			r.Reviews = slices.ContainsFunc(taking, func(g reviewers.Reviewing) bool { return g.Agent.ID == p.ID })
+			if at := slices.IndexFunc(tasks, func(t code.ReviewTask) bool { return t.Agent.ID == p.ID }); at >= 0 {
 				r.Task = &tasks[at]
 			}
 		}
@@ -412,12 +474,14 @@ func requiredReviewers(req git.Requirements, named map[string]agents.Principal, 
 	}
 	if req.Reviews != nil {
 		for _, name := range req.Reviews.Reviewers {
-			add(name, named[strings.ToLower(name)].ID)
+			add(name, found.byUsername[strings.ToLower(name)])
 		}
 	}
 	for _, g := range taking {
 		if g.Required {
-			add(g.Agent.DisplayName, g.Agent.ID)
+			p := found.byID[g.Agent.ID]
+			p.ID, p.Kind = g.Agent.ID, auth.KindAgent
+			add(cmp.Or(p.Username, g.Agent.DisplayName), p)
 		}
 	}
 	return out

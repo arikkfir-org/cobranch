@@ -35,10 +35,11 @@ func wrapReviewer(what string, err error) error {
 	return fmt.Errorf("%s: %w", what, err)
 }
 
-// orgReviewerOf is the domain's view of an org_reviewers row with its agent's name, which every query reading one
-// answers in the same columns.
+// orgReviewerOf is the domain's view of an org_reviewers row with its agent's name and username, which every query
+// reading one answers in the same columns.
 func orgReviewerOf(r queries.OrgReviewerRow) reviewers.Reviewer {
-	out := reviewers.Reviewer{ID: r.ID, OrgID: r.OrgID, Agent: agents.Principal{ID: r.AgentID, DisplayName: r.AgentName}, Required: r.Required,
+	out := reviewers.Reviewer{ID: r.ID, OrgID: r.OrgID, Agent: agents.Principal{ID: r.AgentID, DisplayName: r.AgentName, Username: r.AgentUsername},
+		Required: r.Required,
 		Rules: reviewers.Rules{Repositories: r.Repositories, Branches: r.Branches, Paths: r.Paths, Instructions: r.Instructions,
 			Include: nonNil(r.Include), MaxDiffLines: int(r.MaxDiffLines)},
 		Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
@@ -72,9 +73,9 @@ func (s *ReviewerStore) Get(ctx context.Context, orgID, id uuid.UUID) (reviewers
 	return orgReviewerOf(r), nil
 }
 
-// orgAgentNamed finds the organization's own agent of name, in any case, or reviewers.ErrNoSuchAgent.
-func orgAgentNamed(ctx context.Context, q *queries.Queries, orgID uuid.UUID, name string) (queries.OrgAgentNamedRow, error) {
-	agent, err := q.OrgAgentNamed(ctx, orgID, name)
+// orgAgentNamed finds the organization's own agent of the username, in any case, or reviewers.ErrNoSuchAgent.
+func orgAgentNamed(ctx context.Context, q *queries.Queries, orgID uuid.UUID, username string) (queries.OrgAgentNamedRow, error) {
+	agent, err := q.OrgAgentNamed(ctx, orgID, username)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return agent, reviewers.ErrNoSuchAgent
 	}
@@ -84,7 +85,7 @@ func orgAgentNamed(ctx context.Context, q *queries.Queries, orgID uuid.UUID, nam
 	return agent, nil
 }
 
-// Create writes a reviewer of the organization's, of its own agent of in's name, records the event, and works out
+// Create writes a reviewer of the organization's, of its own agent of in's username, records the event, and works out
 // again the status of the organization's branches.
 func (s *ReviewerStore) Create(ctx context.Context, actor, orgID, id uuid.UUID, in reviewers.Input) (reviewers.Reviewer, error) {
 	var out reviewers.Reviewer
