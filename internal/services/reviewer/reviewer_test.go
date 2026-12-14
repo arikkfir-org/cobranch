@@ -28,10 +28,13 @@ var (
 	created = time.Date(2026, 11, 2, 12, 0, 0, 0, time.UTC)
 )
 
-// api is Cobranch's API over a repository in memory: main's files by path, the branch's diff, the head's reviews, and
-// the repository's reviewers: list, or when it is nil, one of the organization's that names the task's agent with rules.
+// api is Cobranch's API over a repository in memory: main's files by path, the branch's diff, the head's reviews, the
+// permissions the agent holds there (held, or when it is nil, those a review takes), and the repository's reviewers:
+// list, or when it is nil, one of the organization's that names the task's agent with rules.
 type api struct {
 	files       map[string]string
+	held        []string
+	heldErr     error
 	diff        code.Diff
 	diffErr     error
 	list        []reviewers.RepositoryReviewer
@@ -41,6 +44,16 @@ type api struct {
 	submitErr   error
 	inputs      []code.ReviewInput
 	listed      []string
+}
+
+func (a *api) Permissions(_ context.Context, org, repo string) ([]string, error) {
+	if org != "acme" || repo != "website" {
+		return nil, fmt.Errorf("the permissions on %s/%s: %w", org, repo, reviewer.ErrNotFound)
+	}
+	if a.heldErr != nil || a.held != nil {
+		return a.held, a.heldErr
+	}
+	return []string{"repo.read", "repo.write", "reviews.submit"}, nil
 }
 
 func (a *api) RepositoryReviewers(_ context.Context, org, repo string) ([]reviewers.RepositoryReviewer, error) {
@@ -158,6 +171,13 @@ func change(paths ...string) code.Diff {
 	return d
 }
 
+// renamed is a diff of head against base that renames a file from oldPath to path, adding a line to it.
+func renamed(oldPath, path string) code.Diff {
+	d := change(path)
+	d.Files[0].Status, d.Files[0].OldPath = code.FileRenamed, oldPath
+	return d
+}
+
 // review is a review of head by the reviewer, submitted at.
 func review(state code.ReviewState, at time.Time) code.Review {
 	return code.Review{SHA: head, State: state, Reviewer: &code.Principal{ID: agentID}, SubmittedAt: at}
@@ -188,8 +208,13 @@ func TestPrepare(t *testing.T) {
 			check: ended(agents.TaskFailed, "The review task names no repository, branch and commit to review.")},
 		{name: "a task that reviewed the head already", api: &api{diff: change("a.go"), reviews: []code.Review{review(code.ReviewApproved, created)}},
 			check: ended(agents.TaskSucceeded, "Reviewed aaaaaaaaaaaa: approved.", code.ReviewApproved)},
-		{name: "an agent that may not read the repository", api: &api{diff: change("a.go"), reviewerErr: fmt.Errorf("refused: %w", reviewer.ErrForbidden)},
-			check: ended(agents.TaskFailed, "Critic may not read repository website: a review takes repo.read and reviews.submit there")},
+		{name: "an agent that may not see the repository", api: &api{diff: change("a.go"), heldErr: fmt.Errorf("refused: %w", reviewer.ErrNotFound)},
+			check: ended(agents.TaskFailed, "Critic lacks repo.read and reviews.submit on repository website: a review takes repo.read and reviews.submit there")},
+		{name: "an agent that may not submit reviews", api: &api{diff: change("a.go"), held: []string{"repo.read"}},
+			check: ended(agents.TaskFailed, "Critic lacks reviews.submit on repository website")},
+		{name: "a failure to read the agent's permissions", api: &api{diff: change("a.go"), heldErr: errors.New("unavailable")}, wantErr: true},
+		{name: "an agent that may not read the repository's reviewers", api: &api{diff: change("a.go"), reviewerErr: fmt.Errorf("refused: %w", reviewer.ErrForbidden)},
+			check: ended(agents.TaskFailed, "Critic lacks repo.read on repository website")},
 		{name: "a failure to read the reviewers", api: &api{diff: change("a.go"), reviewerErr: errors.New("unavailable")}, wantErr: true},
 		{name: "no reviewer any more", api: &api{diff: change("a.go"), list: []reviewers.RepositoryReviewer{}},
 			check: ended(agents.TaskFailed, "No reviewer of Critic's takes branch feature any more.")},
@@ -207,6 +232,8 @@ func TestPrepare(t *testing.T) {
 		{name: "a change of only what the reviewers' paths leave out",
 			api:   &api{diff: change("go.sum", "vendor/x.go"), rules: reviewers.Rules{Paths: []string{"!go.sum", "!vendor/**"}}},
 			check: ended(agents.TaskSucceeded, "None of the files this change touches is one my reviewers' paths pick", code.ReviewNeutral)},
+		{name: "a file renamed out of the reviewers' paths", api: &api{diff: renamed("docs/a.md", "guide/a.md"), rules: reviewers.Rules{Paths: []string{"docs/**"}}},
+			check: reviews},
 		{name: "a change larger than the reviewers let it review", api: &api{diff: big, rules: reviewers.Rules{MaxDiffLines: 5}},
 			check: ended(agents.TaskSucceeded, "This change has 6 changed lines in the files my reviewers' paths pick, more than the 5 they let me review", code.ReviewNeutral)},
 		{name: "paths that bring a change within the most it reviews", api: &api{diff: big, rules: reviewers.Rules{MaxDiffLines: 4, Paths: []string{"!c.go"}}},

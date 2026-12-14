@@ -555,6 +555,69 @@ func (e PushTransport) Valid() bool {
 	}
 }
 
+// Defines values for RepositoryObjectFormat.
+const (
+	Sha1   RepositoryObjectFormat = "sha1"
+	Sha256 RepositoryObjectFormat = "sha256"
+)
+
+// Valid indicates whether the value is a known member of the RepositoryObjectFormat enum.
+func (e RepositoryObjectFormat) Valid() bool {
+	switch e {
+	case Sha1:
+		return true
+	case Sha256:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepositoryVisibility.
+const (
+	RepositoryVisibilityInternal RepositoryVisibility = "internal"
+	RepositoryVisibilityPrivate  RepositoryVisibility = "private"
+	RepositoryVisibilityPublic   RepositoryVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the RepositoryVisibility enum.
+func (e RepositoryVisibility) Valid() bool {
+	switch e {
+	case RepositoryVisibilityInternal:
+		return true
+	case RepositoryVisibilityPrivate:
+		return true
+	case RepositoryVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepositorySummaryMainStatus.
+const (
+	RepositorySummaryMainStatusFailing RepositorySummaryMainStatus = "failing"
+	RepositorySummaryMainStatusNone    RepositorySummaryMainStatus = "none"
+	RepositorySummaryMainStatusPassing RepositorySummaryMainStatus = "passing"
+	RepositorySummaryMainStatusRunning RepositorySummaryMainStatus = "running"
+)
+
+// Valid indicates whether the value is a known member of the RepositorySummaryMainStatus enum.
+func (e RepositorySummaryMainStatus) Valid() bool {
+	switch e {
+	case RepositorySummaryMainStatusFailing:
+		return true
+	case RepositorySummaryMainStatusNone:
+		return true
+	case RepositorySummaryMainStatusPassing:
+		return true
+	case RepositorySummaryMainStatusRunning:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewState.
 const (
 	ReviewStateApproved         ReviewState = "approved"
@@ -1665,6 +1728,39 @@ type Push struct {
 // PushTransport How the push came; api for a merge or a branch deletion asked of Cobranch.
 type PushTransport string
 
+// Repository One of an organization's Git repositories, with what the viewer may do there. Every repository opens on main, its default branch, which nobody changes.
+type Repository struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedByID Who created it; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
+	Description string              `json:"description"`
+	Id          openapi_types.UUID  `json:"id"`
+	Name        string              `json:"name"`
+
+	// ObjectFormat The hash its history's objects are named by.
+	ObjectFormat RepositoryObjectFormat `json:"objectFormat"`
+	OrgID        openapi_types.UUID     `json:"orgID"`
+
+	// Slug The current slug; a request by an old one gets the repository with this one.
+	Slug string `json:"slug"`
+
+	// Summary A repository summed up for its organization's list, which alone answers it.
+	Summary *RepositorySummary `json:"summary,omitempty"`
+
+	// ViewerPermissions The permissions the viewer holds on the repository.
+	ViewerPermissions []string `json:"viewerPermissions"`
+
+	// Visibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
+	Visibility RepositoryVisibility `json:"visibility"`
+}
+
+// RepositoryObjectFormat The hash its history's objects are named by.
+type RepositoryObjectFormat string
+
+// RepositoryVisibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
+type RepositoryVisibility string
+
 // RepositoryReviewer A reviewer of a repository's pushes, of either level.
 type RepositoryReviewer struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
@@ -1698,6 +1794,24 @@ type RepositoryReviewer struct {
 type RepositoryReviewerList struct {
 	Reviewers []RepositoryReviewer `json:"reviewers"`
 }
+
+// RepositorySummary A repository summed up for its organization's list, which alone answers it.
+type RepositorySummary struct {
+	// LastPushAt When its last push was recorded; absent before its first.
+	LastPushAt *time.Time `json:"lastPushAt,omitempty"`
+
+	// MainStatus How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
+	MainStatus RepositorySummaryMainStatus `json:"mainStatus"`
+
+	// OpenBranches Its live branches but main and those merged already.
+	OpenBranches int `json:"openBranches"`
+
+	// ReadyBranches Those of its open branches that are Ready.
+	ReadyBranches int `json:"readyBranches"`
+}
+
+// RepositorySummaryMainStatus How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
+type RepositorySummaryMainStatus string
 
 // Review A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
 type Review struct {
@@ -2121,6 +2235,15 @@ type ListIssueChatUpdatesParams struct {
 
 // ListMembersParams defines parameters for ListMembers.
 type ListMembersParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// GetRepositoryParams defines parameters for GetRepository.
+type GetRepositoryParams struct {
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
 	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
@@ -2685,6 +2808,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/members (the `ListMembers` operationId).
 	ListMembers(ctx context.Context, org Org, params *ListMembersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetRepository A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+	GetRepository(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListArchivedBranches A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	//
@@ -3438,6 +3566,21 @@ func (c *Client) ListIssueChatUpdates(ctx context.Context, org Org, number Numbe
 // Corresponds with GET /orgs/{org}/members (the `ListMembers` operationId).
 func (c *Client) ListMembers(ctx context.Context, org Org, params *ListMembersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListMembersRequest(c.Server, org, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetRepository A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+func (c *Client) GetRepository(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRepositoryRequest(c.Server, org, repo, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5472,6 +5615,89 @@ func NewListMembersRequest(server string, org Org, params *ListMembersParams) (*
 	}
 
 	operationPath := fmt.Sprintf("/orgs/%s/members", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.WaitSeconds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetRepositoryRequest constructs an http.Request for the GetRepository method
+func NewGetRepositoryRequest(server string, org Org, repo Repo, params *GetRepositoryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s", pathParam0, pathParam1)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -8307,6 +8533,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/members (the `ListMembers` operationId).
 	ListMembersWithResponse(ctx context.Context, org Org, params *ListMembersParams, reqEditors ...RequestEditorFn) (*ListMembersResponse, error)
 
+	// GetRepositoryWithResponse A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+	GetRepositoryWithResponse(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*GetRepositoryResponse, error)
+
 	// ListArchivedBranchesWithResponse A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -10611,6 +10844,89 @@ func (r ListMembersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListMembersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetRepositoryResponse200Headers the declared response headers of an HTTP 200 response for GetRepository
+type GetRepositoryResponse200Headers struct {
+	ETag string
+}
+
+// GetRepositoryResponse304Headers the declared response headers of an HTTP 304 response for GetRepository
+type GetRepositoryResponse304Headers struct {
+	ETag string
+}
+
+type GetRepositoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Repository
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetRepositoryResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetRepositoryResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetRepositoryResponse) GetJSON200() *Repository {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetRepositoryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetRepositoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetRepositoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetRepositoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetRepositoryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -13758,6 +14074,19 @@ func (c *ClientWithResponses) ListMembersWithResponse(ctx context.Context, org O
 	return ParseListMembersResponse(rsp)
 }
 
+// GetRepositoryWithResponse A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo} (the `GetRepository` operationId).
+func (c *ClientWithResponses) GetRepositoryWithResponse(ctx context.Context, org Org, repo Repo, params *GetRepositoryParams, reqEditors ...RequestEditorFn) (*GetRepositoryResponse, error) {
+	rsp, err := c.GetRepository(ctx, org, repo, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetRepositoryResponse(rsp)
+}
+
 // ListArchivedBranchesWithResponse A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -16137,6 +16466,86 @@ func ParseListMembersResponse(rsp *http.Response) (*ListMembersResponse, error) 
 		response.Headers200 = &headers
 	case rsp.StatusCode == 304:
 		var headers ListMembersResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetRepositoryResponse parses an HTTP response from a GetRepositoryWithResponse call
+func ParseGetRepositoryResponse(rsp *http.Response) (*GetRepositoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetRepositoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Repository
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetRepositoryResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetRepositoryResponse304Headers
 		if values := rsp.Header.Values("ETag"); len(values) > 0 {
 			var value string
 			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {

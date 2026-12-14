@@ -205,8 +205,9 @@ func insertReview(ctx context.Context, q *queries.Queries, actor uuid.UUID, t ag
 // as the push worker queues reviews: it cancels the agent's open review tasks of the branch, in actor's name, and
 // queues one that starts at once, even for a head pushed from outside the organization; then it works out the status
 // of the branches at the head again. Of the agents that reviewers taking the head name, the first of the name in any
-// case answers; code.ErrReviewOff when none has it but the repository's or its organization's agent of the name, as
-// for the default branch, whose pushes nobody reviews, and code.ErrNoReviewAgent without one (code.Store).
+// case answers, or without a name the only one; code.ErrReviewOff when none has it but the repository's or its
+// organization's agent of the name, as for the default branch, whose pushes nobody reviews, code.ErrNoReviewAgent
+// without one, and code.ErrSeveralReviewAgents without a name for more than one (code.Store).
 func (s *CodeStore) RequestReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, branch, agent string) (code.ReviewTask, error) {
 	var out code.ReviewTask
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "requesting a review", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -250,9 +251,13 @@ func (s *CodeStore) RequestReview(ctx context.Context, actor uuid.UUID, repoID u
 	return out, err
 }
 
-// reviewingAgent finds the agent of the name among those reviewing a head (taking): code.ErrReviewOff when none has
-// it but the repository's or its organization's agent of the name, and code.ErrNoReviewAgent without one.
+// reviewingAgent finds the agent of the name among those reviewing a head (taking), or without a name the only one:
+// code.ErrReviewOff when none has it but the repository's or its organization's agent of the name, or none reviews the
+// head, code.ErrNoReviewAgent without one, and code.ErrSeveralReviewAgents without a name for more than one.
 func reviewingAgent(ctx context.Context, q *queries.Queries, repoID uuid.UUID, taking []reviewers.Reviewing, name string) (agents.Principal, error) {
+	if name == "" {
+		return onlyReviewingAgent(taking)
+	}
 	at := slices.IndexFunc(taking, func(g reviewers.Reviewing) bool { return strings.EqualFold(g.Agent.DisplayName, name) })
 	if at >= 0 {
 		return taking[at].Agent, nil
@@ -265,6 +270,19 @@ func reviewingAgent(ctx context.Context, q *queries.Queries, repoID uuid.UUID, t
 		return agents.Principal{}, code.ErrNoReviewAgent
 	}
 	return agents.Principal{}, code.ErrReviewOff
+}
+
+// onlyReviewingAgent is the one agent reviewing a head (taking, one per agent): code.ErrReviewOff when none reviews
+// it, and code.ErrSeveralReviewAgents for more than one.
+func onlyReviewingAgent(taking []reviewers.Reviewing) (agents.Principal, error) {
+	switch len(taking) {
+	case 0:
+		return agents.Principal{}, code.ErrReviewOff
+	case 1:
+		return taking[0].Agent, nil
+	default:
+		return agents.Principal{}, code.ErrSeveralReviewAgents
+	}
 }
 
 // cancelAgentReviews cancels the agent's open review tasks of the branch, in actor's name.

@@ -21,8 +21,11 @@ import (
 var (
 	// ErrNoReviewAgent is a request for a review by a name that no agent of the repository's or its organization's has.
 	ErrNoReviewAgent = errors.New("no agent of the repository's or its organization's has that name")
-	// ErrReviewOff is a request for a review by an agent none of whose reviewers takes the branch's head.
+	// ErrReviewOff is a request for a review by an agent none of whose reviewers takes the branch's head, or, without a
+	// name, of a head that no agent reviews.
 	ErrReviewOff = errors.New("none of the agent's reviewers takes this branch's head")
+	// ErrSeveralReviewAgents is a request for a review without a name, of a head that more than one agent reviews.
+	ErrSeveralReviewAgents = errors.New("several agents review this branch's head: name one")
 )
 
 // ReviewTaskState is where an agent's review task for a branch head stands: an agent task's state.
@@ -83,9 +86,11 @@ func ReviewTitle(branch, sha string) string {
 }
 
 // RequestReview has the agent of the name, the repository's own or else its organization's, review the branch's head
-// again, for v, who holds repo.push on the repository: it supersedes the agent's open review task of the branch, and
-// starts one even for a head pushed from outside the organization. It answers the new task; ErrNoReviewAgent without
-// the agent, ErrReviewOff when none of its reviewers takes the branch's head, and repos.ErrNotFound without the branch.
+// again, for v, who holds repo.push on the repository; without a name, the only agent reviewing the head, as the AI
+// reviewer did before reviewers named agents. It supersedes the agent's open review task of the branch, and starts one
+// even for a head pushed from outside the organization. It answers the new task; ErrNoReviewAgent without the agent,
+// ErrReviewOff when none of its reviewers takes the branch's head, ErrSeveralReviewAgents without a name for a head
+// that more than one agent reviews, and repos.ErrNotFound without the branch.
 func (s *Service) RequestReview(ctx context.Context, v Viewer, repoID uuid.UUID, branch, agent string) (ReviewTask, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.RequestReview")
 	defer span.End()
@@ -97,9 +102,6 @@ func (s *Service) RequestReview(ctx context.Context, v Viewer, repoID uuid.UUID,
 	}
 	if !slices.Contains(permissions, repos.PermPush) {
 		return ReviewTask{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermPush)
-	}
-	if strings.TrimSpace(agent) == "" {
-		return ReviewTask{}, &auth.ValidationError{Field: "agent", Code: "review.agent_invalid", Message: "name the agent to review the branch"}
 	}
 	t, err := s.store.RequestReview(ctx, v.ID, repoID, branch, strings.TrimSpace(agent))
 	if err != nil {

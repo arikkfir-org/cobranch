@@ -326,6 +326,8 @@ chat message does. A thread carries the review it is a comment of as `reviewID`.
 and `304` while `If-None-Match` still names it; `GET …/commits/{sha}/reviews` pages with an opaque cursor and
 `Link: rel="next"`, as history does. A branch carries its reviews checks with its others, and its agents' review tasks (`reviewTasks`).
 
+`POST …/branches/{branch}/review` takes `{"agent": "<name>"}`, the agent to review the head again; without a body or a name, it asks the only agent reviewing the head, as it asked the AI reviewer before, so clients of v1 keep working: `409 review.off` when no agent reviews it, and `400 review.agent_required` when more than one does. It answers 202 with the agent's review task, which carries every field the retired `AIReview` did. GraphQL's `requestReview` takes `agent` the same way.
+
 `…/viewed` answers the viewer's Viewed marks on a branch by path, each with its object (none for a file the branch
 deletes) and when it was made, and Anonymous `403 viewed.signed_in_only`. `PATCH` is a merge patch of them:
 `{"files": {"<path>": {"object": "<sha>"}}}` marks a file, `{}` marks one the branch deletes, and `null` takes a mark

@@ -644,8 +644,9 @@ func (a api) SubmitReview(ctx context.Context, req SubmitReviewRequestObject) (S
 	return SubmitReview201JSONResponse{Body: review(r), Headers: SubmitReview201ResponseHeaders{Location: &location}}, nil
 }
 
-// RequestReview asks one of the agents reviewing the branch's head, by name, for another review of it: 202 with the
-// review, whose task Location names; 404 agent.not_found for a name no agent has.
+// RequestReview asks one of the agents reviewing the branch's head, by name, or without one the only one, for another
+// review of it: 202 with the review, whose task Location names; 404 agent.not_found for a name no agent has, and 400
+// review.agent_required without a name for a head that more than one agent reviews.
 func (a api) RequestReview(ctx context.Context, req RequestReviewRequestObject) (RequestReviewResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -657,11 +658,14 @@ func (a api) RequestReview(ctx context.Context, req RequestReviewRequestObject) 
 	}
 	var agent string
 	if req.Body != nil {
-		agent = req.Body.Agent
+		agent = orEmpty(req.Body.Agent)
 	}
 	r, err := a.code.RequestReview(ctx, v, repo.ID, string(req.BranchName), agent)
 	if errors.Is(err, code.ErrNoReviewAgent) {
 		return nil, notFound("agent")
+	}
+	if errors.Is(err, code.ErrSeveralReviewAgents) {
+		return nil, refuse(http.StatusBadRequest, "review.agent_required", "Several agents review this branch: name one.")
 	}
 	if err != nil {
 		return nil, fail(err, "branch")

@@ -2,6 +2,7 @@ package rest
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -48,10 +49,25 @@ func TestRequestReviewAPI(t *testing.T) {
 			body: `{"agent": "Scout"}`, wantStatus: 409, wantCode: "review.off"},
 		{name: "a name no agent has", viewer: withReviewAgents(olivia), method: http.MethodPost, path: fixed(feature),
 			body: `{"agent": "Nobody"}`, wantStatus: 404, wantCode: "agent.not_found"},
-		{name: "no name", viewer: withReviewAgents(olivia), method: http.MethodPost, path: fixed(feature),
-			body: `{"agent": " "}`, wantStatus: 400, wantCode: "review.agent_invalid"},
-		{name: "no body", viewer: withReviewAgents(olivia), method: http.MethodPost, path: fixed(feature), wantStatus: 400},
+		{name: "no name asks the only agent reviewing the head", viewer: withReviewAgents(olivia), method: http.MethodPost, path: fixed(feature),
+			body: `{"agent": " "}`, wantStatus: 202, check: queued},
+		{name: "no body asks the only agent reviewing the head", viewer: withReviewAgents(olivia), method: http.MethodPost, path: fixed(feature),
+			wantStatus: 202, check: queued},
+		{name: "no name while several agents review the head", viewer: reviewedBy(olivia, "critic", "scout"), method: http.MethodPost,
+			path: fixed(feature), wantStatus: 400, wantCode: "review.agent_required"},
+		{name: "no name while no agent reviews the head", viewer: reviewedBy(olivia), method: http.MethodPost, path: fixed(feature),
+			wantStatus: 409, wantCode: "review.off"},
 	})
+}
+
+// reviewedBy is viewer in a fixture whose agents critic and scout review a branch's head when names name them.
+func reviewedBy(viewer func(f *orgFixture) *auth.Authentication, names ...string) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		for _, name := range []string{"critic", "scout"} {
+			f.codeStore.ReviewAgents[name] = slices.Contains(names, name)
+		}
+		return viewer(f)
+	}
 }
 
 func TestBranchReviewTasksAPI(t *testing.T) {

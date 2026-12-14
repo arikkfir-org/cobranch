@@ -394,8 +394,9 @@ func (s *Store) SubmitReview(_ context.Context, actor uuid.UUID, repoID uuid.UUI
 }
 
 // RequestReview starts the next task of the agent of the name for the head of the repository's live branch, Queued,
-// and names it on the branch as the agent's latest; code.ErrNoReviewAgent for a name ReviewAgents lacks,
-// code.ErrReviewOff for one that reviews nothing, and repos.ErrNotFound without the branch.
+// and names it on the branch as the agent's latest; without a name, of the only agent of ReviewAgents that reviews.
+// code.ErrNoReviewAgent for a name ReviewAgents lacks, code.ErrReviewOff for one that reviews nothing,
+// code.ErrSeveralReviewAgents without a name while more than one reviews, and repos.ErrNotFound without the branch.
 func (s *Store) RequestReview(_ context.Context, _ uuid.UUID, repoID uuid.UUID, branch, agent string) (code.ReviewTask, error) {
 	if s.Fail != nil {
 		return code.ReviewTask{}, s.Fail
@@ -404,8 +405,22 @@ func (s *Store) RequestReview(_ context.Context, _ uuid.UUID, repoID uuid.UUID, 
 	if i < 0 {
 		return code.ReviewTask{}, repos.ErrNotFound
 	}
+	if agent == "" {
+		var reviewing []string
+		for name, reviews := range s.ReviewAgents {
+			if reviews {
+				reviewing = append(reviewing, name)
+			}
+		}
+		if len(reviewing) > 1 {
+			return code.ReviewTask{}, code.ErrSeveralReviewAgents
+		}
+		agent = strings.Join(reviewing, "")
+	}
 	reviews, ok := s.ReviewAgents[strings.ToLower(agent)]
 	switch {
+	case agent == "":
+		return code.ReviewTask{}, code.ErrReviewOff
 	case !ok:
 		return code.ReviewTask{}, code.ErrNoReviewAgent
 	case !reviews || branch == git.DefaultBranch:

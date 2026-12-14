@@ -1057,7 +1057,7 @@ type ComplexityRoot struct {
 		RemoveModel                 func(childComplexity int, organizationID string, provider string, model string, expectedVersion *int) int
 		RemoveModelProvider         func(childComplexity int, organizationID string, provider string, expectedVersion *int) int
 		ReplaceWebhookSigningSecret func(childComplexity int, organizationID string, id string) int
-		RequestReview               func(childComplexity int, repositoryID string, branch string, agent string) int
+		RequestReview               func(childComplexity int, repositoryID string, branch string, agent *string) int
 		RequestToJoin               func(childComplexity int, slug string, note *string) int
 		RerunRun                    func(childComplexity int, repositoryID string, number int) int
 		ResolveChatThread           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) int
@@ -1872,7 +1872,7 @@ type MutationResolver interface {
 	DeleteArchivedBranch(ctx context.Context, repositoryID string, id string, expectedHead string) (bool, error)
 	DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (bool, error)
 	SubmitReview(ctx context.Context, repositoryID string, sha string, input ReviewInput) (*Review, error)
-	RequestReview(ctx context.Context, repositoryID string, branch string, agent string) (*ReviewTask, error)
+	RequestReview(ctx context.Context, repositoryID string, branch string, agent *string) (*ReviewTask, error)
 	UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) (*ViewedFiles, error)
 	DescribeBranch(ctx context.Context, repositoryID string, branch string, description string, expectedVersion *int) (*BranchDescription, error)
 	EnableAutoMerge(ctx context.Context, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) (*AutoMerge, error)
@@ -6826,7 +6826,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RequestReview(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["agent"].(string)), true
+		return e.ComplexityRoot.Mutation.RequestReview(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["agent"].(*string)), true
 	case "Mutation.requestToJoin":
 		if e.ComplexityRoot.Mutation.RequestToJoin == nil {
 			break
@@ -12001,8 +12001,8 @@ extend type Mutation {
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
-  "Asks one of the agents reviewing the branch's head, by name in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of the name answers. A name no agent of the repository's or its organization's has is refused (NOT_FOUND, agent.not_found), and so is an agent none of whose reviewers takes the head (CONFLICT, review.off). main's pushes are never reviewed."
-  requestReview(repositoryID: ID!, branch: String!, agent: String!): ReviewTask!
+  "Asks one of the agents reviewing the branch's head, by name in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of the name answers; without agent, the only one. A name no agent of the repository's or its organization's has is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
+  requestReview(repositoryID: ID!, branch: String!, agent: String): ReviewTask!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
   "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
@@ -20616,8 +20616,8 @@ func (ec *executionContext) field_Mutation_requestReview_args(ctx context.Contex
 	}
 	args["branch"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "agent",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -41400,7 +41400,7 @@ func (ec *executionContext) _Mutation_requestReview(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RequestReview(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["agent"].(string))
+			return ec.Resolvers.Mutation().RequestReview(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["agent"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ReviewTask) graphql.Marshaler {

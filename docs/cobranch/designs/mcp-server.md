@@ -230,7 +230,7 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | The same nine for the caller's own conversations (`…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…`) | Which only the caller reads; a thread with an agent asks it | `repo.read` or `org.read` |
 | `list_reviews`, `get_review` | The reviews of a commit; one | `repo.read` |
 | `submit_review` | Submits the caller's review of a commit, with comments that open threads on the branch's chat | `reviews.submit` |
-| `request_review` | Asks one of the agents reviewing a branch's head, by name, to review it again | `repo.push` |
+| `request_review` | Asks one of the agents reviewing a branch's head, by name or the only one, to review it again | `repo.push` |
 | `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks them, or takes the marks off | `repo.read` |
 
 One tool per operation: where two operations differ only by what holds the chat, each has its own tool rather than one

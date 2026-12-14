@@ -203,3 +203,31 @@ func TestCodeStoreRequestReview(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeStoreRequestReviewUnnamed(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	critic := reviewAgent(t, f, "Critic")
+	reviewAgent(t, f, "Docs")
+	olivia := person("Olivia", "olivia@example.com")
+	f.push(t, refs(repo, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, olivia)))
+	f.push(t, refs(repo, f.olivia, []git.RefUpdate{{Name: "refs/heads/feature", Old: git.ZeroSHA, New: shaB}}, commit(shaB, olivia, shaA)))
+	if _, err := f.c.RequestReview(ctx, f.max, repo, "feature", ""); !errors.Is(err, code.ErrReviewOff) {
+		t.Errorf("RequestReview() of a head no agent reviews = %v, want %v", err, code.ErrReviewOff)
+	}
+	orgReviewer(t, f, "critic", reviewers.Rules{})
+	orgReviewer(t, f, "Critic", reviewers.Rules{Paths: []string{"docs/**"}})
+	got, err := f.c.RequestReview(ctx, f.max, repo, "feature", "")
+	if err != nil || got.State != code.ReviewQueued || got.Agent.ID != critic.ID {
+		t.Fatalf("RequestReview() of a head that two reviewers of Critic's review = %+v, %v, want a task of Critic's, queued", got, err)
+	}
+	if _, err := f.c.RequestReview(ctx, f.max, repo, "main", ""); !errors.Is(err, code.ErrReviewOff) {
+		t.Errorf("RequestReview() of main = %v, want %v", err, code.ErrReviewOff)
+	}
+	orgReviewer(t, f, "docs", reviewers.Rules{})
+	if _, err := f.c.RequestReview(ctx, f.max, repo, "feature", ""); !errors.Is(err, code.ErrSeveralReviewAgents) {
+		t.Errorf("RequestReview() of a head two agents review = %v, want %v", err, code.ErrSeveralReviewAgents)
+	}
+}

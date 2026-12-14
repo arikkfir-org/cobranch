@@ -202,7 +202,8 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 }
 
 // UpdateAgent changes one of the organization's agents for actor, at version or at any version for
-// agents.AnyVersion, and answers it; agents.ErrChanged, or agents.ErrNameTaken for a name taken (agents.Store).
+// agents.AnyVersion, and answers it; agents.ErrChanged, or agents.ErrNameTaken for a name taken (agents.Store). A new
+// name works out the organization's branches' statuses again, since main's files require agents by name.
 func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error) {
 	var out agents.Agent
 	err := s.db.In(orgID).Transact(ctx, "changing the agent", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -224,6 +225,9 @@ func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID
 			if err := q.RenameAgentPrincipal(ctx, *c.Name, id); err != nil {
 				return fmt.Errorf("renaming agent %s's principal: %w", id, err)
 			}
+			if err := restatusOrg(ctx, q, orgID); err != nil {
+				return err
+			}
 		}
 		if err := orgEvent(ctx, q, &orgID, actor, "agent.updated", id, map[string]any{"name": c.Name != nil, "description": c.Description != nil,
 			"instructions": c.Instructions != nil, "cap": c.Cap != nil}); err != nil {
@@ -235,8 +239,9 @@ func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID
 	return out, nameTaken(err)
 }
 
-// DeleteAgent deletes one of the organization's agents for actor, with its principal, grants and tasks, at version or
-// at any version for agents.AnyVersion; agents.ErrChanged (agents.Store).
+// DeleteAgent deletes one of the organization's agents for actor, with its principal, grants, tasks and reviewers, at
+// version or at any version for agents.AnyVersion, and works out the organization's branches' statuses again, which
+// its review tasks or its approval may have held; agents.ErrChanged (agents.Store).
 func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64) error {
 	return s.db.In(orgID).Transact(ctx, "deleting the agent", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockOrganization(ctx, orgID); err != nil {
@@ -251,6 +256,9 @@ func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		}
 		if _, err := q.DeleteAgentPrincipal(ctx, id, orgID); err != nil {
 			return fmt.Errorf("deleting agent %s: %w", id, err)
+		}
+		if err := restatusOrg(ctx, q, orgID); err != nil {
+			return err
 		}
 		return orgEvent(ctx, q, &orgID, actor, "agent.deleted", id, nil)
 	})

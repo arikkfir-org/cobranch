@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/code"
@@ -13,14 +15,42 @@ import (
 	"cobranch.dev/internal/services/reviewers"
 )
 
+// reviewPermissions are what a review takes of its agent on the repository.
+var reviewPermissions = []string{"repo.read", "reviews.submit"}
+
+// permitted checks that the task's agent may review in its repository, before anything else is read. It ends a task
+// whose agent may not read the repository, or may not submit reviews there, saying what a review takes.
+func (rv *review) permitted(ctx context.Context) (*harness.Kit, error) {
+	held, err := rv.api.Permissions(ctx, rv.org, rv.task.RepoSlug)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, fmt.Errorf("reading the agent's permissions on the repository: %w", err)
+	}
+	var missing []string
+	for _, p := range reviewPermissions {
+		if !slices.Contains(held, p) {
+			missing = append(missing, p)
+		}
+	}
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	endKit := forbidden(rv.task, strings.Join(missing, " and "))
+	return &endKit, nil
+}
+
+// forbidden is the kit that fails task, whose agent lacks missing on its repository, saying what a review takes.
+func forbidden(task agents.Task, missing string) harness.Kit {
+	return ending(agents.TaskFailed, task.Agent.DisplayName+" lacks "+missing+" on repository "+task.RepoSlug+
+		": a review takes repo.read and reviews.submit there, which an organization agent holds through a grant such as Automation, "+
+		"and a repository's agent through its permissions.")
+}
+
 // reviewers reads every reviewer of the repository's pushes. It ends a task whose agent may not read the repository,
 // saying what a review takes.
 func (rv *review) reviewers(ctx context.Context) ([]reviewers.RepositoryReviewer, *harness.Kit, error) {
 	list, err := rv.api.RepositoryReviewers(ctx, rv.org, rv.task.RepoSlug)
-	if errors.Is(err, ErrForbidden) {
-		endKit := ending(agents.TaskFailed, rv.task.Agent.DisplayName+" may not read repository "+rv.task.RepoSlug+
-			": a review takes repo.read and reviews.submit there, which an organization agent holds through a grant such as Automation, "+
-			"and a repository's agent through its permissions.")
+	if errors.Is(err, ErrForbidden) || errors.Is(err, ErrNotFound) {
+		endKit := forbidden(rv.task, "repo.read")
 		return nil, &endKit, nil
 	}
 	if err != nil {
@@ -85,13 +115,13 @@ func (rv *review) neutral(ctx context.Context, why string) (*harness.Kit, error)
 	return &endKit, nil
 }
 
-// kept is d with the files whose paths reads takes alone, and how many it left out: its counts are those of the files
-// it keeps, and of the files d itself left out, which reads wasn't asked of.
+// kept is d with the files whose paths reads takes alone, a renamed file's by either path, and how many it left out:
+// its counts are those of the files it keeps, and of the files d itself left out, which reads wasn't asked of.
 func kept(d code.Diff, reads func(path string) bool) (code.Diff, int) {
 	out := d
 	out.Files, out.Additions, out.Deletions = nil, d.Additions, d.Deletions
 	for _, f := range d.Files {
-		if reads(f.Path) {
+		if reads(f.Path) || (f.OldPath != "" && reads(f.OldPath)) {
 			out.Files = append(out.Files, f)
 			continue
 		}

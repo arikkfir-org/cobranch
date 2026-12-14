@@ -7109,15 +7109,16 @@ paths:
         Asks one of the agents reviewing the branch's head, by name in any case, for another review of it; takes
         repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a
         head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of
-        the name answers. A name no agent of the repository's or its organization's has answers 404 agent.not_found, an
-        agent none of whose reviewers takes the head 409 review.off, and a request without a name 400
-        review.agent_invalid. Main's pushes are never reviewed.
+        the name answers; a request without a body or a name asks the only one. A name no agent of the repository's or
+        its organization's has answers 404 agent.not_found, an agent none of whose reviewers takes the head, or a
+        request without a name for a head no agent reviews, 409 review.off, and a request without a name for a head that
+        more than one agent reviews 400 review.agent_required. Main's pushes are never reviewed.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -12197,11 +12198,10 @@ components:
     ReviewRequest:
       type: object
       description: Which agent reviews a branch's head again.
-      required: [agent]
       properties:
         agent:
           type: string
-          description: The agent's name, in any case.
+          description: The agent's name, in any case; left out, the only agent reviewing the head.
     BranchIssue:
       type: object
       description: >-

@@ -16,5 +16,5 @@ output-options:
     listAgentConversationUpdates, getArchivedChatThread, startArchivedChatThread, postArchivedChatMessage,
     listArchivedChatThreads, listArchivedChatUpdates, listTasks, getBranchDiff, getBlob, getTree, listReviews, submitReview, recordMyTaskSpend, createArtifact,
     createOrganizationArtifact, getArtifact, getArtifactVersion, addArtifactVersion, listBranches, getBranch,
-    listArchivedBranches, getArchivedBranch, describeBranch, getCommit, listIssueBranches, listMembers, listRepositoryReviewers]
+    listArchivedBranches, getArchivedBranch, describeBranch, getCommit, listIssueBranches, listMembers, listRepositoryReviewers, getRepository]
   nullable-type: true

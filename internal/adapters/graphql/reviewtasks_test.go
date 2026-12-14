@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -25,6 +26,10 @@ func TestRequestReviewMutation(t *testing.T) {
 				`{ agent { displayName } taskNumber state reason } }`
 		}
 	}
+	// unnamed asks for another review as a client of AIReview did: without an agent, selecting AIReview's fields.
+	unnamed := func(f *orgFixture) string {
+		return `mutation { requestReview(repositoryID: "` + f.website.ID.String() + `", branch: "feature") { taskNumber state reason } }`
+	}
 	runOrgCases(t, []orgCase{
 		{name: "a Developer asks an agent for another review", viewer: withReviewAgents(maxHolding(auth.RoleDeveloper)), document: request("feature", "Critic"),
 			want: []string{`"requestReview":{"agent":{"displayName":"Critic"},"taskNumber":1,"state":"QUEUED","reason":null}`}},
@@ -38,7 +43,22 @@ func TestRequestReviewMutation(t *testing.T) {
 			wantCode: conflict, wantReason: "review.off"},
 		{name: "a name no agent has", viewer: withReviewAgents(olivia), document: request("feature", "Nobody"), wantCode: notFound,
 			wantReason: "agent.not_found"},
+		{name: "no name asks the only agent reviewing the head", viewer: withReviewAgents(olivia), document: unnamed,
+			want: []string{`"requestReview":{"taskNumber":1,"state":"QUEUED","reason":null}`}},
+		{name: "no name while several agents review the head", viewer: reviewedBy(olivia, "critic", "scout"), document: unnamed,
+			wantCode: badUserInput, wantReason: "review.agent_required"},
+		{name: "no name while no agent reviews the head", viewer: reviewedBy(olivia), document: unnamed, wantCode: conflict, wantReason: "review.off"},
 	})
+}
+
+// reviewedBy is viewer in a fixture whose agents critic and scout review a branch's head when names name them.
+func reviewedBy(viewer func(f *orgFixture) *auth.Authentication, names ...string) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		for _, name := range []string{"critic", "scout"} {
+			f.codeStore.ReviewAgents[name] = slices.Contains(names, name)
+		}
+		return viewer(f)
+	}
 }
 
 func TestBranchReviewTasks(t *testing.T) {

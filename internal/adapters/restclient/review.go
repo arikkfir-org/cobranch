@@ -61,6 +61,19 @@ func (c *API) RepositoryReviewers(ctx context.Context, org, repo string) ([]revi
 	return out, nil
 }
 
+// Permissions answers the permissions the token holds on the repository (reviewer.API): reviewer.ErrNotFound when it
+// may not read it.
+func (c *API) Permissions(ctx context.Context, org, repo string) ([]string, error) {
+	resp, err := c.api.GetRepositoryWithResponse(ctx, org, repo, nil)
+	if err != nil {
+		return nil, fmt.Errorf("reading the repository: %w", err)
+	}
+	if resp.JSON200 == nil {
+		return nil, notFound(refused("reading the repository", resp.StatusCode(), resp.Body), resp.StatusCode())
+	}
+	return resp.JSON200.ViewerPermissions, nil
+}
+
 // File answers the file at path of the commit ref names (reviewer.API).
 func (c *API) File(ctx context.Context, org, repo, ref, path string) (code.File, error) {
 	resp, err := c.api.GetBlobWithResponse(ctx, org, repo, &GetBlobParams{Ref: &ref, Path: path})

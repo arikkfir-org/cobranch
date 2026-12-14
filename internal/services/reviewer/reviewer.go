@@ -43,6 +43,8 @@ type API interface {
 	File(ctx context.Context, org, repo, ref, path string) (code.File, error)
 	// Tree answers the directory at path of the commit ref names; "" for the root.
 	Tree(ctx context.Context, org, repo, ref, path string) (code.Tree, error)
+	// Permissions answers the permissions the token holds on the repository; ErrNotFound when it may not read it.
+	Permissions(ctx context.Context, org, repo string) ([]string, error)
 	// RepositoryReviewers answers every reviewer of the repository's pushes, of both levels; ErrForbidden when the token
 	// may not read the repository of its own.
 	RepositoryReviewers(ctx context.Context, org, repo string) ([]reviewers.RepositoryReviewer, error)
@@ -64,9 +66,9 @@ func New(api API) *Reviewer {
 	return &Reviewer{api: api}
 }
 
-// Prepare readies the review task w (harness.Kind): it ends one that already submitted its review, one whose agent may
-// not read the repository, one that no reviewer takes any more, one whose branch moved on, and one whose change it may
-// not read, with a neutral review; and gives any other the instructions, the tools and the timeout.
+// Prepare readies the review task w (harness.Kind): it ends one whose agent may not read the repository or review
+// there, one that already submitted its review, one that no reviewer takes any more, one whose branch moved on, and one
+// whose change it may not read, with a neutral review; and gives any other the instructions, the tools and the timeout.
 func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, error) {
 	t := w.Task
 	ctx, span := tracer.Start(ctx, "reviewer.Reviewer.Prepare", trace.WithAttributes(attribute.String("cobranch.org.slug", w.OrgSlug),
@@ -77,6 +79,9 @@ func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, err
 		return ending(agents.TaskFailed, "The review task names no repository, branch and commit to review."), nil
 	}
 	rv := &review{api: r.api, org: w.OrgSlug, task: t}
+	if endKit, err := rv.permitted(ctx); err != nil || endKit != nil {
+		return orEnd(endKit), recordFailure(span, err)
+	}
 	list, endKit, err := rv.reviewers(ctx)
 	if err != nil || endKit != nil {
 		return orEnd(endKit), recordFailure(span, err)

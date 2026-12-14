@@ -154,7 +154,7 @@ transaction](architecture.md#merges-and-settings-take-the-same-road).
 
 **AI review runs on every push; agents work on the tasks users give them**
 
-![AI review runs on every push; agents work on the tasks users give them](product/agents.svg)
+![The agents that reviewers name review pushes; agents work on the tasks users give them](product/agents.svg)
 
 Tasks are such as “implement issue X”, “review branch Y” or “research change Z into an issue”. The agent’s harness saves
 its transcript as it goes, so a restarted pod resumes where it stopped.

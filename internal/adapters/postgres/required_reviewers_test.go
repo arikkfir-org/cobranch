@@ -240,6 +240,47 @@ func TestRequiredOrganizationReviewer(t *testing.T) {
 	}
 }
 
+// TestRequiredAgentChanges checks that renaming or deleting a required agent works the branches' statuses out again:
+// main's file requires it by name, and its deletion takes its open review task with it.
+func TestRequiredAgentChanges(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	s := newReviewing(t, f, "Critic", false, git.ReviewRequirements{Reviewers: []string{"critic"}})
+	s.model()
+	rename := func(name string) func() {
+		return func() {
+			if _, err := s.a.UpdateAgent(context.Background(), f.olivia, f.acme.ID, s.agent.ID, agents.AnyVersion, agents.Change{Name: &name}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	remove := func() {
+		if err := s.a.DeleteAgent(context.Background(), f.olivia, f.acme.ID, s.agent.ID, agents.AnyVersion); err != nil {
+			t.Fatal(err)
+		}
+	}
+	steps := []struct {
+		name string
+		do   []func()
+		want string
+	}{
+		{name: "its approval", do: []func(){s.push(git.ZeroSHA, shaC, 1), s.run, s.review(shaC, code.ReviewApproved),
+			s.end(agents.StateChange{State: agents.TaskSucceeded, Summary: "Approved"})}, want: "ready critic:approved"},
+		{name: "renamed, no agent has the name", do: []func(){rename("Judge")}, want: "blocked critic:missing"},
+		{name: "renamed back, its approval stands", do: []func(){rename("Critic")}, want: "ready critic:approved"},
+		{name: "asked for another review", do: []func(){s.request}, want: "processing critic:queued"},
+		{name: "deleted with its open review task", do: []func(){remove}, want: "blocked critic:missing"},
+	}
+	for _, step := range steps {
+		for _, do := range step.do {
+			do()
+		}
+		if got := reviewStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}
+
 func TestAIRequirementMigration(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)

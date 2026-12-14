@@ -202,7 +202,7 @@ The migration keeps the agent and defines no reviewer: who reviews what is each 
 | --- | --- |
 | None | `GET`, `POST /v1/orgs/{org}/reviewers`; `GET`, `PATCH`, `DELETE …/reviewers/{reviewerID}`, with ETags |
 | None | `GET …/repos/{repo}/reviewers`: every reviewer of the repository's pushes, both levels |
-| `POST …/branches/{branch}/review` asks the AI reviewer | Takes `{"agent": "security"}` |
+| `POST …/branches/{branch}/review` asks the AI reviewer | Takes `{"agent": "security"}`; without one, the only agent reviewing the head |
 | `Branch.aiReview` | `Branch.reviewTasks`: one per agent reviewing the head |
 | Check kind `ai` | Check kind `reviewer`, with the agent's name |
 | The organization's reviewer in the agents' APIs | An agent like any other |

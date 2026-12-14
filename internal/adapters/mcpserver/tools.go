@@ -191,7 +191,7 @@ var conversationTools = []Tool{
 	{Name: "get_review", Operation: "getReview", Description: "One of a repository's reviews by its ID, as a thread's reviewID names it."},
 	{Name: "submit_review", Operation: "submitReview",
 		Description: "Submits the caller's review of a commit: approved, changes_requested or neutral, with comments on lines of files that open threads in the chat of the branch named."},
-	{Name: "request_review", Operation: "requestReview", Description: "Asks one of the agents reviewing a branch's head, by name, for another review of it; it cancels that agent's open review task of the branch and queues a new one."},
+	{Name: "request_review", Operation: "requestReview", Description: "Asks one of the agents reviewing a branch's head, by name, or without one the only one, for another review of it; it cancels that agent's open review task of the branch and queues a new one."},
 	{Name: "get_viewed_files", Operation: "getViewedFiles", Description: "The files of a branch the caller marked Viewed, by path, each with the object it was marked at."},
 	{Name: "update_viewed_files", Operation: "updateViewedFiles",
 		Description: "Marks files of a branch Viewed for the caller, or takes their marks off: files maps each path to {\"object\": …} to mark the file at that object, {} to mark a file the branch deletes, or null to take its mark off. ifMatch is the marks' etag from get_viewed_files, or *."},
