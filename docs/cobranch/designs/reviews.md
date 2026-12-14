@@ -74,7 +74,7 @@ branches:
     requires:
       annotations: [ci/build]
       reviews:
-        approvals: 1          # approvals of the head, a person's or an agent's
+        approvals: 1          # approvals of the head, a person's, an agent's or an API key's
         reviewers: [Security] # agents whose own approval is required, by name
 ```
 
