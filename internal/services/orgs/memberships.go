@@ -38,8 +38,8 @@ func (s *Service) WithNotifier(n Notifier) *Service {
 	return s
 }
 
-// Memberships lists the organizations v belongs to, by name, each with the permissions v holds there. One where v
-// holds no org.read is left out, as one v may not see.
+// Memberships lists the organizations v belongs to, by name, each with the permissions v holds there: those a user is
+// a member of, and an API key's own. One where v holds no org.read is left out, as one v may not see.
 func (s *Service) Memberships(ctx context.Context, v Viewer) (_ []Membership, err error) {
 	ctx, span := tracer.Start(ctx, "orgs.Service.Memberships", trace.WithAttributes(attribute.String("enduser.id", v.ID.String())))
 	defer span.End()

@@ -410,9 +410,10 @@ func (s *OrgStore) PublicAccess(ctx context.Context) (orgs.PublicAccess, error) 
 	return readPublicAccess(ctx, s.db.Everywhere(installation).Queries)
 }
 
-// OrganizationsOf lists the organizations a user belongs to, by name.
-func (s *OrgStore) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]orgs.Organization, error) {
-	rows, err := s.db.Everywhere(personal).OrganizationsOf(ctx, auth.AnonymousID, userID)
+// OrganizationsOf lists the organizations a principal belongs to, by name: a user's memberships, and the one that
+// owns a principal of an organization's, such as an API key.
+func (s *OrgStore) OrganizationsOf(ctx context.Context, principalID uuid.UUID) ([]orgs.Organization, error) {
+	rows, err := s.db.Everywhere(personal).OrganizationsOf(ctx, auth.AnonymousID, principalID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the organizations: %w", err)
 	}

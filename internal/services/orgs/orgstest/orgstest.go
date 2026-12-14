@@ -447,13 +447,16 @@ func (s *Store) Update(_ context.Context, _ uuid.UUID, org orgs.Organization, ve
 	return org.Version, nil
 }
 
-// OrganizationsOf lists a user's organizations.
-func (s *Store) OrganizationsOf(_ context.Context, user uuid.UUID) ([]orgs.Organization, error) {
+// OrganizationsOf lists a principal's organizations: a user's memberships, and an API key's own.
+func (s *Store) OrganizationsOf(_ context.Context, principal uuid.UUID) ([]orgs.Organization, error) {
 	var out []orgs.Organization
 	for id, users := range s.Memberships {
-		if slices.Contains(users, user) {
+		if slices.Contains(users, principal) {
 			out = append(out, s.shown(s.Orgs[id]))
 		}
+	}
+	if key, found := s.Keys[principal]; found {
+		out = append(out, s.shown(s.Orgs[key.OrgID]))
 	}
 	slices.SortFunc(out, func(a, b orgs.Organization) int { return cmpStrings(a.Name, b.Name) })
 	return out, nil
