@@ -17,7 +17,7 @@ import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
 import { busyUntil } from "../../lib/reads.js";
-import { adviceFrom, openTask, pendingWhy, requiredAgents, reviewAgents, reviewerState, reviewerStates, taskStanding } from "../../lib/reviewerdata.js";
+import { adviceFrom, openTask, pendingWhy, requiredReviewers, reviewerStanding, reviewerState, reviewerStates, reviewersOf } from "../../lib/reviewerdata.js";
 import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
@@ -99,35 +99,35 @@ async function tabContent(ctx, b, tab, envs) {
   }
   const annotations = b.commit ? commitAnnotations(path, b.commit, can, fail, await annotationPages(ctx, b, envs)) : null;
   if (!b.status) return [await recentCommits(ctx, b), mergeCard(ctx, b), annotations];
-  return [descriptionCard(path, b, can, true, render), b.status === "merged" ? null : await branchCommits(ctx, b), annotations, reviewAgentsCard(ctx, b),
+  return [descriptionCard(path, b, can, true, render), b.status === "merged" ? null : await branchCommits(ctx, b), annotations, reviewersCard(ctx, b),
     b.commit ? commitReviews(path, b.commit, can, fail, reviewDrafting(path, b, can)) : null];
 }
 
-// reviewAgentsCard is Review agents: each agent reviewing b's head, a row each (Pattern/Review agent row), with how
-// its latest review task stands, Required for an agent whose approval b's base requires, and, for a viewer who may
-// push, Start review for a task that waits for a member or a required agent that hasn't reviewed the head, or Review
-// again once it has; null when no agent reviews it.
-function reviewAgentsCard({ org, path, can, fail }, b) {
-  const agents = reviewAgents(b);
-  if (!agents.length || !b.commit) return null;
-  const required = requiredAgents(b);
+// reviewersCard is Reviewers: each person and agent reviewing b's head, a row each (Pattern/Reviewer row), with how
+// they stand, Required for one whose approval b's base requires, and, for an agent and a viewer who may push, Start
+// review for a task that waits for a member or a required agent that hasn't reviewed the head, or Review again once it
+// has; null when nobody reviews it.
+function reviewersCard({ org, path, can, fail }, b) {
+  const reviewers = reviewersOf(b);
+  if (!reviewers.length || !b.commit) return null;
+  const required = requiredReviewers(b);
   const sha = shortSHA(b.head);
-  const ask = (agent, button) => {
+  const ask = (username, button) => {
     button.disabled = true;
-    api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/review", { agent: agent.displayName })
+    api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/review", { agent: username })
       .then(render, (err) => { button.disabled = false; fail(err); });
   };
-  const row = ({ agent, task }) => {
-    const s = taskStanding({ agent, task }, b.commit.reviews, sha);
-    const label = s.waiting ? "Start review" : s.open ? null : "Review again";
-    return h("li", { class: "review-agent-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon)),
-      h("span", { class: "review-agent-name" }, agent.displayName), required.has(agent.id) ? h("span", { class: "tag" }, "Required") : null,
-      h("span", { class: "review-agent-detail" }, s.words, task ? [" · ", reviewTaskLink(org, task)] : null),
-      label && can("repo.push") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: (e) => ask(agent, e.currentTarget) }, label) : null);
+  const row = (item) => {
+    const s = reviewerStanding(item, b.commit.reviews, sha);
+    const label = !item.agent || !item.username ? null : s.waiting ? "Start review" : s.open ? null : "Review again";
+    return h("li", { class: "reviewer-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon)),
+      h("span", { class: "reviewer-row-name" }, item.reviewer.displayName), required.has(item.reviewer.id) ? h("span", { class: "tag" }, "Required") : null,
+      h("span", { class: "reviewer-row-detail" }, s.words, item.task ? [" · ", reviewTaskLink(org, item.task)] : null),
+      label && can("repo.push") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: (e) => ask(item.username, e.currentTarget) }, label) : null);
   };
-  return h("section", { class: "card", id: "review-agents" },
-    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Review agents"), h("code", { class: "card-meta" }, "on " + sha)),
-    h("ul", { class: "list" }, agents.map(row)));
+  return h("section", { class: "card", id: "reviewers" },
+    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Reviewers"), h("code", { class: "card-meta" }, "on " + sha)),
+    h("ul", { class: "list" }, reviewers.map(row)));
 }
 
 // annotationPages answers the Console's page of each annotation on b's head that has one: a job's latest run there, or
@@ -247,17 +247,18 @@ function statusReason({ at }, b, tab) {
   if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), "."], null];
   const c = b.status === "blocked" ? b.checks.find((c) => !c.met) : null;
   if (b.status === "processing" || !c) return [s.word + ": " + processingWhat(b), [whyNot(b), " Every push checks the branch again."], null];
-  // A required reviewer that doesn't review the branch, or names no agent, has no review to view.
-  const reviewed = c.kind === "approvals" || (c.kind === "reviewer" && !["not_reviewing", "missing"].includes(c.reviewerState));
+  // A required reviewer that doesn't review the branch, can't approve it or whose username no one has, has no review to
+  // view.
+  const reviewed = c.kind === "approvals" || (c.kind === "reviewer" && !["not_reviewing", "missing", "cannot_approve"].includes(c.reviewerState));
   const action = reviewed && (tab === "" || tab === "changes") ? go("#reviews", "View reviews")
     : c.kind === "annotation" && tab === "" ? go("#annotations", "View annotations") : null;
   return [s.word + ": " + checkShort(b, c), [whyNot(b), " Every push checks the branch again."], action];
 }
 
 // checkRows are b's merge requirements as check rows: its required annotations together, then its approvals, each
-// required reviewer's approval, the change requests that are only advice, being up to date with its base and linear
-// history, each with how it stands on b's head. An agent's review that its approvals or its approval wait for links its
-// task.
+// required reviewer's approval, a person's or an agent's, by username, the change requests that are only advice, being
+// up to date with its base and linear history, each with how it stands on b's head. An agent's review that its
+// approvals or its approval wait for links its task.
 function checkRows({ org }, b) {
   const sha = shortSHA(b.head);
   const on = " on " + sha;
@@ -281,7 +282,7 @@ function checkRows({ org }, b) {
   }
   for (const c of of("reviewer")) {
     const s = reviewerState(c.reviewerState);
-    const t = c.agentID ? taskOf(c.agentID) : null;
+    const t = c.reviewerKind === "agent" ? taskOf(c.principalID) : null;
     rows.push(checkRow(s.icon, s.tone, c.name + " approves", [s.detail(sha, c.reason), t ? [" · ", reviewTaskLink(org, t)] : null]));
   }
   for (const reviewer of adviceFrom(b, b.commit ? b.commit.reviews : [])) {

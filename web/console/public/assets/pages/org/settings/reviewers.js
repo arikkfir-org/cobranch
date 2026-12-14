@@ -59,13 +59,13 @@ function deleteReviewer(item, r) {
 }
 
 // reviewerDialog adds a reviewer at path, or changes reviewer r at it from the version shown: its agent, one of the
-// organization's own, picked by name; whether its approval is required; the patterns of the pushes it reviews; its
-// instructions and the files it reads as more; and the most diff lines it reviews.
+// organization's own, picked by name and sent by its username; whether its approval is required; the patterns of the
+// pushes it reviews; its instructions and the files it reads as more; and the most diff lines it reviews.
 async function reviewerDialog(org, path, r) {
   const agents = (await api("GET", "/orgs/" + org.slug + "/agents")).agents.filter((a) => !a.repositoryID && !a.retiredAt);
-  const current = r ? r.agent.displayName : null;
+  const current = r ? r.agent.username : null;
   const agent = h("select", { name: "agent", required: true },
-    agents.map((a) => h("option", { value: a.name, selected: a.name === current }, a.name)));
+    agents.map((a) => h("option", { value: a.username, selected: a.username === current }, a.name)));
   const required = h("input", { type: "checkbox", name: "required", checked: !!(r && r.required) });
   // filled is a Textarea holding text, which a textarea takes as its value rather than as an attribute.
   const filled = (attrs, text) => Object.assign(textarea({ rows: 4, ...attrs }), { value: text || "" });

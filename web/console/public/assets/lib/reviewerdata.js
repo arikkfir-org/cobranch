@@ -1,7 +1,7 @@
 // What the Console makes of review agents' data, apart from the pages that draw them (Settings › Reviewers, a
 // repository's Settings › Reviewers and a branch's page): how a reviewer's patterns and the repositories it takes read,
-// the body its form sends, how a required reviewer's check and an agent's review of a branch's head stand, and which
-// change requests are only advice.
+// the body its form sends, how a required reviewer's check and a person's or an agent's review of a branch's head
+// stand, and which change requests are only advice.
 import { capitalized, plural } from "./format.js";
 
 // andList joins names as a sentence lists them: "A", "A and B", "A, B and C".
@@ -42,7 +42,7 @@ export const lines = (text) => text.split("\n").map((l) => l.trim()).filter(Bool
 export const patternText = (patterns) => takesEverything(patterns) ? "" : patterns.join("\n");
 
 // reviewerBody is what Add reviewer (change false) and Change reviewer (change true) send from the form's fields: the
-// agent by its name, as main's /cobranch.yaml names one, a list for each textarea, and the most diff lines, which the
+// agent by its username, as main's /cobranch.yaml names one, a list for each textarea, and the most diff lines, which the
 // API defaults when left empty. An empty textarea takes everything, include none: Add leaves its list out, and Change
 // sends null, since the API refuses an empty list.
 export function reviewerBody(f, change) {
@@ -63,7 +63,8 @@ const because = (words, reason) => reason ? words + ": " + reason : words;
 
 // reviewerStates are how a required reviewer's check stands, by its reviewerState: its row's icon and tone and what
 // its detail says of the head; what holds the branch back, in a few words (short, a merge card's title and a branch's
-// row) and in a sentence (why), given the agent's name and the head; and the three that keep a branch Processing.
+// row) and in a sentence (why), given the username main's file names, a person's or an agent's, and the head; and the
+// three that keep a branch Processing, while an agent's review task is open.
 export const reviewerStates = {
   waiting: { icon: "circle-pause", tone: "neutral", pending: true, detail: () => "Waiting for a member to start it",
     short: (n) => n + " waiting to start", why: (n, sha) => n + ", a required reviewer, waits for a member to start its review of " + sha + "." },
@@ -78,15 +79,17 @@ export const reviewerStates = {
   not_approved: { icon: "circle-x", tone: "danger", detail: (sha) => "Reviewed " + sha + " without approving it",
     short: (n) => n + " didn’t approve", why: (n, sha) => n + ", a required reviewer, reviewed " + sha + " without approving it." },
   unreviewed: { icon: "circle-x", tone: "danger", detail: (sha) => "Hasn’t reviewed " + sha,
-    short: (n) => n + " hasn’t reviewed it", why: (n, sha) => n + ", a required reviewer, hasn’t reviewed " + sha + ": ask it for a review." },
+    short: (n) => n + " hasn’t reviewed it", why: (n, sha) => n + ", a required reviewer, hasn’t reviewed " + sha + ": ask them for a review." },
   failed: { icon: "circle-x", tone: "danger", detail: (sha, reason) => because("Failed", reason),
     short: (n) => n + "’s review failed", why: (n, sha, reason) => sentence(because(n + "’s review of " + sha + " failed", reason)) },
   cancelled: { icon: "circle-x", tone: "danger", detail: (sha, reason) => because("Cancelled", reason),
     short: (n) => n + "’s review was cancelled", why: (n, sha, reason) => sentence(because(n + "’s review of " + sha + " was cancelled", reason)) },
   not_reviewing: { icon: "circle-x", tone: "danger", detail: () => "Doesn’t review this branch",
     short: (n) => n + " doesn’t review this branch", why: (n) => "This repository requires " + n + "’s approval, and none of " + n + "’s reviewers takes this branch’s push." },
-  missing: { icon: "circle-x", tone: "danger", detail: () => "No agent has this name",
-    short: (n) => "no agent named " + n, why: (n) => "This repository requires the approval of an agent named " + n + ", and no agent has that name." },
+  missing: { icon: "circle-x", tone: "danger", detail: () => "No one has this username",
+    short: (n) => "no one has the username " + n, why: (n) => "This repository requires the approval of " + n + ", and no one has that username." },
+  cannot_approve: { icon: "circle-x", tone: "danger", detail: (sha, reason) => because("Can’t approve it", reason),
+    short: (n) => n + " can’t approve it", why: (n, sha, reason) => sentence(because(n + ", a required reviewer, can’t approve " + sha, reason)) },
 };
 // reviewerState is how a reviewer's check stands, one the Console doesn't know yet standing as not reviewed.
 export const reviewerState = (state) => reviewerStates[state] || reviewerStates.unreviewed;
@@ -95,8 +98,8 @@ export const reviewerState = (state) => reviewerStates[state] || reviewerStates.
 // tasks in the state the check names; null when there is none.
 export const openTask = (b, c) => (b.reviewTasks || []).find((t) => t.state === c.reviewerState) || null;
 
-// reviewingShort names, in a few words, the review of b's head that its check c waits for, by its agent: a required
-// reviewer's, or the open task's that keeps its approvals short.
+// reviewingShort names, in a few words, the review of b's head that its check c waits for: a required reviewer's, by
+// their username, or the open task's that keeps its approvals short, by its agent.
 export function reviewingShort(b, c) {
   const t = c.kind === "reviewer" ? null : openTask(b, c);
   return reviewerState(c.reviewerState).short(c.kind === "reviewer" ? c.name : t ? t.agent.displayName : "an agent");
@@ -122,46 +125,53 @@ export function latestReviews(reviews) {
   return latest;
 }
 
-// reviewAgents are the agents reviewing a branch's head, as Review agents lists them, by name: each with its latest
-// review task of the head, and each required agent whose reviewers take the head but that has no task of it yet, such
-// as one defined after its push, with none.
-export function reviewAgents(b) {
+// reviewersOf are the people and agents reviewing a branch's head, as Reviewers lists them, by name: each agent with
+// its latest review task of the head; each required agent whose reviewers take the head but that has no task of it yet,
+// such as one defined after its push, with none; and each required person, with none, since a person reviews without
+// one. An item names its reviewer, who is an agent or not, the username a request for a review sends, and the check that
+// requires their approval, if one does.
+export function reviewersOf(b) {
   const tasks = b.reviewTasks || [];
-  const unasked = (b.checks || []).filter((c) => c.kind === "reviewer" && c.agentID && !["missing", "not_reviewing"].includes(c.reviewerState) &&
-    !tasks.some((t) => t.agent.id === c.agentID));
-  return [...tasks.map((t) => ({ agent: t.agent, task: t })), ...unasked.map((c) => ({ agent: { id: c.agentID, displayName: c.name }, task: null }))]
-    .sort((x, y) => x.agent.displayName.localeCompare(y.agent.displayName));
+  const checks = (b.checks || []).filter((c) => c.kind === "reviewer" && c.principalID);
+  const checkOf = (id) => checks.find((c) => c.principalID === id) || null;
+  const untasked = checks.filter((c) => c.reviewerState !== "not_reviewing" && !tasks.some((t) => t.agent.id === c.principalID));
+  return [...tasks.map((t) => ({ reviewer: t.agent, agent: true, username: t.agent.username || "", task: t, check: checkOf(t.agent.id) })),
+    ...untasked.map((c) => ({ reviewer: { id: c.principalID, displayName: c.name }, agent: c.reviewerKind === "agent", username: c.name, task: null, check: c }))]
+    .sort((x, y) => x.reviewer.displayName.localeCompare(y.reviewer.displayName));
 }
 
-// taskStanding is how an agent reviewing a branch's head stands, as its row of Review agents says it, from an item of
-// reviewAgents: its icon and tone, what it does or did, whether its task is still open, and whether it waits for a
-// member to start it. A task that ended well, and an agent with no task, stand as the agent's latest review of the head
-// does; an agent with neither hasn't reviewed the head. reviews are the head's.
-export function taskStanding({ agent, task }, reviews, sha) {
+// reviewerStanding is how a person or an agent reviewing a branch's head stands, as their row of Reviewers says it,
+// from an item of reviewersOf: its icon and tone, what they do or did, whether an agent's task is still open, and
+// whether it waits for a member to start it. One their check says can't approve the head stands so, why included; then
+// an agent's open, failed or cancelled task stands as it does; a task that ended well, and a reviewer with no task,
+// stand as their latest review of the head does; a reviewer with neither hasn't reviewed the head, and an agent among
+// them waits for a member to start its review. reviews are the head's.
+export function reviewerStanding({ reviewer, agent, task, check }, reviews, sha) {
+  if (check && check.reviewerState === "cannot_approve") return { icon: "circle-x", tone: "danger", words: because("Can’t approve it", check.reason) };
   if (task && task.state === "waiting") return { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true };
   if (task && task.state === "queued") return { icon: "clock", tone: "neutral", words: "Queued", open: true };
   if (task && task.state === "running") return { icon: "loader-circle", tone: "info", words: "Reviewing " + sha, open: true };
   if (task && (task.state === "failed" || task.state === "cancelled")) return { icon: "circle-x", tone: "danger", words: because(capitalized(task.state), task.reason) };
-  const review = latestReviews(reviews).find((r) => r.reviewer && r.reviewer.id === agent.id);
+  const review = latestReviews(reviews).find((r) => r.reviewer && r.reviewer.id === reviewer.id);
   if (!review) return task ? { icon: "message-square", tone: "neutral", words: "Done without a review of " + sha }
-    : { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed " + sha, waiting: true };
+    : { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed " + sha, waiting: agent };
   if (review.state === "approved") return { icon: "circle-check", tone: "success", words: "Approved " + sha };
   if (review.state === "changes_requested") return { icon: "circle-alert", tone: "warning", words: "Changes requested on " + sha };
   return { icon: "message-square", tone: "neutral", words: "Commented on " + sha };
 }
 
-// requiredAgents are the IDs of the agents whose approval b's base requires of it: its reviewer checks'.
-export const requiredAgents = (b) => new Set((b.checks || []).filter((c) => c.kind === "reviewer" && c.agentID).map((c) => c.agentID));
+// requiredReviewers are the IDs of the people and agents whose approval b's base requires of it: its reviewer checks'.
+export const requiredReviewers = (b) => new Set((b.checks || []).filter((c) => c.kind === "reviewer" && c.principalID).map((c) => c.principalID));
 
 // adviceFrom are the reviewers whose latest review of the head requests changes while no check of b requires their
 // approval: their change requests hold nothing back, and the merge card shows them as advice. reviews are the head's.
 export const adviceFrom = (b, reviews) => {
-  const required = requiredAgents(b);
+  const required = requiredReviewers(b);
   return latestReviews(reviews).filter((r) => r.state === "changes_requested" && r.reviewer && !required.has(r.reviewer.id)).map((r) => r.reviewer);
 };
 
-// reviewsWords is what a base requires of a merge's reviews, as Merge into main says it: how many approvals, and which
-// agents must approve; or that it requires none.
+// reviewsWords is what a base requires of a merge's reviews, as Merge into main says it: how many approvals, and whose,
+// by username, people's or agents'; or that it requires none.
 export function reviewsWords(reviews) {
   if (!reviews) return "Not required";
   const names = reviews.reviewers || [];

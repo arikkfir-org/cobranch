@@ -1,17 +1,17 @@
 // Tests of lib/reviewerdata.js, which says what the Console makes of review agents' data: how a reviewer's patterns
-// and the repositories it takes read, the body its form sends, how a required reviewer's check and an agent's review of
-// a branch's head stand, and which change requests are only advice. Run with `node --test web/console/tests/`.
+// and the repositories it takes read, the body its form sends, how a required reviewer's check and a person's or an
+// agent's review of a branch's head stand, and which change requests are only advice. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { adviceFrom, andList, instructionsLine, latestReviews, lines, openTask, patternLists, patternText, pendingWhy, requiredAgents, reviewerBody,
-  reviewAgents, reviewerState, reviewerStates, reviewingShort, reviewsWhat, reviewsWords, takesEverything, takesWords, taskStanding } = await import("../public/assets/lib/reviewerdata.js");
+const { adviceFrom, andList, instructionsLine, latestReviews, lines, openTask, patternLists, patternText, pendingWhy, requiredReviewers, reviewerBody,
+  reviewerStanding, reviewerState, reviewerStates, reviewersOf, reviewingShort, reviewsWhat, reviewsWords, takesEverything, takesWords } = await import("../public/assets/lib/reviewerdata.js");
 
-const security = { id: "a-security", displayName: "Security" };
-const migrations = { id: "a-migrations", displayName: "Migrations" };
-const noa = { id: "p-noa", displayName: "Noa" };
+const security = { id: "a-security", displayName: "Security", username: "security" };
+const migrations = { id: "a-migrations", displayName: "Migrations", username: "migrations" };
+const noa = { id: "p-noa", displayName: "Noa", username: "noa" };
 const sha = "9f3c2e1";
 
 test("andList joins names as a sentence lists them", () => {
@@ -113,7 +113,7 @@ test("reviewerStates say how a required reviewer's check stands", () => {
     { state: "not_approved", detail: "Reviewed 9f3c2e1 without approving it", short: "Security didn’t approve",
       why: "Security, a required reviewer, reviewed 9f3c2e1 without approving it." },
     { state: "unreviewed", detail: "Hasn’t reviewed 9f3c2e1", short: "Security hasn’t reviewed it",
-      why: "Security, a required reviewer, hasn’t reviewed 9f3c2e1: ask it for a review." },
+      why: "Security, a required reviewer, hasn’t reviewed 9f3c2e1: ask them for a review." },
     { state: "failed", reason: "the agent has no model", detail: "Failed: the agent has no model", short: "Security’s review failed",
       why: "Security’s review of 9f3c2e1 failed: the agent has no model." },
     { state: "failed", detail: "Failed", short: "Security’s review failed", why: "Security’s review of 9f3c2e1 failed." },
@@ -121,8 +121,10 @@ test("reviewerStates say how a required reviewer's check stands", () => {
       why: "Security’s review of 9f3c2e1 was cancelled: the head moved." },
     { state: "not_reviewing", detail: "Doesn’t review this branch", short: "Security doesn’t review this branch",
       why: "This repository requires Security’s approval, and none of Security’s reviewers takes this branch’s push." },
-    { state: "missing", detail: "No agent has this name", short: "no agent named Security",
-      why: "This repository requires the approval of an agent named Security, and no agent has that name." },
+    { state: "missing", detail: "No one has this username", short: "no one has the username Security",
+      why: "This repository requires the approval of Security, and no one has that username." },
+    { state: "cannot_approve", reason: "lacks reviews.submit on this repository", detail: "Can’t approve it: lacks reviews.submit on this repository",
+      short: "Security can’t approve it", why: "Security, a required reviewer, can’t approve 9f3c2e1: lacks reviews.submit on this repository." },
   ];
   for (const c of cases) {
     const s = reviewerStates[c.state];
@@ -172,53 +174,67 @@ test("latestReviews keeps each reviewer's latest review in the order they first 
   assert.deepEqual(latestReviews(undefined), []);
 });
 
-test("taskStanding says how an agent reviewing the head stands", () => {
+test("reviewerStanding says how a person or an agent reviewing the head stands", () => {
   const reviews = [{ reviewer: security, state: "changes_requested" }, { reviewer: migrations, state: "approved" }, { reviewer: noa, state: "neutral" },
     { reviewer: migrations, state: "neutral" }];
   const other = { id: "a-other", displayName: "Other" };
+  const dana = { id: "p-dana", displayName: "dana" };
+  const agent = (reviewer, task) => ({ reviewer, agent: true, task });
+  const barred = { kind: "reviewer", reviewerState: "cannot_approve", reason: "suspended" };
   const cases = [
-    { name: "waiting", a: { agent: security, task: { state: "waiting" } }, want: { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true } },
-    { name: "queued", a: { agent: security, task: { state: "queued" } }, want: { icon: "clock", tone: "neutral", words: "Queued", open: true } },
-    { name: "running", a: { agent: security, task: { state: "running" } }, want: { icon: "loader-circle", tone: "info", words: "Reviewing 9f3c2e1", open: true } },
-    { name: "failed", a: { agent: security, task: { state: "failed", reason: "the agent has no model" } },
+    { name: "waiting", a: agent(security, { state: "waiting" }), want: { icon: "circle-pause", tone: "neutral", words: "Waiting for a member to start it", open: true, waiting: true } },
+    { name: "queued", a: agent(security, { state: "queued" }), want: { icon: "clock", tone: "neutral", words: "Queued", open: true } },
+    { name: "running", a: agent(security, { state: "running" }), want: { icon: "loader-circle", tone: "info", words: "Reviewing 9f3c2e1", open: true } },
+    { name: "failed", a: agent(security, { state: "failed", reason: "the agent has no model" }),
       want: { icon: "circle-x", tone: "danger", words: "Failed: the agent has no model" } },
-    { name: "cancelled", a: { agent: security, task: { state: "cancelled" } }, want: { icon: "circle-x", tone: "danger", words: "Cancelled" } },
-    { name: "succeeded, changes requested", a: { agent: security, task: { state: "succeeded" } },
+    { name: "cancelled", a: agent(security, { state: "cancelled" }), want: { icon: "circle-x", tone: "danger", words: "Cancelled" } },
+    { name: "succeeded, changes requested", a: agent(security, { state: "succeeded" }),
       want: { icon: "circle-alert", tone: "warning", words: "Changes requested on 9f3c2e1" } },
-    { name: "succeeded, its latest review neutral", a: { agent: migrations, task: { state: "succeeded" } },
+    { name: "succeeded, its latest review neutral", a: agent(migrations, { state: "succeeded" }),
       want: { icon: "message-square", tone: "neutral", words: "Commented on 9f3c2e1" } },
-    { name: "succeeded without a review", a: { agent: other, task: { state: "succeeded" } },
+    { name: "succeeded without a review", a: agent(other, { state: "succeeded" }),
       want: { icon: "message-square", tone: "neutral", words: "Done without a review of 9f3c2e1" } },
-    { name: "no task, but a review of the head", a: { agent: security, task: null },
+    { name: "no task, but a review of the head", a: agent(security, null),
       want: { icon: "circle-alert", tone: "warning", words: "Changes requested on 9f3c2e1" } },
-    { name: "no task and no review", a: { agent: other, task: null }, want: { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed 9f3c2e1", waiting: true } },
+    { name: "an agent with no task and no review", a: agent(other, null), want: { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed 9f3c2e1", waiting: true } },
+    { name: "a person who hasn't reviewed it waits for nobody to start anything", a: { reviewer: dana, agent: false, task: null },
+      want: { icon: "circle-x", tone: "danger", words: "Hasn’t reviewed 9f3c2e1", waiting: false } },
+    { name: "a person's review", a: { reviewer: noa, agent: false, task: null }, want: { icon: "message-square", tone: "neutral", words: "Commented on 9f3c2e1" } },
+    { name: "someone who can't approve it, even while reviewing", a: { reviewer: security, agent: true, task: { state: "running" }, check: barred },
+      want: { icon: "circle-x", tone: "danger", words: "Can’t approve it: suspended" } },
   ];
-  for (const c of cases) assert.deepEqual(taskStanding(c.a, reviews, sha), c.want, c.name);
-  assert.deepEqual(taskStanding({ agent: migrations, task: { state: "succeeded" } }, [{ reviewer: migrations, state: "approved" }], sha),
+  for (const c of cases) assert.deepEqual(reviewerStanding(c.a, reviews, sha), c.want, c.name);
+  assert.deepEqual(reviewerStanding(agent(migrations, { state: "succeeded" }), [{ reviewer: migrations, state: "approved" }], sha),
     { icon: "circle-check", tone: "success", words: "Approved 9f3c2e1" }, "succeeded, approved");
 });
 
-test("reviewAgents are the agents reviewing the head, a required one with no task among them", () => {
+test("reviewersOf are the people and agents reviewing the head, required ones with no task among them", () => {
   const task = (agent) => ({ agent, taskNumber: 1, state: "running" });
-  const check = (agent, reviewerState) => ({ kind: "reviewer", name: agent.displayName, agentID: agent.id, reviewerState });
+  const check = (p, kind, reviewerState) => ({ kind: "reviewer", name: p.username, principalID: p.id, reviewerKind: kind, reviewerState });
   const cases = [
     { name: "nothing reviews it", b: { checks: [{ kind: "approvals" }] }, want: [] },
-    { name: "tasks alone", b: { reviewTasks: [task(migrations), task(security)], checks: [check(security, "running")] },
-      want: [{ agent: migrations, task: task(migrations) }, { agent: security, task: task(security) }] },
-    { name: "a required agent with no task yet, by name", b: { reviewTasks: [task(security)], checks: [check(migrations, "unreviewed")] },
-      want: [{ agent: { id: migrations.id, displayName: migrations.displayName }, task: null }, { agent: security, task: task(security) }] },
-    { name: "a required agent that doesn't review it, or isn't there", b: { checks: [check(security, "not_reviewing"), { kind: "reviewer", name: "Release", reviewerState: "missing" }] },
-      want: [] },
+    { name: "tasks alone", b: { reviewTasks: [task(migrations), task(security)], checks: [check(security, "agent", "running")] },
+      want: [{ reviewer: migrations, agent: true, username: "migrations", task: task(migrations), check: null },
+        { reviewer: security, agent: true, username: "security", task: task(security), check: check(security, "agent", "running") }] },
+    { name: "a required agent with no task yet, by username", b: { reviewTasks: [task(security)], checks: [check(migrations, "agent", "unreviewed")] },
+      want: [{ reviewer: { id: migrations.id, displayName: "migrations" }, agent: true, username: "migrations", task: null, check: check(migrations, "agent", "unreviewed") },
+        { reviewer: security, agent: true, username: "security", task: task(security), check: null }] },
+    { name: "a required person, by username", b: { checks: [check(noa, "user", "unreviewed")] },
+      want: [{ reviewer: { id: noa.id, displayName: "noa" }, agent: false, username: "noa", task: null, check: check(noa, "user", "unreviewed") }] },
+    { name: "a required agent that doesn't review it, or a username no one has", b: { checks: [check(security, "agent", "not_reviewing"),
+      { kind: "reviewer", name: "release", reviewerState: "missing" }] }, want: [] },
   ];
-  for (const c of cases) assert.deepEqual(reviewAgents(c.b), c.want, c.name);
+  for (const c of cases) assert.deepEqual(reviewersOf(c.b), c.want, c.name);
 });
 
 test("adviceFrom are the change requests of reviewers the branch doesn't require", () => {
-  const b = { checks: [{ kind: "reviewer", name: "Security", agentID: security.id }, { kind: "reviewer", name: "Release" }, { kind: "approvals" }] };
-  assert.deepEqual([...requiredAgents(b)], [security.id]);
+  const b = { checks: [{ kind: "reviewer", name: "security", principalID: security.id, reviewerKind: "agent" }, { kind: "reviewer", name: "dana",
+    principalID: "p-dana", reviewerKind: "user" }, { kind: "reviewer", name: "release" }, { kind: "approvals" }] };
+  assert.deepEqual([...requiredReviewers(b)], [security.id, "p-dana"]);
   const cases = [
     { name: "none", reviews: [], want: [] },
     { name: "a required reviewer's blocks, not advice", reviews: [{ reviewer: security, state: "changes_requested" }], want: [] },
+    { name: "a required person's blocks too", reviews: [{ reviewer: { id: "p-dana", displayName: "Dana" }, state: "changes_requested" }], want: [] },
     { name: "an agent's and a person's", reviews: [{ reviewer: migrations, state: "changes_requested" }, { reviewer: noa, state: "changes_requested" }],
       want: [migrations, noa] },
     { name: "approved since", reviews: [{ reviewer: migrations, state: "changes_requested" }, { reviewer: migrations, state: "approved" }], want: [] },
