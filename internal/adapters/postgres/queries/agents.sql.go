@@ -25,18 +25,22 @@ func (q *Queries) ActiveThreadTask(ctx context.Context, threadID *uuid.UUID) (in
 }
 
 const agent = `-- name: Agent :one
-SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
-FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
+SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, p.username, c.display_name AS creator_name, c.username AS creator_username, rp.slug AS repo_slug
+FROM agents a JOIN principals p ON p.id = a.principal_id LEFT JOIN principals c ON c.id = a.created_by
+    LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.principal_id = $1 AND a.org_id = $2
 `
 
 type AgentRow struct {
-	Agent       Agent
-	CreatorName *string
-	RepoSlug    *string
+	Agent           Agent
+	Username        *string
+	CreatorName     *string
+	CreatorUsername *string
+	RepoSlug        *string
 }
 
-// Agent finds one of an organization's agents, with the display name of its creator and the slug of its repository.
+// Agent finds one of an organization's agents, with its username, the display name and username of its creator and the
+// slug of its repository.
 func (q *Queries) Agent(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (AgentRow, error) {
 	row := q.db.QueryRow(ctx, agent, iD, orgID)
 	var i AgentRow
@@ -61,7 +65,9 @@ func (q *Queries) Agent(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (Age
 		&i.Agent.Permissions,
 		&i.Agent.DeclarationLine,
 		&i.Agent.RetiredAt,
+		&i.Username,
 		&i.CreatorName,
+		&i.CreatorUsername,
 		&i.RepoSlug,
 	)
 	return i, err
@@ -111,19 +117,22 @@ func (q *Queries) AgentGrants(ctx context.Context, ids []uuid.UUID) ([]AgentGran
 }
 
 const agents = `-- name: Agents :many
-SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
-FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
+SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, p.username, c.display_name AS creator_name, c.username AS creator_username, rp.slug AS repo_slug
+FROM agents a JOIN principals p ON p.id = a.principal_id LEFT JOIN principals c ON c.id = a.created_by
+    LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.org_id = $1 ORDER BY lower(a.name), a.repo_id NULLS FIRST, a.principal_id
 `
 
 type AgentsRow struct {
-	Agent       Agent
-	CreatorName *string
-	RepoSlug    *string
+	Agent           Agent
+	Username        *string
+	CreatorName     *string
+	CreatorUsername *string
+	RepoSlug        *string
 }
 
-// Agents lists an organization's agents by name, its own and its repositories', with the display names of their
-// creators and the slugs of their repositories.
+// Agents lists an organization's agents by name, its own and its repositories', with their usernames, the display names
+// and usernames of their creators and the slugs of their repositories.
 func (q *Queries) Agents(ctx context.Context, orgID uuid.UUID) ([]AgentsRow, error) {
 	rows, err := q.db.Query(ctx, agents, orgID)
 	if err != nil {
@@ -154,7 +163,9 @@ func (q *Queries) Agents(ctx context.Context, orgID uuid.UUID) ([]AgentsRow, err
 			&i.Agent.Permissions,
 			&i.Agent.DeclarationLine,
 			&i.Agent.RetiredAt,
+			&i.Username,
 			&i.CreatorName,
+			&i.CreatorUsername,
 			&i.RepoSlug,
 		); err != nil {
 			return nil, err
@@ -301,6 +312,17 @@ func (q *Queries) DeleteAgentPrincipal(ctx context.Context, iD uuid.UUID, orgID 
 	return result.RowsAffected(), nil
 }
 
+const freeUsernames = `-- name: FreeUsernames :exec
+UPDATE principals SET username = NULL WHERE id = ANY ($1::uuid[]) AND kind = 'agent' AND username IS NOT NULL
+`
+
+// FreeUsernames takes the usernames of the agents ids names, which a repository's main /cobranch.yaml no longer declares,
+// so that anyone may take them.
+func (q *Queries) FreeUsernames(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, freeUsernames, ids)
+	return err
+}
+
 const hasModel = `-- name: HasModel :one
 SELECT EXISTS (SELECT 1 FROM models WHERE org_id = $1 AND provider = $2 AND model = $3)
 `
@@ -343,12 +365,14 @@ func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) error 
 }
 
 const insertAgentPrincipal = `-- name: InsertAgentPrincipal :exec
-INSERT INTO principals (id, kind, display_name, org_id, created_by) VALUES ($1, 'agent', $2, $3, $4)
+INSERT INTO principals (id, kind, display_name, username, org_id, created_by)
+VALUES ($1, 'agent', $2, $3, $4, $5)
 `
 
 type InsertAgentPrincipalParams struct {
 	ID        uuid.UUID
 	Name      string
+	Username  *string
 	OrgID     *uuid.UUID
 	CreatedBy *uuid.UUID
 }
@@ -358,6 +382,7 @@ func (q *Queries) InsertAgentPrincipal(ctx context.Context, arg InsertAgentPrinc
 	_, err := q.db.Exec(ctx, insertAgentPrincipal,
 		arg.ID,
 		arg.Name,
+		arg.Username,
 		arg.OrgID,
 		arg.CreatedBy,
 	)
@@ -491,16 +516,19 @@ func (q *Queries) RenameAgentPrincipal(ctx context.Context, name string, iD uuid
 }
 
 const repositoryAgents = `-- name: RepositoryAgents :many
-SELECT principal_id, name, retired_at FROM agents WHERE repo_id = $1 ORDER BY name
+SELECT a.principal_id, a.name, a.retired_at, p.username FROM agents a JOIN principals p ON p.id = a.principal_id
+WHERE a.repo_id = $1 ORDER BY a.name
 `
 
 type RepositoryAgentsRow struct {
 	PrincipalID uuid.UUID
 	Name        string
 	RetiredAt   *time.Time
+	Username    *string
 }
 
-// RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too.
+// RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too,
+// with their usernames.
 func (q *Queries) RepositoryAgents(ctx context.Context, repoID *uuid.UUID) ([]RepositoryAgentsRow, error) {
 	rows, err := q.db.Query(ctx, repositoryAgents, repoID)
 	if err != nil {
@@ -510,7 +538,12 @@ func (q *Queries) RepositoryAgents(ctx context.Context, repoID *uuid.UUID) ([]Re
 	var items []RepositoryAgentsRow
 	for rows.Next() {
 		var i RepositoryAgentsRow
-		if err := rows.Scan(&i.PrincipalID, &i.Name, &i.RetiredAt); err != nil {
+		if err := rows.Scan(
+			&i.PrincipalID,
+			&i.Name,
+			&i.RetiredAt,
+			&i.Username,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -844,14 +877,15 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 }
 
 const updateRepositoryAgent = `-- name: UpdateRepositoryAgent :execrows
-UPDATE agents SET description = $1, instructions = $2, image = $3, provider = $4,
-    model = $5, permissions = $6::text[], secrets = $7, declaration_line = $8, retired_at = NULL, updated_at = now()
-WHERE principal_id = $9 AND repo_id = $10
-    AND (description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
-        IS DISTINCT FROM ($1, $2, $3, $4, $5, $6::text[], $7, $8, true)
+UPDATE agents SET name = $1, description = $2, instructions = $3, image = $4, provider = $5,
+    model = $6, permissions = $7::text[], secrets = $8, declaration_line = $9, retired_at = NULL, updated_at = now()
+WHERE principal_id = $10 AND repo_id = $11
+    AND (name, description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
+        IS DISTINCT FROM ($1, $2, $3, $4, $5, $6, $7::text[], $8, $9, true)
 `
 
 type UpdateRepositoryAgentParams struct {
+	Name            string
 	Description     string
 	Instructions    string
 	Image           string
@@ -864,10 +898,11 @@ type UpdateRepositoryAgentParams struct {
 	RepoID          *uuid.UUID
 }
 
-// UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, bringing it back
-// when retired, and answers whether anything changed: a row unchanged keeps its version.
+// UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, under the name it
+// now writes, bringing it back when retired, and answers whether anything changed: a row unchanged keeps its version.
 func (q *Queries) UpdateRepositoryAgent(ctx context.Context, arg UpdateRepositoryAgentParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateRepositoryAgent,
+		arg.Name,
 		arg.Description,
 		arg.Instructions,
 		arg.Image,

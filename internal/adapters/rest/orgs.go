@@ -123,6 +123,7 @@ var conflicts = map[error]string{
 	chats.ErrBranchArchived:      "branch.archived",
 	code.ErrRunEnded:             "run.ended",
 	agents.ErrNameTaken:          "agent.name_taken",
+	auth.ErrUsernameTaken:        "username.taken",
 	agents.ErrBuiltIn:            "agent.built_in",
 	agents.ErrDeclared:           "agent.declared",
 	agents.ErrEnded:              "task.ended",
@@ -160,7 +161,7 @@ func fail(err error, kind string) error {
 		return refuse(http.StatusRequestEntityTooLarge, "render.too_large", "A render is at most 16 MiB.")
 	case errors.Is(err, code.ErrAnnotationChanged):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The annotation changed since you read it: read it again.")
-	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged):
+	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged), errors.Is(err, auth.ErrChanged):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "It changed since you read it: read it again.")
 	case errors.Is(err, auth.ErrForbidden):
 		return refuse(http.StatusForbidden, "auth.forbidden", "You lack the permission this takes.")

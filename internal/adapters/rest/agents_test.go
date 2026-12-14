@@ -126,6 +126,33 @@ func TestAgents(t *testing.T) {
 	})
 }
 
+func TestAgentUsernames(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "create with a username", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"), body: `{"name":"Helper","username":"Keeper"}`,
+			wantStatus: 201, wantTag: `"1-`,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if a := decode[Agent](t, body); a.Username == nil || *a.Username != "keeper" {
+					t.Errorf("agent = %s, want username keeper", body)
+				}
+			}},
+		{name: "create with a username another holds", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"), body: `{"name":"Helper","username":"scout"}`,
+			wantStatus: 409, wantCode: "username.taken"},
+		{name: "create with a reserved username", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"), body: `{"name":"Helper","username":"system"}`,
+			wantStatus: 400, wantCode: "username.reserved"},
+		{name: "change its username", viewer: olivia, method: "PATCH", path: scoutPath, header: matchHeader(`"1"`), body: `{"username":"Ranger"}`,
+			wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if a := decode[Agent](t, body); a.Username == nil || *a.Username != "ranger" || a.Name != "Scout" {
+					t.Errorf("agent = %s, want Scout as ranger", body)
+				}
+			}},
+		{name: "change its username to another's", viewer: olivia, method: "PATCH", path: scoutPath, header: matchHeader("*"), body: `{"username":"reviewer"}`,
+			wantStatus: 409, wantCode: "username.taken"},
+		{name: "change its username to one of the wrong shape", viewer: olivia, method: "PATCH", path: scoutPath, header: matchHeader("*"), body: `{"username":"-ranger"}`,
+			wantStatus: 400, wantCode: "username.invalid"},
+	})
+}
+
 func taskNumbers(t *testing.T, body []byte) []int64 {
 	t.Helper()
 	var out []int64

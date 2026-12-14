@@ -81,6 +81,7 @@ func (s *Store) AddAgent(a agents.Agent) agents.Agent {
 		a.ID = uuid.New()
 	}
 	a.CreatedAt, a.UpdatedAt, a.Version = s.Now, s.Now, max(a.Version, 1)
+	a.Username = cmp.Or(a.Username, auth.SuggestUsername(a.Name, auth.MaxUsernameLength))
 	s.agents[a.ID] = a
 	return a
 }
@@ -161,12 +162,27 @@ func (s *Store) taken(orgID, id uuid.UUID, name string) bool {
 	return false
 }
 
-// CreateAgent records a; ErrNameTaken for a name taken.
+// usernameTaken reports whether an agent other than id holds username.
+func (s *Store) usernameTaken(id uuid.UUID, username string) bool {
+	for _, a := range s.agents {
+		if a.ID != id && a.Username == username {
+			return true
+		}
+	}
+	return false
+}
+
+// CreateAgent records a, with its name shaped to fit for its username when it names none; ErrNameTaken for a name
+// taken, auth.ErrUsernameTaken for a username another agent holds.
 func (s *Store) CreateAgent(_ context.Context, actor uuid.UUID, a agents.Agent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.taken(a.OrgID, a.ID, a.Name) {
 		return agents.ErrNameTaken
+	}
+	a.Username = cmp.Or(a.Username, auth.SuggestUsername(a.Name, auth.MaxUsernameLength))
+	if s.usernameTaken(a.ID, a.Username) {
+		return auth.ErrUsernameTaken
 	}
 	a.CreatedAt, a.UpdatedAt, a.Version = s.Now, s.Now, 1
 	for k, m := range s.models {
@@ -181,7 +197,8 @@ func (s *Store) CreateAgent(_ context.Context, actor uuid.UUID, a agents.Agent) 
 	return nil
 }
 
-// UpdateAgent changes one of the organization's agents at version.
+// UpdateAgent changes one of the organization's agents at version; auth.ErrUsernameTaken for a username another agent
+// holds.
 func (s *Store) UpdateAgent(_ context.Context, actor, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,8 +210,10 @@ func (s *Store) UpdateAgent(_ context.Context, actor, orgID, id uuid.UUID, versi
 		return agents.Agent{}, agents.ErrChanged
 	case c.Name != nil && s.taken(orgID, id, *c.Name):
 		return agents.Agent{}, agents.ErrNameTaken
+	case c.Username != nil && s.usernameTaken(id, *c.Username):
+		return agents.Agent{}, auth.ErrUsernameTaken
 	}
-	for field, value := range map[*string]*string{&a.Name: c.Name, &a.Description: c.Description, &a.Instructions: c.Instructions} {
+	for field, value := range map[*string]*string{&a.Name: c.Name, &a.Username: c.Username, &a.Description: c.Description, &a.Instructions: c.Instructions} {
 		if value != nil {
 			*field = *value
 		}

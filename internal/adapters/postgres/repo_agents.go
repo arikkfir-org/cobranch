@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
@@ -119,7 +120,11 @@ func refused(line int, message string) error {
 }
 
 // recordAgent records the agent d, as main's file now declares it: a new principal of kind agent of the repository
-// when it has none of d's name, which the pusher declared, and otherwise the one it has, changed.
+// when it has none of d's name, which the pusher declared, and otherwise the one it has, changed. Its name is its
+// username: an agent the file adds, or brings back once retired, under a username another principal holds refuses the
+// push, naming its line (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md,
+// "Reviewers are usernames"). The one it has keeps its record when the file renames it to the username it holds,
+// which the migration that gave usernames shaped from its old name.
 func recordAgent(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, current []queries.RepositoryAgentsRow, d agents.Declared) error {
 	secrets, err := json.Marshal(d.Secrets)
 	if err != nil {
@@ -128,14 +133,11 @@ func recordAgent(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push 
 	if d.Secrets == nil {
 		secrets = []byte("{}")
 	}
-	if i := slices.IndexFunc(current, func(r queries.RepositoryAgentsRow) bool { return r.Name == d.Name }); i >= 0 {
-		_, err := q.UpdateRepositoryAgent(ctx, queries.UpdateRepositoryAgentParams{Description: d.Description, Instructions: d.Instructions,
-			Image: d.Image, Provider: optional(d.Provider), Model: optional(d.Model), Permissions: d.Permissions, Secrets: secrets,
-			DeclarationLine: int32(d.Line), ID: current[i].PrincipalID, RepoID: &push.RepoID}) //nolint:gosec // a line of a settings file
-		if err != nil {
-			return fmt.Errorf("updating agent %s: %w", d.Name, err)
-		}
-		return nil
+	if i := slices.IndexFunc(current, func(r queries.RepositoryAgentsRow) bool { return r.Name == d.Name || derefString(r.Username) == d.Name }); i >= 0 {
+		return updateAgent(ctx, q, push, current[i], d, secrets)
+	}
+	if err := freeAgentUsername(ctx, q, d); err != nil {
+		return err
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -145,7 +147,7 @@ func recordAgent(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push 
 	if push.PusherID != uuid.Nil {
 		creator = &push.PusherID
 	}
-	if err := q.InsertAgentPrincipal(ctx, queries.InsertAgentPrincipalParams{ID: id, Name: d.Name, OrgID: &orgID, CreatedBy: creator}); err != nil {
+	if err := q.InsertAgentPrincipal(ctx, queries.InsertAgentPrincipalParams{ID: id, Name: d.Name, Username: &d.Name, OrgID: &orgID, CreatedBy: creator}); err != nil {
 		return fmt.Errorf("inserting agent %s's principal: %w", d.Name, err)
 	}
 	if err := q.InsertRepositoryAgent(ctx, queries.InsertRepositoryAgentParams{ID: id, OrgID: orgID, RepoID: &push.RepoID, Name: d.Name,
@@ -156,12 +158,55 @@ func recordAgent(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push 
 	return orgEvent(ctx, q, &orgID, push.PusherID, "agent.created", id, map[string]any{"name": d.Name, "repository": push.RepoID})
 }
 
-// retireAgents retires the repository's agents main's file no longer declares, those but names, and cancels their
-// active tasks.
+// updateAgent records what main's file now says of the repository's agent r: d, under the name d gives it, which is
+// its username. An agent the file brings back once retired takes its username again, or refuses the push when another
+// principal took it meanwhile; one whose username another held first, when usernames were given, still holds none.
+func updateAgent(ctx context.Context, q *queries.Queries, push git.Push, r queries.RepositoryAgentsRow, d agents.Declared, secrets []byte) error {
+	renamed := r.Name != d.Name
+	if username := derefString(r.Username); username != d.Name && (r.RetiredAt != nil || username != "") {
+		if err := freeAgentUsername(ctx, q, d); err != nil {
+			return err
+		}
+		if _, err := q.SetUsername(ctx, &d.Name, r.PrincipalID, auth.AnyVersion); err != nil {
+			return fmt.Errorf("giving agent %s its username: %w", d.Name, err)
+		}
+	}
+	_, err := q.UpdateRepositoryAgent(ctx, queries.UpdateRepositoryAgentParams{Name: d.Name, Description: d.Description, Instructions: d.Instructions,
+		Image: d.Image, Provider: optional(d.Provider), Model: optional(d.Model), Permissions: d.Permissions, Secrets: secrets,
+		DeclarationLine: int32(d.Line), ID: r.PrincipalID, RepoID: &push.RepoID}) //nolint:gosec // a line of a settings file
+	if err != nil {
+		return fmt.Errorf("updating agent %s: %w", d.Name, err)
+	}
+	if renamed {
+		if err := q.RenameAgentPrincipal(ctx, d.Name, r.PrincipalID); err != nil {
+			return fmt.Errorf("renaming agent %s's principal: %w", d.Name, err)
+		}
+	}
+	return nil
+}
+
+// freeAgentUsername refuses the push, naming the line of d's name, when another principal holds d's name as its
+// username: a name in the file means the same principal everywhere.
+func freeAgentUsername(ctx context.Context, q *queries.Queries, d agents.Declared) error {
+	taken, err := q.UsernameTaken(ctx, d.Name)
+	if err != nil {
+		return fmt.Errorf("finding whether %s is taken: %w", d.Name, err)
+	}
+	if taken {
+		return refused(d.Line, fmt.Sprintf("agent %s: the username %s is another's, a person's or an agent's; name the agent otherwise", d.Name, d.Name))
+	}
+	return nil
+}
+
+// retireAgents retires the repository's agents main's file no longer declares, those but names, which frees their
+// usernames, and cancels their active tasks.
 func retireAgents(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, names []string) error {
 	retired, err := q.RetireRepositoryAgents(ctx, &push.RepoID, names)
 	if err != nil {
 		return fmt.Errorf("retiring the agents %s's file no longer declares: %w", git.DefaultBranch, err)
+	}
+	if err := q.FreeUsernames(ctx, retired); err != nil {
+		return fmt.Errorf("freeing the retired agents' usernames: %w", err)
 	}
 	for _, id := range retired {
 		if err := orgEvent(ctx, q, &orgID, push.PusherID, "agent.retired", id, map[string]any{"repository": push.RepoID}); err != nil {

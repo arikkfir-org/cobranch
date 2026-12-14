@@ -321,7 +321,7 @@ func (q *Queries) DeliveryTerraform(ctx context.Context, id uuid.UUID) (Delivery
 }
 
 const deliveryTokenByHash = `-- name: DeliveryTokenByHash :one
-SELECT t.delivery_id, t.hint, t.created_at, t.expires_at, t.last_used_at, d.org_id, d.repo_id, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by
+SELECT t.delivery_id, t.hint, t.created_at, t.expires_at, t.last_used_at, d.org_id, d.repo_id, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version
 FROM delivery_tokens t JOIN deliveries d ON d.id = t.delivery_id JOIN environments e ON e.id = d.environment_id
     JOIN principals p ON p.id = e.target_id
 WHERE t.token_hash = $1 AND d.state IN ('queued', 'rendering', 'deleting')
@@ -360,6 +360,8 @@ func (q *Queries) DeliveryTokenByHash(ctx context.Context, tokenHash []byte) (De
 		&i.Principal.CreatedAt,
 		&i.Principal.OrgID,
 		&i.Principal.CreatedBy,
+		&i.Principal.Username,
+		&i.Principal.Version,
 	)
 	return i, err
 }

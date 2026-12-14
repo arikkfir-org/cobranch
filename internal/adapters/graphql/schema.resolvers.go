@@ -61,6 +61,11 @@ func (r *mutationResolver) UpdatePreferences(ctx context.Context, input Preferen
 	return r.updatePreferences(ctx, input, expectedVersion)
 }
 
+// ChangeUsername is the resolver for the changeUsername field.
+func (r *mutationResolver) ChangeUsername(ctx context.Context, username string, expectedVersion *int) (*User, error) {
+	return r.changeUsername(ctx, username, expectedVersion)
+}
+
 // CreateOrganization is the resolver for the createOrganization field.
 func (r *mutationResolver) CreateOrganization(ctx context.Context, slug string, name string) (*Organization, error) {
 	v, err := viewer(ctx)
@@ -478,6 +483,11 @@ func (r *queryResolver) Viewer(ctx context.Context) (*User, error) {
 		return nil, nil
 	}
 	return user(v.User), nil
+}
+
+// UsernameCheck is the resolver for the usernameCheck field.
+func (r *queryResolver) UsernameCheck(ctx context.Context, username string) (*UsernameCheck, error) {
+	return r.usernameCheck(ctx, username)
 }
 
 // Installation is the resolver for the installation field.

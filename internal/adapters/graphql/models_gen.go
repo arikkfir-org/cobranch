@@ -123,9 +123,11 @@ type Actor struct {
 // One of an organization's agents, a principal it owns that takes tasks, with the roles it holds.
 type Agent struct {
 	// Its principal's ID.
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// The username that names it installation-wide, a repository's agent's being its name in main's /cobranch.yaml; null for a repository's agent whose name another person or agent held first, which doesn't resolve until the file renames it, and for a retired one.
+	Username    *string `json:"username,omitempty"`
+	Description string  `json:"description"`
 	// The standing instructions, in Markdown, that every task of it starts from.
 	Instructions string `json:"instructions"`
 	// Whether Cobranch made it for the organization; it is never deleted.
@@ -183,6 +185,8 @@ type AgentGrantInput struct {
 type AgentInput struct {
 	// 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
 	Name string `json:"name"`
+	// 1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower case, which no other person or agent holds (CONFLICT, username.taken) and isn't reserved. Left out, it is the name shaped to fit, or that after the organization's slug when taken, numbered when that is taken too.
+	Username *string `json:"username,omitempty"`
 	// At most 1000 characters.
 	Description *string `json:"description,omitempty"`
 	// At most 20000 characters of Markdown.
@@ -193,7 +197,9 @@ type AgentInput struct {
 
 // What changes about an agent; a field left out keeps its value.
 type AgentPatch struct {
-	Name         *string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+	// As a new agent's, which no other person or agent holds (CONFLICT, username.taken); the old one is free at once.
+	Username     *string `json:"username,omitempty"`
 	Description  *string `json:"description,omitempty"`
 	Instructions *string `json:"instructions,omitempty"`
 	// The most a task of it may spend, in US dollars such as 2.00, at most 1000000 (BAD_USER_INPUT, agent.cap_invalid); null for none.
@@ -2729,6 +2735,10 @@ type Usage struct {
 type User struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other credential.
+	Username *string `json:"username,omitempty"`
+	// Counts the user's changes from 1.
+	Version int `json:"version"`
 	// The emails the user holds; the sign-up's verified one today, several later.
 	Emails []*Email `json:"emails"`
 	// The user's live sessions, newest first.
@@ -2751,6 +2761,14 @@ type User struct {
 	JoinRequests []*JoinRequest `json:"joinRequests"`
 	// What the viewer takes of what the limits cap; the viewer's own, so it takes no permission.
 	Usage *ViewerUsage `json:"usage"`
+}
+
+// Whether a username is taken.
+type UsernameCheck struct {
+	// The username as it compares, in lower case.
+	Username string `json:"username"`
+	// Whether a person or an agent holds it, the caller included.
+	Taken bool `json:"taken"`
 }
 
 // A file of a branch marked Viewed.

@@ -13,7 +13,7 @@ import (
 )
 
 const aPIKey = `-- name: APIKey :one
-SELECT id, kind, display_name, suspended, created_at, org_id, created_by FROM principals WHERE id = $1 AND kind = 'api_key' AND org_id = $2::uuid
+SELECT id, kind, display_name, suspended, created_at, org_id, created_by, username, version FROM principals WHERE id = $1 AND kind = 'api_key' AND org_id = $2::uuid
 `
 
 // APIKey finds one of the organization's API keys.
@@ -28,12 +28,14 @@ func (q *Queries) APIKey(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (Pr
 		&i.CreatedAt,
 		&i.OrgID,
 		&i.CreatedBy,
+		&i.Username,
+		&i.Version,
 	)
 	return i, err
 }
 
 const aPIKeys = `-- name: APIKeys :many
-SELECT id, kind, display_name, suspended, created_at, org_id, created_by FROM principals WHERE kind = 'api_key' AND org_id = $1::uuid ORDER BY display_name, id
+SELECT id, kind, display_name, suspended, created_at, org_id, created_by, username, version FROM principals WHERE kind = 'api_key' AND org_id = $1::uuid ORDER BY display_name, id
 `
 
 // APIKeys lists the organization's API keys, by name.
@@ -54,6 +56,8 @@ func (q *Queries) APIKeys(ctx context.Context, orgID uuid.UUID) ([]Principal, er
 			&i.CreatedAt,
 			&i.OrgID,
 			&i.CreatedBy,
+			&i.Username,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -91,7 +95,7 @@ func (q *Queries) CountOrganizationRoles(ctx context.Context, principalID uuid.U
 }
 
 const credentialByToken = `-- name: CredentialByToken :one
-SELECT c.id, c.kind, c.token_hash, c.principal_id, c.hint, c.created_at, c.created_by, c.expires_at, c.last_used_at, c.revoked_at, c.name, c.permissions, c.issuer, c.subject, c.public_key, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by FROM credentials c JOIN principals p ON p.id = c.principal_id WHERE c.token_hash = $1
+SELECT c.id, c.kind, c.token_hash, c.principal_id, c.hint, c.created_at, c.created_by, c.expires_at, c.last_used_at, c.revoked_at, c.name, c.permissions, c.issuer, c.subject, c.public_key, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version FROM credentials c JOIN principals p ON p.id = c.principal_id WHERE c.token_hash = $1
 `
 
 type CredentialByTokenRow struct {
@@ -126,6 +130,8 @@ func (q *Queries) CredentialByToken(ctx context.Context, tokenHash []byte) (Cred
 		&i.Principal.CreatedAt,
 		&i.Principal.OrgID,
 		&i.Principal.CreatedBy,
+		&i.Principal.Username,
+		&i.Principal.Version,
 	)
 	return i, err
 }

@@ -1,10 +1,12 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,13 +41,14 @@ func notFound(err error) error {
 	return err
 }
 
-// nameTaken is agents.ErrNameTaken for a name another of the organization's agents has, and err otherwise.
+// nameTaken is agents.ErrNameTaken for a name another of the organization's agents has, auth.ErrUsernameTaken for a
+// username another principal holds, and err otherwise.
 func nameTaken(err error) error {
 	var conflict *ConflictError
 	if errors.As(err, &conflict) && conflict.Constraint == "agents_name" {
 		return agents.ErrNameTaken
 	}
-	return err
+	return usernameTaken(err)
 }
 
 // Roles lists the roles the organization grants at a scope, the organization or its repositories, the built-in ones
@@ -76,15 +79,15 @@ func (s *AgentStore) Repository(ctx context.Context, orgID, repoID uuid.UUID) (s
 }
 
 // agent is the domain's view of an agents row, with its creator's name and its repository's slug.
-func agent(a queries.Agent, creator, repoSlug *string) (agents.Agent, error) {
-	out := agents.Agent{ID: a.PrincipalID, OrgID: a.OrgID, Name: a.Name, Description: a.Description, Instructions: a.Instructions,
+func agent(a queries.Agent, username, creator, creatorUsername, repoSlug *string) (agents.Agent, error) {
+	out := agents.Agent{ID: a.PrincipalID, OrgID: a.OrgID, Name: a.Name, Username: orEmpty(username), Description: a.Description, Instructions: a.Instructions,
 		BuiltIn: a.BuiltIn, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, Version: a.Version,
 		Image: a.Image, Secrets: map[string]uuid.UUID{}, Cap: usd(a.Cap), RetiredAt: a.RetiredAt}
 	if a.RepoID != nil {
 		out.RepoID, out.RepoSlug, out.Permissions, out.Line = *a.RepoID, orEmpty(repoSlug), a.Permissions, int(a.DeclarationLine)
 	}
 	if a.CreatedBy != nil && creator != nil {
-		out.CreatedBy = &agents.Principal{ID: *a.CreatedBy, DisplayName: *creator}
+		out.CreatedBy = &agents.Principal{ID: *a.CreatedBy, DisplayName: *creator, Username: orEmpty(creatorUsername)}
 	}
 	if a.Provider != nil && a.Model != nil {
 		out.Provider, out.Model = *a.Provider, *a.Model
@@ -125,7 +128,7 @@ func (s *AgentStore) Agents(ctx context.Context, orgID uuid.UUID) ([]agents.Agen
 	}
 	out := make([]agents.Agent, 0, len(rows))
 	for _, r := range rows {
-		a, err := agent(r.Agent, r.CreatorName, r.RepoSlug)
+		a, err := agent(r.Agent, r.Username, r.CreatorName, r.CreatorUsername, r.RepoSlug)
 		if err != nil {
 			return nil, err
 		}
@@ -145,7 +148,7 @@ func findAgent(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID) (ag
 	if err != nil {
 		return agents.Agent{}, fmt.Errorf("finding agent %s: %w", id, notFound(err))
 	}
-	a, err := agent(row.Agent, row.CreatorName, row.RepoSlug)
+	a, err := agent(row.Agent, row.Username, row.CreatorName, row.CreatorUsername, row.RepoSlug)
 	if err != nil {
 		return agents.Agent{}, err
 	}
@@ -180,7 +183,12 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 	if _, err := q.LockOrganization(ctx, a.OrgID); err != nil {
 		return fmt.Errorf("locking the organization: %w", notFound(err))
 	}
-	if err := q.InsertAgentPrincipal(ctx, queries.InsertAgentPrincipalParams{ID: a.ID, Name: a.Name, OrgID: &a.OrgID, CreatedBy: creator}); err != nil {
+	username, err := agentUsername(ctx, q, a)
+	if err != nil {
+		return err
+	}
+	if err := q.InsertAgentPrincipal(ctx, queries.InsertAgentPrincipalParams{ID: a.ID, Name: a.Name, Username: &username, OrgID: &a.OrgID,
+		CreatedBy: creator}); err != nil {
 		return fmt.Errorf("inserting the agent's principal: %w", err)
 	}
 	if err := q.InsertAgent(ctx, queries.InsertAgentParams{ID: a.ID, OrgID: a.OrgID, Name: a.Name, Description: a.Description,
@@ -202,12 +210,37 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 		}
 		grants = append(grants, map[string]any{"role": g.RoleID, "scope": scope, "scopeId": scopeID})
 	}
-	return orgEvent(ctx, q, &a.OrgID, actor, "agent.created", a.ID, map[string]any{"name": a.Name, "grants": grants})
+	return orgEvent(ctx, q, &a.OrgID, actor, "agent.created", a.ID, map[string]any{"name": a.Name, "username": username, "grants": grants})
+}
+
+// agentUsername is the username the new agent a takes: the one it names, or else its name shaped to fit, or that
+// name after its organization's slug when taken, numbered when that is taken too
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md, "A username").
+func agentUsername(ctx context.Context, q *queries.Queries, a agents.Agent) (string, error) {
+	if a.Username != "" {
+		return a.Username, nil
+	}
+	base := cmp.Or(auth.SuggestUsername(a.Name, auth.MaxUsernameLength), "agent")
+	if !slices.Contains(auth.ReservedUsernames, base) {
+		taken, err := q.UsernameTaken(ctx, base)
+		if err != nil {
+			return "", fmt.Errorf("finding whether %s is taken: %w", base, err)
+		}
+		if !taken {
+			return base, nil
+		}
+	}
+	org, err := q.OrganizationByID(ctx, a.OrgID)
+	if err != nil {
+		return "", fmt.Errorf("reading the agent's organization: %w", notFound(err))
+	}
+	return freeUsername(ctx, q, cmp.Or(auth.SuggestUsername(org.Organization.Slug+"-"+a.Name, auth.MaxUsernameLength), org.Organization.Slug))
 }
 
 // UpdateAgent changes one of the organization's agents for actor, at version or at any version for
-// agents.AnyVersion, and answers it; agents.ErrChanged, or agents.ErrNameTaken for a name taken (agents.Store). A new
-// name works out the organization's branches' statuses again, since main's files require agents by name.
+// agents.AnyVersion, and answers it; agents.ErrChanged, agents.ErrNameTaken for a name taken, or
+// auth.ErrUsernameTaken for a username another principal holds (agents.Store). A new name works out the organization's
+// branches' statuses again, since main's files require agents by name.
 func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error) {
 	var out agents.Agent
 	err := s.db.In(orgID).Transact(ctx, "changing the agent", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -225,22 +258,36 @@ func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		if err != nil {
 			return fmt.Errorf("changing agent %s: %w", id, err)
 		}
-		if c.Name != nil {
-			if err := q.RenameAgentPrincipal(ctx, *c.Name, id); err != nil {
-				return fmt.Errorf("renaming agent %s's principal: %w", id, err)
-			}
-			if err := restatusOrg(ctx, q, orgID); err != nil {
-				return err
-			}
+		if err := changeAgentPrincipal(ctx, q, orgID, id, c); err != nil {
+			return err
 		}
-		if err := orgEvent(ctx, q, &orgID, actor, "agent.updated", id, map[string]any{"name": c.Name != nil, "description": c.Description != nil,
-			"instructions": c.Instructions != nil, "cap": c.Cap != nil}); err != nil {
+		if err := orgEvent(ctx, q, &orgID, actor, "agent.updated", id, map[string]any{"name": c.Name != nil, "username": c.Username != nil,
+			"description": c.Description != nil, "instructions": c.Instructions != nil, "cap": c.Cap != nil}); err != nil {
 			return err
 		}
 		out, err = findAgent(ctx, q, orgID, id)
 		return err
 	})
 	return out, nameTaken(err)
+}
+
+// changeAgentPrincipal gives the principal of the organization's agent id the name and username c changes, and works out
+// the organization's branches' statuses again for a new name.
+func changeAgentPrincipal(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID, c agents.Change) error {
+	if c.Name != nil {
+		if err := q.RenameAgentPrincipal(ctx, *c.Name, id); err != nil {
+			return fmt.Errorf("renaming agent %s's principal: %w", id, err)
+		}
+		if err := restatusOrg(ctx, q, orgID); err != nil {
+			return err
+		}
+	}
+	if c.Username != nil {
+		if _, err := q.SetUsername(ctx, c.Username, id, auth.AnyVersion); err != nil {
+			return fmt.Errorf("changing agent %s's username: %w", id, err)
+		}
+	}
+	return nil
 }
 
 // DeleteAgent deletes one of the organization's agents for actor, with its principal, grants, tasks and reviewers, at

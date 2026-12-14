@@ -64,3 +64,6 @@ VALUES (@id, @org_id, @issue_id, @created_by, CASE WHEN sqlc.narg(resolved_by)::
 
 -- name: InsertSeedChatMessage :exec
 INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES (@id, @thread_id, @org_id, @author_id, @body);
+
+-- name: SetDemoUsername :exec
+UPDATE principals SET username = @username::text WHERE id = @id AND username IS NULL;

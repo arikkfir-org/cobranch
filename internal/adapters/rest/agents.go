@@ -60,7 +60,7 @@ func orEmpty(s *string) string {
 }
 
 func agent(a agents.Agent) Agent {
-	out := Agent{Id: a.ID, Name: a.Name, Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
+	out := Agent{Id: a.ID, Name: a.Name, Username: optional(a.Username), Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
 		CreatedBy: agentPrincipal(a.CreatedBy), CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(), Version: a.Version,
 		Grants: make([]AgentGrant, 0, len(a.Grants))}
 	for _, g := range a.Grants {
@@ -176,7 +176,8 @@ func (a api) CreateAgent(ctx context.Context, req CreateAgentRequestObject) (Cre
 	if err != nil {
 		return nil, err
 	}
-	in := agents.Input{Name: req.Body.Name, Description: orEmpty(req.Body.Description), Instructions: orEmpty(req.Body.Instructions)}
+	in := agents.Input{Name: req.Body.Name, Username: orEmpty(req.Body.Username), Description: orEmpty(req.Body.Description),
+		Instructions: orEmpty(req.Body.Instructions)}
 	if req.Body.Grants != nil {
 		for _, g := range *req.Body.Grants {
 			in.Grants = append(in.Grants, agents.Grant{RoleID: g.RoleID, RepoID: deref(g.RepositoryID)})
@@ -223,7 +224,7 @@ func (a api) UpdateAgent(ctx context.Context, req UpdateAgentRequestObject) (Upd
 	if err != nil {
 		return nil, err
 	}
-	c := agents.Change{Name: req.Body.Name, Description: req.Body.Description, Instructions: req.Body.Instructions}
+	c := agents.Change{Name: req.Body.Name, Username: req.Body.Username, Description: req.Body.Description, Instructions: req.Body.Instructions}
 	if c.Cap, err = capOrClear(req.Body.Cap); err != nil {
 		return nil, err
 	}

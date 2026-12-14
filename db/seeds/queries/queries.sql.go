@@ -394,3 +394,12 @@ func (q *Queries) InsertVerifiedEmail(ctx context.Context, email string, princip
 	_, err := q.db.ExecContext(ctx, insertVerifiedEmail, email, principalID)
 	return err
 }
+
+const setDemoUsername = `-- name: SetDemoUsername :exec
+UPDATE principals SET username = $1::text WHERE id = $2 AND username IS NULL
+`
+
+func (q *Queries) SetDemoUsername(ctx context.Context, username string, iD uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, setDemoUsername, username, iD)
+	return err
+}

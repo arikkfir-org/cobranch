@@ -102,7 +102,10 @@ type Principal struct {
 	ID          uuid.UUID
 	Kind        Kind
 	DisplayName string
-	Suspended   bool
+	// Username names a person or an agent installation-wide; empty for every other kind, a person who never signed
+	// in, and a repository's agent whose name another holds.
+	Username  string
+	Suspended bool
 }
 
 // Anonymous is the principal of a request with no credential.
@@ -113,6 +116,8 @@ type User struct {
 	Principal
 	Emails    []Email
 	CreatedAt time.Time
+	// Version counts the principal's changes, such as a new username, from 1.
+	Version int64
 }
 
 // Email is an email a user holds, verified or not. A user holds one from sign-up, and more in a later slice.
