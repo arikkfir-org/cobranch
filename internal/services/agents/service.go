@@ -383,8 +383,8 @@ func (s *Service) CreateAgent(ctx context.Context, v Viewer, orgID uuid.UUID, in
 		return Agent{}, recordFailure(span, "creating the agent", err)
 	}
 	knownRoles := &roles{store: s.store, orgID: orgID, byScope: map[auth.Scope][]orgs.Role{}}
-	a := Agent{OrgID: orgID, Name: in.Name, Description: in.Description, Instructions: in.Instructions,
-		CreatedBy: &Principal{ID: v.ID, DisplayName: v.DisplayName}, Version: 1}
+	a := Agent{OrgID: orgID, Name: in.Name, Username: in.Username, Description: in.Description, Instructions: in.Instructions,
+		CreatedBy: &Principal{ID: v.ID, DisplayName: v.DisplayName, Username: v.Username}, Version: 1}
 	for _, g := range in.Grants {
 		g, err := s.grant(ctx, v, orgID, knownRoles, orgPermissions, g)
 		if err != nil {

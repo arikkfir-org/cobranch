@@ -84,9 +84,7 @@ func (s *AuthStore) runToken(ctx context.Context, tokenHash []byte) (auth.Creden
 	c := auth.Credential{ID: row.RunID, Kind: auth.CredentialRunToken, PrincipalID: row.Principal.ID, Hint: row.Hint,
 		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, LastUsedAt: orZero(row.LastUsedAt), Permissions: permissions,
 		OrgID: row.OrgID, RepoID: row.RepoID}
-	p := row.Principal
-	return c, auth.User{Principal: auth.Principal{ID: p.ID, Kind: auth.Kind(p.Kind), DisplayName: p.DisplayName, Suspended: p.Suspended},
-		CreatedAt: p.CreatedAt}, nil
+	return c, userOf(row.Principal), nil
 }
 
 // deliveryToken finds the token of a delivery that is queued or rendering by its hash, with the target it acts as: a
@@ -99,9 +97,7 @@ func (s *AuthStore) deliveryToken(ctx context.Context, tokenHash []byte) (auth.C
 	c := auth.Credential{ID: row.DeliveryID, Kind: auth.CredentialDeliveryToken, PrincipalID: row.Principal.ID, Hint: row.Hint,
 		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, LastUsedAt: orZero(row.LastUsedAt), Permissions: []string{repos.PermRead},
 		OrgID: row.OrgID, RepoID: row.RepoID}
-	p := row.Principal
-	return c, auth.User{Principal: auth.Principal{ID: p.ID, Kind: auth.Kind(p.Kind), DisplayName: p.DisplayName, Suspended: p.Suspended},
-		CreatedAt: p.CreatedAt}, nil
+	return c, userOf(row.Principal), nil
 }
 
 // TouchCredential records that credential id, of kind, was used at usedAt.

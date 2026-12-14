@@ -58,6 +58,10 @@ func keys(m map[string]any) []string {
 	return ks
 }
 
+// principalColumns are the columns of principals, as an insert records them.
+var principalColumns = map[string]any{"id": nil, "kind": nil, "display_name": nil, "suspended": nil, "created_at": nil, "org_id": nil, "created_by": nil,
+	"username": nil, "version": nil}
+
 // auditCases are what the audited tables record for each change the stores make.
 var auditCases = []struct {
 	name string
@@ -76,7 +80,20 @@ var auditCases = []struct {
 			up := alice(t, s)
 			return &up.Principal.ID
 		},
-		want: []auditRow{{Action: "insert", After: map[string]any{"id": nil, "kind": nil, "display_name": nil, "suspended": nil, "created_at": nil, "org_id": nil, "created_by": nil}}},
+		want: []auditRow{{Action: "insert", After: principalColumns}},
+	},
+	{
+		name: "a username changed is the person's update of their principal", table: "principals",
+		do: func(t *testing.T, s *AuthStore, _ *pgxpool.Pool) *uuid.UUID {
+			up := alice(t, s)
+			_, err := s.SetUsername(t.Context(), up.Principal.ID, 1, "alice-a")
+			must(t, err)
+			return &up.Principal.ID
+		},
+		want: []auditRow{
+			{Action: "insert", After: principalColumns},
+			{Action: "update", Before: principalColumns, After: map[string]any{"username": nil, "version": nil}},
+		},
 	},
 	{
 		name: "an update keeps the whole row before and only the changed columns after", table: "identities",
@@ -153,7 +170,7 @@ var auditCases = []struct {
 			must(t, err)
 			return nil
 		},
-		want: []auditRow{{Action: "insert", After: map[string]any{"id": nil, "kind": nil, "display_name": nil, "suspended": nil, "created_at": nil, "org_id": nil, "created_by": nil}}},
+		want: []auditRow{{Action: "insert", After: principalColumns}},
 	},
 }
 

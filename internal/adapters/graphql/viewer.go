@@ -39,7 +39,40 @@ func user(u auth.User) *User {
 	for _, e := range u.Emails {
 		emails = append(emails, &Email{Email: e.Email, Verified: e.Verified})
 	}
-	return &User{ID: u.ID.String(), DisplayName: u.DisplayName, Emails: emails}
+	return &User{ID: u.ID.String(), DisplayName: u.DisplayName, Username: optional(u.Username), Version: int(u.Version), Emails: emails}
+}
+
+// changeUsername gives the viewer the username they chose, from expectedVersion or from any version without one.
+func (r *Resolver) changeUsername(ctx context.Context, username string, expectedVersion *int) (*User, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	version := auth.AnyVersion
+	if expectedVersion != nil {
+		version = int64(*expectedVersion)
+	}
+	u, err := r.Sessions.ChangeUsername(ctx, v, version, username)
+	if err != nil {
+		return nil, fail(ctx, err, "user", "Changing the viewer's username")
+	}
+	return user(u), nil
+}
+
+// usernameCheck answers whether a person or an agent holds username, without saying who.
+func (r *Resolver) usernameCheck(ctx context.Context, username string) (*UsernameCheck, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	name, taken, err := r.Sessions.UsernameTaken(ctx, v, username)
+	if errors.Is(err, auth.ErrUnauthenticated) {
+		return nil, signInFirst(ctx)
+	}
+	if err != nil {
+		return nil, fail(ctx, err, "username", "Checking the username")
+	}
+	return &UsernameCheck{Username: name, Taken: taken}, nil
 }
 
 // sessions lists the viewer's live sessions, marking the request's own.

@@ -470,6 +470,8 @@ type Principal struct {
 	CreatedAt   time.Time
 	OrgID       *uuid.UUID
 	CreatedBy   *uuid.UUID
+	Username    *string
+	Version     int64
 }
 
 type Repository struct {

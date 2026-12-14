@@ -84,8 +84,9 @@ under its name, it comes back.
   permissions, so a branch may not define or change one; a branch's change to `agents` takes effect when it merges. A
   push that brings a broken `agents` key into main is refused, naming the line, as a broken `jobs` key is.
 - **One principal per name**, kind `agent`, owned by the repository (`agents.repo_id`), created when main's file first
-  declares it and updated each time main's file is recorded. Its commits carry its own email, as an organization agent's
-  do.
+  declares it and updated each time main's file is recorded. Its name is its [username](usernames.md), from the one
+  namespace of people and agents: a push into main that adds an agent under a username another holds is refused, naming
+  the line, and retiring the agent frees it. Its commits carry its own email, as an organization agent's do.
 - **Its permissions are what it declares, within main's ceiling**, on its own repository alone:
   `repository.jobs.ceiling`, Automation by default, which now caps everything main's file declares. A push into main
   whose file lists a permission beyond it is refused, naming the line. Without `permissions`: read the repository and
@@ -100,8 +101,8 @@ under its name, it comes back.
   runs of the repository's jobs. Each task does no more than both the agent and whoever started it may, as today.
 - **Retired, not deleted.** An agent main's file no longer declares takes no new task, holds nothing on its repository,
   runs on no model (so the organization may remove that model), and its running tasks are cancelled; its principal keeps
-  its tasks, commits and audit trail. Declared again under the same name, it comes back. The API changes no repository
-  agent: its file does.
+  its tasks, commits and audit trail. Declared again under the same name, it comes back, with its username unless
+  another took it meanwhile, which refuses the push. The API changes no repository agent: its file does.
 - **The Console lists them** on the repository's Agents page and in Settings › Agents under their repository, read-only,
   each with a link to its lines of main's file.
 

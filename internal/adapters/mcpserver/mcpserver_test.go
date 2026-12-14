@@ -280,7 +280,7 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		// wantDefaults are defaults the input schema names, and the descriptions it gives them, by argument.
 		wantDefaults map[string]Default
 	}{
-		{tool: "whoami", wantRequired: []string{}, wantReadOnly: true, wantAnswered: "displayName"},
+		{tool: "whoami", wantRequired: []string{}, wantOptional: []string{"ifNoneMatch"}, wantReadOnly: true, wantAnswered: "displayName"},
 		{tool: "list_repositories", wantRequired: []string{"org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "repositories"},
 		{tool: "read_file", wantRequired: []string{"org", "path", "repo"}, wantOptional: []string{"ifNoneMatch", "ref"}, wantReadOnly: true, wantAnswered: "text"},
 		{tool: "list_commits", wantRequired: []string{"org", "repo"},

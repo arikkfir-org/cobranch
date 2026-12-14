@@ -77,6 +77,7 @@ const (
 // conflicts maps the domain's conflicts to their reasons.
 var conflicts = map[error]string{
 	orgs.ErrSlugTaken:            "slug.taken",
+	auth.ErrUsernameTaken:        "username.taken",
 	orgs.ErrInvited:              "invitation.exists",
 	orgs.ErrRequested:            "join_request.exists",
 	orgs.ErrAlreadyMember:        "member.exists",
@@ -138,7 +139,7 @@ func fail(ctx context.Context, err error, kind, what string) error {
 		return refuse(ctx, conflict, "limit."+string(exceeded.Kind), exceeded.Error())
 	case errors.Is(err, code.ErrAnnotationChanged):
 		return refuse(ctx, conflict, "precondition.failed", "the annotation changed since you read it: read it again")
-	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged):
+	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged), errors.Is(err, auth.ErrChanged):
 		return refuse(ctx, conflict, "precondition.failed", "it changed since you read it: read it again")
 	case errors.Is(err, auth.ErrForbidden):
 		return refuse(ctx, forbidden, "", "you lack the permission this takes")

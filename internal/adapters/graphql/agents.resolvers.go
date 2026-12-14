@@ -54,7 +54,7 @@ func (r *mutationResolver) UpdateAgent(ctx context.Context, organizationID strin
 	if err != nil {
 		return nil, err
 	}
-	c := agents.Change{Name: input.Name, Description: input.Description, Instructions: input.Instructions}
+	c := agents.Change{Name: input.Name, Username: input.Username, Description: input.Description, Instructions: input.Instructions}
 	if c.Cap, err = capOrClear(ctx, input.Cap); err != nil {
 		return nil, err
 	}

@@ -549,15 +549,15 @@ func TestAuthStoreAdopt(t *testing.T) {
 		t.Errorf("LoginlessHolder() of a user who signs in = %v, want %v", err, auth.ErrNotFound)
 	}
 	up := signUp("https://idp.example.com", "alice", "alice@example.com", true)
-	up.Principal.ID, up.Identity.UserID, up.Adopt = loginless, loginless, true
+	up.Principal.ID, up.Identity.UserID, up.Principal.Username, up.Adopt = loginless, loginless, "alice", true
 	if err := s.SignUp(ctx, up); err != nil {
 		t.Fatalf("SignUp() adopting = %v", err)
 	}
 	if holder, _, err := s.EmailHolder(ctx, "alice@example.com"); err != nil || holder != loginless {
 		t.Errorf("EmailHolder() = %s, %v, want the adopted user", holder, err)
 	}
-	if got := count(t, f.pool, "SELECT count(*) FROM commits c JOIN principals p ON p.id = c.author_id WHERE c.sha = $1 AND p.id = $2 AND p.display_name = 'Alice'", shaA, loginless); got != 1 {
-		t.Error("the commit is not the adopted Alice's")
+	if got := count(t, f.pool, "SELECT count(*) FROM commits c JOIN principals p ON p.id = c.author_id WHERE c.sha = $1 AND p.id = $2 AND p.display_name = 'Alice' AND p.username = 'alice'", shaA, loginless); got != 1 {
+		t.Error("the commit is not the adopted Alice's, with her username")
 	}
 	if _, err := s.LoginlessHolder(ctx, "alice@example.com"); !errors.Is(err, auth.ErrNotFound) {
 		t.Errorf("LoginlessHolder() after the adoption = %v, want %v", err, auth.ErrNotFound)

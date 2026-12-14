@@ -179,13 +179,89 @@ paths:
     get:
       operationId: getMe
       summary: Who the request's credential signs in.
+      parameters:
+        - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
           description: The user.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "304":
+          description: The user is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateMe
+      summary: >-
+        Changes the viewer's username, which frees their old one at once for anyone to take; 409 username.taken when
+        another person or an agent holds it. Only a person changes theirs here: an agent's changes with updateAgent,
+        and any other credential answers 403. The change names the user's ETag in If-Match, or * for whichever version
+        is there; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/ifMatchMe"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/UserPatch"
+      responses:
+        "200":
+          description: The user as they now are.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /usernames/{username}:
+    get:
+      operationId: checkUsername
+      summary: >-
+        Whether a person or an agent holds a username, without saying who, for a person picking one as they type it;
+        takes signing in. A username compares in lower case, so the answer names it in lower case; 400
+        username.invalid for one of the wrong shape, and username.reserved for one nobody is given.
+      parameters:
+        - name: username
+          in: path
+          required: true
+          description: The username to look for, in any case.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Whether it is taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsernameCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         default:
@@ -3250,7 +3326,8 @@ paths:
       summary: >-
         Makes an agent of the organization, a principal it owns, with its first grants; takes agents.create, and every
         permission of each grant where it applies. An agent makes no agents. A name another of the organization's own
-        agents has, in any case, answers 409 agent.name_taken; a repository's agent may share it.
+        agents has, in any case, answers 409 agent.name_taken; a repository's agent may share it. A username another
+        person or agent holds answers 409 username.taken.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -3315,9 +3392,10 @@ paths:
     patch:
       operationId: updateAgent
       summary: >-
-        Changes an agent's name, description, standing instructions or cap; takes being its creator, or
+        Changes an agent's name, username, description, standing instructions or cap; takes being its creator, or
         org.principals.manage, and changing its cap takes a person holding org.principals.manage (403 otherwise). A
-        repository's agent changes only in its main /cobranch.yaml: 409 agent.declared. The change names the agent's
+        repository's agent changes only in its main /cobranch.yaml: 409 agent.declared. A username another person or
+        agent holds answers 409 username.taken; the agent's old one is free at once. The change names the agent's
         ETag in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -10829,6 +10907,12 @@ components:
       description: The ETag of the label the change was made from; a change made meanwhile is refused with 412.
       schema:
         type: string
+    ifMatchMe:
+      name: If-Match
+      in: header
+      description: The ETag of the user the change was made from, or their version alone, quoted, or * for whichever is there; a change made meanwhile is refused with 412.
+      schema:
+        type: string
     ifMatchPreferences:
       name: If-Match
       in: header
@@ -11343,14 +11427,21 @@ components:
           description: The exponent, base64url.
     User:
       type: object
-      description: A person, a principal of kind user.
-      required: [id, displayName, emails, permissions]
+      description: A person, a principal of kind user, or whoever else the credential signs in as.
+      required: [id, displayName, emails, permissions, version]
       properties:
         id:
           type: string
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other credential.
+        version:
+          type: integer
+          format: int64
+          description: Counts the user's changes from 1. Their ETag is this number and a digest of how they read, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
         emails:
           type: array
           description: The emails the user holds; the sign-up's verified one today, several later.
@@ -11361,6 +11452,24 @@ components:
           description: The permissions the user holds at the installation, such as orgs.create.
           items:
             type: string
+    UserPatch:
+      type: object
+      description: What changes about the viewer; a field left out keeps its value.
+      properties:
+        username:
+          type: string
+          description: 1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower case, which no other person or agent holds and isn't reserved.
+    UsernameCheck:
+      type: object
+      description: Whether a username is taken.
+      required: [username, taken]
+      properties:
+        username:
+          type: string
+          description: The username as it compares, in lower case.
+        taken:
+          type: boolean
+          description: Whether a person or an agent holds it, the caller included.
     Theme:
       type: string
       description: The colours the Console draws in; system follows the operating system's.
@@ -16329,6 +16438,12 @@ components:
           description: Its principal's ID.
         name:
           type: string
+        username:
+          type: string
+          description: >-
+            The username that names it installation-wide, a repository's agent's being its name in main's
+            /cobranch.yaml; absent for a repository's agent whose name another person or agent held first, which
+            doesn't resolve until the file renames it, and for a retired one.
         description:
           type: string
         instructions:
@@ -16426,6 +16541,12 @@ components:
         name:
           type: string
           description: 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
+        username:
+          type: string
+          description: >-
+            1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower
+            case, which no other person or agent holds and isn't reserved. Left out, it is the name shaped to fit, or
+            that after the organization's slug when taken, numbered when that is taken too.
         description:
           type: string
           description: At most 1000 characters.
@@ -16444,6 +16565,9 @@ components:
         name:
           type: string
           description: 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
+        username:
+          type: string
+          description: As a new agent's, which no other person or agent holds.
         description:
           type: string
           description: At most 1000 characters.

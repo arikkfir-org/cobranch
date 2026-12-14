@@ -67,7 +67,7 @@ func orEmpty(s *string) string {
 }
 
 func agent(a agents.Agent) *Agent {
-	out := &Agent{ID: a.ID.String(), OrganizationID: a.OrgID.String(), Name: a.Name, Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
+	out := &Agent{ID: a.ID.String(), OrganizationID: a.OrgID.String(), Name: a.Name, Username: text(a.Username), Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
 		CreatedBy: agentPrincipal(a.CreatedBy), CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(), Version: int(a.Version),
 		Grants: make([]*AgentGrant, 0, len(a.Grants))}
 	for _, g := range a.Grants {
@@ -180,7 +180,7 @@ func agentVersion(ctx context.Context, expectedVersion *int) (int64, error) {
 
 // agentInput is in as the domain takes it.
 func agentInput(ctx context.Context, in AgentInput) (agents.Input, error) {
-	out := agents.Input{Name: in.Name, Description: orEmpty(in.Description), Instructions: orEmpty(in.Instructions)}
+	out := agents.Input{Name: in.Name, Username: orEmpty(in.Username), Description: orEmpty(in.Description), Instructions: orEmpty(in.Instructions)}
 	for _, g := range in.Grants {
 		role, err := inputID(ctx, &g.RoleID, "role.invalid")
 		if err != nil {

@@ -1,5 +1,5 @@
 -- name: InsertPrincipal :exec
-INSERT INTO principals (id, kind, display_name, created_at) VALUES ($1, $2, $3, $4);
+INSERT INTO principals (id, kind, display_name, username, created_at) VALUES (@id, @kind, @display_name, sqlc.narg(username), @created_at);
 
 -- name: InsertEmail :exec
 INSERT INTO principal_emails (email, principal_id, verified) VALUES ($1, $2, $3);
@@ -20,9 +20,21 @@ FROM principal_emails e WHERE e.email = $1 AND e.verified;
 SELECT e.principal_id FROM principal_emails e
 WHERE e.email = $1 AND NOT e.verified AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.principal_id = e.principal_id);
 
--- AdoptPrincipal names a login-less user whom a new identity signs in as.
+-- AdoptPrincipal names a login-less user whom a new identity signs in as, and gives them username, as signing up does.
 -- name: AdoptPrincipal :execrows
-UPDATE principals SET display_name = $2 WHERE id = $1 AND kind = 'user';
+UPDATE principals SET display_name = @display_name, username = @username WHERE id = @id AND kind = 'user';
 
 -- name: VerifyEmail :execrows
 UPDATE principal_emails SET verified = true WHERE email = $1 AND principal_id = $2;
+
+-- UsernameTaken reports whether a principal holds username.
+-- name: UsernameTaken :one
+SELECT EXISTS (SELECT 1 FROM principals WHERE username = @username::text);
+
+-- SetUsername gives principal id username, when it is at version, or at any version when version is negative, and
+-- answers its new version; no row otherwise.
+-- name: SetUsername :one
+UPDATE principals SET username = @username WHERE id = @id AND (@version::bigint < 0 OR version = @version::bigint) RETURNING version;
+
+-- name: Principal :one
+SELECT * FROM principals WHERE id = @id;
