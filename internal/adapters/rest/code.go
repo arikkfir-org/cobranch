@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/idtokens"
@@ -144,8 +145,8 @@ func commit(c code.Commit) Commit {
 }
 
 func review(r code.Review) Review {
-	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer), ByPerson: r.ByPerson,
-		SubmittedAt: r.SubmittedAt.UTC()}
+	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer),
+		ByPerson: r.ReviewerKind == auth.KindUser, ReviewerKind: string(r.ReviewerKind), SubmittedAt: r.SubmittedAt.UTC()}
 }
 
 func annotation(a code.Annotation) Annotation {

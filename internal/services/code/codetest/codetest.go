@@ -3,6 +3,7 @@
 package codetest
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
@@ -20,7 +22,7 @@ import (
 // first, tags, pushes and slugs, the organization's then its own, and the annotations on its commits and the reviews
 // of them, in the order they were submitted, with what each was submitted with, by its ID, and its runs, oldest first.
 // Fail, when set, fails every listing and every change. Names names the principals who set annotations and submit
-// reviews, by ID, and NotPeople holds those who aren't people; Now is the time it records changes at.
+// reviews, by ID, and Kinds the kinds of those who aren't people; Now is the time it records changes at.
 type Store struct {
 	Commits    map[uuid.UUID]map[string]code.Commit
 	BranchList map[uuid.UUID][]code.Branch
@@ -36,7 +38,7 @@ type Store struct {
 	ReviewList    map[uuid.UUID][]code.Review
 	Submitted     map[uuid.UUID]code.ReviewInput
 	Names         map[uuid.UUID]string
-	NotPeople     map[uuid.UUID]bool
+	Kinds         map[uuid.UUID]auth.Kind
 	RunList       map[uuid.UUID][]code.Run
 	// IDTokens are the ID tokens each run or delivery was issued, by its ID, and Outside the runs whose ref's tip was pushed from
 	// outside their organization.
@@ -103,7 +105,7 @@ func NewStore() *Store {
 		AtWork: map[uuid.UUID][]TaskAtWork{}, Deleted: map[uuid.UUID]uuid.UUID{},
 		Pushes: map[uuid.UUID]code.Push{}, SlugList: map[uuid.UUID][2]string{}, Notes: map[uuid.UUID]map[string][]code.Annotation{},
 		ReviewList: map[uuid.UUID][]code.Review{}, Submitted: map[uuid.UUID]code.ReviewInput{}, Names: map[uuid.UUID]string{},
-		NotPeople: map[uuid.UUID]bool{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
+		Kinds: map[uuid.UUID]auth.Kind{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
 		DeliveryList: map[uuid.UUID][]code.Delivery{}, Renders: map[uuid.UUID][]byte{}, RootNames: map[uuid.UUID][]string{}, RootRenders: map[uuid.UUID]map[string][]byte{},
 		RootList:           map[uuid.UUID][]code.DeliveryRoot{},
 		TerraformReports:   map[uuid.UUID][]code.TerraformRootReport{},
@@ -384,7 +386,7 @@ func (s *Store) SubmitReview(_ context.Context, actor uuid.UUID, repoID uuid.UUI
 		return code.Review{}, repos.ErrNotFound
 	}
 	r := code.Review{ID: uuid.New(), SHA: sha, State: in.State, Body: in.Body, Reviewer: &code.Principal{ID: actor, DisplayName: s.Names[actor]},
-		ByPerson: !s.NotPeople[actor], SubmittedAt: s.Now}
+		ReviewerKind: cmp.Or(s.Kinds[actor], auth.KindUser), SubmittedAt: s.Now}
 	s.ReviewList[repoID] = append(s.ReviewList[repoID], r)
 	s.Submitted[r.ID] = in
 	return r, nil

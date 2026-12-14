@@ -438,7 +438,7 @@ input ReviewCommentInput {
 
 "A review's verdict on a commit."
 enum ReviewState {
-  "Approves it: a person's approval, or the AI reviewer's, counts towards a branch's required approvals."
+  "Approves it: a person's, an agent's or an API key's approval counts towards a branch's required approvals."
   APPROVED
   "Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another."
   CHANGES_REQUESTED
@@ -458,8 +458,10 @@ type Review {
   html: String!
   "Who submitted it; null once they are gone, when it counts no more."
   reviewer: PrincipalRef
-  "Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't."
+  "Whether its reviewer is a person."
   byPerson: Boolean!
+  "Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people, agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's; jobs' don't."
+  reviewerKind: String!
   submittedAt: Time!
 }
 
@@ -655,7 +657,7 @@ enum BranchCheckKind {
   ANNOTATION
   "No merge among its commits to merge."
   LINEAR_HISTORY
-  "Approvals of its head: people's, besides its author's and its pusher's, and the AI reviewer's."
+  "Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's."
   APPROVALS
   "A reviewer whose latest review of its head requests changes; never met."
   CHANGES_REQUESTED
@@ -723,7 +725,7 @@ type MergeRequirements {
   reviews: ReviewRequirements
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's besides its author's and its pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
+"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!

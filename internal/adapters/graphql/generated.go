@@ -1470,14 +1470,15 @@ type ComplexityRoot struct {
 	}
 
 	Review struct {
-		Body        func(childComplexity int) int
-		ByPerson    func(childComplexity int) int
-		HTML        func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Reviewer    func(childComplexity int) int
-		Sha         func(childComplexity int) int
-		State       func(childComplexity int) int
-		SubmittedAt func(childComplexity int) int
+		Body         func(childComplexity int) int
+		ByPerson     func(childComplexity int) int
+		HTML         func(childComplexity int) int
+		ID           func(childComplexity int) int
+		Reviewer     func(childComplexity int) int
+		ReviewerKind func(childComplexity int) int
+		Sha          func(childComplexity int) int
+		State        func(childComplexity int) int
+		SubmittedAt  func(childComplexity int) int
 	}
 
 	ReviewRequirements struct {
@@ -9301,6 +9302,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Review.Reviewer(childComplexity), true
+	case "Review.reviewerKind":
+		if e.ComplexityRoot.Review.ReviewerKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Review.ReviewerKind(childComplexity), true
 	case "Review.sha":
 		if e.ComplexityRoot.Review.Sha == nil {
 			break
@@ -12028,7 +12035,7 @@ input ReviewCommentInput {
 
 "A review's verdict on a commit."
 enum ReviewState {
-  "Approves it: a person's approval, or the AI reviewer's, counts towards a branch's required approvals."
+  "Approves it: a person's, an agent's or an API key's approval counts towards a branch's required approvals."
   APPROVED
   "Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another."
   CHANGES_REQUESTED
@@ -12048,8 +12055,10 @@ type Review {
   html: String!
   "Who submitted it; null once they are gone, when it counts no more."
   reviewer: PrincipalRef
-  "Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't."
+  "Whether its reviewer is a person."
   byPerson: Boolean!
+  "Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people, agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's; jobs' don't."
+  reviewerKind: String!
   submittedAt: Time!
 }
 
@@ -12245,7 +12254,7 @@ enum BranchCheckKind {
   ANNOTATION
   "No merge among its commits to merge."
   LINEAR_HISTORY
-  "Approvals of its head: people's, besides its author's and its pusher's, and the AI reviewer's."
+  "Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's."
   APPROVALS
   "A reviewer whose latest review of its head requests changes; never met."
   CHANGES_REQUESTED
@@ -12313,7 +12322,7 @@ type MergeRequirements {
   reviews: ReviewRequirements
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's besides its author's and its pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
+"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!
@@ -17517,6 +17526,8 @@ func (ec *executionContext) childFields_Review(ctx context.Context, field graphq
 		return ec.fieldContext_Review_reviewer(ctx, field)
 	case "byPerson":
 		return ec.fieldContext_Review_byPerson(ctx, field)
+	case "reviewerKind":
+		return ec.fieldContext_Review_reviewerKind(ctx, field)
 	case "submittedAt":
 		return ec.fieldContext_Review_submittedAt(ctx, field)
 	}
@@ -52563,6 +52574,29 @@ func (ec *executionContext) fieldContext_Review_byPerson(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Review", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Review_reviewerKind(ctx context.Context, field graphql.CollectedField, obj *Review) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Review_reviewerKind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReviewerKind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Review_reviewerKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Review", field, false, false, "String")
+}
+
 func (ec *executionContext) _Review_submittedAt(ctx context.Context, field graphql.CollectedField, obj *Review) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -70833,6 +70867,11 @@ func (ec *executionContext) _Review(ctx context.Context, sel ast.SelectionSet, o
 			}
 		case "byPerson":
 			out.Values[i] = ec._Review_byPerson(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reviewerKind":
+			out.Values[i] = ec._Review_reviewerKind(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

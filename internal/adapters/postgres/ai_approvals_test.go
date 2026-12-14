@@ -74,3 +74,42 @@ func TestAIApprovalStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestApprovalKinds(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	s := aiSteps{f: f, t: t}
+	main := refs(f.website.ID, f.olivia, []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, person("Olivia", "olivia@example.com")))
+	main.Requirements = []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}}
+	f.push(t, main)
+	job, key, agent := uuid.New(), uuid.New(), uuid.New()
+	for id, kind := range map[uuid.UUID]string{job: "job", key: "api_key", agent: "agent"} {
+		exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, $2, $2, $3)", id, kind, f.acme.ID)
+	}
+	approve := func(by uuid.UUID, sha string) func() {
+		return func() {
+			if _, err := f.c.SubmitReview(ctx, by, f.website.ID, sha, code.ReviewInput{State: code.ReviewApproved}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	shaD := strings.Repeat("d", 40)
+	steps := []struct {
+		name string
+		do   func()
+		want string
+	}{
+		{name: "nobody approved", do: s.push(git.ZeroSHA, shaC, 1), want: "blocked 0/1"},
+		{name: "a job's approval doesn't count", do: approve(job, shaC), want: "blocked 0/1"},
+		{name: "an API key's approval counts", do: approve(key, shaC), want: "ready 1/1"},
+		{name: "a newer push starts the count again", do: s.push(shaC, shaD, 2), want: "blocked 0/1"},
+		{name: "an agent's approval counts", do: approve(agent, shaD), want: "ready 1/1"},
+	}
+	for _, step := range steps {
+		step.do()
+		if got := approvalsStatus(t, f, f.website.ID, "feature"); got != step.want {
+			t.Fatalf("%s: feature = %q, want %q", step.name, got, step.want)
+		}
+	}
+}

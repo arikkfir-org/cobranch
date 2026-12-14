@@ -176,6 +176,10 @@ func authorsAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, shas [
 
 // reviewOf is the domain's view of a reviews row, with the display name and kind of its reviewer.
 func reviewOf(r queries.Review, displayName, kind *string) code.Review {
-	return code.Review{ID: r.ID, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body,
-		Reviewer: principalOf(r.ReviewerID, displayName), ByPerson: kind != nil && *kind == string(auth.KindUser), SubmittedAt: r.SubmittedAt}
+	out := code.Review{ID: r.ID, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body,
+		Reviewer: principalOf(r.ReviewerID, displayName), SubmittedAt: r.SubmittedAt}
+	if kind != nil {
+		out.ReviewerKind = auth.Kind(*kind)
+	}
+	return out
 }

@@ -22,27 +22,28 @@ import (
 func TestSubmitReview(t *testing.T) {
 	approve := code.ReviewInput{State: code.ReviewApproved, Body: "Looks good"}
 	tests := []struct {
-		name       string
-		before     func(*annotators)
-		viewer     func(*annotators) code.Viewer
-		sha        string
-		in         code.ReviewInput
-		wantErr    error
-		wantPerson bool
+		name     string
+		before   func(*annotators)
+		viewer   func(*annotators) code.Viewer
+		sha      string
+		in       code.ReviewInput
+		wantErr  error
+		wantKind auth.Kind
 	}{
-		{name: "a Developer approves", viewer: func(f *annotators) code.Viewer { return f.dev }, in: approve, wantPerson: true},
+		{name: "a Developer approves", viewer: func(f *annotators) code.Viewer { return f.dev }, in: approve, wantKind: auth.KindUser},
 		{name: "a Maintainer requests changes", viewer: func(f *annotators) code.Viewer { return f.mia },
-			in: code.ReviewInput{State: code.ReviewChangesRequested, Body: "Rename the handler"}, wantPerson: true},
+			in: code.ReviewInput{State: code.ReviewChangesRequested, Body: "Rename the handler"}, wantKind: auth.KindUser},
 		{name: "Automation comments, as no person", viewer: func(f *annotators) code.Viewer { return f.ci },
-			before: func(f *annotators) { f.store.NotPeople[f.ci.ID] = true }, in: code.ReviewInput{State: code.ReviewNeutral, Body: "Ran the linters"}},
+			before: func(f *annotators) { f.store.Kinds[f.ci.ID] = auth.KindJob }, in: code.ReviewInput{State: code.ReviewNeutral, Body: "Ran the linters"},
+			wantKind: auth.KindJob},
 		{name: "an approval that says nothing", viewer: func(f *annotators) code.Viewer { return f.dev }, in: code.ReviewInput{State: code.ReviewApproved},
-			wantPerson: true},
+			wantKind: auth.KindUser},
 		{name: "changes requested that say nothing", viewer: func(f *annotators) code.Viewer { return f.dev },
 			in: code.ReviewInput{State: code.ReviewChangesRequested}, wantErr: invalid("body.required")},
 		{name: "a comment of blanks", viewer: func(f *annotators) code.Viewer { return f.dev }, in: code.ReviewInput{State: code.ReviewNeutral, Body: " \n\t"},
 			wantErr: invalid("body.required")},
 		{name: "a body of 65,536 characters", viewer: func(f *annotators) code.Viewer { return f.dev },
-			in: code.ReviewInput{State: code.ReviewNeutral, Body: strings.Repeat("é", code.MaxReviewBody)}, wantPerson: true},
+			in: code.ReviewInput{State: code.ReviewNeutral, Body: strings.Repeat("é", code.MaxReviewBody)}, wantKind: auth.KindUser},
 		{name: "a body of 65,537 characters", viewer: func(f *annotators) code.Viewer { return f.dev },
 			in: code.ReviewInput{State: code.ReviewNeutral, Body: strings.Repeat("é", code.MaxReviewBody+1)}, wantErr: invalid("body.invalid")},
 		{name: "an unknown state", viewer: func(f *annotators) code.Viewer { return f.dev }, in: code.ReviewInput{State: "lgtm"}, wantErr: invalid("state.invalid")},
@@ -68,7 +69,7 @@ func TestSubmitReview(t *testing.T) {
 				t.Fatalf("SubmitReview() error = %v, want %v", err, tt.wantErr)
 			}
 			if err == nil {
-				checkSubmitted(t, f, v, at, tt.in, tt.wantPerson, got)
+				checkSubmitted(t, f, v, at, tt.in, tt.wantKind, got)
 			}
 		})
 	}
@@ -133,10 +134,10 @@ func TestSubmitReviewComments(t *testing.T) {
 	}
 }
 
-// checkSubmitted checks that got is v's review in of commit at, by a person when wantPerson, and that a Reader finds it.
-func checkSubmitted(t *testing.T, f *annotators, v code.Viewer, at string, in code.ReviewInput, wantPerson bool, got code.Review) {
+// checkSubmitted checks that got is v's review in of commit at, by a principal of kind wantKind, and that a Reader finds it.
+func checkSubmitted(t *testing.T, f *annotators, v code.Viewer, at string, in code.ReviewInput, wantKind auth.Kind, got code.Review) {
 	t.Helper()
-	if got.State != in.State || got.Body != in.Body || got.SHA != at || got.Reviewer == nil || got.Reviewer.ID != v.ID || got.ByPerson != wantPerson {
+	if got.State != in.State || got.Body != in.Body || got.SHA != at || got.Reviewer == nil || got.Reviewer.ID != v.ID || got.ReviewerKind != wantKind {
 		t.Errorf("SubmitReview() = %+v", got)
 	}
 	page, err := f.service.Reviews(t.Context(), f.rae, f.repo, at, code.ReviewQuery{})
