@@ -102,6 +102,9 @@ type Server struct {
 	RunLogs
 	// Visitors are what visitors may ask of the REST and GraphQL servers.
 	Visitors
+	// ModelCatalogURL is where the Admin server syncs the model catalog from when an administrator asks: LiteLLM's
+	// file, by default on GitHub; empty, it syncs none.
+	ModelCatalogURL URL `envconfig:"MODEL_CATALOG_URL"`
 }
 
 // Visitors are how much a visitor, a caller who holds nothing of their own where they read a public organization or
@@ -315,6 +318,9 @@ type Maintenance struct {
 	CompactMinPacks int `envconfig:"GIT_COMPACT_MIN_PACKS"`
 	// LogsRetention is how long the store keeps runs' logs after the controller archived them; 0, unset, keeps them.
 	LogsRetention time.Duration `envconfig:"JOBS_LOGS_RETENTION"`
+	// ModelCatalogURL is where each run syncs the model catalog from: LiteLLM's file, by default on GitHub; empty, it
+	// syncs none.
+	ModelCatalogURL URL `envconfig:"MODEL_CATALOG_URL"`
 }
 
 // LoadMaintenance reads the maintenance CronJob's configuration from the environment.

@@ -489,6 +489,16 @@ agents:
   # reach it only outside jobs.egress.except.
   providerURLs: {}
 
+# The models agents may run on, with what their tokens cost: the installation's model catalog, read from LiteLLM's
+# catalog file (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md). Each release
+# carries a snapshot of the file, which the migrate Job seeds the catalog from when it is newer than the last sync.
+models:
+  catalog:
+    # Where maintenance syncs the catalog from every hour, and the Back-office's Sync at once: LiteLLM's file, or a copy
+    # of it that answers the same JSON. Maintenance and the Admin server reach it. Empty turns syncing off, and the
+    # catalog stays on its release's snapshot.
+    url: https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json
+
 # Deliveries of branches to their targets' environments
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "The chart"). Each renders in a
 # pod of its organization's job namespace, under jobs' egress, defaults and quota, which then uploads the render for the

@@ -249,6 +249,42 @@ type Me struct {
 // MirrorsPolicy Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
 type MirrorsPolicy string
 
+// ModelCatalog defines model for ModelCatalog.
+type ModelCatalog struct {
+	// FailedAt When the last sync failed, until one succeeds.
+	FailedAt *time.Time `json:"failedAt,omitempty"`
+
+	// Failure Why the last sync failed, until one succeeds.
+	Failure *string `json:"failure,omitempty"`
+
+	// LiteLLMCommit The commit of LiteLLM's repository the bundled snapshot was read from; absent for a synced one.
+	LiteLLMCommit *string `json:"liteLLMCommit,omitempty"`
+
+	// Providers How many models the catalog holds of each provider, by provider.
+	Providers []ModelCatalogProvider `json:"providers"`
+
+	// Source Where the catalog's content came from: the URL it last synced from, or "bundled" for the snapshot its release carries. Absent before the catalog was first seeded.
+	Source *string `json:"source,omitempty"`
+
+	// SyncedAt When the catalog's content was read from LiteLLM: when the last sync that found it current or replaced it started, or when the bundled snapshot was taken.
+	SyncedAt *time.Time `json:"syncedAt,omitempty"`
+
+	// Url Where the installation syncs the catalog from, as the chart's models.catalog.url names it; empty when it syncs none and stays on its release's snapshot.
+	Url string `json:"url"`
+}
+
+// ModelCatalogProvider defines model for ModelCatalogProvider.
+type ModelCatalogProvider struct {
+	// ListedCount Its models LiteLLM's file lists.
+	ListedCount int `json:"listedCount"`
+
+	// Provider Cobranch's name for the provider, such as anthropic or google.
+	Provider string `json:"provider"`
+
+	// UnlistedCount Its models LiteLLM's file dropped that agents still run on, which stay until none does.
+	UnlistedCount int `json:"unlistedCount"`
+}
+
 // NewProvider An identity provider to add, at an issuer or a preset, one of the two.
 type NewProvider struct {
 	ClientID string `json:"clientID"`
@@ -647,6 +683,12 @@ type ServerInterface interface {
 	// GetMe Who the request's credential signs in, with what they hold at the installation.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetModelCatalog The installation's model catalog, read from LiteLLM's catalog file: where its content came from and when, the last sync's failure, and how many models it holds of each provider. Takes installation.manage.
+	// (GET /model-catalog)
+	GetModelCatalog(w http.ResponseWriter, r *http.Request)
+	// SyncModelCatalog Syncs the catalog from the installation's URL now, as maintenance does every hour: replaces it with the file's models, unless the file is what the catalog holds already. Takes installation.manage. 409 model_catalog.sync_off for an installation that syncs none. 502 model_catalog.sync_failed for a file that didn't arrive or isn't a catalog: the catalog stays as it was, and its state records why.
+	// (POST /model-catalog/sync)
+	SyncModelCatalog(w http.ResponseWriter, r *http.Request)
 	// ListOrganizations The installation's organizations, newest first, a page at a time; takes installation.manage.
 	// (GET /orgs)
 	ListOrganizations(w http.ResponseWriter, r *http.Request, params ListOrganizationsParams)
@@ -736,6 +778,34 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetModelCatalog operation middleware
+func (siw *ServerInterfaceWrapper) GetModelCatalog(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetModelCatalog(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncModelCatalog operation middleware
+func (siw *ServerInterfaceWrapper) SyncModelCatalog(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncModelCatalog(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1456,6 +1526,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/providers/{provider}", wrapper.ChangeProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/id-token-keys", wrapper.ListIDTokenKeys)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/id-token-keys", wrapper.ReplaceIDTokenKeys)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/model-catalog", wrapper.GetModelCatalog)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/model-catalog/sync", wrapper.SyncModelCatalog)
 
 	return m
 }
@@ -1663,6 +1735,178 @@ type GetMedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalogRequestObject struct {
+}
+
+type GetModelCatalogResponseObject interface {
+	VisitGetModelCatalogResponse(w http.ResponseWriter) error
+}
+
+type GetModelCatalog200JSONResponse ModelCatalog
+
+func (response GetModelCatalog200JSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalog401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetModelCatalog401ApplicationProblemPlusJSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalog403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetModelCatalog403ApplicationProblemPlusJSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetModelCatalogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetModelCatalogdefaultApplicationProblemPlusJSONResponse) VisitGetModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalogRequestObject struct {
+}
+
+type SyncModelCatalogResponseObject interface {
+	VisitSyncModelCatalogResponse(w http.ResponseWriter) error
+}
+
+type SyncModelCatalog201ResponseHeaders struct {
+	Location string
+}
+
+type SyncModelCatalog201JSONResponse struct {
+	Body    ModelCatalog
+	Headers SyncModelCatalog201ResponseHeaders
+}
+
+func (response SyncModelCatalog201JSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SyncModelCatalog401ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog403ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncModelCatalog403ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog409ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncModelCatalog409ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalog502ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncModelCatalog502ApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncModelCatalogdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SyncModelCatalogdefaultApplicationProblemPlusJSONResponse) VisitSyncModelCatalogResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -3226,6 +3470,12 @@ type StrictServerInterface interface {
 	// GetMe Who the request's credential signs in, with what they hold at the installation.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetModelCatalog The installation's model catalog, read from LiteLLM's catalog file: where its content came from and when, the last sync's failure, and how many models it holds of each provider. Takes installation.manage.
+	// (GET /model-catalog)
+	GetModelCatalog(ctx context.Context, request GetModelCatalogRequestObject) (GetModelCatalogResponseObject, error)
+	// SyncModelCatalog Syncs the catalog from the installation's URL now, as maintenance does every hour: replaces it with the file's models, unless the file is what the catalog holds already. Takes installation.manage. 409 model_catalog.sync_off for an installation that syncs none. 502 model_catalog.sync_failed for a file that didn't arrive or isn't a catalog: the catalog stays as it was, and its state records why.
+	// (POST /model-catalog/sync)
+	SyncModelCatalog(ctx context.Context, request SyncModelCatalogRequestObject) (SyncModelCatalogResponseObject, error)
 	// ListOrganizations The installation's organizations, newest first, a page at a time; takes installation.manage.
 	// (GET /orgs)
 	ListOrganizations(ctx context.Context, request ListOrganizationsRequestObject) (ListOrganizationsResponseObject, error)
@@ -3377,6 +3627,54 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetModelCatalog operation middleware
+func (sh *strictHandler) GetModelCatalog(w http.ResponseWriter, r *http.Request) {
+	var request GetModelCatalogRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetModelCatalog(ctx, request.(GetModelCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetModelCatalog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetModelCatalogResponseObject); ok {
+		if err := validResponse.VisitGetModelCatalogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SyncModelCatalog operation middleware
+func (sh *strictHandler) SyncModelCatalog(w http.ResponseWriter, r *http.Request) {
+	var request SyncModelCatalogRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SyncModelCatalog(ctx, request.(SyncModelCatalogRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SyncModelCatalog")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SyncModelCatalogResponseObject); ok {
+		if err := validResponse.VisitSyncModelCatalogResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

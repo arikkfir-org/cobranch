@@ -218,8 +218,9 @@ The pages use the design system’s tokens and components, as the Console’s do
 `tokens.css`, typefaces and marks when it is built, and its theme follows the system’s. Until the web apps’ build-out,
 the Back-office is one page of plain JavaScript like the Console.
 
-The [design system](design-system.md#screens) hasn't drawn the Back-office's screens; its pages reuse the Console's
-components: tables, forms, status badges and the one-time dialog for a new secret.
+The [design system](design-system.md#screens) has drawn one of the Back-office's screens, Models ([model
+catalog](model-catalog.md)); the other pages reuse the Console's components: tables, forms, status badges and the
+one-time dialog for a new secret.
 
 ## Configuration
 

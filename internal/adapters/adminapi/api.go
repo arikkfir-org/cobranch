@@ -20,6 +20,7 @@ import (
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/idtokens"
+	"cobranch.dev/internal/services/modelcatalog"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -45,6 +46,8 @@ type Administration interface {
 	RemoveProvider(ctx context.Context, v auth.User, id, match string) error
 	IDTokenKeys(ctx context.Context, v auth.User) (idtokens.Published, error)
 	ReplaceIDTokenKeys(ctx context.Context, v auth.User) (idtokens.Published, error)
+	ModelCatalog(ctx context.Context, v auth.User) (modelcatalog.State, error)
+	SyncModelCatalog(ctx context.Context, v auth.User) (modelcatalog.State, error)
 }
 
 // api implements api/admin.yaml's operations.
