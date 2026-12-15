@@ -78,8 +78,8 @@ The viewer sees the holder when they read an organization it belongs to, or it i
   (a person as a member, an agent as its own), and always sees themselves. Anyone else, and a username nobody holds,
   gets the same answer, "No one goes by @name here", so the address never says that a name is held. A visitor is asked
   to sign in, as on every page outside a public organization.
-- **API:** REST `GET /v1/principals/{username}` answers the holder as the address shows it (kind, username, display
-  name; an agent's organization, ID, description and repository; a person's organizations in common), or 404
+- **API:** REST `GET /v1/principals/{username}` answers the holder as the address shows it (ID, kind, username, display
+  name, and the organizations it belongs to that the viewer reads: a person's memberships, an agent's own), or 404
   `principal.not_found`; GraphQL `Query.principal(username)`; MCP tool `get_principal`.
 
 ## Rollout
