@@ -166,11 +166,30 @@ func (a api) RecordMyTaskSpend(ctx context.Context, req RecordMyTaskSpendRequest
 	if err != nil {
 		return nil, err
 	}
-	b := req.Body
-	spend, err := a.agents.RecordSpend(ctx, v, agents.Usage{ID: b.Id, Model: b.Model, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens})
+	u, err := usage(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	spend, err := a.agents.RecordSpend(ctx, v, u)
 	if err != nil {
 		return nil, fail(err, "task")
 	}
-	return RecordMyTaskSpend200JSONResponse{SpentUSD: usd(spend.Spent), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
-		Ended: spend.Ended}, nil
+	return RecordMyTaskSpend200JSONResponse{SpentUSD: usd(spend.Spent), InputTokens: spend.InputTokens, CacheReadTokens: spend.CacheReadTokens,
+		CacheWriteTokens: spend.CacheWriteTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap), Ended: spend.Ended}, nil
+}
+
+// usage is the call a report describes, its absent counts 0, refusing a cost that isn't an amount with 400
+// spend.cost_invalid.
+func usage(b TaskUsage) (agents.Usage, error) {
+	u := agents.Usage{ID: b.Id, Model: b.Model, InputTokens: b.InputTokens, CacheReadTokens: deref(b.CacheReadTokens),
+		CacheWriteTokens: deref(b.CacheWriteTokens), CacheWrite1hTokens: deref(b.CacheWrite1hTokens), OutputTokens: b.OutputTokens,
+		ReasoningTokens: deref(b.ReasoningTokens)}
+	if b.CostUSD != nil {
+		cost, err := parseUSD(*b.CostUSD, "call's cost", "spend.cost_invalid")
+		if err != nil {
+			return agents.Usage{}, err
+		}
+		u.ProviderCost = &cost
+	}
+	return u, nil
 }

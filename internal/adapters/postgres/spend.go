@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -188,8 +189,8 @@ func (s *AgentStore) RemoveModel(ctx context.Context, actor, orgID uuid.UUID, pr
 }
 
 // RecordSpend records a call of a task's model under the task's lock, priced at its organization's prices for the
-// reported model of its agent's provider, or for its agent's model when it has none for that one, and answers what
-// the task spent. A task that reaches its agent's cap ends Failed, saying so, and a
+// reported model of its agent's provider, or for its agent's model when it has none for that one, each kind of token
+// at its own price, now, and answers what the task spent. A task that reaches its agent's cap ends Failed, saying so, and a
 // report that repeats an ID records nothing; agents.ErrEnded for a task that has ended (agents.Store).
 func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents.Usage) (agents.Spend, error) {
 	var out agents.Spend
@@ -210,7 +211,8 @@ func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents
 			return err
 		}
 		_, err = q.InsertSpend(ctx, queries.InsertSpendParams{TaskID: taskID, ID: u.ID, OrgID: t.OrgID, AgentID: t.AgentID,
-			Provider: provider, Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: int64(priced.Cost(u.InputTokens, u.OutputTokens))})
+			Provider: provider, Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
+			CacheWriteTokens: u.CacheWriteTokens, Cost: int64(priced.Cost(provider, u, time.Now()))})
 		if err != nil {
 			return fmt.Errorf("recording call %s: %w", u.ID, err)
 		}
@@ -218,7 +220,8 @@ func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents
 		if err != nil {
 			return fmt.Errorf("summing task %s's spend: %w", taskID, err)
 		}
-		out = agents.Spend{Spent: agents.USD(sum.Spent), InputTokens: sum.InputTokens, OutputTokens: sum.OutputTokens, Cap: usd(t.Cap)}
+		out = agents.Spend{Spent: agents.USD(sum.Spent), InputTokens: sum.InputTokens, OutputTokens: sum.OutputTokens,
+			CacheReadTokens: sum.CacheReadTokens, CacheWriteTokens: sum.CacheWriteTokens, Cap: usd(t.Cap)}
 		if out.Cap == 0 || out.Spent < out.Cap {
 			return nil
 		}
@@ -237,15 +240,15 @@ func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents
 
 // spendPrices answers the prices of the organization's model that the task's call asked, of its agent's provider, or
 // its agent's model's when the organization has none for that one; none when it has neither.
-func spendPrices(ctx context.Context, q *queries.Queries, t queries.LockSpendingTaskRow, provider, askedModel string) (agents.Model, error) {
+func spendPrices(ctx context.Context, q *queries.Queries, t queries.LockSpendingTaskRow, provider, askedModel string) (agents.Prices, error) {
 	p, err := q.ModelPrices(ctx, t.OrgID, provider, askedModel)
 	switch {
 	case err == nil:
-		return agents.Model{InputPrice: agents.USD(p.InputPrice), OutputPrice: agents.USD(p.OutputPrice)}, nil
+		return agents.PricesPerMillion(agents.USD(p.InputPrice), agents.USD(p.OutputPrice)), nil
 	case !errors.Is(err, pgx.ErrNoRows):
-		return agents.Model{}, fmt.Errorf("pricing model %s of %s: %w", askedModel, provider, err)
+		return agents.Prices{}, fmt.Errorf("pricing model %s of %s: %w", askedModel, provider, err)
 	}
-	return agents.Model{InputPrice: usd(t.InputPrice), OutputPrice: usd(t.OutputPrice)}, nil
+	return agents.PricesPerMillion(usd(t.InputPrice), usd(t.OutputPrice)), nil
 }
 
 // failTask ends a task that hasn't ended Failed, for reason, appends the change to its transcript, which no harness

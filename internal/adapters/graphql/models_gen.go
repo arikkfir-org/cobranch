@@ -1597,12 +1597,17 @@ type ModelProvider struct {
 
 // What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote.
 type ModelSpend struct {
-	Provider     string `json:"provider"`
-	Model        string `json:"model"`
-	Tasks        int    `json:"tasks"`
-	InputTokens  int64  `json:"inputTokens"`
-	OutputTokens int64  `json:"outputTokens"`
-	SpentUsd     string `json:"spentUSD"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Tasks    int    `json:"tasks"`
+	// The tokens it read, those read from or written to its provider's cache included.
+	InputTokens int64 `json:"inputTokens"`
+	// Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64  `json:"cacheWriteTokens"`
+	OutputTokens     int64  `json:"outputTokens"`
+	SpentUsd         string `json:"spentUSD"`
 }
 
 type Mutation struct {
@@ -2644,8 +2649,12 @@ type Task struct {
 	Version int `json:"version"`
 	// What it spent so far, at its organization's prices, in US dollars such as 0.42.
 	SpentUsd string `json:"spentUSD"`
-	// The tokens its model read so far.
+	// The tokens its model read so far, those read from or written to its provider's cache included.
 	InputTokens int64 `json:"inputTokens"`
+	// Those of its input tokens its model read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens its model wrote to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
 	// The tokens its model wrote so far.
 	OutputTokens int64 `json:"outputTokens"`
 	// The most it may spend, its agent's cap, in US dollars; null for none. It fails once it reaches it.
@@ -2685,9 +2694,13 @@ type TaskPage struct {
 // What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
 type TaskSpend struct {
 	// In US dollars, at its organization's prices, such as 0.42.
-	SpentUsd     string `json:"spentUSD"`
-	InputTokens  int64  `json:"inputTokens"`
-	OutputTokens int64  `json:"outputTokens"`
+	SpentUsd    string `json:"spentUSD"`
+	InputTokens int64  `json:"inputTokens"`
+	// Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+	OutputTokens     int64 `json:"outputTokens"`
 	// The most it may spend, in US dollars; null for none.
 	Cap *string `json:"cap,omitempty"`
 	// Whether it has ended; its token then acts no more.
@@ -2700,10 +2713,20 @@ type TaskUsageInput struct {
 	ID string `json:"id"`
 	// The model the call asked, as its provider names it.
 	Model string `json:"model"`
-	// The tokens the model read, 0 to 100000000.
+	// The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included.
 	InputTokens int `json:"inputTokens"`
-	// The tokens the model wrote, 0 to 100000000.
+	// Those of its input tokens the model read from its provider's cache; 0 when absent.
+	CacheReadTokens *int `json:"cacheReadTokens,omitempty"`
+	// Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent.
+	CacheWriteTokens *int `json:"cacheWriteTokens,omitempty"`
+	// Those of its cache writes kept for an hour, which some providers price apart; 0 when absent.
+	CacheWrite1hTokens *int `json:"cacheWrite1hTokens,omitempty"`
+	// The tokens the model wrote, 0 to 100000000, its reasoning included.
 	OutputTokens int `json:"outputTokens"`
+	// Those of its output tokens the model spent reasoning; 0 when absent.
+	ReasoningTokens *int `json:"reasoningTokens,omitempty"`
+	// What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices.
+	CostUsd *string `json:"costUSD,omitempty"`
 }
 
 // A step of a task's transcript, numbered from 1 in its task; entries never change.

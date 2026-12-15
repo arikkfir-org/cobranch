@@ -154,12 +154,15 @@ func (s *Store) RecordSpend(_ context.Context, taskID uuid.UUID, u agents.Usage)
 		if !ok {
 			priced = s.models[modelKey{t.OrgID, a.Provider, a.Model}]
 		}
-		cost := priced.Cost(u.InputTokens, u.OutputTokens)
-		s.calls[taskID] = append(s.calls[taskID], call{id: u.ID, provider: a.Provider, model: u.Model, input: u.InputTokens, output: u.OutputTokens, cost: cost, at: s.Now})
+		cost := agents.PricesPerMillion(priced.InputPrice, priced.OutputPrice).Cost(a.Provider, u, s.Now)
+		s.calls[taskID] = append(s.calls[taskID], call{id: u.ID, provider: a.Provider, model: u.Model, input: u.InputTokens, output: u.OutputTokens,
+			cacheRead: u.CacheReadTokens, cacheWrite: u.CacheWriteTokens, cost: cost, at: s.Now})
 		t.Spent += cost
 		t.InputTokens, t.OutputTokens = t.InputTokens+u.InputTokens, t.OutputTokens+u.OutputTokens
+		t.CacheReadTokens, t.CacheWriteTokens = t.CacheReadTokens+u.CacheReadTokens, t.CacheWriteTokens+u.CacheWriteTokens
 	}
-	out := agents.Spend{Spent: t.Spent, InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, Cap: t.Cap}
+	out := agents.Spend{Spent: t.Spent, InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, CacheReadTokens: t.CacheReadTokens,
+		CacheWriteTokens: t.CacheWriteTokens, Cap: t.Cap}
 	if out.Cap > 0 && out.Spent >= out.Cap {
 		out.Ended = true
 		t.State, t.Reason, t.EndedAt = agents.TaskFailed, agents.CapReason(out.Spent, out.Cap), s.Now
@@ -172,13 +175,13 @@ func (s *Store) RecordSpend(_ context.Context, taskID uuid.UUID, u agents.Usage)
 }
 
 // call is a call of a task's model that the store recorded: its ID, its agent's provider and the model it asked, the
-// tokens it read and wrote, what it cost and when.
+// tokens it read and wrote, those it read from the cache and wrote to it, what it cost and when.
 type call struct {
-	id              uuid.UUID
-	provider, model string
-	input, output   int64
-	cost            agents.USD
-	at              time.Time
+	id                                   uuid.UUID
+	provider, model                      string
+	input, output, cacheRead, cacheWrite int64
+	cost                                 agents.USD
+	at                                   time.Time
 }
 
 // Spend reports what the organization's agents spent from since until until, as the database's queries do: each
@@ -257,6 +260,7 @@ func (s *Store) modelSpend(orgID uuid.UUID, in func(time.Time) bool) []agents.Mo
 			tasks[k][t.ID] = true
 			m := by[k]
 			m.TaskCount, m.InputTokens, m.OutputTokens, m.Spent = int64(len(tasks[k])), m.InputTokens+c.input, m.OutputTokens+c.output, m.Spent+c.cost
+			m.CacheReadTokens, m.CacheWriteTokens = m.CacheReadTokens+c.cacheRead, m.CacheWriteTokens+c.cacheWrite
 		}
 	}
 	out := []agents.ModelSpend{}

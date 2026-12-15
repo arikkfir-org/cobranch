@@ -4,8 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
-	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -86,21 +85,6 @@ type Model struct {
 	Version int64
 }
 
-// Cost is what a call that read input tokens and wrote output tokens costs at the model's prices, rounded up to the
-// next millionth of a dollar.
-func (m Model) Cost(input, output int64) USD {
-	total := new(big.Int).Mul(big.NewInt(input), big.NewInt(int64(m.InputPrice)))
-	total.Add(total, new(big.Int).Mul(big.NewInt(output), big.NewInt(int64(m.OutputPrice))))
-	cost, rest := total.QuoRem(total, big.NewInt(1_000_000), new(big.Int))
-	if rest.Sign() > 0 {
-		cost.Add(cost, big.NewInt(1))
-	}
-	if !cost.IsInt64() {
-		return USD(math.MaxInt64)
-	}
-	return USD(cost.Int64())
-}
-
 // ModelInput is what the organization sets on one of its models.
 type ModelInput struct {
 	InputPrice  USD
@@ -131,23 +115,44 @@ func ValidateCap(c USD) error {
 }
 
 // Usage is a call of a task's model, as the model proxy of its pod reports it: an ID of its own, so a report it repeats
-// counts once, the model it asked, and the tokens the model read and wrote.
+// counts once, the model it asked, and the tokens the model read and wrote, by kind. A proxy of the release before this
+// one reports only the tokens read and written, all of them priced as fresh input and output.
 type Usage struct {
-	ID           uuid.UUID
-	Model        string
-	InputTokens  int64
+	ID    uuid.UUID
+	Model string
+	// InputTokens are all the tokens the model read, those it read from its provider's cache and wrote to it included.
+	InputTokens int64
+	// CacheReadTokens are those of InputTokens read from the provider's cache.
+	CacheReadTokens int64
+	// CacheWriteTokens are those of InputTokens written to the provider's cache.
+	CacheWriteTokens int64
+	// CacheWrite1hTokens are those of CacheWriteTokens written to stay an hour rather than the provider's default few
+	// minutes, as the provider's answer tells them apart.
+	CacheWrite1hTokens int64
+	// OutputTokens are all the tokens the model wrote, its thinking included.
 	OutputTokens int64
+	// ReasoningTokens are those of OutputTokens the model thought, as the provider's answer tells them apart.
+	ReasoningTokens int64
+	// ProviderCost is what the provider's answer says the call cost, when it says; nil when Cobranch prices its tokens.
+	ProviderCost *USD
 }
 
-// ValidateUsage refuses a report without an ID or a model, or with tokens below 0 or above MaxTokens.
+// ValidateUsage refuses a report without an ID or a model, with tokens below 0 or above MaxTokens, with tokens of a kind
+// past the tokens they are part of, or with a provider's cost below 0 or above MaxCap.
 func ValidateUsage(u Usage) error {
+	counts := []int64{u.InputTokens, u.CacheReadTokens, u.CacheWriteTokens, u.CacheWrite1hTokens, u.OutputTokens, u.ReasoningTokens}
 	switch {
 	case u.ID == uuid.Nil:
 		return invalid("id", "spend.id_invalid", "a report names its call by an ID of its own")
 	case strings.TrimSpace(u.Model) == "":
 		return invalid("model", "spend.model_invalid", "a report names the model it asked")
-	case u.InputTokens < 0 || u.OutputTokens < 0 || u.InputTokens > MaxTokens || u.OutputTokens > MaxTokens:
-		return invalid("inputTokens", "spend.tokens_invalid", "a call reads and writes 0 to 100000000 tokens")
+	case slices.ContainsFunc(counts, func(n int64) bool { return n < 0 || n > MaxTokens }):
+		return invalid("inputTokens", "spend.tokens_invalid", "a call reads and writes 0 to 100000000 tokens of each kind")
+	case u.CacheReadTokens+u.CacheWriteTokens > u.InputTokens || u.CacheWrite1hTokens > u.CacheWriteTokens ||
+		u.ReasoningTokens > u.OutputTokens:
+		return invalid("inputTokens", "spend.tokens_invalid", "the tokens of each kind are part of those read or written, at most all of them")
+	case u.ProviderCost != nil && (*u.ProviderCost < 0 || *u.ProviderCost > MaxCap):
+		return invalid("costUSD", "spend.cost_invalid", "a call costs $0 to $1000000")
 	}
 	return nil
 }
@@ -158,8 +163,11 @@ type Spend struct {
 	Spent        USD
 	InputTokens  int64
 	OutputTokens int64
-	Cap          USD
-	Ended        bool
+	// CacheReadTokens and CacheWriteTokens are those of InputTokens read from the provider's cache and written to it.
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	Cap              USD
+	Ended            bool
 }
 
 // CapReason is why a task that reached its cap failed.
@@ -230,6 +238,7 @@ func (s *Service) RemoveModel(ctx context.Context, v Viewer, orgID uuid.UUID, pr
 func (s *Service) RecordSpend(ctx context.Context, v Viewer, u Usage) (Spend, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.RecordSpend", trace.WithAttributes(attribute.String("cobranch.spend.id", u.ID.String()),
 		attribute.String("cobranch.spend.model", u.Model), attribute.Int64("cobranch.spend.input_tokens", u.InputTokens),
+		attribute.Int64("cobranch.spend.cache_read_tokens", u.CacheReadTokens), attribute.Int64("cobranch.spend.cache_write_tokens", u.CacheWriteTokens),
 		attribute.Int64("cobranch.spend.output_tokens", u.OutputTokens)))
 	defer span.End()
 	id, ok := working(ctx, v)

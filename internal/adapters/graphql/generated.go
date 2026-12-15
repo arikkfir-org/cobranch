@@ -987,12 +987,14 @@ type ComplexityRoot struct {
 	}
 
 	ModelSpend struct {
-		InputTokens  func(childComplexity int) int
-		Model        func(childComplexity int) int
-		OutputTokens func(childComplexity int) int
-		Provider     func(childComplexity int) int
-		SpentUsd     func(childComplexity int) int
-		Tasks        func(childComplexity int) int
+		CacheReadTokens  func(childComplexity int) int
+		CacheWriteTokens func(childComplexity int) int
+		InputTokens      func(childComplexity int) int
+		Model            func(childComplexity int) int
+		OutputTokens     func(childComplexity int) int
+		Provider         func(childComplexity int) int
+		SpentUsd         func(childComplexity int) int
+		Tasks            func(childComplexity int) int
 	}
 
 	Mutation struct {
@@ -1663,35 +1665,37 @@ type ComplexityRoot struct {
 	}
 
 	Task struct {
-		Agent          func(childComplexity int) int
-		AssignedBy     func(childComplexity int) int
-		Branch         func(childComplexity int) int
-		BranchID       func(childComplexity int) int
-		CancelledBy    func(childComplexity int) int
-		Cap            func(childComplexity int) int
-		CreatedAt      func(childComplexity int) int
-		EndedAt        func(childComplexity int) int
-		ID             func(childComplexity int) int
-		InputTokens    func(childComplexity int) int
-		Instructions   func(childComplexity int) int
-		Kind           func(childComplexity int) int
-		Number         func(childComplexity int) int
-		OrganizationID func(childComplexity int) int
-		OutputTokens   func(childComplexity int) int
-		Private        func(childComplexity int) int
-		Reason         func(childComplexity int) int
-		RepositoryID   func(childComplexity int) int
-		RepositorySlug func(childComplexity int) int
-		Run            func(childComplexity int) int
-		Sha            func(childComplexity int) int
-		SpentUsd       func(childComplexity int) int
-		StartedAt      func(childComplexity int) int
-		State          func(childComplexity int) int
-		Summary        func(childComplexity int) int
-		ThreadID       func(childComplexity int) int
-		Title          func(childComplexity int) int
-		Transcript     func(childComplexity int, after *int, first *int) int
-		Version        func(childComplexity int) int
+		Agent            func(childComplexity int) int
+		AssignedBy       func(childComplexity int) int
+		Branch           func(childComplexity int) int
+		BranchID         func(childComplexity int) int
+		CacheReadTokens  func(childComplexity int) int
+		CacheWriteTokens func(childComplexity int) int
+		CancelledBy      func(childComplexity int) int
+		Cap              func(childComplexity int) int
+		CreatedAt        func(childComplexity int) int
+		EndedAt          func(childComplexity int) int
+		ID               func(childComplexity int) int
+		InputTokens      func(childComplexity int) int
+		Instructions     func(childComplexity int) int
+		Kind             func(childComplexity int) int
+		Number           func(childComplexity int) int
+		OrganizationID   func(childComplexity int) int
+		OutputTokens     func(childComplexity int) int
+		Private          func(childComplexity int) int
+		Reason           func(childComplexity int) int
+		RepositoryID     func(childComplexity int) int
+		RepositorySlug   func(childComplexity int) int
+		Run              func(childComplexity int) int
+		Sha              func(childComplexity int) int
+		SpentUsd         func(childComplexity int) int
+		StartedAt        func(childComplexity int) int
+		State            func(childComplexity int) int
+		Summary          func(childComplexity int) int
+		ThreadID         func(childComplexity int) int
+		Title            func(childComplexity int) int
+		Transcript       func(childComplexity int, after *int, first *int) int
+		Version          func(childComplexity int) int
 	}
 
 	TaskCost struct {
@@ -1706,11 +1710,13 @@ type ComplexityRoot struct {
 	}
 
 	TaskSpend struct {
-		Cap          func(childComplexity int) int
-		Ended        func(childComplexity int) int
-		InputTokens  func(childComplexity int) int
-		OutputTokens func(childComplexity int) int
-		SpentUsd     func(childComplexity int) int
+		CacheReadTokens  func(childComplexity int) int
+		CacheWriteTokens func(childComplexity int) int
+		Cap              func(childComplexity int) int
+		Ended            func(childComplexity int) int
+		InputTokens      func(childComplexity int) int
+		OutputTokens     func(childComplexity int) int
+		SpentUsd         func(childComplexity int) int
 	}
 
 	TranscriptEntry struct {
@@ -6097,6 +6103,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ModelProvider.Version(childComplexity), true
 
+	case "ModelSpend.cacheReadTokens":
+		if e.ComplexityRoot.ModelSpend.CacheReadTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelSpend.CacheReadTokens(childComplexity), true
+	case "ModelSpend.cacheWriteTokens":
+		if e.ComplexityRoot.ModelSpend.CacheWriteTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ModelSpend.CacheWriteTokens(childComplexity), true
 	case "ModelSpend.inputTokens":
 		if e.ComplexityRoot.ModelSpend.InputTokens == nil {
 			break
@@ -10233,6 +10251,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.BranchID(childComplexity), true
+	case "Task.cacheReadTokens":
+		if e.ComplexityRoot.Task.CacheReadTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.CacheReadTokens(childComplexity), true
+	case "Task.cacheWriteTokens":
+		if e.ComplexityRoot.Task.CacheWriteTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.CacheWriteTokens(childComplexity), true
 	case "Task.cancelledBy":
 		if e.ComplexityRoot.Task.CancelledBy == nil {
 			break
@@ -10421,6 +10451,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TaskPage.Tasks(childComplexity), true
 
+	case "TaskSpend.cacheReadTokens":
+		if e.ComplexityRoot.TaskSpend.CacheReadTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSpend.CacheReadTokens(childComplexity), true
+	case "TaskSpend.cacheWriteTokens":
+		if e.ComplexityRoot.TaskSpend.CacheWriteTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSpend.CacheWriteTokens(childComplexity), true
 	case "TaskSpend.cap":
 		if e.ComplexityRoot.TaskSpend.Cap == nil {
 			break
@@ -11124,7 +11166,12 @@ type ModelSpend {
   provider: String!
   model: String!
   tasks: Int!
+  "The tokens it read, those read from or written to its provider's cache included."
   inputTokens: Int64!
+  "Those of its input tokens read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens written to its provider's cache."
+  cacheWriteTokens: Int64!
   outputTokens: Int64!
   spentUSD: String!
 }
@@ -11286,8 +11333,12 @@ type Task {
   version: Int!
   "What it spent so far, at its organization's prices, in US dollars such as 0.42."
   spentUSD: String!
-  "The tokens its model read so far."
+  "The tokens its model read so far, those read from or written to its provider's cache included."
   inputTokens: Int64!
+  "Those of its input tokens its model read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens its model wrote to its provider's cache."
+  cacheWriteTokens: Int64!
   "The tokens its model wrote so far."
   outputTokens: Int64!
   "The most it may spend, its agent's cap, in US dollars; null for none. It fails once it reaches it."
@@ -11394,10 +11445,20 @@ input TaskUsageInput {
   id: ID!
   "The model the call asked, as its provider names it."
   model: String!
-  "The tokens the model read, 0 to 100000000."
+  "The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included."
   inputTokens: Int!
-  "The tokens the model wrote, 0 to 100000000."
+  "Those of its input tokens the model read from its provider's cache; 0 when absent."
+  cacheReadTokens: Int
+  "Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent."
+  cacheWriteTokens: Int
+  "Those of its cache writes kept for an hour, which some providers price apart; 0 when absent."
+  cacheWrite1hTokens: Int
+  "The tokens the model wrote, 0 to 100000000, its reasoning included."
   outputTokens: Int!
+  "Those of its output tokens the model spent reasoning; 0 when absent."
+  reasoningTokens: Int
+  "What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices."
+  costUSD: String
 }
 
 "What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that."
@@ -11405,6 +11466,10 @@ type TaskSpend {
   "In US dollars, at its organization's prices, such as 0.42."
   spentUSD: String!
   inputTokens: Int64!
+  "Those of its input tokens read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens written to its provider's cache."
+  cacheWriteTokens: Int64!
   outputTokens: Int64!
   "The most it may spend, in US dollars; null for none."
   cap: String
@@ -17237,6 +17302,10 @@ func (ec *executionContext) childFields_ModelSpend(ctx context.Context, field gr
 		return ec.fieldContext_ModelSpend_tasks(ctx, field)
 	case "inputTokens":
 		return ec.fieldContext_ModelSpend_inputTokens(ctx, field)
+	case "cacheReadTokens":
+		return ec.fieldContext_ModelSpend_cacheReadTokens(ctx, field)
+	case "cacheWriteTokens":
+		return ec.fieldContext_ModelSpend_cacheWriteTokens(ctx, field)
 	case "outputTokens":
 		return ec.fieldContext_ModelSpend_outputTokens(ctx, field)
 	case "spentUSD":
@@ -18341,6 +18410,10 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_spentUSD(ctx, field)
 	case "inputTokens":
 		return ec.fieldContext_Task_inputTokens(ctx, field)
+	case "cacheReadTokens":
+		return ec.fieldContext_Task_cacheReadTokens(ctx, field)
+	case "cacheWriteTokens":
+		return ec.fieldContext_Task_cacheWriteTokens(ctx, field)
 	case "outputTokens":
 		return ec.fieldContext_Task_outputTokens(ctx, field)
 	case "cap":
@@ -18379,6 +18452,10 @@ func (ec *executionContext) childFields_TaskSpend(ctx context.Context, field gra
 		return ec.fieldContext_TaskSpend_spentUSD(ctx, field)
 	case "inputTokens":
 		return ec.fieldContext_TaskSpend_inputTokens(ctx, field)
+	case "cacheReadTokens":
+		return ec.fieldContext_TaskSpend_cacheReadTokens(ctx, field)
+	case "cacheWriteTokens":
+		return ec.fieldContext_TaskSpend_cacheWriteTokens(ctx, field)
 	case "outputTokens":
 		return ec.fieldContext_TaskSpend_outputTokens(ctx, field)
 	case "cap":
@@ -39957,6 +40034,52 @@ func (ec *executionContext) fieldContext_ModelSpend_inputTokens(_ context.Contex
 	return graphql.NewScalarFieldContext("ModelSpend", field, false, false, "Int64")
 }
 
+func (ec *executionContext) _ModelSpend_cacheReadTokens(ctx context.Context, field graphql.CollectedField, obj *ModelSpend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelSpend_cacheReadTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheReadTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModelSpend_cacheReadTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModelSpend", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _ModelSpend_cacheWriteTokens(ctx context.Context, field graphql.CollectedField, obj *ModelSpend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ModelSpend_cacheWriteTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheWriteTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ModelSpend_cacheWriteTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ModelSpend", field, false, false, "Int64")
+}
+
 func (ec *executionContext) _ModelSpend_outputTokens(ctx context.Context, field graphql.CollectedField, obj *ModelSpend) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57065,6 +57188,52 @@ func (ec *executionContext) fieldContext_Task_inputTokens(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Int64")
 }
 
+func (ec *executionContext) _Task_cacheReadTokens(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_cacheReadTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheReadTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_cacheReadTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Task_cacheWriteTokens(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_cacheWriteTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheWriteTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_cacheWriteTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Int64")
+}
+
 func (ec *executionContext) _Task_outputTokens(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57322,6 +57491,52 @@ func (ec *executionContext) _TaskSpend_inputTokens(ctx context.Context, field gr
 	)
 }
 func (ec *executionContext) fieldContext_TaskSpend_inputTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSpend", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _TaskSpend_cacheReadTokens(ctx context.Context, field graphql.CollectedField, obj *TaskSpend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSpend_cacheReadTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheReadTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSpend_cacheReadTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSpend", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _TaskSpend_cacheWriteTokens(ctx context.Context, field graphql.CollectedField, obj *TaskSpend) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSpend_cacheWriteTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheWriteTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSpend_cacheWriteTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSpend", field, false, false, "Int64")
 }
 
@@ -62851,7 +63066,7 @@ func (ec *executionContext) unmarshalInputTaskUsageInput(ctx context.Context, ob
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"id", "model", "inputTokens", "outputTokens"}
+	fieldsInOrder := [...]string{"id", "model", "inputTokens", "cacheReadTokens", "cacheWriteTokens", "cacheWrite1hTokens", "outputTokens", "reasoningTokens", "costUSD"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -62879,6 +63094,27 @@ func (ec *executionContext) unmarshalInputTaskUsageInput(ctx context.Context, ob
 				return it, err
 			}
 			it.InputTokens = data
+		case "cacheReadTokens":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cacheReadTokens"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CacheReadTokens = data
+		case "cacheWriteTokens":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cacheWriteTokens"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CacheWriteTokens = data
+		case "cacheWrite1hTokens":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cacheWrite1hTokens"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CacheWrite1hTokens = data
 		case "outputTokens":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("outputTokens"))
 			data, err := ec.unmarshalNInt2int(ctx, v)
@@ -62886,6 +63122,20 @@ func (ec *executionContext) unmarshalInputTaskUsageInput(ctx context.Context, ob
 				return it, err
 			}
 			it.OutputTokens = data
+		case "reasoningTokens":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("reasoningTokens"))
+			data, err := ec.unmarshalOInt2ᚖint(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ReasoningTokens = data
+		case "costUSD":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("costUSD"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CostUsd = data
 		}
 	}
 	return it, nil
@@ -69130,6 +69380,16 @@ func (ec *executionContext) _ModelSpend(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "cacheReadTokens":
+			out.Values[i] = ec._ModelSpend_cacheReadTokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cacheWriteTokens":
+			out.Values[i] = ec._ModelSpend_cacheWriteTokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "outputTokens":
 			out.Values[i] = ec._ModelSpend_outputTokens(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -73615,6 +73875,16 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "cacheReadTokens":
+			out.Values[i] = ec._Task_cacheReadTokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "cacheWriteTokens":
+			out.Values[i] = ec._Task_cacheWriteTokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "outputTokens":
 			out.Values[i] = ec._Task_outputTokens(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -73747,6 +74017,16 @@ func (ec *executionContext) _TaskSpend(ctx context.Context, sel ast.SelectionSet
 			}
 		case "inputTokens":
 			out.Values[i] = ec._TaskSpend_inputTokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cacheReadTokens":
+			out.Values[i] = ec._TaskSpend_cacheReadTokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cacheWriteTokens":
+			out.Values[i] = ec._TaskSpend_cacheWriteTokens(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

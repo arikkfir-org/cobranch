@@ -1,0 +1,1004 @@
+{
+ "litellm": "1.113.5",
+ "samples": [
+  {
+   "name": "anthropic claude-haiku-5-5: fresh input alone",
+   "provider": "anthropic",
+   "model": "claude-haiku-5-5",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-haiku-5-5",
+    "stop_reason": "end_turn",
+    "content": [
+     {
+      "type": "text",
+      "text": "Done."
+     }
+    ],
+    "usage": {
+     "input_tokens": 1200,
+     "output_tokens": 350
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 1.25e-07,
+    "cache_creation_input_token_cost_above_100k_tokens": 6.25e-07,
+    "cache_creation_input_token_cost_above_100k_tokens_batches": 3.125e-07,
+    "cache_creation_input_token_cost_above_1hr": 2e-07,
+    "cache_creation_input_token_cost_above_1hr_above_100k_tokens": 1e-06,
+    "cache_creation_input_token_cost_batches": 6.25e-08,
+    "cache_read_input_token_cost": 1e-08,
+    "cache_read_input_token_cost_above_100k_tokens": 5e-08,
+    "cache_read_input_token_cost_above_100k_tokens_batches": 2.5e-08,
+    "cache_read_input_token_cost_batches": 5e-09,
+    "input_cost_per_token": 1e-07,
+    "input_cost_per_token_above_100k_tokens": 5e-07,
+    "input_cost_per_token_above_100k_tokens_batches": 2.5e-07,
+    "input_cost_per_token_batches": 5e-08,
+    "output_cost_per_token": 5e-07,
+    "output_cost_per_token_above_100k_tokens": 2.5e-06,
+    "output_cost_per_token_above_100k_tokens_batches": 1.25e-06,
+    "output_cost_per_token_batches": 2.5e-07
+   },
+   "cost": "0.000295"
+  },
+  {
+   "name": "anthropic claude-haiku-5-5: read from the cache, written to it for minutes and an hour",
+   "provider": "anthropic",
+   "model": "claude-haiku-5-5",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-haiku-5-5",
+    "stop_reason": "end_turn",
+    "content": [
+     {
+      "type": "text",
+      "text": "Done."
+     }
+    ],
+    "usage": {
+     "input_tokens": 50,
+     "cache_read_input_tokens": 30000,
+     "cache_creation_input_tokens": 8000,
+     "output_tokens": 900,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 6000,
+      "ephemeral_1h_input_tokens": 2000
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 1.25e-07,
+    "cache_creation_input_token_cost_above_100k_tokens": 6.25e-07,
+    "cache_creation_input_token_cost_above_100k_tokens_batches": 3.125e-07,
+    "cache_creation_input_token_cost_above_1hr": 2e-07,
+    "cache_creation_input_token_cost_above_1hr_above_100k_tokens": 1e-06,
+    "cache_creation_input_token_cost_batches": 6.25e-08,
+    "cache_read_input_token_cost": 1e-08,
+    "cache_read_input_token_cost_above_100k_tokens": 5e-08,
+    "cache_read_input_token_cost_above_100k_tokens_batches": 2.5e-08,
+    "cache_read_input_token_cost_batches": 5e-09,
+    "input_cost_per_token": 1e-07,
+    "input_cost_per_token_above_100k_tokens": 5e-07,
+    "input_cost_per_token_above_100k_tokens_batches": 2.5e-07,
+    "input_cost_per_token_batches": 5e-08,
+    "output_cost_per_token": 5e-07,
+    "output_cost_per_token_above_100k_tokens": 2.5e-06,
+    "output_cost_per_token_above_100k_tokens_batches": 1.25e-06,
+    "output_cost_per_token_batches": 2.5e-07
+   },
+   "cost": "0.001905"
+  },
+  {
+   "name": "anthropic claude-haiku-5-5: a long call, past 100000 tokens",
+   "provider": "anthropic",
+   "model": "claude-haiku-5-5",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-haiku-5-5",
+    "stop_reason": "end_turn",
+    "content": [
+     {
+      "type": "text",
+      "text": "Done."
+     }
+    ],
+    "usage": {
+     "input_tokens": 2000,
+     "cache_read_input_tokens": 120000,
+     "cache_creation_input_tokens": 10000,
+     "output_tokens": 3000,
+     "cache_creation": {
+      "ephemeral_5m_input_tokens": 0,
+      "ephemeral_1h_input_tokens": 10000
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 1.25e-07,
+    "cache_creation_input_token_cost_above_100k_tokens": 6.25e-07,
+    "cache_creation_input_token_cost_above_100k_tokens_batches": 3.125e-07,
+    "cache_creation_input_token_cost_above_1hr": 2e-07,
+    "cache_creation_input_token_cost_above_1hr_above_100k_tokens": 1e-06,
+    "cache_creation_input_token_cost_batches": 6.25e-08,
+    "cache_read_input_token_cost": 1e-08,
+    "cache_read_input_token_cost_above_100k_tokens": 5e-08,
+    "cache_read_input_token_cost_above_100k_tokens_batches": 2.5e-08,
+    "cache_read_input_token_cost_batches": 5e-09,
+    "input_cost_per_token": 1e-07,
+    "input_cost_per_token_above_100k_tokens": 5e-07,
+    "input_cost_per_token_above_100k_tokens_batches": 2.5e-07,
+    "input_cost_per_token_batches": 5e-08,
+    "output_cost_per_token": 5e-07,
+    "output_cost_per_token_above_100k_tokens": 2.5e-06,
+    "output_cost_per_token_above_100k_tokens_batches": 1.25e-06,
+    "output_cost_per_token_batches": 2.5e-07
+   },
+   "cost": "0.0245"
+  },
+  {
+   "name": "anthropic claude-sonnet-4-5: a long call, past 200000 tokens",
+   "provider": "anthropic",
+   "model": "claude-sonnet-4-5",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-sonnet-4-5",
+    "stop_reason": "end_turn",
+    "content": [
+     {
+      "type": "text",
+      "text": "Done."
+     }
+    ],
+    "usage": {
+     "input_tokens": 15000,
+     "cache_read_input_tokens": 190000,
+     "cache_creation_input_tokens": 5000,
+     "output_tokens": 4000
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 3.75e-06,
+    "cache_creation_input_token_cost_above_1hr": 6e-06,
+    "cache_creation_input_token_cost_batches": 1.875e-06,
+    "cache_read_input_token_cost": 3e-07,
+    "cache_read_input_token_cost_batches": 1.5e-07,
+    "input_cost_per_token": 3e-06,
+    "input_cost_per_token_batches": 1.5e-06,
+    "output_cost_per_token": 1.5e-05,
+    "output_cost_per_token_batches": 7.5e-06
+   },
+   "cost": "0.18075"
+  },
+  {
+   "name": "anthropic claude-sonnet-5-5: read from the cache and written to it",
+   "provider": "anthropic",
+   "model": "claude-sonnet-5-5",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "msg_1",
+    "type": "message",
+    "role": "assistant",
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "content": [
+     {
+      "type": "text",
+      "text": "Done."
+     }
+    ],
+    "usage": {
+     "input_tokens": 400,
+     "cache_read_input_tokens": 52000,
+     "cache_creation_input_tokens": 3100,
+     "output_tokens": 1800
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 2.5e-06,
+    "cache_creation_input_token_cost_above_1hr": 4e-06,
+    "cache_creation_input_token_cost_batches": 1.25e-06,
+    "cache_read_input_token_cost": 1e-07,
+    "cache_read_input_token_cost_batches": 5e-08,
+    "input_cost_per_token": 2e-06,
+    "input_cost_per_token_batches": 1e-06,
+    "output_cost_per_token": 1e-05,
+    "output_cost_per_token_batches": 5e-06
+   },
+   "cost": "0.03175"
+  },
+  {
+   "name": "openai gpt-6-sol: fresh input, and thinking",
+   "provider": "openai",
+   "model": "gpt-6-sol",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "gpt-6-sol",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 5000,
+     "completion_tokens": 800,
+     "total_tokens": 5800,
+     "completion_tokens_details": {
+      "reasoning_tokens": 300
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens": 1e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_batches": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_flex": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_priority": 2e-05,
+    "cache_creation_input_token_cost_above_12hr_batches": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr_flex": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr_priority": 1e-05,
+    "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_batches": 2.5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_flex": 2.5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_priority": 1e-05,
+    "cache_creation_input_token_cost_batches": 1.25e-06,
+    "cache_creation_input_token_cost_flex": 1.25e-06,
+    "cache_creation_input_token_cost_priority": 5e-06,
+    "cache_read_input_token_cost": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens": 4e-07,
+    "cache_read_input_token_cost_above_272k_tokens_batches": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens_flex": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens_priority": 8e-07,
+    "cache_read_input_token_cost_batches": 1e-07,
+    "cache_read_input_token_cost_flex": 1e-07,
+    "cache_read_input_token_cost_priority": 4e-07,
+    "input_cost_per_token": 2e-06,
+    "input_cost_per_token_above_272k_tokens": 4e-06,
+    "input_cost_per_token_above_272k_tokens_batches": 2e-06,
+    "input_cost_per_token_above_272k_tokens_flex": 2e-06,
+    "input_cost_per_token_above_272k_tokens_priority": 8e-06,
+    "input_cost_per_token_batches": 1e-06,
+    "input_cost_per_token_flex": 1e-06,
+    "input_cost_per_token_priority": 4e-06,
+    "output_cost_per_token": 1e-05,
+    "output_cost_per_token_above_272k_tokens": 1.5e-05,
+    "output_cost_per_token_above_272k_tokens_batches": 7.5e-06,
+    "output_cost_per_token_above_272k_tokens_flex": 7.5e-06,
+    "output_cost_per_token_above_272k_tokens_priority": 3e-05,
+    "output_cost_per_token_batches": 5e-06,
+    "output_cost_per_token_flex": 5e-06,
+    "output_cost_per_token_priority": 2e-05
+   },
+   "cost": "0.018000000000000002"
+  },
+  {
+   "name": "openai gpt-6-sol: read from the cache and written to it",
+   "provider": "openai",
+   "model": "gpt-6-sol",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "gpt-6-sol",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 40000,
+     "completion_tokens": 1200,
+     "total_tokens": 41200,
+     "prompt_tokens_details": {
+      "cached_tokens": 20000,
+      "cache_write_tokens": 15000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 700
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens": 1e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_batches": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_flex": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_priority": 2e-05,
+    "cache_creation_input_token_cost_above_12hr_batches": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr_flex": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr_priority": 1e-05,
+    "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_batches": 2.5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_flex": 2.5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_priority": 1e-05,
+    "cache_creation_input_token_cost_batches": 1.25e-06,
+    "cache_creation_input_token_cost_flex": 1.25e-06,
+    "cache_creation_input_token_cost_priority": 5e-06,
+    "cache_read_input_token_cost": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens": 4e-07,
+    "cache_read_input_token_cost_above_272k_tokens_batches": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens_flex": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens_priority": 8e-07,
+    "cache_read_input_token_cost_batches": 1e-07,
+    "cache_read_input_token_cost_flex": 1e-07,
+    "cache_read_input_token_cost_priority": 4e-07,
+    "input_cost_per_token": 2e-06,
+    "input_cost_per_token_above_272k_tokens": 4e-06,
+    "input_cost_per_token_above_272k_tokens_batches": 2e-06,
+    "input_cost_per_token_above_272k_tokens_flex": 2e-06,
+    "input_cost_per_token_above_272k_tokens_priority": 8e-06,
+    "input_cost_per_token_batches": 1e-06,
+    "input_cost_per_token_flex": 1e-06,
+    "input_cost_per_token_priority": 4e-06,
+    "output_cost_per_token": 1e-05,
+    "output_cost_per_token_above_272k_tokens": 1.5e-05,
+    "output_cost_per_token_above_272k_tokens_batches": 7.5e-06,
+    "output_cost_per_token_above_272k_tokens_flex": 7.5e-06,
+    "output_cost_per_token_above_272k_tokens_priority": 3e-05,
+    "output_cost_per_token_batches": 5e-06,
+    "output_cost_per_token_flex": 5e-06,
+    "output_cost_per_token_priority": 2e-05
+   },
+   "cost": "0.0635"
+  },
+  {
+   "name": "openai gpt-6-sol: a long call, past 272000 tokens",
+   "provider": "openai",
+   "model": "gpt-6-sol",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "gpt-6-sol",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 300000,
+     "completion_tokens": 2000,
+     "total_tokens": 302000,
+     "prompt_tokens_details": {
+      "cached_tokens": 250000,
+      "cache_write_tokens": 20000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 1500
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens": 1e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_batches": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_flex": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_priority": 2e-05,
+    "cache_creation_input_token_cost_above_12hr_batches": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr_flex": 2.5e-06,
+    "cache_creation_input_token_cost_above_12hr_priority": 1e-05,
+    "cache_creation_input_token_cost_above_272k_tokens": 5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_batches": 2.5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_flex": 2.5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_priority": 1e-05,
+    "cache_creation_input_token_cost_batches": 1.25e-06,
+    "cache_creation_input_token_cost_flex": 1.25e-06,
+    "cache_creation_input_token_cost_priority": 5e-06,
+    "cache_read_input_token_cost": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens": 4e-07,
+    "cache_read_input_token_cost_above_272k_tokens_batches": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens_flex": 2e-07,
+    "cache_read_input_token_cost_above_272k_tokens_priority": 8e-07,
+    "cache_read_input_token_cost_batches": 1e-07,
+    "cache_read_input_token_cost_flex": 1e-07,
+    "cache_read_input_token_cost_priority": 4e-07,
+    "input_cost_per_token": 2e-06,
+    "input_cost_per_token_above_272k_tokens": 4e-06,
+    "input_cost_per_token_above_272k_tokens_batches": 2e-06,
+    "input_cost_per_token_above_272k_tokens_flex": 2e-06,
+    "input_cost_per_token_above_272k_tokens_priority": 8e-06,
+    "input_cost_per_token_batches": 1e-06,
+    "input_cost_per_token_flex": 1e-06,
+    "input_cost_per_token_priority": 4e-06,
+    "output_cost_per_token": 1e-05,
+    "output_cost_per_token_above_272k_tokens": 1.5e-05,
+    "output_cost_per_token_above_272k_tokens_batches": 7.5e-06,
+    "output_cost_per_token_above_272k_tokens_flex": 7.5e-06,
+    "output_cost_per_token_above_272k_tokens_priority": 3e-05,
+    "output_cost_per_token_batches": 5e-06,
+    "output_cost_per_token_flex": 5e-06,
+    "output_cost_per_token_priority": 2e-05
+   },
+   "cost": "0.35"
+  },
+  {
+   "name": "openai gpt-5.6: read from the cache",
+   "provider": "openai",
+   "model": "gpt-5.6",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "gpt-5.6",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 12000,
+     "completion_tokens": 640,
+     "total_tokens": 12640,
+     "prompt_tokens_details": {
+      "cached_tokens": 9000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 5e-06,
+    "cache_creation_input_token_cost_above_12hr": 1e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens": 2e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_flex": 1e-05,
+    "cache_creation_input_token_cost_above_12hr_above_272k_tokens_priority": 4e-05,
+    "cache_creation_input_token_cost_above_12hr_flex": 5e-06,
+    "cache_creation_input_token_cost_above_12hr_priority": 2e-05,
+    "cache_creation_input_token_cost_above_272k_tokens": 1e-05,
+    "cache_creation_input_token_cost_above_272k_tokens_batches": 5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_flex": 5e-06,
+    "cache_creation_input_token_cost_above_272k_tokens_priority": 2e-05,
+    "cache_creation_input_token_cost_batches": 2.5e-06,
+    "cache_creation_input_token_cost_flex": 2.5e-06,
+    "cache_creation_input_token_cost_priority": 1e-05,
+    "cache_read_input_token_cost": 4e-07,
+    "cache_read_input_token_cost_above_272k_tokens": 8e-07,
+    "cache_read_input_token_cost_above_272k_tokens_batches": 4e-07,
+    "cache_read_input_token_cost_above_272k_tokens_flex": 4e-07,
+    "cache_read_input_token_cost_above_272k_tokens_priority": 1.6e-06,
+    "cache_read_input_token_cost_batches": 2e-07,
+    "cache_read_input_token_cost_flex": 2e-07,
+    "cache_read_input_token_cost_priority": 8e-07,
+    "input_cost_per_token": 4e-06,
+    "input_cost_per_token_above_272k_tokens": 8e-06,
+    "input_cost_per_token_above_272k_tokens_batches": 4e-06,
+    "input_cost_per_token_above_272k_tokens_flex": 4e-06,
+    "input_cost_per_token_above_272k_tokens_priority": 1.6e-05,
+    "input_cost_per_token_batches": 2e-06,
+    "input_cost_per_token_flex": 2e-06,
+    "input_cost_per_token_priority": 8e-06,
+    "output_cost_per_token": 2e-05,
+    "output_cost_per_token_above_272k_tokens": 3e-05,
+    "output_cost_per_token_above_272k_tokens_batches": 1.5e-05,
+    "output_cost_per_token_above_272k_tokens_flex": 1.5e-05,
+    "output_cost_per_token_above_272k_tokens_priority": 6e-05,
+    "output_cost_per_token_batches": 1e-05,
+    "output_cost_per_token_flex": 1e-05,
+    "output_cost_per_token_priority": 4e-05
+   },
+   "cost": "0.0284"
+  },
+  {
+   "name": "google gemini-3.5-flash: read from the cache, and thinking apart from the output",
+   "provider": "google",
+   "model": "gemini-3.5-flash",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "modelVersion": "gemini-3.5-flash",
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "Done."
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 9000,
+     "cachedContentTokenCount": 4000,
+     "candidatesTokenCount": 700,
+     "thoughtsTokenCount": 1500,
+     "totalTokenCount": 11200
+    }
+   },
+   "prices": {
+    "cache_read_input_token_cost": 1.5e-07,
+    "cache_read_input_token_cost_batches": 7.5e-08,
+    "cache_read_input_token_cost_flex": 8e-08,
+    "cache_read_input_token_cost_priority": 2.7e-07,
+    "input_cost_per_audio_token": 1.5e-06,
+    "input_cost_per_audio_token_priority": 2.7e-06,
+    "input_cost_per_token": 1.5e-06,
+    "input_cost_per_token_batches": 7.5e-07,
+    "input_cost_per_token_flex": 7.5e-07,
+    "input_cost_per_token_priority": 2.7e-06,
+    "output_cost_per_reasoning_token": 9e-06,
+    "output_cost_per_token": 9e-06,
+    "output_cost_per_token_batches": 4.5e-06,
+    "output_cost_per_token_flex": 4.5e-06,
+    "output_cost_per_token_priority": 1.62e-05
+   },
+   "cost": "0.0279"
+  },
+  {
+   "name": "google gemini-2.5-pro: a long call, past 200000 tokens",
+   "provider": "google",
+   "model": "gemini-2.5-pro",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "modelVersion": "gemini-2.5-pro",
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "Done."
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 250000,
+     "cachedContentTokenCount": 100000,
+     "candidatesTokenCount": 2000,
+     "thoughtsTokenCount": 3000,
+     "totalTokenCount": 255000
+    }
+   },
+   "prices": {
+    "cache_read_input_token_cost": 1.25e-07,
+    "cache_read_input_token_cost_above_200k_tokens": 2.5e-07,
+    "cache_read_input_token_cost_above_200k_tokens_batches": 2.5e-07,
+    "cache_read_input_token_cost_above_200k_tokens_priority": 4.5e-07,
+    "cache_read_input_token_cost_batches": 1.25e-07,
+    "cache_read_input_token_cost_flex": 1.25e-07,
+    "cache_read_input_token_cost_priority": 2.25e-07,
+    "input_cost_per_token": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens": 2.5e-06,
+    "input_cost_per_token_above_200k_tokens_batches": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens_flex": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens_priority": 4.5e-06,
+    "input_cost_per_token_batches": 6.25e-07,
+    "input_cost_per_token_flex": 6.25e-07,
+    "input_cost_per_token_priority": 2.25e-06,
+    "output_cost_per_token": 1e-05,
+    "output_cost_per_token_above_200k_tokens": 1.5e-05,
+    "output_cost_per_token_above_200k_tokens_batches": 7.5e-06,
+    "output_cost_per_token_above_200k_tokens_flex": 7.5e-06,
+    "output_cost_per_token_above_200k_tokens_priority": 2.7e-05,
+    "output_cost_per_token_batches": 5e-06,
+    "output_cost_per_token_flex": 5e-06,
+    "output_cost_per_token_priority": 1.8e-05
+   },
+   "cost": "0.4750000000000001"
+  },
+  {
+   "name": "google gemini-2.5-pro: thinking within the output",
+   "provider": "google",
+   "model": "gemini-2.5-pro",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "modelVersion": "gemini-2.5-pro",
+    "candidates": [
+     {
+      "content": {
+       "role": "model",
+       "parts": [
+        {
+         "text": "Done."
+        }
+       ]
+      },
+      "finishReason": "STOP"
+     }
+    ],
+    "usageMetadata": {
+     "promptTokenCount": 3000,
+     "candidatesTokenCount": 900,
+     "thoughtsTokenCount": 400,
+     "totalTokenCount": 3900
+    }
+   },
+   "prices": {
+    "cache_read_input_token_cost": 1.25e-07,
+    "cache_read_input_token_cost_above_200k_tokens": 2.5e-07,
+    "cache_read_input_token_cost_above_200k_tokens_batches": 2.5e-07,
+    "cache_read_input_token_cost_above_200k_tokens_priority": 4.5e-07,
+    "cache_read_input_token_cost_batches": 1.25e-07,
+    "cache_read_input_token_cost_flex": 1.25e-07,
+    "cache_read_input_token_cost_priority": 2.25e-07,
+    "input_cost_per_token": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens": 2.5e-06,
+    "input_cost_per_token_above_200k_tokens_batches": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens_flex": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens_priority": 4.5e-06,
+    "input_cost_per_token_batches": 6.25e-07,
+    "input_cost_per_token_flex": 6.25e-07,
+    "input_cost_per_token_priority": 2.25e-06,
+    "output_cost_per_token": 1e-05,
+    "output_cost_per_token_above_200k_tokens": 1.5e-05,
+    "output_cost_per_token_above_200k_tokens_batches": 7.5e-06,
+    "output_cost_per_token_above_200k_tokens_flex": 7.5e-06,
+    "output_cost_per_token_above_200k_tokens_priority": 2.7e-05,
+    "output_cost_per_token_batches": 5e-06,
+    "output_cost_per_token_flex": 5e-06,
+    "output_cost_per_token_priority": 1.8e-05
+   },
+   "cost": "0.012750000000000001"
+  },
+  {
+   "name": "xai grok-4.3: read from the cache, and thinking apart from the output",
+   "provider": "xai",
+   "model": "grok-4.3",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "grok-4.3",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 20000,
+     "completion_tokens": 900,
+     "total_tokens": 22000,
+     "prompt_tokens_details": {
+      "cached_tokens": 15000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 1100
+     }
+    }
+   },
+   "prices": {
+    "cache_read_input_token_cost": 2e-07,
+    "cache_read_input_token_cost_above_200k_tokens": 4e-07,
+    "cache_read_input_token_cost_above_200k_tokens_batches": 3.2e-07,
+    "cache_read_input_token_cost_batches": 1.6e-07,
+    "input_cost_per_image_token": 1.25e-06,
+    "input_cost_per_token": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens": 2.5e-06,
+    "input_cost_per_token_above_200k_tokens_batches": 2e-06,
+    "input_cost_per_token_batches": 1e-06,
+    "output_cost_per_token": 2.5e-06,
+    "output_cost_per_token_above_200k_tokens": 5e-06,
+    "output_cost_per_token_above_200k_tokens_batches": 4e-06,
+    "output_cost_per_token_batches": 2e-06
+   },
+   "cost": "0.014250000000000002"
+  },
+  {
+   "name": "xai grok-4.3: a long call, from 200000 tokens",
+   "provider": "xai",
+   "model": "grok-4.3",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "grok-4.3",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 200000,
+     "completion_tokens": 1000,
+     "total_tokens": 201000,
+     "prompt_tokens_details": {
+      "cached_tokens": 150000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 0
+     }
+    }
+   },
+   "prices": {
+    "cache_read_input_token_cost": 2e-07,
+    "cache_read_input_token_cost_above_200k_tokens": 4e-07,
+    "cache_read_input_token_cost_above_200k_tokens_batches": 3.2e-07,
+    "cache_read_input_token_cost_batches": 1.6e-07,
+    "input_cost_per_image_token": 1.25e-06,
+    "input_cost_per_token": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens": 2.5e-06,
+    "input_cost_per_token_above_200k_tokens_batches": 2e-06,
+    "input_cost_per_token_batches": 1e-06,
+    "output_cost_per_token": 2.5e-06,
+    "output_cost_per_token_above_200k_tokens": 5e-06,
+    "output_cost_per_token_above_200k_tokens_batches": 4e-06,
+    "output_cost_per_token_batches": 2e-06
+   },
+   "cost": "0.19"
+  },
+  {
+   "name": "xai grok-4.3: the cost the answer says",
+   "provider": "xai",
+   "model": "grok-4.3",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "grok-4.3",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 20000,
+     "completion_tokens": 900,
+     "total_tokens": 22000,
+     "cost_in_usd_ticks": 123456789,
+     "prompt_tokens_details": {
+      "cached_tokens": 15000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 1100
+     }
+    }
+   },
+   "prices": {
+    "cache_read_input_token_cost": 2e-07,
+    "cache_read_input_token_cost_above_200k_tokens": 4e-07,
+    "cache_read_input_token_cost_above_200k_tokens_batches": 3.2e-07,
+    "cache_read_input_token_cost_batches": 1.6e-07,
+    "input_cost_per_image_token": 1.25e-06,
+    "input_cost_per_token": 1.25e-06,
+    "input_cost_per_token_above_200k_tokens": 2.5e-06,
+    "input_cost_per_token_above_200k_tokens_batches": 2e-06,
+    "input_cost_per_token_batches": 1e-06,
+    "output_cost_per_token": 2.5e-06,
+    "output_cost_per_token_above_200k_tokens": 5e-06,
+    "output_cost_per_token_above_200k_tokens_batches": 4e-06,
+    "output_cost_per_token_batches": 2e-06
+   },
+   "cost": "0.0123456789"
+  },
+  {
+   "name": "deepseek deepseek-v4-pro: at peak",
+   "provider": "deepseek",
+   "model": "deepseek-v4-pro",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "deepseek-v4-pro",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 30000,
+     "completion_tokens": 2000,
+     "total_tokens": 32000,
+     "prompt_cache_hit_tokens": 25000,
+     "prompt_cache_miss_tokens": 5000,
+     "prompt_tokens_details": {
+      "cached_tokens": 25000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 1500
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 0.0,
+    "cache_read_input_token_cost": 4.4e-08,
+    "input_cost_per_token": 1.32e-06,
+    "off_peak_pricing": {
+     "cache_read_input_token_cost": 2.2e-08,
+     "input_cost_per_token": 6.6e-07,
+     "output_cost_per_token": 1.98e-06,
+     "windows": [
+      {
+       "hours_utc": [
+        "00:00-01:00",
+        "04:00-06:00",
+        "10:00-00:00"
+       ],
+       "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      },
+      {
+       "hours_utc": "00:00-00:00",
+       "weekdays": [
+        6,
+        7
+       ]
+      }
+     ]
+    },
+    "output_cost_per_token": 3.96e-06
+   },
+   "cost": "0.01562"
+  },
+  {
+   "name": "deepseek deepseek-v4-pro: off-peak",
+   "provider": "deepseek",
+   "model": "deepseek-v4-pro",
+   "at": "2026-12-15T12:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "deepseek-v4-pro",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 30000,
+     "completion_tokens": 2000,
+     "total_tokens": 32000,
+     "prompt_cache_hit_tokens": 25000,
+     "prompt_cache_miss_tokens": 5000,
+     "prompt_tokens_details": {
+      "cached_tokens": 25000
+     },
+     "completion_tokens_details": {
+      "reasoning_tokens": 1500
+     }
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 0.0,
+    "cache_read_input_token_cost": 4.4e-08,
+    "input_cost_per_token": 1.32e-06,
+    "off_peak_pricing": {
+     "cache_read_input_token_cost": 2.2e-08,
+     "input_cost_per_token": 6.6e-07,
+     "output_cost_per_token": 1.98e-06,
+     "windows": [
+      {
+       "hours_utc": [
+        "00:00-01:00",
+        "04:00-06:00",
+        "10:00-00:00"
+       ],
+       "weekdays": [
+        1,
+        2,
+        3,
+        4,
+        5
+       ]
+      },
+      {
+       "hours_utc": "00:00-00:00",
+       "weekdays": [
+        6,
+        7
+       ]
+      }
+     ]
+    },
+    "output_cost_per_token": 3.96e-06
+   },
+   "cost": "0.00781"
+  },
+  {
+   "name": "deepseek deepseek-chat: read from the cache",
+   "provider": "deepseek",
+   "model": "deepseek-chat",
+   "at": "2026-12-15T09:00:00Z",
+   "answer": {
+    "id": "chatcmpl-1",
+    "object": "chat.completion",
+    "created": 1765789200,
+    "model": "deepseek-chat",
+    "choices": [
+     {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+       "role": "assistant",
+       "content": "Done."
+      }
+     }
+    ],
+    "usage": {
+     "prompt_tokens": 8000,
+     "completion_tokens": 500,
+     "total_tokens": 8500,
+     "prompt_cache_hit_tokens": 6000,
+     "prompt_cache_miss_tokens": 2000
+    }
+   },
+   "prices": {
+    "cache_creation_input_token_cost": 0.0,
+    "cache_read_input_token_cost": 2.8e-08,
+    "input_cost_per_token": 2.8e-07,
+    "output_cost_per_token": 4.2e-07
+   },
+   "cost": "0.000938"
+  }
+ ]
+}

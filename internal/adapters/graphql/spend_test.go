@@ -77,14 +77,19 @@ func spending(number int64) func(f *orgFixture) *auth.Authentication {
 func TestRecordTaskSpend(t *testing.T) {
 	record := func(id string, input, output string) func(*orgFixture) string {
 		return onProvider(true, func(*orgFixture) string {
-			return `mutation { recordTaskSpend(input: {id: "` + id + `", model: "a-model", inputTokens: ` + input + `, outputTokens: ` + output + `}) { spentUSD inputTokens outputTokens cap ended } }`
+			return `mutation { recordTaskSpend(input: {id: "` + id + `", model: "a-model", inputTokens: ` + input + `, outputTokens: ` + output + `}) { spentUSD inputTokens cacheReadTokens cacheWriteTokens outputTokens cap ended } }`
 		})
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a call", viewer: spending(1), document: record(uuid.NewString(), "100000", "10000"),
-			want: []string{`"recordTaskSpend":{"spentUSD":"0.45","inputTokens":100000,"outputTokens":10000,"cap":"8.00","ended":false}`}},
+			want: []string{`"recordTaskSpend":{"spentUSD":"0.45","inputTokens":100000,"cacheReadTokens":0,"cacheWriteTokens":0,"outputTokens":10000,"cap":"8.00","ended":false}`}},
 		{name: "the call that reaches the cap", viewer: spending(1), document: record(uuid.NewString(), "0", "600000"),
 			want: []string{`"spentUSD":"9.00"`, `"ended":true`}},
+		{name: "cache tokens, at the provider's cost", viewer: spending(1), document: record(uuid.NewString(), `10, cacheReadTokens: 4, cacheWriteTokens: 2`,
+			`1, reasoningTokens: 1, costUSD: "0.5"`),
+			want: []string{`"recordTaskSpend":{"spentUSD":"0.50","inputTokens":10,"cacheReadTokens":4,"cacheWriteTokens":2,"outputTokens":1,"cap":"8.00","ended":false}`}},
+		{name: "a cost that isn't an amount", viewer: spending(1), document: record(uuid.NewString(), "1", `1, costUSD: "half"`), wantCode: "BAD_USER_INPUT",
+			wantReason: "spend.cost_invalid"},
 		{name: "an ID that isn't one", viewer: spending(1), document: record("x", "1", "1"), wantCode: "BAD_USER_INPUT", wantReason: "spend.id_invalid"},
 		{name: "a task that ended", viewer: working(3), document: record(uuid.NewString(), "1", "1"), wantCode: "CONFLICT", wantReason: "task.ended"},
 		{name: "a person", viewer: maxim, document: record(uuid.NewString(), "1", "1"), wantCode: "FORBIDDEN"},

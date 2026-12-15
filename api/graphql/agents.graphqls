@@ -68,7 +68,12 @@ type ModelSpend {
   provider: String!
   model: String!
   tasks: Int!
+  "The tokens it read, those read from or written to its provider's cache included."
   inputTokens: Int64!
+  "Those of its input tokens read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens written to its provider's cache."
+  cacheWriteTokens: Int64!
   outputTokens: Int64!
   spentUSD: String!
 }
@@ -230,8 +235,12 @@ type Task {
   version: Int!
   "What it spent so far, at its organization's prices, in US dollars such as 0.42."
   spentUSD: String!
-  "The tokens its model read so far."
+  "The tokens its model read so far, those read from or written to its provider's cache included."
   inputTokens: Int64!
+  "Those of its input tokens its model read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens its model wrote to its provider's cache."
+  cacheWriteTokens: Int64!
   "The tokens its model wrote so far."
   outputTokens: Int64!
   "The most it may spend, its agent's cap, in US dollars; null for none. It fails once it reaches it."
@@ -338,10 +347,20 @@ input TaskUsageInput {
   id: ID!
   "The model the call asked, as its provider names it."
   model: String!
-  "The tokens the model read, 0 to 100000000."
+  "The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included."
   inputTokens: Int!
-  "The tokens the model wrote, 0 to 100000000."
+  "Those of its input tokens the model read from its provider's cache; 0 when absent."
+  cacheReadTokens: Int
+  "Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent."
+  cacheWriteTokens: Int
+  "Those of its cache writes kept for an hour, which some providers price apart; 0 when absent."
+  cacheWrite1hTokens: Int
+  "The tokens the model wrote, 0 to 100000000, its reasoning included."
   outputTokens: Int!
+  "Those of its output tokens the model spent reasoning; 0 when absent."
+  reasoningTokens: Int
+  "What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices."
+  costUSD: String
 }
 
 "What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that."
@@ -349,6 +368,10 @@ type TaskSpend {
   "In US dollars, at its organization's prices, such as 0.42."
   spentUSD: String!
   inputTokens: Int64!
+  "Those of its input tokens read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens written to its provider's cache."
+  cacheWriteTokens: Int64!
   outputTokens: Int64!
   "The most it may spend, in US dollars; null for none."
   cap: String

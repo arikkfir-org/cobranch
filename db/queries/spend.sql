@@ -14,14 +14,18 @@ SELECT input_price, output_price FROM models WHERE org_id = @org_id AND provider
 
 -- InsertSpend records a call of a task's model, unless the task has it under that ID.
 -- name: InsertSpend :execrows
-INSERT INTO task_spend (task_id, id, org_id, agent_id, provider, model, input_tokens, output_tokens, cost)
-VALUES (@task_id, @id, @org_id, @agent_id, @provider, @model, @input_tokens, @output_tokens, @cost)
+INSERT INTO task_spend (task_id, id, org_id, agent_id, provider, model, input_tokens, output_tokens, cache_read_tokens,
+    cache_write_tokens, cost)
+VALUES (@task_id, @id, @org_id, @agent_id, @provider, @model, @input_tokens, @output_tokens, @cache_read_tokens,
+    @cache_write_tokens, @cost)
 ON CONFLICT (task_id, id) DO NOTHING;
 
--- TaskSpent answers what a task spent, and the tokens its model read and wrote.
+-- TaskSpent answers what a task spent, the tokens its model read and wrote, and those of them it read from its
+-- provider's cache and wrote to it.
 -- name: TaskSpent :one
 SELECT coalesce(sum(cost), 0)::bigint AS spent, coalesce(sum(input_tokens), 0)::bigint AS input_tokens,
-    coalesce(sum(output_tokens), 0)::bigint AS output_tokens
+    coalesce(sum(output_tokens), 0)::bigint AS output_tokens, coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens,
+    coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens
 FROM task_spend WHERE task_id = @task_id;
 
 -- MarkCapReached records that a task failed on reaching its agent's cap.
@@ -67,15 +71,18 @@ GROUP BY ag.principal_id, p.username
 ORDER BY lower(ag.name), ag.principal_id;
 
 -- ModelSpend answers each of an organization's models, and each other model its tasks' calls asked in [since, until),
--- by provider and name, with what those calls read, wrote and cost and how many tasks made them.
+-- by provider and name, with what those calls read, of it from the provider's cache and to it, wrote and cost and how
+-- many tasks made them.
 -- name: ModelSpend :many
 SELECT coalesce(m.provider, c.provider)::text AS provider, coalesce(m.model, c.model)::text AS model,
     coalesce(c.tasks, 0)::bigint AS tasks, coalesce(c.input_tokens, 0)::bigint AS input_tokens,
-    coalesce(c.output_tokens, 0)::bigint AS output_tokens, coalesce(c.spent, 0)::bigint AS spent
+    coalesce(c.output_tokens, 0)::bigint AS output_tokens, coalesce(c.cache_read_tokens, 0)::bigint AS cache_read_tokens,
+    coalesce(c.cache_write_tokens, 0)::bigint AS cache_write_tokens, coalesce(c.spent, 0)::bigint AS spent
 FROM (SELECT md.provider, md.model FROM models md WHERE md.org_id = @org_id) m
     FULL JOIN (
         SELECT s.provider, s.model, count(DISTINCT s.task_id)::bigint AS tasks,
             sum(s.input_tokens)::bigint AS input_tokens, sum(s.output_tokens)::bigint AS output_tokens,
+            sum(s.cache_read_tokens)::bigint AS cache_read_tokens, sum(s.cache_write_tokens)::bigint AS cache_write_tokens,
             sum(s.cost)::bigint AS spent
         FROM task_spend s
         WHERE s.org_id = @org_id AND s.created_at >= @since AND s.created_at < @until

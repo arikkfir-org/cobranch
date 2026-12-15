@@ -61,13 +61,32 @@ func capOrClear(ctx context.Context, field graphql.Omittable[*string]) (*agents.
 	return &u, err
 }
 
-// usage is a reported call as the domain takes it, or a BAD_USER_INPUT error for an ID that isn't one.
+// usage is a reported call as the domain takes it, its absent counts 0, or a BAD_USER_INPUT error for an ID or a cost
+// that isn't one.
 func usage(ctx context.Context, in TaskUsageInput) (agents.Usage, error) {
 	id, err := uuid.Parse(in.ID)
 	if err != nil {
 		return agents.Usage{}, refuse(ctx, badUserInput, "spend.id_invalid", "not an ID")
 	}
-	return agents.Usage{ID: id, Model: in.Model, InputTokens: int64(in.InputTokens), OutputTokens: int64(in.OutputTokens)}, nil
+	u := agents.Usage{ID: id, Model: in.Model, InputTokens: int64(in.InputTokens), CacheReadTokens: count(in.CacheReadTokens),
+		CacheWriteTokens: count(in.CacheWriteTokens), CacheWrite1hTokens: count(in.CacheWrite1hTokens), OutputTokens: int64(in.OutputTokens),
+		ReasoningTokens: count(in.ReasoningTokens)}
+	if in.CostUsd != nil {
+		cost, err := parseUSD(ctx, *in.CostUsd, "spend.cost_invalid")
+		if err != nil {
+			return agents.Usage{}, err
+		}
+		u.ProviderCost = &cost
+	}
+	return u, nil
+}
+
+// count is the tokens an optional count names, 0 when absent.
+func count(n *int) int64 {
+	if n == nil {
+		return 0
+	}
+	return int64(*n)
 }
 
 // organizationSpend is what the agents spent in month, as the API shows it.
@@ -82,6 +101,7 @@ func organizationSpend(month agents.Month, r agents.Report) *OrganizationSpend {
 			return out
 		}),
 		Models: mapAll(r.Models, func(m agents.ModelSpend) *ModelSpend {
-			return &ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: int(m.TaskCount), InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, SpentUsd: m.Spent.String()}
+			return &ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: int(m.TaskCount), InputTokens: m.InputTokens, CacheReadTokens: m.CacheReadTokens,
+				CacheWriteTokens: m.CacheWriteTokens, OutputTokens: m.OutputTokens, SpentUsd: m.Spent.String()}
 		})}
 }

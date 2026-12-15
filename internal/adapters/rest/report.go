@@ -45,6 +45,7 @@ func organizationSpend(month agents.Month, r agents.Report) OrganizationSpend {
 			return out
 		}),
 		Models: mapAll(r.Models, func(m agents.ModelSpend) ModelSpend {
-			return ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: m.TaskCount, InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, SpentUSD: usd(m.Spent)}
+			return ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: m.TaskCount, InputTokens: m.InputTokens, CacheReadTokens: m.CacheReadTokens,
+				CacheWriteTokens: m.CacheWriteTokens, OutputTokens: m.OutputTokens, SpentUSD: usd(m.Spent)}
 		})}
 }

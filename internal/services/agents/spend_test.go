@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -67,25 +68,26 @@ func TestUSDString(t *testing.T) {
 
 func TestCost(t *testing.T) {
 	t.Parallel()
-	priced := agents.Model{InputPrice: 3_000_000, OutputPrice: 15_000_000} // $3 and $15 a million tokens
+	priced := agents.PricesPerMillion(3_000_000, 15_000_000) // $3 and $15 a million tokens
 	tests := []struct {
 		name          string
-		model         agents.Model
+		prices        agents.Prices
 		input, output int64
 		want          agents.USD
 	}{
-		{name: "nothing", model: priced, want: 0},
-		{name: "a million of each", model: priced, input: 1_000_000, output: 1_000_000, want: 18_000_000},
-		{name: "a call", model: priced, input: 12_000, output: 800, want: 48_000},
-		{name: "a token rounds up", model: priced, input: 1, want: 3},
-		{name: "a part of a millionth rounds up", model: agents.Model{InputPrice: 1}, input: 1, want: 1},
-		{name: "unpriced", model: agents.Model{}, input: 1_000_000, output: 1_000_000, want: 0},
-		{name: "the most", model: agents.Model{InputPrice: agents.MaxPrice, OutputPrice: agents.MaxPrice}, input: agents.MaxTokens,
+		{name: "nothing", prices: priced, want: 0},
+		{name: "a million of each", prices: priced, input: 1_000_000, output: 1_000_000, want: 18_000_000},
+		{name: "a call", prices: priced, input: 12_000, output: 800, want: 48_000},
+		{name: "a token rounds up", prices: priced, input: 1, want: 3},
+		{name: "a part of a millionth rounds up", prices: agents.PricesPerMillion(1, 0), input: 1, want: 1},
+		{name: "unpriced", prices: agents.Prices{}, input: 1_000_000, output: 1_000_000, want: 0},
+		{name: "the most", prices: agents.PricesPerMillion(agents.MaxPrice, agents.MaxPrice), input: agents.MaxTokens,
 			output: agents.MaxTokens, want: 2_000_000_000_000},
-		{name: "past what an amount holds", model: agents.Model{InputPrice: math.MaxInt64}, input: math.MaxInt64, want: math.MaxInt64},
+		{name: "past what an amount holds", prices: agents.PricesPerMillion(math.MaxInt64, 0), input: math.MaxInt64, want: math.MaxInt64},
 	}
 	for _, tt := range tests {
-		if got := tt.model.Cost(tt.input, tt.output); got != tt.want {
+		u := agents.Usage{InputTokens: tt.input, OutputTokens: tt.output}
+		if got := tt.prices.Cost("anthropic", u, time.Time{}); got != tt.want {
 			t.Errorf("%s: Cost(%d, %d) = %d, want %d", tt.name, tt.input, tt.output, got, tt.want)
 		}
 	}
@@ -290,6 +292,9 @@ func TestRecordSpend(t *testing.T) {
 		{name: "a call once it ended", ctx: mine, viewer: agent, usage: agents.Usage{ID: uuid.New(), Model: "a-model", InputTokens: 1}, want: agents.ErrEnded},
 		{name: "another task's token reports for its own", ctx: theirs, viewer: agent, usage: agents.Usage{ID: first, Model: "a-model", InputTokens: 1},
 			wantSpend: agents.Spend{Spent: 3, InputTokens: 1, Cap: 1_000_000}},
+		{name: "cache tokens, at the provider's cost", ctx: theirs, viewer: agent, usage: agents.Usage{ID: second, Model: "a-model", InputTokens: 10,
+			CacheReadTokens: 4, CacheWriteTokens: 2, OutputTokens: 1, ReasoningTokens: 1, ProviderCost: new(agents.USD(7))},
+			wantSpend: agents.Spend{Spent: 10, InputTokens: 11, CacheReadTokens: 4, CacheWriteTokens: 2, OutputTokens: 1, Cap: 1_000_000}},
 	}
 	for _, tt := range tests {
 		got, err := f.service.RecordSpend(tt.ctx, tt.viewer, tt.usage)
@@ -303,5 +308,35 @@ func TestRecordSpend(t *testing.T) {
 	ended, err := f.service.Task(context.Background(), f.mel, f.org, task.Number)
 	if err != nil || ended.State != agents.TaskFailed || ended.Reason != "It spent $1.00, reaching its cap of $1.00 a task." || ended.Spent != 1_000_000 {
 		t.Errorf("Task() = %+v, %v; want it failed at its cap", ended, err)
+	}
+}
+
+func TestValidateUsage(t *testing.T) {
+	t.Parallel()
+	call := uuid.New()
+	tests := []struct {
+		name  string
+		usage agents.Usage
+		want  error
+	}{
+		{name: "every kind", usage: agents.Usage{ID: call, Model: "a-model", InputTokens: 10, CacheReadTokens: 4, CacheWriteTokens: 6,
+			CacheWrite1hTokens: 6, OutputTokens: 3, ReasoningTokens: 3, ProviderCost: new(agents.USD(0))}},
+		{name: "a kind below 0", usage: agents.Usage{ID: call, Model: "a-model", InputTokens: 1, CacheReadTokens: -1}, want: invalid("spend.tokens_invalid")},
+		{name: "a kind past the most", usage: agents.Usage{ID: call, Model: "a-model", ReasoningTokens: agents.MaxTokens + 1},
+			want: invalid("spend.tokens_invalid")},
+		{name: "cache tokens past those read", usage: agents.Usage{ID: call, Model: "a-model", InputTokens: 5, CacheReadTokens: 3, CacheWriteTokens: 3},
+			want: invalid("spend.tokens_invalid")},
+		{name: "hour-long writes past the writes", usage: agents.Usage{ID: call, Model: "a-model", InputTokens: 5, CacheWriteTokens: 2, CacheWrite1hTokens: 3},
+			want: invalid("spend.tokens_invalid")},
+		{name: "reasoning past the output", usage: agents.Usage{ID: call, Model: "a-model", OutputTokens: 1, ReasoningTokens: 2},
+			want: invalid("spend.tokens_invalid")},
+		{name: "a cost below 0", usage: agents.Usage{ID: call, Model: "a-model", ProviderCost: new(agents.USD(-1))}, want: invalid("spend.cost_invalid")},
+		{name: "a cost past the most", usage: agents.Usage{ID: call, Model: "a-model", ProviderCost: new(agents.MaxCap + 1)},
+			want: invalid("spend.cost_invalid")},
+	}
+	for _, tt := range tests {
+		if err := agents.ValidateUsage(tt.usage); !is(err, tt.want) {
+			t.Errorf("%s: ValidateUsage() = %v, want %v", tt.name, err, tt.want)
+		}
 	}
 }
