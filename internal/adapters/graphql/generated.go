@@ -966,9 +966,11 @@ type ComplexityRoot struct {
 		Agents          func(childComplexity int) int
 		CacheReadPrice  func(childComplexity int) int
 		CacheWritePrice func(childComplexity int) int
+		CreatedAt       func(childComplexity int) int
+		CreatedBy       func(childComplexity int) int
+		Default         func(childComplexity int) int
 		DeprecationDate func(childComplexity int) int
 		InputPrice      func(childComplexity int) int
-		IsDefault       func(childComplexity int) int
 		Listed          func(childComplexity int) int
 		MaxInputTokens  func(childComplexity int) int
 		MaxOutputTokens func(childComplexity int) int
@@ -1071,6 +1073,7 @@ type ComplexityRoot struct {
 		RecordTaskSpend             func(childComplexity int, input TaskUsageInput) int
 		Redeliver                   func(childComplexity int, repositoryID string, environmentID string) int
 		RemoveMember                func(childComplexity int, organizationID string, userID string) int
+		RemoveModel                 func(childComplexity int, organizationID string, provider string, model string, expectedVersion *int) int
 		RemoveModelProvider         func(childComplexity int, organizationID string, provider string, expectedVersion *int) int
 		ReplaceWebhookSigningSecret func(childComplexity int, organizationID string, id string) int
 		RequestReview               func(childComplexity int, repositoryID string, branch string, agent *string) int
@@ -1887,6 +1890,7 @@ type MutationResolver interface {
 	SetModelProvider(ctx context.Context, organizationID string, provider string, secretID string, expectedVersion *int) (*ModelProvider, error)
 	RemoveModelProvider(ctx context.Context, organizationID string, provider string, expectedVersion *int) (bool, error)
 	SetModel(ctx context.Context, organizationID string, provider string, model string, input ModelInput, expectedVersion *int) (*Model, error)
+	RemoveModel(ctx context.Context, organizationID string, provider string, model string, expectedVersion *int) (bool, error)
 	RecordTaskSpend(ctx context.Context, input TaskUsageInput) (*TaskSpend, error)
 	AssignTask(ctx context.Context, organizationID string, input TaskInput) (*Task, error)
 	CancelTask(ctx context.Context, organizationID string, number int, expectedVersion *int) (*Task, error)
@@ -6013,6 +6017,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Model.CacheWritePrice(childComplexity), true
+	case "Model.createdAt":
+		if e.ComplexityRoot.Model.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.CreatedAt(childComplexity), true
+	case "Model.createdBy":
+		if e.ComplexityRoot.Model.CreatedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.CreatedBy(childComplexity), true
+	case "Model.default":
+		if e.ComplexityRoot.Model.Default == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.Default(childComplexity), true
 	case "Model.deprecationDate":
 		if e.ComplexityRoot.Model.DeprecationDate == nil {
 			break
@@ -6025,12 +6047,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Model.InputPrice(childComplexity), true
-	case "Model.isDefault":
-		if e.ComplexityRoot.Model.IsDefault == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Model.IsDefault(childComplexity), true
 	case "Model.listed":
 		if e.ComplexityRoot.Model.Listed == nil {
 			break
@@ -6937,6 +6953,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RemoveMember(childComplexity, args["organizationID"].(string), args["userID"].(string)), true
+	case "Mutation.removeModel":
+		if e.ComplexityRoot.Mutation.RemoveModel == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_removeModel_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RemoveModel(childComplexity, args["organizationID"].(string), args["provider"].(string), args["model"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.removeModelProvider":
 		if e.ComplexityRoot.Mutation.RemoveModelProvider == nil {
 			break
@@ -11231,9 +11258,11 @@ type Model {
   "Whether the catalog's source still lists it. One it no longer does shows while the organization's agents run on it, at its last prices, and no agent newly picks it."
   listed: Boolean!
   "Whether a new agent starts on it; the organization has at most one, which the catalog lists."
-  isDefault: Boolean!
+  default: Boolean!
   "The organization's agents that run on it, by name."
   agents: [PrincipalRef!]!
+  createdBy: PrincipalRef @deprecated(reason: "Always null: the catalog, not a person, adds a model. Removed after 2027-03-15.")
+  createdAt: Time! @deprecated(reason: "The same as updatedAt: the catalog, not a person, adds a model. Removed after 2027-03-15.")
   "When the catalog last changed it."
   updatedAt: Time!
   "Counts the changes of the catalog's row from 1: a change names it as expectedVersion to refuse one made from another version of it."
@@ -11456,8 +11485,10 @@ input AgentPatch {
 
 "Whether a model is the organization's default; the installation's catalog sets the rest."
 input ModelInput {
-  "Whether a new agent starts on it."
-  isDefault: Boolean!
+  inputPrice: String @deprecated(reason: "The installation's catalog sets a model's prices: one other than the catalog's is refused (BAD_USER_INPUT, model.price_read_only). Removed after 2027-03-15.")
+  outputPrice: String @deprecated(reason: "The installation's catalog sets a model's prices: one other than the catalog's is refused (BAD_USER_INPUT, model.price_read_only). Removed after 2027-03-15.")
+  "Whether a new agent starts on it; null for not."
+  default: Boolean
 }
 
 "A call of a task's model, as the model proxy of its pod reports it."
@@ -11537,6 +11568,7 @@ extend type Mutation {
   removeModelProvider(organizationID: ID!, provider: String!, expectedVersion: Int): Boolean!
   "Makes one of the organization's models its default, which a new agent starts on, or stops it being so, and answers it; takes org.manage. Making it the default makes the one before it no longer so. A model that isn't one of the organization's is refused (NOT_FOUND, model.not_found), and making one the catalog no longer lists the default (BAD_USER_INPUT, model.unlisted); with expectedVersion, so is a model at another version (CONFLICT, precondition.failed)."
   setModel(organizationID: ID!, provider: String!, model: String!, input: ModelInput!, expectedVersion: Int): Model!
+  removeModel(organizationID: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean! @deprecated(reason: "The installation's catalog keeps an organization's models, so it is refused (CONFLICT, model.catalog_kept): removing their provider removes them. Removed after 2027-03-15.")
   "Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; any other credential is refused (FORBIDDEN). Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended is refused (CONFLICT, task.ended)."
   recordTaskSpend(input: TaskUsageInput!): TaskSpend!
   "Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (BAD_USER_INPUT, agent.elsewhere), and a retired one takes none (BAD_USER_INPUT, agent.retired)."
@@ -17285,10 +17317,14 @@ func (ec *executionContext) childFields_Model(ctx context.Context, field graphql
 		return ec.fieldContext_Model_deprecationDate(ctx, field)
 	case "listed":
 		return ec.fieldContext_Model_listed(ctx, field)
-	case "isDefault":
-		return ec.fieldContext_Model_isDefault(ctx, field)
+	case "default":
+		return ec.fieldContext_Model_default(ctx, field)
 	case "agents":
 		return ec.fieldContext_Model_agents(ctx, field)
+	case "createdBy":
+		return ec.fieldContext_Model_createdBy(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Model_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_Model_updatedAt(ctx, field)
 	case "version":
@@ -21016,6 +21052,44 @@ func (ec *executionContext) field_Mutation_removeModelProvider_args(ctx context.
 		return nil, err
 	}
 	args["expectedVersion"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_removeModel_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "provider",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["provider"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "model",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["model"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg3
 	return args, nil
 }
 
@@ -39720,16 +39794,16 @@ func (ec *executionContext) fieldContext_Model_listed(_ context.Context, field g
 	return graphql.NewScalarFieldContext("Model", field, false, false, "Boolean")
 }
 
-func (ec *executionContext) _Model_isDefault(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+func (ec *executionContext) _Model_default(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Model_isDefault(ctx, field)
+			return ec.fieldContext_Model_default(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.IsDefault, nil
+			return obj.Default, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -39739,7 +39813,7 @@ func (ec *executionContext) _Model_isDefault(ctx context.Context, field graphql.
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Model_isDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Model_default(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Model", field, false, false, "Boolean")
 }
 
@@ -39773,6 +39847,61 @@ func (ec *executionContext) fieldContext_Model_agents(_ context.Context, field g
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Model_createdBy(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_createdBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PrincipalRef) graphql.Marshaler {
+			return ec.marshalOPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPrincipalRef(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Model_createdBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Model",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PrincipalRef(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Model_createdAt(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Model_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Model", field, false, false, "Time")
 }
 
 func (ec *executionContext) _Model_updatedAt(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
@@ -40896,6 +41025,50 @@ func (ec *executionContext) fieldContext_Mutation_setModel(ctx context.Context, 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_setModel_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_removeModel(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_removeModel(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RemoveModel(ctx, fc.Args["organizationID"].(string), fc.Args["provider"].(string), fc.Args["model"].(string), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_removeModel(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_removeModel_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -61799,20 +61972,34 @@ func (ec *executionContext) unmarshalInputModelInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"isDefault"}
+	fieldsInOrder := [...]string{"inputPrice", "outputPrice", "default"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "isDefault":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
-			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+		case "inputPrice":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("inputPrice"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.IsDefault = data
+			it.InputPrice = data
+		case "outputPrice":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("outputPrice"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OutputPrice = data
+		case "default":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("default"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Default = data
 		}
 	}
 	return it, nil
@@ -69278,13 +69465,23 @@ func (ec *executionContext) _Model(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "isDefault":
-			out.Values[i] = ec._Model_isDefault(ctx, field, obj)
+		case "default":
+			out.Values[i] = ec._Model_default(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		case "agents":
 			out.Values[i] = ec._Model_agents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdBy":
+			out.Values[i] = ec._Model_createdBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._Model_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -69578,6 +69775,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "setModel":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_setModel(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "removeModel":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_removeModel(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

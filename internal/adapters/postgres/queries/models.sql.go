@@ -403,6 +403,18 @@ func (q *Queries) SetDefaultModel(ctx context.Context, provider *string, model *
 	return err
 }
 
+const shareDefaultModelProvider = `-- name: ShareDefaultModelProvider :exec
+SELECT p.version FROM model_providers p JOIN organizations o ON o.id = p.org_id AND p.provider = o.default_provider
+WHERE o.id = $1 FOR SHARE OF p
+`
+
+// ShareDefaultModelProvider holds the provider of an organization's default model against removal until the
+// transaction ends, when it has one.
+func (q *Queries) ShareDefaultModelProvider(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, shareDefaultModelProvider, orgID)
+	return err
+}
+
 const shareModelCatalog = `-- name: ShareModelCatalog :exec
 SELECT pg_advisory_xact_lock_shared(hashtextextended('cobranch.model_catalog', 0))
 `

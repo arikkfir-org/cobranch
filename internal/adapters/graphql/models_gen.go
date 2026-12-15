@@ -1568,9 +1568,11 @@ type Model struct {
 	// Whether the catalog's source still lists it. One it no longer does shows while the organization's agents run on it, at its last prices, and no agent newly picks it.
 	Listed bool `json:"listed"`
 	// Whether a new agent starts on it; the organization has at most one, which the catalog lists.
-	IsDefault bool `json:"isDefault"`
+	Default bool `json:"default"`
 	// The organization's agents that run on it, by name.
-	Agents []*PrincipalRef `json:"agents"`
+	Agents    []*PrincipalRef `json:"agents"`
+	CreatedBy *PrincipalRef   `json:"createdBy,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
 	// When the catalog last changed it.
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Counts the changes of the catalog's row from 1: a change names it as expectedVersion to refuse one made from another version of it.
@@ -1579,8 +1581,10 @@ type Model struct {
 
 // Whether a model is the organization's default; the installation's catalog sets the rest.
 type ModelInput struct {
-	// Whether a new agent starts on it.
-	IsDefault bool `json:"isDefault"`
+	InputPrice  *string `json:"inputPrice,omitempty"`
+	OutputPrice *string `json:"outputPrice,omitempty"`
+	// Whether a new agent starts on it; null for not.
+	Default *bool `json:"default,omitempty"`
 }
 
 // A model provider an organization added, one the installation knows, with the organization's own secret that holds its API key. An agent on one of its models must read that secret for its tasks to run.

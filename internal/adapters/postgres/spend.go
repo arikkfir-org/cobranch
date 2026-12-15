@@ -133,11 +133,18 @@ func findModel(ctx context.Context, q *queries.Queries, orgID uuid.UUID, provide
 
 // SetDefaultModel makes one of the models Models lists the organization's default for actor, or leaves it with none
 // if the model is its default and isDefault is false, at the model's version or at any version for agents.AnyVersion,
-// holding the catalog against a sync meanwhile; agents.ErrChanged, and a validation error for a model the catalog no
-// longer lists made the default (agents.Store).
+// holding its provider against removal and the catalog against a sync meanwhile, after the organization, as every
+// change of its default does; agents.ErrChanged, and a validation error for a model the catalog no longer lists made
+// the default (agents.Store).
 func (s *AgentStore) SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, version int64) (agents.Model, error) {
 	var out agents.Model
 	err := s.db.In(orgID).Transact(ctx, "setting the default model", actor, func(ctx context.Context, q *queries.Queries) error {
+		if _, err := q.LockOrganization(ctx, orgID); err != nil {
+			return fmt.Errorf("locking the organization: %w", notFound(err))
+		}
+		if _, err := q.ShareModelProvider(ctx, orgID, provider); err != nil {
+			return fmt.Errorf("holding model provider %s: %w", provider, notFound(err))
+		}
 		if err := q.ShareModelCatalog(ctx); err != nil {
 			return fmt.Errorf("holding the model catalog: %w", err)
 		}
@@ -148,7 +155,7 @@ func (s *AgentStore) SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID
 		case version >= 0 && version != m.Version:
 			return agents.ErrChanged
 		case isDefault && !m.Listed:
-			return &orgs.ValidationError{Field: "isDefault", Code: "model.unlisted",
+			return &orgs.ValidationError{Field: "default", Code: "model.unlisted",
 				Message: "the catalog no longer lists this model, so no new agent may start on it"}
 		case isDefault:
 			err = q.SetDefaultModel(ctx, &provider, &name, orgID)
@@ -158,7 +165,7 @@ func (s *AgentStore) SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID
 		if err != nil {
 			return fmt.Errorf("setting the default model to %s of %s: %w", name, provider, err)
 		}
-		details := map[string]any{"provider": provider, "model": name, "isDefault": isDefault}
+		details := map[string]any{"provider": provider, "model": name, "default": isDefault}
 		if err := orgEvent(ctx, q, &orgID, actor, "model.default_set", orgID, details); err != nil {
 			return err
 		}

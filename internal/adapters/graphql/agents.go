@@ -37,6 +37,7 @@ type Agents interface {
 	Transcript(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, after, limit int) ([]agents.Entry, error)
 	Append(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, e agents.Entry) (agents.Entry, bool, error)
 	Models(ctx context.Context, v agents.Viewer, orgID uuid.UUID) ([]agents.Model, error)
+	Model(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string) (agents.Model, error)
 	SetDefaultModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, isDefault bool, version int64) (agents.Model, error)
 	RecordSpend(ctx context.Context, v agents.Viewer, u agents.Usage) (agents.Spend, error)
 	Spend(ctx context.Context, v agents.Viewer, orgID uuid.UUID, since, until time.Time) (agents.Report, error)

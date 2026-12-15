@@ -67,7 +67,7 @@ agents:
     instructions: |                   # standing instructions, as an organization agent's
       Run `python3 tools/check_links.py` and report every broken link.
     image: ghcr.io/acme/site-tools:1.4  # optional; the installation's agents.image by default
-    model: anthropic/claude-opus-5-5  # one of the organization's models
+    model: anthropic/claude-opus-5-5  # one the installation's catalog lists, of a provider the organization added
     permissions: [repo.read, messages.post]   # within main's ceiling; these by default
     secrets:
       SITE_TOKEN: 0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90
@@ -91,16 +91,17 @@ under its name, it comes back.
   `repository.jobs.ceiling`, Automation by default, which now caps everything main's file declares. A push into main
   whose file lists a permission beyond it is refused, naming the line. Without `permissions`: read the repository and
   post messages. It declares no artifact or secret permission: those come from grants, as anyone's.
-- **Its model is one of the organization's.** `model` names a provider the organization added and one of its models, as
-  `provider/model`, or a push into main that names another is refused, naming the line; without `model`, the
-  organization's default model. A task of an agent whose model the organization no longer has fails as it starts, as an
-  organization agent's without a model does today. The organization's spend caps and quotas count its tasks.
+- **Its model is one of the organization's.** `model` names a provider the organization added and a model of it that
+  the installation's catalog lists, as `provider/model`, or the unlisted one the same agent already runs on; a push into
+  main that names another is refused, naming the line; without `model`, the organization's default model. A task of an
+  agent whose model the catalog no longer holds fails as it starts, as an organization agent's without a model does
+  today. The organization's spend caps and quotas count its tasks.
 - **Its secrets work as a job's**: an environment variable from a secret's ID, received only once someone with
   `org.grants.manage` grants the agent Secret reader on the repository or on that secret.
 - **Who starts its tasks:** a member with `agents.assign`, in its repository alone (its issues and branch chats), and
   runs of the repository's jobs. Each task does no more than both the agent and whoever started it may, as today.
 - **Retired, not deleted.** An agent main's file no longer declares takes no new task, holds nothing on its repository,
-  runs on no model (so the organization may remove that model), and its running tasks are cancelled; its principal keeps
+  runs on no model (so a sync may drop that model from the catalog), and its running tasks are cancelled; its principal keeps
   its tasks, commits and audit trail. Declared again under the same name, it comes back, with its username unless
   another took it meanwhile, which refuses the push. The API changes no repository agent: its file does.
 - **The Console lists them** on the repository's Agents page and in Settings › Agents under their repository, read-only,

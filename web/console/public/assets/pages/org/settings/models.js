@@ -99,9 +99,9 @@ function modelsTable(org, models, refresh, fail) {
   const usedBy = (m) => m.agents.length ? h("span", { class: "settings-models-agents" }, m.agents.map((a) =>
     principal(a, { agent: true, org }))) : h("span", { class: "cell-muted" }, "No agent");
   const row = (m) => h("tr", {}, h("td", { class: "cell-mono" }, m.name), h("td", {}, providerName(m.provider)), h("td", {}, usedBy(m)),
-    h("td", {}, m.isDefault ? h("span", { class: "tag tone-info" }, icon("check"), "Default") : m.listed ? "" : h("span", { class: "tag tone-warning" }, "Unlisted")),
-    h("td", { class: "cell-actions" }, m.isDefault || !m.listed ? "" : more("More for " + m.name, [
-      ["Make it the default", "check", () => api("PUT", modelPath(org, m), { isDefault: true }, { "If-Match": `"${m.version}"` }).then(refresh, fail)]])));
+    h("td", {}, m.default ? h("span", { class: "tag tone-info" }, icon("check"), "Default") : m.listed ? "" : h("span", { class: "tag tone-warning" }, "Unlisted")),
+    h("td", { class: "cell-actions" }, m.default || !m.listed ? "" : more("More for " + m.name, [
+      ["Make it the default", "check", () => api("PUT", modelPath(org, m), { default: true }, { "If-Match": `"${m.version}"` }).then(refresh, fail)]])));
   return h("table", { class: "table settings-models" }, h("thead", {}, h("tr", {}, ["Model", "Provider", "Used by", "Default"].map((t) => h("th", {}, t)), h("th", { "aria-label": "Actions" }))),
     h("tbody", {}, models.map(row)));
 }

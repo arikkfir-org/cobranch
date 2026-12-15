@@ -95,11 +95,15 @@ func (s *AgentStore) SetModelProvider(ctx context.Context, actor, orgID uuid.UUI
 	return out, created, err
 }
 
-// RemoveModelProvider removes the provider for actor under its row's lock, with the organization's default model if it
-// is one of the provider's, at version or at any version for agents.AnyVersion; agents.ErrChanged,
-// agents.ErrProviderInUse while agents run on it (agents.Store).
+// RemoveModelProvider removes the provider for actor under its row's lock, after the organization's, with the
+// organization's default model if it is one of the provider's, at version or at any version for agents.AnyVersion;
+// agents.ErrChanged, agents.ErrProviderInUse while agents run on it (agents.Store).
 func (s *AgentStore) RemoveModelProvider(ctx context.Context, actor, orgID uuid.UUID, name string, version int64) error {
 	return s.db.In(orgID).Transact(ctx, "removing the model provider", actor, func(ctx context.Context, q *queries.Queries) error {
+		// The organization first, as every change of its default takes it (SetDefaultModel, a new agent's start on it).
+		if _, err := q.LockOrganization(ctx, orgID); err != nil {
+			return fmt.Errorf("locking the organization: %w", notFound(err))
+		}
 		at, err := q.LockModelProvider(ctx, orgID, name)
 		switch {
 		case err != nil:

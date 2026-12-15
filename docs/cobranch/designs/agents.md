@@ -518,7 +518,7 @@ A message an agent posts links its task’s page, so a reader sees how it got th
 | `GET`, `PUT`, `DELETE /model-providers/{provider}` | `modelProviders`, `setModelProvider`, `removeModelProvider` | `org.read`; `org.manage` |
 | `GET`, `POST /tasks`; `GET /tasks/{n}`; `POST /tasks/{n}/cancel` | `tasks`, `assignTask`, `cancelTask` | `org.read`, and its kind's guard; `agents.assign`; its assigner or `org.principals.manage` |
 | `GET`, `POST /tasks/{n}/transcript`; `GET /tasks/{n}/transcript/{seq}` | `Task.transcript`, `appendTranscriptEntry` | Who reads the task; the task's own token appends |
-| `GET /models`; `GET`, `PUT /models/{provider}/{model}` (the default alone) | `models`, `setModel` | `org.read`; `org.manage` |
+| `GET /models`; `GET`, `PUT /models/{provider}/{model}` (the default alone; `DELETE`, deprecated, is refused) | `models`, `setModel` | `org.read`; `org.manage` |
 | `GET /spend`, a month's spend by agent and by model | `Organization.spend` | `org.read` |
 | `GET /v1/me/task`, outside `/orgs` | `myTask` | A task token, for the task it works |
 | `POST /v1/me/task/spend`, outside `/orgs` | `recordTaskSpend` | A task token, for the task it works; its pod's model proxy reports each turn |

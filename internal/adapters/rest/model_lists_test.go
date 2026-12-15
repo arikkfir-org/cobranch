@@ -61,7 +61,7 @@ func TestModelListsWaitForAChange(t *testing.T) {
 		}, names: func(t *testing.T, body []byte) []string {
 			var out []string
 			for _, m := range decode[ModelList](t, body).Models {
-				if m.IsDefault {
+				if m.Default {
 					out = append(out, m.Name+" (default)")
 					continue
 				}

@@ -3201,10 +3201,11 @@ paths:
       operationId: setModel
       summary: >-
         Makes one of the organization's models its default, which a new agent starts on, in place of the one before
-        it, or leaves the organization with no default if it is the default and isDefault is false. Takes org.manage.
-        The installation's catalog sets a model's prices: a price in the body answers 400 model.price_read_only, and a
-        model the catalog no longer lists, made the default, 400 model.unlisted; one it lacks answers 404. The change
-        names the model's ETag in If-Match; without it, the answer is 428.
+        it, or leaves the organization with no default if it is the default and default is false or absent. Takes
+        org.manage. The installation's catalog sets a model's prices: a price in the body other than the catalog's
+        answers 400 model.price_read_only, and a model the catalog no longer lists, made the default, 400
+        model.unlisted; one it lacks answers 404. The change names the model's ETag in If-Match; without it, the answer
+        is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/provider"
@@ -3215,7 +3216,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ModelDefault"
+              $ref: "#/components/schemas/ModelInput"
       responses:
         "200":
           description: The model as it now is.
@@ -3238,6 +3239,42 @@ paths:
           $ref: "#/components/responses/Problem"
         "428":
           $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeModel
+      deprecated: true
+      summary: >-
+        Deprecated, as the installation's catalog, not the organization, keeps its models: it answers 409
+        model.catalog_kept, with the route's end announced. Removing a provider takes its models with it. Takes
+        org.manage.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/provider"
+        - $ref: "#/components/parameters/modelName"
+        - $ref: "#/components/parameters/ifMatchModel"
+      responses:
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          description: The catalog keeps the model, with the route's end announced.
+          headers:
+            Deprecation:
+              description: When the route was deprecated, as RFC 9745 says.
+              schema:
+                type: string
+            Sunset:
+              description: When the route goes, as RFC 8594 says.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         default:
           $ref: "#/components/responses/Problem"
   /orgs/{org}/spend:
@@ -16698,7 +16735,7 @@ components:
         provider's off-peak hours; Cobranch prices each call of it by kind of token, those tiers and hours included.
         What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after
         the point, such as 3.00.
-      required: [provider, name, inputPrice, cacheReadPrice, cacheWritePrice, outputPrice, listed, isDefault, agents, updatedAt, version]
+      required: [provider, name, inputPrice, cacheReadPrice, cacheWritePrice, outputPrice, listed, default, agents, createdAt, updatedAt, version]
       properties:
         provider:
           type: string
@@ -16736,7 +16773,7 @@ components:
           description: >-
             Whether the catalog's source still lists it. One it no longer does shows while the organization's agents
             run on it, at its last prices, and no agent newly picks it.
-        isDefault:
+        default:
           type: boolean
           description: Whether a new agent starts on it; the organization has at most one, which the catalog lists.
         agents:
@@ -16744,6 +16781,15 @@ components:
           description: The organization's agents that run on it, by name.
           items:
             $ref: "#/components/schemas/Principal"
+        createdBy:
+          $ref: "#/components/schemas/Principal"
+          deprecated: true
+          description: Deprecated, and always left out, as the catalog, not a person, adds a model.
+        createdAt:
+          type: string
+          format: date-time
+          deprecated: true
+          description: Deprecated, and the same as updatedAt, as the catalog, not a person, adds a model.
         updatedAt:
           type: string
           format: date-time
@@ -16764,22 +16810,25 @@ components:
           description: The organization's models, by provider and name.
           items:
             $ref: "#/components/schemas/Model"
-    ModelDefault:
+    ModelInput:
       type: object
-      description: Whether a model is the organization's default.
-      required: [isDefault]
+      description: Whether a model is the organization's default; it replaces what the model had.
       properties:
-        isDefault:
+        default:
           type: boolean
-          description: Whether a new agent starts on it.
+          description: Whether a new agent starts on it; absent for not.
         inputPrice:
           type: string
           deprecated: true
-          description: Refused, 400 model.price_read_only; the installation's catalog sets a model's prices.
+          description: >-
+            Deprecated: the installation's catalog sets a model's prices. Accepted while it is the catalog's input
+            price, refused otherwise, 400 model.price_read_only.
         outputPrice:
           type: string
           deprecated: true
-          description: Refused, 400 model.price_read_only; the installation's catalog sets a model's prices.
+          description: >-
+            Deprecated: the installation's catalog sets a model's prices. Accepted while it is the catalog's output
+            price, refused otherwise, 400 model.price_read_only.
     ModelProviderInput:
       type: object
       description: The secret a provider's API key is in.

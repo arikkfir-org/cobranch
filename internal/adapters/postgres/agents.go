@@ -204,6 +204,14 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 		Instructions: a.Instructions, BuiltIn: a.BuiltIn, CreatedBy: creator}); err != nil {
 		return fmt.Errorf("inserting the agent: %w", err)
 	}
+	// The organization's lock holds its default; these hold the default's provider against removal and its model
+	// against a sync, as a pick does (pickModel).
+	if err := q.ShareDefaultModelProvider(ctx, a.OrgID); err != nil {
+		return fmt.Errorf("holding the provider of the organization's default model: %w", err)
+	}
+	if err := q.ShareModelCatalog(ctx); err != nil {
+		return fmt.Errorf("holding the model catalog: %w", err)
+	}
 	if err := q.StartOnDefaultModel(ctx, a.ID); err != nil {
 		return fmt.Errorf("putting the agent on the organization's default model: %w", err)
 	}

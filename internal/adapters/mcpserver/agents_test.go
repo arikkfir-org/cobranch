@@ -37,7 +37,7 @@ var agentListings = []listedTool{
 	{tool: "remove_model_provider", wantRequired: []string{"ifMatch", "org", "provider"}, wantDestructive: true},
 	{tool: "list_models", wantRequired: []string{"org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "models"},
 	{tool: "get_model", wantRequired: []string{"model", "org", "provider"}, wantOptional: []string{"ifNoneMatch"}, wantReadOnly: true, wantAnswered: "inputPrice"},
-	{tool: "set_model", wantRequired: []string{"ifMatch", "isDefault", "model", "org", "provider"}, wantAnswered: "inputPrice"},
+	{tool: "set_model", wantRequired: []string{"ifMatch", "model", "org", "provider"}, wantOptional: []string{"default"}, wantAnswered: "inputPrice"},
 }
 
 func TestAgentToolsDescribeEveryArgument(t *testing.T) {
@@ -105,8 +105,8 @@ var agentCalls = []toolCall{
 			ifNoneMatch: "*"},
 		wantResult: `{"etag":"\"1\"","name":"anthropic"}`},
 	{name: "a model made the default", tool: "set_model",
-		arguments: map[string]any{"org": "acme", "provider": "anthropic", "model": "claude-opus-5-5", "isDefault": true, "ifMatch": "2"},
-		at:        "PUT /v1/orgs/acme/models/anthropic/claude-opus-5-5", answer: fakeAnswer{status: 200, body: `{"name":"claude-opus-5-5","isDefault":true}`},
-		wantCall:   &seen{method: "PUT", target: "/v1/orgs/acme/models/anthropic/claude-opus-5-5", body: `{"isDefault":true}`, ifMatch: `"2"`},
-		wantResult: `{"isDefault":true,"name":"claude-opus-5-5"}`},
+		arguments: map[string]any{"org": "acme", "provider": "anthropic", "model": "claude-opus-5-5", "default": true, "ifMatch": "2"},
+		at:        "PUT /v1/orgs/acme/models/anthropic/claude-opus-5-5", answer: fakeAnswer{status: 200, body: `{"default":true,"name":"claude-opus-5-5"}`},
+		wantCall:   &seen{method: "PUT", target: "/v1/orgs/acme/models/anthropic/claude-opus-5-5", body: `{"default":true}`, ifMatch: `"2"`},
+		wantResult: `{"default":true,"name":"claude-opus-5-5"}`},
 }

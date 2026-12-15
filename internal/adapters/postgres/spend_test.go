@@ -69,6 +69,67 @@ func TestModelStore(t *testing.T) {
 	checkUnlistedModel(t, f, finder.ID)
 }
 
+// TestModelLocks checks that what puts an agent on a model, or names the organization's default, waits while a sync
+// replaces the catalog or a removal takes the provider, so neither drops what it is about to name.
+func TestModelLocks(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	if _, _, err := f.a.SetModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", f.addSecret(t, uuid.Nil, "key"), agents.NoVersion); err != nil {
+		t.Fatal(err)
+	}
+	catalogued(t, f.pool, listed("anthropic", "a-model", 3_000_000, 15_000_000))
+	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AnyVersion); err != nil {
+		t.Fatal(err)
+	}
+	const syncing = "SELECT pg_advisory_xact_lock(hashtextextended('cobranch.model_catalog', 0))"
+	const removing = "SELECT version FROM model_providers WHERE org_id = $1 AND provider = 'anthropic' FOR UPDATE"
+	newAgent := func(ctx context.Context) error {
+		return f.a.CreateAgent(ctx, f.olivia, agents.Agent{ID: v7(), OrgID: f.acme.ID, Name: "Agent " + v7().String()[28:], CreatedBy: &agents.Principal{ID: f.olivia}})
+	}
+	setDefault := func(ctx context.Context) error {
+		_, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AnyVersion)
+		return err
+	}
+	tests := []struct {
+		name, holder string
+		args         []any
+		run          func(context.Context) error
+	}{
+		{name: "a new agent, while a sync replaces the catalog", holder: syncing, run: newAgent},
+		{name: "a new agent, while its default's provider goes", holder: removing, args: []any{f.acme.ID}, run: newAgent},
+		{name: "the default, while its provider goes", holder: removing, args: []any{f.acme.ID}, run: setDefault},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkWaits(t, f.pool, tt.run, tt.holder, tt.args...) })
+	}
+}
+
+// checkWaits checks that run waits while another transaction holds what holder takes, and succeeds once it lets go.
+func checkWaits(t *testing.T, pool *pgxpool.Pool, run func(context.Context) error, holder string, args ...any) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, holder, args...); err != nil {
+		t.Fatal(err)
+	}
+	waiting, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	err = run(waiting)
+	cancel()
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("while held: %v, want it to wait", err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ctx); err != nil {
+		t.Errorf("once released: %v", err)
+	}
+}
+
 // checkSetDefaultModel checks that Olivia makes a-model, then b-model, Acme's default, in her name, and that neither a
 // stale version nor a model Acme lacks is made one.
 func checkSetDefaultModel(t *testing.T, f *agentFixture) {

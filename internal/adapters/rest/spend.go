@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"cobranch.dev/internal/services/agents"
@@ -32,8 +33,8 @@ func parseUSD(s, field, code string) (agents.USD, error) {
 func model(m agents.Model) Model {
 	out := Model{Provider: m.Provider, Name: m.Name, InputPrice: usd(m.Prices.Input), CacheReadPrice: usd(m.Prices.CacheRead),
 		CacheWritePrice: usd(m.Prices.CacheWrite), OutputPrice: usd(m.Prices.Output), MaxInputTokens: optionalCount(m.MaxInputTokens),
-		MaxOutputTokens: optionalCount(m.MaxOutputTokens), Listed: m.Listed, IsDefault: m.IsDefault,
-		Agents: make([]Principal, 0, len(m.Agents)), UpdatedAt: m.UpdatedAt.UTC(), Version: m.Version}
+		MaxOutputTokens: optionalCount(m.MaxOutputTokens), Listed: m.Listed, Default: m.IsDefault,
+		Agents: make([]Principal, 0, len(m.Agents)), CreatedAt: m.UpdatedAt.UTC(), UpdatedAt: m.UpdatedAt.UTC(), Version: m.Version}
 	if !m.DeprecationDate.IsZero() {
 		out.DeprecationDate = &openapi_types.Date{Time: m.DeprecationDate}
 	}
@@ -113,7 +114,8 @@ func (a api) GetModel(ctx context.Context, req GetModelRequestObject) (GetModelR
 }
 
 // SetModel makes one of the organization's models its default, or stops it being; the catalog sets the rest, so a
-// body that names a price is refused with 400 model.price_read_only.
+// body that names a price other than the catalog's is refused with 400 model.price_read_only. One that names the
+// catalog's is a client written before the catalog, which sent a model's prices with its default.
 func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelResponseObject, error) {
 	v, orgID, _, err := a.agentOrg(ctx, req.Org)
 	if err != nil {
@@ -124,9 +126,12 @@ func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelR
 		return nil, err
 	}
 	if req.Body.InputPrice != nil || req.Body.OutputPrice != nil {
-		return nil, refuse(http.StatusBadRequest, "model.price_read_only", "The installation's catalog sets a model's prices: send isDefault alone.")
+		if err := a.catalogPrices(ctx, v, orgID, req.Provider, req.Model, req.Body.InputPrice, req.Body.OutputPrice); err != nil {
+			return nil, err
+		}
 	}
-	m, err := a.agents.SetDefaultModel(ctx, v, orgID, req.Provider, req.Model, req.Body.IsDefault, version)
+	isDefault := req.Body.Default != nil && *req.Body.Default
+	m, err := a.agents.SetDefaultModel(ctx, v, orgID, req.Provider, req.Model, isDefault, version)
 	if err != nil {
 		return nil, fail(err, "model")
 	}
@@ -135,6 +140,50 @@ func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelR
 		return nil, err
 	}
 	return SetModel200JSONResponse{Body: body, Headers: SetModel200ResponseHeaders{ETag: tag}}, nil
+}
+
+// catalogPrices refuses input and output, the prices a client written before the catalog sends with a model's default,
+// with 400 model.price_read_only unless they are the model's prices in the catalog.
+func (a api) catalogPrices(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) error {
+	m, err := a.agents.Model(ctx, v, orgID, provider, name)
+	if err != nil {
+		return fail(err, "model")
+	}
+	for _, price := range []struct {
+		sent    *string
+		catalog agents.USD
+	}{{input, m.Prices.Input}, {output, m.Prices.Output}} {
+		if price.sent == nil {
+			continue
+		}
+		if sent, err := agents.ParseUSD(*price.sent); err != nil || sent != price.catalog {
+			return refuse(http.StatusBadRequest, "model.price_read_only", "The installation's catalog sets a model's prices: send default alone.")
+		}
+	}
+	return nil
+}
+
+// Deprecated routes announce their end with these headers (RFC 9745 and RFC 8594): removing a model went when the
+// installation's catalog took the organizations' models over, and goes two minor releases later.
+const (
+	modelRemovalDeprecation = "@1797292800" // 2026-12-15
+	modelRemovalSunset      = "Mon, 15 Mar 2027 00:00:00 GMT"
+)
+
+// RemoveModel answers 409 model.catalog_kept for one of the organization's models: deprecated, as the installation's
+// catalog keeps them, and a provider's removal takes its models with it.
+func (a api) RemoveModel(ctx context.Context, req RemoveModelRequestObject) (RemoveModelResponseObject, error) {
+	v, orgID, _, err := a.agentOrg(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := a.agents.Model(ctx, v, orgID, req.Provider, req.Model); err != nil {
+		return nil, fail(err, "model")
+	}
+	deprecation, sunset := modelRemovalDeprecation, modelRemovalSunset
+	return RemoveModel409ApplicationProblemPlusJSONResponse{Headers: RemoveModel409ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset},
+		Body: problem(ctx, http.StatusConflict, "model.catalog_kept",
+			"The installation's catalog keeps an organization's models: removing their provider removes them.")}, nil
 }
 
 // RecordMyTaskSpend records a call of the model of the task the request's task token works, and answers what the task

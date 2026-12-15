@@ -12,12 +12,12 @@ import (
 
 func TestModelQueries(t *testing.T) {
 	models := ofAcme(`models { provider name inputPrice cacheReadPrice cacheWritePrice outputPrice maxInputTokens maxOutputTokens deprecationDate listed ` +
-		`isDefault agents { displayName } version }`)
+		`default agents { displayName } createdBy { displayName } version }`)
 	runOrgCases(t, []orgCase{
 		{name: "as a Member", viewer: maxim, document: onProvider(true, models),
 			want: []string{`"models":[{"provider":"anthropic","name":"a-model","inputPrice":"3.00","cacheReadPrice":"0.30","cacheWritePrice":"3.75",` +
-				`"outputPrice":"15.00","maxInputTokens":200000,"maxOutputTokens":null,"deprecationDate":null,"listed":true,"isDefault":false,` +
-				`"agents":[{"displayName":"Scout"}],"version":1}]`}},
+				`"outputPrice":"15.00","maxInputTokens":200000,"maxOutputTokens":null,"deprecationDate":null,"listed":true,"default":false,` +
+				`"agents":[{"displayName":"Scout"}],"createdBy":null,"version":1}]`}},
 		{name: "none", viewer: maxim, document: models, want: []string{`"models":[]`}},
 		{name: "an agent's cap and a task's spend", viewer: maxim,
 			document: onProvider(true, withScout(`{ organization(slug: "acme") { agent(id: "SCOUT") { cap } task(number: 1) { spentUSD inputTokens outputTokens cap } } }`)),
@@ -36,22 +36,32 @@ func unlisted(document func(*orgFixture) string) func(*orgFixture) string {
 }
 
 func TestModelMutations(t *testing.T) {
-	set := `mutation { setModel(organizationID: "ACME", provider: "anthropic", model: "%m", input: {isDefault: %d}%v) { name isDefault version } }`
-	doc := func(model, isDefault, version string) func(*orgFixture) string {
-		return withScout(strings.NewReplacer("%m", model, "%d", isDefault, "%v", version).Replace(set))
+	set := `mutation { setModel(organizationID: "ACME", provider: "anthropic", model: "%m", input: {%d}%v) { name default version } }`
+	doc := func(model, input, version string) func(*orgFixture) string {
+		return withScout(strings.NewReplacer("%m", model, "%d", input, "%v", version).Replace(set))
 	}
+	remove := `mutation { removeModel(organizationID: "ACME", provider: "anthropic", model: "%m") }`
 	runOrgCases(t, []orgCase{
-		{name: "make it the default", viewer: olivia, document: onProvider(false, doc("a-model", "true", ", expectedVersion: 1")),
-			want: []string{`"setModel":{"name":"a-model","isDefault":true,"version":1}`}},
-		{name: "stop it being the default", viewer: olivia, document: onProvider(false, doc("a-model", "false", "")),
-			want: []string{`"setModel":{"name":"a-model","isDefault":false,"version":1}`}},
-		{name: "from a stale version", viewer: olivia, document: onProvider(false, doc("a-model", "true", ", expectedVersion: 2")),
+		{name: "make it the default", viewer: olivia, document: onProvider(false, doc("a-model", "default: true", ", expectedVersion: 1")),
+			want: []string{`"setModel":{"name":"a-model","default":true,"version":1}`}},
+		{name: "stop it being the default", viewer: olivia, document: onProvider(false, doc("a-model", "default: false", "")),
+			want: []string{`"setModel":{"name":"a-model","default":false,"version":1}`}},
+		{name: "with the catalog's prices, as a client before the catalog sends them", viewer: olivia,
+			document: onProvider(false, doc("a-model", `inputPrice: "3.00", outputPrice: "15", default: true`, "")),
+			want:     []string{`"setModel":{"name":"a-model","default":true,"version":1}`}},
+		{name: "with a price of its own", viewer: olivia, document: onProvider(false, doc("a-model", `inputPrice: "2.00", outputPrice: "15.00", default: true`, "")),
+			wantCode: "BAD_USER_INPUT", wantReason: "model.price_read_only"},
+		{name: "remove, which the catalog does", viewer: olivia, document: onProvider(false, withScout(strings.ReplaceAll(remove, "%m", "a-model"))),
+			wantCode: "CONFLICT", wantReason: "model.catalog_kept"},
+		{name: "remove one the catalog lacks", viewer: olivia, document: onProvider(false, withScout(strings.ReplaceAll(remove, "%m", "b-model"))),
+			wantCode: "NOT_FOUND", wantReason: "model.not_found"},
+		{name: "from a stale version", viewer: olivia, document: onProvider(false, doc("a-model", "default: true", ", expectedVersion: 2")),
 			wantCode: "CONFLICT", wantReason: "precondition.failed"},
-		{name: "one the catalog no longer lists", viewer: olivia, document: unlisted(doc("a-model", "true", "")),
+		{name: "one the catalog no longer lists", viewer: olivia, document: unlisted(doc("a-model", "default: true", "")),
 			wantCode: "BAD_USER_INPUT", wantReason: "model.unlisted"},
-		{name: "one the catalog lacks", viewer: olivia, document: onProvider(false, doc("b-model", "true", "")), wantCode: "NOT_FOUND", wantReason: "model.not_found"},
-		{name: "one of a provider not added", viewer: olivia, document: doc("a-model", "true", ""), wantCode: "NOT_FOUND", wantReason: "model.not_found"},
-		{name: "as a Member", viewer: maxim, document: onProvider(false, doc("a-model", "true", "")), wantCode: "FORBIDDEN"},
+		{name: "one the catalog lacks", viewer: olivia, document: onProvider(false, doc("b-model", "default: true", "")), wantCode: "NOT_FOUND", wantReason: "model.not_found"},
+		{name: "one of a provider not added", viewer: olivia, document: doc("a-model", "default: true", ""), wantCode: "NOT_FOUND", wantReason: "model.not_found"},
+		{name: "as a Member", viewer: maxim, document: onProvider(false, doc("a-model", "default: true", "")), wantCode: "FORBIDDEN"},
 	})
 }
 

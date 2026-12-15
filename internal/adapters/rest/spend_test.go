@@ -19,7 +19,7 @@ func wantModel(version int64, isDefault bool, on ...string) func(*testing.T, *or
 		m := decode[Model](t, body)
 		if m.Provider != "anthropic" || m.Name != "a-model" || m.InputPrice != "3.00" || m.CacheReadPrice != "0.30" || m.CacheWritePrice != "3.75" ||
 			m.OutputPrice != "15.00" || m.MaxInputTokens == nil || *m.MaxInputTokens != 200_000 || m.MaxOutputTokens != nil || m.DeprecationDate != nil ||
-			!m.Listed || m.IsDefault != isDefault || m.Version != version || len(m.Agents) != len(on) {
+			!m.Listed || m.Default != isDefault || m.Version != version || len(m.Agents) != len(on) || !m.CreatedAt.Equal(m.UpdatedAt) || m.CreatedBy != nil {
 			t.Errorf("model = %s", body)
 		}
 		for i, name := range on {
@@ -71,7 +71,7 @@ func TestModels(t *testing.T) {
 		{name: "get", viewer: maxim, method: "GET", path: onModel(t, aModel), wantStatus: 200, wantTag: `"1-`, check: wantModel(1, false, "Scout")},
 		{name: "get one an agent runs on, unlisted", viewer: maxim, method: "GET", path: unlisted(t, aModel), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if m := decode[Model](t, body); m.Listed || m.IsDefault || len(m.Agents) != 1 {
+				if m := decode[Model](t, body); m.Listed || m.Default || len(m.Agents) != 1 {
 					t.Errorf("model = %s", body)
 				}
 			}},
@@ -80,24 +80,34 @@ func TestModels(t *testing.T) {
 		{name: "get one the catalog lacks", viewer: maxim, method: "GET", path: onProvider(t, fixed(models+"/anthropic/b-model")), wantStatus: 404,
 			wantCode: "model.not_found"},
 		{name: "get one of a provider not added", viewer: maxim, method: "GET", path: aModel, wantStatus: 404, wantCode: "model.not_found"},
-		{name: "make it the default", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader(`"1"`), body: `{"isDefault":true}`,
+		{name: "make it the default", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader(`"1"`), body: `{"default":true}`,
 			wantStatus: 200, wantTag: `"1-`, check: wantModel(1, true)},
-		{name: "stop it being the default", viewer: olivia, method: "PUT", path: asDefault(t, aModel), header: matchHeader("*"), body: `{"isDefault":false}`,
+		{name: "stop it being the default", viewer: olivia, method: "PUT", path: asDefault(t, aModel), header: matchHeader("*"), body: `{"default":false}`,
 			wantStatus: 200, check: wantModel(1, false)},
-		{name: "with a price", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader("*"),
-			body: `{"inputPrice":"3.00","outputPrice":"15","isDefault":true}`, wantStatus: 400, wantCode: "model.price_read_only"},
-		{name: "without If-Match", viewer: olivia, method: "PUT", path: onProvider(t, aModel), body: `{"isDefault":true}`, wantStatus: 428,
+		{name: "stop it being the default, saying nothing", viewer: olivia, method: "PUT", path: asDefault(t, aModel), header: matchHeader("*"), body: `{}`,
+			wantStatus: 200, check: wantModel(1, false)},
+		{name: "with the catalog's prices, as a client before the catalog sends them", viewer: olivia, method: "PUT", path: onProvider(t, aModel),
+			header: matchHeader("*"), body: `{"inputPrice":"3.00","outputPrice":"15","default":true}`, wantStatus: 200, check: wantModel(1, true)},
+		{name: "with a price of its own", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader("*"),
+			body: `{"inputPrice":"2.00","outputPrice":"15.00","default":true}`, wantStatus: 400, wantCode: "model.price_read_only"},
+		{name: "with a price that isn't an amount", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader("*"),
+			body: `{"outputPrice":"fifteen"}`, wantStatus: 400, wantCode: "model.price_read_only"},
+		{name: "with a price, of one the catalog lacks", viewer: olivia, method: "PUT", path: onProvider(t, fixed(models+"/anthropic/b-model")),
+			header: matchHeader("*"), body: `{"inputPrice":"3.00","outputPrice":"15.00"}`, wantStatus: 404, wantCode: "model.not_found"},
+		{name: "without If-Match", viewer: olivia, method: "PUT", path: onProvider(t, aModel), body: `{"default":true}`, wantStatus: 428,
 			wantCode: "precondition.required"},
-		{name: "from a stale version", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader(`"2"`), body: `{"isDefault":true}`,
+		{name: "from a stale version", viewer: olivia, method: "PUT", path: onProvider(t, aModel), header: matchHeader(`"2"`), body: `{"default":true}`,
 			wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "one the catalog no longer lists", viewer: olivia, method: "PUT", path: unlisted(t, aModel), header: matchHeader("*"),
-			body: `{"isDefault":true}`, wantStatus: 400, wantCode: "model.unlisted"},
+			body: `{"default":true}`, wantStatus: 400, wantCode: "model.unlisted"},
 		{name: "one the catalog lacks", viewer: olivia, method: "PUT", path: onProvider(t, fixed(models+"/anthropic/b-model")), header: matchHeader("*"),
-			body: `{"isDefault":true}`, wantStatus: 404, wantCode: "model.not_found"},
-		{name: "as a Member", viewer: maxim, method: "PUT", path: onProvider(t, aModel), header: matchHeader("*"), body: `{"isDefault":true}`,
+			body: `{"default":true}`, wantStatus: 404, wantCode: "model.not_found"},
+		{name: "as a Member", viewer: maxim, method: "PUT", path: onProvider(t, aModel), header: matchHeader("*"), body: `{"default":true}`,
 			wantStatus: 403, wantCode: "auth.forbidden"},
-		{name: "remove, which the catalog does", viewer: olivia, method: "DELETE", path: onProvider(t, aModel), header: matchHeader("*"), wantStatus: 404,
-			wantCode: "route.not_found"},
+		{name: "remove, which the catalog does", viewer: olivia, method: "DELETE", path: onProvider(t, aModel), header: matchHeader("*"), wantStatus: 409,
+			wantCode: "model.catalog_kept", wantHeader: http.Header{"Deprecation": {modelRemovalDeprecation}, "Sunset": {modelRemovalSunset}}},
+		{name: "remove one the catalog lacks", viewer: olivia, method: "DELETE", path: onProvider(t, fixed(models+"/anthropic/b-model")),
+			header: matchHeader("*"), wantStatus: 404, wantCode: "model.not_found"},
 	})
 }
 

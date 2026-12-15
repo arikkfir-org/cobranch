@@ -125,7 +125,7 @@ func (s *Store) SetDefaultModel(_ context.Context, actor, orgID uuid.UUID, provi
 	case version >= 0 && m.Version != version:
 		return agents.Model{}, agents.ErrChanged
 	case isDefault && !m.Listed:
-		return agents.Model{}, &orgs.ValidationError{Field: "isDefault", Code: "model.unlisted", Message: "the catalog no longer lists this model"}
+		return agents.Model{}, &orgs.ValidationError{Field: "default", Code: "model.unlisted", Message: "the catalog no longer lists this model"}
 	case isDefault:
 		s.defaults[orgID] = k
 	case s.defaults[orgID] == k:

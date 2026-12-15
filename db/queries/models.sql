@@ -18,6 +18,12 @@ SELECT version FROM model_providers WHERE org_id = @org_id AND provider = @provi
 -- name: ShareModelProvider :one
 SELECT version FROM model_providers WHERE org_id = @org_id AND provider = @provider FOR SHARE;
 
+-- ShareDefaultModelProvider holds the provider of an organization's default model against removal until the
+-- transaction ends, when it has one.
+-- name: ShareDefaultModelProvider :exec
+SELECT p.version FROM model_providers p JOIN organizations o ON o.id = p.org_id AND p.provider = o.default_provider
+WHERE o.id = @org_id FOR SHARE OF p;
+
 -- InsertModelProvider adds a provider to an organization, unless it has it.
 -- name: InsertModelProvider :execrows
 INSERT INTO model_providers (org_id, provider, secret_id, created_by) VALUES (@org_id, @provider, @secret_id, sqlc.narg(created_by))

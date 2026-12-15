@@ -31,8 +31,8 @@ func parseUSD(ctx context.Context, s, code string) (agents.USD, error) {
 func modelOf(m agents.Model) *Model {
 	out := &Model{Provider: m.Provider, Name: m.Name, InputPrice: m.Prices.Input.String(), CacheReadPrice: m.Prices.CacheRead.String(),
 		CacheWritePrice: m.Prices.CacheWrite.String(), OutputPrice: m.Prices.Output.String(), MaxInputTokens: optionalCount(m.MaxInputTokens),
-		MaxOutputTokens: optionalCount(m.MaxOutputTokens), Listed: m.Listed, IsDefault: m.IsDefault,
-		Agents: make([]*PrincipalRef, 0, len(m.Agents)), UpdatedAt: m.UpdatedAt.UTC(), Version: int(m.Version)}
+		MaxOutputTokens: optionalCount(m.MaxOutputTokens), Listed: m.Listed, Default: m.IsDefault,
+		Agents: make([]*PrincipalRef, 0, len(m.Agents)), CreatedAt: m.UpdatedAt.UTC(), UpdatedAt: m.UpdatedAt.UTC(), Version: int(m.Version)}
 	if !m.DeprecationDate.IsZero() {
 		out.DeprecationDate = new(m.DeprecationDate.Format(time.DateOnly))
 	}
@@ -40,6 +40,27 @@ func modelOf(m agents.Model) *Model {
 		out.Agents = append(out.Agents, agentPrincipal(&a))
 	}
 	return out
+}
+
+// catalogPrices refuses input and output, the prices a client written before the catalog sends with a model's default,
+// (BAD_USER_INPUT, model.price_read_only) unless they are the model's prices in the catalog.
+func catalogPrices(ctx context.Context, store Agents, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) error {
+	m, err := store.Model(ctx, v, orgID, provider, name)
+	if err != nil {
+		return fail(ctx, err, "model", "reading the model")
+	}
+	for _, price := range []struct {
+		sent    *string
+		catalog agents.USD
+	}{{input, m.Prices.Input}, {output, m.Prices.Output}} {
+		if price.sent == nil {
+			continue
+		}
+		if sent, err := agents.ParseUSD(*price.sent); err != nil || sent != price.catalog {
+			return refuse(ctx, badUserInput, "model.price_read_only", "The installation's catalog sets a model's prices: send default alone.")
+		}
+	}
+	return nil
 }
 
 // optionalCount is a count as the API shows it, or nil for 0, which the catalog leaves unsaid.
