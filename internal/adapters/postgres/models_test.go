@@ -103,7 +103,7 @@ func TestAgentModelStore(t *testing.T) {
 	if err := f.a.RemoveModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", 2); !errors.Is(err, agents.ErrChanged) {
 		t.Errorf("RemoveModelProvider() from a stale version = %v, want %v", err, agents.ErrChanged)
 	}
-	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AnyVersion); err != nil {
+	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.a.RemoveModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", 1); err != nil {

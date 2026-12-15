@@ -196,7 +196,7 @@ Reading an organization's reviewers takes `org.read`, and changing them `org.man
 
 ## Changing what was read, and waiting for a change
 
-An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.
+An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`. A parameter or body property the REST API marks deprecated is no argument of a tool: `set_model` takes no `ifNoneMatch` and no prices.
 
 | To | Pass | And the tool |
 | --- | --- | --- |

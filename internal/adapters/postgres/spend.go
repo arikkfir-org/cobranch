@@ -132,11 +132,11 @@ func findModel(ctx context.Context, q *queries.Queries, orgID uuid.UUID, provide
 }
 
 // SetDefaultModel makes one of the models Models lists the organization's default for actor, or leaves it with none
-// if the model is its default and isDefault is false, at the model's version or at any version for agents.AnyVersion,
-// holding its provider against removal and the catalog against a sync meanwhile, after the organization, as every
-// change of its default does; agents.ErrChanged, and a validation error for a model the catalog no longer lists made
-// the default (agents.Store).
-func (s *AgentStore) SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, version int64) (agents.Model, error) {
+// if the model is its default and isDefault is false, if match finds it the model the caller read, holding its
+// provider against removal and the catalog against a sync meanwhile, after the organization, as every change of its
+// default does; agents.ErrChanged, and a validation error for a model the catalog no longer lists made the default
+// (agents.Store).
+func (s *AgentStore) SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, match agents.ModelMatch) (agents.Model, error) {
 	var out agents.Model
 	err := s.db.In(orgID).Transact(ctx, "setting the default model", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockOrganization(ctx, orgID); err != nil {
@@ -149,11 +149,13 @@ func (s *AgentStore) SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID
 			return fmt.Errorf("holding the model catalog: %w", err)
 		}
 		m, err := findModel(ctx, q, orgID, provider, name)
-		switch {
-		case err != nil:
+		if err != nil {
 			return err
-		case version >= 0 && version != m.Version:
-			return agents.ErrChanged
+		}
+		if err := match.Check(m); err != nil {
+			return fmt.Errorf("checking model %s of %s against the one read: %w", name, provider, err)
+		}
+		switch {
 		case isDefault && !m.Listed:
 			return &orgs.ValidationError{Field: "default", Code: "model.unlisted",
 				Message: "the catalog no longer lists this model, so no new agent may start on it"}

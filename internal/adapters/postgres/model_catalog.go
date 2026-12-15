@@ -69,7 +69,8 @@ type catalogRow struct {
 
 // Replace makes models the catalog, listed, from origin, and clears its failure, in one transaction that waits its turn
 // behind any other replacement: a model it held that models lack stays, unlisted, while an agent of any organization
-// runs on it, and goes otherwise.
+// runs on it, and goes otherwise. An organization whose default model the catalog doesn't list, before or after, is
+// left with none.
 func (s *ModelCatalogStore) Replace(ctx context.Context, models []modelcatalog.Model, origin modelcatalog.Origin) error {
 	rows := make([]catalogRow, 0, len(models))
 	for _, m := range models {
@@ -87,6 +88,9 @@ func (s *ModelCatalogStore) Replace(ctx context.Context, models []modelcatalog.M
 	}
 	syncedAt := origin.SyncedAt
 	return s.db.Everywhere(modelCatalog).Transact(ctx, "replacing the model catalog", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.ClearDefaultsOffCatalog(ctx, listed); err != nil {
+			return fmt.Errorf("clearing the default models the catalog won't list: %w", err)
+		}
 		if err := q.LockModelCatalog(ctx); err != nil {
 			return fmt.Errorf("waiting for a turn at the catalog: %w", err)
 		}

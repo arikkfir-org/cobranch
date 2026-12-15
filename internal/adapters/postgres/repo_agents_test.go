@@ -64,7 +64,7 @@ func (f *agentFixture) addModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalogued(t, f.pool, listed("anthropic", "opus", 5_000_000, 25_000_000), listed("anthropic", "haiku", 1_000_000, 5_000_000))
-	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "haiku", true, agents.AnyVersion); err != nil {
+	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "haiku", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 		t.Fatal(err)
 	}
 }

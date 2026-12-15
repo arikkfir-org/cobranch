@@ -3,6 +3,7 @@ package agentstest
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -114,16 +115,18 @@ func (s *Store) Model(_ context.Context, orgID uuid.UUID, provider, name string)
 }
 
 // SetDefaultModel makes one of the models Models lists the organization's default, or leaves it with none.
-func (s *Store) SetDefaultModel(_ context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, version int64) (agents.Model, error) {
+func (s *Store) SetDefaultModel(_ context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, match agents.ModelMatch) (agents.Model, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	k := modelKey{provider, name}
 	m, ok := s.catalog[k]
-	switch {
-	case !ok || !s.listsFor(orgID, m):
+	if !ok || !s.listsFor(orgID, m) {
 		return agents.Model{}, orgs.ErrNotFound
-	case version >= 0 && m.Version != version:
-		return agents.Model{}, agents.ErrChanged
+	}
+	if err := match.Check(s.orgModel(orgID, m)); err != nil {
+		return agents.Model{}, fmt.Errorf("checking model %s of %s against the one read: %w", name, provider, err)
+	}
+	switch {
 	case isDefault && !m.Listed:
 		return agents.Model{}, &orgs.ValidationError{Field: "default", Code: "model.unlisted", Message: "the catalog no longer lists this model"}
 	case isDefault:

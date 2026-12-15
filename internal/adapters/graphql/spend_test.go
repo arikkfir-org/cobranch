@@ -62,6 +62,8 @@ func TestModelMutations(t *testing.T) {
 		{name: "one the catalog lacks", viewer: olivia, document: onProvider(false, doc("b-model", "default: true", "")), wantCode: "NOT_FOUND", wantReason: "model.not_found"},
 		{name: "one of a provider not added", viewer: olivia, document: doc("a-model", "default: true", ""), wantCode: "NOT_FOUND", wantReason: "model.not_found"},
 		{name: "as a Member", viewer: maxim, document: onProvider(false, doc("a-model", "default: true", "")), wantCode: "FORBIDDEN"},
+		{name: "with a price, as a Member", viewer: maxim, document: onProvider(false, doc("a-model", `inputPrice: "2.00"`, "")), wantCode: "FORBIDDEN"},
+		{name: "remove, as a Member", viewer: maxim, document: onProvider(false, withScout(strings.ReplaceAll(remove, "%m", "a-model"))), wantCode: "FORBIDDEN"},
 	})
 }
 

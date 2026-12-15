@@ -13,8 +13,14 @@ ALTER TABLE organizations
     ADD COLUMN default_model text,
     ADD CONSTRAINT organizations_default_model CHECK ((default_provider IS NULL) = (default_model IS NULL));
 
+-- A default moves only while the catalog lists it, as one that counts (a model of the organization's is always of a
+-- provider it has): one the catalog doesn't list would come back to life once the catalog lists it again, which no
+-- administrator picked. An installation whose catalog is still empty, as one that skipped the release that brought it
+-- is, keeps every default: migrate seeds the catalog after this, which clears the defaults it doesn't list.
 UPDATE organizations o SET default_provider = m.provider, default_model = m.model
-FROM models m WHERE m.org_id = o.id AND m.is_default;
+FROM models m WHERE m.org_id = o.id AND m.is_default
+    AND (NOT EXISTS (SELECT FROM model_catalog)
+        OR EXISTS (SELECT FROM model_catalog c WHERE c.provider = m.provider AND c.model = m.model AND c.listed));
 
 -- Settings · Models shows which model is the default as it changes, as it showed models' changes
 -- (00066_change_notifications.sql).

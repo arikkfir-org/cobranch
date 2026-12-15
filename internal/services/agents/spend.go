@@ -91,6 +91,28 @@ type Model struct {
 	Version int64
 }
 
+// ModelMatch says whether a model, as a change of it finds it under the change's locks, is the one its caller read: a
+// version alone doesn't say, as the organization's default and its agents change apart from the catalog's row. A store
+// refuses the change with ErrChanged when it isn't.
+type ModelMatch func(Model) (bool, error)
+
+// AtVersion matches a model at version, or at any version for AnyVersion.
+func AtVersion(version int64) ModelMatch {
+	return func(m Model) (bool, error) { return version == AnyVersion || m.Version == version, nil }
+}
+
+// Check is nil when m is the model match expects, and ErrChanged when it isn't.
+func (match ModelMatch) Check(m Model) error {
+	matched, err := match(m)
+	switch {
+	case err != nil:
+		return fmt.Errorf("matching model %s of %s: %w", m.Name, m.Provider, err)
+	case !matched:
+		return ErrChanged
+	}
+	return nil
+}
+
 // ValidateCap refuses an agent's cap unless it is at most MaxCap; 0 is none.
 func ValidateCap(c USD) error {
 	if c < 0 || c > MaxCap {
@@ -184,17 +206,30 @@ func (s *Service) Model(ctx context.Context, v Viewer, orgID uuid.UUID, provider
 	return m, recordFailure(span, "finding the model", err)
 }
 
+// ManagedModel is Model for a viewer who manages the organization (org.manage), as a change of one of its models takes:
+// the APIs refuse a change the catalog took over (adding a model, setting its prices, removing it) only to such a
+// viewer, and check a change against the model as it is.
+func (s *Service) ManagedModel(ctx context.Context, v Viewer, orgID uuid.UUID, provider, name string) (Model, error) {
+	ctx, span := tracer.Start(ctx, "agents.Service.ManagedModel", onModel(orgID, provider, name))
+	defer span.End()
+	if _, err := s.require(ctx, v, orgID, orgs.PermManage); err != nil {
+		return Model{}, recordFailure(span, "finding the model to change", err)
+	}
+	m, err := s.store.Model(ctx, orgID, provider, name)
+	return m, recordFailure(span, "finding the model to change", err)
+}
+
 // SetDefaultModel makes one of the models Models lists the organization's default, which a new agent starts on, in
-// place of the one before it, or leaves the organization with none if it is the default and isDefault is false, at
-// version or at any version for AnyVersion, and answers it. It takes org.manage. A model the catalog no longer lists
-// can't become the default: a validation error.
-func (s *Service) SetDefaultModel(ctx context.Context, v Viewer, orgID uuid.UUID, provider, name string, isDefault bool, version int64) (Model, error) {
+// place of the one before it, or leaves the organization with none if it is the default and isDefault is false, if it
+// is the model match expects, and answers it. It takes org.manage. A model the catalog no longer lists can't become
+// the default: a validation error.
+func (s *Service) SetDefaultModel(ctx context.Context, v Viewer, orgID uuid.UUID, provider, name string, isDefault bool, match ModelMatch) (Model, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.SetDefaultModel", onModel(orgID, provider, name, attribute.Bool("cobranch.model.is_default", isDefault)))
 	defer span.End()
 	if _, err := s.require(ctx, v, orgID, orgs.PermManage); err != nil {
 		return Model{}, recordFailure(span, "setting the default model", err)
 	}
-	m, err := s.store.SetDefaultModel(ctx, v.ID, orgID, provider, name, isDefault, version)
+	m, err := s.store.SetDefaultModel(ctx, v.ID, orgID, provider, name, isDefault, match)
 	return m, recordFailure(span, "setting the default model", err)
 }
 

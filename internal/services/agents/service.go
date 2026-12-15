@@ -88,9 +88,9 @@ type Store interface {
 	// Model finds one of the models Models lists.
 	Model(ctx context.Context, orgID uuid.UUID, provider, name string) (Model, error)
 	// SetDefaultModel makes the model the organization's default for actor, or leaves it with none if the model is its
-	// default and isDefault is false, at the model's version or at any version for AnyVersion, and answers it;
+	// default and isDefault is false, if match finds it the model the caller read, and answers it;
 	// ErrChanged, and a validation error for a model the catalog no longer lists made the default.
-	SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, version int64) (Model, error)
+	SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, match ModelMatch) (Model, error)
 	// RecordSpend records a call of the task's model, priced at the catalog's prices, unless the task has one of
 	// that ID, and answers what the task spent; it ends a task that reaches its cap Failed. ErrEnded for a task that has
 	// ended, orgs.ErrNotFound for none.

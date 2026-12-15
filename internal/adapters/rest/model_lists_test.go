@@ -55,7 +55,7 @@ func TestModelListsWaitForAChange(t *testing.T) {
 			return out
 		}, want: []string{"anthropic", "openai"}},
 		{name: "the default set", list: "/v1/orgs/acme/models", change: func(t *testing.T, f *orgFixture) {
-			if _, err := f.agents.SetDefaultModel(t.Context(), f.olivia.User, f.acme.ID, "anthropic", "a-model", true, agents.AnyVersion); err != nil {
+			if _, err := f.agents.SetDefaultModel(t.Context(), f.olivia.User, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 				t.Fatal(err)
 			}
 		}, names: func(t *testing.T, body []byte) []string {

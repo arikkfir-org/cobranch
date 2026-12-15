@@ -111,6 +111,52 @@ func TestModelCatalogStoreReplace(t *testing.T) {
 	}
 }
 
+// TestModelCatalogStoreClearsDefaults checks that a replace of the catalog leaves an organization whose default model
+// it drops or unlists with no default, and one whose default it didn't list with none even once it lists it again.
+func TestModelCatalogStoreClearsDefaults(t *testing.T) {
+	t.Parallel()
+	a, b := catalogModel("anthropic", "claude-a", 1), catalogModel("anthropic", "claude-b", 2)
+	tests := []struct {
+		name string
+		// agentOnIt puts an agent on claude-a, which keeps it unlisted once a file drops it.
+		agentOnIt bool
+		// before are the files the catalog holds in turn before the organization's default is claude-a.
+		before      [][]modelcatalog.Model
+		next        []modelcatalog.Model
+		wantDefault string
+	}{
+		{name: "a file that keeps it", before: [][]modelcatalog.Model{{a, b}}, next: []modelcatalog.Model{a}, wantDefault: "claude-a"},
+		{name: "a file that drops it", before: [][]modelcatalog.Model{{a, b}}, next: []modelcatalog.Model{b}},
+		{name: "a file that drops it, an agent on it", agentOnIt: true, before: [][]modelcatalog.Model{{a, b}}, next: []modelcatalog.Model{b}},
+		{name: "a file that lists it again", agentOnIt: true, before: [][]modelcatalog.Model{{a, b}, {b}}, next: []modelcatalog.Model{a, b}},
+	}
+	const org = "(SELECT id FROM organizations ORDER BY id LIMIT 1)"
+	origin := modelcatalog.Origin{Source: modelcatalog.SourceBundled, SyncedAt: time.Date(2026, 12, 15, 9, 6, 40, 0, time.UTC)}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, pool := context.Background(), seededDatabase(t)
+			s := NewModelCatalogStore(pool)
+			if tt.agentOnIt {
+				runOn(t, pool, "anthropic", "claude-a")
+			}
+			for _, file := range tt.before {
+				if err := s.Replace(ctx, file, origin); err != nil {
+					t.Fatalf("Replace() = %v", err)
+				}
+			}
+			exec(ctx, t, pool, "UPDATE organizations SET default_provider = 'anthropic', default_model = 'claude-a' WHERE id = "+org)
+			if err := s.Replace(ctx, tt.next, origin); err != nil {
+				t.Fatalf("Replace() = %v", err)
+			}
+			var model string
+			if err := pool.QueryRow(ctx, "SELECT coalesce(default_model, '') FROM organizations WHERE id = "+org).Scan(&model); err != nil || model != tt.wantDefault {
+				t.Errorf("default model = %q, %v; want %q", model, err, tt.wantDefault)
+			}
+		})
+	}
+}
+
 func TestModelCatalogStoreSyncs(t *testing.T) {
 	t.Parallel()
 	pool := schemaDatabase(t)

@@ -43,9 +43,10 @@ func modelOf(m agents.Model) *Model {
 }
 
 // catalogPrices refuses input and output, the prices a client written before the catalog sends with a model's default,
-// (BAD_USER_INPUT, model.price_read_only) unless they are the model's prices in the catalog.
+// (BAD_USER_INPUT, model.price_read_only) unless they are the model's prices in the catalog. It takes org.manage, as
+// the change does.
 func catalogPrices(ctx context.Context, store Agents, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) error {
-	m, err := store.Model(ctx, v, orgID, provider, name)
+	m, err := store.ManagedModel(ctx, v, orgID, provider, name)
 	if err != nil {
 		return fail(ctx, err, "model", "reading the model")
 	}

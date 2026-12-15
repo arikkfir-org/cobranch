@@ -79,7 +79,7 @@ func TestModelLocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	catalogued(t, f.pool, listed("anthropic", "a-model", 3_000_000, 15_000_000))
-	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AnyVersion); err != nil {
+	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 		t.Fatal(err)
 	}
 	const syncing = "SELECT pg_advisory_xact_lock(hashtextextended('cobranch.model_catalog', 0))"
@@ -88,7 +88,7 @@ func TestModelLocks(t *testing.T) {
 		return f.a.CreateAgent(ctx, f.olivia, agents.Agent{ID: v7(), OrgID: f.acme.ID, Name: "Agent " + v7().String()[28:], CreatedBy: &agents.Principal{ID: f.olivia}})
 	}
 	setDefault := func(ctx context.Context) error {
-		_, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AnyVersion)
+		_, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion))
 		return err
 	}
 	tests := []struct {
@@ -147,7 +147,7 @@ func checkSetDefaultModel(t *testing.T, f *agentFixture) {
 		{name: "one the catalog lacks", provider: "anthropic", model: "z-model", version: agents.AnyVersion, want: orgs.ErrNotFound},
 	}
 	for _, s := range steps {
-		m, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, s.provider, s.model, true, s.version)
+		m, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, s.provider, s.model, true, agents.AtVersion(s.version))
 		if !errors.Is(err, s.want) || (err == nil && (!m.IsDefault || m.Name != s.model || m.Version != 1)) {
 			t.Fatalf("%s: SetDefaultModel() = %+v, %v; want %v", s.name, m, err, s.want)
 		}
@@ -175,7 +175,7 @@ func checkUnlistedModel(t *testing.T, f *agentFixture, finderID uuid.UUID) {
 		t.Fatalf("Models() = %+v, %v; want b-model unlisted, not the default, with Finder on it", list, err)
 	}
 	var verr *orgs.ValidationError
-	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "b-model", true, agents.AnyVersion); !errors.As(err, &verr) ||
+	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "b-model", true, agents.AtVersion(agents.AnyVersion)); !errors.As(err, &verr) ||
 		verr.Code != "model.unlisted" {
 		t.Errorf("SetDefaultModel(b-model) once unlisted = %v, want model.unlisted", err)
 	}

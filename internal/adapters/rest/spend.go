@@ -127,7 +127,7 @@ func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelR
 	if req.Params.IfNoneMatch != nil && strings.TrimSpace(*req.Params.IfNoneMatch) != "" {
 		return a.addModel(ctx, v, orgID, req)
 	}
-	version, err := versionMatch(req.Params.IfMatch, agents.AnyVersion)
+	match, err := modelMatch(req.Params.IfMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +143,7 @@ func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelR
 		}
 	}
 	isDefault := req.Body.Default != nil && *req.Body.Default
-	m, err := a.agents.SetDefaultModel(ctx, v, orgID, req.Provider, req.Model, isDefault, version)
+	m, err := a.agents.SetDefaultModel(ctx, v, orgID, req.Provider, req.Model, isDefault, match)
 	if err != nil {
 		return nil, fail(err, "model")
 	}
@@ -154,6 +154,24 @@ func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelR
 	return SetModel200JSONResponse{Body: body, Headers: SetModel200ResponseHeaders{ETag: tag}}, nil
 }
 
+// modelMatch is the model an If-Match header names: at its version, or at any version for *, and as its whole ETag when
+// it names one, since a model's version doesn't change with the organization's default or its agents, which its ETag
+// covers.
+func modelMatch(header *string) (agents.ModelMatch, error) {
+	version, err := versionMatch(header, agents.AnyVersion)
+	if err != nil {
+		return nil, err
+	}
+	tag := opaque(*header)
+	if !strings.Contains(tag, "-") {
+		return agents.AtVersion(version), nil
+	}
+	return func(m agents.Model) (bool, error) {
+		_, current, err := taggedModel(m)
+		return opaque(current) == tag, err
+	}, nil
+}
+
 // addModel answers an add of a model (If-None-Match: *), which a client written before the catalog sends: 412 for one
 // of the organization's models, as before, and otherwise 409 model.catalog_kept, announcing the end of adding, as the
 // installation's catalog adds an organization's models.
@@ -161,7 +179,7 @@ func (a api) addModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, req
 	if _, err := putPrecondition(req.Params.IfMatch, req.Params.IfNoneMatch, "model"); err != nil {
 		return nil, err
 	}
-	_, err := a.agents.Model(ctx, v, orgID, req.Provider, req.Model)
+	_, err := a.agents.ManagedModel(ctx, v, orgID, req.Provider, req.Model)
 	switch {
 	case err == nil:
 		return nil, refuse(http.StatusPreconditionFailed, "precondition.failed", "The organization has this model: the installation's catalog brought it with its provider.")
@@ -175,9 +193,9 @@ func (a api) addModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, req
 }
 
 // catalogPrices says whether input and output, the prices a client written before the catalog sends with a model's
-// default, are the model's prices in the catalog.
+// default, are the model's prices in the catalog. It takes org.manage, as the change does.
 func (a api) catalogPrices(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) (bool, error) {
-	m, err := a.agents.Model(ctx, v, orgID, provider, name)
+	m, err := a.agents.ManagedModel(ctx, v, orgID, provider, name)
 	if err != nil {
 		return false, fail(err, "model")
 	}
@@ -210,7 +228,7 @@ func (a api) RemoveModel(ctx context.Context, req RemoveModelRequestObject) (Rem
 	if err != nil {
 		return nil, err
 	}
-	if _, err := a.agents.Model(ctx, v, orgID, req.Provider, req.Model); err != nil {
+	if _, err := a.agents.ManagedModel(ctx, v, orgID, req.Provider, req.Model); err != nil {
 		return nil, fail(err, "model")
 	}
 	deprecation, sunset := catalogDeprecation, catalogSunset

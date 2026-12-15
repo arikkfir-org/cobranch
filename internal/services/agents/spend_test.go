@@ -180,7 +180,7 @@ func TestSetDefaultModel(t *testing.T) {
 		{name: "as an outsider", viewer: f.nia, model: "a-model", isDefault: true, version: agents.AnyVersion, want: orgs.ErrNotFound},
 	}
 	for _, tt := range tests {
-		m, err := f.service.SetDefaultModel(ctx, tt.viewer, f.org, "anthropic", tt.model, tt.isDefault, tt.version)
+		m, err := f.service.SetDefaultModel(ctx, tt.viewer, f.org, "anthropic", tt.model, tt.isDefault, agents.AtVersion(tt.version))
 		if !is(err, tt.want) {
 			t.Fatalf("%s: SetDefaultModel() = %v, want %v", tt.name, err, tt.want)
 		}
@@ -201,7 +201,7 @@ func TestSetDefaultModel(t *testing.T) {
 			t.Errorf("%s: the default is %q, want %q", tt.name, defaults, tt.wantDefault)
 		}
 	}
-	if _, err := f.service.SetDefaultModel(ctx, f.olive, f.org, "openai", "gpt-model", true, agents.AnyVersion); !is(err, orgs.ErrNotFound) {
+	if _, err := f.service.SetDefaultModel(ctx, f.olive, f.org, "openai", "gpt-model", true, agents.AtVersion(agents.AnyVersion)); !is(err, orgs.ErrNotFound) {
 		t.Errorf("SetDefaultModel() of a provider the organization hasn't connected = %v, want it not found", err)
 	}
 }

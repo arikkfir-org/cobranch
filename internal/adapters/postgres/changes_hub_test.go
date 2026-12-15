@@ -31,7 +31,7 @@ func TestChangesHub(t *testing.T) {
 			}
 		}},
 		{name: "the default model set", change: func(ctx context.Context, t *testing.T, f *agentFixture, _ uuid.UUID) {
-			if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AnyVersion); err != nil {
+			if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 				t.Fatal(err)
 			}
 		}},

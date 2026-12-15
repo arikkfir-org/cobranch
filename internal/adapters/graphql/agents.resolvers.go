@@ -211,7 +211,7 @@ func (r *mutationResolver) SetModel(ctx context.Context, organizationID string, 
 			return nil, err
 		}
 	}
-	set, err := r.Agents.SetDefaultModel(ctx, v.User, orgID, provider, model, input.Default != nil && *input.Default, version)
+	set, err := r.Agents.SetDefaultModel(ctx, v.User, orgID, provider, model, input.Default != nil && *input.Default, agents.AtVersion(version))
 	if err != nil {
 		return nil, fail(ctx, err, "model", "setting the default model")
 	}
@@ -228,7 +228,7 @@ func (r *mutationResolver) RemoveModel(ctx context.Context, organizationID strin
 	if err != nil {
 		return false, err
 	}
-	if _, err := r.Agents.Model(ctx, v.User, orgID, provider, model); err != nil {
+	if _, err := r.Agents.ManagedModel(ctx, v.User, orgID, provider, model); err != nil {
 		return false, fail(ctx, err, "model", "reading the model")
 	}
 	return false, refuse(ctx, conflict, "model.catalog_kept", "The installation's catalog keeps an organization's models: removing their provider removes them.")

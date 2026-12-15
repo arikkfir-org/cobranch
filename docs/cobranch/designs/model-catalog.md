@@ -116,7 +116,8 @@ LiteLLM dropping a model stops new picks at once, and running agents only when t
 - **Connecting a provider is the whole setup.** Its models appear at once, with their prices. Settings · Models lists
   them, read-only, with the unlisted and soon-retired ones marked; Add model, a model's prices and Remove are gone.
 - **The default model stays** the organization's choice: one of its connected providers' listed models, which new agents
-  start on.
+  start on. A sync that drops or unlists it leaves the organization with no default until an admin picks one, even once
+  the catalog lists it again.
 - **An agent runs only on a catalog model** of a provider its organization connected. The APIs refuse any other, 400
   `agent.model_unknown`, and so does an [agent a repository declares](repo-agents.md#scope) on one. An agent already on
   a model the catalog no longer lists may stay on it.
