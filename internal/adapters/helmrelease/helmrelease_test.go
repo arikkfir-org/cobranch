@@ -1,7 +1,12 @@
 package helmrelease_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -336,5 +341,82 @@ func TestUninstallLeavesTakenObjects(t *testing.T) {
 	}
 	if got := f.greeting(t); got != "hello" {
 		t.Errorf("greeting after the uninstall = %q, want release site's ConfigMap left, saying hello", got)
+	}
+}
+
+// TestDeliverAfterStoppedHelm takes a release on from a revision a Helm that Cobranch stopped left pending, once every
+// earlier Helm root of it could no longer reach the cluster, and refuses one another Helm may still be at work on.
+func TestDeliverAfterStoppedHelm(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	hello, hi := map[string]any{"greeting": "hello"}, map[string]any{"greeting": "hi"}
+	req := helmrelease.Request{Name: "web", Namespace: f.ns, Timeout: time.Minute}
+	if _, err := f.client.Deliver(ctx, req, f.chart, hello); err != nil {
+		t.Fatal(err)
+	}
+	req.Revision = 1
+	if _, err := f.client.Deliver(ctx, req, f.chart, hi); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now().Add(-5 * time.Second)
+	f.stopMidUpgrade(t, 2, began)
+	req.Revision = 2
+	for _, stoppedBy := range []time.Time{{}, began.Add(-time.Second)} {
+		req.EarlierStoppedBy = stoppedBy
+		if _, err := f.client.Deliver(ctx, req, f.chart, hi); err == nil || !strings.Contains(err.Error(), "another Helm is at work on it") {
+			t.Errorf("Deliver() with earlier roots stopped by %s = %v, want another Helm at work", stoppedBy, err)
+		}
+	}
+	req.EarlierStoppedBy = time.Now().Add(time.Second)
+	report, err := f.client.Deliver(ctx, req, f.chart, hi)
+	if err != nil {
+		t.Fatalf("Deliver() once the earlier roots stopped = %v", err)
+	}
+	if time.Now().Before(req.EarlierStoppedBy) || report.Revision != 3 || report.Status != "deployed" || f.greeting(t) != "hi" {
+		t.Errorf("report = %+v at %s, greeting %q, want revision 3 deployed, saying hi, once %s passed", report, time.Now(), f.greeting(t),
+			req.EarlierStoppedBy)
+	}
+}
+
+// stopMidUpgrade leaves release web's revision as a Helm stopped mid-upgrade leaves it: pending-upgrade since began.
+func (f *fixture) stopMidUpgrade(t *testing.T, revision int, began time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	stored, err := f.dyn.Resource(secrets).Namespace(f.ns).Get(ctx, fmt.Sprintf("sh.helm.release.v1.web.v%d", revision), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The Secret holds the release as Helm writes it: JSON, gzipped, in base64.
+	data, _, _ := unstructured.NestedString(stored.Object, "data", "release")
+	text, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zipped, err := base64.StdEncoding.DecodeString(string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := gzip.NewReader(bytes.NewReader(zipped))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rel map[string]any
+	if err := json.NewDecoder(r).Decode(&rel); err != nil {
+		t.Fatal(err)
+	}
+	info, _ := rel["info"].(map[string]any)
+	info["status"], info["last_deployed"] = "pending-upgrade", began.Format(time.RFC3339Nano)
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	if err := errors.Join(json.NewEncoder(w).Encode(rel), w.Close()); err != nil {
+		t.Fatal(err)
+	}
+	text = []byte(base64.StdEncoding.EncodeToString(out.Bytes()))
+	if err := errors.Join(unstructured.SetNestedField(stored.Object, base64.StdEncoding.EncodeToString(text), "data", "release"),
+		unstructured.SetNestedField(stored.Object, "pending-upgrade", "metadata", "labels", "status")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.dyn.Resource(secrets).Namespace(f.ns).Update(ctx, stored, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
 	}
 }

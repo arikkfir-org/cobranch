@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,6 +48,12 @@ type world struct {
 	held        map[uuid.UUID]*deliverer.Held
 	rootApplies map[uuid.UUID]deliverer.RootApply
 	joinWhy     string
+	// startedElsewhere are the roots another controller starts once HoldRoots answered, keepLost whether KeepLease
+	// finds another controller holding the delivery, and routesClosedAt when ReleaseRoutesClosed answers the release's
+	// earlier roots lost the cluster route, zero when one may still reach it.
+	startedElsewhere []string
+	keepLost         bool
+	routesClosedAt   time.Time
 	// superseded is a delivery that ended while its pod was made: MarkRendering finds it no longer queued, and Drifted
 	// an environment a delivery waits for.
 	superseded bool
@@ -63,8 +70,10 @@ type world struct {
 	// The cluster's: what each call answers.
 	prepareErr, applyErr, pruneErr, healthErr, capErr error
 	applied                                           []deliverer.Object
-	health                                            code.Health
-	healths                                           map[string]code.Health
+	// applyTakes is how long Apply takes, unless its context ends first.
+	applyTakes time.Duration
+	health     code.Health
+	healths    map[string]code.Health
 	// The teardowns': those TakeTeardown answers, what their environment holds, what remains of it and whether the
 	// namespace is gone.
 	teardowns   map[uuid.UUID]deliverer.Teardown
@@ -80,6 +89,9 @@ type world struct {
 	// The Helm releases each environment holds, by its ID, and how the cluster differs from each, by its name.
 	releases           map[uuid.UUID][]deliverer.Release
 	releaseDifferences map[string][]string
+
+	// mu guards events, which the controller's lease keeper adds to while a pass works.
+	mu sync.Mutex
 }
 
 func newWorld() *world {
@@ -92,6 +104,8 @@ func newWorld() *world {
 }
 
 func (w *world) log(format string, args ...any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	w.events = append(w.events, fmt.Sprintf(format, args...))
 }
 
@@ -133,12 +147,30 @@ func (s store) HoldRoots(_ context.Context, deliveryID uuid.UUID, leaseUntil tim
 		return deliverer.Held{}, false, nil
 	}
 	s.log("holding #%d's roots until %s", h.Delivery.Number, leaseUntil.Format(time.TimeOnly))
-	return deliverer.Held{Delivery: h.Delivery, Roots: slices.Clone(h.Roots)}, true, nil
+	held := deliverer.Held{Delivery: h.Delivery, Roots: slices.Clone(h.Roots)}
+	for i := range h.Roots {
+		if slices.Contains(s.startedElsewhere, h.Roots[i].Name) {
+			h.Roots[i].State = deliverer.RootRunning
+		}
+	}
+	return held, true, nil
 }
 
-func (s store) ReleaseRoots(context.Context, uuid.UUID) error {
-	s.log("let go of the roots")
+func (s store) KeepLease(_ context.Context, _ uuid.UUID, heldUntil, leaseUntil time.Time) (bool, error) {
+	if s.keepLost {
+		return false, nil
+	}
+	s.log("kept the lease until %s, held until %s", leaseUntil.Format(time.TimeOnly), heldUntil.Format(time.TimeOnly))
+	return true, nil
+}
+
+func (s store) ReleaseRoots(_ context.Context, _ uuid.UUID, heldUntil time.Time) error {
+	s.log("let go of the roots held until %s", heldUntil.Format(time.TimeOnly))
 	return nil
+}
+
+func (s store) ReleaseRoutesClosed(context.Context, uuid.UUID, deliverer.Release, uuid.UUID) (time.Time, bool, error) {
+	return s.routesClosedAt, !s.routesClosedAt.IsZero(), nil
 }
 
 // root is the root with the ID id among those the world holds, as it stands.
@@ -160,10 +192,20 @@ func (w *world) root(id uuid.UUID) *deliverer.Root {
 	return &deliverer.Root{}
 }
 
-func (s store) StartRoot(_ context.Context, rootID uuid.UUID) error {
+func (s store) StartRoot(_ context.Context, rootID uuid.UUID) (bool, error) {
 	r := s.root(rootID)
+	if r.State != deliverer.RootWaiting {
+		return false, nil
+	}
 	r.State, r.StartedAt = deliverer.RootRunning, now
 	s.log("root %s running", r.Name)
+	return true, nil
+}
+
+func (s store) UnstartRoot(_ context.Context, rootID uuid.UUID) error {
+	r := s.root(rootID)
+	r.State = deliverer.RootWaiting
+	s.log("root %s waiting again", r.Name)
 	return nil
 }
 
@@ -395,7 +437,15 @@ func (t target) Prepare(_ context.Context, env deliverer.Environment) error {
 	return nil
 }
 
-func (t target) Apply(_ context.Context, env deliverer.Environment, manifests []byte) ([]deliverer.Object, error) {
+func (t target) Apply(ctx context.Context, env deliverer.Environment, manifests []byte) ([]deliverer.Object, error) {
+	if t.applyTakes > 0 {
+		select {
+		case <-ctx.Done():
+			t.log("stopped applying %q to %s", manifests, env.Namespace)
+			return nil, fmt.Errorf("applying to %s: %w", env.Namespace, ctx.Err())
+		case <-time.After(t.applyTakes):
+		}
+	}
 	t.log("applied %q to %s", manifests, env.Namespace)
 	return t.applied, t.applyErr
 }

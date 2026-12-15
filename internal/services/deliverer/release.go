@@ -87,10 +87,37 @@ func (s *Service) helmArgs(ctx context.Context, d Delivery, root Root) ([]string
 		// The root rendered its chart before it was a release: its first install takes what that render applied.
 		args = append(args, "--adopt")
 	}
+	stoppedBy, err := s.earlierStoppedBy(ctx, env.ID, root)
+	if err != nil {
+		return nil, false, "", err
+	}
+	if !stoppedBy.IsZero() {
+		args = append(args, "--earlier-stopped-by", stoppedBy.UTC().Format(time.RFC3339Nano))
+	}
 	if d.DryRun {
 		args = append(args, "--dry-run")
 	}
 	return args, true, "", nil
+}
+
+// routeSlack is how long past the cluster route's cancelling a request it forwarded that request may still reach the
+// API server.
+const routeSlack = 5 * time.Second
+
+// earlierStoppedBy is when every earlier Helm root of root's release in environment envID could last have reached
+// the cluster: the route stops serving a root once it, or its delivery, ended, and cancels a request in flight then
+// within ClusterRouteCutTimeout. A revision of the release left pending before then is one whose Helm Cobranch
+// stopped, such as by superseding its delivery, and the root's pod takes the release on from it, as `helm` leaves it
+// for a person to. Zero when an earlier root may still reach the cluster, or none ran.
+func (s *Service) earlierStoppedBy(ctx context.Context, envID uuid.UUID, root Root) (time.Time, error) {
+	closedAt, closed, err := s.store.ReleaseRoutesClosed(ctx, envID, root.Release, root.ID)
+	switch {
+	case err != nil:
+		return time.Time{}, fmt.Errorf("finding when environment %s's release %s was last reached: %w", envID, root.Release, err)
+	case !closed:
+		return time.Time{}, nil
+	}
+	return closedAt.Add(s.settings.ClusterRouteCutTimeout + routeSlack), nil
 }
 
 // uninstallArgs are `cobranch release`'s flags that uninstall root's release, or only say what that would delete when

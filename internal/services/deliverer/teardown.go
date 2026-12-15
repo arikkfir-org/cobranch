@@ -119,7 +119,9 @@ func (s *Service) deleteRoot(ctx context.Context, t Teardown, root *Root) (bool,
 		return false, s.endTeardown(ctx, t, t.holding(root, objects), code.DeliveryFailed, why)
 	}
 	if root.State == RootWaiting {
-		if err := s.store.StartRoot(ctx, root.ID); err != nil {
+		// A teardown is one controller's while it holds it: the root is this pass's to take apart, whether or not it
+		// marked it running.
+		if _, err := s.store.StartRoot(ctx, root.ID); err != nil {
 			return false, fmt.Errorf("marking teardown %s's root %s running: %w", t.ID, root.Name, err)
 		}
 		root.State, root.StartedAt = RootRunning, s.now()
@@ -244,7 +246,7 @@ func (s *Service) started(ctx context.Context, t Teardown, root *Root, err error
 	case err != nil:
 		return fmt.Errorf("starting the pod of teardown %s's root %s: %w", t.ID, root.Name, err)
 	case root.State == RootWaiting:
-		if err := s.store.StartRoot(ctx, root.ID); err != nil {
+		if _, err := s.store.StartRoot(ctx, root.ID); err != nil {
 			return fmt.Errorf("marking teardown %s's root %s running: %w", t.ID, root.Name, err)
 		}
 	}

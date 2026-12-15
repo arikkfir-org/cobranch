@@ -133,6 +133,11 @@ delivery:
   environment never meet another's.
 - **Claiming a delivery plans its roots,** each with the roots it depends on. The controller then steps the delivery
   every few seconds, under a lease, until every root has ended.
+- **One controller steps a delivery at a time.** A step keeps its lease for as long as it works, renewing it every
+  quarter of the lease, and stops once it can't, or another controller holds the delivery; it lets go of its own lease
+  only. A root is marked running before its pod starts, once: a controller that finds it started leaves it, and a pod
+  already there for a root is that root's, kept as it is
+  ([root cause](../root-causes/2026-12-15-vanished-root-pods.md)).
 - **A Terraform root's pod** runs that one root and ends; its outcome is the root's.
 - **A Kubernetes root's pod** renders that one root for what the cluster serves at that moment, so it sees the kinds an
   earlier root installed, and uploads its render (`POST …/deliveries/{number}/manifests?root=<name>`). The controller
@@ -394,6 +399,7 @@ An environment on main uses workspace `default`; any other uses its branch’s s
 | A branch's resources outlive it | Deleting the branch destroys its environment, Terraform roots included; a destroy that fails leaves the environment in error, naming what remains |
 | Sensitive values leak through Cobranch | The full plan never leaves the pod; visitors read no reasons or summaries, as today |
 | A provider runs in the controller | Never: the controller only starts pods and records what they upload |
+| Two controllers step one delivery, each starting the same roots | A step keeps its lease while it works and stops once another controller holds the delivery; a root is marked running once, before its pod starts; a root's pod is never removed to start it again |
 | Terraform's licence | Cobranch ships no Terraform. A hosted installation running tenants' Terraform may be a "competitive offering" under HashiCorp's BSL; OpenTofu (MPL) has no such term |
 
 ## Slices

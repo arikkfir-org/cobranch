@@ -52,14 +52,16 @@ type Client struct {
 
 // Request is the release a Helm root's pod delivers: its name and namespace, whether Helm creates the namespace as it
 // installs it, how long Helm waits for it, whether its first install takes objects that exist without it, the revision
-// a delivery last recorded of it, 0 when none did, and whether it only says what it would do.
+// a delivery last recorded of it, 0 when none did, by when every earlier Helm root of it could last have reached the
+// cluster, zero when Cobranch can't tell, and whether it only says what it would do.
 type Request struct {
-	Name, Namespace string
-	CreateNamespace bool
-	Timeout         time.Duration
-	Adopt           bool
-	Revision        int
-	DryRun          bool
+	Name, Namespace  string
+	CreateNamespace  bool
+	Timeout          time.Duration
+	Adopt            bool
+	Revision         int
+	EarlierStoppedBy time.Time
+	DryRun           bool
 }
 
 // session is one Helm configuration for a request's release, and the cluster as Cobranch reads it, both through the
@@ -96,7 +98,7 @@ func (c Client) Deliver(ctx context.Context, req Request, chrt *chart.Chart, val
 		return code.ReleaseReport{}, err
 	}
 	report := code.ReleaseReport{ChartDigest: ChartDigest(chrt), ValuesDigest: ValuesDigest(values)}
-	last, err := s.last(req)
+	last, err := s.last(ctx, req)
 	if err != nil {
 		return code.ReleaseReport{}, err
 	}
@@ -117,10 +119,11 @@ func (c Client) Deliver(ctx context.Context, req Request, chrt *chart.Chart, val
 }
 
 // last is the newest revision of req's release the cluster holds, nil when it holds none. A revision left pending
-// longer than req's timeout is one whose Helm was stopped before it finished, such as by its pod's deadline: unless
-// req is dry, it is marked failed, as `helm` leaves it for a person to recover, so that the delivery goes on. One
-// pending for less is another Helm at work, and fails the delivery.
-func (s session) last(req Request) (*release.Release, error) {
+// since before req's EarlierStoppedBy, or longer than req's timeout, is one whose Helm was stopped before it finished:
+// by Cobranch, which ended its root, or by its pod's deadline. Unless req is dry, it is marked failed, once
+// EarlierStoppedBy passed, as `helm` leaves it for a person to recover, so that the delivery goes on. Any other
+// revision pending is another Helm at work, and fails the delivery.
+func (s session) last(ctx context.Context, req Request) (*release.Release, error) {
 	history, err := s.helm.Releases.History(req.Name)
 	if errors.Is(err, driver.ErrReleaseNotFound) || (err == nil && len(history) == 0) {
 		return nil, nil
@@ -138,18 +141,35 @@ func (s session) last(req Request) (*release.Release, error) {
 		return last, nil
 	}
 	since := time.Since(last.Info.LastDeployed)
+	stopped := !req.EarlierStoppedBy.IsZero() && !last.Info.LastDeployed.After(req.EarlierStoppedBy)
 	switch {
-	case since < req.Timeout:
+	case !stopped && since < req.Timeout:
 		return nil, fmt.Errorf("release %s's revision %d is %s since %s ago: another Helm is at work on it", req.Name, last.Version,
 			last.Info.Status, since.Round(time.Second))
 	case req.DryRun:
 		return last, nil
+	case stopped:
+		if err := waitUntil(ctx, req.EarlierStoppedBy); err != nil {
+			return nil, fmt.Errorf("waiting for release %s's earlier Helm to stop: %w", req.Name, err)
+		}
 	}
 	last.SetStatus(rcommon.StatusFailed, "Cobranch: its Helm stopped before it finished")
 	if err := s.helm.Releases.Update(last); err != nil {
 		return nil, fmt.Errorf("marking release %s's stopped revision %d failed: %w", req.Name, last.Version, err)
 	}
 	return last, nil
+}
+
+// waitUntil returns once at is past, or ctx ended first.
+func waitUntil(ctx context.Context, at time.Time) error {
+	timer := time.NewTimer(time.Until(at))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("waiting until %s: %w", at.Format(time.RFC3339), context.Cause(ctx))
+	case <-timer.C:
+		return nil
+	}
 }
 
 // reasons lists why req's release needs an upgrade to chrt, nothing when it holds what report's digests say, at the
@@ -386,7 +406,7 @@ func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseRepor
 	if err != nil {
 		return code.ReleaseReport{}, err
 	}
-	last, err := s.last(Request{Name: req.Name, Namespace: req.Namespace, DryRun: true})
+	last, err := s.last(ctx, Request{Name: req.Name, Namespace: req.Namespace, DryRun: true})
 	if err != nil || last == nil {
 		return code.ReleaseReport{}, err
 	}

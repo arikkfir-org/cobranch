@@ -104,9 +104,16 @@ WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.le
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
     e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
 
--- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots.
+-- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots until held_until: no row
+-- once another controller holds it.
 -- name: ReleaseDeliveryRoots :exec
-UPDATE deliveries SET lease_until = NULL WHERE id = @id AND state = 'rendering';
+UPDATE deliveries SET lease_until = NULL WHERE id = @id AND state = 'rendering' AND lease_until = @held_until::timestamptz;
+
+-- KeepDeliveryLease holds a delivery a controller holds until held_until, to run its roots or apply it, until
+-- lease_until instead: no row once another controller holds it, or it no longer renders or applies.
+-- name: KeepDeliveryLease :execrows
+UPDATE deliveries SET lease_until = @lease_until::timestamptz
+WHERE id = @id AND state IN ('rendering', 'applying') AND lease_until = @held_until::timestamptz;
 
 -- DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in and, for
 -- a Helm root, its release and what its pod reported of it.
@@ -149,9 +156,26 @@ DELETE FROM environment_releases WHERE environment_id = @environment_id AND name
 SELECT name, release_name, release_namespace, dropped, report FROM delivery_roots
 WHERE delivery_id = $1 AND kind = 'helm' AND report IS NOT NULL ORDER BY position;
 
--- StartDeliveryRoot marks a waiting root running, as its pod starts.
--- name: StartDeliveryRoot :exec
-UPDATE delivery_roots SET state = 'running', started_at = now() WHERE id = @id AND state = 'waiting';
+-- StartDeliveryRoot marks a waiting root of a delivery that renders, or a teardown that deletes, running, before its
+-- pod starts: no row once another controller started it, or its delivery ended.
+-- name: StartDeliveryRoot :execrows
+UPDATE delivery_roots r SET state = 'running', started_at = now()
+FROM deliveries d
+WHERE r.id = @id AND r.state = 'waiting' AND d.id = r.delivery_id AND d.state IN ('rendering', 'deleting');
+
+-- UnstartDeliveryRoot puts a root StartDeliveryRoot marked running back to waiting, when its pod didn't start.
+-- name: UnstartDeliveryRoot :exec
+UPDATE delivery_roots SET state = 'waiting', started_at = NULL WHERE id = @id AND state = 'running';
+
+-- ReleaseRoutesClosedAt is when the cluster route last served an environment's Helm root of a release, other than
+-- this one: the newest of when each such root that started, or its delivery, ended, as the route serves a root only
+-- while both run. closed is false while one of them runs, and when none started.
+-- name: ReleaseRoutesClosedAt :one
+SELECT (NOT coalesce(bool_or(r.ended_at IS NULL AND d.ended_at IS NULL), true))::boolean AS closed,
+    coalesce(max(least(r.ended_at, d.ended_at)), 'epoch')::timestamptz AS closed_at
+FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
+WHERE d.environment_id = @environment_id AND r.kind = 'helm' AND r.release_name = @release_name
+  AND r.release_namespace = @release_namespace AND r.id <> @root_id AND r.started_at IS NOT NULL;
 
 -- EndDeliveryRoot ends a root that hasn't ended, as it ended, with why.
 -- name: EndDeliveryRoot :exec

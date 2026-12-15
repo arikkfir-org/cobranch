@@ -28,6 +28,7 @@ func TestRunReleaseUsage(t *testing.T) {
 		{name: "an uninstall without a timeout", args: uninstall[:len(uninstall)-2]},
 		{name: "an argument", args: slices.Concat(install, []string{"chart"})},
 		{name: "an unknown flag", args: slices.Concat(install, []string{"--kube-version", "v1.33.0"})},
+		{name: "an earlier stop that is no time", args: slices.Concat(install, []string{"--earlier-stopped-by", "yesterday"})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -36,6 +37,17 @@ func TestRunReleaseUsage(t *testing.T) {
 				t.Errorf("run(%q) = %d, printing %q, want 2 and the usage", tt.args, got, stderr.String())
 			}
 		})
+	}
+}
+
+// TestParseReleaseFlags reads when the release's earlier Helm roots could last have reached the cluster, to the
+// nanosecond the controller writes.
+func TestParseReleaseFlags(t *testing.T) {
+	args := []string{"--target", "production", "--namespace", "shop", "--branch", "main", "--commit", "abc", "--root", "web",
+		"--revision", "3", "--earlier-stopped-by", "2026-12-15T22:21:19.123456789Z"}
+	f, err := parseReleaseFlags(args)
+	if want := time.Date(2026, 12, 15, 22, 21, 19, 123456789, time.UTC); err != nil || !f.earlierStoppedBy.Equal(want) || f.revision != 3 {
+		t.Errorf("parseReleaseFlags() = %+v, %v, want revision 3, stopped by %s", f, err, want)
 	}
 }
 

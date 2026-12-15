@@ -61,7 +61,8 @@ const (
 // StartRender creates one of a delivery's pods, with the delivery's commit checked out first when the pod asks for it,
 // and its Secret, as Start does a run's (deliverer.Pods): its Terraform roots, run by `cobranch terraform` in the
 // repository's image, into which an init container copies Cobranch's binary, or without any Cobranch's own command,
-// `cobranch render` or `cobranch release`, in Cobranch's own image. The Terraform container alone gets its variables.
+// `cobranch render` or `cobranch release`, in Cobranch's own image. The Terraform container alone gets its variables. A
+// pod already there for the same key is the same root's, and is kept, never removed.
 func (c *Cluster) StartRender(ctx context.Context, r deliverer.Render) error {
 	render := corev1.Container{Name: "render", Image: c.cfg.CheckoutImage, Args: r.Args, Resources: c.cfg.RenderResources}
 	pod := corev1.PodSpec{Containers: []corev1.Container{render}}
@@ -97,6 +98,8 @@ func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch) (err e
 	ns, name := c.namespace(l.Run.OrgID), w.name(l.Run.ID)
 	createdPod, err := c.client.CoreV1().Pods(ns).Create(ctx, pod, metav1.CreateOptions{FieldManager: fieldManager})
 	switch {
+	case apierrors.IsAlreadyExists(err) && w.keepsEarlier:
+		return c.keepEarlier(ctx, l, ns, name)
 	case apierrors.IsAlreadyExists(err):
 		if err := c.remove(ctx, ns, name); err != nil {
 			return err
@@ -117,6 +120,25 @@ func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch) (err e
 		_, err = secrets.Update(ctx, secret, metav1.UpdateOptions{FieldManager: fieldManager})
 	}
 	if err != nil {
+		return classify(err, "creating Secret "+name)
+	}
+	return nil
+}
+
+// keepEarlier keeps a pod that is there already for the workload l launches, as when a second controller starts a root
+// the first one started: it runs once, and its Secret, which a pod waits for, is made, owned by that pod, only when it
+// isn't there. One that is stays as it is, with the token the pod started with.
+func (c *Cluster) keepEarlier(ctx context.Context, l runner.Launch, ns, name string) error {
+	earlier, err := c.client.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("reading pod %s, which is there already: %w", name, err)
+	}
+	secret, err := secretOf(l, earlier)
+	if err != nil {
+		return err
+	}
+	_, err = c.client.CoreV1().Secrets(ns).Create(ctx, secret, metav1.CreateOptions{FieldManager: fieldManager})
+	if err != nil && !apierrors.IsAlreadyExists(err) {
 		return classify(err, "creating Secret "+name)
 	}
 	return nil

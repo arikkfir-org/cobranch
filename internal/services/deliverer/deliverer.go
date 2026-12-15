@@ -279,10 +279,22 @@ type Store interface {
 	// HoldRoots holds a rendering delivery whose roots are planned until leaseUntil, once no controller holds it, and
 	// answers it with its roots; false when it no longer renders or a controller holds it.
 	HoldRoots(ctx context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (Held, bool, error)
-	// ReleaseRoots lets go of a delivery HoldRoots held, if it still renders.
-	ReleaseRoots(ctx context.Context, deliveryID uuid.UUID) error
-	// StartRoot marks a waiting root running, as its pod starts.
-	StartRoot(ctx context.Context, rootID uuid.UUID) error
+	// KeepLease holds a delivery a controller holds until heldUntil, to render its roots or to apply it, until
+	// leaseUntil instead; false when it no longer renders or applies, or no longer until heldUntil, as another
+	// controller holds it.
+	KeepLease(ctx context.Context, deliveryID uuid.UUID, heldUntil, leaseUntil time.Time) (bool, error)
+	// ReleaseRoots lets go of a delivery HoldRoots held until heldUntil, if it still renders and no other controller
+	// holds it since.
+	ReleaseRoots(ctx context.Context, deliveryID uuid.UUID, heldUntil time.Time) error
+	// StartRoot marks a waiting root of a delivery that renders, or a teardown that deletes, running, before its pod
+	// starts; false when the root no longer waits, as another controller started it, or its delivery ended.
+	StartRoot(ctx context.Context, rootID uuid.UUID) (bool, error)
+	// UnstartRoot puts a root StartRoot marked running back to waiting, when its pod didn't start.
+	UnstartRoot(ctx context.Context, rootID uuid.UUID) error
+	// ReleaseRoutesClosed answers when the cluster route last served an environment's Helm root of release, other than
+	// root rootID, which no longer runs, nor its delivery: the newest of when each such root, or its delivery, ended.
+	// False when one of them may still reach the cluster, and when none ran.
+	ReleaseRoutesClosed(ctx context.Context, environmentID uuid.UUID, release Release, rootID uuid.UUID) (time.Time, bool, error)
 	// EndRoot ends a root that hasn't ended, in state with reason.
 	EndRoot(ctx context.Context, rootID uuid.UUID, state RootState, reason string) error
 	// TakeRootApply marks a running root whose render is in, or one whose apply a controller left, applying until
@@ -485,6 +497,9 @@ type Settings struct {
 	// route's, through which a Helm root's pod reaches its environment's cluster, empty where the installation serves
 	// none.
 	RESTURL, GitURL, ClusterRouteURL string
+	// ClusterRouteCutTimeout is how long past a root's end its pod's requests may still be in flight on the cluster
+	// route, which cuts them by then.
+	ClusterRouteCutTimeout time.Duration
 	// LogLimit is the most of each render container's log the archive keeps, in bytes.
 	LogLimit int64
 	// VanishGrace is how long a rendering delivery may show no pod before it fails.
