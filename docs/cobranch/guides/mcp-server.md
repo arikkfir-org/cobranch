@@ -45,7 +45,7 @@ In Claude's apps, add a custom connector with the MCP server's URL and no creden
 
 | | |
 | --- | --- |
-| What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do. Either way it never manages your tokens, keys, sessions or apps, nor the installation |
+| What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do, but run the installation. Read, write and run the installation, which only administrators are offered: it also runs the installation through the Back-office's tools. Whichever you pick, it never manages your tokens, keys, sessions or apps |
 | Where | All your organizations, including those you join later, or only the ones you pick |
 
 Claude then acts as you, and what it does is recorded as yours. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.
@@ -223,7 +223,7 @@ Reading an organization's reviewers takes `org.read`, and changing them `org.man
 
 ### The Back-office
 
-Where the installation runs the Back-office (`urls.admin` in the chart's values), the Back-office's tools run the installation through the Admin API, for its administrators alone: the Admin API refuses everyone else.
+Where the installation runs the Back-office (`urls.admin` in the chart's values), the Back-office's tools run the installation through the Admin API, for its administrators alone: the Admin API refuses everyone else. Sign in with OAuth and allow **Read, write and run the installation**, which the consent page offers administrators alone. An app allowed less, or an API key, gets only `admin_get_version` and `admin_whoami` answered.
 
 | Tool | What it does |
 | --- | --- |

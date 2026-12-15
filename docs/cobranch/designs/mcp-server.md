@@ -70,18 +70,19 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
   all https, or http to the person's own computer, is refused.
 - **The person approves on a consent page** in the Console's look, at `/authorize/<request>`: who is asking (the
   client's name and its host), where it sends them back to, and what it gets. They pick **read only** or **read and
-  write**, and may hold the grant to chosen organizations. A grant never exceeds what the person may do, and a read-only
-  one changes nothing: the REST API refuses its every write and GraphQL its every mutation, those a person makes without
-  a permission too, such as leaving an organization. A request the
-  Auth server can't put to them, such as one whose redirect address the client's document doesn't list, shows why
-  instead, and nothing is shared.
+  write**, or, an administrator, **read, write and run the installation**, and may hold the grant to chosen
+  organizations. A grant never exceeds what the person may do, and a read-only one changes nothing: the REST API refuses
+  its every write and GraphQL its every mutation, those a person makes without a permission too, such as leaving an
+  organization. A request the Auth server can't put to them, such as one whose redirect address the client's document
+  doesn't list, shows why instead, and nothing is shared.
 - **Tokens are Cobranch credentials like the others:** an access token (`cbo_`) that lasts an hour and a refresh token
   (`cbf_`) that lasts 30 days unused and is replaced each time it is used. The REST and GraphQL APIs and Git resolve an
   access token to the person, held to the grant's limits. A refresh token used twice ends the grant, since that means it
   leaked, and so does revoking either token.
 - **An app never manages its person's access:** under any grant it can't create or revoke their tokens, sessions, SSH
-  keys or grants, and it never holds the installation's administration. Held to chosen organizations, it holds nothing
-  outside them: it neither sees nor answers other organizations' invitations, nor asks to join them.
+  keys or grants, and it holds the installation's administration only where an administrator let it run the
+  installation. Held to chosen organizations, it holds nothing outside them: it neither sees nor answers other
+  organizations' invitations, nor asks to join them.
 - **A person sees and ends their grants** in their account, under Connected apps: each client, when it was approved and
   when it last acted. An organization's Owner sees which clients act in the organization.
 - **What Claude does is recorded as the person's,** with the client's name beside it in the activity.
@@ -434,6 +435,7 @@ Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can 
 | Tools only | Resources and prompts add surface Claude doesn't need to do this work | Agreed 2026-12-14 |
 | Linear project "Integration with external agents" holds the slices, skills and mods included | Your call | Decided 2026-12-14 |
 | The consent page offers read only, or read and write | Enough to make a safe grant easy | Agreed 2026-12-14 |
+| An administrator may also let an app run the installation, a third access the consent page offers them alone | The Back-office's tools need the installation's permissions, which an API key never holds; the consent page names the access, and the app still never manages its person's tokens, keys or grants | Decided 2026-12-15 |
 | Any client may ask a person for consent | The person's consent decides, and an Owner sees which clients act in the organization | Agreed 2026-12-14 |
 | OAuth is slice 2, straight after connecting with a key | Both ways in from the start | Agreed 2026-12-14 |
 | The Back-office's tools come wherever the installation runs the Admin server, with no value to turn them on | The Admin API admits only the installation's administrators, whichever URL its calls come through; an opt-in value guarded only an installation that keeps its Admin server on a gateway its operators alone reach | Decided 2026-12-14 |
