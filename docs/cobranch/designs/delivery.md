@@ -334,7 +334,10 @@ delivery:
   A difference queues a delivery of the environment's commit, whose pod upgrades. Hook objects, which Helm keeps out
   of the manifest, aren't compared.
 - **A dry delivery** runs Helm's server dry run of the install or upgrade and reports what would change, `would be
-  upgraded from revision 3, as its values differ`; hooks don't run and nothing is written.
+  upgraded from revision 3, as its values differ`; hooks don't run and nothing is written. Helm's dry run renders the
+  chart against the cluster, its `lookup` and capabilities, and checks that the objects are the release's to take, but
+  sends the cluster no apply, so a change the API server would refuse, such as of an immutable field, fails only the
+  delivery that runs it.
 - **A release that is `pending`** for longer than `timeout`, its Helm gone, is marked failed and upgraded; one pending
   for less fails the root, as another Helm is at work on it.
 - **Its objects are Helm's.** The release's objects, those of its manifest and the CRDs of its chart's `crds/`, are in

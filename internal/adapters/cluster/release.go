@@ -252,3 +252,34 @@ func (c *Cluster) ReleaseObjects(ctx context.Context, namespace string, manifest
 	}
 	return refs, nil
 }
+
+// OtherReleasesObjects lists those of refs that Helm's annotations give to a release other than name in namespace:
+// objects another release took, which Helm's uninstall of name leaves to it, as it deletes only what its release
+// owns. An object that is gone, of a kind the cluster no longer serves, or that names no release is none of them.
+func (c *Cluster) OtherReleasesObjects(ctx context.Context, namespace, name string, refs []Ref) ([]Ref, error) {
+	ctx, span := tracer.Start(ctx, "cluster.OtherReleasesObjects", trace.WithAttributes(
+		attribute.String("cobranch.release.namespace", namespace), attribute.String("cobranch.release.name", name)))
+	defer span.End()
+	var out []Ref
+	for _, r := range refs {
+		m, err := c.mapping(r)
+		if meta.IsNoMatchError(err) {
+			continue
+		} else if err != nil {
+			return nil, recordFailure(span, err)
+		}
+		existing, err := c.client(m.Resource, m.Scope.Name() == meta.RESTScopeNameNamespace, r.Namespace).Get(ctx, r.Name, metav1.GetOptions{})
+		switch {
+		case apierrors.IsNotFound(err):
+			continue
+		case err != nil:
+			return nil, recordFailure(span, fmt.Errorf("reading %s: %w", r, err))
+		}
+		annotations := existing.GetAnnotations()
+		owner, hasOwner := annotations[helmReleaseNameKey]
+		if hasOwner && (owner != name || annotations[helmReleaseNamespaceKey] != namespace) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}

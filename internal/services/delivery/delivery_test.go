@@ -112,6 +112,14 @@ var planForTests = []struct {
 		Namespace: "ingress-${branch.slug}", CreateNamespace: true, Timeout: 10 * time.Minute}}},
 		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{{Name: "1", Path: "chart", Kind: delivery.Helm,
 			Release: "chart", ReleaseNamespace: "ingress-feature-login", CreateNamespace: true, Timeout: 10 * time.Minute}}}},
+	{name: "two roots of one release", target: previews, planContext: planContext, roots: []code.Root{
+		{Path: "services/a/chart", Helm: &code.HelmRoot{}}, {Path: "deploy"}, {Path: "services/b/chart", Helm: &code.HelmRoot{}}},
+		wantErr: "invalid delivery: root 3: its release chart in namespace shop-feature-login is root 1's too"},
+	{name: "one release name in two namespaces", target: previews, planContext: planContext, roots: []code.Root{
+		{Path: "a/chart", Helm: &code.HelmRoot{}}, {Path: "b/chart", Helm: &code.HelmRoot{Namespace: "ingress"}}},
+		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{
+			{Name: "1", Path: "a/chart", Kind: delivery.Helm, Release: "chart", ReleaseNamespace: "shop-feature-login", Timeout: code.DefaultHelmTimeout},
+			{Name: "2", Path: "b/chart", Kind: delivery.Helm, Release: "chart", ReleaseNamespace: "ingress", Timeout: code.DefaultHelmTimeout}}}},
 	{name: "a release namespace that isn't a DNS label", target: previews, planContext: planContext, roots: []code.Root{{Path: "chart",
 		Helm: &code.HelmRoot{Namespace: "Ingress"}}}, wantErr: `invalid delivery: root 1: namespace "Ingress" is not a DNS label`},
 	{name: "a short commit", target: code.Target{Name: "t", Namespace: "n-${commit.short}"}, planContext: delivery.Context{Branch: "main", Commit: "abc"},

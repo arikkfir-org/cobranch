@@ -93,6 +93,7 @@ func TestDeliveryStoreRunsReleases(t *testing.T) {
 	}
 	installed := siteRelease(1)
 	held := inventory(code.Healthy, "site")
+	held[0].Root = "web"
 	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, held, inventory(code.Healthy, "rendered")); err != nil {
 		t.Fatalf("RecordRelease() = %v", err)
 	}
@@ -136,8 +137,8 @@ func (f *deliveryFixture) reportRelease(t *testing.T, d deliverer.Delivery) {
 }
 
 // dropRelease pushes manifestsFile, which drops chart web, and takes the delivery of it, which plans the uninstall of
-// installed after root app, through it: the environment then holds neither the release nor its objects, and a report
-// of the ended root is refused.
+// installed after root app, through it: the environment then holds neither the release nor its objects, but one
+// another root's release took, and a report of the ended root is refused.
 func (f *deliveryFixture) dropRelease(t *testing.T, installed deliverer.Release) {
 	t.Helper()
 	ctx := context.Background()
@@ -154,7 +155,9 @@ func (f *deliveryFixture) dropRelease(t *testing.T, installed deliverer.Release)
 	if !web.Helm || !web.Dropped || web.Release.Name != "site" || web.Release.Namespace != "shop" || web.Release.Timeout != installed.Timeout {
 		t.Fatalf("held root web = %+v, want the uninstall of release site in shop", web)
 	}
-	if err := f.d.ForgetRelease(ctx, web.ID, deliveredEnvironment(d), installed, inventory(code.Healthy, "site")); err != nil {
+	exec(ctx, t, f.pool, `INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, root)
+		VALUES ($1, 99, '', 'v1', 'ConfigMap', 'shop', 'taken', 'uid-taken', 'api')`, d.EnvironmentID)
+	if err := f.d.ForgetRelease(ctx, web.ID, deliveredEnvironment(d), installed, inventory(code.Healthy, "site", "taken")); err != nil {
 		t.Fatalf("ForgetRelease() = %v", err)
 	}
 	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || len(releases) != 0 {
@@ -162,6 +165,9 @@ func (f *deliveryFixture) dropRelease(t *testing.T, installed deliverer.Release)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1 AND name = 'site'", d.EnvironmentID); n != 0 {
 		t.Errorf("the environment holds %d of the uninstalled release's objects, want none", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1 AND name = 'taken' AND root = 'api'", d.EnvironmentID); n != 1 {
+		t.Errorf("the environment holds %d of the objects root api's release took from it, want 1", n)
 	}
 	if err := f.c.ReportRelease(ctx, d.ID, code.ReleaseReport{Root: "web", Status: "uninstalled"}); !errors.Is(err, code.ErrNotRunningRelease) {
 		t.Errorf("ReportRelease() of an ended root = %v, want %v", err, code.ErrNotRunningRelease)

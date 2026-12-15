@@ -232,9 +232,19 @@ func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[str
 	if err != nil {
 		return err
 	}
+	if i := slices.IndexFunc(p.Roots, planned.sameRelease); i >= 0 {
+		return fmt.Errorf("its release %s in namespace %s is root %s's too: give one of them a release of its own",
+			planned.Release, planned.ReleaseNamespace, p.Roots[i].Name)
+	}
 	planned.Name, planned.DependsOn = r.label, r.DependsOn
 	p.Roots = append(p.Roots, planned)
 	return nil
+}
+
+// sameRelease reports whether r and other are Helm roots of one release: the same name in the same namespace, which
+// Helm holds one revision history for.
+func (r PlannedRoot) sameRelease(other PlannedRoot) bool {
+	return r.Kind == Helm && other.Kind == Helm && r.Release == other.Release && r.ReleaseNamespace == other.ReleaseNamespace
 }
 
 // planTerraform expands one Terraform root's variables, in its path, its vars and the values of its env, and checks

@@ -125,14 +125,7 @@ func TestSettleReleases(t *testing.T) {
 		Objects: []deliverer.Object{object("site")}}
 	dropped := web()
 	dropped.Name, dropped.Dropped = "web (dropped)", true
-	tests := []struct {
-		name   string
-		root   deliverer.Root
-		report *deliverer.ReleaseReport
-		dry    bool
-		world  func(w *world, d deliverer.Delivery)
-		want   []string
-	}{
+	tests := []settleCase{
 		{name: "a first install takes the render's objects and prunes the rest", root: web(), report: report,
 			world: func(w *world, d deliverer.Delivery) {
 				site, old := object("site"), object("old")
@@ -148,6 +141,16 @@ func TestSettleReleases(t *testing.T) {
 			},
 			want: []string{`recorded release web in namespace website-x at revision 2 of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
 				"kept checkout log", "kept render log", "removed render pod"}},
+		{name: "a release of a new name leaves the old one's objects to its dropped root", root: web(), report: report,
+			world: func(w *world, d deliverer.Delivery) {
+				w.releases[d.EnvironmentID] = []deliverer.Release{{Root: "web", Name: "site", Namespace: "website-x", Revision: 4}}
+				old := object("old")
+				old.Root = "web"
+				w.objects[d.EnvironmentID] = []deliverer.Object{old}
+			},
+			want: []string{`disowned ["ConfigMap/site:unknown@web"] in website-x`, "pruned 0 against 1",
+				`recorded release web in namespace website-x at revision 2 of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
+				"kept checkout log", "kept render log", "removed render pod"}},
 		{name: "a dry delivery's root records nothing", root: web(), report: report, dry: true,
 			want: []string{"kept checkout log", "kept render log", "root web succeeded: ", "removed render pod"}},
 		{name: "an uninstall forgets the release", root: dropped, report: &deliverer.ReleaseReport{Status: "uninstalled", Objects: []deliverer.Object{object("site")}},
@@ -157,24 +160,39 @@ func TestSettleReleases(t *testing.T) {
 			want: []string{"kept checkout log", "kept render log", "root web failed: its pod ended without reporting its release", "removed render pod"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			w, d, s := newWorld(), delivery(), settings
-			s.ClusterRouteURL, d.DryRun = routeURL, tt.dry
-			root := tt.root
-			root.State, root.StartedAt, root.Report = deliverer.RootRunning, now, tt.report
-			w.pods[d.OrgID] = map[uuid.UUID]runner.Pod{root.ID: done}
-			if tt.world != nil {
-				tt.world(w, d)
-			}
-			hold(w, d, root)
-			if err := service(w, s, false).Follow(context.Background()); err != nil {
-				t.Fatal(err)
-			}
-			got := trimmed(w.events)
-			if got = got[1:]; len(got) < len(tt.want) || !slices.Equal(got[:len(tt.want)], tt.want) {
-				t.Errorf("events = %q, want them to start with %q", got, tt.want)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { tt.check(t) })
+	}
+}
+
+// settleCase is a Helm root whose pod succeeded with report, in a delivery, dry or not, to a world, and the events
+// following it should start with.
+type settleCase struct {
+	name   string
+	root   deliverer.Root
+	report *deliverer.ReleaseReport
+	dry    bool
+	world  func(w *world, d deliverer.Delivery)
+	want   []string
+}
+
+// check follows the delivery and checks its events.
+func (tt settleCase) check(t *testing.T) {
+	t.Helper()
+	w, d, s := newWorld(), delivery(), settings
+	s.ClusterRouteURL, d.DryRun = routeURL, tt.dry
+	root := tt.root
+	root.State, root.StartedAt, root.Report = deliverer.RootRunning, now, tt.report
+	w.pods[d.OrgID] = map[uuid.UUID]runner.Pod{root.ID: done}
+	if tt.world != nil {
+		tt.world(w, d)
+	}
+	hold(w, d, root)
+	if err := service(w, s, false).Follow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	got := trimmed(w.events)
+	if got = got[1:]; len(got) < len(tt.want) || !slices.Equal(got[:len(tt.want)], tt.want) {
+		t.Errorf("events = %q, want them to start with %q", got, tt.want)
 	}
 }
 

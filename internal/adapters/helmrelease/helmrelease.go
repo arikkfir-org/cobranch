@@ -233,7 +233,8 @@ func (s session) newUpgrade(req Request, labels map[string]string) *action.Upgra
 }
 
 // dryRun runs Helm's server-side dry run of the install or upgrade reasons call for, and reports what it would
-// change, with the revision the release is at.
+// change, with the revision the release is at. Helm's dry run renders the chart against the cluster and checks that
+// the objects are the release's to take, but applies nothing, not even as a dry run.
 func (s session) dryRun(ctx context.Context, req Request, last *release.Release, reasons []string, chrt *chart.Chart,
 	values map[string]any, report code.ReleaseReport) (code.ReleaseReport, error) {
 	labels := map[string]string{cluster.ChartDigestLabel: report.ChartDigest, cluster.ValuesDigestLabel: report.ValuesDigest}
@@ -289,6 +290,15 @@ func (s session) current(ctx context.Context, req Request, rel *release.Release,
 
 // objects are the objects rel holds: its manifest's, and its chart's CRDs.
 func (s session) objects(ctx context.Context, req Request, rel *release.Release) ([]code.ReleaseObject, error) {
+	refs, err := s.refs(ctx, req, rel)
+	if err != nil {
+		return nil, err
+	}
+	return reported(refs), nil
+}
+
+// refs are the objects rel holds, as objects lists them, as the cluster names them.
+func (s session) refs(ctx context.Context, req Request, rel *release.Release) ([]cluster.Ref, error) {
 	manifests := []string{rel.Manifest}
 	if rel.Chart != nil {
 		for _, crd := range rel.Chart.CRDObjects() {
@@ -302,17 +312,23 @@ func (s session) objects(ctx context.Context, req Request, rel *release.Release)
 	if len(refs) > code.MaxReleaseObjects {
 		return nil, fmt.Errorf("release %s holds %d objects, more than the %d Cobranch records", req.Name, len(refs), code.MaxReleaseObjects)
 	}
+	return refs, nil
+}
+
+// reported are refs as a report names them.
+func reported(refs []cluster.Ref) []code.ReleaseObject {
 	objects := make([]code.ReleaseObject, 0, len(refs))
 	for _, r := range refs {
 		objects = append(objects, code.ReleaseObject{Group: r.Group, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name})
 	}
-	return slices.Clip(objects), nil
+	return slices.Clip(objects)
 }
 
 // Uninstall uninstalls req's release, as `helm uninstall` does, keeping no history and waiting up to req's timeout
 // for what it deletes to be gone, and reports the objects the release held, which the environment no longer holds,
-// whether Helm deleted them or left them, as it leaves CRDs and what a resource policy keeps. A release the cluster
-// holds no revision of reports nothing. A dry request only says what it would delete.
+// whether Helm deleted them or left them, as it leaves CRDs and what a resource policy keeps, but for those another
+// release took, which Helm leaves to it. A release the cluster holds no revision of reports nothing. A dry request
+// only says what it would delete.
 func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseReport, err error) {
 	ctx, span := tracer.Start(ctx, "helmrelease.Client.Uninstall", attributes(req)...)
 	defer span.End()
@@ -326,14 +342,19 @@ func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseRepor
 		return code.ReleaseReport{}, err
 	}
 	report := code.ReleaseReport{Revision: last.Version, Status: string(last.Info.Status)}
-	objects, err := s.objects(ctx, req, last)
+	refs, err := s.refs(ctx, req, last)
 	if err != nil {
 		return code.ReleaseReport{}, err
 	}
 	if req.DryRun {
-		report.Changes = []string{fmt.Sprintf("would be uninstalled, with what Helm owns of the %d objects it holds", len(objects))}
+		report.Changes = []string{fmt.Sprintf("would be uninstalled, with what Helm owns of the %d objects it holds", len(refs))}
 		return report, nil
 	}
+	taken, err := s.cluster.OtherReleasesObjects(ctx, req.Namespace, req.Name, refs)
+	if err != nil {
+		return code.ReleaseReport{}, fmt.Errorf("reading which of release %s's objects another release took: %w", req.Name, err)
+	}
+	objects := reported(slices.DeleteFunc(refs, func(r cluster.Ref) bool { return slices.Contains(taken, r) }))
 	uninstall := action.NewUninstall(s.helm)
 	uninstall.IgnoreNotFound, uninstall.DeletionPropagation = true, "background"
 	uninstall.WaitStrategy, uninstall.Timeout = kube.StatusWatcherStrategy, req.Timeout

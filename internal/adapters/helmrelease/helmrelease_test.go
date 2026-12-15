@@ -263,3 +263,33 @@ func TestDeliverAdopts(t *testing.T) {
 		t.Errorf("report = %+v, greeting %q, want the release deployed over the object, saying hello", report, f.greeting(t))
 	}
 }
+
+// TestUninstallLeavesTakenObjects uninstalls a release one of whose objects another release took: Helm leaves that
+// object to the other release, and the report leaves it out, so the environment keeps it as the other's.
+func TestUninstallLeavesTakenObjects(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	req := helmrelease.Request{Name: "web", Namespace: f.ns, Timeout: time.Minute}
+	if _, err := f.client.Deliver(ctx, req, f.chart, nil); err != nil {
+		t.Fatal(err)
+	}
+	taken := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{
+		"name": "web-settings", "namespace": f.ns, "annotations": map[string]any{"meta.helm.sh/release-name": "site"}}}}
+	if _, err := f.dyn.Resource(configMaps).Namespace(f.ns).Apply(ctx, "web-settings", taken, metav1.ApplyOptions{FieldManager: "site", Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := f.client.Uninstall(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, o := range report.Objects {
+		names = append(names, o.Kind+"/"+o.Name)
+	}
+	if want := []string{"CustomResourceDefinition/widgets.example.com"}; report.Status != "uninstalled" || !slices.Equal(names, want) {
+		t.Errorf("report = %s, objects %v, want uninstalled, letting go of %v alone", report.Status, names, want)
+	}
+	if got := f.greeting(t); got != "hello" {
+		t.Errorf("greeting after the uninstall = %q, want release site's ConfigMap left, saying hello", got)
+	}
+}

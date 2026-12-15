@@ -161,7 +161,9 @@ func (s *Service) settleRelease(ctx context.Context, d Delivery, root *Root) err
 
 // recordRelease records the release a Helm root's pod installed or upgraded, with the objects its manifest holds,
 // once the objects an earlier render of the root applied are the release's alone: those it holds are no longer the
-// environment's, and those it doesn't are pruned. It answers why it can't when the root should fail for it.
+// environment's, and those it doesn't are pruned. A root whose release has a new name or namespace leaves what its
+// earlier release holds to that release's dropped root, which uninstalls it after every other. It answers why it
+// can't when the root should fail for it.
 func (s *Service) recordRelease(ctx context.Context, d Delivery, root *Root) (string, error) {
 	env := d.environment()
 	held := make([]Object, 0, len(root.Report.Objects))
@@ -169,20 +171,23 @@ func (s *Service) recordRelease(ctx context.Context, d Delivery, root *Root) (st
 		o.Root = root.Name
 		held = append(held, o)
 	}
-	recorded, _, err := s.releaseHistory(ctx, env.ID, *root)
+	releases, err := s.store.Releases(ctx, env.ID)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("listing environment %s's releases: %w", env.ID, err)
 	}
-	left, err := s.leftBehind(ctx, env.ID, root.Name, held)
-	if err != nil {
-		return "", err
+	recorded := slices.ContainsFunc(releases, root.Release.same)
+	var left []Object
+	if !slices.ContainsFunc(releases, func(r Release) bool { return r.Root == root.Name && !r.same(root.Release) }) {
+		if left, err = s.leftBehind(ctx, env.ID, root.Name, held); err != nil {
+			return "", err
+		}
 	}
-	if recorded == nil || len(left) > 0 {
+	if !recorded || len(left) > 0 {
 		target, why, err := s.open(ctx, env)
 		if err != nil || why != "" {
 			return why, err
 		}
-		if recorded == nil {
+		if !recorded {
 			if err := target.Disown(ctx, env, held); err != nil {
 				return "", fmt.Errorf("handing environment %s's objects to release %s: %w", env.ID, root.Release, err)
 			}
