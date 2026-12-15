@@ -300,9 +300,11 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   either side reading as one, and each file's Full file shows the whole file, its changes in place, or the
   changes alone again. The Console reads the file's text at the diff's head through the API's `blob` once its viewer
   first asks, so a diff costs nothing more until then; a file the API doesn't answer the text of (past 1 MiB) says so.
-- **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, what it
-  adds and removes, Viewed, Full file and its menu) stays at the top of the content, and when the file ends, the next
-  file's header takes its place.
+- **A file's path copies in one click** in every diff: Copy path, an icon button beside the path in each file's header
+  and in each row of the Files card, puts the path on the clipboard and shows a check for two seconds.
+- **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, Copy
+  path, what it adds and removes, Viewed, Full file and its menu) stays at the top of the content, and when the file
+  ends, the next file's header takes its place.
 - **A Markdown file, rendered,** in every diff: its card has Source, its lines, and Preview, the document rendered
   with what the change added, removed and changed marked on it ([Markdown diffs](markdown-diffs.md)). Source shows
   first, and the browser keeps the last choice for every Markdown file. Comments stay on Source's lines: Preview
