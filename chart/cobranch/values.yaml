@@ -35,7 +35,8 @@ urls:
   graphql: ""
   # The Auth server, which signs people in: such as https://auth.cobranch.example.com, or
   # https://cobranch.example.com/auth. Each identity provider's redirect URI is this URL plus /callback. Without it,
-  # nobody can sign in.
+  # nobody can sign in. It is also where apps, such as Claude, sign people in with OAuth: it reads each app's client
+  # document from outside jobs.egress.except.
   auth: ""
   # The Admin server, which the Back-office calls: such as https://admin.cobranch.example.com/api. With it, the chart
   # runs the Admin server and the Back-office, which backOffice names; without it, neither. Both may stay on a gateway
@@ -53,10 +54,10 @@ urls:
   # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too. No route
   # reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
   gitSSH: ""
-  # The MCP server, where Model Context Protocol clients such as Claude connect, with an API key or a personal token
-  # as their bearer token: such as https://mcp.cobranch.example.com, or https://cobranch.example.com/mcp. With it, the
-  # chart runs the MCP server; without it, not. Its clients carry no cookie, so it needn't share the others' parent
-  # domain.
+  # The MCP server, where Model Context Protocol clients such as Claude connect, signed in with OAuth at urls.auth or
+  # with an API key or a personal token as their bearer token: such as https://mcp.cobranch.example.com, or
+  # https://cobranch.example.com/mcp. With it, the chart runs the MCP server; without it, not. Its clients carry no
+  # cookie, so it needn't share the others' parent domain.
   mcp: ""
 
 # Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md). Without a provider, the Console
@@ -598,6 +599,44 @@ maintenance:
       memory: 64Mi
     limits:
       memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+# Backups (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md): a CronJob that writes
+# the whole installation into a folder of its own in url's store, named for when it started: the database's dump,
+# large objects and so every repository included, and, when the object store isn't the database, its objects. The
+# folder's backup.json, written last, marks a backup complete. Cobranch deletes no backup: give the store a lifecycle
+# rule that deletes them at the age you want. A backup holds no secrets key: keep the key apart, since a restore needs
+# it to open the secrets it seals.
+backup:
+  # Where backups go, a Go Cloud URL: a cloud's bucket, gs://cobranch-backups, s3://cobranch-backups?region=eu-west-1
+  # or azblob://cobranch-backups, or file:///var/lib/cobranch/backups, a directory on volume, never the object store's
+  # bucket or directory. Empty takes no backups.
+  url: ""
+  # A cron schedule: daily at 03:00 by default.
+  schedule: "0 3 * * *"
+  # How long a backup may take, after which it fails and leaves its folder without a manifest.
+  activeDeadlineSeconds: 21600
+  # A Secret whose keys become the backup's environment, for credentials url's driver reads (such as
+  # AWS_ACCESS_KEY_ID); blob.envFromSecret's join them when the backup copies the object store. Prefer the cloud's
+  # workload identity: serviceAccount.annotations.
+  envFromSecret: ""
+  # The backup's own ServiceAccount, which writes to url's store and, when the object store is a bucket, reads it.
+  serviceAccount:
+    # Binds it to the cloud's workload identity.
+    annotations: {}
+  # A volume, as a pod spec writes one without its name, mounted at mountPath: the directory of a file:// URL, which
+  # must last, such as a claim of its own.
+  volume: {}
+  mountPath: /var/lib/cobranch/backups
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
   nodeSelector: {}
   tolerations: []
   affinity: {}

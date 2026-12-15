@@ -4,6 +4,7 @@ import { inPreview, leavePreview, previewing } from "./preview.js";
 import { drawnProgress, startProgress } from "./progress.js";
 import { base, config, me, unfollow } from "./state.js";
 import { pagePending } from "./swap.js";
+import { showAuthorize } from "../pages/authorize.js";
 import { showHome } from "../pages/home.js";
 import * as person from "../pages/person.js";
 import { showSignIn } from "../pages/sign-in.js";
@@ -11,7 +12,7 @@ import { showWelcome } from "../pages/welcome.js";
 
 // The Console's own paths, which no organization's slug is (orgs.ReservedSlugs), besides those of its pages in the
 // app shell (consolePages).
-const reserved = ["sign-in", "new", "join", "invitations", "me"];
+const reserved = ["sign-in", "new", "join", "invitations", "me", "authorize"];
 // go navigates within the Console; render draws the page for the path.
 export function go(path, replace) {
   history[replace ? "replaceState" : "pushState"](null, "", base + path.replace(/^\//, ""));
@@ -62,6 +63,7 @@ export function countReads(r) {
 // pageOf names the page at the route's parts, as the REST API's page views do: by its module's view, a name or a
 // function of the parts after the page's own, or else organization. or repository. and the page's part of the route.
 function pageOf(parts) {
+  if (parts[0] === "authorize") return me || parts.length === 1 ? "authorize" : "sign-in";
   if (!me && !visitable(parts)) return "sign-in";
   const [org, page = "", sub = "", ...rest] = parts;
   const viewNameOf = (m, name, after = rest) => typeof m.view === "function" ? m.view(after) : m.view || name;
@@ -108,6 +110,7 @@ export function render() {
   unfollow();
   const parts = route();
   if (previewing() && !inPreview(parts)) return leavePreview();
+  if (parts[0] === "authorize") return showAuthorize(parts.slice(1));
   if (!me && !visitable(parts)) return showSignIn();
   if (parts.length === 0) return showHome();
   if (parts[0] === "new") return showWelcome();

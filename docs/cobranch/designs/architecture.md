@@ -46,7 +46,7 @@ Seven constraints from the [product design](product.md#principles) decide most o
 
 ## Components
 
-Eleven workloads, plus the job and agent pods the controller creates and a migration Job per upgrade. Only the Git server
+Eleven workloads, a twelfth with `backup.url` (the backup CronJob), plus the job and agent pods the controller creates and a migration Job per upgrade. Only the Git server
 reads Git objects or moves refs, and only the controller makes and polls pods; the REST and GraphQL servers' one
 Kubernetes call reads a running job's logs.
 
@@ -70,7 +70,7 @@ same Go binary, so both ends of a call share one Go type for its body.
 
 ## Deployment
 
-The chart runs ten Deployments, one CronJob, a migration Job per upgrade and optionally PostgreSQL. The [Helm chart
+The chart runs ten Deployments, one CronJob, a second with `backup.url` ([backups](backups.md)), a migration Job per upgrade and optionally PostgreSQL. The [Helm chart
 design](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8#installs) details what its first slice installs.
 
 **Four images, all at the chart’s app version, run every workload**
@@ -78,7 +78,7 @@ design](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8#installs) details what
 ![Four images, all at the chart’s app version, run every workload](architecture/images.svg)
 
 The `cobranch` image runs `cobranch <workload>`: `auth-server`, `graphql-server`, `rest-server`, `admin-server`,
-`git-server`, `push-worker`, `mirror-worker`, `controller`, `mcp-server`, `maintenance` or `migrate`.
+`git-server`, `push-worker`, `mirror-worker`, `controller`, `mcp-server`, `maintenance`, `backup` or `migrate`.
 
 | Workload | Kind | Replicas | Disk | Kubernetes access |
 | --- | --- | --- | --- | --- |
@@ -94,6 +94,7 @@ The `cobranch` image runs `cobranch <workload>`: `auth-server`, `graphql-server`
 | Mirror worker | Deployment | 2 | Ephemeral volume, the pack cache | No token |
 | Controller | Deployment | 2 | None | Create job namespaces and their policies; create, poll and delete pods and Secrets in them |
 | Maintenance | CronJob, hourly | 1 | Ephemeral volume, for repacking | No token |
+| Backup, with `backup.url` | CronJob, daily by default | 1 | None, or `backup.volume` for a directory | No token |
 | Migration | Job, per upgrade | 1 | None | No token |
 | PostgreSQL | StatefulSet, optional | 1 | Persistent volume | No token |
 
@@ -553,7 +554,7 @@ code is generated from them.
 ```
 go.mod                        one module: cobranch.dev
 cmd/cobranch/                 the binary: auth-server, graphql-server, rest-server, admin-server, git-server,
-                              push-worker, mirror-worker, controller, mcp-server, maintenance, migrate, agent
+                              push-worker, mirror-worker, controller, mcp-server, maintenance, backup, migrate, agent
 internal/services/            domain logic: organizations, repositories, branches, annotations, events
 internal/adapters/            postgres, blob, git, kube, rest, graphql, oidc
 internal/system/              configuration, telemetry, build information
@@ -601,7 +602,7 @@ design, and settled the open questions.
 | Settings take effect from the default branch's `/cobranch.yaml`; clients cannot push under `cobranch/` | A branch's own settings count only once merged | Agreed |
 | Each agent task runs in its own pod, its transcript appended to PostgreSQL as it goes | A restarted pod resumes where it stopped | Agreed |
 | Reviewers are read from the default branch's `/cobranch.yaml` and the organization's settings | A branch cannot rewrite its own reviewer's instructions | Agreed |
-| Later: push limits and the Git server's cache placement. Phase 2: Git LFS and all search, semantic search on pgvector embeddings included. The operator's: backup and restore | Not needed for the foundations | Deferred |
+| Later: push limits and the Git server's cache placement. Phase 2: Git LFS and all search, semantic search on pgvector embeddings included. **Changed** (2026-12-15): backups are Cobranch's, restore the operator's ([backups](backups.md)) | Not needed for the foundations | Deferred |
 
 ## Open questions
 

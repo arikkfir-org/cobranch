@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -255,6 +256,11 @@ type AuthServer struct {
 	Admins []string `envconfig:"AUTH_ADMINS"`
 	// Seed lets the demo data's users sign in without a provider: demo installations only.
 	Seed bool `envconfig:"SEED"`
+	// MCP is the MCP server's public URL, the resource apps ask tokens for; empty in an installation without one.
+	MCP URL `envconfig:"MCP_URL"`
+	// EgressExcept are the address ranges runs may not reach, where no app's client document may be fetched from
+	// either.
+	EgressExcept []string `envconfig:"JOBS_EGRESS_EXCEPT"`
 }
 
 // LoadAuthServer reads auth-server's configuration from the environment. The Console's and the Auth server's own URL
@@ -336,6 +342,54 @@ func LoadMaintenance() (Maintenance, error) {
 		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_LOGS_RETENTION is %s: a retention is 0, to keep the logs, or more", c.LogsRetention)
 	}
 	return c, nil
+}
+
+// Backup configures the backup CronJob, which writes the whole installation to an object store
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md).
+type Backup struct {
+	// DatabaseURL is PostgreSQL's connection URL, as the servers'; empty leaves pg_dump to read libpq's variables.
+	DatabaseURL string `envconfig:"DATABASE_URL"`
+	// BlobURL names the installation's object store, as the Git server's: a backup copies its objects unless it is
+	// the database, whose dump holds them.
+	BlobURL string `envconfig:"BLOB_URL"`
+	// BlobMoveFromURL names the store objects move from, as the Git server's: a backup copies what either holds.
+	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
+	// BackupURL names the object store backups go to, as a Go Cloud URL: s3://, gs://, azblob:// or file://.
+	BackupURL string `envconfig:"BACKUP_URL" required:"true"`
+	// PgDumpPath is pg_dump's; empty finds it on the PATH.
+	PgDumpPath string `envconfig:"BACKUP_PG_DUMP_PATH"`
+}
+
+// LoadBackup reads the backup CronJob's configuration from the environment.
+func LoadBackup() (Backup, error) {
+	var c Backup
+	if err := envconfig.Process(Prefix, &c); err != nil {
+		return Backup{}, fmt.Errorf("reading the backup job's configuration from the COBRANCH_ variables: %w", err)
+	}
+	if strings.HasPrefix(c.BackupURL, "postgres") {
+		return Backup{}, errors.New("COBRANCH_BACKUP_URL names a database: backups go to a bucket or a directory, apart from what they back up")
+	}
+	for _, store := range []string{c.BlobURL, c.BlobMoveFromURL} {
+		if sameStore(c.BackupURL, store) {
+			return Backup{}, errors.New("COBRANCH_BACKUP_URL names the object store it backs up: each backup would copy the ones before it")
+		}
+	}
+	return c, nil
+}
+
+// sameStore tells whether backupURL names the object store at storeURL or a part of it: the same bucket, whatever the
+// prefix, or the same directory or one inside it. URLs that don't parse name no store.
+func sameStore(backupURL, storeURL string) bool {
+	backup, backupErr := url.Parse(backupURL)
+	store, storeErr := url.Parse(storeURL)
+	if backupErr != nil || storeErr != nil || storeURL == "" || backup.Scheme != store.Scheme || backup.Host != store.Host {
+		return false
+	}
+	if backup.Scheme != "file" {
+		return true
+	}
+	storePath := strings.TrimSuffix(path.Clean(store.Path), "/") + "/"
+	return strings.HasPrefix(strings.TrimSuffix(path.Clean(backup.Path), "/")+"/", storePath)
 }
 
 // GitServer configures git-server, which serves Git's smart HTTP protocol.
@@ -558,6 +612,10 @@ type MCPServer struct {
 	// Git is the Git server's public URL, which the server's instructions name as where code is written; empty in an
 	// installation without a Git server.
 	Git URL `envconfig:"GIT_URL"`
+	// Public is the server's own public URL, which apps ask tokens for, and Auth the Auth server's, which issues them:
+	// with both, a request without a credential is told where to sign in with OAuth.
+	Public URL `envconfig:"MCP_URL"`
+	Auth   URL `envconfig:"AUTH_URL"`
 	// ShutdownTimeout bounds how long the server waits for requests in flight once asked to stop. It must end before
 	// the pod's grace period does.
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`

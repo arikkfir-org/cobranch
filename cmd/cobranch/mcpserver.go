@@ -31,7 +31,7 @@ func runMCPServer(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("configuring: %w", err)
 	}
 	client := &http.Client{Timeout: restTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
-	api, err := mcpserver.NewHandler(version, cfg.REST.URL, cfg.Git.URL, client)
+	api, err := mcpserver.NewHandler(version, cfg.REST.URL, cfg.Git.URL, mcpserver.OAuth{Resource: cfg.Public.URL, AuthServer: cfg.Auth.URL}, client)
 	if err != nil {
 		return fmt.Errorf("building the tools: %w", err)
 	}
@@ -39,7 +39,7 @@ func runMCPServer(ctx context.Context, logs io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
-	slog.InfoContext(ctx, "Starting the MCP server", "restURL", cfg.REST.String())
+	slog.InfoContext(ctx, "Starting the MCP server", "restURL", cfg.REST.String(), "oauth", cfg.Public.URL != nil && cfg.Auth.URL != nil)
 	if err := server.Serve(ctx, ln, server.Handler("/", api, nil), cfg.ShutdownTimeout); err != nil {
 		return fmt.Errorf("serving: %w", err)
 	}

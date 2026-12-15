@@ -108,6 +108,8 @@ func (s *AuthStore) TouchCredential(ctx context.Context, id uuid.UUID, kind auth
 		touch = s.db.Everywhere(authenticating).TouchRunToken
 	case auth.CredentialDeliveryToken:
 		touch = s.db.Everywhere(authenticating).TouchDeliveryToken
+	case auth.CredentialOAuth:
+		touch = s.db.Everywhere(authenticating).TouchOAuthGrant
 	}
 	if err := touch(ctx, usedAt, id); err != nil {
 		return fmt.Errorf("marking the credential used: %w", err)

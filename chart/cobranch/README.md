@@ -1,7 +1,7 @@
 # Cobranch's Helm chart
 
 Installs Cobranch on your Kubernetes cluster: its Auth, REST, GraphQL and Admin servers, the Console and the
-Back-office, the controller that runs jobs, a Job that migrates the database before each rollout, an hourly maintenance CronJob, and a PostgreSQL unless you bring yours. You bring an
+Back-office, the controller that runs jobs, a Job that migrates the database before each rollout, an hourly maintenance CronJob, a backup CronJob if you name where backups go, and a PostgreSQL unless you bring yours. You bring an
 identity provider, and a bucket only if you choose one. Cobranch's designs and
 source: <https://github.com/arikkfir-org/cobranch>.
 
@@ -28,9 +28,17 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
   outgrow it, set `blob.url` to a cloud's bucket (`s3://`, `gs://` or `azblob://`), with its credentials from
   `blob.envFromSecret` or the Git server's workload identity (`serviceAccount.annotations`); to try Cobranch out, to a
   directory (`file://`) on `blob.volume`, a volume that lasts and that every Git server and maintenance mount
-  ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.md)). Back
-  the database up with `pg_dump`, which takes the large objects with it unless you name schemas or tables, or with your
-  operator's snapshots, and restore it as the role Cobranch connects as, which owns the large objects.
+  ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.md)).
+- **Backups:** set `backup.url` to a bucket (`gs://`, `s3://` or `azblob://`) or a directory (`file://` on
+  `backup.volume`), and a CronJob (`backup.schedule`, daily at 03:00 by default) writes the whole installation there,
+  each backup a folder named for when it started: the database's `pg_dump`, every repository with it while packs live
+  in the database, and, when `blob.url` names a bucket or a directory, a copy of its objects; `backup.json`, written
+  last, marks a backup complete. It runs as ServiceAccount `<fullname>-backup` (`backup.serviceAccount.annotations` for
+  the cloud's workload identity, or credentials from `backup.envFromSecret`), which creates objects in the target and
+  reads `blob.url`'s bucket. Cobranch deletes no backup: give the target a lifecycle rule. A backup holds no secrets
+  key: keep yours apart, since a restore needs it to open the secrets. Restore with `pg_restore --no-owner` into an
+  empty database as the role Cobranch connects as, then copy `objects/` back into the store
+  ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md)).
 - **Moving packs** from one store to another, such as from a bucket into the database: set `blob.url` to the new store
   and `blob.moveFromURL` to the old one, as `blob.url` named it; a `file://` one on a lasting volume, never an emptyDir,
   which maintenance can't see. The Git server writes to the new store and reads from the
@@ -52,7 +60,8 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
   up, and creates organizations, until an administrator changes them); set, the Back-office only shows them. Without a provider the Console says sign-in isn't set up yet either
   ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md)).
 - **MCP server.** Set `urls.mcp` to run the MCP server, where Model Context Protocol clients such as Claude connect
-  with an API key or a personal token as their bearer token
+  signed in as a person with OAuth, at the Auth server that `urls.auth` names, or with an API key or a personal token as
+  their bearer token
   ([connecting Claude](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/guides/mcp-server.md)). It calls the
   REST server through its Service and takes no database and no secret; its clients carry no cookie, so its URL needn't
   share the others' parent domain.

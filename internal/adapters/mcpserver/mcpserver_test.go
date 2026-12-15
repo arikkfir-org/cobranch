@@ -116,7 +116,7 @@ func serve(t *testing.T, gitURL string) (*fakeREST, string) {
 			t.Fatalf("Parse(%q) = %v", gitURL, err)
 		}
 	}
-	handler, err := NewHandler("test", restURL, git, restServer.Client())
+	handler, err := NewHandler("test", restURL, git, OAuth{}, restServer.Client())
 	if err != nil {
 		t.Fatalf("NewHandler() = %v", err)
 	}
@@ -151,6 +151,8 @@ func TestAuthenticate(t *testing.T) {
 	}{
 		{name: "an API key", authorization: "Bearer " + key, want: http.StatusOK, wantChecked: true},
 		{name: "a personal token", authorization: "bearer " + auth.NewSecret(auth.PrefixPersonalToken), want: http.StatusOK, wantChecked: true},
+		{name: "an app's access token", authorization: "Bearer " + auth.NewSecret(auth.PrefixOAuthAccess), want: http.StatusOK, wantChecked: true},
+		{name: "an app's refresh token", authorization: "Bearer " + auth.NewSecret(auth.PrefixOAuthRefresh), want: http.StatusUnauthorized},
 		{name: "no credential", want: http.StatusUnauthorized},
 		{name: "a page in a browser", authorization: "Bearer " + key, origin: "https://elsewhere.example.com", want: http.StatusForbidden},
 		{name: "another scheme", authorization: "Basic " + key, want: http.StatusUnauthorized},
@@ -172,7 +174,7 @@ func TestAuthenticate(t *testing.T) {
 			}))
 			defer restServer.Close()
 			restURL, _ := url.Parse(restServer.URL) // httptest's own URL
-			handler := authenticate(caller{baseURL: restURL.JoinPath("v1"), client: restServer.Client()},
+			handler := authenticate(caller{baseURL: restURL.JoinPath("v1"), client: restServer.Client()}, OAuth{},
 				http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 			request := httptest.NewRequest(http.MethodPost, "/", nil)
 			if tt.authorization != "" {

@@ -417,6 +417,43 @@ type ModelProvider struct {
 	Version   int64
 }
 
+type OauthAuthorization struct {
+	RequestHash   []byte
+	ClientID      string
+	ClientName    string
+	RedirectURI   string
+	State         string
+	CodeChallenge string
+	Resource      string
+	ExpiresAt     time.Time
+	PrincipalID   *uuid.UUID
+	Access        *string
+	OrgIDs        []uuid.UUID
+	CodeHash      []byte
+	GrantID       *uuid.UUID
+}
+
+type OauthGrant struct {
+	ID          uuid.UUID
+	PrincipalID uuid.UUID
+	ClientID    string
+	ClientName  string
+	RedirectURI string
+	Access      string
+	OrgIDs      []uuid.UUID
+	Resource    string
+	CreatedAt   time.Time
+	LastUsedAt  *time.Time
+}
+
+type OauthToken struct {
+	TokenHash []byte
+	GrantID   uuid.UUID
+	Kind      string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
+}
+
 type Organization struct {
 	ID                  uuid.UUID
 	Slug                string

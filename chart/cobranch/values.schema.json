@@ -105,7 +105,7 @@
         "auth": {
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
-          "description": "The Auth server's public URL, which signs people in: a host, and a path the route strips if any. Each identity provider's redirect URI is it plus /callback. Such as https://auth.cobranch.example.com or https://cobranch.example.com/auth."
+          "description": "The Auth server's public URL, which signs people in, and apps such as Claude in as them with OAuth when urls.mcp is set too: a host, and a path the route strips if any. Each identity provider's redirect URI is it plus /callback. Such as https://auth.cobranch.example.com or https://cobranch.example.com/auth."
         },
         "admin": {
           "type": "string",
@@ -125,7 +125,7 @@
         "mcp": {
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
-          "description": "The MCP server's public URL, where Model Context Protocol clients connect with an API key or a personal token: a host, and a path the route strips if any. With it, the chart runs the MCP server. Such as https://mcp.cobranch.example.com or https://cobranch.example.com/mcp."
+          "description": "The MCP server's public URL, where Model Context Protocol clients connect signed in as a person with OAuth, at urls.auth, or with an API key or a personal token: a host, and a path the route strips if any. With it, the chart runs the MCP server. Such as https://mcp.cobranch.example.com or https://cobranch.example.com/mcp."
         },
         "gitSSH": {
           "type": "string",
@@ -1162,6 +1162,79 @@
               "description": "The pod's emptyDir while it compacts, as a Kubernetes quantity: above twice the largest repository's packs."
             }
           }
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "schedule",
+        "activeDeadlineSeconds",
+        "serviceAccount",
+        "mountPath",
+        "resources"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Where backups go, a Go Cloud URL: gs://, s3://, azblob:// or file:// on volume; empty takes none."
+        },
+        "schedule": {
+          "type": "string",
+          "minLength": 9,
+          "description": "A cron schedule; daily at 03:00 by default."
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 60,
+          "description": "How long a backup may take, in seconds, after which it fails."
+        },
+        "envFromSecret": {
+          "type": "string",
+          "description": "A Secret whose keys become the backup's environment, for its store's credentials."
+        },
+        "serviceAccount": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "volume": {
+          "type": "object",
+          "description": "The volume of a file:// URL's directory, as a pod spec writes one without its name."
+        },
+        "mountPath": {
+          "type": "string",
+          "minLength": 1
         },
         "resources": {
           "$ref": "#/definitions/resources"

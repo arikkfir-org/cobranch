@@ -7,6 +7,12 @@
 {{- end }}
 {{- /* Without urls.auth the providers have no URL to send browsers back to, so the Auth server isn't deployed and the
 Console says sign-in isn't set up. */}}
+{{- /* Apps sign people in through it with OAuth: it fetches each app's client document, outside the ranges jobs may
+not reach, and issues tokens for the MCP server, when urls.mcp runs one. */}}
 {{- if .Values.urls.auth }}
-{{- include "cobranch.server" (dict "root" . "component" "auth-server" "values" .Values.authServer) }}
+{{- $env := list (dict "name" "COBRANCH_JOBS_EGRESS_EXCEPT" "value" (join "," .Values.jobs.egress.except)) }}
+{{- with .Values.urls.mcp }}
+{{- $env = append $env (dict "name" "COBRANCH_MCP_URL" "value" .) }}
+{{- end }}
+{{- include "cobranch.server" (dict "root" . "component" "auth-server" "values" .Values.authServer "env" (toYaml $env)) }}
 {{- end }}

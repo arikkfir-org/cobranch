@@ -61,6 +61,8 @@ func (r *Resolver) revokePersonalToken(ctx context.Context, id string) (bool, er
 	}
 	err = r.Sessions.RevokeToken(ctx, v.User.ID, tokenID)
 	switch {
+	case errors.Is(err, auth.ErrForbidden):
+		return false, refuse(ctx, forbidden, "app.forbidden", "an app never manages its person's sessions or tokens")
 	case errors.Is(err, auth.ErrNotFound):
 		return false, nil
 	case err != nil:
