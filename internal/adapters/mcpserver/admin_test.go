@@ -36,7 +36,7 @@ var adminListings = []listedTool{
 		wantAnswered: "issuer"},
 	{tool: "admin_remove_identity_provider", wantRequired: []string{"ifMatch", "provider"}, wantDestructive: true},
 	{tool: "admin_list_id_token_keys", wantReadOnly: true, wantAnswered: "keys"},
-	{tool: "admin_replace_id_token_keys", wantAnswered: "keys"},
+	{tool: "admin_replace_id_token_keys", wantDestructive: true, wantAnswered: "keys"},
 	{tool: "admin_get_model_catalog", wantReadOnly: true, wantAnswered: "providers"},
 	{tool: "admin_sync_model_catalog", wantAnswered: "providers"},
 }

@@ -244,7 +244,8 @@ adminServer:
 
 # The MCP server, with urls.mcp: Cobranch's tools for Model Context Protocol clients
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md). It calls the REST API for
-# every tool call and keeps nothing between requests, so any replica answers any request.
+# every tool call, or with urls.admin the Admin API for the Back-office's, and keeps nothing between requests, so any
+# replica answers any request.
 mcpServer:
   replicas: 2
   resources:

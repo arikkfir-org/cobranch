@@ -28,8 +28,8 @@ One key reaches both: tools through the MCP server, code through Git. Neither pa
 allow.
 
 - **A client of the REST API, with no privileges of its own,** as [the product design](product.md#phase-2) set for it.
-  Every tool call becomes REST requests made with the caller's credential, so Claude can do exactly what that person or
-  key may, and every action is recorded as theirs.
+  Every tool call becomes REST requests made with the caller's credential, or for the Back-office's tools Admin API
+  requests, so Claude can do exactly what that person or key may, and every action is recorded as theirs.
 - **A workload of the one binary,** `cobranch mcp-server`, which the chart runs when you give it a URL.
 - **Git for Git, tools for operations.** Claude clones, commits and pushes with Git. No tool writes a file or a commit,
   and the server says so to every client ([below](#git-for-git)).
@@ -138,9 +138,9 @@ The MCP server keeps nothing between calls, so any replica answers any call.
 
 - **Streamable HTTP, stateless.** The server speaks MCP's 2026-07-28 revision, which has no sessions and no handshake,
   and answers clients on earlier revisions the same way. It serves tools only: no resources, no prompts.
-- **It holds no database connection, no secrets key and no cluster access.** Its only upstream is the REST server's URL.
-  A break-in at the MCP server reaches nothing a caller couldn't already call.
-- **Arguments and results are REST's,** unchanged: a tool takes its operation's path and query parameters and the
+- **It holds no database connection, no secrets key and no cluster access.** Its only upstreams are the REST server's URL and,
+  where the installation runs one, the Admin server's. A break-in at the MCP server reaches nothing a caller couldn't already call.
+- **Arguments and results are REST's,** or the Admin API's for the Back-office's tools, unchanged: a tool takes its operation's path and query parameters and the
   properties of its body, by their names, and its headers, named in camel case (`ifMatch`, `ifNoneMatch`), but none the
   document marks deprecated, and answers the operation's object, with the same camelCase fields, typed IDs and
   timestamps, as structured content. Both schemas

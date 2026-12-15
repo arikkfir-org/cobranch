@@ -604,7 +604,7 @@ var adminTools = []Tool{
 		Description: "Removes an identity provider administrators added; its users keep their accounts."},
 	{Name: "admin_list_id_token_keys", Operation: "listIDTokenKeys",
 		Description: "The keys the organizations' issuers publish for verifying jobs' ID tokens, with which signs now and when the next takes over."},
-	{Name: "admin_replace_id_token_keys", Operation: "replaceIDTokenKeys",
+	{Name: "admin_replace_id_token_keys", Operation: "replaceIDTokenKeys", Destructive: true,
 		Description: "Publishes a new ID token signing key and removes every other, for a key that leaked: tokens the old keys signed stop verifying."},
 	{Name: "admin_get_model_catalog", Operation: "getModelCatalog",
 		Description: "The installation's model catalog: where its content came from and when, the last sync's failure, and how many models each provider has."},

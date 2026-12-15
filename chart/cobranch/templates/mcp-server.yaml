@@ -1,5 +1,5 @@
-{{- /* The MCP server comes with urls.mcp. It only calls the REST API, through the REST server's Service, with each
-caller's own credential: it takes no database and no secret. With urls.auth, it tells a client that comes without a
+{{- /* The MCP server comes with urls.mcp. It calls the REST API, through the REST server's Service, with each caller's
+own credential: it takes no database and no secret. With urls.auth, it tells a client that comes without a
 credential to sign in with OAuth at the Auth server, and with urls.admin, it calls the Admin API too, through the
 Admin server's Service, for the Back-office's tools. */}}
 {{- if .Values.urls.mcp }}

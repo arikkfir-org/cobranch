@@ -34,6 +34,9 @@ type Tool struct {
 	// Defaults are the values, by argument, that the tool sends for query parameters a call leaves out, such as a log's
 	// lineCount, so that a log reads as its tail; a call's own value wins. Each argument's schema says its default.
 	Defaults map[string]Default
+	// Destructive marks a tool that destroys what a client can't restore although its request's method doesn't say so,
+	// such as a POST that removes keys; a DELETE's tool is destructive without it.
+	Destructive bool
 }
 
 // Default is the value a tool sends for one of its query parameters when a call leaves it out, and what the argument
@@ -363,7 +366,7 @@ func referenced(spec *openapi3.T, reference string, depth int) (any, error) {
 }
 
 // describe is the tool as a client lists it: its arguments' schema, its answer's, and whether it only reads, may destroy, or may
-// be repeated safely, by its request's method.
+// be repeated safely, by its request's method, or for destroying, as the tool says.
 func (b boundTool) describe() *mcp.Tool {
 	properties := map[string]any{}
 	required := []string{}
@@ -373,7 +376,7 @@ func (b boundTool) describe() *mcp.Tool {
 			required = append(required, a.name)
 		}
 	}
-	destructive := b.method == http.MethodDelete
+	destructive := b.method == http.MethodDelete || b.tool.Destructive
 	described := &mcp.Tool{Name: b.tool.Name, Description: b.tool.Description,
 		InputSchema: map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false},
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: b.method == http.MethodGet, DestructiveHint: &destructive,
