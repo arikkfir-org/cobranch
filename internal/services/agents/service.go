@@ -120,6 +120,8 @@ type Service struct {
 	// notifier says when an organization's settings or tasks may have changed, for those who follow them; nil, which
 	// never says, leaves followers to read again once a minute.
 	notifier live.Notifier
+	// markdown renders its tasks' summaries and transcripts; nil leaves their HTML empty.
+	markdown Markdown
 }
 
 // NewService returns a Service over store that checks permissions with authz.

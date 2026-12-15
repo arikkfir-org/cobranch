@@ -1698,6 +1698,7 @@ type ComplexityRoot struct {
 		StartedAt        func(childComplexity int) int
 		State            func(childComplexity int) int
 		Summary          func(childComplexity int) int
+		SummaryHTML      func(childComplexity int) int
 		ThreadID         func(childComplexity int) int
 		Title            func(childComplexity int) int
 		Transcript       func(childComplexity int, after *int, first *int) int
@@ -1728,6 +1729,7 @@ type ComplexityRoot struct {
 	TranscriptEntry struct {
 		Body      func(childComplexity int) int
 		CreatedAt func(childComplexity int) int
+		HTML      func(childComplexity int) int
 		Kind      func(childComplexity int) int
 		Seq       func(childComplexity int) int
 	}
@@ -10431,6 +10433,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Summary(childComplexity), true
+	case "Task.summaryHTML":
+		if e.ComplexityRoot.Task.SummaryHTML == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.SummaryHTML(childComplexity), true
 	case "Task.threadID":
 		if e.ComplexityRoot.Task.ThreadID == nil {
 			break
@@ -10548,6 +10556,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TranscriptEntry.CreatedAt(childComplexity), true
+	case "TranscriptEntry.html":
+		if e.ComplexityRoot.TranscriptEntry.HTML == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TranscriptEntry.HTML(childComplexity), true
 	case "TranscriptEntry.kind":
 		if e.ComplexityRoot.TranscriptEntry.Kind == nil {
 			break
@@ -11375,8 +11389,10 @@ type Task {
   state: TaskState!
   "Why it failed or was cancelled; empty otherwise."
   reason: String!
-  "What the agent said it did, once it ended."
+  "What the agent said it did, once it ended, in Markdown."
   summary: String!
+  "The summary rendered and sanitized, as the Console shows it; null for no summary."
+  summaryHTML: String
   cancelledBy: PrincipalRef
   createdAt: Time!
   "When it started; null until it does."
@@ -11437,6 +11453,8 @@ type TranscriptEntry {
   kind: TranscriptEntryKind!
   "What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason."
   body: Map!
+  "What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's text, or a state entry's summary; null for none, and for a tool's result."
+  html: String
   createdAt: Time!
 }
 
@@ -18459,6 +18477,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_reason(ctx, field)
 	case "summary":
 		return ec.fieldContext_Task_summary(ctx, field)
+	case "summaryHTML":
+		return ec.fieldContext_Task_summaryHTML(ctx, field)
 	case "cancelledBy":
 		return ec.fieldContext_Task_cancelledBy(ctx, field)
 	case "createdAt":
@@ -18537,6 +18557,8 @@ func (ec *executionContext) childFields_TranscriptEntry(ctx context.Context, fie
 		return ec.fieldContext_TranscriptEntry_kind(ctx, field)
 	case "body":
 		return ec.fieldContext_TranscriptEntry_body(ctx, field)
+	case "html":
+		return ec.fieldContext_TranscriptEntry_html(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_TranscriptEntry_createdAt(ctx, field)
 	}
@@ -57219,6 +57241,29 @@ func (ec *executionContext) fieldContext_Task_summary(_ context.Context, field g
 	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
 }
 
+func (ec *executionContext) _Task_summaryHTML(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_summaryHTML(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SummaryHTML, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_summaryHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
+}
+
 func (ec *executionContext) _Task_cancelledBy(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57877,6 +57922,29 @@ func (ec *executionContext) _TranscriptEntry_body(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_TranscriptEntry_body(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TranscriptEntry", field, false, false, "Map")
+}
+
+func (ec *executionContext) _TranscriptEntry_html(ctx context.Context, field graphql.CollectedField, obj *TranscriptEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TranscriptEntry_html(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HTML, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TranscriptEntry_html(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TranscriptEntry", field, false, false, "String")
 }
 
 func (ec *executionContext) _TranscriptEntry_createdAt(ctx context.Context, field graphql.CollectedField, obj *TranscriptEntry) (ret graphql.Marshaler) {
@@ -74071,6 +74139,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "summaryHTML":
+			out.Values[i] = ec._Task_summaryHTML(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "cancelledBy":
 			out.Values[i] = ec._Task_cancelledBy(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -74317,6 +74390,11 @@ func (ec *executionContext) _TranscriptEntry(ctx context.Context, sel ast.Select
 		case "body":
 			out.Values[i] = ec._TranscriptEntry_body(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "html":
+			out.Values[i] = ec._TranscriptEntry_html(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "createdAt":

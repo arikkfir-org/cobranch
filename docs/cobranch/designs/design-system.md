@@ -437,8 +437,8 @@ Researcher waits for a task.
 | [Agents · Activity](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5230) | What the organization's agents did, newest first |
 | [Agents · Quotas](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5627) | Spend this month, by agent against its cap and by model, with the tokens read from and written to the providers' caches |
 | [Agents · Quotas · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-123443) | The same in dark |
-| [Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=64-2654) | Working on, Queue and History of its tasks, its settings, its Activity with each event cut to three lines, and your private chat with it |
-| [Agent · Task](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=81-4443) | One task: its transcript of turns and tool calls, what it came from, and its spend against the cap, with the tokens read from and written to its provider's cache |
+| [Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=64-2654) | Working on, Queue and History of its tasks, its settings, its Activity with each event cut to three lines and a summary's Markdown rendered, and your private chat with it |
+| [Agent · Task](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=81-4443) | One task: its transcript of turns and tool calls, with what the agent and its assigner said and its summary in rendered Markdown, what it came from, and its spend against the cap, with the tokens read from and written to its provider's cache |
 | [Agent · Task · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-123281) | The same in dark |
 | [Agent · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-5663) | An agent with no tasks yet |
 | [Agent · Repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40209) | An agent a repository's main `/cobranch.yaml` declares: where, Open /cobranch.yaml instead of Edit, and its repository, image and permissions |

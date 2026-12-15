@@ -20,7 +20,7 @@ func transcriptEntry(e agents.Entry) (*TranscriptEntry, error) {
 	if err := d.Decode(&body); err != nil {
 		return nil, fmt.Errorf("decoding entry %d: %w", e.Seq, err)
 	}
-	return &TranscriptEntry{Seq: e.Seq, Kind: TranscriptEntryKind(strings.ToUpper(string(e.Kind))), Body: body, CreatedAt: e.CreatedAt.UTC()}, nil
+	return &TranscriptEntry{Seq: e.Seq, Kind: TranscriptEntryKind(strings.ToUpper(string(e.Kind))), Body: body, HTML: text(e.HTML), CreatedAt: e.CreatedAt.UTC()}, nil
 }
 
 // entryInput is in as the domain takes it.
