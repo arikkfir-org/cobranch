@@ -32,6 +32,8 @@ type fixture struct {
 	handler          http.Handler
 	// keys are the installation's ID token keys: none at first.
 	keys *fakeIDTokenKeys
+	// catalog is the installation's model catalog: never synced at first.
+	catalog *fakeModelCatalog
 }
 
 func viewerOf(name, email string) auth.Authentication {
@@ -62,7 +64,9 @@ func newFixtureWith(t *testing.T, values auth.Settings) *fixture {
 	})
 	keys := &fakeIDTokenKeys{}
 	service.SetIDTokenKeys(keys)
-	f := &fixture{store: s, handler: NewHandler("v1", service), keys: keys}
+	catalog := &fakeModelCatalog{}
+	service.SetModelCatalog(catalog)
+	f := &fixture{store: s, handler: NewHandler("v1", service), keys: keys, catalog: catalog}
 	f.ada, f.olivia, f.max = viewerOf("Ada Admin", "ada@example.com"), viewerOf("Olivia", "olivia@example.com"), viewerOf("Max", "max@example.com")
 	for _, v := range []auth.Authentication{f.ada, f.olivia, f.max} {
 		s.AddUser(v.User.ID, v.User.DisplayName, v.User.Emails[0].Email)

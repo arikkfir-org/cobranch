@@ -181,6 +181,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL).WithMentions(postgres.NewMentionStore(pool))
 	idTokens := idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).WithIssuers(publicURL(cfg.REST))
 	administration.SetIDTokenKeys(idTokens)
+	administration.SetModelCatalog(modelCatalogService(cfg.ModelCatalogURL, pool))
 	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer).WithIDTokens(idTokens)
 	closeLogs := func() {}
 	if a.servesLogs {

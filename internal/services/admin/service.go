@@ -73,7 +73,9 @@ type Service struct {
 	providers ProviderSetup
 	// idTokenKeys are the installation's ID token keys (SetIDTokenKeys).
 	idTokenKeys IDTokenKeys
-	now         func() time.Time
+	// modelCatalog is the installation's model catalog (SetModelCatalog).
+	modelCatalog ModelCatalog
+	now          func() time.Time
 }
 
 // NewService returns a Service over store, checking permissions with authz, under the chart's values' sign-up settings.
