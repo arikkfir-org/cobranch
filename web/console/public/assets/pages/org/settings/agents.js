@@ -240,7 +240,7 @@ function grantsField(org, a, can, done) {
 // organization, it offers the roles the viewer holds every permission of that the agent doesn't hold yet.
 async function addGrant(org, a, done) {
   const repos = await api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories, () => []);
-  const scope = h("select", { required: true }, h("option", { value: "" }, "The organization"), repos.map((r) => h("option", { value: r.slug }, r.name)));
+  const scope = h("select", {}, h("option", { value: "" }, "The organization"), repos.map((r) => h("option", { value: r.slug }, r.name)));
   const role = h("select", { required: true });
   const held = new Set(a.grants.filter((g) => !g.repositorySlug).map((g) => g.roleID));
   const orgRoles = () => roles.filter((r) => !held.has(r.id) && r.permissions.every((p) => org.viewerPermissions.includes(p)));
