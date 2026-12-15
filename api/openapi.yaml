@@ -14376,8 +14376,8 @@ components:
           description: Its name in /cobranch.yaml; `*` for the one root of a delivery to a target that lists none.
         kind:
           type: string
-          description: What runs it. Terraform runs in the root's directory; kubernetes is a render of manifests.
-          enum: [terraform, kubernetes]
+          description: What runs it. Terraform runs in the root's directory; kubernetes is a render of manifests; helm is Helm, which installs the root's chart as a release.
+          enum: [terraform, kubernetes, helm]
         dependsOn:
           type: array
           description: The names of the roots that must succeed before it starts.

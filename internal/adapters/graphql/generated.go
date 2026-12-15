@@ -13483,6 +13483,8 @@ enum DeliveryRootKind {
   TERRAFORM
   "A render of Kubernetes manifests."
   KUBERNETES
+  "Helm, which installs the root's chart as a release."
+  HELM
 }
 
 "Where a delivery's root stands."

@@ -88,6 +88,9 @@ func TestDeliveryStoreRunsReleases(t *testing.T) {
 		t.Fatalf("held root web = %+v, want Helm root web, release site in shop, unreported", web)
 	}
 	f.reportRelease(t, d)
+	if read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number); err != nil || len(read) != 2 || read[1].Name != "web" || read[1].Kind != code.RootHelm {
+		t.Errorf("DeliveryRoots() = %+v, %v, want root web read as a Helm root", read, err)
+	}
 	installed := siteRelease(1)
 	held := inventory(code.Healthy, "site")
 	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, held, inventory(code.Healthy, "rendered")); err != nil {

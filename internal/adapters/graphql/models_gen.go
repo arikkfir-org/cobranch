@@ -4110,16 +4110,19 @@ const (
 	DeliveryRootKindTerraform DeliveryRootKind = "TERRAFORM"
 	// A render of Kubernetes manifests.
 	DeliveryRootKindKubernetes DeliveryRootKind = "KUBERNETES"
+	// Helm, which installs the root's chart as a release.
+	DeliveryRootKindHelm DeliveryRootKind = "HELM"
 )
 
 var AllDeliveryRootKind = []DeliveryRootKind{
 	DeliveryRootKindTerraform,
 	DeliveryRootKindKubernetes,
+	DeliveryRootKindHelm,
 }
 
 func (e DeliveryRootKind) IsValid() bool {
 	switch e {
-	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes:
+	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes, DeliveryRootKindHelm:
 		return true
 	}
 	return false
