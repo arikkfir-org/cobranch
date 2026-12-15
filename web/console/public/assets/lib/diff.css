@@ -1,6 +1,6 @@
-/* A diff (lib/diff.js): its counts, Hide whitespace and layout switch, a branch's card of its files, and each file's
-   Diff card, its lines unified or split, with more of the file around them on request, and threads and draft comments
-   between them (lib/diffthreads.js). */
+/* A diff (lib/diff.js): its counts, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
+   lines unified or split, with more of the file around them on request, and threads and draft comments between them
+   (lib/diffthreads.js). */
 .diff-view { display: contents; }
 .diff-stats .checkbox { flex: none; }
 .diff-stats { display: flex; align-items: center; gap: var(--space-8); min-height: 30px; color: var(--color-fg-default); font: var(--text-body-medium); }
