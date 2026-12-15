@@ -28,7 +28,8 @@ type Fetcher interface {
 // files in order, then its values, each over what came before, which Helm lays over the chart's own; when the root
 // substitutes, vars are expanded in each values file first. The chart is the commit's, in the repository checked out
 // at dir, or for a root that names a chart of a chart repository or a registry the one fetch fetches; the values files
-// are the checkout's either way. Either chart must hold its dependencies itself.
+// are the checkout's either way. A chart of the commit's whose charts/ directory lacks dependencies its Chart.lock
+// locks gets them as `helm dependency build` would (dependencies); any other must hold its dependencies itself.
 func LoadChart(ctx context.Context, dir string, root delivery.PlannedRoot, vars map[string]string, fetch Fetcher) (*chart.Chart, map[string]any, error) {
 	ctx, span := tracer.Start(ctx, "render.LoadChart", trace.WithAttributes(attribute.String("cobranch.render.dir", root.Path),
 		attribute.String("cobranch.render.chart", root.Chart), attribute.String("cobranch.render.release", root.Release)))
@@ -62,7 +63,7 @@ func loadChart(ctx context.Context, dir string, root delivery.PlannedRoot, vars 
 			return nil, nil, fmt.Errorf("loading the chart: %w", err)
 		}
 		chrt = fetched.Chart
-	} else if chrt, err = commitChart(repo, root); err != nil {
+	} else if chrt, err = commitChart(ctx, repo, root, fetch); err != nil {
 		return nil, nil, err
 	}
 	if err := vendored(chrt, root.Chart != ""); err != nil {
@@ -75,8 +76,9 @@ func loadChart(ctx context.Context, dir string, root delivery.PlannedRoot, vars 
 	return chrt, values, nil
 }
 
-// commitChart loads root's chart from the commit checked out at repo.
-func commitChart(repo string, root delivery.PlannedRoot) (*chart.Chart, error) {
+// commitChart loads root's chart from the commit checked out at repo, with the dependencies its Chart.lock locks
+// that its charts/ directory lacks.
+func commitChart(ctx context.Context, repo string, root delivery.PlannedRoot, fetch Fetcher) (*chart.Chart, error) {
 	chartDir, err := rootDir(repo, root)
 	if err != nil {
 		return nil, err
@@ -85,11 +87,14 @@ func commitChart(repo string, root delivery.PlannedRoot) (*chart.Chart, error) {
 	if err != nil {
 		return nil, fmt.Errorf("loading the chart: %w", err)
 	}
+	if err := dependencies(ctx, repo, root.Path, chrt, fetch); err != nil {
+		return nil, err
+	}
 	return chrt, nil
 }
 
 // vendored reports a dependency Chart.yaml lists that the chart lacks, as Helm reports one that its charts/ directory
-// lacks: one of the commit's chart could be vendored there, and one that was fetched should have been packaged with it.
+// lacks: one that wasn't fetched could have been locked, and one that was should have been packaged with it.
 func vendored(chrt *chart.Chart, fetched bool) error {
 	if chrt.Metadata == nil {
 		return nil
@@ -100,7 +105,7 @@ func vendored(chrt *chart.Chart, fetched bool) error {
 		case fetched:
 			return fmt.Errorf("dependency %s is not in the chart's charts/ directory, where its archive must hold it", dep.Name)
 		default:
-			return fmt.Errorf("dependency %s is not in the chart's charts/ directory: vendor it with `helm dependency build`", dep.Name)
+			return fmt.Errorf("dependency %s is neither in the chart's charts/ directory nor locked in its Chart.lock: lock it with `helm dependency update`", dep.Name)
 		}
 	}
 	return nil

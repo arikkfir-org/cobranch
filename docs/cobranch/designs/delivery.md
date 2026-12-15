@@ -319,7 +319,7 @@ delivery:
 ```
 
 - **The keys** are Helm's own: `path`, a chart directory of the commit, whose dependencies are in its `charts/`
-  directory, or instead `chart`, `repository` and `version`, a chart of a chart
+  directory or locked in its `Chart.lock`, or instead `chart`, `repository` and `version`, a chart of a chart
   repository or an OCI registry ([charts from repositories and registries](#charts-from-repositories-and-registries));
   `release`, the chart directory's name by default, or the root's for a chart that isn't the commit's; `namespace`,
   which takes the variables but the commit's, since a release stays in one namespace; `createNamespace`; `valuesFiles`,
@@ -410,6 +410,14 @@ flowchart LR
   with the release the last delivery recorded, so such a change waits for the next delivery, of a new commit or Sync
   now.
 - **A source that fails** fails the root, which retries as any root does; the deployed release stays as it is.
+- **A chart of the commit with a `Chart.lock`** gets the dependencies its `charts/` directory lacks as `helm dependency
+  build` would: each at the version the lock holds, never from Chart.yaml's ranges, from its `https://` repository or
+  `oci://` registry under the rules above, or from its `file://` directory, which must be the commit's. The fetched
+  archives and directories are among the chart's files as `charts/` would hold them, so its digest is the same as with
+  them there. A lock that doesn't lock what Chart.yaml lists fails, as Helm does (`helm dependency update` fixes it),
+  and so does a repository named by an alias (`@name` or `alias:name`), which only a person's `helm repo add` gives an
+  address. A chart without a `Chart.lock` holds its dependencies in `charts/`, as Helm needs it to; one there is used
+  as it is.
 
 ## A delivery's life
 

@@ -171,7 +171,7 @@ func TestLoadChartRefuses(t *testing.T) {
 		{name: "a missing values file", files: chartFile, root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c", ValuesFiles: []string{"c/nope.yaml"}},
 			wantErr: "helm root c: values file: c/nope.yaml: no such file or directory"},
 		{name: "a dependency not vendored", files: map[string]string{"c/Chart.yaml": "apiVersion: v2\nname: c\nversion: 0.1.0\ndependencies:\n  - name: redis\n    version: 1.0.0\n    repository: https://charts.example.com\n"},
-			root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}, wantErr: "helm root c: dependency redis is not in the chart's charts/ directory: vendor it with `helm dependency build`"},
+			root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"}, wantErr: "helm root c: dependency redis is neither in the chart's charts/ directory nor locked in its Chart.lock"},
 		{name: "not a chart", files: map[string]string{"c/x.yaml": "a: b\n"}, root: delivery.PlannedRoot{Path: "c", Kind: delivery.Helm, Release: "c"},
 			wantErr: "helm root c: loading the chart: "},
 		{name: "a missing directory", root: delivery.PlannedRoot{Path: "nope", Kind: delivery.Helm, Release: "nope"}, wantErr: "helm root nope: nope: "},
