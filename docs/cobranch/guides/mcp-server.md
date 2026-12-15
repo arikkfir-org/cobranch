@@ -56,6 +56,8 @@ Your account lists the apps that act as you under Connected apps: where each com
 
 Add a custom connector: its URL is the MCP server's, and its sign-in method is an API key, which Claude sends as `Authorization: Bearer` on every request. The connector then serves every chat, and Claude Code's sessions in the cloud.
 
+The connector shows Cobranch's mark: the MCP server sends it as its icon when a client connects. Where Claude doesn't take a server's icon, it shows the favicon of the connector's domain instead, which is Cobranch's only when the Console answers that domain's root, as it does with the MCP server at `https://cobranch.example.com/mcp` and the Console at `https://cobranch.example.com`; any other site there shows its own. Claude reads the icon when the connector is added: to show a new one, remove the connector and add it again.
+
 ## With an API key, in Claude Code on a computer
 
 ```sh
