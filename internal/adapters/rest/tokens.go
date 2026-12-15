@@ -58,6 +58,9 @@ func (a api) RevokeMyToken(ctx context.Context, req RevokeMyTokenRequestObject) 
 		return nil, errUnauthenticated
 	}
 	err := a.sessions.RevokeToken(ctx, v.User.ID, req.Id)
+	if errors.Is(err, auth.ErrForbidden) {
+		return nil, refuse(http.StatusForbidden, "app.forbidden", "An app never manages its person's sessions or tokens.")
+	}
 	if errors.Is(err, auth.ErrNotFound) {
 		return nil, refuse(http.StatusNotFound, "token.not_found", "You have no such token.")
 	}

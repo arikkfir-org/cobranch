@@ -179,6 +179,12 @@ In a later slice Cobranch becomes an OAuth authorization server. Decided on 2026
 organization that registers it and acts only there, as itself with client credentials, or for a consenting member
 through the authorization code flow with PKCE.
 
+The authorization code half came first, with the MCP server ([signing in with
+OAuth](mcp-server.md#with-oauth-as-a-person)): any app that names itself by its client document asks a person's consent,
+with no registration, and then acts as that person, read only or read and write, in all their organizations or those
+they pick, never beyond what they may do and never managing their tokens, sessions, keys or grants. Apps an organization
+registers, acting as themselves with client credentials, are still to come.
+
 ### Workload identities
 
 A workload identity is a principal plus the rules for trusting an outside token: issuer, audience, and conditions on the

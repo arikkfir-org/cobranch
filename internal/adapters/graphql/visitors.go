@@ -39,11 +39,15 @@ const rateLimited = "RATE_LIMITED"
 // (auth.AsVisitor), and those named in anyoneReaches; a signed-in caller who visits where the field reads (visits) reads
 // the marked fields as a visitor and finds every other there missing; anyone else reaches every field as themselves,
 // and its services answer them. A field's children run in the context its middleware passes on, so that a visitor's
-// read stays a visitor's below it. A field that runs no resolver shows what its parent read.
+// read stays a visitor's below it. A field that runs no resolver shows what its parent read. An app its person let only
+// read is refused every mutation, FORBIDDEN (auth.RefuseReadOnlyApps).
 func (r *Resolver) admit(ctx context.Context, next graphql.Resolver) (any, error) {
 	fc := graphql.GetFieldContext(ctx)
 	if fc == nil || !fc.IsResolver {
 		return next(ctx)
+	}
+	if fc.Object == "Mutation" && auth.RefuseReadOnlyApps(ctx) != nil {
+		return nil, refuse(ctx, forbidden, "app.read_only", "the app may only read: its person let it read, not change")
 	}
 	ctx, err := r.admitted(ctx, fc)
 	if err == nil {

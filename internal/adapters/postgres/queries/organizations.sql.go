@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const artifactOrganization = `-- name: ArtifactOrganization :one
+SELECT org_id FROM artifacts WHERE id = $1
+`
+
+func (q *Queries) ArtifactOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, artifactOrganization, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const bumpOrganizationVersion = `-- name: BumpOrganizationVersion :one
 UPDATE organizations SET version = version WHERE id = $1 AND deleting_at IS NULL RETURNING version
 `
@@ -723,6 +734,19 @@ func (q *Queries) PurgeOrganization(ctx context.Context, id uuid.UUID) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const repositoryOrganization = `-- name: RepositoryOrganization :one
+SELECT org_id FROM repositories WHERE id = $1
+`
+
+// RepositoryOrganization, SecretOrganization and ArtifactOrganization name the organization a repository, a secret or
+// an artifact is in, for a credential held to some organizations.
+func (q *Queries) RepositoryOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, repositoryOrganization, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
+}
+
 const role = `-- name: Role :one
 SELECT id, scope, name, description, permissions, built_in, org_id FROM roles WHERE id = $1
 `
@@ -740,6 +764,17 @@ func (q *Queries) Role(ctx context.Context, id uuid.UUID) (Role, error) {
 		&i.OrgID,
 	)
 	return i, err
+}
+
+const secretOrganization = `-- name: SecretOrganization :one
+SELECT org_id FROM secrets WHERE id = $1
+`
+
+func (q *Queries) SecretOrganization(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, secretOrganization, id)
+	var org_id uuid.UUID
+	err := row.Scan(&org_id)
+	return org_id, err
 }
 
 const updateOrganization = `-- name: UpdateOrganization :one

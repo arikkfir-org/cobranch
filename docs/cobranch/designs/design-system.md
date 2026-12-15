@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 134 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 138 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -357,7 +357,7 @@ only cue.
 
 ## Screens
 
-One hundred and thirty-four screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and thirty-eight screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -366,6 +366,10 @@ Researcher waits for a task.
 | [Sign in](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=12-2) | Google, GitHub and SSO, or email; a link to sign up |
 | [Sign up: username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120683) | Step 1 of 2: keep the username sign-up made of the email, or pick another, checked as it is typed; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120745) mode beside it |
 | [Sign up: organization](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=12-79) | Step 2 of 2: create an organization or ask to join one |
+| [Authorize](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93429) | The consent page an app, such as Claude, sends a person to: the app, where it is from and sends them back to, who it acts as, what it may do and where; Deny or Allow |
+| [Authorize · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94319) | The same in the dark theme |
+| [Authorize · On this computer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94357) | An app that sends the person back to their own computer, with a warning, read and write, in picked organizations |
+| [Authorize · Can't ask](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94462) | A request Cobranch can't put to the person, and why: here, an address the app's document doesn't list |
 | [Overview](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=13-60) | Counters, then tasks, spend and job minutes by day, then the same by repository, over a period: this month, last month or the last 30 days |
 | [Overview · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=131-12276) | An organization with nothing to count yet, and New repository |
 | [Overview · 1024](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=202-28680) | Below 1200 wide the counters wrap, four to a row, and a chart's total goes under its title |
@@ -507,6 +511,10 @@ Error states are drawn beside the screen they belong to.
 ### Sign up: organization
 
 ![Sign up, organization step](design-system/sign-up.png)
+
+### Authorize
+
+[![Authorize](design-system/authorize.png)](design-system/authorize.png)
 
 ### Overview
 

@@ -35,7 +35,8 @@ urls:
   graphql: ""
   # The Auth server, which signs people in: such as https://auth.cobranch.example.com, or
   # https://cobranch.example.com/auth. Each identity provider's redirect URI is this URL plus /callback. Without it,
-  # nobody can sign in.
+  # nobody can sign in. It is also where apps, such as Claude, sign people in with OAuth: it reads each app's client
+  # document from outside jobs.egress.except.
   auth: ""
   # The Admin server, which the Back-office calls: such as https://admin.cobranch.example.com/api. With it, the chart
   # runs the Admin server and the Back-office, which backOffice names; without it, neither. Both may stay on a gateway
@@ -53,10 +54,10 @@ urls:
   # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too. No route
   # reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
   gitSSH: ""
-  # The MCP server, where Model Context Protocol clients such as Claude connect, with an API key or a personal token
-  # as their bearer token: such as https://mcp.cobranch.example.com, or https://cobranch.example.com/mcp. With it, the
-  # chart runs the MCP server; without it, not. Its clients carry no cookie, so it needn't share the others' parent
-  # domain.
+  # The MCP server, where Model Context Protocol clients such as Claude connect, signed in with OAuth at urls.auth or
+  # with an API key or a personal token as their bearer token: such as https://mcp.cobranch.example.com, or
+  # https://cobranch.example.com/mcp. With it, the chart runs the MCP server; without it, not. Its clients carry no
+  # cookie, so it needn't share the others' parent domain.
   mcp: ""
 
 # Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md). Without a provider, the Console

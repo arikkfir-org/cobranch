@@ -52,7 +52,8 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
   up, and creates organizations, until an administrator changes them); set, the Back-office only shows them. Without a provider the Console says sign-in isn't set up yet either
   ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md)).
 - **MCP server.** Set `urls.mcp` to run the MCP server, where Model Context Protocol clients such as Claude connect
-  with an API key or a personal token as their bearer token
+  signed in as a person with OAuth, at the Auth server that `urls.auth` names, or with an API key or a personal token as
+  their bearer token
   ([connecting Claude](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/guides/mcp-server.md)). It calls the
   REST server through its Service and takes no database and no secret; its clients carry no cookie, so its URL needn't
   share the others' parent domain.

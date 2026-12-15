@@ -20,10 +20,11 @@ const returnPath = (params) => {
   return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : "/";
 };
 
-export async function showSignIn() {
+// showSignIn draws the sign-in page, which returns to back, a Console path, or else to the page its query names.
+export async function showSignIn(back) {
   const card = [];
   const params = new URLSearchParams(location.search);
-  const back = returnPath(params);
+  back = back || returnPath(params);
   const code = params.get("error");
   if (code) card.push(h("p", { class: "alert" }, signInErrors[code] || signInErrors.internal));
   if (!config.authURL) {

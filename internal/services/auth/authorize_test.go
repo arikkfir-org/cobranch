@@ -19,6 +19,8 @@ type grants struct {
 	public          []string
 	publicRepos     []uuid.UUID
 	publicArtifacts []uuid.UUID
+	// orgOf maps repositories, secrets and artifacts to their organizations.
+	orgOf map[uuid.UUID]uuid.UUID
 }
 
 func (g grants) Permissions(context.Context, uuid.UUID, auth.Scope, uuid.UUID) ([]string, error) {
@@ -45,6 +47,13 @@ func (g grants) PublicRepositories(_ context.Context, _ uuid.UUID, permission st
 
 func (g grants) PublicArtifacts(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
 	return g.publicArtifacts, nil
+}
+
+func (g grants) OrganizationOf(_ context.Context, _ auth.Scope, scopeID uuid.UUID) (uuid.UUID, error) {
+	if orgID, ok := g.orgOf[scopeID]; ok {
+		return orgID, nil
+	}
+	return uuid.Nil, auth.ErrNotFound
 }
 
 func TestAuthorizerUnderAToken(t *testing.T) {
@@ -137,6 +146,10 @@ func (scoped) PublicArtifacts(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUI
 	return nil, nil
 }
 
+func (scoped) OrganizationOf(context.Context, auth.Scope, uuid.UUID) (uuid.UUID, error) {
+	return uuid.Nil, auth.ErrNotFound
+}
+
 func TestAuthorizerUnderARunToken(t *testing.T) {
 	job, other, org, repo, elsewhere := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	g := scoped{repo: repo, held: []string{"secrets.read"}}
@@ -222,6 +235,10 @@ func (byPrincipal) PublicRepositories(context.Context, uuid.UUID, string) ([]uui
 
 func (byPrincipal) PublicArtifacts(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
 	return nil, nil
+}
+
+func (byPrincipal) OrganizationOf(context.Context, auth.Scope, uuid.UUID) (uuid.UUID, error) {
+	return uuid.Nil, auth.ErrNotFound
 }
 
 func TestAuthorizerUnderATaskToken(t *testing.T) {
@@ -446,7 +463,7 @@ func TestAmong(t *testing.T) {
 			if tt.viewer != nil {
 				ctx = auth.WithViewer(ctx, *tt.viewer)
 			}
-			got, err := auth.NewAuthorizer(grants{}).Among(ctx, tt.principal, "artifacts.read", list)
+			got, err := auth.NewAuthorizer(grants{}).Among(ctx, tt.principal, uuid.New(), "artifacts.read", list)
 			if err != nil || !slices.Equal(got, tt.want) {
 				t.Errorf("Among() = %v, %v, want %v", got, err, tt.want)
 			}
@@ -572,9 +589,57 @@ func TestAuthorizerListsNothingAmongForAnonymous(t *testing.T) {
 		{"a member who previews as a visitor", auth.Previewing(context.Background(), auth.Preview{OrgID: uuid.New()}), user},
 	}
 	for _, tt := range tests {
-		got, err := auth.NewAuthorizer(grants{}).Among(tt.ctx, tt.principal, "artifacts.read", list)
+		got, err := auth.NewAuthorizer(grants{}).Among(tt.ctx, tt.principal, uuid.New(), "artifacts.read", list)
 		if err != nil || len(got) != 0 {
 			t.Errorf("%s: Among() = %v, %v, want none", tt.name, got, err)
 		}
+	}
+}
+
+// TestAuthorizerUnderAnAppsToken holds the authorizer to an app's grant: it reads alone, or does what its person may
+// but manage the installation; in every organization of its person's, or only in those they picked, where it holds
+// nothing elsewhere, at the installation included. The fake answers the same permissions at every scope.
+func TestAuthorizerUnderAnAppsToken(t *testing.T) {
+	user, picked, other := uuid.New(), uuid.New(), uuid.New()
+	inPicked, inOther := uuid.New(), uuid.New()
+	g := grants{held: []string{"installation.manage", "orgs.create", "org.read", "repo.read", "repo.push"}, repos: []uuid.UUID{inPicked},
+		orgOf: map[uuid.UUID]uuid.UUID{inPicked: picked, inOther: other}}
+	app := func(access auth.OAuthAccess, orgIDs ...uuid.UUID) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}},
+			Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialOAuth, OAuth: auth.OAuthGrant{Access: access, OrgIDs: orgIDs}}}
+	}
+	read, write := []string{"org.read", "repo.read"}, []string{"org.read", "orgs.create", "repo.push", "repo.read"}
+	tests := []struct {
+		name                                   string
+		viewer                                 *auth.Authentication
+		wantInstallation, wantPicked, wantElse []string
+	}{
+		{name: "read, everywhere", viewer: app(auth.OAuthRead), wantInstallation: read, wantPicked: read, wantElse: read},
+		{name: "write, everywhere", viewer: app(auth.OAuthWrite), wantInstallation: write, wantPicked: write, wantElse: write},
+		{name: "write, in one organization", viewer: app(auth.OAuthWrite, picked), wantPicked: write},
+		{name: "read, in one organization", viewer: app(auth.OAuthRead, picked), wantPicked: read},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := auth.WithViewer(context.Background(), *tt.viewer)
+			a := auth.NewAuthorizer(g)
+			for _, at := range []struct {
+				scope   auth.Scope
+				scopeID uuid.UUID
+				want    []string
+			}{{auth.ScopeInstallation, uuid.Nil, tt.wantInstallation}, {auth.ScopeRepository, inPicked, tt.wantPicked}, {auth.ScopeRepository, inOther, tt.wantElse}} {
+				if held, err := a.Holds(ctx, user, at.scope, at.scopeID); err != nil || !slices.Equal(held, at.want) {
+					t.Errorf("Holds(%s %s) = %v, %v, want %v", at.scope, at.scopeID, held, err, at.want)
+				}
+			}
+			reachesOther := tt.wantElse != nil
+			if repos, err := a.Repositories(ctx, user, other, "repo.read"); err != nil || (len(repos) > 0) != reachesOther {
+				t.Errorf("Repositories(other) = %v, %v, want some %t", repos, err, reachesOther)
+			}
+			list := func(context.Context, uuid.UUID) ([]uuid.UUID, error) { return []uuid.UUID{uuid.New()}, nil }
+			if ids, err := a.Among(ctx, user, other, "artifacts.read", list); err != nil || (len(ids) > 0) != reachesOther {
+				t.Errorf("Among(other) = %v, %v, want some %t", ids, err, reachesOther)
+			}
+		})
 	}
 }

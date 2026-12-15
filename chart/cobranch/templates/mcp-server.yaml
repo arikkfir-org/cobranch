@@ -1,7 +1,12 @@
 {{- /* The MCP server comes with urls.mcp. It only calls the REST API, through the REST server's Service, with each
-caller's own credential: it takes no database and no secret. */}}
+caller's own credential: it takes no database and no secret. With urls.auth, it tells a client that comes without a
+credential to sign in with OAuth at the Auth server. */}}
 {{- if .Values.urls.mcp }}
 {{- $env := list (dict "name" "COBRANCH_REST_URL" "value" (printf "http://%s-rest-server" (include "cobranch.fullname" .))) }}
+{{- $env = append $env (dict "name" "COBRANCH_MCP_URL" "value" .Values.urls.mcp) }}
+{{- with .Values.urls.auth }}
+{{- $env = append $env (dict "name" "COBRANCH_AUTH_URL" "value" .) }}
+{{- end }}
 {{- with .Values.urls.git }}
 {{- $env = append $env (dict "name" "COBRANCH_GIT_URL" "value" .) }}
 {{- end }}

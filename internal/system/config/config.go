@@ -255,6 +255,11 @@ type AuthServer struct {
 	Admins []string `envconfig:"AUTH_ADMINS"`
 	// Seed lets the demo data's users sign in without a provider: demo installations only.
 	Seed bool `envconfig:"SEED"`
+	// MCP is the MCP server's public URL, the resource apps ask tokens for; empty in an installation without one.
+	MCP URL `envconfig:"MCP_URL"`
+	// EgressExcept are the address ranges runs may not reach, where no app's client document may be fetched from
+	// either.
+	EgressExcept []string `envconfig:"JOBS_EGRESS_EXCEPT"`
 }
 
 // LoadAuthServer reads auth-server's configuration from the environment. The Console's and the Auth server's own URL
@@ -558,6 +563,10 @@ type MCPServer struct {
 	// Git is the Git server's public URL, which the server's instructions name as where code is written; empty in an
 	// installation without a Git server.
 	Git URL `envconfig:"GIT_URL"`
+	// Public is the server's own public URL, which apps ask tokens for, and Auth the Auth server's, which issues them:
+	// with both, a request without a credential is told where to sign in with OAuth.
+	Public URL `envconfig:"MCP_URL"`
+	Auth   URL `envconfig:"AUTH_URL"`
 	// ShutdownTimeout bounds how long the server waits for requests in flight once asked to stop. It must end before
 	// the pod's grace period does.
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`

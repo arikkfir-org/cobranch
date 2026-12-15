@@ -1,0 +1,18 @@
+/* The consent page's layout (Authorize, Authorize · On this computer, Authorize · Can't ask), outside the app shell as
+   Sign in is: the logo in the header, a 440px column centred in what is left, its parts 24px apart, and the credit in
+   the footer. Its buttons stand at the Large control height, as Sign in's do, and its two answers share their row.
+   Layout only; the components draw everything else. */
+body.consent > #app { display: flex; flex-direction: column; min-height: 100vh; }
+.consent-header { display: flex; padding: var(--space-24) var(--space-32); }
+.consent-body { display: grid; flex: 1; place-items: center; padding: 0 var(--space-16) var(--space-32); }
+.consent-column, .consent-form { display: grid; gap: var(--space-24); width: min(440px, 100%); }
+.consent-title { display: grid; gap: var(--space-8); }
+.consent-group { display: grid; gap: var(--space-12); }
+.consent-option { display: grid; gap: var(--space-2); }
+.consent-helper { padding-left: var(--space-24); font: var(--text-body-small); }
+.consent-picked { display: grid; justify-items: start; gap: var(--space-8); padding: var(--space-6) 0 0 var(--space-24); }
+.consent-actions { display: flex; gap: var(--space-8); }
+.consent-actions > .btn { height: var(--size-control-lg); }
+.consent-answer > .btn { flex: 1; }
+.consent-footer { display: flex; justify-content: center; gap: var(--space-6); padding: var(--space-24) var(--space-32); color: var(--color-fg-subtle); font: var(--text-caption); }
+.consent-footer > span { color: inherit; }

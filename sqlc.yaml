@@ -18,6 +18,8 @@ sql:
           readable_repo_ids: ReadableRepoIDs
           label_ids: LabelIDs
           repo_ids: RepoIDs
+          org_ids: OrgIDs
+          redirect_uri: RedirectURI
           principal_ids: PrincipalIDs
         overrides:
           - db_type: uuid

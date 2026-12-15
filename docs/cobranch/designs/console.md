@@ -52,7 +52,7 @@ new page is a new file in `pages/org/` or `pages/repo/`, with its stylesheet bes
 | `assets/console.css` | What every page shares: its elements and layout, on the design system's tokens (`tokens.css`, generated from its Figma file), in its typefaces (`fonts.css`, the files in `fonts/`) |
 | `assets/components.css` | The design system's components, one class for each, which pages compose |
 | `assets/lib/` | The router, the app shell (`layout.js`, `sidebar.js`, `pane.js`, `menu.js`, `shell.css`), the frames of an organization and a repository, the shared state, the API client, and the parts several pages draw (code, diffs, chats, reviews, runs, issues' badges, dialogs), each with its stylesheet when it has one |
-| `assets/pages/` | The Console's own pages: `sign-in.js`, `welcome.js` and `home.js` (the root, for everyone: the [homepage](homepage.md)), which the router names, and every other module with a default export, which draws in the app shell at `/<part>` (`settings.js`: Account and Preferences; `help.js`; `connect.js`: `/connect/github`, where GitHub sends whoever added a mirror on GitHub back) |
+| `assets/pages/` | The Console's own pages: `sign-in.js`, `welcome.js`, `authorize.js` (the consent page an app sends a person to, at `/authorize/<request>`) and `home.js` (the root, for everyone: the [homepage](homepage.md)), which the router names, and every other module with a default export, which draws in the app shell at `/<part>` (`settings.js`: Account and Preferences; `help.js`; `connect.js`: `/connect/github`, where GitHub sends whoever added a mirror on GitHub back) |
 | `assets/pages/org/` | An organization's pages, `<part>.js` for `/acme/<part>/…`; `index.js` its home |
 | `assets/pages/repo/` | A repository's pages, `<part>.js` for `/acme/website/<part>/…`; `index.js` its branches |
 
@@ -122,7 +122,7 @@ own paths are the organization slugs no organization may take. A visitor, signed
   first did): the listings waited for `console.js` and its imports, and the pages for the listings, about ten requests
   in a row before the first page drew.
 - **The Console's own pages are files too.** A module of `pages/` with a default export draws in the app shell at
-  `/<part>`, as an organization's page does at `/acme/<part>`: Settings and Help so far. Only sign-in and welcome stay
+  `/<part>`, as an organization's page does at `/acme/<part>`: Settings and Help so far. Only sign-in, welcome and authorize stay
   named in the router, since they draw outside the shell, and the home, since it has the root and no part of its own. Their paths are among the slugs no organization may take,
   which a test holds. A username's address, `/@username` ([ENG-413](https://linear.app/arikkfir/issue/ENG-413)), is named
   there too: it draws a person's page in the shell (`pages/person.js`, without a default export) and claims no slug,
