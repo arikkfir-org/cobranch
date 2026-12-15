@@ -26,6 +26,11 @@ import (
 	"cobranch.dev/internal/adapters/postgres/postgrestest"
 )
 
+// TestMain runs the package's tests through postgrestest.Main, which drops the template TestRestore copies.
+func TestMain(m *testing.M) {
+	os.Exit(postgrestest.Main(m))
+}
+
 // dumper writes dump, or fails with err after writing it.
 type dumper struct {
 	dump string
@@ -151,9 +156,15 @@ func readAll(t *testing.T, bucket *blob.Bucket) map[string]string {
 // backup into an empty database with pg_restore, as the design's restore does, and reads the objects and the schema's
 // version back. It needs pg_dump and pg_restore of the test server's major version or newer, and skips without them.
 func TestRestore(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
-	sourceURL, restoredURL := postgrestest.Database(t), postgrestest.Database(t)
-	source := migrated(ctx, t, sourceURL)
+	sourceURL := postgrestest.FromTemplate(t, "Cobranch's schema", migrate)
+	restoredURL := postgrestest.Database(t)
+	source, err := postgres.Connect(ctx, sourceURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(source.Close)
 	checkPgTools(ctx, t, source)
 	objects := map[string]string{"git/r1/pack-1.pack": "PACK", "uploads/o1/u1": "png"}
 	putAll(t, postgres.Bucket(source), objects)
@@ -189,23 +200,22 @@ func TestRestore(t *testing.T) {
 	}
 }
 
-// migrated migrates the database at url to Cobranch's schema and returns a pool on it.
-func migrated(ctx context.Context, t *testing.T, url string) *pgxpool.Pool {
-	t.Helper()
+// migrate brings the database at url to Cobranch's schema: the template TestRestore's databases copy.
+func migrate(ctx context.Context, url string) error {
 	pool, err := postgres.Connect(ctx, url)
 	if err != nil {
-		t.Fatal(err)
+		return fmt.Errorf("connecting to %s: %w", url, err)
 	}
-	t.Cleanup(pool.Close)
+	defer pool.Close()
 	schema, err := postgres.NewSchema(pool, migrations.FS, migrations.Go...)
 	if err != nil {
-		t.Fatal(err)
+		return fmt.Errorf("reading the schema's migrations: %w", err)
 	}
-	defer func() { _ = schema.Close() }()
+	defer func() { _ = schema.Close() }() // holds nothing once migrated
 	if err := schema.MigrateUntilDone(ctx, time.Second); err != nil {
-		t.Fatal(err)
+		return fmt.Errorf("migrating: %w", err)
 	}
-	return pool
+	return nil
 }
 
 // checkPgTools skips the test unless pg_dump and pg_restore are on the PATH, of the server's major version or newer, and

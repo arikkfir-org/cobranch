@@ -425,6 +425,15 @@ func TestLoadBackup(t *testing.T) {
 			want: Backup{BackupURL: "file:///backups", BlobMoveFromURL: "gs://objects", PgDumpPath: "/usr/lib/postgresql/18/bin/pg_dump"}},
 		{name: "nowhere to back up to", env: map[string]string{}, wantErr: true},
 		{name: "into the database", env: map[string]string{"COBRANCH_BACKUP_URL": "postgres://"}, wantErr: true},
+		{name: "into the bucket it backs up", env: map[string]string{"COBRANCH_BACKUP_URL": "gs://objects?prefix=backups/",
+			"COBRANCH_BLOB_URL": "gs://objects"}, wantErr: true},
+		{name: "into the bucket objects move from", env: map[string]string{"COBRANCH_BACKUP_URL": "gs://objects",
+			"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects"}, wantErr: true},
+		{name: "into the directory it backs up", env: map[string]string{"COBRANCH_BACKUP_URL": "file:///data/blob/backups",
+			"COBRANCH_BLOB_URL": "file:///data/blob"}, wantErr: true},
+		{name: "beside the directory it backs up", env: map[string]string{"COBRANCH_BACKUP_URL": "file:///data/blob-backups",
+			"COBRANCH_BLOB_URL": "file:///data/blob"},
+			want: Backup{BackupURL: "file:///data/blob-backups", BlobURL: "file:///data/blob"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

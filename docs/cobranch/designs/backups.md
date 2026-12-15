@@ -90,6 +90,8 @@ sequenceDiagram
   major version needs a newer image; pg_dump dumps older servers.
 - **It reaches the database as the servers do** (libpq's variables, or `externalDatabase`'s URL), and the bundled
   database's NetworkPolicy admits it.
+- **Apart from what it backs up.** The chart and the subcommand refuse a target in the database, in the object store's
+  bucket (whatever the prefix) or in its directory: each backup would copy the ones before it.
 - **Old backups:** Cobranch deletes none. Give the target a lifecycle rule that deletes objects at the age you keep
   backups for.
 

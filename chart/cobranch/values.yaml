@@ -611,7 +611,8 @@ maintenance:
 # it to open the secrets it seals.
 backup:
   # Where backups go, a Go Cloud URL: a cloud's bucket, gs://cobranch-backups, s3://cobranch-backups?region=eu-west-1
-  # or azblob://cobranch-backups, or file:///var/lib/cobranch/backups, a directory on volume. Empty takes no backups.
+  # or azblob://cobranch-backups, or file:///var/lib/cobranch/backups, a directory on volume, never the object store's
+  # bucket or directory. Empty takes no backups.
   url: ""
   # A cron schedule: daily at 03:00 by default.
   schedule: "0 3 * * *"

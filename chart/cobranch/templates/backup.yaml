@@ -1,7 +1,7 @@
-{{- if .Values.backup.url }}
+{{- $values := .Values.backup | default dict }}
+{{- if $values.url }}
 {{- include "cobranch.checkDatabase" . }}
 {{- $component := dict "root" . "component" "backup" }}
-{{- $values := .Values.backup }}
 {{- $blobVolume := .Values.blob.volume | default dict }}
 {{- $backupVolume := $values.volume | default dict }}
 {{- $copiesStore := or (and .Values.blob.url (ne .Values.blob.url "postgres://")) .Values.blob.moveFromURL }}
@@ -13,6 +13,13 @@
 {{- end }}
 {{- if hasPrefix "postgres" $values.url }}
 {{- fail "backup.url names a database: backups go to a bucket or a directory, apart from what they back up" }}
+{{- end }}
+{{- $backupURL := urlParse $values.url }}
+{{- range compact (list .Values.blob.url .Values.blob.moveFromURL) }}
+{{- $storeURL := urlParse . }}
+{{- if and (eq $backupURL.scheme $storeURL.scheme) (eq $backupURL.host $storeURL.host) (or (ne $backupURL.scheme "file") (hasPrefix (printf "%s/" (trimSuffix "/" $storeURL.path)) (printf "%s/" (trimSuffix "/" $backupURL.path)))) }}
+{{- fail "backup.url names the object store it backs up: each backup would copy the ones before it" }}
+{{- end }}
 {{- end }}
 # Writes a backup of the whole installation into backup.url on backup.schedule: the database's dump, large objects and
 # so every repository included, and the object store's objects when it isn't the database

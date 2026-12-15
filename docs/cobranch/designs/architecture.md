@@ -70,7 +70,7 @@ same Go binary, so both ends of a call share one Go type for its body.
 
 ## Deployment
 
-The chart runs ten Deployments, one CronJob, a migration Job per upgrade and optionally PostgreSQL. The [Helm chart
+The chart runs ten Deployments, one CronJob, a second with `backup.url` ([backups](backups.md)), a migration Job per upgrade and optionally PostgreSQL. The [Helm chart
 design](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8#installs) details what its first slice installs.
 
 **Four images, all at the chart’s app version, run every workload**
@@ -78,7 +78,7 @@ design](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8#installs) details what
 ![Four images, all at the chart’s app version, run every workload](architecture/images.svg)
 
 The `cobranch` image runs `cobranch <workload>`: `auth-server`, `graphql-server`, `rest-server`, `admin-server`,
-`git-server`, `push-worker`, `mirror-worker`, `controller`, `mcp-server`, `maintenance` or `migrate`.
+`git-server`, `push-worker`, `mirror-worker`, `controller`, `mcp-server`, `maintenance`, `backup` or `migrate`.
 
 | Workload | Kind | Replicas | Disk | Kubernetes access |
 | --- | --- | --- | --- | --- |
@@ -94,6 +94,7 @@ The `cobranch` image runs `cobranch <workload>`: `auth-server`, `graphql-server`
 | Mirror worker | Deployment | 2 | Ephemeral volume, the pack cache | No token |
 | Controller | Deployment | 2 | None | Create job namespaces and their policies; create, poll and delete pods and Secrets in them |
 | Maintenance | CronJob, hourly | 1 | Ephemeral volume, for repacking | No token |
+| Backup, with `backup.url` | CronJob, daily by default | 1 | None, or `backup.volume` for a directory | No token |
 | Migration | Job, per upgrade | 1 | None | No token |
 | PostgreSQL | StatefulSet, optional | 1 | Persistent volume | No token |
 
