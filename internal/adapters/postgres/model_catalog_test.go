@@ -126,6 +126,8 @@ func TestModelCatalogStoreClearsDefaults(t *testing.T) {
 		wantDefault string
 	}{
 		{name: "a file that keeps it", before: [][]modelcatalog.Model{{a, b}}, next: []modelcatalog.Model{a}, wantDefault: "claude-a"},
+		{name: "the first file, which lists it", next: []modelcatalog.Model{a, b}, wantDefault: "claude-a"},
+		{name: "the first file, which lacks it", next: []modelcatalog.Model{b}},
 		{name: "a file that drops it", before: [][]modelcatalog.Model{{a, b}}, next: []modelcatalog.Model{b}},
 		{name: "a file that drops it, an agent on it", agentOnIt: true, before: [][]modelcatalog.Model{{a, b}}, next: []modelcatalog.Model{b}},
 		{name: "a file that lists it again", agentOnIt: true, before: [][]modelcatalog.Model{{a, b}, {b}}, next: []modelcatalog.Model{a, b}},

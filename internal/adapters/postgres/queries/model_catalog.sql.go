@@ -15,16 +15,18 @@ UPDATE organizations SET default_provider = NULL, default_model = NULL
 WHERE id IN (
     SELECT o.id FROM organizations o
     WHERE o.default_provider IS NOT NULL AND (
-        NOT EXISTS (SELECT FROM model_catalog c WHERE c.provider = o.default_provider AND c.model = o.default_model AND c.listed)
-        OR NOT EXISTS (SELECT FROM jsonb_array_elements($1::jsonb) AS m
-            WHERE m->>'provider' = o.default_provider AND m->>'model' = o.default_model))
+        NOT EXISTS (SELECT FROM jsonb_array_elements($1::jsonb) AS m
+            WHERE m->>'provider' = o.default_provider AND m->>'model' = o.default_model)
+        OR (EXISTS (SELECT FROM model_catalog)
+            AND NOT EXISTS (SELECT FROM model_catalog c WHERE c.provider = o.default_provider AND c.model = o.default_model AND c.listed)))
     ORDER BY o.id FOR NO KEY UPDATE)
 `
 
-// ClearDefaultsOffCatalog leaves every organization whose default model the catalog doesn't list, or the JSON array of
-// rows lacks, with no default, so that the catalog listing it again doesn't make it the default with no administrator
-// picking it. It locks those organizations in order before a replace of the catalog takes the catalog, as every change
-// of a default takes the organization first.
+// ClearDefaultsOffCatalog leaves every organization whose default model the JSON array of rows lacks, or the catalog
+// holds but doesn't list, with no default, so that the catalog listing it again doesn't make it the default with no
+// administrator picking it. An empty catalog, not seeded yet, clears only what the array lacks: migration 00122 copied
+// every default into it. It locks those organizations in order before a replace of the catalog takes the catalog, as
+// every change of a default takes the organization first.
 func (q *Queries) ClearDefaultsOffCatalog(ctx context.Context, models []byte) error {
 	_, err := q.db.Exec(ctx, clearDefaultsOffCatalog, models)
 	return err
