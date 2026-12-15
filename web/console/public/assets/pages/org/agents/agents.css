@@ -34,6 +34,8 @@ a.agent-task:hover { background: var(--color-bg-hover); }
 .agent-facts .fact-label { width: 88px; font: var(--text-caption); }
 .agent-facts .fact-value { overflow-wrap: anywhere; }
 .fact-row-clamp { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 6; white-space: pre-line; }
+/* An agent's Activity cuts each event to three lines, its line breaks folded into spaces. */
+.agent-activity .fact-row-clamp { -webkit-line-clamp: 3; white-space: normal; }
 .fact-row-danger { color: var(--color-status-danger-fg); }
 
 /* An event's icon, in its tone. */
