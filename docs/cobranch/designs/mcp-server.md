@@ -220,7 +220,7 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | --- | --- | --- |
 | `list_branches` | Live branches, with each one's status | `repo.read` |
 | `get_branch` | One branch: head, status, what a merge needs, description, issue | `repo.read` |
-| `get_branch_diff`, `count_branch_changes` | Its diff against its base, whole or for named paths; how many files and lines it changes | `repo.read` |
+| `get_branch_diff`, `count_branch_changes` | Its diff against its base, whole or for named paths, whitespace shown or ignored; how many files and lines it changes | `repo.read` |
 | `get_markdown_diff` | A Markdown file's change between two commits, rendered with its changes marked | `repo.read` |
 | `set_branch_description` | Writes the branch's description | `repo.push` |
 | `link_branch_issue`, `unlink_branch_issue` | Links the branch to an issue by hand; unlinks it | `issues.write` |

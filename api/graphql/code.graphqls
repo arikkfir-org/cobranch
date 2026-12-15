@@ -41,15 +41,15 @@ extend type Repository {
   "The change of the Markdown file at path between the commits base and head name, as ref names one, rendered as one document with what was added, removed and changed marked on it, for a diff to show beside the file's lines; takes repo.read. oldPath is the file's path at base, for a file the change renamed. Without a base, or when one commit doesn't hold the file, the other's file renders whole, without marks; a file neither holds is a NOT_FOUND error. A path that isn't a Markdown file's is a BAD_USER_INPUT error whose reason is path.markdown, and a symlink, a binary file or one over 1 MiB one whose reason is path.text. An installation without a Git server, or one that renders no Markdown, answers UNAVAILABLE."
   markdownDiff(base: String, head: String!, oldPath: String, path: String!): MarkdownDiff @visitor
   "A branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. It reads the Git server: an installation without one answers UNAVAILABLE."
-  branchDiff(name: String!): Diff @visitor
+  branchDiff(name: String!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE."
   branchDiffCounts(name: String!): DiffCounts @visitor
   "An archived branch's change as it was when archived: from the merge base of main's tip then and its head to its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it merged; null unless an archived branch has the ID; takes repo.read. One archived while the repository had no main is a BAD_USER_INPUT error whose reason is branch.no_base. It reads the Git server: an installation without one answers UNAVAILABLE."
-  archivedBranchDiff(id: ID!): Diff @visitor
+  archivedBranchDiff(id: ID!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "How much the archived branch of the ID's diff, as archivedBranchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless an archived branch has the ID; takes repo.read."
   archivedBranchDiffCounts(id: ID!): DiffCounts @visitor
   "A commit's change against its first parent, or against the empty tree when it has none: null unless the repository holds it; takes repo.read. It reads the Git server: an installation without one answers UNAVAILABLE."
-  commitDiff(sha: String!): Diff @visitor
+  commitDiff(sha: String!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "The files of the branch of name that the viewer marked Viewed on its Files changed tab, by path, each with the object of its content when they marked it, which a client compares with the diff's to show a file changed since as unviewed again: null unless the branch is there; takes repo.read, and a signed-in viewer, since the marks are theirs (FORBIDDEN for Anonymous)."
   viewedFiles(branch: String!): ViewedFiles
 }
@@ -178,6 +178,14 @@ enum HistoryParents {
   FIRST
   "Every one: a merge's other lines too."
   ALL
+}
+
+"How a diff takes changes of whitespace."
+enum DiffWhitespace {
+  "As any change."
+  SHOW
+  "Comparing lines as if they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and a file whose change is isn't listed or counted."
+  IGNORE
 }
 
 "What a tree's entry is: a directory, a file, a symlink, or a submodule, which pins a commit of another repository."

@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 
 	"cobranch.dev/internal/services/code"
@@ -14,12 +15,15 @@ func (a api) GetBranchDiff(ctx context.Context, req GetBranchDiffRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	paths := pathsOf(req.Params.Path)
-	d, err := a.code.BranchDiff(ctx, v, repo.ID, req.BranchName, paths)
+	filter, err := diffFilter(req.Params.Path, (*string)(req.Params.Whitespace))
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.code.BranchDiff(ctx, v, repo.ID, req.BranchName, filter)
 	if err != nil {
 		return nil, diffFail(err, "branch")
 	}
-	tag := diffTag(d, paths)
+	tag := diffTag(d, filter)
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetBranchDiff304Response{Headers: GetBranchDiff304ResponseHeaders{ETag: tag}}, nil
 	}
@@ -50,12 +54,15 @@ func (a api) GetCommitDiff(ctx context.Context, req GetCommitDiffRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	paths := pathsOf(req.Params.Path)
-	d, err := a.code.CommitDiff(ctx, v, repo.ID, req.SHA, paths)
+	filter, err := diffFilter(req.Params.Path, (*string)(req.Params.Whitespace))
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.code.CommitDiff(ctx, v, repo.ID, req.SHA, filter)
 	if err != nil {
 		return nil, diffFail(err, "commit")
 	}
-	tag := diffTag(d, paths)
+	tag := diffTag(d, filter)
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetCommitDiff304Response{Headers: GetCommitDiff304ResponseHeaders{ETag: tag}}, nil
 	}
@@ -71,18 +78,28 @@ func diffFail(err error, kind string) error {
 	return fail(err, kind)
 }
 
-// pathsOf are the paths a request holds its diff to, none when it names none.
-func pathsOf(paths *DiffPaths) []string {
-	if paths == nil {
-		return nil
+// diffFilter is what a request holds its diff to: the paths it names, none when it names none, and whitespace changes
+// left out when it asks to ignore them; a whitespace the API doesn't know is refused.
+func diffFilter(paths *DiffPaths, whitespace *string) (code.DiffFilter, error) {
+	var filter code.DiffFilter
+	if paths != nil {
+		filter.Paths = *paths
 	}
-	return *paths
+	if whitespace != nil && *whitespace != "show" && *whitespace != "ignore" {
+		return code.DiffFilter{}, refuse(http.StatusBadRequest, "whitespace.invalid", "whitespace is show or ignore.")
+	}
+	filter.WhitespaceIgnored = whitespace != nil && *whitespace == "ignore"
+	return filter, nil
 }
 
-// diffTag is the entity tag of a diff held to paths, none for a whole one: the commits it runs between and those paths
-// fix it, and nothing else of the request, since it renders no links.
-func diffTag(d code.Diff, paths []string) string {
-	return etag("diff", d.Head, d.Base, d.BaseTip, strings.Join(paths, "\x00"), "")
+// diffTag is the entity tag of a diff held to filter: the commits it runs between, the paths it is held to and whether
+// it ignores whitespace fix it, and nothing else of the request, since it renders no links.
+func diffTag(d code.Diff, filter code.DiffFilter) string {
+	whitespace := ""
+	if filter.WhitespaceIgnored {
+		whitespace = "ignore"
+	}
+	return etag("diff", d.Head, d.Base, d.BaseTip, strings.Join(filter.Paths, "\x00"), whitespace)
 }
 
 // diff is d as the API shows it.

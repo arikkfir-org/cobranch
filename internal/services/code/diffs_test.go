@@ -46,7 +46,7 @@ func TestBranchDiff(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := withDiffs(newFixture())
 			f.objects.Fail = tt.fail
-			got, err := f.service.BranchDiff(t.Context(), tt.viewer(f), f.repo, tt.branch, nil)
+			got, err := f.service.BranchDiff(t.Context(), tt.viewer(f), f.repo, tt.branch, code.DiffFilter{})
 			if !sameError(err, tt.wantErr) {
 				t.Fatalf("got error %v, want %v", err, tt.wantErr)
 			}
@@ -85,7 +85,7 @@ func TestBranchDiffOfAMergedBranch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := withDiffs(newFixture())
 			f.store.UpdateBranch(f.repo, "feature/x", func(b *code.Branch) { m := tt.merge; b.Merge = &m })
-			if _, err := f.service.BranchDiff(t.Context(), f.max, f.repo, "feature/x", nil); err != nil {
+			if _, err := f.service.BranchDiff(t.Context(), f.max, f.repo, "feature/x", code.DiffFilter{}); err != nil {
 				t.Fatal(err)
 			}
 			counts := tt.want
@@ -121,25 +121,12 @@ func TestDiffsHeldToPaths(t *testing.T) {
 		{name: "an empty path", paths: []string{""}, wantErr: &orgs.ValidationError{Code: "path.invalid"}},
 		{name: "too many", paths: many, wantErr: &orgs.ValidationError{Code: "path.too_many"}},
 	}
-	diffs := map[string]func(f *fixture, paths []string) (code.Diff, error){
-		"branch": func(f *fixture, paths []string) (code.Diff, error) {
-			return f.service.BranchDiff(t.Context(), f.max, f.repo, "feature/x", paths)
-		},
-		"commit": func(f *fixture, paths []string) (code.Diff, error) {
-			f.objects.Commit(sha(2), map[string]string{"README.md": "# Hello\n", "a.txt": "a\n"}) // 6's parent
-			return f.service.CommitDiff(t.Context(), f.max, f.repo, sha(6), paths)
-		},
-		"archived branch": func(f *fixture, paths []string) (code.Diff, error) {
-			branch := code.ArchivedBranch{ID: uuid.New(), Head: sha(6), Base: sha(5)}
-			f.store.Archived[f.repo] = append(f.store.Archived[f.repo], branch)
-			return f.service.ArchivedBranchDiff(t.Context(), f.max, f.repo, branch.ID, paths)
-		},
-	}
+	diffs := diffKinds(t)
 	for _, tt := range tests {
 		for kind, diff := range diffs {
 			t.Run(kind+": "+tt.name, func(t *testing.T) {
 				f := withDiffs(newFixture())
-				got, err := diff(f, tt.paths)
+				got, err := diff(f, code.DiffFilter{Paths: tt.paths})
 				if !sameError(err, tt.wantErr) {
 					t.Fatalf("got error %v, want %v", err, tt.wantErr)
 				}
@@ -149,6 +136,55 @@ func TestDiffsHeldToPaths(t *testing.T) {
 				}
 				if asked := askedPaths(f.objects.Diffs); !reflect.DeepEqual(asked, wantAsked) {
 					t.Errorf("asked Git for the paths %q, want %q", asked, wantAsked)
+				}
+				if files := filePaths(got); !slices.Equal(files, tt.wantFiles) {
+					t.Errorf("got files %q, want %q", files, tt.wantFiles)
+				}
+			})
+		}
+	}
+}
+
+// diffKinds reads a diff of each kind, by its name: feature/x's, the commit 6's and an archived branch's from 5 to 6,
+// held to what a filter names.
+func diffKinds(t *testing.T) map[string]func(f *fixture, filter code.DiffFilter) (code.Diff, error) {
+	return map[string]func(f *fixture, filter code.DiffFilter) (code.Diff, error){
+		"branch": func(f *fixture, filter code.DiffFilter) (code.Diff, error) {
+			return f.service.BranchDiff(t.Context(), f.max, f.repo, "feature/x", filter)
+		},
+		"commit": func(f *fixture, filter code.DiffFilter) (code.Diff, error) {
+			f.objects.Commit(sha(2), map[string]string{"README.md": "# Hello\n", "a.txt": "a\n"}) // 6's parent
+			return f.service.CommitDiff(t.Context(), f.max, f.repo, sha(6), filter)
+		},
+		"archived branch": func(f *fixture, filter code.DiffFilter) (code.Diff, error) {
+			branch := code.ArchivedBranch{ID: uuid.New(), Head: sha(6), Base: sha(5)}
+			f.store.Archived[f.repo] = append(f.store.Archived[f.repo], branch)
+			return f.service.ArchivedBranchDiff(t.Context(), f.max, f.repo, branch.ID, filter)
+		},
+	}
+}
+
+// A diff that ignores whitespace asks Git for one, and leaves out a file whose change is whitespace alone.
+func TestDiffsIgnoringWhitespace(t *testing.T) {
+	tests := []struct {
+		name      string
+		ignored   bool
+		wantFiles []string
+	}{
+		{name: "whitespace shown, every changed file", wantFiles: []string{"README.md", "a.txt"}},
+		{name: "whitespace ignored, a file changed only in whitespace left out", ignored: true, wantFiles: []string{"a.txt"}},
+	}
+	for _, tt := range tests {
+		for kind, diff := range diffKinds(t) {
+			t.Run(kind+": "+tt.name, func(t *testing.T) {
+				f := withDiffs(newFixture())
+				f.objects.Commit(sha(6), map[string]string{"README.md": "#  Hello\n"})
+				got, err := diff(f, code.DiffFilter{WhitespaceIgnored: tt.ignored})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(f.objects.Diffs) != 1 || f.objects.Diffs[0].WhitespaceIgnored != tt.ignored {
+					t.Errorf("asked Git for %+v, want whitespace ignored %v", f.objects.Diffs, tt.ignored)
 				}
 				if files := filePaths(got); !slices.Equal(files, tt.wantFiles) {
 					t.Errorf("got files %q, want %q", files, tt.wantFiles)
@@ -232,7 +268,7 @@ func TestCommitDiff(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := withDiffs(newFixture())
-			_, err := f.service.CommitDiff(t.Context(), tt.viewer(f), f.repo, tt.sha, nil)
+			_, err := f.service.CommitDiff(t.Context(), tt.viewer(f), f.repo, tt.sha, code.DiffFilter{})
 			if !sameError(err, tt.wantErr) {
 				t.Fatalf("got error %v, want %v", err, tt.wantErr)
 			}
@@ -249,7 +285,7 @@ func TestCommitDiff(t *testing.T) {
 
 func TestCommitDiffChanges(t *testing.T) {
 	f := withDiffs(newFixture())
-	got, err := f.service.CommitDiff(t.Context(), f.max, f.repo, sha(5), nil)
+	got, err := f.service.CommitDiff(t.Context(), f.max, f.repo, sha(5), code.DiffFilter{})
 	if err != nil {
 		t.Fatal(err)
 	}

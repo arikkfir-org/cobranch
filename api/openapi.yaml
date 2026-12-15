@@ -7212,6 +7212,7 @@ paths:
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
         - $ref: "#/components/parameters/diffPaths"
+        - $ref: "#/components/parameters/diffWhitespace"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -7703,6 +7704,7 @@ paths:
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/archivedBranchID"
         - $ref: "#/components/parameters/diffPaths"
+        - $ref: "#/components/parameters/diffWhitespace"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -9409,6 +9411,7 @@ paths:
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/sha"
         - $ref: "#/components/parameters/diffPaths"
+        - $ref: "#/components/parameters/diffWhitespace"
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
@@ -11433,6 +11436,17 @@ components:
         maxItems: 100
         items:
           type: string
+    diffWhitespace:
+      name: whitespace
+      in: query
+      description: >-
+        How the diff takes changes of whitespace: show, as any change, or ignore, comparing lines as if they held no
+        whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and
+        a file whose change is isn't listed or counted.
+      schema:
+        type: string
+        enum: [show, ignore]
+        default: show
     waitForChange:
       name: waitSeconds
       in: query

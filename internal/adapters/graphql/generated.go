@@ -1434,19 +1434,19 @@ type ComplexityRoot struct {
 		Access                   func(childComplexity int) int
 		ArchivedBranch           func(childComplexity int, id string) int
 		ArchivedBranchDeliveries func(childComplexity int, id string, first int, after *string, kinds []DeliveryKind) int
-		ArchivedBranchDiff       func(childComplexity int, id string) int
+		ArchivedBranchDiff       func(childComplexity int, id string, whitespace DiffWhitespace) int
 		ArchivedBranchDiffCounts func(childComplexity int, id string) int
 		ArchivedBranches         func(childComplexity int, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) int
 		Artifacts                func(childComplexity int, kind *ArtifactKind) int
 		Blame                    func(childComplexity int, ref string, path string) int
 		Blob                     func(childComplexity int, ref string, path string) int
 		Branch                   func(childComplexity int, name string) int
-		BranchDiff               func(childComplexity int, name string) int
+		BranchDiff               func(childComplexity int, name string, whitespace DiffWhitespace) int
 		BranchDiffCounts         func(childComplexity int, name string) int
 		Branches                 func(childComplexity int) int
 		Chat                     func(childComplexity int, branch *string, archivedBranchID *string, first int, after *string) int
 		Commit                   func(childComplexity int, sha string) int
-		CommitDiff               func(childComplexity int, sha string) int
+		CommitDiff               func(childComplexity int, sha string, whitespace DiffWhitespace) int
 		Conversation             func(childComplexity int, first int, after *string) int
 		CreatedAt                func(childComplexity int) int
 		CreatedByID              func(childComplexity int) int
@@ -2098,11 +2098,11 @@ type RepositoryResolver interface {
 	Blob(ctx context.Context, obj *Repository, ref string, path string) (*File, error)
 	Blame(ctx context.Context, obj *Repository, ref string, path string) (*Blame, error)
 	MarkdownDiff(ctx context.Context, obj *Repository, base *string, head string, oldPath *string, path string) (*MarkdownDiff, error)
-	BranchDiff(ctx context.Context, obj *Repository, name string) (*Diff, error)
+	BranchDiff(ctx context.Context, obj *Repository, name string, whitespace DiffWhitespace) (*Diff, error)
 	BranchDiffCounts(ctx context.Context, obj *Repository, name string) (*DiffCounts, error)
-	ArchivedBranchDiff(ctx context.Context, obj *Repository, id string) (*Diff, error)
+	ArchivedBranchDiff(ctx context.Context, obj *Repository, id string, whitespace DiffWhitespace) (*Diff, error)
 	ArchivedBranchDiffCounts(ctx context.Context, obj *Repository, id string) (*DiffCounts, error)
-	CommitDiff(ctx context.Context, obj *Repository, sha string) (*Diff, error)
+	CommitDiff(ctx context.Context, obj *Repository, sha string, whitespace DiffWhitespace) (*Diff, error)
 	ViewedFiles(ctx context.Context, obj *Repository, branch string) (*ViewedFiles, error)
 	Conversation(ctx context.Context, obj *Repository, first int, after *string) (*ChatPage, error)
 	Environments(ctx context.Context, obj *Repository) ([]*Environment, error)
@@ -9062,7 +9062,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Repository.ArchivedBranchDiff(childComplexity, args["id"].(string)), true
+		return e.ComplexityRoot.Repository.ArchivedBranchDiff(childComplexity, args["id"].(string), args["whitespace"].(DiffWhitespace)), true
 	case "Repository.archivedBranchDiffCounts":
 		if e.ComplexityRoot.Repository.ArchivedBranchDiffCounts == nil {
 			break
@@ -9139,7 +9139,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Repository.BranchDiff(childComplexity, args["name"].(string)), true
+		return e.ComplexityRoot.Repository.BranchDiff(childComplexity, args["name"].(string), args["whitespace"].(DiffWhitespace)), true
 	case "Repository.branchDiffCounts":
 		if e.ComplexityRoot.Repository.BranchDiffCounts == nil {
 			break
@@ -9189,7 +9189,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Repository.CommitDiff(childComplexity, args["sha"].(string)), true
+		return e.ComplexityRoot.Repository.CommitDiff(childComplexity, args["sha"].(string), args["whitespace"].(DiffWhitespace)), true
 	case "Repository.conversation":
 		if e.ComplexityRoot.Repository.Conversation == nil {
 			break
@@ -12212,15 +12212,15 @@ extend type Repository {
   "The change of the Markdown file at path between the commits base and head name, as ref names one, rendered as one document with what was added, removed and changed marked on it, for a diff to show beside the file's lines; takes repo.read. oldPath is the file's path at base, for a file the change renamed. Without a base, or when one commit doesn't hold the file, the other's file renders whole, without marks; a file neither holds is a NOT_FOUND error. A path that isn't a Markdown file's is a BAD_USER_INPUT error whose reason is path.markdown, and a symlink, a binary file or one over 1 MiB one whose reason is path.text. An installation without a Git server, or one that renders no Markdown, answers UNAVAILABLE."
   markdownDiff(base: String, head: String!, oldPath: String, path: String!): MarkdownDiff @visitor
   "A branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. It reads the Git server: an installation without one answers UNAVAILABLE."
-  branchDiff(name: String!): Diff @visitor
+  branchDiff(name: String!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE."
   branchDiffCounts(name: String!): DiffCounts @visitor
   "An archived branch's change as it was when archived: from the merge base of main's tip then and its head to its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it merged; null unless an archived branch has the ID; takes repo.read. One archived while the repository had no main is a BAD_USER_INPUT error whose reason is branch.no_base. It reads the Git server: an installation without one answers UNAVAILABLE."
-  archivedBranchDiff(id: ID!): Diff @visitor
+  archivedBranchDiff(id: ID!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "How much the archived branch of the ID's diff, as archivedBranchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless an archived branch has the ID; takes repo.read."
   archivedBranchDiffCounts(id: ID!): DiffCounts @visitor
   "A commit's change against its first parent, or against the empty tree when it has none: null unless the repository holds it; takes repo.read. It reads the Git server: an installation without one answers UNAVAILABLE."
-  commitDiff(sha: String!): Diff @visitor
+  commitDiff(sha: String!, whitespace: DiffWhitespace! = SHOW): Diff @visitor
   "The files of the branch of name that the viewer marked Viewed on its Files changed tab, by path, each with the object of its content when they marked it, which a client compares with the diff's to show a file changed since as unviewed again: null unless the branch is there; takes repo.read, and a signed-in viewer, since the marks are theirs (FORBIDDEN for Anonymous)."
   viewedFiles(branch: String!): ViewedFiles
 }
@@ -12349,6 +12349,14 @@ enum HistoryParents {
   FIRST
   "Every one: a merge's other lines too."
   ALL
+}
+
+"How a diff takes changes of whitespace."
+enum DiffWhitespace {
+  "As any change."
+  SHOW
+  "Comparing lines as if they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and a file whose change is isn't listed or counted."
+  IGNORE
 }
 
 "What a tree's entry is: a directory, a file, a symlink, or a submodule, which pins a commit of another repository."
@@ -23551,6 +23559,14 @@ func (ec *executionContext) field_Repository_archivedBranchDiff_args(ctx context
 		return nil, err
 	}
 	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "whitespace",
+		func(ctx context.Context, v any) (DiffWhitespace, error) {
+			return ec.unmarshalNDiffWhitespace2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffWhitespace(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["whitespace"] = arg1
 	return args, nil
 }
 
@@ -23721,6 +23737,14 @@ func (ec *executionContext) field_Repository_branchDiff_args(ctx context.Context
 		return nil, err
 	}
 	args["name"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "whitespace",
+		func(ctx context.Context, v any) (DiffWhitespace, error) {
+			return ec.unmarshalNDiffWhitespace2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffWhitespace(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["whitespace"] = arg1
 	return args, nil
 }
 
@@ -23787,6 +23811,14 @@ func (ec *executionContext) field_Repository_commitDiff_args(ctx context.Context
 		return nil, err
 	}
 	args["sha"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "whitespace",
+		func(ctx context.Context, v any) (DiffWhitespace, error) {
+			return ec.unmarshalNDiffWhitespace2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffWhitespace(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["whitespace"] = arg1
 	return args, nil
 }
 
@@ -53057,7 +53089,7 @@ func (ec *executionContext) _Repository_branchDiff(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Repository().BranchDiff(ctx, obj, fc.Args["name"].(string))
+			return ec.Resolvers.Repository().BranchDiff(ctx, obj, fc.Args["name"].(string), fc.Args["whitespace"].(DiffWhitespace))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Diff) graphql.Marshaler {
@@ -53145,7 +53177,7 @@ func (ec *executionContext) _Repository_archivedBranchDiff(ctx context.Context, 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Repository().ArchivedBranchDiff(ctx, obj, fc.Args["id"].(string))
+			return ec.Resolvers.Repository().ArchivedBranchDiff(ctx, obj, fc.Args["id"].(string), fc.Args["whitespace"].(DiffWhitespace))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Diff) graphql.Marshaler {
@@ -53233,7 +53265,7 @@ func (ec *executionContext) _Repository_commitDiff(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Repository().CommitDiff(ctx, obj, fc.Args["sha"].(string))
+			return ec.Resolvers.Repository().CommitDiff(ctx, obj, fc.Args["sha"].(string), fc.Args["whitespace"].(DiffWhitespace))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Diff) graphql.Marshaler {
@@ -77364,6 +77396,16 @@ func (ec *executionContext) marshalNDiffLine2ᚖcobranchᚗdevᚋinternalᚋadap
 		return graphql.Null
 	}
 	return ec._DiffLine(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDiffWhitespace2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffWhitespace(ctx context.Context, v any) (DiffWhitespace, error) {
+	var res DiffWhitespace
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDiffWhitespace2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffWhitespace(ctx context.Context, sel ast.SelectionSet, v DiffWhitespace) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalNEmail2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEmailᚄ(ctx context.Context, sel ast.SelectionSet, v []*Email) graphql.Marshaler {

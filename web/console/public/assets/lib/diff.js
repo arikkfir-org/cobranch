@@ -29,6 +29,17 @@ const savedLayout = () => {
   }
 };
 
+// whitespaceKey is where this browser keeps whether its viewer hides changes of whitespace alone in diffs, on every
+// page: "ignore" while they do.
+const whitespaceKey = "cobranch.diff.whitespace";
+const savedWhitespace = () => {
+  try {
+    return localStorage.getItem(whitespaceKey) === "ignore";
+  } catch {
+    return false;
+  }
+};
+
 // longFile is how many lines of a file's change show at once: a longer one waits for its viewer to ask.
 const longFile = 500;
 
@@ -38,8 +49,28 @@ const longFile = 500;
 // threads show under the lines they are on. With viewed, the URL of a signed-in viewer's Viewed marks on the branch,
 // each file's card has Viewed, which marks it and folds it. With missing, a diff the API answers 404 for shows what
 // missing answers in place of the failure. With folds, the files its viewer collapsed (lib/folds.js foldedFiles), each
-// file's card has Collapse, which folds it to its header, or expands it, and keeps which in folds.
+// file's card has Collapse, which folds it to its header, or expands it, and keeps which in folds. Hide whitespace,
+// beside the layout switch, reads the diff again without changes of whitespace alone, or with them, and keeps which.
 export async function diffView(url, at, drafting, chat, viewed, missing, folds) {
+  const view = h("div", { class: "diff-view" });
+  const whitespace = { ignored: savedWhitespace() };
+  const draw = async () => view.replaceChildren(...(await diffParts(whitespace.ignored ? url + (url.includes("?") ? "&" : "?") + "whitespace=ignore" : url,
+    at, drafting, chat, viewed, missing, folds, whitespace)).filter(Boolean));
+  whitespace.set = (on) => {
+    whitespace.ignored = on;
+    try {
+      if (on) localStorage.setItem(whitespaceKey, "ignore");
+      else localStorage.removeItem(whitespaceKey);
+    } catch {}
+    return draw();
+  };
+  await draw();
+  return [view];
+}
+
+// diffParts are what diffView shows of the diff at url, as it reads it: its counts, Hide whitespace, which
+// whitespace ({ ignored, set(on) }) holds, the layout switch and its files' cards, or why it couldn't be read.
+async function diffParts(url, at, drafting, chat, viewed, missing, folds, whitespace) {
   let d, threads, marks;
   try {
     // Threads or marks that can't be read leave the diff without them, and say so.
@@ -47,8 +78,10 @@ export async function diffView(url, at, drafting, chat, viewed, missing, folds) 
       viewed ? viewedMarks(viewed).catch((err) => ({ failed: err })) : null]);
   } catch (err) {
     if (missing && err.status === 404) return missing();
+    // A diff that hides whitespace and can't be read keeps Hide whitespace, to show it with whitespace again.
     return [banner("warning", null, err.code === "git.unavailable" ? "This installation runs no Git server, so its changes can't be shown."
-      : "The changes couldn't be read: " + err.message)];
+      : "The changes couldn't be read: " + err.message),
+    whitespace.ignored ? h("div", { class: "diff-stats" }, h("span", { class: "spacer" }), whitespaceBox(whitespace)) : null];
   }
   let layout = savedLayout();
   const cards = h("div", { class: "diff-cards" });
@@ -91,10 +124,20 @@ export async function diffView(url, at, drafting, chat, viewed, missing, folds) 
   const files = d.files.length + d.filesLeftOut;
   const stats = h("div", { class: "diff-stats" }, h("span", { class: "diff-stats-files" }, files ? plural(files, "file") + " changed" : "No files changed"),
     files ? [h("span", { class: "diff-added" }, "+" + d.additions), h("span", { class: "diff-removed" }, "−" + d.deletions)] : null,
-    h("span", { class: "spacer" }), d.files.length ? switcher : null);
+    h("span", { class: "spacer" }), d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null);
   draw();
   return [stats, unread, unmarked, problem, chat && d.files.length ? filesCard(d, cards, marks) : null, d.files.length ? cards : null,
     d.filesLeftOut ? h("p", { class: "diff-left-out" }, plural(d.filesLeftOut, "more file") + " changed past the 3,000 a diff shows.") : null];
+}
+
+// whitespaceBox is Hide whitespace, checked while whitespace.ignored: checking it, or clearing it, reads the diff again
+// (whitespace.set), the box held until it has.
+function whitespaceBox(whitespace) {
+  const box = h("input", { type: "checkbox", checked: whitespace.ignored, onchange: () => {
+    box.disabled = true;
+    whitespace.set(box.checked);
+  } });
+  return checkbox(box, "Hide whitespace");
 }
 
 // expansion is how far the gaps of file f of a diff show (lib/context.js), and its text at the diff's head, read from

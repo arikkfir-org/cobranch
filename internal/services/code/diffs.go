@@ -121,31 +121,42 @@ type DiffCounts struct {
 // DiffRequest is the diff the Git server is asked for: from the commit Base names, or the empty tree when it is "",
 // or, when MergeBase, from the merge base of that commit and Head's; to the commit Head names. Paths, when it names
 // any, holds it to them: each is a file's path or a directory's, which holds every file under it. CountsOnly asks for
-// its counts alone: it lists no files, and counts every one in FilesLeftOut.
+// its counts alone: it lists no files, and counts every one in FilesLeftOut. WhitespaceIgnored compares lines as if
+// they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as
+// unchanged, and a file whose change is, isn't listed or counted.
 type DiffRequest struct {
-	Base          string
-	Head          string
-	FromMergeBase bool
-	Paths         []string
-	CountsOnly    bool
+	Base              string
+	Head              string
+	FromMergeBase     bool
+	Paths             []string
+	CountsOnly        bool
+	WhitespaceIgnored bool
+}
+
+// DiffFilter is what a diff a viewer reads is held to: Paths, as DiffRequest's are, and, when WhitespaceIgnored,
+// changes to more than whitespace, as DiffRequest's WhitespaceIgnored has it.
+type DiffFilter struct {
+	Paths             []string
+	WhitespaceIgnored bool
 }
 
 // BranchDiff is a branch's change: from the merge base of its base's tip and its head to its head, so what its base
 // gained since doesn't show; a merged branch's, from the tip its merge was made onto, so it still shows what it merged.
-// paths, when it names any, holds it to them, as DiffRequest's Paths do. It takes repo.read. The default branch has no
-// base, and so no diff.
-func (s *Service) BranchDiff(ctx context.Context, v Viewer, repoID uuid.UUID, branch string, paths []string) (Diff, error) {
+// filter holds it to what it names, as DiffFilter has it. It takes repo.read. The default branch has no base, and so
+// no diff.
+func (s *Service) BranchDiff(ctx context.Context, v Viewer, repoID uuid.UUID, branch string, filter DiffFilter) (Diff, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.BranchDiff")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch),
-		attribute.Int("cobranch.diff.path_count", len(paths)))
+		attribute.Int("cobranch.diff.path_count", len(filter.Paths)), attribute.Bool("cobranch.diff.whitespace_ignored", filter.WhitespaceIgnored))
 	req, err := s.branchDiffRequest(ctx, v, repoID, branch)
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the branch's diff", err)
 	}
-	if req.Paths, err = diffPaths(paths); err != nil {
+	if req.Paths, err = diffPaths(filter.Paths); err != nil {
 		return Diff{}, err
 	}
+	req.WhitespaceIgnored = filter.WhitespaceIgnored
 	d, err := s.objects.Diff(ctx, repoID, req)
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the branch's diff", err)
@@ -194,20 +205,20 @@ func (s *Service) branchDiffRequest(ctx context.Context, v Viewer, repoID uuid.U
 	return DiffRequest{Base: base, Head: b.Head, FromMergeBase: true}, nil
 }
 
-// CommitDiff is a commit's change against its first parent, or against the empty tree when it has none; paths, when
-// it names any, holds it to them, as DiffRequest's Paths do. It takes repo.read.
-func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sha string, paths []string) (Diff, error) {
+// CommitDiff is a commit's change against its first parent, or against the empty tree when it has none; filter holds
+// it to what it names, as DiffFilter has it. It takes repo.read.
+func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sha string, filter DiffFilter) (Diff, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.CommitDiff")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha),
-		attribute.Int("cobranch.diff.path_count", len(paths)))
+		attribute.Int("cobranch.diff.path_count", len(filter.Paths)), attribute.Bool("cobranch.diff.whitespace_ignored", filter.WhitespaceIgnored))
 	if err := s.requireRead(ctx, v, repoID); err != nil {
 		return Diff{}, recordFailure(span, "reading the commit's diff", err)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
 		return Diff{}, err
 	}
-	held, err := diffPaths(paths)
+	held, err := diffPaths(filter.Paths)
 	if err != nil {
 		return Diff{}, err
 	}
@@ -219,7 +230,7 @@ func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sh
 	if len(c.Parents) > 0 {
 		base = c.Parents[0]
 	}
-	d, err := s.objects.Diff(ctx, repoID, DiffRequest{Base: base, Head: c.SHA, Paths: held})
+	d, err := s.objects.Diff(ctx, repoID, DiffRequest{Base: base, Head: c.SHA, Paths: held, WhitespaceIgnored: filter.WhitespaceIgnored})
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the commit's diff", err)
 	}

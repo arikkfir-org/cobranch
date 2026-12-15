@@ -831,6 +831,42 @@ func (e TreeEntryKind) Valid() bool {
 	}
 }
 
+// Defines values for DiffWhitespace.
+const (
+	DiffWhitespaceIgnore DiffWhitespace = "ignore"
+	DiffWhitespaceShow   DiffWhitespace = "show"
+)
+
+// Valid indicates whether the value is a known member of the DiffWhitespace enum.
+func (e DiffWhitespace) Valid() bool {
+	switch e {
+	case DiffWhitespaceIgnore:
+		return true
+	case DiffWhitespaceShow:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetBranchDiffParamsWhitespace.
+const (
+	GetBranchDiffParamsWhitespaceIgnore GetBranchDiffParamsWhitespace = "ignore"
+	GetBranchDiffParamsWhitespaceShow   GetBranchDiffParamsWhitespace = "show"
+)
+
+// Valid indicates whether the value is a known member of the GetBranchDiffParamsWhitespace enum.
+func (e GetBranchDiffParamsWhitespace) Valid() bool {
+	switch e {
+	case GetBranchDiffParamsWhitespaceIgnore:
+		return true
+	case GetBranchDiffParamsWhitespaceShow:
+		return true
+	default:
+		return false
+	}
+}
+
 // AICheckState Deprecated: how the built-in reviewer's approval stood for kind ai, which Cobranch works out no more.
 //
 // Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
@@ -2167,6 +2203,9 @@ type BranchName = string
 // DiffPaths defines model for diffPaths.
 type DiffPaths = []string
 
+// DiffWhitespace defines model for diffWhitespace.
+type DiffWhitespace string
+
 // IfMatchArtifact defines model for ifMatchArtifact.
 type IfMatchArtifact = string
 
@@ -2451,9 +2490,15 @@ type GetBranchDiffParams struct {
 	// Path Holds the diff to these paths, as path=src&path=README.md: each a file's or a directory's, which holds every file under it, from the repository's root and taken as it is, not as a pattern; at most 100. A file renamed into them from elsewhere shows as added, and one renamed out of them as deleted. The whole diff when left out.
 	Path *DiffPaths `form:"path,omitempty" json:"path,omitempty"`
 
+	// Whitespace How the diff takes changes of whitespace: show, as any change, or ignore, comparing lines as if they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and a file whose change is isn't listed or counted.
+	Whitespace *GetBranchDiffParamsWhitespace `form:"whitespace,omitempty" json:"whitespace,omitempty"`
+
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
+
+// GetBranchDiffParamsWhitespace defines parameters for GetBranchDiff.
+type GetBranchDiffParamsWhitespace string
 
 // ListReviewsParams defines parameters for ListReviews.
 type ListReviewsParams struct {
@@ -7279,6 +7324,18 @@ func NewGetBranchDiffRequest(server string, org Org, repo Repo, branchName Branc
 		if params.Path != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "path", *params.Path, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Whitespace != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "whitespace", *params.Whitespace, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

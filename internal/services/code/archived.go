@@ -13,20 +13,21 @@ import (
 // ArchivedBranchDiff is an archived branch's change as it was when archived: from the merge base of the default
 // branch's tip then and its head to its head, or, for one that merged at its head, from the tip its merge was made
 // onto, so it still shows what it merged. It takes repo.read, answers repos.ErrNotFound for an ID no archived branch
-// of the repository has, and branch.no_base for one archived while the repository had no default branch. paths, when
-// it names any, holds it to them, as DiffRequest's Paths do. The archived branch's page shows it as Files changed.
-func (s *Service) ArchivedBranchDiff(ctx context.Context, v Viewer, repoID, id uuid.UUID, paths []string) (Diff, error) {
+// of the repository has, and branch.no_base for one archived while the repository had no default branch. filter
+// holds it to what it names, as DiffFilter has it. The archived branch's page shows it as Files changed.
+func (s *Service) ArchivedBranchDiff(ctx context.Context, v Viewer, repoID, id uuid.UUID, filter DiffFilter) (Diff, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.ArchivedBranchDiff")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", id.String()),
-		attribute.Int("cobranch.diff.path_count", len(paths)))
+		attribute.Int("cobranch.diff.path_count", len(filter.Paths)), attribute.Bool("cobranch.diff.whitespace_ignored", filter.WhitespaceIgnored))
 	req, err := s.archivedDiffRequest(ctx, v, repoID, id)
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the archived branch's diff", err)
 	}
-	if req.Paths, err = diffPaths(paths); err != nil {
+	if req.Paths, err = diffPaths(filter.Paths); err != nil {
 		return Diff{}, err
 	}
+	req.WhitespaceIgnored = filter.WhitespaceIgnored
 	d, err := s.objects.Diff(ctx, repoID, req)
 	if err != nil {
 		return Diff{}, recordFailure(span, "reading the archived branch's diff", err)

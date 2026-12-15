@@ -4367,6 +4367,64 @@ func (e DeliveryTrigger) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// How a diff takes changes of whitespace.
+type DiffWhitespace string
+
+const (
+	// As any change.
+	DiffWhitespaceShow DiffWhitespace = "SHOW"
+	// Comparing lines as if they held no whitespace, as git diff --ignore-all-space does: a line whose change is whitespace alone shows as unchanged, and a file whose change is isn't listed or counted.
+	DiffWhitespaceIgnore DiffWhitespace = "IGNORE"
+)
+
+var AllDiffWhitespace = []DiffWhitespace{
+	DiffWhitespaceShow,
+	DiffWhitespaceIgnore,
+}
+
+func (e DiffWhitespace) IsValid() bool {
+	switch e {
+	case DiffWhitespaceShow, DiffWhitespaceIgnore:
+		return true
+	}
+	return false
+}
+
+func (e DiffWhitespace) String() string {
+	return string(e)
+}
+
+func (e *DiffWhitespace) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DiffWhitespace(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DiffWhitespace", str)
+	}
+	return nil
+}
+
+func (e DiffWhitespace) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DiffWhitespace) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DiffWhitespace) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // What a tree's entry is: a directory, a file, a symlink, or a submodule, which pins a commit of another repository.
 type EntryKind string
 
