@@ -159,8 +159,8 @@ Google and xAI are added the same way. Model names are the provider’s, as the 
   catalog no longer lists, marked unlisted. `org.manage` picks the default, which new agents start on
   (`organizations.default_provider` and `default_model`), and nothing else: the catalog sets the prices. An agent on a
   model the catalog lacks keeps naming it, and its tasks fail until an admin picks another. The organization's own
-  priced `models` of [ENG-257](https://linear.app/arikkfir/issue/ENG-257) are read no more, and a later release drops
-  them. See [Spend and caps](#spend-and-caps).
+  priced `models` of [ENG-257](https://linear.app/arikkfir/issue/ENG-257) are gone: a later migration dropped them
+  ([ENG-417](https://linear.app/arikkfir/issue/ENG-417)). See [Spend and caps](#spend-and-caps).
 - **The agent must read the key.** The controller gives a task its provider's key only if the agent holds `secrets.read`
   on that secret. The Console's model picker offers to grant Secret reader on it in the same step.
 - **Secrets a task receives** are the agent's `secrets` map, each an environment variable named after its key, from a
@@ -542,7 +542,7 @@ through `task_id`. A message’s `task_id` names the task an agent posted it fro
 `agents.cap`, `agent_tasks.cap_reached`, set when a task fails on its cap, and `task_spend`, a row per call a task paid
 for, keyed by its task and the call's ID, which Cobranch alone writes and so doesn't audit.
 [ENG-416](https://linear.app/arikkfir/issue/ENG-416) moves the default model to `organizations` and stops reading
-`models`, which a later release drops.
+`models`, which [ENG-417](https://linear.app/arikkfir/issue/ENG-417) then drops.
 
 ## Rollout
 
