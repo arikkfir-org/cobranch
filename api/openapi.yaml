@@ -3202,15 +3202,17 @@ paths:
       summary: >-
         Makes one of the organization's models its default, which a new agent starts on, in place of the one before
         it, or leaves the organization with no default if it is the default and default is false or absent. Takes
-        org.manage. The installation's catalog sets a model's prices: a price in the body other than the catalog's
-        answers 400 model.price_read_only, and a model the catalog no longer lists, made the default, 400
-        model.unlisted; one it lacks answers 404. The change names the model's ETag in If-Match; without it, the answer
-        is 428.
+        org.manage. A model the catalog no longer lists, made the default, answers 400 model.unlisted, and one it lacks
+        404. The change names the model's ETag in If-Match; without it, the answer is 428. Adding a model and setting
+        its prices are deprecated, as the installation's catalog adds an organization's models with their prices: a
+        price in the body other than the catalog's answers 400 model.price_read_only, and an add (If-None-Match: *) 409
+        model.catalog_kept, or 412 for a model the organization has, each refusal announcing their end.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/provider"
         - $ref: "#/components/parameters/modelName"
         - $ref: "#/components/parameters/ifMatchModel"
+        - $ref: "#/components/parameters/ifNoneMatchModel"
       requestBody:
         required: true
         content:
@@ -3228,13 +3230,41 @@ paths:
               schema:
                 $ref: "#/components/schemas/Model"
         "400":
-          $ref: "#/components/responses/Problem"
+          description: The request is refused; a price other than the catalog's (model.price_read_only) announces the end of setting prices.
+          headers:
+            Deprecation:
+              description: When setting a model's prices or adding one was deprecated, as RFC 9745 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+            Sunset:
+              description: When they go, as RFC 8594 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "409":
+          description: The installation's catalog adds an organization's models (model.catalog_kept), with the end of adding them announced.
+          headers:
+            Deprecation:
+              description: When setting a model's prices or adding one was deprecated, as RFC 9745 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+            Sunset:
+              description: When they go, as RFC 8594 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "412":
           $ref: "#/components/responses/Problem"
         "428":
@@ -11297,6 +11327,15 @@ components:
       name: If-Match
       in: header
       description: The ETag of the provider the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+      schema:
+        type: string
+    ifNoneMatchModel:
+      name: If-None-Match
+      in: header
+      deprecated: true
+      description: >-
+        *, to add a model, which the installation's catalog now does: deprecated, it answers 409 model.catalog_kept,
+        or 412 for one of the organization's models.
       schema:
         type: string
     ifNoneMatchModelProvider:

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -167,6 +168,75 @@ func TestGitStoreKeepsAnAgentOnAnUnlistedModel(t *testing.T) {
 			"the installation's catalog lists no such model of a provider the organization added" {
 		t.Errorf("Record() of writer moved to opus once the catalog no longer lists it = %v, want refused", err)
 	}
+}
+
+// TestGitStoreWaitsForAProviderGoing checks that a push declaring repository agents waits while the provider of their
+// models goes, then refuses an agent on one of its models and leaves one that would take the default without a model,
+// rather than fail on the provider it no longer finds.
+func TestGitStoreWaitsForAProviderGoing(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, file string
+		want       []string
+		refused    string
+	}{
+		{name: "an agent on one of its models", file: checkerFile,
+			refused: "/cobranch.yaml: line 2: agent checker runs on anthropic/opus, which isn't one of the organization's models: " +
+				"the installation's catalog lists no such model of a provider the organization added"},
+		{name: "an agent on the default", file: "agents:\n  writer:\n    description: Writes\n",
+			want: []string{"writer website  / messages.post,repo.read line 2"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAgentFixture(t)
+			f.addModels(t)
+			err := f.recordWhileProviderGoes(t, f.mainTo(t, f.shaD, shaB, tt.file))
+			var refused *git.RefusedError
+			switch {
+			case tt.refused != "" && (!errors.As(err, &refused) || refused.Message != tt.refused):
+				t.Errorf("Record() = %v, want refused: %s", err, tt.refused)
+			case tt.refused == "" && err != nil:
+				t.Errorf("Record() = %v, want nil", err)
+			}
+			if got := f.repoAgents(t); !slices.Equal(got, tt.want) {
+				t.Errorf("agents = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// recordWhileProviderGoes records push while another transaction removes Anthropic, as RemoveModelProvider does: it
+// holds the provider, waits until the push waits for a lock, then clears Acme's default and deletes the provider.
+func (f *agentFixture) recordWhileProviderGoes(t *testing.T, push git.Push) error {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a no-op once committed
+	if _, err := tx.Exec(ctx, "SELECT version FROM model_providers WHERE org_id = $1 AND provider = 'anthropic' FOR UPDATE", f.acme.ID); err != nil {
+		t.Fatal(err)
+	}
+	recorded := make(chan error, 1)
+	go func() { recorded <- f.g.Record(ctx, push) }()
+	for waiting := false; !waiting; time.Sleep(10 * time.Millisecond) {
+		err := f.pool.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock')").Scan(&waiting)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, sql := range []string{"UPDATE organizations SET default_provider = NULL, default_model = NULL WHERE id = $1",
+		"DELETE FROM model_providers WHERE org_id = $1 AND provider = 'anthropic'"} {
+		if _, err := tx.Exec(ctx, sql, f.acme.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return <-recorded
 }
 
 // TestRepositoryAgentPermissions checks what a repository's agent holds: what it declares, on its repository alone,

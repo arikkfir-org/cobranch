@@ -2,12 +2,15 @@ package rest
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // usd is an amount as the API shows it, such as 8.00.
@@ -113,21 +116,30 @@ func (a api) GetModel(ctx context.Context, req GetModelRequestObject) (GetModelR
 	return GetModel200JSONResponse{Body: body, Headers: GetModel200ResponseHeaders{ETag: tag}}, nil
 }
 
-// SetModel makes one of the organization's models its default, or stops it being; the catalog sets the rest, so a
-// body that names a price other than the catalog's is refused with 400 model.price_read_only. One that names the
-// catalog's is a client written before the catalog, which sent a model's prices with its default.
+// SetModel makes one of the organization's models its default, or stops it being; the catalog sets the rest. A client
+// written before the catalog may still send the model's prices, which must be the catalog's, or add a model under
+// If-None-Match: *: both are refused, announcing their end.
 func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelResponseObject, error) {
 	v, orgID, _, err := a.agentOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
+	}
+	if req.Params.IfNoneMatch != nil && strings.TrimSpace(*req.Params.IfNoneMatch) != "" {
+		return a.addModel(ctx, v, orgID, req)
 	}
 	version, err := versionMatch(req.Params.IfMatch, agents.AnyVersion)
 	if err != nil {
 		return nil, err
 	}
 	if req.Body.InputPrice != nil || req.Body.OutputPrice != nil {
-		if err := a.catalogPrices(ctx, v, orgID, req.Provider, req.Model, req.Body.InputPrice, req.Body.OutputPrice); err != nil {
+		catalogs, err := a.catalogPrices(ctx, v, orgID, req.Provider, req.Model, req.Body.InputPrice, req.Body.OutputPrice)
+		if err != nil {
 			return nil, err
+		}
+		if !catalogs {
+			deprecation, sunset := catalogDeprecation, catalogSunset
+			return SetModel400ApplicationProblemPlusJSONResponse{Headers: SetModel400ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset},
+				Body: problem(ctx, http.StatusBadRequest, "model.price_read_only", "The installation's catalog sets a model's prices: send default alone.")}, nil
 		}
 	}
 	isDefault := req.Body.Default != nil && *req.Body.Default
@@ -142,12 +154,32 @@ func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelR
 	return SetModel200JSONResponse{Body: body, Headers: SetModel200ResponseHeaders{ETag: tag}}, nil
 }
 
-// catalogPrices refuses input and output, the prices a client written before the catalog sends with a model's default,
-// with 400 model.price_read_only unless they are the model's prices in the catalog.
-func (a api) catalogPrices(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) error {
+// addModel answers an add of a model (If-None-Match: *), which a client written before the catalog sends: 412 for one
+// of the organization's models, as before, and otherwise 409 model.catalog_kept, announcing the end of adding, as the
+// installation's catalog adds an organization's models.
+func (a api) addModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, req SetModelRequestObject) (SetModelResponseObject, error) {
+	if _, err := putPrecondition(req.Params.IfMatch, req.Params.IfNoneMatch, "model"); err != nil {
+		return nil, err
+	}
+	_, err := a.agents.Model(ctx, v, orgID, req.Provider, req.Model)
+	switch {
+	case err == nil:
+		return nil, refuse(http.StatusPreconditionFailed, "precondition.failed", "The organization has this model: the installation's catalog brought it with its provider.")
+	case !errors.Is(err, orgs.ErrNotFound):
+		return nil, fail(err, "model")
+	}
+	deprecation, sunset := catalogDeprecation, catalogSunset
+	return SetModel409ApplicationProblemPlusJSONResponse{Headers: SetModel409ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset},
+		Body: problem(ctx, http.StatusConflict, "model.catalog_kept",
+			"The installation's catalog adds an organization's models: adding their provider brings them.")}, nil
+}
+
+// catalogPrices says whether input and output, the prices a client written before the catalog sends with a model's
+// default, are the model's prices in the catalog.
+func (a api) catalogPrices(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) (bool, error) {
 	m, err := a.agents.Model(ctx, v, orgID, provider, name)
 	if err != nil {
-		return fail(err, "model")
+		return false, fail(err, "model")
 	}
 	for _, price := range []struct {
 		sent    *string
@@ -157,17 +189,18 @@ func (a api) catalogPrices(ctx context.Context, v agents.Viewer, orgID uuid.UUID
 			continue
 		}
 		if sent, err := agents.ParseUSD(*price.sent); err != nil || sent != price.catalog {
-			return refuse(http.StatusBadRequest, "model.price_read_only", "The installation's catalog sets a model's prices: send default alone.")
+			return false, nil
 		}
 	}
-	return nil
+	return true, nil
 }
 
-// Deprecated routes announce their end with these headers (RFC 9745 and RFC 8594): removing a model went when the
-// installation's catalog took the organizations' models over, and goes two minor releases later.
+// Deprecated parts of v1 announce their end with these headers (RFC 9745 and RFC 8594): adding a model, setting its
+// prices and removing it went when the installation's catalog took the organizations' models over, and go two minor
+// releases later.
 const (
-	modelRemovalDeprecation = "@1797292800" // 2026-12-15
-	modelRemovalSunset      = "Mon, 15 Mar 2027 00:00:00 GMT"
+	catalogDeprecation = "@1797292800" // 2026-12-15
+	catalogSunset      = "Mon, 15 Mar 2027 00:00:00 GMT"
 )
 
 // RemoveModel answers 409 model.catalog_kept for one of the organization's models: deprecated, as the installation's
@@ -180,7 +213,7 @@ func (a api) RemoveModel(ctx context.Context, req RemoveModelRequestObject) (Rem
 	if _, err := a.agents.Model(ctx, v, orgID, req.Provider, req.Model); err != nil {
 		return nil, fail(err, "model")
 	}
-	deprecation, sunset := modelRemovalDeprecation, modelRemovalSunset
+	deprecation, sunset := catalogDeprecation, catalogSunset
 	return RemoveModel409ApplicationProblemPlusJSONResponse{Headers: RemoveModel409ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset},
 		Body: problem(ctx, http.StatusConflict, "model.catalog_kept",
 			"The installation's catalog keeps an organization's models: removing their provider removes them.")}, nil

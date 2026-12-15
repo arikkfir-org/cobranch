@@ -42,6 +42,9 @@ func syncAgents(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 	if err != nil {
 		return nil, fmt.Errorf("listing the repository's agents: %w", err)
 	}
+	if err := holdProviders(ctx, q, orgID, declared); err != nil {
+		return nil, err
+	}
 	if err := checkDeclared(ctx, q, orgID, declared, current, ceiling); err != nil {
 		return nil, err
 	}
@@ -104,6 +107,34 @@ func mainAgents(push git.Push) ([]agents.Declared, string, error) {
 		settings.Agents = []agents.Declared{}
 	}
 	return settings.Agents, settings.Repository.Ceiling, nil
+}
+
+// holdProviders holds, against removal until the transaction ends, the providers of the models the declared agents
+// name, and that of the organization's default model when one of them names none and so gets it. It comes before the
+// catalog's lock, as with every change of an agent's model, so that a provider removed meanwhile is either gone before
+// checkDeclared looks or waits for the push and sees its agents.
+func holdProviders(ctx context.Context, q *queries.Queries, orgID uuid.UUID, declared []agents.Declared) error {
+	var providers []string
+	takesDefault := false
+	for _, d := range declared {
+		takesDefault = takesDefault || d.Provider == ""
+		if d.Provider != "" && !slices.Contains(providers, d.Provider) {
+			providers = append(providers, d.Provider)
+		}
+	}
+	slices.Sort(providers)
+	for _, provider := range providers {
+		if _, err := q.ShareModelProvider(ctx, orgID, provider); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("holding provider %s: %w", provider, err)
+		}
+	}
+	if !takesDefault {
+		return nil
+	}
+	if err := q.ShareDefaultModelProvider(ctx, orgID); err != nil {
+		return fmt.Errorf("holding the default model's provider: %w", err)
+	}
+	return nil
 }
 
 // checkDeclared refuses agents that list a permission beyond the repository role ceiling names, or name a model other

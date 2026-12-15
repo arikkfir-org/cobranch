@@ -135,16 +135,13 @@ LiteLLM dropping a model stops new picks at once, and running agents only when t
 | A model the catalog lacks, with agents on it | Gone. Those agents keep naming it, marked in Settings · Agents, and their tasks fail with "its model isn't in this installation's catalog" until an admin picks another |
 | A default model the catalog lacks | No default until an admin picks one |
 
-- **Before the switch merges,** its thread lists the models on cobranch.app that the catalog lacks and the agents on
-  them, so none stops by surprise.
-
 ## APIs
 
 | REST | Change |
 | --- | --- |
 | `GET /v1/orgs/{org}/models` | Answers the catalog's models of the organization's providers: `inputPrice`, `outputPrice`, `cacheReadPrice`, `cacheWritePrice`, limits, `deprecationDate`, `listed`, `default`; `createdBy` and `createdAt`, deprecated, stay in v1 |
 | A task's spend, and `GET /v1/orgs/{org}/spend` | Gain `cacheReadTokens` and `cacheWriteTokens` beside the input and output tokens |
-| `PUT /v1/orgs/{org}/models/{provider}/{model}` | Sets `default` only; a price in its body other than the catalog's is refused, so a client written before the catalog, which sends the prices it read, still sets the default. On a model the catalog lacks: 404 |
+| `PUT /v1/orgs/{org}/models/{provider}/{model}` | Sets `default` only; a price in its body other than the catalog's is refused, so a client written before the catalog, which sends the prices it read, still sets the default. On a model the catalog lacks: 404. Adding a model and setting its prices are deprecated: an add (`If-None-Match: *`) answers 409 `model.catalog_kept` (412 for a model the organization has), and a price of its own 400 `model.price_read_only`, each with `Deprecation` and `Sunset` |
 | `DELETE /v1/orgs/{org}/models/{provider}/{model}` | Deprecated: answers 409 `model.catalog_kept`, with `Deprecation` and `Sunset` |
 | `PUT /v1/orgs/{org}/agents/{agent}/model` | Refuses a model the catalog lacks or lists no more, unless the agent already runs on it |
 | Admin `GET /model-catalog` | New: the sync's state and the count of models per provider |

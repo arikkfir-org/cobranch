@@ -106,13 +106,18 @@ func bind(spec *openapi3.T, t Tool) (boundTool, error) {
 	return boundTool{}, fmt.Errorf("the REST API has no operation %s", t.Operation)
 }
 
-// parameterArguments are the arguments parameters, operation's, give a tool: one for each, a header's named after it
-// in camel case (ifMatch, ifNoneMatch), and the waitSeconds of a read that waits for a change with the tool's own
-// bound. It returns the REST API's own bound on that wait too, 0 for an operation that doesn't wait for a change.
+// parameterArguments are the arguments parameters, operation's, give a tool: one for each but a deprecated one, a
+// header's named after it in camel case (ifMatch, ifNoneMatch), and the waitSeconds of a read that waits for a change
+// with the tool's own bound. It returns the REST API's own bound on that wait too, 0 for an operation that doesn't wait
+// for a change.
 func parameterArguments(spec *openapi3.T, operation *openapi3.Operation, parameters openapi3.Parameters) ([]argument, int, error) {
 	var arguments []argument
 	restWaitSeconds := 0
 	for _, p := range parameters {
+		// A deprecated parameter is one the API refuses or ignores, as a deprecated property is: a tool doesn't offer it.
+		if p.Value.Deprecated {
+			continue
+		}
 		schema, err := inline(spec, p.Value.Schema)
 		if err != nil {
 			return nil, 0, fmt.Errorf("reading parameter %s: %w", p.Value.Name, err)
