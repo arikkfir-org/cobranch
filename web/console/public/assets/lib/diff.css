@@ -12,7 +12,7 @@
 /* Files: a row a file, its file-code icon in fg/muted, its path a link in Code/Small, what it adds and removes at the
    row's end. */
 .diff-files-list { margin: 0; padding: 0; list-style: none; }
-.diff-files-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-8) var(--space-16); }
+.diff-files-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-2) var(--space-16); }
 .diff-files-row > .icon { color: var(--color-fg-muted); }
 .diff-files-path { min-width: 0; overflow: hidden; color: var(--color-fg-link); font: var(--text-code-small); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .diff-files-path:hover { text-decoration: underline; }

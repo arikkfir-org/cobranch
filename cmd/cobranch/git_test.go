@@ -31,7 +31,7 @@ func TestRunGitWorkloads(t *testing.T) {
 	t.Setenv("COBRANCH_GIT_SSH_HOST_KEY", string(pem.EncodeToMemory(hostKey.block)))
 	t.Setenv("COBRANCH_HTTP_ADDR", worker)
 	start(t, "push-worker", runPushWorker)
-	if status, _ := waitReady(t, worker, func(status int) bool { return status != 0 }); status != 503 {
+	if status, _ := waitReady(t, worker, func(status int, _ string) bool { return status != 0 }); status != 503 {
 		t.Fatalf("the push worker's /readyz before cobranch migrate = %d, want 503", status)
 	}
 	t.Setenv("COBRANCH_HTTP_ADDR", gitServer)
@@ -40,7 +40,7 @@ func TestRunGitWorkloads(t *testing.T) {
 		t.Fatalf("runMigrate() = %v", err)
 	}
 	for name, addr := range map[string]string{"push worker": worker, "Git server": gitServer} {
-		if status, body := waitReady(t, addr, func(status int) bool { return status == 200 }); status != 200 {
+		if status, body := waitReady(t, addr, func(status int, _ string) bool { return status == 200 }); status != 200 {
 			t.Errorf("the %s's /readyz after cobranch migrate = %d %q, want 200", name, status, body)
 		}
 	}

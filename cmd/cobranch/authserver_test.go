@@ -168,7 +168,7 @@ func startAuthServer(t *testing.T, addr string) {
 			t.Errorf("runAuthServer() = %v after it was asked to stop", err)
 		}
 	})
-	if status, body := waitReady(t, addr, func(status int) bool { return status == 200 }); status != 200 {
+	if status, body := waitReady(t, addr, func(status int, _ string) bool { return status == 200 }); status != 200 {
 		t.Fatalf("/readyz = %d %q, want 200", status, body)
 	}
 }

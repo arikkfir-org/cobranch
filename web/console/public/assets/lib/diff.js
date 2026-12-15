@@ -6,6 +6,7 @@
 // file's card shows its lines (Source) or the document rendered, with what changed marked on it (Preview).
 
 import { api } from "./api.js";
+import { copyIcon } from "./code.js";
 import { markCode } from "./codemarks.js";
 import { fileGaps, fileLines, gapControls, hiddenLines, rowShows, showLines, shownLines, sizeEnd, step } from "./context.js";
 import { lineThreads } from "./diffthreads.js";
@@ -140,7 +141,7 @@ async function viewedMarks(url) {
   };
 }
 
-// filesCard is the card that lists a diff's files (Files), each with what it adds and removes, and a link down to its
+// filesCard is the card that lists a diff's files (Files), each with Copy path, what it adds and removes, and a link down to its
 // change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a check.
 function filesCard(d, cards, marks) {
   const down = (i) => (e) => {
@@ -157,7 +158,7 @@ function filesCard(d, cards, marks) {
       check.hidden = !on;
     };
     paint();
-    return { paint, el: h("li", { class: "diff-files-row" }, icon("file-code"), link, h("span", { class: "spacer" }),
+    return { paint, el: h("li", { class: "diff-files-row" }, icon("file-code"), link, copyPath(f), h("span", { class: "spacer" }),
       f.binary ? h("span", { class: "diff-files-binary" }, "binary") : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
       check) };
   });
@@ -205,7 +206,10 @@ function foldButton(f, card, folds) {
   return button;
 }
 
-// diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, what it adds and removes, Full file
+// copyPath is a file's Copy path button, beside its path: it copies the path the file has in the diff's head.
+const copyPath = (f) => copyIcon(f.path, "Copy path " + f.path);
+
+// diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, Copy path, what it adds and removes, Full file
 // with ex, Viewed with marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows none;
 // threads draws the threads on its lines under them. With ex (expansion), each hunk's header row, and a row after the
 // last hunk while the file goes on, show more of the unchanged lines around the changes, and Full file shows them all,
@@ -217,7 +221,7 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
   const more = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "More for " + f.path, title: "More", "aria-haspopup": "menu",
     onclick: () => fileMenu(more, f, file) }, icon("ellipsis"));
   const header = h("div", { class: "diff-card-header" }, icon("file-code"),
-    h("span", { class: "diff-card-path", title: pathOf(f) }, pathOf(f)),
+    h("span", { class: "diff-card-path", title: pathOf(f) }, pathOf(f)), copyPath(f),
     f.binary ? null : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
     h("span", { class: "spacer" }));
   const notes = [];
