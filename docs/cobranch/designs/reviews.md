@@ -239,13 +239,17 @@ adds them to it.
   hunks.
 - **Held to paths:** a request may name up to 100 paths (`path`, repeated), and the diff then holds only the files at
   them or under them, matched as literal paths ([ENG-392](https://linear.app/arikkfir/issue/ENG-392)).
+- **Whitespace ignored, on request:** with `whitespace=ignore` (GraphQL's `whitespace: IGNORE`), the Git server compares
+  lines as `git diff --ignore-all-space` does: a line whose change is whitespace alone shows unchanged, and a file whose
+  change is whitespace alone isn't listed or counted. A diff's counts alone stay whole, whitespace and all
+  ([ENG-425](https://linear.app/arikkfir/issue/ENG-425)).
 - **Up to limits:** 3,000 files, and 20,000 lines and 4 MiB of their text in all, past which the answer says what it
   left out; a file past 5,000 lines or 1 MiB, or with a line past 64 KiB, or binary, is listed with its counts but
   without hunks. The limits bound the Git server's work and memory, and the API servers', as well as the answer: it
   reads `git diff`'s listing of files as Git prints it, only as far as the files it lists while counting the rest, and
   the patch only as far as the limits, going through no more than 4 MiB of the files it leaves out before it leaves out
-  the rest. An answer's ETag is the pair of commits, which never change, and the paths it is held to, so a client
-  revalidates rather than reads it again.
+  the rest. An answer's ETag is the pair of commits, which never change, the paths it is held to and whether it
+  ignores whitespace, so a client revalidates rather than reads it again.
 - **Its counts alone:** a branch's diff's counts (its files, and the lines it adds and removes, in full, whatever the
   limits) come from `git diff`'s count of each file's lines alone, with no listing of files and no patch, so a branch's
   page counts its Files changed tab on every tab without reading the change.
@@ -302,6 +306,10 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   first asks, so a diff costs nothing more until then; a file the API doesn't answer the text of (past 1 MiB) says so.
 - **A file's path copies in one click** in every diff: Copy path, an icon button beside the path in each file's header
   and in each row of the Files card, puts the path on the clipboard and shows a check for two seconds.
+- **Changes of whitespace alone hide on request** in every diff: Hide whitespace, beside the layout switch, reads the
+  diff again ignoring whitespace, so a line that only moved (a realigned `=`, a re-indented block) shows unchanged and
+  a file that only did is left out, and the browser keeps the choice for every diff. The Files changed tab's count stays
+  whole.
 - **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, Copy path, what it
   adds and removes, Viewed, Full file and its menu) stays at the top of the content, and when the file ends, the next
   file's header takes its place.

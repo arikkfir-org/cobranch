@@ -565,12 +565,12 @@ func (r *repositoryResolver) MarkdownDiff(ctx context.Context, obj *Repository, 
 }
 
 // BranchDiff is the resolver for the branchDiff field.
-func (r *repositoryResolver) BranchDiff(ctx context.Context, obj *Repository, name string) (*Diff, error) {
+func (r *repositoryResolver) BranchDiff(ctx context.Context, obj *Repository, name string, whitespace DiffWhitespace) (*Diff, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.Code.BranchDiff(ctx, v, repoID, name, nil)
+	d, err := r.Code.BranchDiff(ctx, v, repoID, name, code.DiffFilter{WhitespaceIgnored: whitespace == DiffWhitespaceIgnore})
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
@@ -598,7 +598,7 @@ func (r *repositoryResolver) BranchDiffCounts(ctx context.Context, obj *Reposito
 }
 
 // ArchivedBranchDiff is the resolver for the archivedBranchDiff field.
-func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Repository, id string) (*Diff, error) {
+func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Repository, id string, whitespace DiffWhitespace) (*Diff, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
@@ -607,7 +607,7 @@ func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Reposi
 	if err != nil {
 		return nil, nil
 	}
-	d, err := r.Code.ArchivedBranchDiff(ctx, v, repoID, branchID, nil)
+	d, err := r.Code.ArchivedBranchDiff(ctx, v, repoID, branchID, code.DiffFilter{WhitespaceIgnored: whitespace == DiffWhitespaceIgnore})
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
@@ -639,12 +639,12 @@ func (r *repositoryResolver) ArchivedBranchDiffCounts(ctx context.Context, obj *
 }
 
 // CommitDiff is the resolver for the commitDiff field.
-func (r *repositoryResolver) CommitDiff(ctx context.Context, obj *Repository, sha string) (*Diff, error) {
+func (r *repositoryResolver) CommitDiff(ctx context.Context, obj *Repository, sha string, whitespace DiffWhitespace) (*Diff, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	d, err := r.Code.CommitDiff(ctx, v, repoID, sha, nil)
+	d, err := r.Code.CommitDiff(ctx, v, repoID, sha, code.DiffFilter{WhitespaceIgnored: whitespace == DiffWhitespaceIgnore})
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil

@@ -286,8 +286,9 @@ func (o *Objects) Merge(_ context.Context, _ uuid.UUID, req code.MergeRequest) (
 }
 
 // Diff compares the files of the commits req names, file by file in path order: each changed file is one hunk of its
-// old lines removed and its new ones added, or, for CountsOnly, none, each counted as left out. Commits here have no
-// history, so a merge base is the base itself; Diffs lists the diffs asked for.
+// old lines removed and its new ones added, or, for CountsOnly, none, each counted as left out; for WhitespaceIgnored,
+// a file whose change is whitespace alone is left out. Commits here have no history, so a merge base is the base
+// itself; Diffs lists the diffs asked for.
 func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (code.Diff, error) {
 	o.diffsMu.Lock()
 	o.Diffs = append(o.Diffs, req)
@@ -319,7 +320,7 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 		}
 		old, had := before[p]
 		content, has := after[p]
-		if had && has && old == content {
+		if had && has && (old == content || req.WhitespaceIgnored && withoutWhitespace(old) == withoutWhitespace(content)) {
 			continue
 		}
 		f := fileDiff(p, old, had, content, has)
@@ -331,6 +332,11 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 		d.Files, d.FilesLeftOut = nil, len(d.Files)
 	}
 	return d, nil
+}
+
+// withoutWhitespace is s with its whitespace left out, as a diff that ignores whitespace compares it.
+func withoutWhitespace(s string) string {
+	return strings.Join(strings.Fields(s), "")
 }
 
 // heldTo says whether a diff held to paths shows the file at path: every file when paths names none, and otherwise one

@@ -59,33 +59,47 @@ func TestReadRaw(t *testing.T) {
 
 func TestAddCounts(t *testing.T) {
 	numstat := "3\t1\ta.txt\x00" + "0\t0\t\x00old.txt\x00new.txt\x00" + "-\t-\tlogo.png\x00" + "5\t0\tb.txt\x00"
+	listed := []string{"a.txt", "new.txt", "logo.png", "b.txt"}
+	// spaced lists, between numstat's files, two whose change is whitespace alone, which numstat leaves out when it
+	// ignores whitespace.
+	spaced := []string{"a.txt", "ws1.txt", "new.txt", "logo.png", "ws2.txt", "b.txt"}
 	tests := []struct {
 		name       string
 		out        string
-		listed     int
+		listed     []string
 		limited    bool
+		sparse     bool
 		want       []string
 		wantTotals diffTotals
 		wantErr    string
 	}{
-		{name: "every file listed", out: numstat, listed: 4, want: []string{"+3-1", "+0-0", "binary", "+5-0"},
+		{name: "every file listed", out: numstat, listed: listed, want: []string{"a.txt +3-1", "new.txt +0-0", "logo.png binary", "b.txt +5-0"},
 			wantTotals: diffTotals{files: 4, additions: 8, deletions: 1}},
-		{name: "files past the limit counted, not kept", out: numstat, listed: 2, limited: true, want: []string{"+3-1", "+0-0"},
+		{name: "files past the limit counted, not kept", out: numstat, listed: listed[:2], limited: true, want: []string{"a.txt +3-1", "new.txt +0-0"},
 			wantTotals: diffTotals{files: 4, additions: 8, deletions: 1}},
-		{name: "more files than raw listed below the limit", out: numstat, listed: 2, wantErr: "listed 4 files, and --raw 2"},
-		{name: "fewer files than raw listed", out: numstat, listed: 5, wantErr: "listed 4 files, and --raw 5"},
-		{name: "a rename without its paths", out: "0\t0\t\x00old.txt\x00", listed: 1, wantErr: "ended inside record"},
-		{name: "a count that isn't one", out: "x\t1\ta.txt\x00", listed: 1, wantErr: "printed"},
-		{name: "a record without its fields", out: "a.txt\x00", listed: 1, wantErr: "printed"},
+		{name: "more files than raw listed below the limit", out: numstat, listed: listed[:2], wantErr: "which --raw didn't"},
+		{name: "fewer files than raw listed", out: numstat, listed: append(slices.Clone(listed), "c.txt"), wantErr: "listed 4 files, and --raw 5"},
+		{name: "sparse, the files numstat skips left out", out: numstat, listed: spaced, sparse: true,
+			want: []string{"a.txt +3-1", "new.txt +0-0", "logo.png binary", "b.txt +5-0"}, wantTotals: diffTotals{files: 4, additions: 8, deletions: 1}},
+		{name: "sparse, past the limit", out: numstat, listed: spaced[:3], limited: true, sparse: true,
+			want: []string{"a.txt +3-1", "new.txt +0-0"}, wantTotals: diffTotals{files: 4, additions: 8, deletions: 1}},
+		{name: "sparse, every file skipped", listed: spaced[1:2], sparse: true},
+		{name: "sparse, a file raw didn't list", out: numstat, listed: spaced[:2], sparse: true, wantErr: "which --raw didn't"},
+		{name: "a rename without its paths", out: "0\t0\t\x00old.txt\x00", listed: listed[:1], wantErr: "ended inside record"},
+		{name: "a count that isn't one", out: "x\t1\ta.txt\x00", listed: listed[:1], wantErr: "printed"},
+		{name: "a record without its fields", out: "a.txt\x00", listed: listed[:1], wantErr: "printed"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			files := make([]code.FileDiff, tt.listed)
-			totals, err := addCounts(tokensOf(tt.out), files, tt.limited)
+			files := make([]code.FileDiff, len(tt.listed))
+			for i, path := range tt.listed {
+				files[i].Path = path
+			}
+			counted, totals, err := addCounts(tokensOf(tt.out), files, tt.limited, tt.sparse)
 			if failed(t, err, tt.wantErr) {
 				return
 			}
-			got := countSummary(files)
+			got := countSummary(counted)
 			if !slices.Equal(got, tt.want) || totals != tt.wantTotals {
 				t.Errorf("addCounts() = %q, %+v; want %q, %+v", got, totals, tt.want, tt.wantTotals)
 			}
@@ -118,15 +132,15 @@ func rawSummary(files []code.FileDiff) []string {
 	return out
 }
 
-// countSummary is each file's counts, or binary.
+// countSummary is each file's path and its counts, or binary.
 func countSummary(files []code.FileDiff) []string {
 	var out []string
 	for _, f := range files {
 		if f.Binary {
-			out = append(out, "binary")
+			out = append(out, f.Path+" binary")
 			continue
 		}
-		out = append(out, "+"+strconv.Itoa(f.Additions)+"-"+strconv.Itoa(f.Deletions))
+		out = append(out, f.Path+" +"+strconv.Itoa(f.Additions)+"-"+strconv.Itoa(f.Deletions))
 	}
 	return out
 }

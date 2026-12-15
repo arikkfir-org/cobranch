@@ -53,6 +53,11 @@ func TestDiffAPI(t *testing.T) {
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff?path=../secret"), wantStatus: 400, wantCode: "path.invalid"},
 		{name: "more paths than a diff is held to", viewer: olivia, method: "GET",
 			path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("b") + "/diff?" + strings.Repeat("path=a&", code.MaxDiffPaths+1)), wantStatus: 400},
+		{name: "a branch's, whitespace ignored", viewer: olivia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff?whitespace=ignore&path=README.md"), wantStatus: 200,
+			check: files(shaOf("c"), shaOf("c"), shaOf("d"), []string{"modified:README.md:+1-1"})},
+		{name: "a whitespace the API doesn't know", viewer: olivia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff?whitespace=all"), wantStatus: 400, wantCode: "whitespace.invalid"},
 		{name: "main merges into nothing", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/main/diff"),
 			wantStatus: 400, wantCode: "branch.default"},
 		{name: "a branch that isn't", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/gone/diff"),
@@ -72,7 +77,8 @@ func TestDiffAPI(t *testing.T) {
 	})
 }
 
-// A diff held to paths is another answer than the whole diff, and than one held to other paths: its ETag says so.
+// A diff held to paths is another answer than the whole diff, and than one held to other paths, and one that ignores
+// whitespace another than one that shows it: its ETag says so.
 func TestDiffAPITagsItsPaths(t *testing.T) {
 	diffs := map[string]string{
 		"a branch's":           "/v1/orgs/acme/repos/website/branches/feature/diff",
@@ -83,7 +89,8 @@ func TestDiffAPITagsItsPaths(t *testing.T) {
 			f := newOrgFixture(t)
 			viewer := withArchived(olivia)(f)
 			tags := map[string]string{}
-			for _, query := range []string{"", "?path=docs", "?path=README.md", "?path=docs&path=README.md"} {
+			for _, query := range []string{"", "?path=docs", "?path=README.md", "?path=docs&path=README.md", "?whitespace=ignore",
+				"?path=docs&whitespace=ignore"} {
 				rec := f.serve(viewer, httptest.NewRequest("GET", diff+query, nil))
 				tag := rec.Header().Get("ETag")
 				if rec.Code != 200 || tag == "" {
