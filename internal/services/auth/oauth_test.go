@@ -39,10 +39,10 @@ const appDocument = `{"client_id": "` + appID + `", "client_name": "Claude", "re
 	"grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"], "token_endpoint_auth_method": "none"}`
 
 // newOAuthService returns a service that authorizes apps whose documents docs holds, over a fake store with one person,
-// at now.
-func newOAuthService(docs documents) (*auth.Service, *authtest.Store, auth.Authentication) {
+// who holds the permissions held, at now.
+func newOAuthService(docs documents, held ...string) (*auth.Service, *authtest.Store, auth.Authentication) {
 	s, store, _ := newService(auth.Settings{}, alice)
-	s.OfferOAuth(docs, auth.OAuthSettings{Issuer: issuer, Resources: []string{resource}})
+	s.OfferOAuth(docs, auth.NewAuthorizer(grants{held: held}), auth.OAuthSettings{Issuer: issuer, Resources: []string{resource}})
 	person := auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: "Alice"}}
 	store.Users[person.ID] = person
 	return s, store, auth.Authentication{User: person, Session: auth.Session{ID: uuid.New(), UserID: person.ID}}
@@ -167,8 +167,10 @@ func queryOf(t *testing.T, address string) url.Values {
 
 func TestAnswerOAuth(t *testing.T) {
 	orgID := uuid.New()
+	administrator := []string{"installation.manage", "installation.users.manage", "orgs.create"}
 	tests := []struct {
 		name      string
+		held      []string
 		answer    auth.OAuthAnswer
 		viaToken  bool
 		wantErr   error
@@ -178,6 +180,12 @@ func TestAnswerOAuth(t *testing.T) {
 		{name: "allowed, everywhere", answer: auth.OAuthAnswer{Allow: true, Access: auth.OAuthRead}, wantQuery: url.Values{"state": {"xyz"}, "iss": {issuer}}},
 		{name: "allowed, in one organization", answer: auth.OAuthAnswer{Allow: true, Access: auth.OAuthWrite, OrgIDs: []uuid.UUID{orgID, orgID}},
 			wantQuery: url.Values{"state": {"xyz"}, "iss": {issuer}}},
+		{name: "an administrator lets it run the installation", held: administrator, answer: auth.OAuthAnswer{Allow: true, Access: auth.OAuthAdminister},
+			wantQuery: url.Values{"state": {"xyz"}, "iss": {issuer}}},
+		{name: "a person who doesn't manage the installation lets it run it", held: []string{"orgs.create"},
+			answer: auth.OAuthAnswer{Allow: true, Access: auth.OAuthAdminister}, wantField: "access"},
+		{name: "running the installation in one organization", held: administrator,
+			answer: auth.OAuthAnswer{Allow: true, Access: auth.OAuthAdminister, OrgIDs: []uuid.UUID{orgID}}, wantField: "organizations"},
 		{name: "denied", answer: auth.OAuthAnswer{}, wantQuery: url.Values{"error": {"access_denied"}, "error_description": {"the person refused the app"}, "state": {"xyz"}, "iss": {issuer}}},
 		{name: "an access that isn't one", answer: auth.OAuthAnswer{Allow: true, Access: "admin"}, wantField: "access"},
 		{name: "no organization picked", answer: auth.OAuthAnswer{Allow: true, Access: auth.OAuthRead, OrgIDs: []uuid.UUID{}}, wantField: "organizations"},
@@ -185,7 +193,7 @@ func TestAnswerOAuth(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, store, person := newOAuthService(documents{appID: appDocument})
+			s, store, person := newOAuthService(documents{appID: appDocument}, tt.held...)
 			token := authorized(t, s)
 			if tt.viaToken {
 				person.Session = auth.Session{}

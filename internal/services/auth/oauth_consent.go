@@ -131,7 +131,7 @@ func (s *Service) AnswerOAuth(ctx context.Context, a Authentication, token strin
 		refusal := &OAuthError{Code: "access_denied", Description: "the person refused the app", RedirectURI: request.RedirectURI, State: request.State}
 		return refusal.Redirect(issuer), nil
 	}
-	approval, err := approvalOf(a.User.ID, answer)
+	approval, err := s.approvalOf(ctx, a.User.ID, answer)
 	if err != nil {
 		return "", err
 	}
@@ -142,11 +142,19 @@ func (s *Service) AnswerOAuth(ctx context.Context, a Authentication, token strin
 	return withQuery(request.RedirectURI, url.Values{"code": {code}, "state": {request.State}, "iss": {issuer}}), nil
 }
 
-// approvalOf is principalID's yes of answer, or why it isn't one: an access of OAuthRead or OAuthWrite, and either every
-// organization or 1 to maxOAuthOrganizations picked ones.
-func approvalOf(principalID uuid.UUID, answer OAuthAnswer) (OAuthApproval, error) {
-	if answer.Access != OAuthRead && answer.Access != OAuthWrite {
-		return OAuthApproval{}, &ValidationError{Field: "access", Code: "oauth.access_invalid", Message: "an app may read, or read and write"}
+// approvalOf is principalID's yes of answer, or why it isn't one: an access of OAuthRead or OAuthWrite, or of
+// OAuthAdminister from a person who manages the installation, and either every organization or, but for
+// OAuthAdminister, 1 to maxOAuthOrganizations picked ones.
+func (s *Service) approvalOf(ctx context.Context, principalID uuid.UUID, answer OAuthAnswer) (OAuthApproval, error) {
+	switch answer.Access {
+	case OAuthRead, OAuthWrite:
+	case OAuthAdminister:
+		if err := s.administers(ctx, principalID, answer); err != nil {
+			return OAuthApproval{}, err
+		}
+	default:
+		return OAuthApproval{}, &ValidationError{Field: "access", Code: "oauth.access_invalid",
+			Message: "an app may read, read and write, or, an administrator's, run the installation too"}
 	}
 	orgIDs := answer.OrgIDs
 	if orgIDs != nil {
@@ -157,4 +165,22 @@ func approvalOf(principalID uuid.UUID, answer OAuthAnswer) (OAuthApproval, error
 		}
 	}
 	return OAuthApproval{PrincipalID: principalID, Access: answer.Access, OrgIDs: orgIDs}, nil
+}
+
+// administers is nil when principalID may let an app run the installation, as answer asks: they manage it, and let the
+// app act in every organization, since running the installation reaches them all.
+func (s *Service) administers(ctx context.Context, principalID uuid.UUID, answer OAuthAnswer) error {
+	err := s.oauth.authorizer.Can(ctx, principalID, "installation.manage", ScopeInstallation, uuid.Nil)
+	if errors.Is(err, ErrForbidden) {
+		return &ValidationError{Field: "access", Code: "oauth.access_invalid",
+			Message: "only an administrator may let an app run the installation"}
+	}
+	if err != nil {
+		return fmt.Errorf("checking %s manages the installation: %w", principalID, err)
+	}
+	if answer.OrgIDs != nil {
+		return &ValidationError{Field: "organizations", Code: "oauth.organizations_invalid",
+			Message: "an app that runs the installation acts in every organization"}
+	}
+	return nil
 }

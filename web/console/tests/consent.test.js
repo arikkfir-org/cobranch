@@ -1,8 +1,9 @@
-// Tests of lib/consent.js, which says on the consent page where an app is from, where it sends the viewer back to and
-// why Cobranch can't ask them about it. Run with `node --test web/console/tests/`.
+// Tests of lib/consent.js, which says on the consent page where an app is from, where it sends the viewer back to, why
+// Cobranch can't ask them about it and whether they may let it run the installation. Run with
+// `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerOf, appHost, cantAsk, onThisComputer, sendsTo } from "../public/assets/lib/consent.js";
+import { answerOf, appHost, cantAsk, managesInstallation, onThisComputer, sendsTo } from "../public/assets/lib/consent.js";
 
 test("sendsTo", async (t) => {
   const cases = [
@@ -25,6 +26,18 @@ test("sendsTo", async (t) => {
       assert.equal(sendsTo(c.redirectURI), c.want);
       assert.equal(onThisComputer(c.redirectURI), c.local);
     });
+  }
+});
+
+test("managesInstallation", async (t) => {
+  const cases = [
+    { name: "an administrator", viewer: { permissions: ["installation.manage", "installation.users.manage", "orgs.create"] }, want: true },
+    { name: "a person who creates organizations", viewer: { permissions: ["orgs.create"] }, want: false },
+    { name: "a person who holds nothing at the installation", viewer: { permissions: [] }, want: false },
+    { name: "nobody signed in", viewer: null, want: false },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(managesInstallation(c.viewer), c.want));
   }
 });
 

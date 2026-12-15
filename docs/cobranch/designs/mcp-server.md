@@ -71,7 +71,7 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
 - **The person approves on a consent page** in the Console's look, at `/authorize/<request>`: who is asking (the
   client's name and its host), where it sends them back to, and what it gets. They pick **read only** or **read and
   write**, or, an administrator, **read, write and run the installation**, and may hold the grant to chosen
-  organizations. A grant never exceeds what the person may do, and a read-only one changes nothing: the REST API refuses
+  organizations, but for running the installation, which reaches them all. A grant never exceeds what the person may do, and a read-only one changes nothing: the REST API refuses
   its every write and GraphQL its every mutation, those a person makes without a permission too, such as leaving an
   organization. A request the Auth server can't put to them, such as one whose redirect address the client's document
   doesn't list, shows why instead, and nothing is shared.
