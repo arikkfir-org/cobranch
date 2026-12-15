@@ -69,7 +69,7 @@ SELECT * FROM oauth_grants WHERE principal_id = @principal_id ORDER BY created_a
 -- OrganizationOAuthGrants lists the grants that let apps act in an organization, newest first, each with its person: a
 -- member's grants that reach every organization of theirs or name it.
 -- name: OrganizationOAuthGrants :many
-SELECT sqlc.embed(g), p.display_name, p.kind
+SELECT sqlc.embed(g), p.display_name, p.kind, p.username
 FROM oauth_grants g
 JOIN memberships m ON m.user_id = g.principal_id AND m.org_id = @org_id
 JOIN principals p ON p.id = g.principal_id
