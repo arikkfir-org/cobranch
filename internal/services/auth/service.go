@@ -233,8 +233,14 @@ type SignInResult struct {
 	ReturnPath   string
 }
 
+// WelcomePath is the Console's welcome page, where a sign-up that would return to the Console's home returns instead:
+// the first page a new person sees asks them to keep the username sign-up gave them or pick another, and to create or
+// join an organization.
+const WelcomePath = "/new"
+
 // Complete finishes the sign-in whose provider sent code and state back to a browser carrying browserToken: it takes
-// the flow once, exchanges the code, finds the identity or signs it up under the policy, and makes a session.
+// the flow once, exchanges the code, finds the identity or signs it up under the policy, and makes a session. A
+// sign-up returns to WelcomePath rather than the Console's home.
 func (s *Service) Complete(ctx context.Context, code, state, browserToken string, client Client) (SignInResult, error) {
 	flow, err := s.store.TakeFlow(ctx, Hash(state))
 	if errors.Is(err, ErrNotFound) {
@@ -256,17 +262,27 @@ func (s *Service) Complete(ctx context.Context, code, state, browserToken string
 		return SignInResult{}, fmt.Errorf("%w: %w", ErrProvider, err)
 	}
 	claims.Email = strings.ToLower(claims.Email)
+	returnPath := flow.ReturnPath
 	identity, err := s.store.Identity(ctx, claims.Issuer, claims.Subject)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		if identity, err = s.signUp(ctx, claims, now); err != nil {
 			return SignInResult{}, err
 		}
+		if isHome(returnPath) {
+			returnPath = WelcomePath
+		}
 	case err != nil:
 		return SignInResult{}, fmt.Errorf("finding the identity: %w", err)
 	}
 	identity.Email, identity.EmailVerified, identity.Name, identity.LastSignInAt = claims.Email, claims.EmailVerified, claims.Name, now
-	return s.signIn(ctx, identity, client, now, flow.ReturnPath)
+	return s.signIn(ctx, identity, client, now, returnPath)
+}
+
+// isHome reports whether returnPath, a path of the Console's, is its home, whatever query or fragment follows it.
+func isHome(returnPath string) bool {
+	u, err := url.Parse(returnPath)
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/"
 }
 
 // signUp admits a new identity under the policy and creates its user, or refuses it.

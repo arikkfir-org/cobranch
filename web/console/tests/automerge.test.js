@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { autoMergeMethods, autoMergeOffReason, autoMergedFor, mergeMethods } = await import("../public/assets/lib/automerge.js");
+const { autoMergeMethods, autoMergeOffParts, autoMergedFor, mergeMethods } = await import("../public/assets/lib/automerge.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
 const noa = { id: "p-noa", displayName: "Noa" };
@@ -23,7 +23,7 @@ test("mergeMethods names each method and what it does to the base", () => {
     ["fast_forward", "Fast-forward", "moves trunk to its head"]]);
 });
 
-test("autoMergeOffReason says why auto-merge went off", () => {
+test("autoMergeOffParts says why auto-merge went off", () => {
   const cases = [
     { name: "turned off", ended: { reason: "turned_off", by: noa }, want: "Noa turned it off" },
     { name: "turned off by someone since gone", ended: { reason: "turned_off" }, want: "someone since gone turned it off" },
@@ -41,7 +41,15 @@ test("autoMergeOffReason says why auto-merge went off", () => {
     { name: "archived", ended: { reason: "archived", by: noa }, want: "Noa archived the branch" },
     { name: "a reason this Console doesn't know", ended: { reason: "something_new", by: noa }, want: null },
   ];
-  for (const c of cases) assert.equal(autoMergeOffReason(c.ended), c.want, c.name);
+  for (const c of cases) assert.equal(autoMergeOffParts(c.ended)?.join("") ?? null, c.want, c.name);
+});
+
+test("autoMergeOffParts puts who's drawing of each principal in its place", () => {
+  const who = (p) => ({ principal: p.displayName });
+  assert.deepEqual(autoMergeOffParts({ reason: "pushed", by: noa, head: "9f3c2e1aa0b1" }, who), [{ principal: "Noa" }, " pushed 9f3c2e1 and may not merge the branch"]);
+  assert.deepEqual(autoMergeOffParts({ reason: "holder_cannot_merge", by: dana, message: "Dana is suspended" }, who),
+    ["it can no longer merge for ", { principal: "Dana" }, ": Dana is suspended"]);
+  assert.deepEqual(autoMergeOffParts({ reason: "turned_off" }, who), ["someone since gone", " turned it off"]);
 });
 
 test("autoMergedFor answers whom a merged branch, live or archived, merged for by itself", () => {

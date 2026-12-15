@@ -3,10 +3,11 @@ import { openDialog } from "../../../lib/dialog.js";
 import { h } from "../../../lib/dom.js";
 import { field, selectBox } from "../../../lib/forms.js";
 import { since } from "../../../lib/format.js";
-import { avatar, icon, machineAvatar } from "../../../lib/icons.js";
+import { icon } from "../../../lib/icons.js";
 import { readTagged } from "../../../lib/live.js";
+import { principal } from "../../../lib/principal.js";
 import { render } from "../../../lib/router.js";
-import { base, me } from "../../../lib/state.js";
+import { me } from "../../../lib/state.js";
 
 export const tab = { label: "Access", order: 10 };
 export default ({ org, repo, path, orgCan, fail, follow }) =>
@@ -15,11 +16,6 @@ export default ({ org, repo, path, orgCan, fail, follow }) =>
 // sectionHeader is a section's title over the line on what it holds, with its action beside them.
 const sectionHeader = (title, description, action) => h("header", { class: "section-header" },
   h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, title), h("p", { class: "section-header-description" }, description)), action);
-
-// whoAvatar is a principal's avatar as its kind draws it: a person's initials, an agent's sparkles, an API key's key and
-// a job's cog.
-const whoAvatar = (a) => a.kind === "user" || a.kind === "agent" ? avatar(a.displayName, a.kind === "agent")
-  : machineAvatar(a.displayName, 20, a.kind === "api_key" ? "key-round" : "cog");
 
 // grantsOf are the roles that reach the repository for a's principal. A rest-server of the release before, which a
 // rollout may still answer from, says only the roles held on the repository, and not since when.
@@ -38,8 +34,7 @@ async function showAccess(org, repo, path, manage, listsKeys, fail, follow) {
   const revoke = (a, g) => h("button", { class: "btn btn-ghost btn-sm", type: "button",
     onclick: () => api("DELETE", path + "/access/" + a.principalID + "/roles/" + g.role.id).then(render).catch(fail) }, "Revoke");
   const row = (a, g) => h("tr", {},
-    h("td", {}, a.kind === "agent" ? h("a", { class: "cell-person", href: base + org.slug + "/agents/" + a.principalID, "data-nav": "" }, whoAvatar(a), a.displayName)
-      : h("span", { class: "cell-person" }, whoAvatar(a), a.displayName)),
+    h("td", {}, principal(a, { org })),
     h("td", {}, g.role.name),
     h("td", { class: g.through === "repository" ? null : "cell-muted" }, through(g)),
     h("td", { class: "cell-muted", title: g.since ? new Date(g.since).toLocaleString() : null }, g.since ? since(g.since) : ""),

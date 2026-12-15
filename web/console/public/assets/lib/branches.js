@@ -8,6 +8,7 @@ import { field, textarea } from "./forms.js";
 import { plural } from "./format.js";
 import { icon } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
+import { principal } from "./principal.js";
 import { reviewerState, reviewerStates, reviewingShort } from "./reviewerdata.js";
 
 // The branch statuses as the design system draws them, the same way.
@@ -70,7 +71,7 @@ export async function archiveDialog({ org, path }, b, onArchived) {
       " Its environments are torn down, and it moves to the archived branches with its conversation, changes, jobs and deliveries."),
     cancelTasks ? h("p", {}, (tasks.length === 1 ? "An agent task is" : plural(tasks.length, "agent task") + " are") + " at work on it. Archiving it cancels " + them + ":") : null,
     cancelTasks ? h("ul", { class: "branch-tasks" }, tasks.map((t) => h("li", { class: "branch-task" },
-      taskLink(org, t, "branch-task-title", "#" + t.number + " " + taskTitle(t)), h("span", { class: "branch-task-agent" }, t.agent.displayName), stateBadge(t.state)))) : null],
+      taskLink(org, t, "branch-task-title", "#" + t.number + " " + taskTitle(t)), principal(t.agent, { agent: true, org }), stateBadge(t.state)))) : null],
     submit: async () => {
       try {
         await archiveBranch(path, b, cancelTasks);

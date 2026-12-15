@@ -1,12 +1,13 @@
 import { api } from "../../../lib/api.js";
-import { agentPage, emptyState, providerName } from "../../../lib/agent.js";
+import { emptyState, providerName } from "../../../lib/agent.js";
 import { ask, openDialog } from "../../../lib/dialog.js";
 import { h } from "../../../lib/dom.js";
 import { checkbox, failure, field, input, selectBox } from "../../../lib/forms.js";
 import { plural } from "../../../lib/format.js";
-import { avatar, icon } from "../../../lib/icons.js";
+import { icon } from "../../../lib/icons.js";
 import { followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
+import { principal } from "../../../lib/principal.js";
 import { base } from "../../../lib/state.js";
 
 export const tab = { label: "Models", order: 60 };
@@ -97,7 +98,7 @@ function removeProvider(org, p, refresh) {
 // menu that changes its prices, makes it the default, or removes it once no agent runs on it; fail shows what failed.
 function modelsTable(org, providers, models, refresh, fail) {
   const usedBy = (m) => m.agents.length ? h("span", { class: "settings-models-agents" }, m.agents.map((a) =>
-    h("a", { class: "settings-models-agent", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.displayName, true), a.displayName))) : h("span", { class: "cell-muted" }, "No agent");
+    principal(a, { agent: true, org }))) : h("span", { class: "cell-muted" }, "No agent");
   const row = (m) => h("tr", {}, h("td", { class: "cell-mono" }, m.name), h("td", {}, providerName(m.provider)), h("td", {}, usedBy(m)),
     h("td", {}, m.default ? h("span", { class: "tag tone-info" }, icon("check"), "Default") : ""),
     h("td", { class: "cell-actions" }, more("More for " + m.name, [
