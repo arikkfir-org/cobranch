@@ -49,11 +49,17 @@ func (f *deliveryFixture) claim(t *testing.T) deliverer.Delivery {
 	return d
 }
 
-// token records a token for the delivery that expires at expiresAt, and answers its hash.
+// token records a token of no root's for the delivery that expires at expiresAt, and answers its hash.
 func (f *deliveryFixture) token(t *testing.T, deliveryID uuid.UUID, expiresAt time.Time) []byte {
 	t.Helper()
+	return f.rootToken(t, deliveryID, uuid.Nil, expiresAt)
+}
+
+// rootToken records a token for the pod of the delivery's root rootID that expires at expiresAt, and answers its hash.
+func (f *deliveryFixture) rootToken(t *testing.T, deliveryID, rootID uuid.UUID, expiresAt time.Time) []byte {
+	t.Helper()
 	secret := auth.NewSecret(auth.PrefixDeliveryToken)
-	if err := f.d.Token(context.Background(), deliveryID, auth.Hash(secret), auth.Hint(secret), expiresAt); err != nil {
+	if err := f.d.Token(context.Background(), deliveryID, rootID, auth.Hash(secret), auth.Hint(secret), expiresAt); err != nil {
 		t.Fatal(err)
 	}
 	return auth.Hash(secret)

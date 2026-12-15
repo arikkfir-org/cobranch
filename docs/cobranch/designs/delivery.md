@@ -386,8 +386,9 @@ completions) and when its cluster created it, which the Console shows as its Rea
   `org.grants.manage`. A delivery whose target may not read its secret fails before rendering, naming the secret by its name and where it lives (the organization, or which repository), for every reader of the repository: a failure is how whoever must grant the secret finds it. A secret that is gone is named by the ID `clusterSecretID` gives. A visitor reads no delivery's reason, nor its target's annotation's summary, since what the cluster answered may name the cluster and its secret ([public access](public-access.md#who-sees-what)).
 - **Its token** `cbd_…` reads its repository, to check the commit out, and uploads its delivery's manifests, once; while
   the delivery runs [Terraform roots](delivery-reconciliation.md#terraform-roots) it also reports them and fetches the
-  delivery's [ID tokens](delivery-reconciliation.md#id-tokens). The pod can't set annotations, read another repository
-  or call any other API.
+  delivery's [ID tokens](delivery-reconciliation.md#id-tokens). Each of a delivery's pods holds a token of its own,
+  which names its root, and a Helm root's opens [the cluster route](#the-cluster-route) while that root runs. The pod
+  can't set annotations, read another repository or call any other API.
 
 ## Clusters
 
@@ -460,7 +461,54 @@ a private cluster’s range.
 - **Reaching it** is the controller's, never a job pod's, and only outside `jobs.egress.except`, checked at each address
   the controller dials, through no proxy: a kubeconfig can't point the controller at the installation's own network or
   the cloud's metadata server. `delivery.clusters.allowedCIDRs` admits a private cluster's control plane, and the
-  operator lets the controller's pods reach the clusters' API servers.
+  operator lets the controller's pods reach the clusters' API servers. A Helm root's pod reaches the cluster only
+  through [the cluster route](#the-cluster-route), where the controller dials the same way.
+
+### The cluster route
+
+**A Helm root's pod reaches its environment's cluster only through the controller, with its own token, while its root
+runs**
+
+```mermaid
+sequenceDiagram
+  participant P as Helm root's pod<br/>(job namespace)
+  participant R as Controller's cluster route<br/>(port 8090)
+  participant D as Database
+  participant K as Environment's cluster
+  P->>R: a Kubernetes API request, with its root's token
+  R->>D: which root holds this token, and does it run?
+  D-->>R: a Helm root that runs, its environment, the token's expiry
+  R->>K: the same request, as the environment's identity
+  K-->>R: its answer, a watch's as it streams
+  R-->>P: the answer
+  Note over R,D: a request in flight looks again every 10 seconds,<br/>and is cut once its root ends or its token expires
+```
+
+A Helm root is to install its release with Helm, in its pod, as a person who runs Helm would; Helm needs the cluster's
+API, and the pod holds no credential of the cluster's. The controller, which holds them, serves that API to the pod for
+as long as its root runs ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)). The route comes first: until the
+change that installs releases follows it, Helm roots still render as [Roots and rendering](#roots-and-rendering) says,
+and no pod calls it.
+
+- **A port of its own,** 8090, behind Service `<fullname>-controller`, which exposes it alone. The job namespaces'
+  egress admits the controller's pods on that port and no other, so nothing else the controller serves, its health
+  endpoints included, is within a job's reach.
+- **The root's token.** The route serves a token only while its root is a Helm root that hasn't ended and its delivery
+  renders, or its teardown deletes, and the token hasn't expired. Any other delivery token, a Kubernetes or Terraform
+  root's, or one whose root ended, is answered 403; a request without a delivery token, 401.
+- **As the environment's identity.** The controller sends each request on as a delivery to the environment applies:
+  through the kubeconfig in the target's `clusterSecretID`, dialled outside `jobs.egress.except`, or as the account the
+  operator [listed](#this-installations-cluster), impersonated. It drops the request's own `Authorization` and
+  `Impersonate-*` headers first: client-go adds credentials only to a request that carries none, and would pass a pod's
+  own through. The target's RBAC bounds what the pod does, as it bounds what the controller applies.
+- **API requests only.** A request that switches protocols, as exec, attach and port-forward do, is refused. Answers
+  stream back as they come, so watches work.
+- **A bounded share per root.** Request bodies of at most 4 MiB, above the API server's own limit; at most 32 requests
+  and 32 watches of one root in flight on each controller replica, more answered 429 with `Retry-After: 1`, which
+  Kubernetes clients try again; and the token's expiry, the pod's timeout and a margin, as every request's deadline.
+  One organization's root can't take the controller from the others'.
+- **Any replica serves.** The database says which roots run; a replica that restarts cuts its requests, which Helm's
+  client tries again.
 
 ## Nothing lost
 

@@ -85,10 +85,40 @@ func terraformOf(encoded []byte) (*deliverer.Terraform, error) {
 	return &t, nil
 }
 
-// Token records one of the delivery's tokens by its hash and hint, until expiresAt (deliverer.Store).
-func (s *DeliveryStore) Token(ctx context.Context, deliveryID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error {
-	err := s.db.Everywhere(controllerQueues).InsertDeliveryToken(ctx, queries.InsertDeliveryTokenParams{DeliveryID: deliveryID, TokenHash: hash, Hint: hint, ExpiresAt: expiresAt})
+// Token records one of the delivery's tokens by its hash and hint, until expiresAt, for the pod of its root rootID;
+// uuid.Nil records one of no root's, which no cluster route serves (deliverer.Store).
+func (s *DeliveryStore) Token(ctx context.Context, deliveryID, rootID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error {
+	var root *uuid.UUID
+	if rootID != uuid.Nil {
+		root = &rootID
+	}
+	err := s.db.Everywhere(controllerQueues).InsertDeliveryToken(ctx, queries.InsertDeliveryTokenParams{DeliveryID: deliveryID, RootID: root,
+		TokenHash: hash, Hint: hint, ExpiresAt: expiresAt})
 	return wrapIf(err, "recording delivery "+deliveryID.String()+"'s token")
+}
+
+// Route finds the Helm root that runs whose pod holds the token with hash tokenHash, and its environment
+// (deliverer.Store).
+func (s *DeliveryStore) Route(ctx context.Context, tokenHash []byte) (deliverer.Route, bool, error) {
+	row, err := s.db.Everywhere(authenticating).ClusterRouteByTokenHash(ctx, tokenHash)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return deliverer.Route{}, false, nil
+	case err != nil:
+		return deliverer.Route{}, false, fmt.Errorf("finding the root of a token: %w", err)
+	}
+	return deliverer.Route{RootID: row.RootID, DeliveryID: row.DeliveryID, Root: row.RootName, Deadline: row.ExpiresAt,
+		Environment: deliverer.Environment{ID: row.EnvironmentID, OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID,
+			Target: row.TargetName, Cluster: row.ClusterSecretID, Namespace: row.Namespace}}, true, nil
+}
+
+// RouteOpen reports whether organization orgID's Helm root rootID still runs (deliverer.Store).
+func (s *DeliveryStore) RouteOpen(ctx context.Context, orgID, rootID uuid.UUID) (bool, error) {
+	open, err := s.db.In(orgID).ClusterRouteOpen(ctx, rootID)
+	if err != nil {
+		return false, fmt.Errorf("checking that root %s runs: %w", rootID, err)
+	}
+	return open, nil
 }
 
 // MoveToOwnCluster has an environment that delivers through a cluster secret deliver into the installation's own

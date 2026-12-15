@@ -284,7 +284,7 @@ own, with no ingress and egress only to the internet, the cluster's DNS and the 
 ![An organization’s runs execute in a namespace of its own, reaching only the internet, DNS and Cobranch’s servers](jobs/namespace.svg)
 
 The prefix, `<namespace>-jobs-` by default, keeps two installations in one cluster apart; the organization’s ID never
-changes. Runs reach the REST, GraphQL and Git servers’ pods on their port, and nothing else inside the cluster. The
+changes. Runs reach the REST, GraphQL and Git servers’ pods on their port and the controller’s cluster route on its port, and nothing else inside the cluster. The
 namespace names the installation’s controller ClusterRole as its owner, so uninstalling deletes it.
 
 - **Its name** is the chart's `jobs.namespacePrefix`, the release's namespace and `-jobs-` by default, then the
@@ -293,8 +293,9 @@ namespace names the installation’s controller ClusterRole as its owner, so uni
 - **The controller creates it** with the organization's first run, labelled with the installation
   (`cobranch.dev/installation`, the release's namespace and name) and the organization, enforcing the chart's Pod
   Security level (`restricted` by default), and in it: the two NetworkPolicies (deny all ingress; allow egress to DNS on
-  port 53, at the peers `jobs.egress.dns` names or any address, to the installation's REST, GraphQL and Git servers, and
-  to every address outside `jobs.egress.except`, which lists the private, link-local and shared ranges, cloud metadata
+  port 53, at the peers `jobs.egress.dns` names or any address, to the installation's REST, GraphQL and Git servers, to
+  the controller's [cluster route](delivery.md#the-cluster-route) on its port alone, and to every address outside
+  `jobs.egress.except`, which lists the private, link-local and shared ranges, cloud metadata
   servers included), a LimitRange whose defaults are `jobs.resources`, an optional ResourceQuota from `jobs.quota`, and
   RoleBindings to the chart's ClusterRoles: one lets the controller run pods there, the other lets the REST and GraphQL
   servers read their pods, logs and Secrets. Copies of the installation's `imagePullSecrets` sit beside them, for

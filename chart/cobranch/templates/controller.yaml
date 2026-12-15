@@ -85,8 +85,27 @@ controller's defaults stand in for what is unset. */}}
 {{- end }}
 {{- end }}
 {{- /* Without pods, the controller only delivers webhooks: it reaches no Kubernetes API, so it mounts no token. */}}
-{{- include "cobranch.server" (dict "root" . "component" "controller" "values" .Values.controller "readsBlobs" true "service" false "serviceAccount" (ternary $controllerAccount "" $jobs.podsEnabled) "env" (join "\n" $vars)) }}
+{{- /* With pods, Helm roots' pods reach their environments' clusters through the controller's cluster route, on a
+port of its own, which its Service alone exposes. */}}
+{{- $routePorts := ternary (list (dict "name" "cluster-route" "containerPort" 8090)) (list) $jobs.podsEnabled }}
+{{- include "cobranch.server" (dict "root" . "component" "controller" "values" .Values.controller "readsBlobs" true "service" false "serviceAccount" (ternary $controllerAccount "" $jobs.podsEnabled) "env" (join "\n" $vars) "ports" $routePorts) }}
 {{- if $jobs.podsEnabled }}
+---
+# The controller's cluster route, the one port of the controller the job namespaces may reach: a Helm root's pod
+# installs its release through it with its delivery's token, which it serves only while that root runs.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cobranch.fullname" . }}-controller
+  labels:
+    {{- include "cobranch.labels" $component | nindent 4 }}
+spec:
+  selector:
+    {{- include "cobranch.selectorLabels" $component | nindent 4 }}
+  ports:
+    - name: cluster-route
+      port: 8090
+      targetPort: cluster-route
 ---
 # The controller's own ServiceAccount, the only one whose token a pod of the release mounts.
 apiVersion: v1

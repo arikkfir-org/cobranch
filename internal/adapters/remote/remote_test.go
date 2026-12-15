@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -314,5 +316,45 @@ func TestPrepareWithoutLeaveToMakeNamespaces(t *testing.T) {
 	err := open(t, stranger).Prepare(context.Background(), environment())
 	if !errors.Is(err, deliverer.ErrRefused) || !strings.Contains(err.Error(), "the delivery's credentials may not make it") {
 		t.Errorf("Prepare() as a stranger = %v, want refused", err)
+	}
+}
+
+// TestTargetAPI reaches the target's API server at its address, adding the target's credentials, or its
+// impersonation of an account, to each request that carries none.
+func TestTargetAPI(t *testing.T) {
+	tests := []struct {
+		name            string
+		impersonate     string
+		wantImpersonate string
+	}{
+		{name: "a kubeconfig's token"},
+		{name: "an account it impersonates", impersonate: "system:serviceaccount:shop:deliverer", wantImpersonate: "system:serviceaccount:shop:deliverer"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotAuthorization, gotImpersonate, gotPath string
+			api := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				gotAuthorization, gotImpersonate, gotPath = r.Header.Get("Authorization"), r.Header.Get("Impersonate-User"), r.URL.Path
+			}))
+			defer api.Close()
+			cfg := &rest.Config{Host: api.URL + "/clusters/c-1", BearerToken: "cluster-token", Impersonate: rest.ImpersonationConfig{UserName: tt.impersonate}}
+			target, err := remote.NewTarget(cfg, "cobranch")
+			if err != nil {
+				t.Fatal(err)
+			}
+			apiURL, transport := target.API()
+			r, err := http.NewRequestWithContext(context.Background(), http.MethodGet, apiURL.JoinPath("api", "v1").String(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp, err := transport.RoundTrip(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = resp.Body.Close()
+			if gotAuthorization != "Bearer cluster-token" || gotImpersonate != tt.wantImpersonate || gotPath != "/clusters/c-1/api/v1" {
+				t.Errorf("the API server got %q, %q at %s, want the target's credentials at its address", gotAuthorization, gotImpersonate, gotPath)
+			}
+		})
 	}
 }

@@ -8,12 +8,14 @@ import (
 	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/adapters/checkout"
+	"cobranch.dev/internal/adapters/clusterroute"
 	"cobranch.dev/internal/adapters/controller"
 	"cobranch.dev/internal/adapters/incluster"
 	"cobranch.dev/internal/adapters/jobcluster"
@@ -35,7 +37,7 @@ import (
 )
 
 // runController runs the jobs' runs and the agents' tasks in the cluster it runs in, delivers the deliveries, and
-// serves the health endpoints, until ctx ends.
+// serves the health endpoints and, with pods, the cluster route, until ctx ends.
 func runController(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "controller", buildinfo.Version())
 	if err != nil {
@@ -56,7 +58,7 @@ func runController(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("reading the schema's version: %w", err)
 	}
 	defer func() { _ = schema.Close() }() // holds nothing the controller wrote
-	loops, closeLoops, err := controllerLoops(ctx, cfg, pool)
+	loops, deliveries, closeLoops, err := controllerLoops(ctx, cfg, pool)
 	if err != nil {
 		return err
 	}
@@ -69,31 +71,42 @@ func runController(ctx context.Context, logs io.Writer) error {
 	// The loops stop with the server, even one that failed before ctx ended, and the run, task or delivery in hand
 	// finishes its step before the pool closes.
 	defer func() { stop(); loopGroup.Wait() }()
-	return serve(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout, schema, server.Handler("/", http.NotFoundHandler(),
-		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
+	health := server.Handler("/", http.NotFoundHandler(), map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)})
+	servers := []func(context.Context) error{
+		func(ctx context.Context) error { return serve(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout, schema, health) },
+	}
+	// Helm roots' pods reach their environments' clusters through the cluster route, on a port of its own: the only
+	// one of the controller's the job namespaces may reach.
+	if cfg.PodsEnabled {
+		route := otelhttp.NewHandler(clusterroute.New(deliveries, clusterroute.DefaultLimits), "cluster-route")
+		servers = append(servers, func(ctx context.Context) error {
+			return serve(ctx, cfg.ClusterRouteAddr, cfg.ShutdownTimeout, schema, route)
+		})
+	}
+	return serveTogether(ctx, servers...)
 }
 
 // controllerLoops are the runs' domain, the agents' tasks', the deliveries', the ID token keys' rotation and the webhooks'
 // deliveries over pool's database, the cluster the controller runs in and the others targets' kubeconfigs reach, the
 // secrets the key opens, the object store, which the returned func closes, and the webhooks' receivers, by what each
-// works through.
-func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.Pool) (map[string]controller.Runner, func(), error) {
+// works through; and the deliveries' domain, which also opens the cluster route.
+func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.Pool) (map[string]controller.Runner, *deliverer.Service, func(), error) {
 	c, err := clusterOf(cfg)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	j, d := cfg.Jobs, cfg.Delivery
 	poster, err := webhook.New(j.EgressExcept, j.WebhooksAllowedCIDRs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("configuring the webhooks: %w", err)
+		return nil, nil, nil, fmt.Errorf("configuring the webhooks: %w", err)
 	}
 	box, err := sealer(cfg.SecretsKey)
 	if err != nil {
-		return nil, nil, fmt.Errorf("configuring: %w", err)
+		return nil, nil, nil, fmt.Errorf("configuring: %w", err)
 	}
 	bucket, err := blob.Open(ctx, cfg.BlobURL, pool)
 	if err != nil {
-		return nil, nil, fmt.Errorf("opening the object store: %w", err)
+		return nil, nil, nil, fmt.Errorf("opening the object store: %w", err)
 	}
 	authz := auth.NewAuthorizer(postgres.NewOrgStore(pool))
 	vault := secrets.NewService(postgres.NewSecretStore(pool), authz, box)
@@ -108,7 +121,7 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 		ShellTimeout: a.ShellTimeout, MaxTokens: a.MaxTokens})
 	clusters, err := remote.New(j.Installation, j.EgressExcept, d.ClustersAllowedCIDRs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("configuring other clusters: %w", err)
+		return nil, nil, nil, fmt.Errorf("configuring other clusters: %w", err)
 	}
 	deliveryService := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool, deliverer.Backoff{Initial: d.BackoffInitial, Retries: d.BackoffRetries}), Pods: c.renders, Own: c.own,
 		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
@@ -119,7 +132,7 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 	webhookDeliveries := webhooks.NewDeliverer(postgres.NewWebhookStore(pool), poster, box,
 		webhooks.DeliverySettings{Lease: j.Lease, RESTURL: publicURL(cfg.PublicRESTURL)})
 	return map[string]controller.Runner{"runs": runService, "tasks": taskService, "deliveries": deliveryService, "ID token keys": idTokenKeys,
-			"webhook deliveries": webhookDeliveries},
+			"webhook deliveries": webhookDeliveries}, deliveryService,
 		func() { _ = bucket.Close() }, nil
 }
 

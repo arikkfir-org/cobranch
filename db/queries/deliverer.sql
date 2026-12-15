@@ -170,9 +170,25 @@ RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.
 UPDATE deliveries SET state = 'deleting', reason = '', started_at = now(), lease_until = NULL
 WHERE id = @id AND state = 'queued' AND kind = 'teardown';
 
--- InsertDeliveryToken records one of a delivery's tokens: each of its pods holds its own.
+-- InsertDeliveryToken records one of a delivery's tokens: each of its pods holds its own, which names the pod's root.
 -- name: InsertDeliveryToken :exec
-INSERT INTO delivery_tokens (delivery_id, token_hash, hint, expires_at) VALUES (@delivery_id, @token_hash, @hint, @expires_at);
+INSERT INTO delivery_tokens (delivery_id, root_id, token_hash, hint, expires_at) VALUES (@delivery_id, @root_id, @token_hash, @hint, @expires_at);
+
+-- ClusterRouteByTokenHash finds the Helm root whose pod holds the token with this hash, while the token hasn't expired,
+-- the root hasn't ended and its delivery renders, or its teardown deletes: the root, its delivery, and the
+-- environment it installs into, with the target it acts as. None for any other token.
+-- name: ClusterRouteByTokenHash :one
+SELECT r.id AS root_id, r.name AS root_name, d.id AS delivery_id, d.org_id, d.repo_id, t.expires_at, e.id AS environment_id,
+    e.target_id, dt.name AS target_name, e.cluster_secret_id, e.namespace
+FROM delivery_tokens t JOIN delivery_roots r ON r.id = t.root_id JOIN deliveries d ON d.id = t.delivery_id
+    JOIN environments e ON e.id = d.environment_id JOIN delivery_targets dt ON dt.principal_id = e.target_id
+WHERE t.token_hash = $1 AND t.expires_at > now() AND r.kind = 'helm' AND r.state IN ('waiting', 'running')
+    AND d.state IN ('rendering', 'deleting');
+
+-- ClusterRouteOpen reports whether a Helm root still runs, as ClusterRouteByTokenHash requires of its token's root.
+-- name: ClusterRouteOpen :one
+SELECT EXISTS (SELECT 1 FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
+    WHERE r.id = $1 AND r.kind = 'helm' AND r.state IN ('waiting', 'running') AND d.state IN ('rendering', 'deleting'));
 
 -- DeliveryTokenByHash finds the token of a delivery that is queued or rendering, or of a teardown that deletes, whose
 -- pod destroys its Terraform roots, by its hash, with the delivery's organization and repository, and the target it
