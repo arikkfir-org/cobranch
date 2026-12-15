@@ -41,11 +41,22 @@ type Limits struct {
 	MaxRequests, MaxWatches int
 	// CheckInterval is how often a request still in flight checks that its root runs.
 	CheckInterval time.Duration
+	// CheckTimeout is how long one look at a token's root may take: a request whose look fails, or takes longer, is
+	// refused, or cut once in flight.
+	CheckTimeout time.Duration
 }
 
 // DefaultLimits are the route's limits: bodies above the API server's own limit of 3 MiB, and room for a release's
 // status watcher, which watches each kind it waits for.
-var DefaultLimits = Limits{MaxBodyBytes: 4 << 20, MaxRequests: 32, MaxWatches: 32, CheckInterval: 10 * time.Second}
+var DefaultLimits = Limits{MaxBodyBytes: 4 << 20, MaxRequests: 32, MaxWatches: 32, CheckInterval: 10 * time.Second,
+	CheckTimeout: 2 * time.Second}
+
+// CutTimeout is how long past its root's end a request the route forwards may still be in flight: the look that
+// admits it ends within CheckTimeout, the request then looks again every CheckInterval, and each look ends within
+// CheckTimeout, cutting the request unless it finds the root running.
+func (l Limits) CutTimeout() time.Duration {
+	return l.CheckInterval + 2*l.CheckTimeout
+}
 
 // Handler serves the cluster route.
 type Handler struct {
@@ -102,7 +113,9 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) (deliverer.Route
 		writeStatus(w, http.StatusUnauthorized, metav1.StatusReasonUnauthorized, "the cluster route takes a delivery's token")
 		return deliverer.Route{}, false
 	}
-	route, why, err := h.routes.Route(r.Context(), auth.Hash(token))
+	ctx, cancel := context.WithTimeout(r.Context(), h.limits.CheckTimeout)
+	defer cancel()
+	route, why, err := h.routes.Route(ctx, auth.Hash(token))
 	switch {
 	case errors.Is(err, deliverer.ErrNoRoute):
 		writeStatus(w, http.StatusForbidden, metav1.StatusReasonForbidden, "the token is no Helm root's that runs")
@@ -144,8 +157,10 @@ func (h *Handler) proxy(route deliverer.Route) *httputil.ReverseProxy {
 	}
 }
 
-// follow cancels a request once its root no longer runs, looking every CheckInterval until ctx ends. A look that
-// fails leaves the request to its deadline.
+// follow cancels a request once a look, every CheckInterval until ctx ends, doesn't find its root running. A look that
+// fails, or takes longer than CheckTimeout, cancels it too, as Helm's client tries a request again: the controller
+// counts on no request of a root reaching the cluster past CutTimeout after the root ended, to let the next root of
+// its release take the release on.
 func (h *Handler) follow(ctx context.Context, cancel context.CancelFunc, route deliverer.Route) {
 	ticker := time.NewTicker(h.limits.CheckInterval)
 	defer ticker.Stop()
@@ -155,15 +170,22 @@ func (h *Handler) follow(ctx context.Context, cancel context.CancelFunc, route d
 			return
 		case <-ticker.C:
 		}
-		open, err := h.routes.RouteOpen(ctx, route)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			slog.WarnContext(ctx, "Checking that a root runs failed", "root", route.Root, "error", err)
-		case err == nil && !open:
+		if !h.routeOpen(ctx, route) {
 			cancel()
 			return
 		}
 	}
+}
+
+// routeOpen answers whether route's root still runs, looking for at most CheckTimeout; false when the look fails.
+func (h *Handler) routeOpen(ctx context.Context, route deliverer.Route) bool {
+	lookCtx, cancel := context.WithTimeout(ctx, h.limits.CheckTimeout)
+	defer cancel()
+	open, err := h.routes.RouteOpen(lookCtx, route)
+	if err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "Checking that a root runs failed; cutting its request", "root", route.Root, "error", err)
+	}
+	return err == nil && open
 }
 
 // take counts a request of root rootID, a watch or not, in flight, and answers what ends it; false when the root has

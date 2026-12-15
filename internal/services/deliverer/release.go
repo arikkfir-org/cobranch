@@ -106,7 +106,7 @@ const routeSlack = 5 * time.Second
 
 // earlierStoppedBy is when every earlier Helm root of root's release in environment envID could last have reached
 // the cluster: the route stops serving a root once it, or its delivery, ended, and cancels a request in flight then
-// within ClusterRouteCheckInterval. A revision of the release left pending before then is one whose Helm Cobranch
+// within ClusterRouteCutTimeout. A revision of the release left pending before then is one whose Helm Cobranch
 // stopped, such as by superseding its delivery, and the root's pod takes the release on from it, as `helm` leaves it
 // for a person to. Zero when an earlier root may still reach the cluster, or none ran.
 func (s *Service) earlierStoppedBy(ctx context.Context, envID uuid.UUID, root Root) (time.Time, error) {
@@ -117,7 +117,7 @@ func (s *Service) earlierStoppedBy(ctx context.Context, envID uuid.UUID, root Ro
 	case !closed:
 		return time.Time{}, nil
 	}
-	return closedAt.Add(s.settings.ClusterRouteCheckInterval + routeSlack), nil
+	return closedAt.Add(s.settings.ClusterRouteCutTimeout + routeSlack), nil
 }
 
 // uninstallArgs are `cobranch release`'s flags that uninstall root's release, or only say what that would delete when

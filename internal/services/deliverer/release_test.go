@@ -79,7 +79,7 @@ func TestReleasePods(t *testing.T) {
 			d.Number, d.DryRun = 7, tt.dry
 			d.SHA = delivery().SHA
 			if !tt.noRoute {
-				s.ClusterRouteURL, s.ClusterRouteCheckInterval = routeURL, 10*time.Second
+				s.ClusterRouteURL, s.ClusterRouteCutTimeout = routeURL, 10*time.Second
 			}
 			if tt.world != nil {
 				tt.world(w, d)

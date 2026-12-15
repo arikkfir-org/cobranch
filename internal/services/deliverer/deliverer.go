@@ -497,9 +497,9 @@ type Settings struct {
 	// route's, through which a Helm root's pod reaches its environment's cluster, empty where the installation serves
 	// none.
 	RESTURL, GitURL, ClusterRouteURL string
-	// ClusterRouteCheckInterval is how often the cluster route checks that the root of a request it forwards still
-	// runs: how long past a root's end its pod's requests may still reach the cluster.
-	ClusterRouteCheckInterval time.Duration
+	// ClusterRouteCutTimeout is how long past a root's end its pod's requests may still be in flight on the cluster
+	// route, which cuts them by then.
+	ClusterRouteCutTimeout time.Duration
 	// LogLimit is the most of each render container's log the archive keeps, in bytes.
 	LogLimit int64
 	// VanishGrace is how long a rendering delivery may show no pod before it fails.

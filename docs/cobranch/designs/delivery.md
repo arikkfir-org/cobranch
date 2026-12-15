@@ -352,8 +352,8 @@ delivery:
 - **A release that is `pending`** since before every earlier Helm root of it lost the cluster route, or for longer
   than `timeout`, its Helm gone, is marked failed and upgraded; any other pending fails the root, as another Helm is at
   work on it. The route stops serving a root once it, or its delivery, ended, as when a newer delivery replaces it, and
-  cancels its requests within its check interval: the controller passes the root's pod that time, past the interval,
-  and the pod waits for it before it takes the release on.
+  cuts its requests within 14 seconds: the controller passes the root's pod that time, past those seconds and a
+  margin, and the pod waits for it before it takes the release on.
 - **Its objects are Helm's.** The release's objects, those of its manifest and the CRDs of its chart's `crds/`, are in
   the environment's inventory, by root, for their health, but carry no `cobranch.dev/environment` label: Helm, not
   Cobranch, prunes them between revisions and deletes them.
@@ -642,7 +642,7 @@ sequenceDiagram
   R->>K: the same request, as the environment's identity
   K-->>R: its answer, a watch's as it streams
   R-->>P: the answer
-  Note over R,D: a request in flight looks again every 10 seconds,<br/>and is cut once its root ends or its token expires
+  Note over R,D: a request in flight looks again every 10 seconds,<br/>and is cut once its root ends, its token expires<br/>or a look fails or takes over 2 seconds
 ```
 
 A Helm root is to install its release with Helm, in its pod, as a person who runs Helm would; Helm needs the cluster's
@@ -668,6 +668,10 @@ as long as its root runs ([ENG-428](https://linear.app/arikkfir/issue/ENG-428), 
   One organization's root can't take the controller from the others'.
 - **Any replica serves.** The database says which roots run; a replica that restarts cuts its requests, which Helm's
   client tries again.
+- **Cut when in doubt.** A look at a token's root that fails, or takes over 2 seconds, refuses the request, or cuts it
+  in flight, as a root that ended does: no request of a root reaches the cluster more than 14 seconds (a look's 2, 10
+  to the next look, and its 2) after the root ended, which the next root of its release counts on to take the
+  release on.
 
 ## Nothing lost
 

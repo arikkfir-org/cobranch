@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -102,20 +103,23 @@ type target struct {
 func (t target) API() (*url.URL, http.RoundTripper) { return t.api, credentials{} }
 
 // routes is the Routes of one Helm root, whose pod holds token, until deadline; open says whether it still runs, and
-// why why its environment's cluster can't be reached.
+// why why its environment's cluster can't be reached. Each look fails with lookErr, or, when looks hang, once its
+// context ends.
 type routes struct {
-	token string
-	route deliverer.Route
-	why   string
-	err   error
-	mu    sync.Mutex
-	open  bool
+	token   string
+	route   deliverer.Route
+	why     string
+	mu      sync.Mutex
+	open    bool
+	lookErr error
+	hangs   bool
 }
 
-func (r *routes) Route(_ context.Context, tokenHash []byte) (deliverer.Route, string, error) {
+func (r *routes) Route(ctx context.Context, tokenHash []byte) (deliverer.Route, string, error) {
+	if err := r.look(ctx); err != nil {
+		return deliverer.Route{}, "", err
+	}
 	switch {
-	case r.err != nil:
-		return deliverer.Route{}, "", r.err
 	case string(tokenHash) != string(auth.Hash(r.token)) || !r.isOpen():
 		return deliverer.Route{}, "", deliverer.ErrNoRoute
 	case r.why != "":
@@ -124,8 +128,37 @@ func (r *routes) Route(_ context.Context, tokenHash []byte) (deliverer.Route, st
 	return r.route, "", nil
 }
 
-func (r *routes) RouteOpen(context.Context, deliverer.Route) (bool, error) {
+func (r *routes) RouteOpen(ctx context.Context, _ deliverer.Route) (bool, error) {
+	if err := r.look(ctx); err != nil {
+		return false, err
+	}
 	return r.isOpen(), nil
+}
+
+// look fails as the routes' looks are set to.
+func (r *routes) look(ctx context.Context) error {
+	r.mu.Lock()
+	lookErr, hangs := r.lookErr, r.hangs
+	r.mu.Unlock()
+	if hangs {
+		<-ctx.Done()
+		return fmt.Errorf("looking at root shop: %w", ctx.Err())
+	}
+	return lookErr
+}
+
+// failLooks has every look from now on fail.
+func (r *routes) failLooks() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.lookErr = errors.New("the database is down")
+}
+
+// hang has every look from now on wait for its context to end.
+func (r *routes) hang() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.hangs = true
 }
 
 func (r *routes) isOpen() bool {
@@ -167,8 +200,9 @@ func newFixture(t *testing.T, limits clusterroute.Limits, change func(*routes)) 
 }
 
 // limits are the route's limits for the tests: one request and one watch at once, bodies of 64 bytes, and a look at
-// the root every 20 milliseconds.
-var limits = clusterroute.Limits{MaxBodyBytes: 64, MaxRequests: 1, MaxWatches: 1, CheckInterval: 20 * time.Millisecond}
+// the root every 20 milliseconds, each of at most 20.
+var limits = clusterroute.Limits{MaxBodyBytes: 64, MaxRequests: 1, MaxWatches: 1, CheckInterval: 20 * time.Millisecond,
+	CheckTimeout: 20 * time.Millisecond}
 
 // request makes a request of the route as the root's pod would, with header's headers on top.
 func (f *fixture) request(t *testing.T, method, path, body string, header http.Header) *http.Request {
@@ -238,7 +272,9 @@ func TestRouteForwards(t *testing.T) {
 			wantCode: http.StatusForbidden, wantReason: metav1.StatusReasonForbidden},
 		{name: "a cluster that can't be reached", change: func(r *routes) { r.why = "this installation has no secrets key" }, method: http.MethodGet,
 			path: "/api", wantCode: http.StatusServiceUnavailable, wantReason: metav1.StatusReasonServiceUnavailable},
-		{name: "the routes failing", change: func(r *routes) { r.err = errors.New("the database is down") }, method: http.MethodGet, path: "/api",
+		{name: "the routes failing", change: (*routes).failLooks, method: http.MethodGet, path: "/api",
+			wantCode: http.StatusServiceUnavailable, wantReason: metav1.StatusReasonServiceUnavailable},
+		{name: "the routes taking too long", change: (*routes).hang, method: http.MethodGet, path: "/api",
 			wantCode: http.StatusServiceUnavailable, wantReason: metav1.StatusReasonServiceUnavailable},
 		{name: "exec", method: http.MethodPost, path: "/api/v1/namespaces/shop/pods/web/exec?command=sh",
 			header: http.Header{"Connection": {"Upgrade"}, "Upgrade": {"SPDY/3.1"}}, wantCode: http.StatusForbidden, wantReason: metav1.StatusReasonForbidden},
@@ -329,7 +365,8 @@ func (f *fixture) hold(t *testing.T, path string) func() {
 	return func() { cancel(); _ = resp.Body.Close() }
 }
 
-// TestRouteCutsWatches ends a watch once its root ends, or its token expires.
+// TestRouteCutsWatches ends a watch once its root ends, its token expires, or a look at its root fails or takes too
+// long.
 func TestRouteCutsWatches(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -339,6 +376,8 @@ func TestRouteCutsWatches(t *testing.T) {
 	}{
 		{name: "its root ends", end: (*routes).end},
 		{name: "its token expires", change: func(r *routes) { r.route.Deadline = time.Now().Add(100 * time.Millisecond) }},
+		{name: "a look at its root fails", end: (*routes).failLooks},
+		{name: "a look at its root takes too long", end: (*routes).hang},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
