@@ -1483,7 +1483,7 @@ paths:
   /orgs/{org}/roles/{role}:
     patch:
       operationId: updateRole
-      summary: Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists.
+      summary: Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists. Refused (409 agent.sees_organization) when it would leave an agent without a role at the organization that reads it.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/role"

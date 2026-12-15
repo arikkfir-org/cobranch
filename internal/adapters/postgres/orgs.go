@@ -816,15 +816,27 @@ func (s *OrgStore) CreateRole(ctx context.Context, actor uuid.UUID, r orgs.Role)
 	})
 }
 
-// UpdateRole rewrites one of its organization's own roles; a built-in or another organization's is not found.
+// UpdateRole rewrites one of its organization's own roles; a built-in or another organization's is not found. It
+// holds the organization's lock, as every grant does, and refuses an edit that leaves an agent of the organization
+// without a role there that reads it.
 func (s *OrgStore) UpdateRole(ctx context.Context, actor uuid.UUID, r orgs.Role) error {
 	return s.transact(ctx, s.db.In(r.OrgID), "updating the role", actor, func(ctx context.Context, q *queries.Queries) error {
+		if _, err := q.LockOrganization(ctx, r.OrgID); err != nil {
+			return wrapOrg("locking the organization", err)
+		}
 		updatedCount, err := q.UpdateRole(ctx, queries.UpdateRoleParams{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Description: r.Description, Permissions: r.Permissions})
 		if err != nil {
 			return fmt.Errorf("updating the role: %w", err)
 		}
 		if updatedCount == 0 {
 			return orgs.ErrNotFound
+		}
+		missing, err := q.AgentMissesOrganization(ctx, r.OrgID)
+		if err != nil {
+			return fmt.Errorf("checking the agents still see the organization: %w", err)
+		}
+		if missing {
+			return orgs.ErrAgentSeesOrganization
 		}
 		return orgEvent(ctx, q, &r.OrgID, actor, "role.updated", r.ID, map[string]any{"name": r.Name, "permissions": r.Permissions})
 	})

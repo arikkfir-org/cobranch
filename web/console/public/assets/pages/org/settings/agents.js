@@ -1,4 +1,5 @@
 import { agentPage, declaredIn, emptyState, mayEdit, newAgent, readProviderKey, spendReport } from "../../../lib/agent.js";
+import { grantableOrgRoles, grantPath, revokePath } from "../../../lib/agentgrants.js";
 import { api } from "../../../lib/api.js";
 import { markCode } from "../../../lib/codemarks.js";
 import { ask, openDialog } from "../../../lib/dialog.js";
@@ -225,7 +226,7 @@ function secretLines(a, ownSecrets, manage) {
 // organization's grants adds and removes; done draws the editor again.
 function grantsField(org, a, can, done) {
   const manage = can("org.grants.manage");
-  const revoke = (g) => api("DELETE", (g.repositorySlug ? "/orgs/" + org.slug + "/repos/" + g.repositorySlug + "/access/" : "/orgs/" + org.slug + "/agents/") + a.id + "/roles/" + g.roleID).then(done);
+  const revoke = (g) => api("DELETE", revokePath(org.slug, a.id, g)).then(done);
   const where = (g) => g.repositorySlug || "the organization";
   const row = (g) => h("tr", {}, h("td", {}, g.repositorySlug || "The organization"), h("td", {}, g.roleName),
     h("td", { class: "cell-actions" }, manage ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + grantName(g), title: "Revoke",
@@ -242,18 +243,15 @@ async function addGrant(org, a, done) {
   const repos = await api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories, () => []);
   const scope = h("select", {}, h("option", { value: "" }, "The organization"), repos.map((r) => h("option", { value: r.slug }, r.name)));
   const role = h("select", { required: true });
-  const held = new Set(a.grants.filter((g) => !g.repositorySlug).map((g) => g.roleID));
-  const orgRoles = () => roles.filter((r) => !held.has(r.id) && r.permissions.every((p) => org.viewerPermissions.includes(p)));
   const option = (r) => h("option", { value: r.id }, r.name);
   const fill = () => scope.value
     ? api("GET", "/orgs/" + org.slug + "/repos/" + scope.value + "/roles").then((d) => role.replaceChildren(...d.roles.map(option)), () => role.replaceChildren())
-    : role.replaceChildren(...orgRoles().map(option));
+    : role.replaceChildren(...grantableOrgRoles(roles, a.grants, org.viewerPermissions).map(option));
   scope.addEventListener("change", fill);
   fill();
   openDialog({ title: "Give " + a.name + " a role", action: "Grant",
     body: [h("p", {}, "A role at the organization reaches every repository of it; one on a repository, that repository alone."),
       field("Scope", selectBox(scope), "The organization, or one of its repositories"),
       field("Role", selectBox(role), "Only roles whose every permission you hold there.")],
-    submit: () => api("POST", scope.value ? "/orgs/" + org.slug + "/repos/" + scope.value + "/access/" + a.id + "/roles" : "/orgs/" + org.slug + "/agents/" + a.id + "/roles",
-      { roleID: role.value }).then(done) });
+    submit: () => api("POST", grantPath(org.slug, a.id, scope.value), { roleID: role.value }).then(done) });
 }

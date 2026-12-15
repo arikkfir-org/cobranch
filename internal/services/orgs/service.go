@@ -448,7 +448,8 @@ func (s *Service) customRole(ctx context.Context, orgID, roleID uuid.UUID) (Role
 }
 
 // UpdateRole redefines one of the organization's own roles, and with it every grant of it; it takes
-// org.grants.manage and every permission the role listed or lists.
+// org.grants.manage and every permission the role listed or lists. An edit that would leave an agent without a role
+// at the organization that reads it is refused (ErrAgentSeesOrganization).
 func (s *Service) UpdateRole(ctx context.Context, v Viewer, orgID, roleID uuid.UUID, in RoleInput) (Role, error) {
 	_, permissions, err := s.require(ctx, v, orgID, PermGrantsManage)
 	if err != nil {
@@ -1072,7 +1073,7 @@ func wrap(what string, err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrInvited), errors.Is(err, ErrRequested),
 		errors.Is(err, ErrAlreadyMember), errors.Is(err, ErrLastOwner), errors.Is(err, ErrRoleNameTaken),
-		errors.Is(err, ErrRoleInUse), errors.Is(err, ErrGranted), errors.Is(err, ErrTwoSecrets), errors.Is(err, ErrChanged):
+		errors.Is(err, ErrRoleInUse), errors.Is(err, ErrGranted), errors.Is(err, ErrAgentSeesOrganization), errors.Is(err, ErrTwoSecrets), errors.Is(err, ErrChanged):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)
