@@ -14,20 +14,32 @@ import (
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
 
+	"cobranch.dev/internal/adapters/charts"
 	"cobranch.dev/internal/services/delivery"
 )
 
-// LoadChart loads the chart of a planned Helm root from the repository checked out at dir, with the values its
-// release installs with: the root's values files in order, then its values, each over what came before, which Helm
-// lays over the chart's own; when the root substitutes, vars are expanded in each values file first. Its
-// dependencies must be in its charts/ directory: nothing is downloaded.
-func LoadChart(ctx context.Context, dir string, root delivery.PlannedRoot, vars map[string]string) (*chart.Chart, map[string]any, error) {
-	_, span := tracer.Start(ctx, "render.LoadChart", trace.WithAttributes(
-		attribute.String("cobranch.render.dir", root.Path), attribute.String("cobranch.render.release", root.Release)))
+// Fetcher fetches a chart that isn't the commit's, of a chart repository or of an OCI registry, at its version
+// exactly: charts.Source in a Helm root's pod.
+type Fetcher interface {
+	Fetch(ctx context.Context, ref charts.Ref) (charts.Fetched, error)
+}
+
+// LoadChart loads the chart of a planned Helm root, with the values its release installs with: the root's values
+// files in order, then its values, each over what came before, which Helm lays over the chart's own; when the root
+// substitutes, vars are expanded in each values file first. The chart is the commit's, in the repository checked out
+// at dir, or for a root that names a chart of a chart repository or a registry the one fetch fetches; the values files
+// are the checkout's either way. Either chart must hold its dependencies itself.
+func LoadChart(ctx context.Context, dir string, root delivery.PlannedRoot, vars map[string]string, fetch Fetcher) (*chart.Chart, map[string]any, error) {
+	ctx, span := tracer.Start(ctx, "render.LoadChart", trace.WithAttributes(attribute.String("cobranch.render.dir", root.Path),
+		attribute.String("cobranch.render.chart", root.Chart), attribute.String("cobranch.render.release", root.Release)))
 	defer span.End()
-	chrt, values, err := loadChart(dir, root, vars)
+	chrt, values, err := loadChart(ctx, dir, root, vars, fetch)
 	if err != nil {
-		err = fmt.Errorf("helm root %s: %w", root.Path, err)
+		what := root.Path
+		if root.Chart != "" {
+			what = root.Name
+		}
+		err = fmt.Errorf("helm root %s: %w", what, err)
 		span.SetStatus(codes.Error, err.Error())
 		span.RecordError(err)
 	}
@@ -35,23 +47,25 @@ func LoadChart(ctx context.Context, dir string, root delivery.PlannedRoot, vars 
 }
 
 // loadChart is LoadChart without its span.
-func loadChart(dir string, root delivery.PlannedRoot, vars map[string]string) (*chart.Chart, map[string]any, error) {
+func loadChart(ctx context.Context, dir string, root delivery.PlannedRoot, vars map[string]string, fetch Fetcher) (*chart.Chart, map[string]any, error) {
 	repo, err := checkout(dir)
-	if err != nil {
-		return nil, nil, err
-	}
-	chartDir, err := rootDir(repo, root)
 	if err != nil {
 		return nil, nil, err
 	}
 	if !root.Substitute {
 		vars = nil
 	}
-	chrt, err := loader.LoadDir(chartDir)
-	if err != nil {
-		return nil, nil, fmt.Errorf("loading the chart: %w", err)
+	var chrt *chart.Chart
+	if root.Chart != "" {
+		fetched, err := fetch.Fetch(ctx, charts.Ref{Chart: root.Chart, Repository: root.Repository, Version: root.Version})
+		if err != nil {
+			return nil, nil, fmt.Errorf("loading the chart: %w", err)
+		}
+		chrt = fetched.Chart
+	} else if chrt, err = commitChart(repo, root); err != nil {
+		return nil, nil, err
 	}
-	if err := vendored(chrt); err != nil {
+	if err := vendored(chrt, root.Chart != ""); err != nil {
 		return nil, nil, err
 	}
 	values, err := chartValues(repo, root, vars)
@@ -61,13 +75,31 @@ func loadChart(dir string, root delivery.PlannedRoot, vars map[string]string) (*
 	return chrt, values, nil
 }
 
-// vendored reports a dependency Chart.yaml lists that the chart's charts/ directory lacks.
-func vendored(chrt *chart.Chart) error {
+// commitChart loads root's chart from the commit checked out at repo.
+func commitChart(repo string, root delivery.PlannedRoot) (*chart.Chart, error) {
+	chartDir, err := rootDir(repo, root)
+	if err != nil {
+		return nil, err
+	}
+	chrt, err := loader.LoadDir(chartDir)
+	if err != nil {
+		return nil, fmt.Errorf("loading the chart: %w", err)
+	}
+	return chrt, nil
+}
+
+// vendored reports a dependency Chart.yaml lists that the chart lacks, as Helm reports one that its charts/ directory
+// lacks: one of the commit's chart could be vendored there, and one that was fetched should have been packaged with it.
+func vendored(chrt *chart.Chart, fetched bool) error {
 	if chrt.Metadata == nil {
 		return nil
 	}
 	for _, dep := range chrt.Metadata.Dependencies {
-		if !slices.ContainsFunc(chrt.Dependencies(), func(c *chart.Chart) bool { return c.Name() == dep.Name }) {
+		switch {
+		case slices.ContainsFunc(chrt.Dependencies(), func(c *chart.Chart) bool { return c.Name() == dep.Name }):
+		case fetched:
+			return fmt.Errorf("dependency %s is not in the chart's charts/ directory, where its archive must hold it", dep.Name)
+		default:
 			return fmt.Errorf("dependency %s is not in the chart's charts/ directory: vendor it with `helm dependency build`", dep.Name)
 		}
 	}

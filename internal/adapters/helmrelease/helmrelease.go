@@ -99,7 +99,7 @@ func (c Client) Deliver(ctx context.Context, req Request, chrt *chart.Chart, val
 	if err != nil {
 		return code.ReleaseReport{}, err
 	}
-	reasons, err := s.reasons(ctx, req, last, report)
+	reasons, err := s.reasons(ctx, req, last, chrt, report)
 	switch {
 	case err != nil:
 		return code.ReleaseReport{}, err
@@ -151,9 +151,9 @@ func (s session) last(req Request) (*release.Release, error) {
 	return last, nil
 }
 
-// reasons lists why req's release needs an upgrade, nothing when it holds what report's digests say, at the revision
-// a delivery last recorded, deployed, and the cluster holds its manifest as Helm applied it.
-func (s session) reasons(ctx context.Context, req Request, last *release.Release, report code.ReleaseReport) ([]string, error) {
+// reasons lists why req's release needs an upgrade to chrt, nothing when it holds what report's digests say, at the
+// revision a delivery last recorded, deployed, and the cluster holds its manifest as Helm applied it.
+func (s session) reasons(ctx context.Context, req Request, last *release.Release, chrt *chart.Chart, report code.ReleaseReport) ([]string, error) {
 	switch {
 	case last == nil:
 		return []string{"it isn't installed"}, nil
@@ -168,7 +168,7 @@ func (s session) reasons(ctx context.Context, req Request, last *release.Release
 		reasons = append(reasons, fmt.Sprintf("its revision is %d, not %d, which the last delivery made", last.Version, req.Revision))
 	}
 	if last.Labels[cluster.ChartDigestLabel] != report.ChartDigest {
-		reasons = append(reasons, "its chart changed")
+		reasons = append(reasons, chartChange(last, chrt))
 	}
 	if last.Labels[cluster.ValuesDigestLabel] != report.ValuesDigest {
 		reasons = append(reasons, "its values changed")
@@ -181,6 +181,22 @@ func (s session) reasons(ctx context.Context, req Request, last *release.Release
 		return nil, fmt.Errorf("comparing release %s with the cluster: %w", req.Name, err)
 	}
 	return differences, nil
+}
+
+// chartChange says how chrt differs from the chart last was made with: another chart, another version, or other files
+// at the same version, as a chart of the commit edited in place has, or one its repository or registry served anew.
+func chartChange(last *release.Release, chrt *chart.Chart) string {
+	if last.Chart == nil || last.Chart.Metadata == nil || chrt.Metadata == nil {
+		return "its chart changed"
+	}
+	was, now := last.Chart.Metadata, chrt.Metadata
+	switch {
+	case was.Name != now.Name:
+		return fmt.Sprintf("its chart changed from %s %s to %s %s", was.Name, was.Version, now.Name, now.Version)
+	case was.Version != now.Version:
+		return fmt.Sprintf("its chart %s changed from version %s to %s", now.Name, was.Version, now.Version)
+	}
+	return fmt.Sprintf("its chart %s %s changed without a new version", now.Name, now.Version)
 }
 
 // upgrade installs req's release, or upgrades it from last, with chrt and values, as `helm upgrade --install` does:

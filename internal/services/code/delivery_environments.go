@@ -234,30 +234,39 @@ func checkDependencies(node *yaml.Node, roots []Root) error {
 	return nil
 }
 
-// parseNamedRoot reads one root of kind, named name: its path, the roots it depends on, whether its files take
-// variables and, for a chart, its release, namespace, values files, values and timeout.
+// parseNamedRoot reads one root of kind, named name: its path, or for a chart that isn't the commit's its chart,
+// the roots it depends on, whether its files take variables and, for a chart, its release, namespace, values files,
+// values and timeout.
 func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	r := Root{Name: name}
 	keys := []string{"path", "dependsOn", "substitute", "adopt"}
+	needs := name + " needs a path"
 	switch kind {
 	case "helm":
-		keys = append(keys, "release", "namespace", "createNamespace", "valuesFiles", "values", "timeout")
+		keys = append(keys, "chart", "repository", "version", "release", "namespace", "createNamespace", "valuesFiles", "values", "timeout")
+		needs = name + " needs a path, or a chart"
 	case "terraform":
 		keys = []string{"path", "dependsOn", "env", "vars"}
 	}
 	if isNull(node) {
-		return r, &SettingsError{Line: node.Line, Message: name + " needs a path"}
+		return r, &SettingsError{Line: node.Line, Message: needs}
 	}
 	if err := onlyKeys(node, name, keys...); err != nil {
 		return r, err
 	}
-	path := valueOf(node, "path")
-	if path == nil || isNull(path) {
-		return r, &SettingsError{Line: node.Line, Message: name + " needs a path"}
-	}
 	var err error
-	if r.Path, err = templated(path, "path", nil); err != nil {
-		return r, err
+	if kind == "helm" {
+		r.Helm = &HelmRoot{}
+		if err := chartSource(name, node, r.Helm); err != nil {
+			return r, err
+		}
+	}
+	if path := valueOf(node, "path"); path != nil && !isNull(path) {
+		if r.Path, err = templated(path, "path", nil); err != nil {
+			return r, err
+		}
+	} else if r.Helm == nil || r.Helm.Chart == "" {
+		return r, &SettingsError{Line: node.Line, Message: needs}
 	}
 	if r.DependsOn, err = dependsOn(name, valueOf(node, "dependsOn")); err != nil {
 		return r, err
@@ -269,7 +278,6 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	case "kustomize":
 		r.Kustomize = &KustomizeRoot{}
 	case "helm":
-		r.Helm = &HelmRoot{}
 		if err := helmSettings(node, r.Helm); err != nil {
 			return r, err
 		}

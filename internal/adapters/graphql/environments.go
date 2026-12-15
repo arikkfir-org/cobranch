@@ -21,7 +21,11 @@ func environment(repositoryID string, e code.Environment) *Environment {
 	out.State, out.FailureReason = EnvironmentState(strings.ToUpper(string(e.State))), nonEmpty(e.FailureReason)
 	out.RetryAt, out.ObservedAt = utc(e.RetryAt), utc(e.ObservedAt)
 	out.Renders = mapAll(e.Renders, func(r code.Render) *Render {
-		return &Render{Kind: RenderKind(strings.ToUpper(r.Kind)), Path: r.Path}
+		render := &Render{Kind: RenderKind(strings.ToUpper(r.Kind)), Path: r.Path}
+		if r.Chart != nil {
+			render.Chart = &RenderChart{Name: r.Chart.Name, Repository: nonEmpty(r.Chart.Repository), Version: r.Chart.Version}
+		}
+		return render
 	})
 	if e.Latest != nil {
 		out.LatestDelivery = delivery(*e.Latest)

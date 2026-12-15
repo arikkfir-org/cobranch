@@ -100,6 +100,10 @@ type PlannedRoot struct {
 	// Adopt is whether the root takes objects that already exist in the cluster: for a chart, Helm's take-ownership
 	// on the release's first install; otherwise objects that aren't any environment's.
 	Adopt bool
+
+	// Chart, Repository and Version are, for a chart that isn't the commit's, the chart (its name in the chart
+	// repository at Repository, or its oci:// address) and its exact version; Path is then empty.
+	Chart, Repository, Version string
 }
 
 // AdoptAnnotation is the annotation a render sets, "true", on every object of a root that adopts, which the cluster
@@ -335,43 +339,59 @@ func URLFor(target code.Target, c Context, namespace string) (string, error) {
 	return s, nil
 }
 
-// planRoot expands one root's variables and checks its path and release.
+// planRoot expands one root's variables and checks its path and, for a chart, its release (planHelm). A chart that
+// isn't the commit's has no path.
 func planRoot(r code.Root, vars map[string]string) (PlannedRoot, error) {
-	dir, err := repoPath(r.Path, vars)
-	if err != nil {
-		return PlannedRoot{}, err
+	p := PlannedRoot{Kind: Manifests, Substitute: r.Substitute, Adopt: r.Adopt}
+	var err error
+	if r.Helm == nil || r.Helm.Chart == "" {
+		if p.Path, err = repoPath(r.Path, vars); err != nil {
+			return PlannedRoot{}, err
+		}
 	}
-	p := PlannedRoot{Path: dir, Kind: Manifests, Substitute: r.Substitute, Adopt: r.Adopt}
 	switch {
 	case r.Kustomize != nil:
 		p.Kind = Kustomize
 	case r.Helm != nil:
-		p.Kind, p.CreateNamespace, p.Timeout = Helm, r.Helm.CreateNamespace, r.Helm.Timeout
-		if p.Timeout == 0 {
-			p.Timeout = code.DefaultHelmTimeout
-		}
-		if p.Release, err = release(r.Helm.Release, dir, vars); err != nil {
-			return PlannedRoot{}, err
-		}
-		if p.ReleaseNamespace, err = releaseNamespace(r.Helm.Namespace, vars); err != nil {
-			return PlannedRoot{}, err
-		}
-		for _, f := range r.Helm.ValuesFiles {
-			file, err := repoPath(path.Join(r.Path, f), vars)
-			if err != nil {
-				return PlannedRoot{}, fmt.Errorf("values file %s: %w", f, err)
-			}
-			p.ValuesFiles = append(p.ValuesFiles, file)
-		}
-		if len(r.Helm.Values) == 0 {
-			return p, nil
-		}
-		values, err := expandValues(r.Helm.Values, vars, "values")
-		if err != nil {
-			return PlannedRoot{}, err
-		}
-		p.Values, _ = values.(map[string]any) // expandValues keeps a map a map
+		return planHelm(r, p, vars)
 	}
+	return p, nil
+}
+
+// planHelm plans p, Helm root r with its path planned: its chart, its release, the root's own name for a chart that
+// isn't the commit's unless it names one, the release's namespace, values files and values, with vars expanded.
+func planHelm(r code.Root, p PlannedRoot, vars map[string]string) (PlannedRoot, error) {
+	p.Kind, p.CreateNamespace, p.Timeout = Helm, r.Helm.CreateNamespace, r.Helm.Timeout
+	p.Chart, p.Repository, p.Version = r.Helm.Chart, r.Helm.Repository, r.Helm.Version
+	if p.Timeout == 0 {
+		p.Timeout = code.DefaultHelmTimeout
+	}
+	unnamed := path.Base(p.Path)
+	if p.Chart != "" {
+		unnamed = r.Name
+	}
+	var err error
+	if p.Release, err = release(r.Helm.Release, unnamed, vars); err != nil {
+		return PlannedRoot{}, err
+	}
+	if p.ReleaseNamespace, err = releaseNamespace(r.Helm.Namespace, vars); err != nil {
+		return PlannedRoot{}, err
+	}
+	for _, f := range r.Helm.ValuesFiles {
+		file, err := repoPath(path.Join(r.Path, f), vars)
+		if err != nil {
+			return PlannedRoot{}, fmt.Errorf("values file %s: %w", f, err)
+		}
+		p.ValuesFiles = append(p.ValuesFiles, file)
+	}
+	if len(r.Helm.Values) == 0 {
+		return p, nil
+	}
+	values, err := expandValues(r.Helm.Values, vars, "values")
+	if err != nil {
+		return PlannedRoot{}, err
+	}
+	p.Values, _ = values.(map[string]any) // expandValues keeps a map a map
 	return p, nil
 }
 
@@ -388,10 +408,10 @@ func repoPath(p string, vars map[string]string) (string, error) {
 	return clean, nil
 }
 
-// release is a chart's release: name with its variables expanded, or dir's last element without one.
-func release(name, dir string, vars map[string]string) (string, error) {
+// release is a chart's release: name with its variables expanded, or unnamed without one.
+func release(name, unnamed string, vars map[string]string) (string, error) {
 	if name == "" {
-		name = path.Base(dir)
+		name = unnamed
 	} else {
 		var err error
 		if name, err = code.Expand(name, vars); err != nil {

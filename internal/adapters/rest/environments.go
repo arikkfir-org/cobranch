@@ -17,7 +17,11 @@ func environment(e code.Environment) Environment {
 		Renders: make([]Render, 0, len(e.Renders)), SyncedAt: utc(e.SyncedAt), Sync: EnvironmentSync(e.Sync),
 		Health: EnvironmentHealth(e.Health), Paused: e.Paused, DryRun: e.DryRun, CreatedAt: e.CreatedAt.UTC(), Version: e.Version}
 	for _, r := range e.Renders {
-		out.Renders = append(out.Renders, Render{Kind: RenderKind(r.Kind), Path: r.Path})
+		render := Render{Kind: RenderKind(r.Kind), Path: r.Path}
+		if r.Chart != nil {
+			render.Chart = &RenderChart{Name: r.Chart.Name, Repository: optional(r.Chart.Repository), Version: r.Chart.Version}
+		}
+		out.Renders = append(out.Renders, render)
 	}
 	out.State, out.FailureReason = EnvironmentState(e.State), optional(e.FailureReason)
 	out.RetryAt, out.ObservedAt = utc(e.RetryAt), utc(e.ObservedAt)

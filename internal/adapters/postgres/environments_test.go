@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -502,6 +503,42 @@ const plannedFile = `delivery:
       targets: [previews]
 `
 
+// chartFile delivers main to production: chart web of the commit, and chart traefik of a chart repository as root
+// proxy.
+const chartFile = `delivery:
+  roots:
+    helm:
+      web:
+        path: chart
+      proxy:
+        chart: traefik
+        repository: https://traefik.github.io/charts
+        version: 42.0.0
+  environments:
+    production:
+      branches: [main]
+      kubernetes:
+        namespace: shop
+`
+
+// TestCodeStorePlansChartRenders shows a Helm root whose chart is a chart repository's as that chart, with no path.
+func TestCodeStorePlansChartRenders(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, person("Olivia", "olivia@example.com"))),
+		tip(t, "main", "blob-1", chartFile))
+	envs, err := f.c.Environments(ctx, f.website.ID, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []code.Render{{Kind: "helm", Path: "chart"},
+		{Kind: "helm", Chart: &code.RenderChart{Name: "traefik", Repository: "https://traefik.github.io/charts", Version: "42.0.0"}}}
+	if len(envs) != 1 || !reflect.DeepEqual(envs[0].Renders, want) {
+		t.Errorf("Environments() = %+v, want production rendering chart and traefik", envs)
+	}
+}
+
 // TestCodeStorePlansEnvironments gives each environment its target's URL and the roots its branch's head renders, in
 // the namespace the environment keeps, lists main's targets, finds the secrets they name as their clusters, and lists
 // an environment's deliveries of the kinds asked.
@@ -523,8 +560,8 @@ func TestCodeStorePlansEnvironments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"previews https://feature-login.website.acme.example.com [{helm deploy/chart} {kustomize deploy/overlays/previews/shop-feature-login}]",
-		"production https://shop.example.com [{helm deploy/chart}]"}
+	want := []string{"previews https://feature-login.website.acme.example.com [{helm deploy/chart <nil>} {kustomize deploy/overlays/previews/shop-feature-login <nil>}]",
+		"production https://shop.example.com [{helm deploy/chart <nil>}]"}
 	var got []string
 	for _, e := range envs {
 		got = append(got, fmt.Sprintf("%s %s %v", e.Target.DisplayName, e.URL, e.Renders))
