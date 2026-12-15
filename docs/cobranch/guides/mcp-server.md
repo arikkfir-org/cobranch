@@ -108,7 +108,7 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 | `…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…` | The same for the caller's own conversations; a thread with an agent asks it |
 | `list_reviews`, `get_review` | The reviews of a commit, such as a branch's head; one review |
 | `submit_review` | Reviews a commit: approved, changes_requested or neutral, with comments on lines that open threads on the branch's chat |
-| `request_review` | Asks one of the agents reviewing a branch's head, by name or the only one, to review it again |
+| `request_review` | Asks one of the agents reviewing a branch's head, by username or the only one, to review it again |
 | `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks files or, with `null`, takes their marks off |
 
 A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Resolving a thread and editing or deleting a message take `ifMatch`: its `version`, as a list of threads shows it, or its `etag`. Reading a branch's chat takes `repo.read` and writing in it `messages.post`, and resolving another's thread or deleting another's message `messages.moderate`; an issue's takes `issues.read`, `issues.write` and `issues.manage`; submitting a review takes `reviews.submit`.
@@ -189,7 +189,7 @@ Managing an organization's webhooks takes `webhooks.manage` there, which Owner g
 | Tool | What it does |
 | --- | --- |
 | `list_reviewers`, `get_reviewer` | An organization's reviewers: agents of its own, each with the repositories, branches and paths it reviews and its instructions; one of them |
-| `create_reviewer`, `update_reviewer`, `delete_reviewer` | Adds a reviewer of one of the organization's agents, by name; changes one, keeping what it leaves out; removes one, keeping its agent |
+| `create_reviewer`, `update_reviewer`, `delete_reviewer` | Adds a reviewer of one of the organization's agents, by username; changes one, keeping what it leaves out; removes one, keeping its agent |
 | `list_repository_reviewers` | Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main `/cobranch.yaml` declares under `reviewers` |
 
 Reading an organization's reviewers takes `org.read`, and changing them `org.manage`, which Owner gives; a repository's reviewers take `repo.read` there. A repository's own reviewers change in its main `/cobranch.yaml` alone ([review agents](../designs/review-agents.md#in-a-repository)).

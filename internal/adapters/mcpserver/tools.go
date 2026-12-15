@@ -191,7 +191,7 @@ var conversationTools = []Tool{
 	{Name: "get_review", Operation: "getReview", Description: "One of a repository's reviews by its ID, as a thread's reviewID names it."},
 	{Name: "submit_review", Operation: "submitReview",
 		Description: "Submits the caller's review of a commit: approved, changes_requested or neutral, with comments on lines of files that open threads in the chat of the branch named."},
-	{Name: "request_review", Operation: "requestReview", Description: "Asks one of the agents reviewing a branch's head, by name, or without one the only one, for another review of it; it cancels that agent's open review task of the branch and queues a new one."},
+	{Name: "request_review", Operation: "requestReview", Description: "Asks one of the agents reviewing a branch's head, by its username, or without one the only one, for another review of it; it cancels that agent's open review task of the branch and queues a new one."},
 	{Name: "get_viewed_files", Operation: "getViewedFiles", Description: "The files of a branch the caller marked Viewed, by path, each with the object it was marked at."},
 	{Name: "update_viewed_files", Operation: "updateViewedFiles",
 		Description: "Marks files of a branch Viewed for the caller, or takes their marks off: files maps each path to {\"object\": …} to mark the file at that object, {} to mark a file the branch deletes, or null to take its mark off. ifMatch is the marks' etag from get_viewed_files, or *."},
@@ -376,14 +376,14 @@ var reviewerTools = []Tool{
 	{Name: "list_reviewers", Operation: "listReviewers",
 		Description: "An organization's reviewers, oldest first: each an agent of its own, the repositories, branches and paths whose pushes it reviews, by patterns where a leading ! excludes, its instructions, whether its approval is required, and the repositories it takes today. Takes org.read."},
 	{Name: "create_reviewer", Operation: "createReviewer",
-		Description: "Adds a reviewer to an organization: agent names one of its own agents; repositories, branches and paths are patterns, everything when left out; instructions are added to the agent's own for these reviews; required makes its approval required wherever it reviews. A repository can't turn it off. Takes org.manage."},
+		Description: "Adds a reviewer to an organization: agent is the username of one of its own agents; repositories, branches and paths are patterns, everything when left out; instructions are added to the agent's own for these reviews; required makes its approval required wherever it reviews. A repository can't turn it off. Takes org.manage."},
 	{Name: "get_reviewer", Operation: "getReviewer", Description: "One of an organization's reviewers, by ID."},
 	{Name: "update_reviewer", Operation: "updateReviewer",
 		Description: "Changes one of an organization's reviewers: a field left out keeps its value, and a list set to null takes everything again (include, none). ifMatch is its etag or version, or * for whichever is there. Takes org.manage."},
 	{Name: "delete_reviewer", Operation: "deleteReviewer",
 		Description: "Removes one of an organization's reviewers; its agent stays. ifMatch is its etag or version, or * for whichever is there. Takes org.manage."},
 	{Name: "list_repository_reviewers", Operation: "listRepositoryReviewers",
-		Description: "Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main /cobranch.yaml declares under reviewers, each with its agent, the repository's own of that name before the organization's. Takes repo.read."},
+		Description: "Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main /cobranch.yaml declares under reviewers, each with the agent of its username. Takes repo.read."},
 }
 
 // issueTools file and track an organization's issues, link branches to them, and manage its labels.

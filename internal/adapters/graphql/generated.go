@@ -352,8 +352,10 @@ type ComplexityRoot struct {
 		Kind          func(childComplexity int) int
 		Met           func(childComplexity int) int
 		Name          func(childComplexity int) int
+		PrincipalID   func(childComplexity int) int
 		Reason        func(childComplexity int) int
 		Required      func(childComplexity int) int
+		ReviewerKind  func(childComplexity int) int
 		ReviewerState func(childComplexity int) int
 		Status        func(childComplexity int) int
 	}
@@ -3443,6 +3445,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchCheck.Name(childComplexity), true
+	case "BranchCheck.principalID":
+		if e.ComplexityRoot.BranchCheck.PrincipalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchCheck.PrincipalID(childComplexity), true
 	case "BranchCheck.reason":
 		if e.ComplexityRoot.BranchCheck.Reason == nil {
 			break
@@ -3455,6 +3463,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchCheck.Required(childComplexity), true
+	case "BranchCheck.reviewerKind":
+		if e.ComplexityRoot.BranchCheck.ReviewerKind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BranchCheck.ReviewerKind(childComplexity), true
 	case "BranchCheck.reviewerState":
 		if e.ComplexityRoot.BranchCheck.ReviewerState == nil {
 			break
@@ -12216,7 +12230,7 @@ extend type Mutation {
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
-  "Asks one of the agents reviewing the branch's head, by name in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of the name answers; without agent, the only one. A name no agent of the repository's or its organization's has is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
+  "Asks one of the agents reviewing the branch's head, by its username in any case, for another review of it, and answers its task; takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a head pushed from outside the organization; without agent, it asks the only one reviewing the head. A username no agent of the repository's or its organization's holds is refused (NOT_FOUND, agent.not_found), an agent none of whose reviewers takes the head, or a request without agent for a head no agent reviews, too (CONFLICT, review.off), and a request without agent for a head that more than one agent reviews (BAD_USER_INPUT, review.agent_required). main's pushes are never reviewed."
   requestReview(repositoryID: ID!, branch: String!, agent: String): ReviewTask!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
@@ -12557,7 +12571,7 @@ enum BranchCheckKind {
   LINEAR_HISTORY
   "Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's."
   APPROVALS
-  "An agent whose own approval of its head is required: one the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head."
+  "A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head."
   REVIEWER
   "A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again."
   CHANGES_REQUESTED @deprecated(reason: "Changes requested hold a branch back only from a required agent, which REVIEWER checks.")
@@ -12567,30 +12581,32 @@ enum BranchCheckKind {
   UP_TO_DATE
 }
 
-"How a required agent's approval of a branch's head stands."
+"How a required person's or agent's approval of a branch's head stands."
 enum ReviewerState {
-  "Its review task for the head waits for a member to start it; the branch is Processing."
+  "An agent's review task for the head waits for a member to start it; the branch is Processing."
   WAITING
-  "Its review task for the head waits to run; the branch is Processing."
+  "An agent's review task for the head waits to run; the branch is Processing."
   QUEUED
-  "It reviews the head; the branch is Processing."
+  "An agent reviews the head; the branch is Processing."
   RUNNING
-  "Its latest review of the head approves it: the one state that meets the check."
+  "Their latest review of the head approves it: the one state that meets the check."
   APPROVED
-  "Its latest review of the head requests changes."
+  "Their latest review of the head requests changes."
   CHANGES_REQUESTED
-  "Its review of the head ended without approving it."
+  "Their review of the head ended without approving it."
   NOT_APPROVED
-  "Neither a review task nor a review of the head."
+  "Neither a review task nor a review of the head; for a person, the branch is Blocked until they review it."
   UNREVIEWED
-  "Its review task for the head failed, for the check's reason."
+  "An agent's review task for the head failed, for the check's reason."
   FAILED
-  "Its review task for the head was cancelled, for the check's reason."
+  "An agent's review task for the head was cancelled, for the check's reason."
   CANCELLED
-  "None of its reviewers takes the branch's head."
+  "None of the agent's reviewers takes the branch's head."
   NOT_REVIEWING
-  "No agent of the repository's or its organization's has the name."
+  "Nobody holds the username."
   MISSING
+  "They can't approve the head, for the check's reason: they wrote or pushed it, are suspended, or lack reviews.submit on the repository."
+  CANNOT_APPROVE
 }
 
 "Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood."
@@ -12626,9 +12642,13 @@ enum AICheckState {
 "One of a branch's merge requirements and how it stands."
 type BranchCheck {
   kind: BranchCheckKind!
-  "The required annotation's name, for ANNOTATION; the agent's name, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
+  "The required annotation's name, for ANNOTATION; the username, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise."
   name: String
-  "For REVIEWER, the agent that has the name; null when none has it, and otherwise."
+  "For REVIEWER, the person or agent who holds the username; null when nobody does, when an agent of another organization does, and otherwise."
+  principalID: ID
+  "For REVIEWER, the kind of principalID: user for a person, agent for an agent; null with it."
+  reviewerKind: String
+  "For REVIEWER, principalID again when it is an agent's; null for a person, and otherwise."
   agentID: ID
   "The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION."
   status: AnnotationStatus
@@ -12636,11 +12656,11 @@ type BranchCheck {
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
-  "For REVIEWER, how the agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
+  "For REVIEWER, how the person's or agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise."
   reviewerState: ReviewerState
   "Always null."
   aiState: AICheckState @deprecated(reason: "Cobranch has no built-in reviewer: reviewerState says how a required agent's approval stands.")
-  "For REVIEWER, why the agent's review task for the head failed or was cancelled; null otherwise."
+  "For REVIEWER, why they can't approve the head (CANNOT_APPROVE), or why the agent's review task for the head failed or was cancelled; null otherwise."
   reason: String
   met: Boolean!
 }
@@ -12659,7 +12679,7 @@ type MergeRequirements {
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!
-  "The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20."
+  "The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20."
   reviewers: [String!]!
   "Always false."
   requiresAIReview: Boolean! @deprecated(reason: "Cobranch has no built-in reviewer: reviewers names the agents whose approval is required.")
@@ -14417,7 +14437,7 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Adds a reviewer to the organization's settings, of one of its own agents by name in any case (BAD_USER_INPUT, reviewer.agent_invalid without one); takes org.manage. It reviews wherever its patterns say, and a repository can't turn it off."
+  "Adds a reviewer to the organization's settings, of one of its own agents by its username in any case (BAD_USER_INPUT, reviewer.agent_invalid without one); takes org.manage. It reviews wherever its patterns say, and a repository can't turn it off."
   createReviewer(organizationID: ID!, input: NewReviewer!): Reviewer!
   "Changes one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none). Takes org.manage. With expectedVersion, a reviewer at another version is refused (CONFLICT, precondition.failed)."
   updateReviewer(organizationID: ID!, id: ID!, input: ReviewerPatch!, expectedVersion: Int): Reviewer!
@@ -14466,9 +14486,9 @@ enum ReviewerLevel {
 "A reviewer of a repository's pushes, of either level."
 type RepositoryReviewer {
   level: ReviewerLevel!
-  "The agent's name as the reviewer names it."
+  "The agent's username as the reviewer names it."
   agentName: String!
-  "The agent the name finds, the repository's own before the organization's; null when no agent has it."
+  "The organization's or the repository's own agent that holds the username; null when none does, a person's username included."
   agent: PrincipalRef
   "Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone."
   required: Boolean!
@@ -14487,7 +14507,7 @@ type RepositoryReviewer {
 
 "What makes one of the organization's reviewers; a list left out takes everything, and include left out is none."
 input NewReviewer {
-  "One of the organization's own agents, by name in any case."
+  "One of the organization's own agents, by its username in any case."
   agent: String!
   "False without one."
   required: Boolean
@@ -15931,6 +15951,10 @@ func (ec *executionContext) childFields_BranchCheck(ctx context.Context, field g
 		return ec.fieldContext_BranchCheck_kind(ctx, field)
 	case "name":
 		return ec.fieldContext_BranchCheck_name(ctx, field)
+	case "principalID":
+		return ec.fieldContext_BranchCheck_principalID(ctx, field)
+	case "reviewerKind":
+		return ec.fieldContext_BranchCheck_reviewerKind(ctx, field)
 	case "agentID":
 		return ec.fieldContext_BranchCheck_agentID(ctx, field)
 	case "status":
@@ -29272,6 +29296,52 @@ func (ec *executionContext) _BranchCheck_name(ctx context.Context, field graphql
 	)
 }
 func (ec *executionContext) fieldContext_BranchCheck_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "String")
+}
+
+func (ec *executionContext) _BranchCheck_principalID(ctx context.Context, field graphql.CollectedField, obj *BranchCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchCheck_principalID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PrincipalID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BranchCheck_principalID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "ID")
+}
+
+func (ec *executionContext) _BranchCheck_reviewerKind(ctx context.Context, field graphql.CollectedField, obj *BranchCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BranchCheck_reviewerKind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReviewerKind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BranchCheck_reviewerKind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchCheck", field, false, false, "String")
 }
 
@@ -64938,6 +65008,16 @@ func (ec *executionContext) _BranchCheck(ctx context.Context, sel ast.SelectionS
 			}
 		case "name":
 			out.Values[i] = ec._BranchCheck_name(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "principalID":
+			out.Values[i] = ec._BranchCheck_principalID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reviewerKind":
+			out.Values[i] = ec._BranchCheck_reviewerKind(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

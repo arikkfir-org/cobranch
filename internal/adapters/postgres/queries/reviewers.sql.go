@@ -62,7 +62,8 @@ func (q *Queries) InsertOrgReviewer(ctx context.Context, arg InsertOrgReviewerPa
 }
 
 const orgAgentNamed = `-- name: OrgAgentNamed :one
-SELECT principal_id, name FROM agents WHERE org_id = $1 AND repo_id IS NULL AND lower(name) = lower($2)
+SELECT a.principal_id, a.name FROM agents a JOIN principals p ON p.id = a.principal_id
+WHERE a.org_id = $1 AND a.repo_id IS NULL AND p.username = lower($2)
 `
 
 type OrgAgentNamedRow struct {
@@ -70,9 +71,9 @@ type OrgAgentNamedRow struct {
 	Name        string
 }
 
-// OrgAgentNamed finds the organization's own agent of name, in any case: never a repository's.
-func (q *Queries) OrgAgentNamed(ctx context.Context, orgID uuid.UUID, name string) (OrgAgentNamedRow, error) {
-	row := q.db.QueryRow(ctx, orgAgentNamed, orgID, name)
+// OrgAgentNamed finds the organization's own agent of a username, in any case: never a repository's.
+func (q *Queries) OrgAgentNamed(ctx context.Context, orgID uuid.UUID, username string) (OrgAgentNamedRow, error) {
+	row := q.db.QueryRow(ctx, orgAgentNamed, orgID, username)
 	var i OrgAgentNamedRow
 	err := row.Scan(&i.PrincipalID, &i.Name)
 	return i, err
@@ -105,7 +106,7 @@ type OrgReviewerRow struct {
 	UpdatedAt     time.Time
 }
 
-// OrgReviewer finds one of an organization's reviewers, with its agent's name.
+// OrgReviewer finds one of an organization's reviewers, with its agent's name and username.
 func (q *Queries) OrgReviewer(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (OrgReviewerRow, error) {
 	row := q.db.QueryRow(ctx, orgReviewer, iD, orgID)
 	var i OrgReviewerRow
@@ -175,7 +176,7 @@ type OrgReviewersRow struct {
 	UpdatedAt     time.Time
 }
 
-// OrgReviewers lists an organization's reviewers, oldest first, each with its agent's name.
+// OrgReviewers lists an organization's reviewers, oldest first, each with its agent's name and username.
 func (q *Queries) OrgReviewers(ctx context.Context, orgID uuid.UUID) ([]OrgReviewersRow, error) {
 	rows, err := q.db.Query(ctx, orgReviewers, orgID)
 	if err != nil {
@@ -214,22 +215,86 @@ func (q *Queries) OrgReviewers(ctx context.Context, orgID uuid.UUID) ([]OrgRevie
 	return items, nil
 }
 
+const requiredReviewers = `-- name: RequiredReviewers :many
+SELECT p.id::uuid AS id, p.kind::text AS kind, p.username::text AS username, p.suspended::boolean AS suspended, (
+    EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN repositories rp ON rp.id = $1::uuid
+            WHERE g.principal_id = p.id AND $2::text = ANY (r.permissions) AND rp.deleting_at IS NULL
+              AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id)))
+    OR EXISTS (SELECT 1 FROM agents a JOIN repositories rp ON rp.id = a.repo_id
+               WHERE a.principal_id = p.id AND a.repo_id = $1::uuid AND a.retired_at IS NULL AND rp.deleting_at IS NULL
+                 AND $2::text = ANY (a.permissions))
+)::boolean AS holds_permission
+FROM (SELECT n.id, n.kind, n.username, n.suspended FROM principals_named($1::uuid, $3::text[]) AS n (id, kind, username, suspended)
+      UNION
+      SELECT i.id, i.kind, coalesce(i.username, ''), i.suspended FROM principals i WHERE i.id = ANY ($4::uuid[])) p
+`
+
+type RequiredReviewersParams struct {
+	RepoID       uuid.UUID
+	Permission   string
+	Usernames    []string
+	PrincipalIDs []uuid.UUID
+}
+
+type RequiredReviewersRow struct {
+	ID              uuid.UUID
+	Kind            string
+	Username        string
+	Suspended       bool
+	HoldsPermission bool
+}
+
+// RequiredReviewers finds the people and agents whose approval a repository's branches require, by their usernames,
+// lower-case, anywhere in the installation (principals_named, which answers an agent of another organization as its
+// username alone, with the nil ID), or by their IDs, each with whether they hold the permission on the repository, as
+// RepositoryPermissions reads it: through a grant on the repository, a role at its organization, or what a repository's
+// agent declares there until it is retired. A repository being deleted gives nobody anything.
+func (q *Queries) RequiredReviewers(ctx context.Context, arg RequiredReviewersParams) ([]RequiredReviewersRow, error) {
+	rows, err := q.db.Query(ctx, requiredReviewers,
+		arg.RepoID,
+		arg.Permission,
+		arg.Usernames,
+		arg.PrincipalIDs,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RequiredReviewersRow
+	for rows.Next() {
+		var i RequiredReviewersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Username,
+			&i.Suspended,
+			&i.HoldsPermission,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewerAgentsNamed = `-- name: ReviewerAgentsNamed :many
-SELECT DISTINCT ON (lower(a.name)) lower(a.name)::text AS key, a.principal_id, a.name, p.username
-FROM agents a JOIN repositories r ON r.org_id = a.org_id JOIN principals p ON p.id = a.principal_id
-WHERE r.id = $1 AND lower(a.name) = ANY ($2::text[]) AND a.retired_at IS NULL AND (a.repo_id = r.id OR a.repo_id IS NULL)
-ORDER BY lower(a.name), a.repo_id IS NULL
+SELECT p.username::text AS key, a.principal_id, a.name
+FROM agents a JOIN principals p ON p.id = a.principal_id JOIN repositories r ON r.org_id = a.org_id
+WHERE r.id = $1 AND p.username = ANY ($2::text[]) AND a.retired_at IS NULL AND (a.repo_id = r.id OR a.repo_id IS NULL)
 `
 
 type ReviewerAgentsNamedRow struct {
 	Key         string
 	PrincipalID uuid.UUID
 	Name        string
-	Username    *string
 }
 
-// ReviewerAgentsNamed finds the agents a repository's reviewers name, by their names in any case: for each, the
-// repository's own of that name unless it is retired, and otherwise the organization's own, as a job's agent is found.
+// ReviewerAgentsNamed finds the agents a repository's reviewers name, by their usernames, lower-case: the
+// organization's own and the repository's own unless it is retired. A username of a person, or of an agent of another
+// repository or organization, finds none, since only the repository's organization's agents review its pushes.
 func (q *Queries) ReviewerAgentsNamed(ctx context.Context, repoID uuid.UUID, names []string) ([]ReviewerAgentsNamedRow, error) {
 	rows, err := q.db.Query(ctx, reviewerAgentsNamed, repoID, names)
 	if err != nil {
@@ -239,12 +304,7 @@ func (q *Queries) ReviewerAgentsNamed(ctx context.Context, repoID uuid.UUID, nam
 	var items []ReviewerAgentsNamedRow
 	for rows.Next() {
 		var i ReviewerAgentsNamedRow
-		if err := rows.Scan(
-			&i.Key,
-			&i.PrincipalID,
-			&i.Name,
-			&i.Username,
-		); err != nil {
+		if err := rows.Scan(&i.Key, &i.PrincipalID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -160,16 +160,25 @@ func findAgent(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID) (ag
 }
 
 // CreateAgent records the agent, its principal and its grants for actor, under its organization's lock, as every
-// grant is, and works out again the status of the organization's branches, whose requirements may name it;
-// agents.ErrNameTaken for a name taken (agents.Store).
+// grant is, and works out again the status of the organization's branches, whose requirements may name it, then that
+// of other organizations' branches that require its username; agents.ErrNameTaken for a name taken (agents.Store).
 func (s *AgentStore) CreateAgent(ctx context.Context, actor uuid.UUID, a agents.Agent) error {
+	var username string
 	err := s.db.In(a.OrgID).Transact(ctx, "recording the agent", actor, func(ctx context.Context, q *queries.Queries) error {
 		if err := insertAgent(ctx, q, actor, a); err != nil {
 			return err
 		}
+		p, err := q.Principal(ctx, a.ID)
+		if err != nil {
+			return fmt.Errorf("reading the agent's principal: %w", err)
+		}
+		username = derefString(p.Username)
 		return restatusOrg(ctx, q, a.OrgID)
 	})
-	return nameTaken(err)
+	if err != nil {
+		return nameTaken(err)
+	}
+	return restatusNamingApart(ctx, s.db, actor, username)
 }
 
 // insertAgent records the agent, its principal and its grants for actor in q's transaction, under its organization's
@@ -240,9 +249,11 @@ func agentUsername(ctx context.Context, q *queries.Queries, a agents.Agent) (str
 // UpdateAgent changes one of the organization's agents for actor, at version or at any version for
 // agents.AnyVersion, and answers it; agents.ErrChanged, agents.ErrNameTaken for a name taken, or
 // auth.ErrUsernameTaken for a username another principal holds (agents.Store). A new name works out the organization's
-// branches' statuses again, since main's files require agents by name.
+// branches' statuses again, since main's files require agents by name, and a new username then other organizations'
+// branches that require the old one or the new one.
 func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error) {
 	var out agents.Agent
+	var moved []string
 	err := s.db.In(orgID).Transact(ctx, "changing the agent", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockAgent(ctx, id, orgID); err != nil {
 			return fmt.Errorf("locking agent %s: %w", id, notFound(err))
@@ -258,7 +269,7 @@ func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		if err != nil {
 			return fmt.Errorf("changing agent %s: %w", id, err)
 		}
-		if err := changeAgentPrincipal(ctx, q, orgID, id, c); err != nil {
+		if moved, err = changeAgentPrincipal(ctx, q, orgID, id, c); err != nil {
 			return err
 		}
 		if err := orgEvent(ctx, q, &orgID, actor, "agent.updated", id, map[string]any{"name": c.Name != nil, "username": c.Username != nil,
@@ -268,33 +279,45 @@ func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		out, err = findAgent(ctx, q, orgID, id)
 		return err
 	})
-	return out, nameTaken(err)
+	if err != nil {
+		return out, nameTaken(err)
+	}
+	return out, restatusNamingApart(ctx, s.db, actor, moved...)
 }
 
-// changeAgentPrincipal gives the principal of the organization's agent id the name and username c changes, and works out
-// the organization's branches' statuses again for a new name.
-func changeAgentPrincipal(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID, c agents.Change) error {
+// changeAgentPrincipal gives the principal of the organization's agent id the name and username c changes, works out
+// the organization's branches' statuses again for a new name or username, and returns the usernames the agent left and
+// took.
+func changeAgentPrincipal(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID, c agents.Change) ([]string, error) {
 	if c.Name != nil {
 		if err := q.RenameAgentPrincipal(ctx, *c.Name, id); err != nil {
-			return fmt.Errorf("renaming agent %s's principal: %w", id, err)
-		}
-		if err := restatusOrg(ctx, q, orgID); err != nil {
-			return err
+			return nil, fmt.Errorf("renaming agent %s's principal: %w", id, err)
 		}
 	}
+	var moved []string
 	if c.Username != nil {
-		if _, err := q.SetUsername(ctx, c.Username, id, auth.AnyVersion); err != nil {
-			return fmt.Errorf("changing agent %s's username: %w", id, err)
+		before, err := q.Principal(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("reading agent %s's principal: %w", id, err)
 		}
+		if _, err := q.SetUsername(ctx, c.Username, id, auth.AnyVersion); err != nil {
+			return nil, fmt.Errorf("changing agent %s's username: %w", id, err)
+		}
+		moved = []string{derefString(before.Username), *c.Username}
 	}
-	return nil
+	if c.Name == nil && c.Username == nil {
+		return nil, nil
+	}
+	return moved, restatusOrg(ctx, q, orgID)
 }
 
 // DeleteAgent deletes one of the organization's agents for actor, with its principal, grants, tasks and reviewers, at
 // version or at any version for agents.AnyVersion, and works out the organization's branches' statuses again, which
-// its review tasks or its approval may have held; agents.ErrChanged (agents.Store).
+// its review tasks or its approval may have held, then other organizations' branches that require the username it
+// frees; agents.ErrChanged (agents.Store).
 func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64) error {
-	return s.db.In(orgID).Transact(ctx, "deleting the agent", actor, func(ctx context.Context, q *queries.Queries) error {
+	var username string
+	err := s.db.In(orgID).Transact(ctx, "deleting the agent", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockOrganization(ctx, orgID); err != nil {
 			return fmt.Errorf("locking the organization: %w", notFound(err))
 		}
@@ -305,6 +328,11 @@ func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		if version >= 0 && version != at {
 			return agents.ErrChanged
 		}
+		p, err := q.Principal(ctx, id)
+		if err != nil {
+			return fmt.Errorf("reading agent %s's principal: %w", id, err)
+		}
+		username = derefString(p.Username)
 		if _, err := q.DeleteAgentPrincipal(ctx, id, orgID); err != nil {
 			return fmt.Errorf("deleting agent %s: %w", id, err)
 		}
@@ -313,6 +341,10 @@ func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		}
 		return orgEvent(ctx, q, &orgID, actor, "agent.deleted", id, nil)
 	})
+	if err != nil {
+		return err
+	}
+	return restatusNamingApart(ctx, s.db, actor, username)
 }
 
 // Branch finds one of the repository's live branches, by ID or else by name, and answers both (agents.Store).

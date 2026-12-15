@@ -70,9 +70,9 @@ func (s *Store) Get(_ context.Context, orgID, id uuid.UUID) (reviewers.Reviewer,
 	return r, nil
 }
 
-// orgAgent finds the organization's own agent of name, in any case.
-func (s *Store) orgAgent(orgID uuid.UUID, name string) (agents.Principal, error) {
-	i := slices.IndexFunc(s.OrgAgents[orgID], func(a agents.Principal) bool { return strings.EqualFold(a.DisplayName, name) })
+// orgAgent finds the organization's own agent of the username, in any case.
+func (s *Store) orgAgent(orgID uuid.UUID, username string) (agents.Principal, error) {
+	i := slices.IndexFunc(s.OrgAgents[orgID], func(a agents.Principal) bool { return strings.EqualFold(a.Username, username) })
 	if i < 0 {
 		return agents.Principal{}, reviewers.ErrNoSuchAgent
 	}

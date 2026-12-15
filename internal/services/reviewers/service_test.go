@@ -40,8 +40,8 @@ func newFixture(t *testing.T) *fixture {
 	o := orgstest.NewStore()
 	s := reviewerstest.NewStore(o)
 	f := &fixture{orgs: o, store: s, service: reviewers.NewService(s, auth.NewAuthorizer(o)), acme: uuid.New(), website: uuid.New(), legacy: uuid.New(),
-		security: agents.Principal{ID: uuid.New(), DisplayName: "security"}, style: agents.Principal{ID: uuid.New(), DisplayName: "style"},
-		websiteStyle: agents.Principal{ID: uuid.New(), DisplayName: "style"}}
+		security: agents.Principal{ID: uuid.New(), DisplayName: "security", Username: "security"}, style: agents.Principal{ID: uuid.New(), DisplayName: "style", Username: "style"},
+		websiteStyle: agents.Principal{ID: uuid.New(), DisplayName: "style", Username: "style"}}
 	f.olivia, f.max, f.gwen, f.nia = user("Olivia"), user("Max"), user("Gwen"), user("Nia")
 	for _, v := range []reviewers.Viewer{f.olivia, f.max, f.gwen, f.nia} {
 		o.AddUser(v.ID, v.DisplayName)

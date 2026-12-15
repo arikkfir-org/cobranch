@@ -461,9 +461,13 @@ type BlameRange struct {
 // One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
 	Kind BranchCheckKind `json:"kind"`
-	// The required annotation's name, for ANNOTATION; the agent's name, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
+	// The required annotation's name, for ANNOTATION; the username, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
 	Name *string `json:"name,omitempty"`
-	// For REVIEWER, the agent that has the name; null when none has it, and otherwise.
+	// For REVIEWER, the person or agent who holds the username; null when nobody does, when an agent of another organization does, and otherwise.
+	PrincipalID *string `json:"principalID,omitempty"`
+	// For REVIEWER, the kind of principalID: user for a person, agent for an agent; null with it.
+	ReviewerKind *string `json:"reviewerKind,omitempty"`
+	// For REVIEWER, principalID again when it is an agent's; null for a person, and otherwise.
 	AgentID *string `json:"agentID,omitempty"`
 	// The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION.
 	Status *AnnotationStatus `json:"status,omitempty"`
@@ -471,11 +475,11 @@ type BranchCheck struct {
 	Count *int `json:"count,omitempty"`
 	// For APPROVALS, how many the base requires; null otherwise.
 	Required *int `json:"required,omitempty"`
-	// For REVIEWER, how the agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
+	// For REVIEWER, how the person's or agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
 	ReviewerState *ReviewerState `json:"reviewerState,omitempty"`
 	// Always null.
 	AiState *AICheckState `json:"aiState,omitempty"`
-	// For REVIEWER, why the agent's review task for the head failed or was cancelled; null otherwise.
+	// For REVIEWER, why they can't approve the head (CANNOT_APPROVE), or why the agent's review task for the head failed or was cancelled; null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	Met    bool    `json:"met"`
 }
@@ -1685,7 +1689,7 @@ type NewMirror struct {
 
 // What makes one of the organization's reviewers; a list left out takes everything, and include left out is none.
 type NewReviewer struct {
-	// One of the organization's own agents, by name in any case.
+	// One of the organization's own agents, by its username in any case.
 	Agent string `json:"agent"`
 	// False without one.
 	Required *bool `json:"required,omitempty"`
@@ -2300,9 +2304,9 @@ type RepositoryInput struct {
 // A reviewer of a repository's pushes, of either level.
 type RepositoryReviewer struct {
 	Level ReviewerLevel `json:"level"`
-	// The agent's name as the reviewer names it.
+	// The agent's username as the reviewer names it.
 	AgentName string `json:"agentName"`
-	// The agent the name finds, the repository's own before the organization's; null when no agent has it.
+	// The organization's or the repository's own agent that holds the username; null when none does, a person's username included.
 	Agent *PrincipalRef `json:"agent,omitempty"`
 	// Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
 	Required bool `json:"required"`
@@ -2378,7 +2382,7 @@ type ReviewInput struct {
 type ReviewRequirements struct {
 	// 0 to 10.
 	Approvals int `json:"approvals"`
-	// The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20.
+	// The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20.
 	Reviewers []string `json:"reviewers"`
 	// Always false.
 	RequiresAIReview bool `json:"requiresAIReview"`
@@ -3711,7 +3715,7 @@ const (
 	BranchCheckKindLinearHistory BranchCheckKind = "LINEAR_HISTORY"
 	// Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's.
 	BranchCheckKindApprovals BranchCheckKind = "APPROVALS"
-	// An agent whose own approval of its head is required: one the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head.
+	// A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head.
 	BranchCheckKindReviewer BranchCheckKind = "REVIEWER"
 	// A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again.
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
@@ -6408,32 +6412,34 @@ func (e ReviewerLevel) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// How a required agent's approval of a branch's head stands.
+// How a required person's or agent's approval of a branch's head stands.
 type ReviewerState string
 
 const (
-	// Its review task for the head waits for a member to start it; the branch is Processing.
+	// An agent's review task for the head waits for a member to start it; the branch is Processing.
 	ReviewerStateWaiting ReviewerState = "WAITING"
-	// Its review task for the head waits to run; the branch is Processing.
+	// An agent's review task for the head waits to run; the branch is Processing.
 	ReviewerStateQueued ReviewerState = "QUEUED"
-	// It reviews the head; the branch is Processing.
+	// An agent reviews the head; the branch is Processing.
 	ReviewerStateRunning ReviewerState = "RUNNING"
-	// Its latest review of the head approves it: the one state that meets the check.
+	// Their latest review of the head approves it: the one state that meets the check.
 	ReviewerStateApproved ReviewerState = "APPROVED"
-	// Its latest review of the head requests changes.
+	// Their latest review of the head requests changes.
 	ReviewerStateChangesRequested ReviewerState = "CHANGES_REQUESTED"
-	// Its review of the head ended without approving it.
+	// Their review of the head ended without approving it.
 	ReviewerStateNotApproved ReviewerState = "NOT_APPROVED"
-	// Neither a review task nor a review of the head.
+	// Neither a review task nor a review of the head; for a person, the branch is Blocked until they review it.
 	ReviewerStateUnreviewed ReviewerState = "UNREVIEWED"
-	// Its review task for the head failed, for the check's reason.
+	// An agent's review task for the head failed, for the check's reason.
 	ReviewerStateFailed ReviewerState = "FAILED"
-	// Its review task for the head was cancelled, for the check's reason.
+	// An agent's review task for the head was cancelled, for the check's reason.
 	ReviewerStateCancelled ReviewerState = "CANCELLED"
-	// None of its reviewers takes the branch's head.
+	// None of the agent's reviewers takes the branch's head.
 	ReviewerStateNotReviewing ReviewerState = "NOT_REVIEWING"
-	// No agent of the repository's or its organization's has the name.
+	// Nobody holds the username.
 	ReviewerStateMissing ReviewerState = "MISSING"
+	// They can't approve the head, for the check's reason: they wrote or pushed it, are suspended, or lack reviews.submit on the repository.
+	ReviewerStateCannotApprove ReviewerState = "CANNOT_APPROVE"
 )
 
 var AllReviewerState = []ReviewerState{
@@ -6448,11 +6454,12 @@ var AllReviewerState = []ReviewerState{
 	ReviewerStateCancelled,
 	ReviewerStateNotReviewing,
 	ReviewerStateMissing,
+	ReviewerStateCannotApprove,
 }
 
 func (e ReviewerState) IsValid() bool {
 	switch e {
-	case ReviewerStateWaiting, ReviewerStateQueued, ReviewerStateRunning, ReviewerStateApproved, ReviewerStateChangesRequested, ReviewerStateNotApproved, ReviewerStateUnreviewed, ReviewerStateFailed, ReviewerStateCancelled, ReviewerStateNotReviewing, ReviewerStateMissing:
+	case ReviewerStateWaiting, ReviewerStateQueued, ReviewerStateRunning, ReviewerStateApproved, ReviewerStateChangesRequested, ReviewerStateNotApproved, ReviewerStateUnreviewed, ReviewerStateFailed, ReviewerStateCancelled, ReviewerStateNotReviewing, ReviewerStateMissing, ReviewerStateCannotApprove:
 		return true
 	}
 	return false

@@ -81,14 +81,17 @@ func TestBranchReviewTasks(t *testing.T) {
 }
 
 func TestBranchReviewerCheck(t *testing.T) {
-	security := uuid.New()
+	security, alice := uuid.New(), uuid.New()
 	cancelled := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "main", func(b *code.Branch) {
 			b.Requirements = &git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Reviewers: []string{"Security"}}}
 		})
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 			b.Checks = []code.Check{
-				{Kind: code.CheckReviewer, Name: "Security", AgentID: security, Reviewer: code.ReviewerCancelled, Reason: "A newer push to the branch superseded it."},
+				{Kind: code.CheckReviewer, Name: "Security", PrincipalID: security, ReviewerKind: auth.KindAgent, Reviewer: code.ReviewerCancelled,
+					Reason: "A newer push to the branch superseded it."},
+				{Kind: code.CheckReviewer, Name: "alice", PrincipalID: alice, ReviewerKind: auth.KindUser, Reviewer: code.ReviewerCannotApprove,
+					Reason: code.BarredPermission},
 				{Kind: code.CheckReviewer, Name: "Docs", Reviewer: code.ReviewerMissing}}
 		})
 		return &f.olivia
@@ -97,10 +100,14 @@ func TestBranchReviewerCheck(t *testing.T) {
 		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "` + name + `") { ` + fields + ` } } } }`)
 	}
 	runOrgCases(t, []orgCase{
-		{name: "required reviewers' checks", viewer: cancelled, document: branch("feature", "checks { kind name agentID reviewerState aiState reason count met }"),
-			want: []string{`"checks":[{"kind":"REVIEWER","name":"Security","agentID":"` + security.String() + `","reviewerState":"CANCELLED","aiState":null,` +
+		{name: "required reviewers' checks", viewer: cancelled, document: branch("feature", "checks { kind name principalID reviewerKind agentID reviewerState aiState reason count met }"),
+			want: []string{`"checks":[{"kind":"REVIEWER","name":"Security","principalID":"` + security.String() + `","reviewerKind":"agent",` +
+				`"agentID":"` + security.String() + `","reviewerState":"CANCELLED","aiState":null,` +
 				`"reason":"A newer push to the branch superseded it.","count":null,"met":false},` +
-				`{"kind":"REVIEWER","name":"Docs","agentID":null,"reviewerState":"MISSING","aiState":null,"reason":null,"count":null,"met":false}]`}},
+				`{"kind":"REVIEWER","name":"alice","principalID":"` + alice.String() + `","reviewerKind":"user","agentID":null,` +
+				`"reviewerState":"CANNOT_APPROVE","aiState":null,"reason":"lacks reviews.submit on this repository","count":null,"met":false},` +
+				`{"kind":"REVIEWER","name":"Docs","principalID":null,"reviewerKind":null,"agentID":null,"reviewerState":"MISSING","aiState":null,` +
+				`"reason":null,"count":null,"met":false}]`}},
 		{name: "main requires an agent's approval", viewer: cancelled, document: branch("main", "requirements { reviews { approvals reviewers requiresAIReview } }"),
 			want: []string{`"reviews":{"approvals":0,"reviewers":["Security"],"requiresAIReview":false}`}},
 	})

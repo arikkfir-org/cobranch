@@ -89,17 +89,17 @@ func TestParseReviewRequirements(t *testing.T) {
 		{name: "reviewers of null", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: null}\n",
 			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}}},
 		{name: "reviewers of none", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: []}\n",
-			wantErr: "/cobranch.yaml: line 4: reviewers must be a list of agents' names"},
+			wantErr: "/cobranch.yaml: line 4: reviewers must be a list of usernames, of people or agents"},
 		{name: "a reviewer as a name", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: Security}\n",
-			wantErr: "/cobranch.yaml: line 4: reviewers must be a list of agents' names"},
+			wantErr: "/cobranch.yaml: line 4: reviewers must be a list of usernames, of people or agents"},
 		{name: "a reviewer of spaces", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers: [\"  \"]\n",
-			wantErr: "/cobranch.yaml: line 5: reviewers must be a list of agents' names"},
+			wantErr: "/cobranch.yaml: line 5: reviewers must be a list of usernames, of people or agents"},
 		{name: "a reviewer's name too long", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers: [" + strings.Repeat("x", agents.MaxName+1) + "]\n",
-			wantErr: "/cobranch.yaml: line 5: reviewers must be a list of agents' names"},
+			wantErr: "/cobranch.yaml: line 5: reviewers must be a list of usernames, of people or agents"},
 		{name: "a reviewer twice", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers:\n          - Security\n          - Security\n",
 			wantErr: `/cobranch.yaml: line 7: reviewers names "Security" twice`},
 		{name: "too many reviewers", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers: [" + manyNames(git.MaxRequiredReviewers+1) + "]\n",
-			wantErr: "/cobranch.yaml: line 5: reviewers names at most 20 agents"},
+			wantErr: "/cobranch.yaml: line 5: reviewers names at most 20 people and agents"},
 		{name: "the retired ai, taken and ignored", settings: "branches:\n  main:\n    requires:\n      reviews: {approvals: 1, ai: true}\n",
 			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}}},
 		{name: "the retired ai of any value", settings: "branches:\n  main:\n    requires:\n      reviews:\n        ai: [true]\n",
@@ -119,9 +119,9 @@ func TestSettingsMainRefusal(t *testing.T) {
 		{name: "no reviews", settings: "branches:\n  main:\n"},
 		{name: "reviewers", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: [Security]}\n"},
 		{name: "ai", settings: "branches:\n  feature:\n  main:\n    requires:\n      reviews:\n        approvals: 1\n        ai: false\n",
-			want: "/cobranch.yaml: line 7: reviews takes no ai any more: Cobranch has no built-in reviewer. Name the agents whose approval a merge needs under reviews.reviewers"},
+			want: "/cobranch.yaml: line 7: reviews takes no ai any more: Cobranch has no built-in reviewer. Name the people and agents whose approval a merge needs under reviews.reviewers, by their usernames"},
 		{name: "ai on the second branch", settings: "branches:\n  main:\n    requires: {reviews: {}}\n  release:\n    requires: {reviews: {ai: true}}\n",
-			want: "/cobranch.yaml: line 5: reviews takes no ai any more: Cobranch has no built-in reviewer. Name the agents whose approval a merge needs under reviews.reviewers"},
+			want: "/cobranch.yaml: line 5: reviews takes no ai any more: Cobranch has no built-in reviewer. Name the people and agents whose approval a merge needs under reviews.reviewers, by their usernames"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -141,7 +141,7 @@ func TestSettingsMainRefusal(t *testing.T) {
 	}
 }
 
-// manyNames is count distinct agents' names, a YAML flow list's items.
+// manyNames is count distinct usernames, a YAML flow list's items.
 func manyNames(count int) string {
 	names := make([]string, count)
 	for i := range names {

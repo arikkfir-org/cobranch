@@ -34,7 +34,7 @@ type repositoryReviewers struct {
 }
 
 // reviewersOf reads every reviewer of the repository's pushes: its organization's whose repositories take it, then
-// those its main /cobranch.yaml declares, each with its agent.
+// those its main /cobranch.yaml declares, each with the agent of its username.
 func reviewersOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID) (repositoryReviewers, error) {
 	repo, err := q.RepositoryByID(ctx, repoID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -62,19 +62,19 @@ func reviewersOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID) (rep
 	return repositoryReviewers{orgID: repo.OrgID, list: reviewers.Assemble(repo.Slug, orgList, main.Reviewers, found)}, nil
 }
 
-// agentsNamed finds the agents of names, lower-case, by lower-case name: the repository's own of each unless it is
-// retired, and otherwise its organization's own. Nothing for no names.
-func agentsNamed(ctx context.Context, q *queries.Queries, repoID uuid.UUID, names []string) (map[string]agents.Principal, error) {
-	if len(names) == 0 {
+// agentsNamed finds the agents of usernames, lower-case, by username: the organization's own, and the repository's own
+// unless it is retired. Nothing for no usernames.
+func agentsNamed(ctx context.Context, q *queries.Queries, repoID uuid.UUID, usernames []string) (map[string]agents.Principal, error) {
+	if len(usernames) == 0 {
 		return nil, nil
 	}
-	rows, err := q.ReviewerAgentsNamed(ctx, repoID, names)
+	rows, err := q.ReviewerAgentsNamed(ctx, repoID, usernames)
 	if err != nil {
-		return nil, fmt.Errorf("finding the agents of names %v: %w", names, err)
+		return nil, fmt.Errorf("finding the agents of usernames %v: %w", usernames, err)
 	}
 	out := make(map[string]agents.Principal, len(rows))
 	for _, r := range rows {
-		out[r.Key] = agents.Principal{ID: r.PrincipalID, DisplayName: r.Name, Username: orEmpty(r.Username)}
+		out[r.Key] = agents.Principal{ID: r.PrincipalID, DisplayName: r.Name, Username: r.Key}
 	}
 	return out, nil
 }
@@ -252,25 +252,27 @@ func (s *CodeStore) RequestReview(ctx context.Context, actor uuid.UUID, repoID u
 	return out, err
 }
 
-// reviewingAgent finds the agent of the name among those reviewing a head (taking), or without a name the only one:
-// code.ErrReviewOff when none has it but the repository's or its organization's agent of the name, or none reviews the
-// head, code.ErrNoReviewAgent without one, and code.ErrSeveralReviewAgents without a name for more than one.
-func reviewingAgent(ctx context.Context, q *queries.Queries, repoID uuid.UUID, taking []reviewers.Reviewing, name string) (agents.Principal, error) {
-	if name == "" {
+// reviewingAgent finds the agent of the username among those reviewing a head (taking), or without one the only one:
+// code.ErrNoReviewAgent when no agent of the repository's or its organization's holds the username, code.ErrReviewOff
+// when the agent doesn't review the head, or none does, and code.ErrSeveralReviewAgents without a username for more
+// than one.
+func reviewingAgent(ctx context.Context, q *queries.Queries, repoID uuid.UUID, taking []reviewers.Reviewing, username string) (agents.Principal, error) {
+	if username == "" {
 		return onlyReviewingAgent(taking)
 	}
-	at := slices.IndexFunc(taking, func(g reviewers.Reviewing) bool { return strings.EqualFold(g.Agent.DisplayName, name) })
-	if at >= 0 {
-		return taking[at].Agent, nil
-	}
-	found, err := agentsNamed(ctx, q, repoID, reviewers.Names(name))
+	found, err := agentsNamed(ctx, q, repoID, reviewers.Names(username))
 	if err != nil {
 		return agents.Principal{}, err
 	}
-	if len(found) == 0 {
+	agent, ok := found[strings.ToLower(username)]
+	if !ok {
 		return agents.Principal{}, code.ErrNoReviewAgent
 	}
-	return agents.Principal{}, code.ErrReviewOff
+	at := slices.IndexFunc(taking, func(g reviewers.Reviewing) bool { return g.Agent.ID == agent.ID })
+	if at < 0 {
+		return agents.Principal{}, code.ErrReviewOff
+	}
+	return taking[at].Agent, nil
 }
 
 // onlyReviewingAgent is the one agent reviewing a head (taking, one per agent): code.ErrReviewOff when none reviews

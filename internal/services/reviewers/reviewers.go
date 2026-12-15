@@ -6,6 +6,7 @@
 package reviewers
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -153,7 +154,7 @@ type Patch struct {
 
 // Apply is r's input once p changes it.
 func (p Patch) Apply(r Reviewer) Input {
-	in := Input{Agent: r.Agent.DisplayName, Required: r.Required, Rules: r.Rules}
+	in := Input{Agent: cmp.Or(r.Agent.Username, r.Agent.DisplayName), Required: r.Required, Rules: r.Rules}
 	set := func(to *[]string, from *[]string) {
 		if from != nil {
 			*to = *from
@@ -184,8 +185,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrChanged is a change that names a version of the reviewer it no longer is.
 	ErrChanged = errors.New("the reviewer changed since it was read")
-	// ErrNoSuchAgent is a reviewer naming no agent of the organization's own.
-	ErrNoSuchAgent = errors.New("no agent of the organization's own has this name")
+	// ErrNoSuchAgent is a reviewer naming no agent of the organization's own by its username.
+	ErrNoSuchAgent = errors.New("no agent of the organization's own has this username")
 )
 
 // AnyVersion changes or deletes whichever version of a reviewer is there (If-Match: *).
@@ -340,14 +341,15 @@ func (j Joined) Reads(path string) bool {
 }
 
 // Assemble lists every reviewer of the pushes of the repository of slug: of orgList, the organization's reviewers in
-// their order, those whose repositories take it; then declared, those its main /cobranch.yaml declares, in the file's
-// order, each with the agent of its name in found, by lower-case name, and none when found lacks it.
+// their order, those whose repositories take it, each named by its agent's username; then declared, those its main
+// /cobranch.yaml declares, in the file's order, each with the agent of its username in found, by lower-case username,
+// and none when found lacks it.
 func Assemble(slug string, orgList []Reviewer, declared []Declared, found map[string]agents.Principal) []RepositoryReviewer {
 	out := make([]RepositoryReviewer, 0, len(orgList)+len(declared))
 	for _, r := range orgList {
 		if r.TakesRepository(slug) {
 			agent := r.Agent
-			out = append(out, RepositoryReviewer{Level: LevelOrganization, AgentName: r.Agent.DisplayName, Agent: &agent, Required: r.Required,
+			out = append(out, RepositoryReviewer{Level: LevelOrganization, AgentName: cmp.Or(agent.Username, agent.DisplayName), Agent: &agent, Required: r.Required,
 				ReviewerID: r.ID, Rules: r.Rules})
 		}
 	}
@@ -361,7 +363,7 @@ func Assemble(slug string, orgList []Reviewer, declared []Declared, found map[st
 	return out
 }
 
-// Names lists names in lower case, sorted and distinct: the keys under which agents are found by name.
+// Names lists names in lower case, sorted and distinct: the keys under which people and agents are found by username.
 func Names(names ...string) []string {
 	out := make([]string, 0, len(names))
 	for _, n := range names {

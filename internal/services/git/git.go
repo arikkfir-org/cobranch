@@ -264,8 +264,8 @@ type Requirements struct {
 
 // ReviewRequirements are the reviews a merge into a branch needs of the incoming head: at least Approvals latest
 // reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review
-// of each agent Reviewers names approving it, which counts toward Approvals too. Reviewers are agents' names as main's
-// /cobranch.yaml writes them: a repository's own agent, or else its organization's.
+// of each person or agent Reviewers names approving it, which counts toward Approvals too. Reviewers are usernames as
+// main's /cobranch.yaml writes them, of people or agents.
 type ReviewRequirements struct {
 	Approvals int
 	Reviewers []string
@@ -285,7 +285,7 @@ const MaxChangedPaths = 1000
 // MaxApprovals is the most approvals a branch's requirements name.
 const MaxApprovals = 10
 
-// MaxRequiredReviewers is the most agents a branch's requirements name under reviewers.
+// MaxRequiredReviewers is the most people and agents a branch's requirements name under reviewers.
 const MaxRequiredReviewers = 20
 
 // Facts are what Git's objects say of a live branch against the default branch: how many commits it has that the

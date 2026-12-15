@@ -13,7 +13,7 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Adds a reviewer to the organization's settings, of one of its own agents by name in any case (BAD_USER_INPUT, reviewer.agent_invalid without one); takes org.manage. It reviews wherever its patterns say, and a repository can't turn it off."
+  "Adds a reviewer to the organization's settings, of one of its own agents by its username in any case (BAD_USER_INPUT, reviewer.agent_invalid without one); takes org.manage. It reviews wherever its patterns say, and a repository can't turn it off."
   createReviewer(organizationID: ID!, input: NewReviewer!): Reviewer!
   "Changes one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none). Takes org.manage. With expectedVersion, a reviewer at another version is refused (CONFLICT, precondition.failed)."
   updateReviewer(organizationID: ID!, id: ID!, input: ReviewerPatch!, expectedVersion: Int): Reviewer!
@@ -62,9 +62,9 @@ enum ReviewerLevel {
 "A reviewer of a repository's pushes, of either level."
 type RepositoryReviewer {
   level: ReviewerLevel!
-  "The agent's name as the reviewer names it."
+  "The agent's username as the reviewer names it."
   agentName: String!
-  "The agent the name finds, the repository's own before the organization's; null when no agent has it."
+  "The organization's or the repository's own agent that holds the username; null when none does, a person's username included."
   agent: PrincipalRef
   "Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone."
   required: Boolean!
@@ -83,7 +83,7 @@ type RepositoryReviewer {
 
 "What makes one of the organization's reviewers; a list left out takes everything, and include left out is none."
 input NewReviewer {
-  "One of the organization's own agents, by name in any case."
+  "One of the organization's own agents, by its username in any case."
   agent: String!
   "False without one."
   required: Boolean

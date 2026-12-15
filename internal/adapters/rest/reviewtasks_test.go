@@ -104,15 +104,18 @@ func TestBranchReviewTasksAPI(t *testing.T) {
 }
 
 func TestBranchReviewerCheckAPI(t *testing.T) {
-	security := uuid.New()
+	security, alice := uuid.New(), uuid.New()
 	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "main", func(b *code.Branch) {
 			b.Requirements = &git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1, Reviewers: []string{"Security", "Docs"}}}
 		})
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 			b.Checks = []code.Check{
-				{Kind: code.CheckReviewer, Name: "Security", AgentID: security, Reviewer: code.ReviewerFailed, Reason: "The model's provider refused the credentials."},
+				{Kind: code.CheckReviewer, Name: "Security", PrincipalID: security, ReviewerKind: auth.KindAgent, Reviewer: code.ReviewerFailed,
+					Reason: "The model's provider refused the credentials."},
 				{Kind: code.CheckReviewer, Name: "Docs", Reviewer: code.ReviewerMissing},
+				{Kind: code.CheckReviewer, Name: "alice", PrincipalID: alice, ReviewerKind: auth.KindUser, Reviewer: code.ReviewerCannotApprove,
+					Reason: code.BarredSuspended},
 				{Kind: code.CheckUpToDate}}
 		})
 		return &f.olivia
@@ -121,11 +124,15 @@ func TestBranchReviewerCheckAPI(t *testing.T) {
 		{name: "a required reviewer's check and why it failed", viewer: failed, method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				c := decode[Branch](t, body).Checks
-				if len(c) != 3 || c[0].Kind != BranchCheckKindReviewer || c[0].Name == nil || *c[0].Name != "Security" ||
-					c[0].AgentID == nil || *c[0].AgentID != security || c[0].ReviewerState == nil || *c[0].ReviewerState != ReviewerCheckStateFailed ||
+				if len(c) != 4 || c[0].Kind != BranchCheckKindReviewer || c[0].Name == nil || *c[0].Name != "Security" ||
+					c[0].AgentID == nil || *c[0].AgentID != security || c[0].PrincipalID == nil || *c[0].PrincipalID != security ||
+					c[0].ReviewerKind == nil || *c[0].ReviewerKind != BranchCheckReviewerKindAgent ||
+					c[0].ReviewerState == nil || *c[0].ReviewerState != ReviewerCheckStateFailed ||
 					c[0].Reason == nil || *c[0].Reason != "The model's provider refused the credentials." || c[0].Count != nil || c[0].AiState != nil ||
-					c[1].AgentID != nil || c[1].ReviewerState == nil || *c[1].ReviewerState != ReviewerCheckStateMissing ||
-					c[2].ReviewerState != nil || c[2].Reason != nil {
+					c[1].AgentID != nil || c[1].PrincipalID != nil || c[1].ReviewerState == nil || *c[1].ReviewerState != ReviewerCheckStateMissing ||
+					c[2].AgentID != nil || c[2].PrincipalID == nil || *c[2].PrincipalID != alice || c[2].ReviewerKind == nil ||
+					*c[2].ReviewerKind != BranchCheckReviewerKindUser || c[2].ReviewerState == nil || *c[2].ReviewerState != ReviewerCheckStateCannotApprove ||
+					c[2].Reason == nil || *c[2].Reason != "suspended" || c[3].ReviewerState != nil || c[3].Reason != nil {
 					t.Errorf("checks = %s", body)
 				}
 			}},

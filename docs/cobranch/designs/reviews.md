@@ -14,7 +14,7 @@ review](product.md#agents-and-ai-review) on [branch status](branch-status.md) an
 > comments, diffs and jobs on reviews; its AI reviewer and `/cobranch-review.yaml` are gone, and its required `ai` is
 > `reviewers`.
 
-People and agents review commits, and `main`’s `/cobranch.yaml` can require approvals, and the approval of named agents,
+People and agents review commits, and `main`’s `/cobranch.yaml` can require approvals, and the approval of people and agents by username,
 before a branch merges. Every push of a branch gets a review from each agent that a [reviewer](review-agents.md) taking
 it names; their comments open threads in the branch’s chat that point at the code, and each submitted review triggers the
 jobs that listen for one.
@@ -75,7 +75,7 @@ branches:
       annotations: [ci/build]
       reviews:
         approvals: 1          # approvals of the head, a person's, an agent's or an API key's
-        reviewers: [Security] # agents whose own approval is required, by name
+        reviewers: [security, dana] # people's and agents' usernames, whose own approval is required
 ```
 
 `reviews: {}` requires one approval, `reviewers` alone none beyond theirs, and no `reviews` none at all
@@ -97,26 +97,31 @@ status](branch-status.md#branch-status), in the same order of rules: Processing 
   doesn't count: a job runs the branch's own code, so a branch could approve itself. At most 10.
 - **The count waits for reviews.** While it falls short and an agent's review task for the head is waiting, queued or
   running, the branch is Processing, as it is while a required annotation runs, rather than Blocked.
-- **`reviewers` waits for each one.** While a required agent's review task for the head is waiting, queued or running,
-  the branch is Processing. Then its latest review of the head must approve. Otherwise the branch is Blocked and says
-  why, the agent's verdict first, then how its task ended, then whether any of its reviewers takes the head or an agent
-  has the name. An approval of the head stands whatever happened since. The check comes with its state (kind
-  `reviewer`), and the status is worked out again as the agent's task moves, as someone asks for another review, and as
-  the reviewers change. A required reviewer of the organization's requires its agent this way wherever it reviews.
-- **Changes requested block only from a required agent.** Anyone else's request for changes shows, and holds nothing.
+- **`reviewers` waits for each one,** a person or an agent, named by username. While a required agent's review task for
+  the head is waiting, queued or running, the branch is Processing. Then their latest review of the head must approve.
+  Otherwise the branch is Blocked and says why: that they can't approve the head (they wrote or pushed it, are suspended,
+  or lack `reviews.submit` on the repository, as an agent of another organization always does), their verdict, then how an agent's task ended, then whether any of an
+  agent's reviewers takes the head or anyone has the username. A required person who hasn't approved leaves the branch
+  Blocked, naming them, since nothing runs until they review. An approval of the head stands whatever happened since.
+  The check comes with its state (kind `reviewer`) and who holds the username, but for an agent of another organization, whose username shows only as taken, and the status is worked out again as an
+  agent's task moves, as someone reviews or asks for another review, as the reviewers change, and as a username changes hands. A required reviewer of
+  the organization's requires its agent this way wherever it reviews.
+- **Changes requested block only from a required reviewer.** Anyone else's request for changes shows, and holds
+  nothing.
 - **Checked as strictly as the rest.** An unknown key under `reviews`, `approvals` outside 0 to 10, or `reviewers` not a
-  list of at most 20 distinct names refuses the push into `main`, naming the line; so does the retired `ai`.
+  list of at most 20 distinct usernames refuses the push into `main`, naming the line; so does the retired `ai`.
 
 | A Blocked branch says | When |
 | --- | --- |
 | `main requires 2 approvals of its head, and it has 1` | The head has fewer approvals than `approvals` |
-| `Security requested changes on 9f3c2e1` | A required agent's latest review of the head requests changes |
-| `Security didn't approve 9f3c2e1` | A required agent's latest review of the head, or its task for it, ended without approving it |
-| `Security's review of 9f3c2e1 failed: <reason>` | A required agent's task for the head failed, for that reason |
-| `Security's review of 9f3c2e1 was cancelled: <reason>` | A required agent's task for the head was cancelled, for that reason |
-| `none of Security's reviewers takes 9f3c2e1` | No reviewer naming the required agent takes the head |
-| `no agent is named Security` | No agent of the repository's or its organization's has the name |
-| `Security hasn't reviewed 9f3c2e1` | The head has neither a review task nor a review of the agent's: Ask for a review |
+| `security requested changes on 9f3c2e1` | A required reviewer's latest review of the head requests changes |
+| `security didn't approve 9f3c2e1` | A required reviewer's latest review of the head, or an agent's task for it, ended without approving it |
+| `security's review of 9f3c2e1 failed: <reason>` | A required agent's task for the head failed, for that reason |
+| `security's review of 9f3c2e1 was cancelled: <reason>` | A required agent's task for the head was cancelled, for that reason |
+| `none of security's reviewers takes 9f3c2e1` | No reviewer naming the required agent takes the head |
+| `no one has the username security` | No person or agent holds the username |
+| `dana can't approve 9f3c2e1: <reason>` | The required reviewer wrote or pushed the head, is suspended, or lacks `reviews.submit` on the repository |
+| `dana hasn't reviewed 9f3c2e1` | The head has neither a review task nor a review of theirs: ask them for a review |
 
 ## Review agents
 
@@ -274,9 +279,10 @@ Comments drafted on lines stay in the browser until the review is submitted, so 
 words, icons and tones are [the design system’s](design-system.md#status-language).
 
 - **A branch's page** shows each reviewer's latest verdict on the head, earlier heads' reviews folded, and each agent's
-  review task: Waiting, Queued, Running, Failed with its reason, or its review. Its Review agents card asks an agent
-  reviewing it for another review, or starts one that waits; the organization's and the repository's settings list the
-  reviewers ([review agents](review-agents.md#the-console)).
+  review task: Waiting, Queued, Running, Failed with its reason, or its review. Its Reviewers card lists each agent
+  reviewing it and each person its base requires, how they stand and why one can't approve, and asks an agent for
+  another review, or starts one that waits; a person's row has no button. The organization's and the repository's
+  settings list the reviewers ([review agents](review-agents.md#the-console)).
 - **Its Files changed tab** (`…/branches/<branch>?tab=changes`: a query, since a branch's name may hold `/`;
   `…/changes/<branch>` sends there), its tab counting the files the diff changes, shows the branch's diff against
   `main`: a card listing its files, then file by
@@ -303,7 +309,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   counts the threads and drafted comments the file's lines carry and leads back to them. Preview folds the blocks
   the change left alone, a row counting them that opens in place, and its Full file opens them all; with the page's
   layout Split, it shows the old document beside the new.
-- **The requirements panel** names `main`'s required approvals and agents, and a Blocked branch says which failed, as
+- **The requirements panel** names `main`'s required approvals and reviewers, people and agents by username, and a Blocked branch says which failed, as
   [branch status](branch-status.md#the-console) lists its other checks.
 
 ## APIs
@@ -327,7 +333,7 @@ chat message does. A thread carries the review it is a comment of as `reviewID`.
 and `304` while `If-None-Match` still names it; `GET …/commits/{sha}/reviews` pages with an opaque cursor and
 `Link: rel="next"`, as history does. A branch carries its reviews checks with its others, and its agents' review tasks (`reviewTasks`).
 
-`POST …/branches/{branch}/review` takes `{"agent": "<name>"}`, the agent to review the head again; without a body or a name, it asks the only agent reviewing the head, as it asked the AI reviewer before, so clients of v1 keep working: `409 review.off` when no agent reviews it, and `400 review.agent_required` when more than one does. It answers 202 with the agent's review task, which carries every field the retired `AIReview` did. GraphQL's `requestReview` takes `agent` the same way.
+`POST …/branches/{branch}/review` takes `{"agent": "<username>"}`, the agent to review the head again; without a body or a username, it asks the only agent reviewing the head, as it asked the AI reviewer before, so clients of v1 keep working: `409 review.off` when no agent reviews it, and `400 review.agent_required` when more than one does. It answers 202 with the agent's review task, which carries every field the retired `AIReview` did. GraphQL's `requestReview` takes `agent` the same way.
 
 `…/viewed` answers the viewer's Viewed marks on a branch by path, each with its object (none for a file the branch
 deletes) and when it was made, and Anonymous `403 viewed.signed_in_only`. `PATCH` is a merge patch of them:
@@ -398,8 +404,8 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 | ~~The AI reviewer is a built-in agent of every organization, holding Automation; it reads `main`'s `/cobranch-review.yaml`~~ | The principals design and the architecture | Superseded 2026-12-14: no built-in reviewer ([review agents](review-agents.md)) |
 | Automation at an organization is a built-in organization role of its own, and visibility counts users alone | A role has one scope; the principals design counts users toward Internal, and an agent reading everything must not make every repository Internal | Proposed |
 | A review is of a commit, in one of three states, never edited; a reviewer's latest review of a commit is their verdict there | Reviews and annotations are verdicts on commits, as the product's model has them; a record nobody rewrites | Proposed |
-| `requires.reviews` names `approvals`, counting approvals of the head but its pusher's and author's, and `reviewers`, the named agents' own | The two requirements the issue asks for; `reviewers` holds a merge for those agents' own verdicts | Proposed; `ai` superseded by `reviewers` 2026-12-14 |
-| Changes requested block only from a required agent; elsewhere reviews only show | The owner, 2026-12-14 ([review agents](review-agents.md)) | Agreed |
+| `requires.reviews` names `approvals`, counting approvals of the head but its pusher's and author's, and `reviewers`, the named people's and agents' own | The two requirements the issue asks for; `reviewers` holds a merge for those reviewers' own verdicts | Proposed; `ai` superseded by `reviewers` 2026-12-14; people by username, the owner 2026-12-14 |
+| Changes requested block only from a required reviewer; elsewhere reviews only show | The owner, 2026-12-14 ([review agents](review-agents.md)) | Agreed |
 | A required agent's task for the head, or any agent's while approvals fall short, keeps a branch Processing | It is still running, as a required annotation is, and its approval may be the one that counts | Proposed |
 | The push worker's transaction queues the review task, superseding the branch's open one | The architecture's "the changing transaction queues the reactions"; the jobs' supersession rule | Proposed |
 | Comments are submitted with their review and open anchored chat threads in its transaction | The product's "review comments are chat messages that point at code"; a review arrives whole | Proposed |
