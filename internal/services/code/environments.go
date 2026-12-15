@@ -382,12 +382,15 @@ func (s *Service) EnvironmentReleases(ctx context.Context, v Viewer, repoID, env
 	if err != nil {
 		return nil, recordFailure(span, "reading the environment's releases", err)
 	}
-	list, err := s.store.EnvironmentReleases(ctx, repoID, environmentID)
-	switch {
-	case err != nil:
+	if _, err := s.store.Environment(ctx, repoID, environmentID); err != nil {
 		return nil, recordFailure(span, "reading the environment's releases", err)
-	case visiting:
-		return nil, nil
+	}
+	if visiting {
+		return nil, nil // before the store's read, which a visitor's role may not make: their table is closed to visitors
+	}
+	list, err := s.store.EnvironmentReleases(ctx, repoID, environmentID)
+	if err != nil {
+		return nil, recordFailure(span, "reading the environment's releases", err)
 	}
 	return list, nil
 }

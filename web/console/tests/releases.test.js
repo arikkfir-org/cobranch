@@ -1,5 +1,5 @@
 // Tests of lib/releases.js, what the Console makes of a Helm release's data: how Helm's status of a revision draws,
-// which chart it names, its notes' lines and what a dry run would change. Run with `node --test web/console/tests/`.
+// which chart it names, its notes' lines, what a dry run would change and why a release shows no notes. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -13,7 +13,7 @@ class Element {
   append(...children) { this.children.push(...children); }
 }
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag) };
-const { changesSentence, chartOf, notesLines, releaseTone, releaseWord } = await import("../public/assets/lib/releases.js");
+const { changesSentence, chartOf, notesLines, releaseNoteText, releaseTone, releaseWord } = await import("../public/assets/lib/releases.js");
 
 test("releaseTone and releaseWord", async (t) => {
   const cases = [
@@ -58,4 +58,28 @@ test("changesSentence", async (t) => {
       want: "Would be uninstalled, with what Helm owns of the 2 objects it holds" },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(changesSentence(c.phrases), c.want));
+});
+
+test("releaseNoteText", async (t) => {
+  const site = { name: "site", namespace: "shop", uninstalled: false };
+  const cases = [
+    { name: "an uninstall Helm reported", r: { ...site, uninstalled: true, revision: 3, status: "uninstalled" }, state: "succeeded", ended: true,
+      want: "The commit no longer declares this root, so the delivery uninstalled its release." },
+    { name: "an uninstall of a release the cluster didn't hold", r: { ...site, uninstalled: true }, state: "succeeded", ended: true,
+      want: "The commit no longer declares this root, and the cluster held no release of it to uninstall." },
+    { name: "an uninstall Helm is at", r: { ...site, uninstalled: true }, state: "running", ended: false,
+      want: "Helm is at work on it; its revision, status and chart show here once it is done." },
+    { name: "a release Helm reported", r: { ...site, revision: 2, status: "deployed" }, state: "succeeded", ended: true, want: null },
+    { name: "a dry run of an install, which makes no revision", r: { ...site, changes: ["would be installed, as it isn't installed"] }, state: "succeeded",
+      ended: true, want: null },
+    { name: "a root waiting on others", r: site, state: "waiting", ended: false,
+      want: "Helm starts once the roots it depends on succeed; its revision, status and chart show here once it is done." },
+    { name: "a root that never started", r: site, state: "skipped", ended: true, want: "Helm never ran: the root didn't start." },
+    { name: "a delivery that ended while the root waited", r: site, state: "waiting", ended: true, want: "Helm never ran: the root didn't start." },
+    { name: "a root that failed before Helm reported", r: site, state: "failed", ended: true,
+      want: "Helm reported nothing: the root ended before it was done. Its log says why." },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(releaseNoteText(c.r, c.state, c.ended), c.want));
+  }
 });

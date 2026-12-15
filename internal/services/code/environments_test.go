@@ -266,6 +266,8 @@ func TestEnvironmentReleases(t *testing.T) {
 		{name: "another environment", viewer: func(f *fixture) code.Viewer { return f.max }, other: true, wantErr: repos.ErrNotFound},
 		{name: "a viewer who doesn't read the repository", viewer: func(f *fixture) code.Viewer { return f.nia }, wantErr: repos.ErrNotFound},
 		{name: "a visitor of a public repository reads none", viewer: func(*fixture) code.Viewer { return anonymous }, public: true},
+		{name: "a visitor of another environment", viewer: func(*fixture) code.Viewer { return anonymous }, public: true, other: true,
+			wantErr: repos.ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -282,7 +284,11 @@ func TestEnvironmentReleases(t *testing.T) {
 			if tt.other {
 				id = uuid.New()
 			}
-			got, err := f.service.EnvironmentReleases(context.Background(), tt.viewer(f), f.repo, id)
+			ctx := context.Background()
+			if tt.public {
+				ctx = auth.AsVisitor(ctx) // as the APIs serve a visitor, whose role reads no releases
+			}
+			got, err := f.service.EnvironmentReleases(ctx, tt.viewer(f), f.repo, id)
 			var names []string
 			for _, r := range got {
 				names = append(names, fmt.Sprintf("%s %d %s", r.Name, r.Revision, r.Status))

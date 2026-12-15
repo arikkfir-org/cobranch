@@ -243,7 +243,11 @@ func (s session) dryRun(ctx context.Context, req Request, last *release.Release,
 	if last == nil || last.Info.Status == rcommon.StatusUninstalled {
 		install := s.install(req, labels)
 		install.DryRunStrategy, install.TakeOwnership = action.DryRunServer, req.Adopt && req.Revision == 0
-		_, err = install.RunWithContext(ctx, chrt, values)
+		var tried any
+		tried, err = install.RunWithContext(ctx, chrt, values)
+		if made, ok := tried.(*release.Release); ok {
+			report = drafted(report, made)
+		}
 		report.Changes = []string{"would be installed, as " + reasons[0]}
 	} else {
 		upgrade := s.newUpgrade(req, labels)
@@ -276,7 +280,17 @@ func changes(lead string, reasons []string) []string {
 func described(report code.ReleaseReport, rel *release.Release) code.ReleaseReport {
 	report.Revision = rel.Version
 	if rel.Info != nil {
-		report.Status, report.Notes = string(rel.Info.Status), cut(rel.Info.Notes, code.MaxReleaseNotes)
+		report.Status = string(rel.Info.Status)
+	}
+	return drafted(report, rel)
+}
+
+// drafted is report with the name and version of the chart rel was made from and the notes Helm rendered from its
+// NOTES.txt, each cut to what the REST API takes, and no revision: what a dry run of an install knows, as it makes
+// none.
+func drafted(report code.ReleaseReport, rel *release.Release) code.ReleaseReport {
+	if rel.Info != nil {
+		report.Notes = cut(rel.Info.Notes, code.MaxReleaseNotes)
 	}
 	if rel.Chart != nil && rel.Chart.Metadata != nil {
 		report.Chart, report.ChartVersion = cut(rel.Chart.Metadata.Name, maxChangeLength), cut(rel.Chart.Metadata.Version, maxChangeLength)

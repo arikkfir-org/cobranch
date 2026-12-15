@@ -170,12 +170,15 @@ type releaseStep struct {
 	wantRevisions, wantObjects int
 }
 
-// TestDeliver installs a release, leaves it as it is while nothing differs, upgrades it when its values change or the
-// cluster drifts from it, says what it would do in a dry run, and uninstalls it, leaving its CRD.
+// TestDeliver says what a dry run of a first install would do, installs a release, leaves it as it is while nothing
+// differs, upgrades it when its values change or the cluster drifts from it, says what it would do in a dry run, and
+// uninstalls it, leaving its CRD.
 func TestDeliver(t *testing.T) {
 	f := newFixture(t)
 	hello, hi := map[string]any{"greeting": "hello"}, map[string]any{"greeting": "hi"}
 	steps := []releaseStep{
+		{name: "a dry run of the first install", values: hello, dryRun: true, wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be installed, as it isn't installed"}},
 		{name: "the first install", values: hello, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
 			wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
 		{name: "nothing differs", values: hello, revision: 1, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0",

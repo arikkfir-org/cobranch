@@ -2,6 +2,7 @@ package codetest
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/repos"
@@ -129,8 +131,12 @@ func (s *Store) EnvironmentObjects(ctx context.Context, repoID, environmentID uu
 	return s.Objects[environmentID], nil
 }
 
-// EnvironmentReleases lists the Helm releases an environment holds, as code.Store does.
+// EnvironmentReleases lists the Helm releases an environment holds, as code.Store does, and refuses a visitor, as
+// PostgreSQL refuses their role the table, which is closed to visitors.
 func (s *Store) EnvironmentReleases(ctx context.Context, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error) {
+	if auth.Visiting(ctx) {
+		return nil, errors.New("permission denied for table environment_releases")
+	}
 	if _, err := s.Environment(ctx, repoID, environmentID); err != nil {
 		return nil, err
 	}

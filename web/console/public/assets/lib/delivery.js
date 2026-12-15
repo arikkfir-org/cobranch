@@ -7,7 +7,7 @@ import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { logText } from "./logtext.js";
 import { principal } from "./principal.js";
-import { changesSentence, chartOf } from "./releases.js";
+import { changesSentence, chartOf, releaseNoteText } from "./releases.js";
 import { render } from "./router.js";
 import { duration } from "./runs.js";
 import { config, follows } from "./state.js";
@@ -145,22 +145,13 @@ function releaseCard(d, r) {
       rel.revision ? h("span", { class: "card-meta" }, "revision " + rel.revision) : null),
     h("div", { class: "facts" }, fact("Name", rel.name, true), fact("Namespace", rel.namespace, true), chart ? fact("Chart", chart, true) : null,
       changes.length ? fact("Would change", changesSentence(changes)) : null),
-    rel.notes ? [section("Notes", "NOTES.txt of revision " + rel.revision), notesLog(rel.notes)]
+    rel.notes ? [section("Notes", rel.revision ? "NOTES.txt of revision " + rel.revision : "NOTES.txt as an install would render it"), notesLog(rel.notes)]
       : releaseNote(d, r));
 }
 
-// releaseNote says why a Helm root's release shows no notes, where that needs saying: the delivery uninstalled it,
-// Helm is at work on it, or the root ended before Helm reported.
+// releaseNote is the note a Helm root's release card ends with when its release shows no notes, where that needs saying.
 function releaseNote(d, r) {
-  const rel = r.release;
-  const reported = rel.revision || rel.status || (rel.changes && rel.changes.length);
-  let text = null;
-  if (rel.status === "uninstalled") text = "The commit no longer declares this root, so the delivery uninstalled its release.";
-  else if (reported) return null;
-  else if (r.state === "waiting" && !ended(d)) text = "Helm starts once the roots it depends on succeed; its revision, status and chart show here once it is done.";
-  else if (r.state === "running" && !ended(d)) text = "Helm is at work on it; its revision, status and chart show here once it is done.";
-  else if (r.state === "skipped" || r.state === "waiting") text = "Helm never ran: the root didn't start.";
-  else text = "Helm reported nothing: the root ended before it was done. Its log says why.";
+  const text = releaseNoteText(r.release, r.state, ended(d));
   return text ? h("p", { class: "card-body card-note" }, text) : null;
 }
 
