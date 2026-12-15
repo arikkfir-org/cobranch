@@ -10,9 +10,9 @@ import { showSignIn } from "./sign-in.js";
 // with the request's token, /authorize/<token>. It names the app, where it is from and where it sends them back to,
 // and asks what it may do, read only or read and write, or, to an administrator (Authorize · Administrator), run the
 // installation too, and where, in all their organizations or only those they pick, which an app that runs the
-// installation never is; their answer goes to the Auth server, which sends them back to the app. A request the Auth server couldn't put to
-// them comes as /authorize?error=<code>&client=<its client ID>, and the page says why (Authorize · Can't ask). A
-// signed-out viewer signs in first, and comes back here.
+// installation never is; their answer goes to the Auth server, which sends them back to the app. A request the Auth
+// server couldn't put to them comes as /authorize?error=<code>&client=<its client ID>, and the page says why
+// (Authorize · Can't ask). A signed-out viewer signs in first, and comes back here.
 
 // path is the page's own path for a request, which a sign-in returns to.
 const path = (token) => "/authorize/" + encodeURIComponent(token);
@@ -114,7 +114,8 @@ function showConsent(token, request) {
     h("div", { class: "card" }, fact("App", name), fact("From", appHost(request.client.id)), fact("Sends you to", sendsTo(request.redirectURI)), whoFact()),
     onThisComputer(request.redirectURI) ? h("div", { class: "banner banner-warning", role: "note" }, icon("triangle-alert"),
       h("div", { class: "banner-text" }, h("p", {}, name + " gets your approval on this computer. Allow it only if you started it here just now."))) : null,
-    error, form, h("div", { class: "consent-actions consent-answer" }, deny, allow));
+    error, form, h("div", { class: "consent-actions consent-answer" }, deny, allow),
+    h("p", { class: "consent-note" }, "You can end its access at any time in your account, under Connected apps."));
 }
 
 // answer posts the viewer's answer to the Auth server, and answers where their browser goes next, or why it didn't

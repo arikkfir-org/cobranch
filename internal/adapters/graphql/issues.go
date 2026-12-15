@@ -95,7 +95,8 @@ func issueOf(i issues.Issue) *Issue {
 }
 
 func issueEvent(e issues.Event) *IssueEvent {
-	out := &IssueEvent{ID: e.ID.String(), Kind: e.Kind, Actor: issuePrincipal(e.Actor), At: e.At.UTC(), Changes: make([]*IssueChange, 0, len(e.Changes))}
+	out := &IssueEvent{ID: e.ID.String(), Kind: e.Kind, Actor: issuePrincipal(e.Actor), App: appOf(e.App), At: e.At.UTC(),
+		Changes: make([]*IssueChange, 0, len(e.Changes))}
 	for _, c := range e.Changes {
 		change := &IssueChange{Field: c.Field}
 		if c.From != "" {

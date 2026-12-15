@@ -86,10 +86,6 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
 - **A person sees and ends their grants** in their account, under Connected apps: each client, when it was approved and
   when it last acted. An organization's Owner sees which clients act in the organization.
 - **What Claude does is recorded as the person's,** with the client's name beside it in the activity.
-
-Not built yet, and coming in this slice's next change: Connected apps, where the person sees and ends their grants and an
-Owner sees the clients acting in the organization, and the client's name in the activity. Until then a grant ends when the
-app revokes its token, or when its refresh token goes unused for 30 days.
 - **The MCP server only points the way:** it answers `401` with the address of its protected resource metadata, which
   names the Auth server. It issues nothing and stores nothing.
 - **Clients find the Auth server's metadata** at `/.well-known/oauth-authorization-server` followed by the Auth server's
@@ -155,15 +151,15 @@ The MCP server keeps nothing between calls, so any replica answers any call.
   of data, and anything else in base64 as `data`, beside the image itself for an image.
 - **A refusal is a tool error Claude can act on:** the API problem's `code` and detail, such as `branch.not_ready` with
   what the merge still needs. An object the key can't see is `not_found`, as in REST.
-- **Writes carry the version they were decided on.** A result carries its answer's ETag as `etag`, as REST's `ETag`
+- **Writes carry the version they were decided on.** A result carries its answer's ETag as `etag`, as the API's `ETag`
   header gives it. A tool that changes an object takes that `etag` as `ifMatch`, or the object's bare version where its
-  ETag is that number, and a stale one is refused, as `If-Match` is in REST. Where REST refuses a change without
+  ETag is that number, and a stale one is refused, as `If-Match` is in the API. Where the API refuses a change without
   `If-Match`, the tool requires `ifMatch`.
 - **Tools say what they do:** each is marked read-only, changing or destructive, so Claude's own tool permissions can
   ask before a merge or a delete.
 - **Every tool is listed to every caller.** Whether a call is allowed is decided when it is made, by the caller's
   grants.
-- **Traced and counted** like every workload: a span per tool call, carried on to the REST request.
+- **Traced and counted** like every workload: a span per tool call, carried on to the API request.
 
 ## Working a branch
 

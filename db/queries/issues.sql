@@ -97,9 +97,10 @@ FROM issues i JOIN agent_tasks t ON t.issue_id = i.id AND t.agent_id = i.assigne
 WHERE i.id = ANY (@issue_ids::uuid[])
 ORDER BY i.id, t.created_at DESC, t.id DESC;
 
--- IssueEvents lists an issue's activity, oldest first, with the display names of those who acted.
+-- IssueEvents lists an issue's activity, oldest first, with the display names of those who acted and the apps they
+-- acted through.
 -- name: IssueEvents :many
-SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name, p.username AS actor_username
+SELECT e.id, e.kind, e.at, e.details, e.actor_id, p.display_name AS actor_name, p.username AS actor_username, e.client_id, e.client_name
 FROM events e LEFT JOIN principals p ON p.id = e.actor_id
 WHERE e.subject_id = @issue_id AND e.kind LIKE 'issue.%'
 ORDER BY e.seq;

@@ -21,7 +21,8 @@ SELECT a.id, a.at::timestamptz AS at, a.kind::text AS kind, a.actor_id, coalesce
     a.delivery_state::text AS delivery_state, coalesce(env.branch, '')::text AS environment_branch,
     a.mirror_url::text AS mirror_url, a.mirror_drifted_ref_count::int AS mirror_drifted_ref_count, a.mirror_sync_result::text AS mirror_sync_result,
     a.mirror_reason::text AS mirror_reason,
-    coalesce(a.restored_branch_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS restored_branch_id
+    coalesce(a.restored_branch_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS restored_branch_id,
+    coalesce(a.client_id, '')::text AS client_id, coalesce(a.client_name, '')::text AS client_name
 FROM (
     SELECT e.id, e.at, e.kind, e.actor_id,
         CASE WHEN e.kind IN ('review.submitted', 'mirror.drifted', 'mirror.failed') THEN (e.details ->> 'repo')::uuid ELSE e.subject_id END AS repo_id,
@@ -36,11 +37,12 @@ FROM (
         CASE WHEN e.kind <> 'mirror.drifted' THEN '' WHEN coalesce((e.details ->> 'repaired')::boolean, false) THEN 'synced'
             WHEN coalesce((e.details ->> 'paused')::boolean, false) THEN 'waiting' ELSE 'failed' END AS mirror_sync_result,
         CASE WHEN e.kind = 'mirror.failed' THEN coalesce(e.details ->> 'reason', '') ELSE '' END AS mirror_reason,
-        (e.details ->> 'restoredBranchID')::uuid AS restored_branch_id
+        (e.details ->> 'restoredBranchID')::uuid AS restored_branch_id, e.client_id, e.client_name
     FROM events e
     WHERE e.org_id = $1 AND e.kind IN ('repo.pushed', 'repo.created', 'review.submitted', 'branch.deleted', 'mirror.drifted', 'mirror.failed')
     UNION ALL
-    SELECT d.id, d.ended_at, 'delivery.ended', t.target_id, d.repo_id, NULL, 0, d.sha, '', NULL, d.number, d.kind, d.state, d.environment_id, '', 0, '', '', NULL
+    SELECT d.id, d.ended_at, 'delivery.ended', t.target_id, d.repo_id, NULL, 0, d.sha, '', NULL, d.number, d.kind, d.state, d.environment_id, '', 0, '', '', NULL,
+        NULL, NULL
     FROM deliveries d JOIN environments t ON t.id = d.environment_id
     WHERE d.org_id = $1 AND d.ended_at IS NOT NULL AND d.kind <> 'resync' AND d.state IN ('succeeded', 'failed')
 ) a
@@ -90,6 +92,8 @@ type OrganizationActivityRow struct {
 	MirrorSyncResult      string
 	MirrorReason          string
 	RestoredBranchID      uuid.UUID
+	ClientID              string
+	ClientName            string
 }
 
 // OrganizationActivity lists, newest first, at most lim of what happened in the organization's repositories of
@@ -100,7 +104,7 @@ type OrganizationActivityRow struct {
 // of repositories created, and of mirrors that found refs someone else wrote or began to fail, with the
 // remote and what the event says of it, a drift how the sync that found it ended; and its deliveries that ended,
 // succeeded or failed, but those that applied a render again, as their environment's target, with their environment's
-// branch. Each with who acted and the repository.
+// branch. Each with who acted, the app they acted through, if any, and the repository.
 func (q *Queries) OrganizationActivity(ctx context.Context, arg OrganizationActivityParams) ([]OrganizationActivityRow, error) {
 	rows, err := q.db.Query(ctx, organizationActivity,
 		arg.OrgID,
@@ -141,6 +145,8 @@ func (q *Queries) OrganizationActivity(ctx context.Context, arg OrganizationActi
 			&i.MirrorSyncResult,
 			&i.MirrorReason,
 			&i.RestoredBranchID,
+			&i.ClientID,
+			&i.ClientName,
 		); err != nil {
 			return nil, err
 		}

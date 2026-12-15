@@ -134,6 +134,8 @@ type OAuthStore interface {
 	// RefreshOAuthGrant marks refresh token tokenHash used at usedAt and gives grant grantID tokens: once, ErrTokenUsed
 	// after.
 	RefreshOAuthGrant(ctx context.Context, tokenHash []byte, grantID uuid.UUID, usedAt time.Time, tokens []IssuedOAuthToken) error
+	// OAuthGrants lists the grants principalID gave apps, newest first.
+	OAuthGrants(ctx context.Context, principalID uuid.UUID) ([]OAuthGrant, error)
 	// EndOAuthGrant ends grant id of principalID, as them, its tokens with it; ErrNotFound when they hold no such grant.
 	EndOAuthGrant(ctx context.Context, principalID, id uuid.UUID) error
 	// DeleteExpiredOAuth deletes the requests, codes and tokens that expired before now, and the grants they leave with

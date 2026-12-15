@@ -192,7 +192,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	chatHub, orgHub, changeHub := hubs(ctx, a, pool)
 	codeService.WithNotifier(changeHub)
 	agentStore := postgres.NewAgentStore(pool)
-	agentService := agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changeHub)
+	agentService := agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changeHub).WithMarkdown(renderer)
 	mirrorStore := postgres.NewMirrorStore(pool)
 	publicationService := publication.NewService(postgres.NewPublicationStore(pool), authorizer).WithNotifier(changeHub)
 	return services{sessions: authService, organizations: orgs.NewService(orgStore, authorizer).WithLimits(quotas).WithNotifier(orgHub).WithChanges(changeHub).

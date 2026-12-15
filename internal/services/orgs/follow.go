@@ -10,8 +10,9 @@ import (
 	"cobranch.dev/internal/services/live"
 )
 
-// WithChanges has the service's followers read an organization's members, invitations, join requests, roles and API
-// keys again as soon as n says something of the organization's changed; without it, they read them once a minute.
+// WithChanges has the service's followers read an organization's members, invitations, join requests, roles, API
+// keys and connected apps again as soon as n says something of the organization's changed; without it, they read them
+// once a minute.
 func (s *Service) WithChanges(n live.Notifier) *Service {
 	s.changes = n
 	return s
@@ -46,6 +47,13 @@ func (s *Service) FollowRoles(ctx context.Context, v Viewer, orgID uuid.UUID) (<
 // until ctx ends or a read fails, and then closes the channel. Settings · API keys follows them.
 func (s *Service) FollowAPIKeys(ctx context.Context, v Viewer, orgID uuid.UUID) (<-chan []APIKey, error) {
 	return followOrg(ctx, s, "orgs.Service.FollowAPIKeys", orgID, func(ctx context.Context) ([]APIKey, error) { return s.APIKeys(ctx, v, orgID) })
+}
+
+// FollowConnectedApps sends the apps that act in the organization as its members, as ConnectedApps lists them, at
+// once, then again each time a grant that reaches it changes or is used, until ctx ends or a read fails, and then
+// closes the channel. Settings · Connected apps follows them this way.
+func (s *Service) FollowConnectedApps(ctx context.Context, v Viewer, orgID uuid.UUID) (<-chan []ConnectedApp, error) {
+	return followOrg(ctx, s, "orgs.Service.FollowConnectedApps", orgID, func(ctx context.Context) ([]ConnectedApp, error) { return s.ConnectedApps(ctx, v, orgID) })
 }
 
 // followOrg follows what read lists of the organization, under a span of name, reading again whenever the service's

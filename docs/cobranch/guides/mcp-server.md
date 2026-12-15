@@ -6,11 +6,11 @@ Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or a
 sequenceDiagram
   participant Claude
   participant MCP as MCP server
-  participant REST as REST API
+  participant API as REST API, or Admin API for the Back-office's tools
   participant Git as Git server
   Claude->>MCP: a tool call, Authorization: Bearer <API key>
-  MCP->>REST: the same call, with the same key
-  REST-->>MCP: the answer, or the problem
+  MCP->>API: the same call, with the same key
+  API-->>MCP: the answer, or the problem
   MCP-->>Claude: the same answer
   Claude->>Git: git clone, git push (the key as the password)
 ```
@@ -48,7 +48,9 @@ In Claude's apps, add a custom connector with the MCP server's URL and no creden
 | What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do, but run the installation. Read, write and run the installation, which only administrators are offered: it also runs the installation through the Back-office's tools. Whichever you pick, it never manages your tokens, keys, sessions or apps |
 | Where | All your organizations, including those you join later, or only the ones you pick. An app that runs the installation acts in all of them |
 
-Claude then acts as you, and what it does is recorded as yours. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.
+Claude then acts as you, and what it does is recorded as yours, with the app's name beside yours in the activity. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.
+
+Your account lists the apps that act as you under Connected apps: where each comes from, what it may do and where, when you approved it and when it last acted. End access stops one at once: its tokens stop working, and it has to ask you again. An organization's Owners see, under its settings, Connected apps, which apps act in it and for whom.
 
 ## With an API key, in Claude's apps
 
@@ -153,15 +155,16 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `invite_member`, `list_invitations`, `cancel_invitation` | Invites an email address; the invitations that wait; cancels one |
 | `list_my_invitations`, `accept_invitation`, `decline_invitation` | The caller's invitations; joins through one or declines it |
 | `request_to_join`, `list_join_requests`, `approve_join_request`, `decline_join_request`, `list_my_join_requests` | Asks to join; the requests that wait; approves or declines one; the caller's own |
+| `list_organization_connected_apps` | The apps that act in it as its members, with who let each in |
 | `list_api_keys`, `create_api_key`, `delete_api_key` | An organization's API keys with their roles and secrets; makes one, answering its secret once; deletes one |
 | `grant_api_key_role`, `revoke_api_key_role`, `rotate_api_key`, `revoke_api_key_secret` | Gives or takes a key's role; gives it a new secret beside the old; revokes a secret |
 | `update_me`, `check_username` | Changes the caller's username, freeing their old one at once; whether a person or an agent holds a username, without saying who |
 | `get_principal` | Who holds a username, such as one an @mention names, with the organizations it belongs to that the caller reads |
 | `get_my_preferences`, `update_my_preferences`, `get_my_usage` | The caller's preferences, such as the Console's theme; changes them; what the caller takes of their own limits |
-| `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens and SSH keys; ends a session; revokes a token |
+| `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_connected_apps`, `end_my_connected_app`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens, connected apps and SSH keys; ends a session; revokes a token; ends an app's access |
 | `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |
 
-Each takes the permission the REST API's operation takes, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
+Each takes the permission its operation takes in the REST API, or in the Admin API for the Back-office's tools, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
 
 ### Repository settings, secrets and mirrors
 
@@ -265,10 +268,10 @@ The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `r
 | `401` when connecting | The request carries no bearer token, something that is neither an API key, a personal token nor an OAuth access token, or one that is unknown, expired or revoked. With `urls.auth`, the answer tells the client where to sign in. |
 | Cobranch can't ask you about this app | The app's client document couldn't be read, or doesn't list the address the app asked to send you back to. Nothing was shared. |
 | `organization.not_found` or `repository.not_found` signed in with OAuth | You allowed the app only in other organizations, so this one is hidden from it. Sign in again to choose otherwise. |
-| `auth.forbidden` signed in with OAuth | You may not do it yourself, or it is the installation's administration, which an app never does. |
+| `auth.forbidden` signed in with OAuth | You may not do it yourself, or it is the installation's administration, which an app does only where an administrator allowed it to run the installation. |
 | `app.forbidden` signed in with OAuth | The app asked to end one of your sessions or tokens, which an app never does. |
-| `app.read_only` signed in with OAuth | You allowed read only, so the app changes nothing. Sign in again to allow read and write. |
+| `app.read_only` signed in with OAuth | You allowed read only, so the app changes nothing. Sign in again to allow read and write, or, an administrator, read, write and run the installation. |
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
-| A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
+| A tool's error with a `code` | The API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
 | A tool's error with `precondition.failed` | The object changed since the read whose `etag` the call passed as `ifMatch`: read it again, and decide again. |

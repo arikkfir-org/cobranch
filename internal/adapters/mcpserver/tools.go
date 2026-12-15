@@ -312,6 +312,8 @@ var organizationTools = []Tool{
 		Description: "Makes a requester a member, with the membership role or another; takes org.members.manage, and a role other than the membership role takes org.grants.manage and every permission of the role too."},
 	{Name: "decline_join_request", Operation: "declineJoinRequest", Description: "Declines a request to join that waits; takes org.members.manage."},
 	{Name: "list_my_join_requests", Operation: "listMyJoinRequests", Description: "The caller's requests to join organizations that still wait, oldest first."},
+	{Name: "list_organization_connected_apps", Operation: "listOrganizationConnectedApps",
+		Description: "The apps that act in an organization as its members, newest first, each with its person, what it may do, when they approved it and when it last acted; takes org.principals.manage. Only the member who let an app in ends it."},
 	// API keys: an organization's principals for scripts and services, which only a person makes or changes.
 	{Name: "list_api_keys", Operation: "listAPIKeys", Description: "An organization's API keys by name, each with its roles and secrets; takes org.principals.manage."},
 	{Name: "create_api_key", Operation: "createAPIKey",
@@ -342,6 +344,10 @@ var organizationTools = []Tool{
 	{Name: "list_my_tokens", Operation: "listMyTokens", Description: "The caller's personal tokens that are not revoked, expired ones too, newest first."},
 	{Name: "revoke_my_token", Operation: "revokeMyToken", Description: "Revokes one of the caller's personal tokens, so every call with it fails."},
 	{Name: "list_my_ssh_keys", Operation: "listMySSHKeys", Description: "The SSH keys the caller pushes and fetches with, newest first."},
+	{Name: "list_my_connected_apps", Operation: "listMyConnectedApps",
+		Description: "The apps the caller let act as them through OAuth, newest first, each with what it may do, where, when they approved it and when it last acted."},
+	{Name: "end_my_connected_app", Operation: "endMyConnectedApp",
+		Description: "Ends the access the caller gave an app, whose tokens stop working at once; an app signed in with OAuth ends none, its own included."},
 	// The installation.
 	{Name: "get_home", Operation: "getHome",
 		Description: "The installation's home as the caller sees it: the repositories they read through a grant of their own, and public ones, each group latest pushed first."},

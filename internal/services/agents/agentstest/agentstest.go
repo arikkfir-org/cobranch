@@ -293,7 +293,7 @@ func (s *Store) Tasks(_ context.Context, orgID uuid.UUID, f agents.TaskFilter, r
 			(t.RepoID == uuid.Nil || slices.Contains(readable, t.RepoID)) && !slices.Contains(hidden, t.Kind) &&
 			(f.Before == 0 || t.Number < f.Before)
 		if match && len(out) < limit {
-			out = append(out, s.spending(t))
+			out = append(out, s.read(t))
 		}
 	}
 	return out, nil
@@ -312,7 +312,14 @@ func (s *Store) Task(_ context.Context, orgID uuid.UUID, number int64) (agents.T
 	if i < 0 {
 		return agents.Task{}, orgs.ErrNotFound
 	}
-	return s.spending(s.tasks[i]), nil
+	return s.read(s.tasks[i]), nil
+}
+
+// read is task t as a read answers it: with its agent's cap and its organization's slug from OrgSlugs.
+func (s *Store) read(t agents.Task) agents.Task {
+	t = s.spending(t)
+	t.OrgSlug = s.OrgSlugs[t.OrgID]
+	return t
 }
 
 // TaskByID finds a task by its ID, with its organization's slug from OrgSlugs, its agent's instructions and email, and
