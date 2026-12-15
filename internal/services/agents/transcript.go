@@ -254,5 +254,9 @@ func (s *Service) Append(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 		return Entry{}, false, recordFailure(span, "appending to the transcript", err)
 	}
 	out, created, err := s.store.Append(ctx, v.ID, t.ID, e, change)
-	return out, created, recordFailure(span, "appending to the transcript", err)
+	if err != nil {
+		return Entry{}, false, recordFailure(span, "appending to the transcript", err)
+	}
+	entries := []Entry{out}
+	return entries[0], created, recordFailure(span, "rendering the entry", s.renderEntries(ctx, t, entries))
 }

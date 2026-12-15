@@ -46,12 +46,12 @@ func TestTaskSummaryHTML(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.store.OrgSlugs[f.org] = "acme"
-	f.service.WithMarkdown(markdown{orgID: f.org})
 	scout := f.agent(t, f.olive, "Scout")
 	done, failed, broken := f.assign(t, f.mel, scout, "Tidy up", uuid.Nil), f.assign(t, f.mel, scout, "Sweep", uuid.Nil), f.assign(t, f.mel, scout, "Mop", uuid.Nil)
 	ended(t, f, done, "Tidied **all** of it")
 	ended(t, f, failed, "")
 	ended(t, f, broken, "fail")
+	f.service.WithMarkdown(markdown{orgID: f.org})
 	page := "agents/" + scout.ID.String() + "/tasks/"
 	tests := []struct {
 		name    string
@@ -124,6 +124,34 @@ func TestTranscriptHTML(t *testing.T) {
 				if e.HTML != tt.want[i] {
 					t.Errorf("entry %d HTML = %q, want %q", e.Seq, e.HTML, tt.want[i])
 				}
+			}
+		})
+	}
+}
+
+func TestAppendHTML(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.store.OrgSlugs[f.org] = "acme"
+	f.service.WithMarkdown(markdown{orgID: f.org})
+	scout := f.agent(t, f.olive, "Scout")
+	task := f.assign(t, f.mel, scout, "Tidy up", uuid.Nil)
+	f.store.SetState(f.org, task.Number, agents.TaskRunning)
+	page := "acme agents/" + scout.ID.String() + "/tasks/1: "
+	tests := []struct {
+		name  string
+		entry agents.Entry
+		want  string
+	}{
+		{name: "a turn's text, rendered", entry: agents.Entry{Seq: 1, Kind: agents.EntryTurn, Body: json.RawMessage(`{"text":"On **it**"}`)}, want: "<p>" + page + "On **it**</p>"},
+		{name: "the same turn again, rendered as it was", entry: agents.Entry{Seq: 1, Kind: agents.EntryTurn, Body: json.RawMessage(`{"text":"On **it**"}`)}, want: "<p>" + page + "On **it**</p>"},
+		{name: "a summary, rendered", entry: agents.Entry{Seq: 2, Kind: agents.EntryState, Body: json.RawMessage(`{"state":"succeeded","summary":"Tidied"}`)}, want: "<p>" + page + "Tidied</p>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, _, err := f.service.Append(working(context.Background(), task), agentViewer(task), f.org, task.Number, tt.entry)
+			if err != nil || got.HTML != tt.want {
+				t.Errorf("Append() = %q, %v; want %q", got.HTML, err, tt.want)
 			}
 		})
 	}

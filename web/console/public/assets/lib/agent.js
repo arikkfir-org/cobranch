@@ -271,12 +271,15 @@ function factsCard(a, providers, report) {
 }
 
 // activityCard is what happened to agent a's latest tasks, the newest five events, each cut to three lines, with the
-// whole of it on hover; a finished task's summary is its Markdown rendered, run into one paragraph.
+// whole of it on hover; a finished task's summary is its Markdown rendered, run into one paragraph, and its text on hover.
 function activityCard(a, tasks) {
   const latest = events(tasks).slice(0, 5);
-  const parts = (e) => e.kind === "succeeded" && e.task.summaryHTML ? [verbs[e.kind] + " #" + e.task.number + ": ", ...messageBody(e.task.summaryHTML)]
+  const rendered = (e) => e.kind === "succeeded" && e.task.summaryHTML;
+  const parts = (e) => rendered(e) ? [verbs[e.kind] + " #" + e.task.number + ": ", ...messageBody(e.task.summaryHTML)]
     : eventParts(e, true, (p) => principal(p, { machine: e.task.kind === "job" }));
-  const event = (e) => h("span", { class: "fact-row-clamp chat-message-body", title: eventText(e, true) }, parts(e));
+  const said = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent.replace(/\s+/g, " ").trim();
+  const title = (e) => rendered(e) ? verbs[e.kind] + " #" + e.task.number + ": " + said(e.task.summaryHTML) : eventText(e, true);
+  const event = (e) => h("span", { class: "fact-row-clamp chat-message-body", title: title(e) }, parts(e));
   return card("Activity", "", latest.length ? h("div", { class: "agent-facts agent-activity" }, latest.map((e) => fact(since(e.at), event(e))))
     : emptyState("activity", "No activity yet", a.name + " has not run a task."));
 }
