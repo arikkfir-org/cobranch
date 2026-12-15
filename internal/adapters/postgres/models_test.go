@@ -83,12 +83,10 @@ func TestAgentModelStore(t *testing.T) {
 	if _, err := f.a.SetModel(ctx, f.olivia, f.acme.ID, f.scout.ID, 1, "openai", "a-model"); !errors.As(err, &verr) || verr.Code != "agent.provider_invalid" {
 		t.Errorf("SetModel(openai) = %v, want agent.provider_invalid", err)
 	}
-	if _, err := f.a.SetModel(ctx, f.olivia, f.acme.ID, f.scout.ID, 1, "anthropic", "a-model"); !errors.As(err, &verr) || verr.Code != "agent.model_invalid" {
-		t.Errorf("SetModel() of a model the organization hasn't added = %v, want agent.model_invalid", err)
+	if _, err := f.a.SetModel(ctx, f.olivia, f.acme.ID, f.scout.ID, 1, "anthropic", "a-model"); !errors.As(err, &verr) || verr.Code != "agent.model_unknown" {
+		t.Errorf("SetModel() of a model the catalog lacks = %v, want agent.model_unknown", err)
 	}
-	if _, _, err := f.a.PutModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", agents.ModelInput{}, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
+	catalogued(t, f.pool, listed("anthropic", "a-model", 3_000_000, 15_000_000))
 	a, err := f.a.SetModel(ctx, f.olivia, f.acme.ID, f.scout.ID, 1, "anthropic", "a-model")
 	if err != nil || a.Provider != "anthropic" || a.Model != "a-model" || a.Version != 2 || len(a.Grants) != 2 {
 		t.Fatalf("SetModel() = %+v, %v", a, err)
@@ -105,8 +103,14 @@ func TestAgentModelStore(t *testing.T) {
 	if err := f.a.RemoveModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", 2); !errors.Is(err, agents.ErrChanged) {
 		t.Errorf("RemoveModelProvider() from a stale version = %v, want %v", err, agents.ErrChanged)
 	}
+	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.a.RemoveModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", 1); err != nil {
 		t.Fatalf("RemoveModelProvider() = %v", err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM organizations WHERE id = $1 AND default_model IS NOT NULL", f.acme.ID); n != 0 {
+		t.Error("Acme keeps a default model of the provider it removed")
 	}
 	if err := f.a.RemoveModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", agents.AnyVersion); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("RemoveModelProvider() again = %v, want %v", err, orgs.ErrNotFound)

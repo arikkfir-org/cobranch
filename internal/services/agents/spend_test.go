@@ -2,8 +2,8 @@ package agents_test
 
 import (
 	"context"
+	"fmt"
 	"math"
-	"strings"
 	"testing"
 	"time"
 
@@ -68,7 +68,7 @@ func TestUSDString(t *testing.T) {
 
 func TestCost(t *testing.T) {
 	t.Parallel()
-	priced := agents.PricesPerMillion(3_000_000, 15_000_000) // $3 and $15 a million tokens
+	priced := agents.PricesPerMillion(agents.ListPrices{Input: 3_000_000, Output: 15_000_000}) // $3 and $15 a million tokens
 	tests := []struct {
 		name          string
 		prices        agents.Prices
@@ -79,11 +79,12 @@ func TestCost(t *testing.T) {
 		{name: "a million of each", prices: priced, input: 1_000_000, output: 1_000_000, want: 18_000_000},
 		{name: "a call", prices: priced, input: 12_000, output: 800, want: 48_000},
 		{name: "a token rounds up", prices: priced, input: 1, want: 3},
-		{name: "a part of a millionth rounds up", prices: agents.PricesPerMillion(1, 0), input: 1, want: 1},
+		{name: "a part of a millionth rounds up", prices: agents.PricesPerMillion(agents.ListPrices{Input: 1}), input: 1, want: 1},
 		{name: "unpriced", prices: agents.Prices{}, input: 1_000_000, output: 1_000_000, want: 0},
-		{name: "the most", prices: agents.PricesPerMillion(agents.MaxPrice, agents.MaxPrice), input: agents.MaxTokens,
-			output: agents.MaxTokens, want: 2_000_000_000_000},
-		{name: "past what an amount holds", prices: agents.PricesPerMillion(math.MaxInt64, 0), input: math.MaxInt64, want: math.MaxInt64},
+		{name: "the most", prices: agents.PricesPerMillion(agents.ListPrices{Input: 10_000_000_000, Output: 10_000_000_000}),
+			input: agents.MaxTokens, output: agents.MaxTokens, want: 2_000_000_000_000},
+		{name: "past what an amount holds", prices: agents.PricesPerMillion(agents.ListPrices{Input: math.MaxInt64}), input: math.MaxInt64,
+			want: math.MaxInt64},
 	}
 	for _, tt := range tests {
 		u := agents.Usage{InputTokens: tt.input, OutputTokens: tt.output}
@@ -93,122 +94,137 @@ func TestCost(t *testing.T) {
 	}
 }
 
-func TestPutModel(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
+// priced connects provider anthropic, with the catalog holding models of it, each listed, and answers the secret that
+// holds anthropic's key.
+func (f *fixture) priced(t *testing.T, models ...agents.Model) uuid.UUID {
+	t.Helper()
 	key, _, _ := f.withProviders()
-	ctx := context.Background()
-	if _, _, err := f.service.SetModelProvider(ctx, f.olive, f.org, "anthropic", key, agents.NoVersion); err != nil {
+	if _, _, err := f.service.SetModelProvider(context.Background(), f.olive, f.org, "anthropic", key, agents.NoVersion); err != nil {
 		t.Fatal(err)
 	}
-	priced := agents.ModelInput{InputPrice: 3_000_000, OutputPrice: 15_000_000}
+	for _, m := range models {
+		m.OrgID, m.Provider = f.org, "anthropic"
+		f.store.AddModel(m)
+	}
+	return key
+}
+
+func TestModels(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	f.priced(t, agents.Model{Name: "a-model", Prices: agents.ListPrices{Input: 3_000_000, CacheRead: 300_000, Output: 15_000_000}},
+		agents.Model{Name: "b-model"}, agents.Model{Name: "c-model"})
+	f.store.AddModel(agents.Model{Provider: "openai", Name: "gpt-model"})
+	scout := f.agent(t, f.olive, "Scout")
+	if _, err := f.service.SetModel(ctx, f.olive, f.org, scout.ID, "anthropic", "b-model", agents.AnyVersion); err != nil {
+		t.Fatal(err)
+	}
+	f.store.Unlist("anthropic", "b-model")
+	f.store.Unlist("anthropic", "c-model")
+	list, err := f.service.Models(ctx, f.max, f.org)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, m := range list {
+		got = append(got, fmt.Sprintf("%s/%s listed=%t agents=%d", m.Provider, m.Name, m.Listed, len(m.Agents)))
+	}
+	if want := "[anthropic/a-model listed=true agents=0 anthropic/b-model listed=false agents=1]"; fmt.Sprint(got) != want {
+		t.Errorf("Models() = %v; want %s: of the providers connected, listed or with agents on it", got, want)
+	}
+	if list[0].Prices.CacheRead != 300_000 {
+		t.Errorf("Models() = %+v; want a-model's prices", list[0])
+	}
+	if _, err := f.service.Model(ctx, f.max, f.org, "anthropic", "c-model"); !is(err, orgs.ErrNotFound) {
+		t.Errorf("Model() of one unlisted that no agent runs on = %v, want it not found", err)
+	}
+	if _, err := f.service.Models(ctx, f.nia, f.org); !is(err, orgs.ErrNotFound) {
+		t.Errorf("Models() as an outsider = %v, want it not found", err)
+	}
+}
+
+func TestSetDefaultModel(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	f.priced(t, agents.Model{Name: "a-model"}, agents.Model{Name: "b-model"}, agents.Model{Name: "c-model"})
+	f.store.AddModel(agents.Model{Provider: "openai", Name: "gpt-model"})
+	scout := f.agent(t, f.olive, "Scout")
+	if _, err := f.service.SetModel(ctx, f.olive, f.org, scout.ID, "anthropic", "c-model", agents.AnyVersion); err != nil {
+		t.Fatal(err)
+	}
+	f.store.Unlist("anthropic", "c-model")
 	tests := []struct {
-		name            string
-		viewer          agents.Viewer
-		provider, model string
-		in              agents.ModelInput
-		version         int64
-		want            error
-		wantCreated     bool
-		wantVersion     int64
+		name        string
+		viewer      agents.Viewer
+		model       string
+		isDefault   bool
+		version     int64
+		want        error
+		wantDefault string
 	}{
-		{name: "add", viewer: f.olive, provider: " anthropic ", model: " a-model ", in: priced, version: agents.NoVersion, wantCreated: true, wantVersion: 1},
-		{name: "add again", viewer: f.olive, provider: "anthropic", model: "a-model", in: priced, version: agents.NoVersion, want: agents.ErrChanged},
-		{name: "change at its version", viewer: f.olive, provider: "anthropic", model: "a-model", in: priced, version: 1, wantVersion: 2},
-		{name: "change from a stale version", viewer: f.olive, provider: "anthropic", model: "a-model", in: priced, version: 1, want: agents.ErrChanged},
-		{name: "change at any version", viewer: f.olive, provider: "anthropic", model: "a-model", in: priced, version: agents.AnyVersion, wantVersion: 3},
-		{name: "change one not added", viewer: f.olive, provider: "anthropic", model: "b-model", in: priced, version: agents.AnyVersion, want: agents.ErrChanged},
-		{name: "a provider the organization hasn't added", viewer: f.olive, provider: "openai", model: "a-model", in: priced, version: agents.NoVersion,
-			want: invalid("model.provider_invalid")},
-		{name: "without a provider", viewer: f.olive, model: "a-model", in: priced, version: agents.NoVersion, want: invalid("model.name_invalid")},
-		{name: "a name too long", viewer: f.olive, provider: "anthropic", model: strings.Repeat("m", agents.MaxModel+1), in: priced, version: agents.NoVersion,
-			want: invalid("model.name_invalid")},
-		{name: "without a name", viewer: f.olive, provider: "anthropic", in: priced, version: agents.NoVersion, want: invalid("model.name_invalid")},
-		{name: "a price past the most", viewer: f.olive, provider: "anthropic", model: "b-model", in: agents.ModelInput{InputPrice: agents.MaxPrice + 1},
-			version: agents.NoVersion, want: invalid("model.price_invalid")},
-		{name: "a price below 0", viewer: f.olive, provider: "anthropic", model: "b-model", in: agents.ModelInput{OutputPrice: -1},
-			version: agents.NoVersion, want: invalid("model.price_invalid")},
-		{name: "unpriced", viewer: f.olive, provider: "anthropic", model: "b-model", version: agents.NoVersion, wantCreated: true, wantVersion: 1},
-		{name: "as a steward, without org.manage", viewer: f.stu, provider: "anthropic", model: "c-model", in: priced, version: agents.NoVersion,
+		{name: "at its version", viewer: f.olive, model: "a-model", isDefault: true, version: 1, wantDefault: "a-model"},
+		{name: "from a stale version", viewer: f.olive, model: "b-model", isDefault: true, version: 2, want: agents.ErrChanged,
+			wantDefault: "a-model"},
+		{name: "another, at any version", viewer: f.olive, model: "b-model", isDefault: true, version: agents.AnyVersion,
+			wantDefault: "b-model"},
+		{name: "not one that isn't", viewer: f.olive, model: "a-model", version: agents.AnyVersion, wantDefault: "b-model"},
+		{name: "not the one that is", viewer: f.olive, model: "b-model", version: agents.AnyVersion},
+		{name: "one the catalog no longer lists", viewer: f.olive, model: "c-model", isDefault: true, version: agents.AnyVersion,
+			want: invalid("model.unlisted")},
+		{name: "one the catalog lacks", viewer: f.olive, model: "d-model", isDefault: true, version: agents.AnyVersion,
+			want: orgs.ErrNotFound},
+		{name: "as a steward, without org.manage", viewer: f.stu, model: "a-model", isDefault: true, version: agents.AnyVersion,
 			want: auth.ErrForbidden},
-		{name: "as an outsider", viewer: f.nia, provider: "anthropic", model: "c-model", in: priced, version: agents.NoVersion, want: orgs.ErrNotFound},
+		{name: "as an outsider", viewer: f.nia, model: "a-model", isDefault: true, version: agents.AnyVersion, want: orgs.ErrNotFound},
 	}
 	for _, tt := range tests {
-		m, created, err := f.service.PutModel(ctx, tt.viewer, f.org, tt.provider, tt.model, tt.in, tt.version)
+		m, err := f.service.SetDefaultModel(ctx, tt.viewer, f.org, "anthropic", tt.model, tt.isDefault, agents.AtVersion(tt.version))
 		if !is(err, tt.want) {
-			t.Fatalf("%s: PutModel() = %v, want %v", tt.name, err, tt.want)
+			t.Fatalf("%s: SetDefaultModel() = %v, want %v", tt.name, err, tt.want)
 		}
-		if err == nil && (created != tt.wantCreated || m.Version != tt.wantVersion || m.Provider != "anthropic" || m.InputPrice != tt.in.InputPrice ||
-			m.OutputPrice != tt.in.OutputPrice) {
-			t.Errorf("%s: PutModel() = %+v, %v", tt.name, m, created)
+		if err == nil && m.IsDefault != tt.isDefault {
+			t.Errorf("%s: SetDefaultModel() = %+v", tt.name, m)
 		}
+		list, err := f.service.Models(ctx, f.max, f.org)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defaults := ""
+		for _, m := range list {
+			if m.IsDefault {
+				defaults += m.Name
+			}
+		}
+		if defaults != tt.wantDefault {
+			t.Errorf("%s: the default is %q, want %q", tt.name, defaults, tt.wantDefault)
+		}
+	}
+	if _, err := f.service.SetDefaultModel(ctx, f.olive, f.org, "openai", "gpt-model", true, agents.AtVersion(agents.AnyVersion)); !is(err, orgs.ErrNotFound) {
+		t.Errorf("SetDefaultModel() of a provider the organization hasn't connected = %v, want it not found", err)
 	}
 }
 
 func TestDefaultModel(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	key, _, _ := f.withProviders()
 	ctx := context.Background()
-	if _, _, err := f.service.SetModelProvider(ctx, f.olive, f.org, "anthropic", key, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"a-model", "b-model"} {
-		if _, _, err := f.service.PutModel(ctx, f.olive, f.org, "anthropic", name, agents.ModelInput{Default: true}, agents.NoVersion); err != nil {
-			t.Fatal(err)
-		}
-	}
-	list, err := f.service.Models(ctx, f.max, f.org)
-	if err != nil || len(list) != 2 || list[0].Default || !list[1].Default {
-		t.Fatalf("Models() = %+v, %v; want b-model alone the default", list, err)
-	}
+	f.priced(t, agents.Model{Name: "a-model"}, agents.Model{Name: "b-model", IsDefault: true})
 	scout := f.agent(t, f.mel, "Scout")
 	if scout.Provider != "anthropic" || scout.Model != "b-model" {
 		t.Errorf("a new agent runs on %s %s, want the default, anthropic b-model", scout.Provider, scout.Model)
 	}
 	m, err := f.service.Model(ctx, f.max, f.org, "anthropic", "b-model")
-	if err != nil || len(m.Agents) != 1 || m.Agents[0].ID != scout.ID {
-		t.Errorf("Model() = %+v, %v; want Scout on it", m, err)
+	if err != nil || len(m.Agents) != 1 || m.Agents[0].ID != scout.ID || !m.IsDefault {
+		t.Errorf("Model() = %+v, %v; want the default, Scout on it", m, err)
 	}
-	if _, err := f.service.Model(ctx, f.nia, f.org, "anthropic", "b-model"); !is(err, orgs.ErrNotFound) {
-		t.Errorf("Model() as an outsider = %v, want it not found", err)
+	f.store.Unlist("anthropic", "b-model")
+	if m, err := f.service.Model(ctx, f.max, f.org, "anthropic", "b-model"); err != nil || m.IsDefault {
+		t.Errorf("Model() once unlisted = %+v, %v; want it the default no more", m, err)
 	}
-}
-
-func TestRemoveModel(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	key, _, _ := f.withProviders()
-	ctx := context.Background()
-	if _, _, err := f.service.SetModelProvider(ctx, f.olive, f.org, "anthropic", key, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"a-model", "b-model"} {
-		if _, _, err := f.service.PutModel(ctx, f.olive, f.org, "anthropic", name, agents.ModelInput{}, agents.NoVersion); err != nil {
-			t.Fatal(err)
-		}
-	}
-	scout := f.agent(t, f.olive, "Scout")
-	if _, err := f.service.SetModel(ctx, f.olive, f.org, scout.ID, "anthropic", "a-model", agents.AnyVersion); err != nil {
-		t.Fatal(err)
-	}
-	tests := []struct {
-		name    string
-		viewer  agents.Viewer
-		model   string
-		version int64
-		want    error
-	}{
-		{name: "as a member", viewer: f.mel, model: "b-model", version: agents.AnyVersion, want: auth.ErrForbidden},
-		{name: "from a stale version", viewer: f.olive, model: "b-model", version: 2, want: agents.ErrChanged},
-		{name: "one an agent runs on", viewer: f.olive, model: "a-model", version: agents.AnyVersion, want: agents.ErrModelInUse},
-		{name: "at its version", viewer: f.olive, model: "b-model", version: 1},
-		{name: "one not there", viewer: f.olive, model: "b-model", version: agents.AnyVersion, want: orgs.ErrNotFound},
-	}
-	for _, tt := range tests {
-		if err := f.service.RemoveModel(ctx, tt.viewer, f.org, "anthropic", tt.model, tt.version); !is(err, tt.want) {
-			t.Errorf("%s: RemoveModel() = %v, want %v", tt.name, err, tt.want)
-		}
+	if ranger := f.agent(t, f.mel, "Ranger"); ranger.Provider != "" {
+		t.Errorf("a new agent runs on %s %s, want none while the default is unlisted", ranger.Provider, ranger.Model)
 	}
 }
 
@@ -216,7 +232,7 @@ func TestAgentCap(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
-	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "a-model", InputPrice: 1, Default: true})
+	f.priced(t, agents.Model{Name: "a-model", Prices: agents.ListPrices{Input: 1}, IsDefault: true})
 	scout, mine := f.agent(t, f.olive, "Scout"), f.agent(t, f.mel, "Mine")
 	working := agentViewer(f.assign(t, f.olive, scout, "Tidy up", uuid.Nil))
 	two := new(agents.USD(2_000_000))
@@ -256,8 +272,8 @@ func TestAgentCap(t *testing.T) {
 func TestRecordSpend(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "a-model", InputPrice: 3_000_000, OutputPrice: 15_000_000, Default: true})
-	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "b-model", InputPrice: 1_000_000, OutputPrice: 5_000_000})
+	f.priced(t, agents.Model{Name: "a-model", Prices: agents.ListPrices{Input: 3_000_000, Output: 15_000_000}, IsDefault: true},
+		agents.Model{Name: "b-model", Prices: agents.ListPrices{Input: 1_000_000, Output: 5_000_000}})
 	scout := f.agent(t, f.olive, "Scout")
 	if _, err := f.service.UpdateAgent(context.Background(), f.olive, f.org, scout.ID, agents.AnyVersion, agents.Change{Cap: new(agents.USD(1_000_000))}); err != nil {
 		t.Fatal(err)

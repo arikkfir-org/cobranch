@@ -443,7 +443,7 @@ func (q *Queries) Membership(ctx context.Context, orgID uuid.UUID, userID uuid.U
 }
 
 const organizationByID = `-- name: OrganizationByID :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, o.default_provider, o.default_model, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o WHERE o.id = $1 AND o.deleting_at IS NULL
 `
 
@@ -471,13 +471,15 @@ func (q *Queries) OrganizationByID(ctx context.Context, id uuid.UUID) (Organizat
 		&i.Organization.DeletingAt,
 		&i.Organization.DeletedBy,
 		&i.Organization.Public,
+		&i.Organization.DefaultProvider,
+		&i.Organization.DefaultModel,
 		&i.Public,
 	)
 	return i, err
 }
 
 const organizationBySlug = `-- name: OrganizationBySlug :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, o.default_provider, o.default_model, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $1 AND o.deleting_at IS NULL
 `
 
@@ -505,6 +507,8 @@ func (q *Queries) OrganizationBySlug(ctx context.Context, slug string) (Organiza
 		&i.Organization.DeletingAt,
 		&i.Organization.DeletedBy,
 		&i.Organization.Public,
+		&i.Organization.DefaultProvider,
+		&i.Organization.DefaultModel,
 		&i.Public,
 	)
 	return i, err
@@ -551,7 +555,7 @@ func (q *Queries) OrganizationGrants(ctx context.Context, orgID uuid.UUID) ([]Or
 }
 
 const organizationsOf = `-- name: OrganizationsOf :many
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, o.default_provider, o.default_model, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o
 WHERE (EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = o.id AND m.user_id = $2)
     OR EXISTS (SELECT 1 FROM principals p WHERE p.id = $2 AND p.org_id = o.id))
@@ -589,6 +593,8 @@ func (q *Queries) OrganizationsOf(ctx context.Context, anonymousID uuid.UUID, pr
 			&i.Organization.DeletingAt,
 			&i.Organization.DeletedBy,
 			&i.Organization.Public,
+			&i.Organization.DefaultProvider,
+			&i.Organization.DefaultModel,
 			&i.Public,
 		); err != nil {
 			return nil, err

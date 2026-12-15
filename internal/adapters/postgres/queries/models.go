@@ -407,19 +407,6 @@ type Membership struct {
 	JoinedAt time.Time
 }
 
-type Model struct {
-	OrgID       uuid.UUID
-	Provider    string
-	Model       string
-	InputPrice  int64
-	OutputPrice int64
-	IsDefault   bool
-	CreatedBy   *uuid.UUID
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Version     int64
-}
-
 type ModelProvider struct {
 	OrgID     uuid.UUID
 	Provider  string
@@ -444,6 +431,8 @@ type Organization struct {
 	DeletingAt          *time.Time
 	DeletedBy           *uuid.UUID
 	Public              bool
+	DefaultProvider     *string
+	DefaultModel        *string
 }
 
 type OrganizationLimit struct {

@@ -283,7 +283,9 @@ func (q *Queries) CancelTask(ctx context.Context, arg CancelTaskParams) (AgentTa
 }
 
 const defaultModel = `-- name: DefaultModel :one
-SELECT provider, model FROM models WHERE org_id = $1 AND is_default
+SELECT c.provider, c.model FROM organizations o JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider
+    JOIN model_catalog c ON c.provider = o.default_provider AND c.model = o.default_model AND c.listed
+WHERE o.id = $1
 `
 
 type DefaultModelRow struct {
@@ -291,7 +293,7 @@ type DefaultModelRow struct {
 	Model    string
 }
 
-// DefaultModel finds the organization's default model.
+// DefaultModel finds the organization's default model, when the catalog lists it and the organization has its provider.
 func (q *Queries) DefaultModel(ctx context.Context, orgID uuid.UUID) (DefaultModelRow, error) {
 	row := q.db.QueryRow(ctx, defaultModel, orgID)
 	var i DefaultModelRow
@@ -321,18 +323,6 @@ UPDATE principals SET username = NULL WHERE id = ANY ($1::uuid[]) AND kind = 'ag
 func (q *Queries) FreeUsernames(ctx context.Context, ids []uuid.UUID) error {
 	_, err := q.db.Exec(ctx, freeUsernames, ids)
 	return err
-}
-
-const hasModel = `-- name: HasModel :one
-SELECT EXISTS (SELECT 1 FROM models WHERE org_id = $1 AND provider = $2 AND model = $3)
-`
-
-// HasModel reports whether the organization has the model of the provider.
-func (q *Queries) HasModel(ctx context.Context, orgID uuid.UUID, provider string, model string) (bool, error) {
-	row := q.db.QueryRow(ctx, hasModel, orgID, provider, model)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const insertAgent = `-- name: InsertAgent :exec
@@ -505,6 +495,20 @@ func (q *Queries) NextTaskNumber(ctx context.Context, orgID uuid.UUID) (int64, e
 	return last, err
 }
 
+const pickableModel = `-- name: PickableModel :one
+SELECT EXISTS (SELECT FROM model_catalog c JOIN model_providers p ON p.org_id = $1 AND p.provider = c.provider
+    WHERE c.provider = $2 AND c.model = $3 AND c.listed)
+`
+
+// PickableModel reports whether an agent of the organization may newly run on the model of the provider: the catalog
+// lists it, and the organization has the provider.
+func (q *Queries) PickableModel(ctx context.Context, orgID uuid.UUID, provider string, model string) (bool, error) {
+	row := q.db.QueryRow(ctx, pickableModel, orgID, provider, model)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const renameAgentPrincipal = `-- name: RenameAgentPrincipal :exec
 UPDATE principals SET display_name = $1 WHERE id = $2 AND kind = 'agent'
 `
@@ -516,7 +520,7 @@ func (q *Queries) RenameAgentPrincipal(ctx context.Context, name string, iD uuid
 }
 
 const repositoryAgents = `-- name: RepositoryAgents :many
-SELECT a.principal_id, a.name, a.retired_at, p.username FROM agents a JOIN principals p ON p.id = a.principal_id
+SELECT a.principal_id, a.name, a.retired_at, p.username, a.provider, a.model FROM agents a JOIN principals p ON p.id = a.principal_id
 WHERE a.repo_id = $1 ORDER BY a.name
 `
 
@@ -525,10 +529,12 @@ type RepositoryAgentsRow struct {
 	Name        string
 	RetiredAt   *time.Time
 	Username    *string
+	Provider    *string
+	Model       *string
 }
 
 // RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too,
-// with their usernames.
+// with their usernames and the models they run on.
 func (q *Queries) RepositoryAgents(ctx context.Context, repoID *uuid.UUID) ([]RepositoryAgentsRow, error) {
 	rows, err := q.db.Query(ctx, repositoryAgents, repoID)
 	if err != nil {
@@ -543,6 +549,8 @@ func (q *Queries) RepositoryAgents(ctx context.Context, repoID *uuid.UUID) ([]Re
 			&i.Name,
 			&i.RetiredAt,
 			&i.Username,
+			&i.Provider,
+			&i.Model,
 		); err != nil {
 			return nil, err
 		}

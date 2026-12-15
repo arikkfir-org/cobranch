@@ -20,8 +20,8 @@ import (
 	"cobranch.dev/internal/services/taskrunner"
 )
 
-// taskPodFixture is Acme with Scout on Anthropic's model, at $3 and $15 a million tokens and a cap of $1 a task, a key
-// for it, and a secret of Scout's.
+// taskPodFixture is Acme with Scout on Anthropic's model, which the catalog lists at $3 and $15 a million tokens, with a
+// cap of $1 a task, a key for it, and a secret of Scout's.
 type taskPodFixture struct {
 	*agentFixture
 	s          *TaskPodStore
@@ -37,10 +37,7 @@ func newTaskPodFixture(t *testing.T) *taskPodFixture {
 	if _, _, err := f.a.SetModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", f.key, agents.NoVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.a.PutModel(ctx, f.olivia, f.acme.ID, "anthropic", "test-model", agents.ModelInput{InputPrice: 3_000_000,
-		OutputPrice: 15_000_000}, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
+	catalogued(t, f.pool, listed("anthropic", "test-model", 3_000_000, 15_000_000))
 	if _, err := f.a.SetModel(ctx, f.olivia, f.acme.ID, f.scout.ID, agents.AnyVersion, "anthropic", "test-model"); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +69,7 @@ func TestTaskPodStoreClaims(t *testing.T) {
 	want := taskrunner.Task{ID: first.ID, OrgID: f.acme.ID, AgentID: f.scout.ID, Number: first.Number, OrgSlug: "acme", Provider: "anthropic",
 		Model: "test-model", KeyID: f.key}
 	if got.ID != want.ID || got.OrgID != want.OrgID || got.AgentID != want.AgentID || got.Number != want.Number || got.OrgSlug != want.OrgSlug ||
-		got.Provider != want.Provider || got.Model != want.Model || got.KeyID != want.KeyID || got.Image != "" || got.PodCount != 0 ||
+		got.Provider != want.Provider || got.Model != want.Model || got.KeyID != want.KeyID || !got.Cataloged || got.Image != "" || got.PodCount != 0 ||
 		!maps.Equal(got.Secrets, map[string]uuid.UUID{"TOKEN": f.token}) {
 		t.Errorf("Claim() = %+v, want %+v with Scout's secret", got, want)
 	}
@@ -90,11 +87,15 @@ func TestTaskPodStoreClaims(t *testing.T) {
 	if _, err := f.a.SetImage(ctx, f.olivia, f.acme.ID, f.scout.ID, agents.AnyVersion, "ghcr.io/acme/site-tools:1.4"); err != nil {
 		t.Fatal(err)
 	}
+	// An installation's agents that ran on a model before it had a catalog may run on one the catalog lacks.
+	if _, err := f.pool.Exec(ctx, "DELETE FROM model_catalog WHERE model = 'test-model'"); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.s.Defer(ctx, second.ID, time.Now().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.claim(t, second.ID); got.KeyID != uuid.Nil || got.Provider != "anthropic" || got.Image != "ghcr.io/acme/site-tools:1.4" {
-		t.Errorf("Claim() once the key is gone and Scout names an image = %+v, want no key, and the image", got)
+	if got := f.claim(t, second.ID); got.KeyID != uuid.Nil || got.Provider != "anthropic" || got.Image != "ghcr.io/acme/site-tools:1.4" || got.Cataloged {
+		t.Errorf("Claim() once the key and the catalog's model are gone and Scout names an image = %+v, want no key, not cataloged, and the image", got)
 	}
 }
 

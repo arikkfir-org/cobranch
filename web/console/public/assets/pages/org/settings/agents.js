@@ -106,7 +106,7 @@ async function editor(org, a, can, redraw) {
   const name = input({ required: true, maxlength: 100, value: a.name });
   const username = usernameField({ value: a.username, own: a.username, ownHelp: "Unique among people and agents." });
   const model = h("select", { disabled: !manage }, h("option", { value: "" }, "Not set"),
-    models.map((m) => h("option", { value: key(m), selected: key(m) === current }, m.name + (m.default ? " (default)" : ""))),
+    models.filter((m) => m.listed || key(m) === current).map((m) => h("option", { value: key(m), selected: key(m) === current }, m.name + (m.default ? " (default)" : ""))),
     current && !models.some((m) => key(m) === current) ? h("option", { value: current, selected: true }, a.model) : "");
   const readKey = h("input", { type: "checkbox", checked: true });
   const cap = input({ value: a.cap || "", placeholder: "None", inputmode: "decimal", pattern: "\\d{1,7}(\\.\\d{1,6})?", disabled: !manage });

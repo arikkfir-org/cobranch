@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
@@ -28,24 +29,47 @@ func parseUSD(ctx context.Context, s, code string) (agents.USD, error) {
 
 // modelOf is m as the API shows it; SetModel's model parameter shadows a function named model.
 func modelOf(m agents.Model) *Model {
-	out := &Model{Provider: m.Provider, Name: m.Name, InputPrice: m.InputPrice.String(), OutputPrice: m.OutputPrice.String(),
-		Default: m.Default, Agents: make([]*PrincipalRef, 0, len(m.Agents)), CreatedBy: agentPrincipal(m.CreatedBy), CreatedAt: m.CreatedAt.UTC(),
-		UpdatedAt: m.UpdatedAt.UTC(), Version: int(m.Version)}
+	out := &Model{Provider: m.Provider, Name: m.Name, InputPrice: m.Prices.Input.String(), CacheReadPrice: m.Prices.CacheRead.String(),
+		CacheWritePrice: m.Prices.CacheWrite.String(), OutputPrice: m.Prices.Output.String(), MaxInputTokens: optionalCount(m.MaxInputTokens),
+		MaxOutputTokens: optionalCount(m.MaxOutputTokens), Listed: m.Listed, Default: m.IsDefault,
+		Agents: make([]*PrincipalRef, 0, len(m.Agents)), CreatedAt: m.UpdatedAt.UTC(), UpdatedAt: m.UpdatedAt.UTC(), Version: int(m.Version)}
+	if !m.DeprecationDate.IsZero() {
+		out.DeprecationDate = new(m.DeprecationDate.Format(time.DateOnly))
+	}
 	for _, a := range m.Agents {
 		out.Agents = append(out.Agents, agentPrincipal(&a))
 	}
 	return out
 }
 
-// modelInput is in as the domain takes it, or a BAD_USER_INPUT error for an amount that isn't one.
-func modelInput(ctx context.Context, in ModelInput) (agents.ModelInput, error) {
-	out := agents.ModelInput{Default: in.Default != nil && *in.Default}
-	var err error
-	if out.InputPrice, err = parseUSD(ctx, in.InputPrice, "model.price_invalid"); err != nil {
-		return out, err
+// catalogPrices refuses input and output, the prices a client written before the catalog sends with a model's default,
+// (BAD_USER_INPUT, model.price_read_only) unless they are the model's prices in the catalog. It takes org.manage, as
+// the change does.
+func catalogPrices(ctx context.Context, store Agents, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) error {
+	m, err := store.ManagedModel(ctx, v, orgID, provider, name)
+	if err != nil {
+		return fail(ctx, err, "model", "reading the model")
 	}
-	out.OutputPrice, err = parseUSD(ctx, in.OutputPrice, "model.price_invalid")
-	return out, err
+	for _, price := range []struct {
+		sent    *string
+		catalog agents.USD
+	}{{input, m.Prices.Input}, {output, m.Prices.Output}} {
+		if price.sent == nil {
+			continue
+		}
+		if sent, err := agents.ParseUSD(*price.sent); err != nil || sent != price.catalog {
+			return refuse(ctx, badUserInput, "model.price_read_only", "The installation's catalog sets a model's prices: send default alone.")
+		}
+	}
+	return nil
+}
+
+// optionalCount is a count as the API shows it, or nil for 0, which the catalog leaves unsaid.
+func optionalCount(n int64) *int64 {
+	if n == 0 {
+		return nil
+	}
+	return &n
 }
 
 // capOrClear is the cap an omittable field names, 0 for null, or nil when it is left out.

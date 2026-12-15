@@ -37,9 +37,7 @@ var agentListings = []listedTool{
 	{tool: "remove_model_provider", wantRequired: []string{"ifMatch", "org", "provider"}, wantDestructive: true},
 	{tool: "list_models", wantRequired: []string{"org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "models"},
 	{tool: "get_model", wantRequired: []string{"model", "org", "provider"}, wantOptional: []string{"ifNoneMatch"}, wantReadOnly: true, wantAnswered: "inputPrice"},
-	{tool: "set_model", wantRequired: []string{"inputPrice", "model", "org", "outputPrice", "provider"}, wantOptional: []string{"default", "ifMatch", "ifNoneMatch"},
-		wantAnswered: "inputPrice"},
-	{tool: "remove_model", wantRequired: []string{"ifMatch", "model", "org", "provider"}, wantDestructive: true},
+	{tool: "set_model", wantRequired: []string{"ifMatch", "model", "org", "provider"}, wantOptional: []string{"default"}, wantAnswered: "inputPrice"},
 }
 
 func TestAgentToolsDescribeEveryArgument(t *testing.T) {
@@ -106,13 +104,9 @@ var agentCalls = []toolCall{
 		wantCall: &seen{method: "PUT", target: "/v1/orgs/acme/model-providers/anthropic", body: `{"secretID":"` + agentSecretID + `"}`,
 			ifNoneMatch: "*"},
 		wantResult: `{"etag":"\"1\"","name":"anthropic"}`},
-	{name: "a model priced", tool: "set_model",
-		arguments: map[string]any{"org": "acme", "provider": "anthropic", "model": "claude-opus-5-5", "inputPrice": "5.00", "outputPrice": "25.00", "ifNoneMatch": "*"},
-		at:        "PUT /v1/orgs/acme/models/anthropic/claude-opus-5-5", answer: fakeAnswer{status: 201, body: `{"name":"claude-opus-5-5"}`},
-		wantCall: &seen{method: "PUT", target: "/v1/orgs/acme/models/anthropic/claude-opus-5-5", body: `{"inputPrice":"5.00","outputPrice":"25.00"}`,
-			ifNoneMatch: "*"},
-		wantResult: `{"name":"claude-opus-5-5"}`},
-	{name: "a model still in use, kept", tool: "remove_model", arguments: map[string]any{"org": "acme", "provider": "anthropic", "model": "claude-opus-5-5", "ifMatch": "2"},
-		at: "DELETE /v1/orgs/acme/models/anthropic/claude-opus-5-5", answer: fakeAnswer{status: 409, body: `{"status":409,"code":"model.in_use"}`},
-		wantCall: &seen{method: "DELETE", target: "/v1/orgs/acme/models/anthropic/claude-opus-5-5", ifMatch: `"2"`}, wantError: "model.in_use"},
+	{name: "a model made the default", tool: "set_model",
+		arguments: map[string]any{"org": "acme", "provider": "anthropic", "model": "claude-opus-5-5", "default": true, "ifMatch": "2"},
+		at:        "PUT /v1/orgs/acme/models/anthropic/claude-opus-5-5", answer: fakeAnswer{status: 200, body: `{"default":true,"name":"claude-opus-5-5"}`},
+		wantCall:   &seen{method: "PUT", target: "/v1/orgs/acme/models/anthropic/claude-opus-5-5", body: `{"default":true}`, ifMatch: `"2"`},
+		wantResult: `{"default":true,"name":"claude-opus-5-5"}`},
 }

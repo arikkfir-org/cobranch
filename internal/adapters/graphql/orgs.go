@@ -105,7 +105,6 @@ var conflicts = map[error]string{
 	agents.ErrEnded:              "task.ended",
 	agents.ErrTransition:         "task.transition_invalid",
 	agents.ErrProviderInUse:      "model_provider.in_use",
-	agents.ErrModelInUse:         "model.in_use",
 
 	code.ErrEnvironmentPaused:    "environment.paused",
 	code.ErrEnvironmentNotPaused: "environment.not_paused",

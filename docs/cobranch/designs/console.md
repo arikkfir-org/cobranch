@@ -305,7 +305,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 
 | Page | Follows | Woken by changes to |
 | --- | --- | --- |
-| Settings · Models | Model providers, models | `model_providers`, `models`, `agents`, `secrets` |
+| Settings · Models | Model providers, models | `model_providers`, the default model of `organizations`, `agents`, `secrets` |
 | Settings · Agents | Agents | `agents`, `grants` |
 | Settings · Members | Members; invitations and requests to join, for a viewer who manages members | `memberships`, `grants`, `invitations`, `join_requests` |
 | Settings · Roles | Roles, with how many hold each | `roles`, `grants` |

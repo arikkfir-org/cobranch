@@ -18,6 +18,12 @@ SELECT version FROM model_providers WHERE org_id = @org_id AND provider = @provi
 -- name: ShareModelProvider :one
 SELECT version FROM model_providers WHERE org_id = @org_id AND provider = @provider FOR SHARE;
 
+-- ShareDefaultModelProvider holds the provider of an organization's default model against removal until the
+-- transaction ends, when it has one.
+-- name: ShareDefaultModelProvider :exec
+SELECT p.version FROM model_providers p JOIN organizations o ON o.id = p.org_id AND p.provider = o.default_provider
+WHERE o.id = @org_id FOR SHARE OF p;
+
 -- InsertModelProvider adds a provider to an organization, unless it has it.
 -- name: InsertModelProvider :execrows
 INSERT INTO model_providers (org_id, provider, secret_id, created_by) VALUES (@org_id, @provider, @secret_id, sqlc.narg(created_by))
@@ -61,17 +67,22 @@ UPDATE agents SET secrets = @secrets, updated_at = now()
 WHERE principal_id = @id AND org_id = @org_id AND (@version::bigint < 0 OR version = @version::bigint)
 RETURNING version;
 
--- Models lists an organization's models, by provider and name, with the names of their creators.
+-- Models lists the catalog's models of the providers an organization connected: those the catalog lists, and those its
+-- agents run on that it no longer does, by provider and name, each with whether it is the organization's default.
 -- name: Models :many
-SELECT sqlc.embed(m), c.display_name AS creator_name, c.username AS creator_username
-FROM models m LEFT JOIN principals c ON c.id = m.created_by
-WHERE m.org_id = @org_id ORDER BY m.provider, m.model;
+SELECT c.provider, c.model, c.prices, c.max_input_tokens, c.max_output_tokens, c.deprecation_date, c.listed, c.updated_at,
+    c.version, (c.listed AND o.default_provider IS NOT DISTINCT FROM c.provider AND o.default_model IS NOT DISTINCT FROM c.model)::boolean AS is_default
+FROM model_catalog c JOIN model_providers p ON p.org_id = @org_id AND p.provider = c.provider JOIN organizations o ON o.id = p.org_id
+WHERE c.listed OR EXISTS (SELECT FROM agents a WHERE a.org_id = p.org_id AND a.provider = c.provider AND a.model = c.model)
+ORDER BY c.provider, c.model;
 
--- Model finds one of an organization's models, with the name of its creator.
+-- Model finds one of the models Models lists.
 -- name: Model :one
-SELECT sqlc.embed(m), c.display_name AS creator_name, c.username AS creator_username
-FROM models m LEFT JOIN principals c ON c.id = m.created_by
-WHERE m.org_id = @org_id AND m.provider = @provider AND m.model = @name;
+SELECT c.provider, c.model, c.prices, c.max_input_tokens, c.max_output_tokens, c.deprecation_date, c.listed, c.updated_at,
+    c.version, (c.listed AND o.default_provider IS NOT DISTINCT FROM c.provider AND o.default_model IS NOT DISTINCT FROM c.model)::boolean AS is_default
+FROM model_catalog c JOIN model_providers p ON p.org_id = @org_id AND p.provider = c.provider JOIN organizations o ON o.id = p.org_id
+WHERE c.provider = @provider AND c.model = @name
+    AND (c.listed OR EXISTS (SELECT FROM agents a WHERE a.org_id = p.org_id AND a.provider = c.provider AND a.model = c.model));
 
 -- ModelAgents lists the agents of an organization that run on its models, by name, with the model each runs on.
 -- name: ModelAgents :many
@@ -79,39 +90,32 @@ SELECT a.principal_id, a.name, p.username, a.provider::text AS provider, a.model
 FROM agents a JOIN principals p ON p.id = a.principal_id
 WHERE a.org_id = @org_id AND a.provider IS NOT NULL ORDER BY lower(a.name), a.principal_id;
 
--- LockModel holds one of an organization's models until the transaction ends, and answers its version.
--- name: LockModel :one
-SELECT version FROM models WHERE org_id = @org_id AND provider = @provider AND model = @model FOR UPDATE;
+-- ShareModelCatalog holds the installation's model catalog against a sync's replacing it until the transaction ends, so
+-- that a model the transaction puts an agent on stays in the catalog: a sync keeps the models agents run on.
+-- name: ShareModelCatalog :exec
+SELECT pg_advisory_xact_lock_shared(hashtextextended('cobranch.model_catalog', 0));
 
--- ShareModel holds one of an organization's models against removal until the transaction ends.
--- name: ShareModel :one
-SELECT version FROM models WHERE org_id = @org_id AND provider = @provider AND model = @model FOR SHARE;
+-- CatalogModel answers whether the catalog lists a model of a provider: no row for a model it doesn't hold.
+-- name: CatalogModel :one
+SELECT listed FROM model_catalog WHERE provider = @provider AND model = @model;
 
--- InsertModel adds a model to an organization, unless it has it.
--- name: InsertModel :execrows
-INSERT INTO models (org_id, provider, model, input_price, output_price, is_default, created_by)
-VALUES (@org_id, @provider, @model, @input_price, @output_price, @is_default, sqlc.narg(created_by))
-ON CONFLICT (org_id, provider, model) DO NOTHING;
+-- SetDefaultModel makes a model of a provider the organization's default, which a new agent starts on.
+-- name: SetDefaultModel :exec
+UPDATE organizations SET default_provider = @provider, default_model = @model WHERE id = @org_id;
 
--- UpdateModel changes what one of an organization's models costs and whether it is the default.
--- name: UpdateModel :exec
-UPDATE models SET input_price = @input_price, output_price = @output_price, is_default = @is_default, updated_at = now()
-WHERE org_id = @org_id AND provider = @provider AND model = @model;
-
--- UnsetDefaultModel makes none of an organization's models but the one named its default.
+-- UnsetDefaultModel leaves the organization with no default model, if the model of a provider is its default.
 -- name: UnsetDefaultModel :exec
-UPDATE models SET is_default = false, updated_at = now()
-WHERE org_id = @org_id AND is_default AND NOT (provider = @provider AND model = @model);
+UPDATE organizations SET default_provider = NULL, default_model = NULL
+WHERE id = @org_id AND default_provider = @provider AND default_model = @model;
 
--- DeleteModel removes a model from an organization.
--- name: DeleteModel :exec
-DELETE FROM models WHERE org_id = @org_id AND provider = @provider AND model = @model;
+-- UnsetDefaultProvider leaves the organization with no default model, if its default is a model of a provider.
+-- name: UnsetDefaultProvider :exec
+UPDATE organizations SET default_provider = NULL, default_model = NULL WHERE id = @org_id AND default_provider = @provider;
 
--- ModelAgentCount counts an organization's agents that run on one of its models.
--- name: ModelAgentCount :one
-SELECT count(*) FROM agents WHERE org_id = @org_id AND provider = @provider AND model = @model;
-
--- StartOnDefaultModel puts a new agent of an organization on the organization's default model, when it has one.
+-- StartOnDefaultModel puts a new agent of an organization on the organization's default model, when it has one that the
+-- catalog lists, of a provider it has.
 -- name: StartOnDefaultModel :exec
-UPDATE agents a SET provider = m.provider, model = m.model
-FROM models m WHERE a.principal_id = @id AND m.org_id = a.org_id AND m.is_default;
+UPDATE agents a SET provider = o.default_provider, model = o.default_model
+FROM organizations o JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider
+    JOIN model_catalog c ON c.provider = o.default_provider AND c.model = o.default_model AND c.listed
+WHERE a.principal_id = @id AND o.id = a.org_id;

@@ -125,8 +125,9 @@ The MCP server keeps nothing between calls, so any replica answers any call.
 - **It holds no database connection, no secrets key and no cluster access.** Its only upstream is the REST server's URL.
   A break-in at the MCP server reaches nothing a caller couldn't already call.
 - **Arguments and results are REST's,** unchanged: a tool takes its operation's path and query parameters and the
-  properties of its body, by their names, and its headers, named in camel case (`ifMatch`, `ifNoneMatch`), and answers
-  the operation's object, with the same camelCase fields, typed IDs and timestamps, as structured content. Both schemas
+  properties of its body, by their names, and its headers, named in camel case (`ifMatch`, `ifNoneMatch`), but none the
+  document marks deprecated, and answers the operation's object, with the same camelCase fields, typed IDs and
+  timestamps, as structured content. Both schemas
   are read from the API's document when the server starts, so the document stays the one place that says them. A model
   that has seen a branch from one tool recognizes it from another.
 - **Results stay small.** A list is one page, and a page with one after it answers `nextCursor` beside its items, to

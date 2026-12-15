@@ -116,9 +116,11 @@ LiteLLM dropping a model stops new picks at once, and running agents only when t
 - **Connecting a provider is the whole setup.** Its models appear at once, with their prices. Settings · Models lists
   them, read-only, with the unlisted and soon-retired ones marked; Add model, a model's prices and Remove are gone.
 - **The default model stays** the organization's choice: one of its connected providers' listed models, which new agents
-  start on.
+  start on. A sync that drops or unlists it leaves the organization with no default until an admin picks one, even once
+  the catalog lists it again.
 - **An agent runs only on a catalog model** of a provider its organization connected. The APIs refuse any other, 400
-  `agent.model_unknown`, and so does an [agent a repository declares](repo-agents.md#scope) on one.
+  `agent.model_unknown`, and so does an [agent a repository declares](repo-agents.md#scope) on one. An agent already on
+  a model the catalog no longer lists may stay on it.
 - **A call is priced at the catalog's prices when it is made,** each kind of token at its own ([pricing a
   call](#pricing-a-call)). A price LiteLLM changes applies to the next call; what a task already spent stays as
   recorded.
@@ -134,25 +136,22 @@ LiteLLM dropping a model stops new picks at once, and running agents only when t
 | A model the catalog lacks, with agents on it | Gone. Those agents keep naming it, marked in Settings · Agents, and their tasks fail with "its model isn't in this installation's catalog" until an admin picks another |
 | A default model the catalog lacks | No default until an admin picks one |
 
-- **Before the switch merges,** its thread lists the models on cobranch.app that the catalog lacks and the agents on
-  them, so none stops by surprise.
-
 ## APIs
 
 | REST | Change |
 | --- | --- |
-| `GET /v1/orgs/{org}/models` | Answers the catalog's models of the organization's providers: `inputPrice`, `outputPrice`, `cacheReadPrice`, `cacheWritePrice`, limits, `deprecationDate`, `listed`, `isDefault` |
+| `GET /v1/orgs/{org}/models` | Answers the catalog's models of the organization's providers: `inputPrice`, `outputPrice`, `cacheReadPrice`, `cacheWritePrice`, limits, `deprecationDate`, `listed`, `default`; `createdBy` and `createdAt`, deprecated, stay in v1 |
 | A task's spend, and `GET /v1/orgs/{org}/spend` | Gain `cacheReadTokens` and `cacheWriteTokens` beside the input and output tokens |
-| `PUT /v1/orgs/{org}/models/{provider}/{model}` | Sets `isDefault` only; a price in its body is refused. On a model the catalog lacks: 404 |
-| `DELETE /v1/orgs/{org}/models/{provider}/{model}` | Removed |
-| `PUT /v1/orgs/{org}/agents/{agent}/model` | Refuses a model the catalog lacks or lists no more |
+| `PUT /v1/orgs/{org}/models/{provider}/{model}` | Sets `default` only; a price in its body other than the catalog's is refused, so a client written before the catalog, which sends the prices it read, still sets the default. On a model the catalog lacks: 404. Adding a model and setting its prices are deprecated: an add (`If-None-Match: *`) answers 409 `model.catalog_kept` (412 for a model the organization has), and a price of its own 400 `model.price_read_only`, each with `Deprecation` and `Sunset` |
+| `DELETE /v1/orgs/{org}/models/{provider}/{model}` | Deprecated: answers 409 `model.catalog_kept`, with `Deprecation` and `Sunset` |
+| `PUT /v1/orgs/{org}/agents/{agent}/model` | Refuses a model the catalog lacks or lists no more, unless the agent already runs on it |
 | Admin `GET /model-catalog` | New: the sync's state and the count of models per provider |
 | Admin `POST /model-catalog/sync` | New: syncs now, and answers the state |
 
-- **GraphQL and the MCP tools** change with REST: the same fields, and the mutations and tools that add, price or remove
-  a model go.
-- **Removing a route and a field's meaning breaks v1's contract** for whoever prices models through the API. No one
-  outside the Console is known to; the slice says so in its pull request.
+- **GraphQL and the MCP tools** change with REST: the same fields, `removeModel` deprecated and refused
+  (`model.catalog_kept`), and `remove_model` gone, as an MCP client lists the tools anew each session.
+- **v1 stays additive.** Its fields stay, `createdBy` and `createdAt` deprecated; a client that set a model's prices
+  can no longer, as the catalog sets them, and is refused only when the prices it sends aren't the catalog's.
 
 ## The chart
 

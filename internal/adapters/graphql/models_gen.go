@@ -1546,33 +1546,43 @@ type MirrorSyncPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
+// One of an organization's models: a model the installation's catalog lists, of a provider the organization added, which its agents may run on, with what the catalog says a million tokens of each kind cost, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
 type Model struct {
 	Provider string `json:"provider"`
-	// The model's name, as its provider gives it.
+	// The model's name, as its provider's API takes it.
 	Name string `json:"name"`
-	// What a million tokens it reads cost, such as 3.00.
+	// What a million fresh tokens it reads cost, such as 3.00.
 	InputPrice string `json:"inputPrice"`
+	// What a million tokens it reads from its provider's cache cost, such as 0.30; fresh input's where the catalog names none.
+	CacheReadPrice string `json:"cacheReadPrice"`
+	// What a million tokens it writes to its provider's cache, for its default few minutes, cost, such as 3.75; fresh input's where the catalog names none.
+	CacheWritePrice string `json:"cacheWritePrice"`
 	// What a million tokens it writes cost, such as 15.00.
 	OutputPrice string `json:"outputPrice"`
-	// Whether a new agent starts on it; the organization has at most one.
+	// The most tokens a call of it reads; null when the catalog doesn't say.
+	MaxInputTokens *int64 `json:"maxInputTokens,omitempty"`
+	// The most tokens a call of it writes; null when the catalog doesn't say.
+	MaxOutputTokens *int64 `json:"maxOutputTokens,omitempty"`
+	// The day its provider retires it, such as 2026-06-30; null when the catalog names none.
+	DeprecationDate *string `json:"deprecationDate,omitempty"`
+	// Whether the catalog's source still lists it. One it no longer does shows while the organization's agents run on it, at its last prices, and no agent newly picks it.
+	Listed bool `json:"listed"`
+	// Whether a new agent starts on it; the organization has at most one, which the catalog lists.
 	Default bool `json:"default"`
-	// The agents that run on it, by name.
-	Agents []*PrincipalRef `json:"agents"`
-	// Who added it; null for one Cobranch added for the agents already on it, and once its adder is gone.
-	CreatedBy *PrincipalRef `json:"createdBy,omitempty"`
-	CreatedAt time.Time     `json:"createdAt"`
-	UpdatedAt time.Time     `json:"updatedAt"`
-	// Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile.
+	// The organization's agents that run on it, by name.
+	Agents    []*PrincipalRef `json:"agents"`
+	CreatedBy *PrincipalRef   `json:"createdBy,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
+	// When the catalog last changed it.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Counts the changes of the catalog's row from 1: a change names it as expectedVersion to refuse one made from another version of it.
 	Version int `json:"version"`
 }
 
-// What a model costs and whether it is the default; it replaces what the model had.
+// Whether a model is the organization's default; the installation's catalog sets the rest.
 type ModelInput struct {
-	// What a million tokens it reads cost, 0 to 10000, such as 3.00.
-	InputPrice string `json:"inputPrice"`
-	// What a million tokens it writes cost, 0 to 10000, such as 15.00.
-	OutputPrice string `json:"outputPrice"`
+	InputPrice  *string `json:"inputPrice,omitempty"`
+	OutputPrice *string `json:"outputPrice,omitempty"`
 	// Whether a new agent starts on it; null for not.
 	Default *bool `json:"default,omitempty"`
 }
@@ -1772,7 +1782,7 @@ type Organization struct {
 	ModelProviders []*ModelProvider `json:"modelProviders"`
 	// The model providers the installation knows, by name: those the organization may add.
 	AvailableModelProviders []string `json:"availableModelProviders"`
-	// The organization's models, by provider and name, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read.
+	// The organization's models, by provider and name: those the installation's catalog lists of the providers it added, and those its agents still run on that the catalog no longer lists, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read.
 	Models []*Model `json:"models"`
 	// What the organization's agents spent in month, such as 2026-11, this month when absent, in zone, an IANA time zone, UTC when absent: each agent's tasks queued then and what its calls then cost, with the costliest of those tasks that the viewer sees, and what each model's calls then read, wrote and cost. Takes org.read. The counts and amounts count every task of the organization, those on repositories the viewer doesn't read too. A month or zone that isn't one is refused (BAD_USER_INPUT, spend.month_invalid or spend.zone_invalid).
 	Spend *OrganizationSpend `json:"spend"`
@@ -1867,7 +1877,7 @@ type OrganizationSpend struct {
 	Until time.Time `json:"until"`
 	// Every agent of the organization, by name.
 	Agents []*AgentSpend `json:"agents"`
-	// Every model of the organization, and every other model its tasks' calls asked in the month, by provider and name.
+	// Every model the organization's agents run on, and every other model its tasks' calls asked in the month, by provider and name.
 	Models []*ModelSpend `json:"models"`
 }
 
@@ -2647,7 +2657,7 @@ type Task struct {
 	EndedAt *time.Time `json:"endedAt,omitempty"`
 	// Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
-	// What it spent so far, at its organization's prices, in US dollars such as 0.42.
+	// What it spent so far, at the catalog's prices, in US dollars such as 0.42.
 	SpentUsd string `json:"spentUSD"`
 	// The tokens its model read so far, those read from or written to its provider's cache included.
 	InputTokens int64 `json:"inputTokens"`
@@ -2693,7 +2703,7 @@ type TaskPage struct {
 
 // What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
 type TaskSpend struct {
-	// In US dollars, at its organization's prices, such as 0.42.
+	// In US dollars, at the catalog's prices, such as 0.42.
 	SpentUsd    string `json:"spentUSD"`
 	InputTokens int64  `json:"inputTokens"`
 	// Those of its input tokens read from its provider's cache.

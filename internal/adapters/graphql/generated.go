@@ -963,16 +963,22 @@ type ComplexityRoot struct {
 	}
 
 	Model struct {
-		Agents      func(childComplexity int) int
-		CreatedAt   func(childComplexity int) int
-		CreatedBy   func(childComplexity int) int
-		Default     func(childComplexity int) int
-		InputPrice  func(childComplexity int) int
-		Name        func(childComplexity int) int
-		OutputPrice func(childComplexity int) int
-		Provider    func(childComplexity int) int
-		UpdatedAt   func(childComplexity int) int
-		Version     func(childComplexity int) int
+		Agents          func(childComplexity int) int
+		CacheReadPrice  func(childComplexity int) int
+		CacheWritePrice func(childComplexity int) int
+		CreatedAt       func(childComplexity int) int
+		CreatedBy       func(childComplexity int) int
+		Default         func(childComplexity int) int
+		DeprecationDate func(childComplexity int) int
+		InputPrice      func(childComplexity int) int
+		Listed          func(childComplexity int) int
+		MaxInputTokens  func(childComplexity int) int
+		MaxOutputTokens func(childComplexity int) int
+		Name            func(childComplexity int) int
+		OutputPrice     func(childComplexity int) int
+		Provider        func(childComplexity int) int
+		UpdatedAt       func(childComplexity int) int
+		Version         func(childComplexity int) int
 	}
 
 	ModelProvider struct {
@@ -5999,6 +6005,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Model.Agents(childComplexity), true
+	case "Model.cacheReadPrice":
+		if e.ComplexityRoot.Model.CacheReadPrice == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.CacheReadPrice(childComplexity), true
+	case "Model.cacheWritePrice":
+		if e.ComplexityRoot.Model.CacheWritePrice == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.CacheWritePrice(childComplexity), true
 	case "Model.createdAt":
 		if e.ComplexityRoot.Model.CreatedAt == nil {
 			break
@@ -6017,12 +6035,36 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Model.Default(childComplexity), true
+	case "Model.deprecationDate":
+		if e.ComplexityRoot.Model.DeprecationDate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.DeprecationDate(childComplexity), true
 	case "Model.inputPrice":
 		if e.ComplexityRoot.Model.InputPrice == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Model.InputPrice(childComplexity), true
+	case "Model.listed":
+		if e.ComplexityRoot.Model.Listed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.Listed(childComplexity), true
+	case "Model.maxInputTokens":
+		if e.ComplexityRoot.Model.MaxInputTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.MaxInputTokens(childComplexity), true
+	case "Model.maxOutputTokens":
+		if e.ComplexityRoot.Model.MaxOutputTokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Model.MaxOutputTokens(childComplexity), true
 	case "Model.name":
 		if e.ComplexityRoot.Model.Name == nil {
 			break
@@ -11113,7 +11155,7 @@ extend type Organization {
   modelProviders: [ModelProvider!]!
   "The model providers the installation knows, by name: those the organization may add."
   availableModelProviders: [String!]!
-  "The organization's models, by provider and name, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read."
+  "The organization's models, by provider and name: those the installation's catalog lists of the providers it added, and those its agents still run on that the catalog no longer lists, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read."
   models: [Model!]!
   "What the organization's agents spent in month, such as 2026-11, this month when absent, in zone, an IANA time zone, UTC when absent: each agent's tasks queued then and what its calls then cost, with the costliest of those tasks that the viewer sees, and what each model's calls then read, wrote and cost. Takes org.read. The counts and amounts count every task of the organization, those on repositories the viewer doesn't read too. A month or zone that isn't one is refused (BAD_USER_INPUT, spend.month_invalid or spend.zone_invalid)."
   spend(month: String, zone: String): OrganizationSpend!
@@ -11129,7 +11171,7 @@ type OrganizationSpend {
   until: Time!
   "Every agent of the organization, by name."
   agents: [AgentSpend!]!
-  "Every model of the organization, and every other model its tasks' calls asked in the month, by provider and name."
+  "Every model the organization's agents run on, and every other model its tasks' calls asked in the month, by provider and name."
   models: [ModelSpend!]!
 }
 
@@ -11194,24 +11236,36 @@ type ModelProvider {
   version: Int!
 }
 
-"One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00."
+"One of an organization's models: a model the installation's catalog lists, of a provider the organization added, which its agents may run on, with what the catalog says a million tokens of each kind cost, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00."
 type Model {
   provider: String!
-  "The model's name, as its provider gives it."
+  "The model's name, as its provider's API takes it."
   name: String!
-  "What a million tokens it reads cost, such as 3.00."
+  "What a million fresh tokens it reads cost, such as 3.00."
   inputPrice: String!
+  "What a million tokens it reads from its provider's cache cost, such as 0.30; fresh input's where the catalog names none."
+  cacheReadPrice: String!
+  "What a million tokens it writes to its provider's cache, for its default few minutes, cost, such as 3.75; fresh input's where the catalog names none."
+  cacheWritePrice: String!
   "What a million tokens it writes cost, such as 15.00."
   outputPrice: String!
-  "Whether a new agent starts on it; the organization has at most one."
+  "The most tokens a call of it reads; null when the catalog doesn't say."
+  maxInputTokens: Int64
+  "The most tokens a call of it writes; null when the catalog doesn't say."
+  maxOutputTokens: Int64
+  "The day its provider retires it, such as 2026-06-30; null when the catalog names none."
+  deprecationDate: String
+  "Whether the catalog's source still lists it. One it no longer does shows while the organization's agents run on it, at its last prices, and no agent newly picks it."
+  listed: Boolean!
+  "Whether a new agent starts on it; the organization has at most one, which the catalog lists."
   default: Boolean!
-  "The agents that run on it, by name."
+  "The organization's agents that run on it, by name."
   agents: [PrincipalRef!]!
-  "Who added it; null for one Cobranch added for the agents already on it, and once its adder is gone."
-  createdBy: PrincipalRef
-  createdAt: Time!
+  createdBy: PrincipalRef @deprecated(reason: "Always null: the catalog, not a person, adds a model. Removed after 2027-03-15.")
+  createdAt: Time! @deprecated(reason: "The same as updatedAt: the catalog, not a person, adds a model. Removed after 2027-03-15.")
+  "When the catalog last changed it."
   updatedAt: Time!
-  "Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile."
+  "Counts the changes of the catalog's row from 1: a change names it as expectedVersion to refuse one made from another version of it."
   version: Int!
 }
 
@@ -11331,7 +11385,7 @@ type Task {
   endedAt: Time
   "Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile."
   version: Int!
-  "What it spent so far, at its organization's prices, in US dollars such as 0.42."
+  "What it spent so far, at the catalog's prices, in US dollars such as 0.42."
   spentUSD: String!
   "The tokens its model read so far, those read from or written to its provider's cache included."
   inputTokens: Int64!
@@ -11429,12 +11483,10 @@ input AgentPatch {
   cap: String
 }
 
-"What a model costs and whether it is the default; it replaces what the model had."
+"Whether a model is the organization's default; the installation's catalog sets the rest."
 input ModelInput {
-  "What a million tokens it reads cost, 0 to 10000, such as 3.00."
-  inputPrice: String!
-  "What a million tokens it writes cost, 0 to 10000, such as 15.00."
-  outputPrice: String!
+  inputPrice: String @deprecated(reason: "The installation's catalog sets a model's prices: one other than the catalog's is refused (BAD_USER_INPUT, model.price_read_only). Removed after 2027-03-15.")
+  outputPrice: String @deprecated(reason: "The installation's catalog sets a model's prices: one other than the catalog's is refused (BAD_USER_INPUT, model.price_read_only). Removed after 2027-03-15.")
   "Whether a new agent starts on it; null for not."
   default: Boolean
 }
@@ -11463,7 +11515,7 @@ input TaskUsageInput {
 
 "What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that."
 type TaskSpend {
-  "In US dollars, at its organization's prices, such as 0.42."
+  "In US dollars, at the catalog's prices, such as 0.42."
   spentUSD: String!
   inputTokens: Int64!
   "Those of its input tokens read from its provider's cache."
@@ -11504,7 +11556,7 @@ extend type Mutation {
   updateAgent(organizationID: ID!, id: ID!, input: AgentPatch!, expectedVersion: Int): Agent!
   "Deletes an agent with its grants and tasks, and answers true; takes org.principals.manage and every permission of the roles it holds where they apply. A built-in agent is refused (CONFLICT, agent.built_in), and so is a repository's, which its main /cobranch.yaml retires (CONFLICT, agent.declared); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
   deleteAgent(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
-  "Puts an agent on one of the organization's models, or on none with neither given; takes org.principals.manage, and a person. A provider the organization hasn't added is refused (BAD_USER_INPUT, agent.provider_invalid), and so is a model it hasn't (BAD_USER_INPUT, agent.model_invalid), and a repository's agent, which names its model in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
+  "Puts an agent on one of the organization's models, which the catalog lists, or on none with neither given; an agent may stay on the model it runs on, listed or not. Takes org.principals.manage, and a person. A provider the organization hasn't added is refused (BAD_USER_INPUT, agent.provider_invalid), and so is a model the catalog doesn't list (BAD_USER_INPUT, agent.model_unknown), and a repository's agent, which names its model in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
   setAgentModel(organizationID: ID!, id: ID!, provider: String, model: String, expectedVersion: Int): Agent!
   "Names the secrets an agent's tasks receive, at most 50, in place of those it named; takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A repository's agent names its secrets in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, an agent at another version is refused (CONFLICT, precondition.failed)."
   setAgentSecrets(organizationID: ID!, id: ID!, secrets: [AgentSecretInput!]!, expectedVersion: Int): Agent!
@@ -11514,11 +11566,10 @@ extend type Mutation {
   setModelProvider(organizationID: ID!, provider: String!, secretID: ID!, expectedVersion: Int): ModelProvider!
   "Removes a provider from the organization, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model_provider.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
   removeModelProvider(organizationID: ID!, provider: String!, expectedVersion: Int): Boolean!
-  "Adds a model of a provider the organization added to its models, with what it costs, or changes one of them, and answers it; takes org.manage. Making it the default, which a new agent starts on, makes the one before it no longer so. A provider the organization hasn't added is refused (BAD_USER_INPUT, model.provider_invalid), and a price past 10000 (BAD_USER_INPUT, model.price_invalid). expectedVersion 0 only adds it, and another only changes it at that version (CONFLICT, precondition.failed)."
+  "Makes one of the organization's models its default, which a new agent starts on, or stops it being so, and answers it; takes org.manage. Making it the default makes the one before it no longer so. A model that isn't one of the organization's is refused (NOT_FOUND, model.not_found), and making one the catalog no longer lists the default (BAD_USER_INPUT, model.unlisted); with expectedVersion, so is a model at another version (CONFLICT, precondition.failed)."
   setModel(organizationID: ID!, provider: String!, model: String!, input: ModelInput!, expectedVersion: Int): Model!
-  "Removes one of the organization's models, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  removeModel(organizationID: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean!
-  "Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; any other credential is refused (FORBIDDEN). Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended is refused (CONFLICT, task.ended)."
+  removeModel(organizationID: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean! @deprecated(reason: "The installation's catalog keeps an organization's models, so it is refused (CONFLICT, model.catalog_kept): removing their provider removes them. Removed after 2027-03-15.")
+  "Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; any other credential is refused (FORBIDDEN). Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended is refused (CONFLICT, task.ended)."
   recordTaskSpend(input: TaskUsageInput!): TaskSpend!
   "Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (BAD_USER_INPUT, agent.elsewhere), and a retired one takes none (BAD_USER_INPUT, agent.retired)."
   assignTask(organizationID: ID!, input: TaskInput!): Task!
@@ -17252,8 +17303,20 @@ func (ec *executionContext) childFields_Model(ctx context.Context, field graphql
 		return ec.fieldContext_Model_name(ctx, field)
 	case "inputPrice":
 		return ec.fieldContext_Model_inputPrice(ctx, field)
+	case "cacheReadPrice":
+		return ec.fieldContext_Model_cacheReadPrice(ctx, field)
+	case "cacheWritePrice":
+		return ec.fieldContext_Model_cacheWritePrice(ctx, field)
 	case "outputPrice":
 		return ec.fieldContext_Model_outputPrice(ctx, field)
+	case "maxInputTokens":
+		return ec.fieldContext_Model_maxInputTokens(ctx, field)
+	case "maxOutputTokens":
+		return ec.fieldContext_Model_maxOutputTokens(ctx, field)
+	case "deprecationDate":
+		return ec.fieldContext_Model_deprecationDate(ctx, field)
+	case "listed":
+		return ec.fieldContext_Model_listed(ctx, field)
 	case "default":
 		return ec.fieldContext_Model_default(ctx, field)
 	case "agents":
@@ -39570,6 +39633,52 @@ func (ec *executionContext) fieldContext_Model_inputPrice(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Model", field, false, false, "String")
 }
 
+func (ec *executionContext) _Model_cacheReadPrice(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_cacheReadPrice(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheReadPrice, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Model_cacheReadPrice(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Model", field, false, false, "String")
+}
+
+func (ec *executionContext) _Model_cacheWritePrice(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_cacheWritePrice(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheWritePrice, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Model_cacheWritePrice(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Model", field, false, false, "String")
+}
+
 func (ec *executionContext) _Model_outputPrice(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -39591,6 +39700,98 @@ func (ec *executionContext) _Model_outputPrice(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_Model_outputPrice(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Model", field, false, false, "String")
+}
+
+func (ec *executionContext) _Model_maxInputTokens(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_maxInputTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxInputTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Model_maxInputTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Model", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Model_maxOutputTokens(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_maxOutputTokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MaxOutputTokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Model_maxOutputTokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Model", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Model_deprecationDate(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_deprecationDate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeprecationDate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Model_deprecationDate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Model", field, false, false, "String")
+}
+
+func (ec *executionContext) _Model_listed(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Model_listed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Listed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Model_listed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Model", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _Model_default(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
@@ -61780,14 +61981,14 @@ func (ec *executionContext) unmarshalInputModelInput(ctx context.Context, obj an
 		switch k {
 		case "inputPrice":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("inputPrice"))
-			data, err := ec.unmarshalNString2string(ctx, v)
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.InputPrice = data
 		case "outputPrice":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("outputPrice"))
-			data, err := ec.unmarshalNString2string(ctx, v)
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -69229,8 +69430,38 @@ func (ec *executionContext) _Model(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "cacheReadPrice":
+			out.Values[i] = ec._Model_cacheReadPrice(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cacheWritePrice":
+			out.Values[i] = ec._Model_cacheWritePrice(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "outputPrice":
 			out.Values[i] = ec._Model_outputPrice(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "maxInputTokens":
+			out.Values[i] = ec._Model_maxInputTokens(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "maxOutputTokens":
+			out.Values[i] = ec._Model_maxOutputTokens(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "deprecationDate":
+			out.Values[i] = ec._Model_deprecationDate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "listed":
+			out.Values[i] = ec._Model_listed(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

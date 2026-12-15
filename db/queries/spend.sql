@@ -1,16 +1,17 @@
 -- LockSpendingTask holds a task until the transaction ends, and answers what Cobranch prices its calls and caps it with:
--- its organization, agent and state, its agent's model and cap, and that model's prices.
+-- its organization, agent and state, its agent's model and cap, and that model's prices in the catalog, null when the
+-- catalog lacks it.
 -- name: LockSpendingTask :one
 SELECT t.org_id, t.number, t.agent_id, t.state, t.kind, t.repo_id, t.sha, ag.provider, ag.model, ag.cap,
-    m.input_price, m.output_price
+    c.prices AS model_prices
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
-    LEFT JOIN models m ON m.org_id = ag.org_id AND m.provider = ag.provider AND m.model = ag.model
+    LEFT JOIN model_catalog c ON c.provider = ag.provider AND c.model = ag.model
 WHERE t.id = @id
 FOR UPDATE OF t;
 
--- ModelPrices answers what one of an organization's models costs per million tokens it reads and writes.
--- name: ModelPrices :one
-SELECT input_price, output_price FROM models WHERE org_id = @org_id AND provider = @provider AND model = @model;
+-- CatalogPrices answers what each kind of token of a model of a provider costs, as the catalog holds LiteLLM's prices.
+-- name: CatalogPrices :one
+SELECT prices FROM model_catalog WHERE provider = @provider AND model = @model;
 
 -- InsertSpend records a call of a task's model, unless the task has it under that ID.
 -- name: InsertSpend :execrows
@@ -70,15 +71,16 @@ WHERE ag.org_id = @org_id
 GROUP BY ag.principal_id, p.username
 ORDER BY lower(ag.name), ag.principal_id;
 
--- ModelSpend answers each of an organization's models, and each other model its tasks' calls asked in [since, until),
--- by provider and name, with what those calls read, of it from the provider's cache and to it, wrote and cost and how
--- many tasks made them.
+-- ModelSpend answers each model an organization's agents run on, and each other model its tasks' calls asked in
+-- [since, until), by provider and name, with what those calls read, of it from the provider's cache and to it, wrote and
+-- cost and how many tasks made them.
 -- name: ModelSpend :many
 SELECT coalesce(m.provider, c.provider)::text AS provider, coalesce(m.model, c.model)::text AS model,
     coalesce(c.tasks, 0)::bigint AS tasks, coalesce(c.input_tokens, 0)::bigint AS input_tokens,
     coalesce(c.output_tokens, 0)::bigint AS output_tokens, coalesce(c.cache_read_tokens, 0)::bigint AS cache_read_tokens,
     coalesce(c.cache_write_tokens, 0)::bigint AS cache_write_tokens, coalesce(c.spent, 0)::bigint AS spent
-FROM (SELECT md.provider, md.model FROM models md WHERE md.org_id = @org_id) m
+FROM (SELECT DISTINCT ag.provider::text AS provider, ag.model::text AS model FROM agents ag
+        WHERE ag.org_id = @org_id AND ag.provider IS NOT NULL) m
     FULL JOIN (
         SELECT s.provider, s.model, count(DISTINCT s.task_id)::bigint AS tasks,
             sum(s.input_tokens)::bigint AS input_tokens, sum(s.output_tokens)::bigint AS output_tokens,

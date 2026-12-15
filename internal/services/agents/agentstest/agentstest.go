@@ -49,9 +49,11 @@ type Store struct {
 	providers map[uuid.UUID]map[string]agents.ModelProvider
 	secrets   map[uuid.UUID]Secret
 	entries   map[uuid.UUID][]agents.Entry
-	models    map[modelKey]agents.Model
-	calls     map[uuid.UUID][]call
-	capped    map[uuid.UUID]bool
+	// catalog is the installation's model catalog, and defaults each organization's default model in it.
+	catalog  map[modelKey]agents.Model
+	defaults map[uuid.UUID]modelKey
+	calls    map[uuid.UUID][]call
+	capped   map[uuid.UUID]bool
 	// OrgSlugs are the organizations' slugs, by ID.
 	OrgSlugs map[uuid.UUID]string
 	// IssueOf answers the key and number that name an issue a task works on, by its ID; nil names none.
@@ -69,8 +71,9 @@ func NewStore() *Store {
 		RepoRoles: []orgs.Role{orgstest.Reader, orgstest.Developer, orgstest.Maintainer, orgstest.Automation},
 		Repos:     map[uuid.UUID]Repository{}, Branches: map[uuid.UUID]Branch{}, Threads: map[uuid.UUID]uuid.UUID{},
 		Names: map[uuid.UUID]string{}, providers: map[uuid.UUID]map[string]agents.ModelProvider{}, secrets: map[uuid.UUID]Secret{},
-		entries: map[uuid.UUID][]agents.Entry{}, OrgSlugs: map[uuid.UUID]string{}, models: map[modelKey]agents.Model{},
-		calls: map[uuid.UUID][]call{}, capped: map[uuid.UUID]bool{}}
+		entries: map[uuid.UUID][]agents.Entry{}, OrgSlugs: map[uuid.UUID]string{}, catalog: map[modelKey]agents.Model{},
+		defaults: map[uuid.UUID]modelKey{},
+		calls:    map[uuid.UUID][]call{}, capped: map[uuid.UUID]bool{}}
 }
 
 // AddAgent records a, as CreateAgent would without checking its name, and answers it as the store keeps it.
@@ -185,10 +188,8 @@ func (s *Store) CreateAgent(_ context.Context, actor uuid.UUID, a agents.Agent) 
 		return auth.ErrUsernameTaken
 	}
 	a.CreatedAt, a.UpdatedAt, a.Version = s.Now, s.Now, 1
-	for k, m := range s.models {
-		if k.org == a.OrgID && m.Default {
-			a.Provider, a.Model = m.Provider, m.Name
-		}
+	if k, ok := s.defaultModel(a.OrgID); ok {
+		a.Provider, a.Model = k.provider, k.model
 	}
 	slices.SortStableFunc(a.Grants, func(x, y agents.Grant) int { return cmp.Compare(x.RepoSlug, y.RepoSlug) })
 	s.agents[a.ID] = a

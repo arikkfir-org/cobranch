@@ -208,9 +208,10 @@ func (s *Service) RemoveModelProvider(ctx context.Context, v Viewer, orgID uuid.
 	return recordFailure(span, "removing the model provider", s.store.RemoveModelProvider(ctx, v.ID, orgID, name, version))
 }
 
-// SetModel puts one of the organization's agents on a model of a provider the organization added, or on none with
-// both empty, at version or at any version for AnyVersion, and answers it. It takes org.principals.manage, and a
-// person: an agent picks no model. A repository's agent names its model in main's /cobranch.yaml: ErrDeclared.
+// SetModel puts one of the organization's agents on one of its models, a model the catalog lists of a provider the
+// organization added, or on none with both empty, at version or at any version for AnyVersion, and answers it; an agent
+// may stay on the model it runs on, listed or not. It takes org.principals.manage, and a person: an agent picks no
+// model. A repository's agent names its model in main's /cobranch.yaml: ErrDeclared.
 func (s *Service) SetModel(ctx context.Context, v Viewer, orgID, id uuid.UUID, provider, model string, version int64) (Agent, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.SetModel", onOrg(orgID, attribute.String("cobranch.agent.id", id.String())))
 	defer span.End()

@@ -3,6 +3,7 @@ package agentstest
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -13,40 +14,40 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// modelKey names one of an organization's models.
-type modelKey struct {
-	org             uuid.UUID
-	provider, model string
-}
+// modelKey names a model of the catalog.
+type modelKey struct{ provider, model string }
 
-// AddModel records one of the organization's models, as PutModel would without checking its provider, and answers it
-// as the store keeps it.
+// AddModel records a model in the installation's catalog, listed, at its version or 1, and makes it its organization's
+// default if it is, and answers it as the organization's models list it.
 func (s *Store) AddModel(m agents.Model) agents.Model {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if m.Default {
-		s.undefault(m.OrgID)
+	if m.IsDefault {
+		s.defaults[m.OrgID] = modelKey{m.Provider, m.Name}
 	}
-	m.CreatedAt, m.UpdatedAt, m.Version = s.Now, s.Now, max(m.Version, 1)
-	s.models[modelKey{m.OrgID, m.Provider, m.Name}] = m
-	return s.withAgents(m)
+	orgID := m.OrgID
+	m.OrgID, m.IsDefault, m.Agents, m.Listed, m.UpdatedAt, m.Version = uuid.Nil, false, nil, true, s.Now, max(m.Version, 1)
+	s.catalog[modelKey{m.Provider, m.Name}] = m
+	return s.orgModel(orgID, m)
 }
 
-// undefault makes none of the organization's models its default, under the lock.
-func (s *Store) undefault(orgID uuid.UUID) {
-	for k, m := range s.models {
-		if k.org == orgID && m.Default {
-			m.Default = false
-			s.models[k] = m
-		}
-	}
+// Unlist marks a model of the catalog as one its source no longer lists.
+func (s *Store) Unlist(provider, name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.catalog[modelKey{provider, name}]
+	m.Listed, m.Version = false, m.Version+1
+	s.catalog[modelKey{provider, name}] = m
 }
 
-// withAgents is m with the agents on it, by name, under the lock.
-func (s *Store) withAgents(m agents.Model) agents.Model {
+// orgModel is m, a model of the catalog, as the organization's models list it: with the agents on it and whether it is
+// the organization's default, under the lock.
+func (s *Store) orgModel(orgID uuid.UUID, m agents.Model) agents.Model {
+	m.OrgID = orgID
+	m.IsDefault = m.Listed && s.defaults[orgID] == modelKey{m.Provider, m.Name}
 	m.Agents = []agents.Principal{}
 	for _, a := range s.agents {
-		if a.OrgID == m.OrgID && a.Provider == m.Provider && a.Model == m.Name {
+		if a.OrgID == orgID && a.Provider == m.Provider && a.Model == m.Name {
 			m.Agents = append(m.Agents, agents.Principal{ID: a.ID, DisplayName: a.Name})
 		}
 	}
@@ -56,20 +57,44 @@ func (s *Store) withAgents(m agents.Model) agents.Model {
 	return m
 }
 
+// listsFor reports whether the organization's models list m, a model of the catalog, under the lock: of a provider it
+// connected, and listed or with agents on it.
+func (s *Store) listsFor(orgID uuid.UUID, m agents.Model) bool {
+	if _, ok := s.providers[orgID][m.Provider]; !ok {
+		return false
+	}
+	return m.Listed || len(s.orgModel(orgID, m).Agents) > 0
+}
+
+// pickable reports whether the organization's agents may newly run on the model of provider: the catalog lists it, and
+// the organization connected provider; under the lock.
+func (s *Store) pickable(orgID uuid.UUID, provider, model string) bool {
+	_, connected := s.providers[orgID][provider]
+	return connected && s.catalog[modelKey{provider, model}].Listed
+}
+
+// defaultModel is the organization's default model, when the catalog lists it and the organization connected its
+// provider, under the lock.
+func (s *Store) defaultModel(orgID uuid.UUID) (modelKey, bool) {
+	k, ok := s.defaults[orgID]
+	return k, ok && s.pickable(orgID, k.provider, k.model)
+}
+
 // spending is t with the most it may spend, its agent's cap, under the lock.
 func (s *Store) spending(t agents.Task) agents.Task {
 	t.Cap = s.agents[t.Agent.ID].Cap
 	return t
 }
 
-// Models lists the organization's models by provider and name, each with the agents on it.
+// Models lists the catalog's models of the providers the organization connected, by provider and name, each with the
+// agents on it.
 func (s *Store) Models(_ context.Context, orgID uuid.UUID) ([]agents.Model, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []agents.Model{}
-	for k, m := range s.models {
-		if k.org == orgID {
-			out = append(out, s.withAgents(m))
+	for _, m := range s.catalog {
+		if s.listsFor(orgID, m) {
+			out = append(out, s.orgModel(orgID, m))
 		}
 	}
 	slices.SortFunc(out, func(a, b agents.Model) int {
@@ -78,61 +103,39 @@ func (s *Store) Models(_ context.Context, orgID uuid.UUID) ([]agents.Model, erro
 	return out, nil
 }
 
-// Model finds one of the organization's models, with the agents on it.
+// Model finds one of the models Models lists.
 func (s *Store) Model(_ context.Context, orgID uuid.UUID, provider, name string) (agents.Model, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m, ok := s.models[modelKey{orgID, provider, name}]
-	if !ok {
+	m, ok := s.catalog[modelKey{provider, name}]
+	if !ok || !s.listsFor(orgID, m) {
 		return agents.Model{}, orgs.ErrNotFound
 	}
-	return s.withAgents(m), nil
+	return s.orgModel(orgID, m), nil
 }
 
-// PutModel adds a model of a provider the organization added, or changes one, as the version says.
-func (s *Store) PutModel(_ context.Context, actor, orgID uuid.UUID, provider, name string, in agents.ModelInput, version int64) (agents.Model, bool, error) {
+// SetDefaultModel makes one of the models Models lists the organization's default, or leaves it with none.
+func (s *Store) SetDefaultModel(_ context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, match agents.ModelMatch) (agents.Model, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.providers[orgID][provider]; !ok {
-		return agents.Model{}, false, &orgs.ValidationError{Field: "provider", Code: "model.provider_invalid", Message: "the organization hasn't added this provider"}
+	k := modelKey{provider, name}
+	m, ok := s.catalog[k]
+	if !ok || !s.listsFor(orgID, m) {
+		return agents.Model{}, orgs.ErrNotFound
 	}
-	k := modelKey{orgID, provider, name}
-	m, ok := s.models[k]
+	if err := match.Check(s.orgModel(orgID, m)); err != nil {
+		return agents.Model{}, fmt.Errorf("checking model %s of %s against the one read: %w", name, provider, err)
+	}
 	switch {
-	case ok && (version == agents.NoVersion || (version > 0 && m.Version != version)), !ok && version != agents.NoVersion:
-		return agents.Model{}, false, agents.ErrChanged
-	case ok:
-		m.Version++
-	default:
-		m = agents.Model{OrgID: orgID, Provider: provider, Name: name, CreatedBy: &agents.Principal{ID: actor, DisplayName: s.Names[actor]},
-			CreatedAt: s.Now, Version: 1}
+	case isDefault && !m.Listed:
+		return agents.Model{}, &orgs.ValidationError{Field: "default", Code: "model.unlisted", Message: "the catalog no longer lists this model"}
+	case isDefault:
+		s.defaults[orgID] = k
+	case s.defaults[orgID] == k:
+		delete(s.defaults, orgID)
 	}
-	if in.Default {
-		s.undefault(orgID)
-	}
-	m.InputPrice, m.OutputPrice, m.Default, m.UpdatedAt = in.InputPrice, in.OutputPrice, in.Default, s.Now
-	s.models[k] = m
-	s.Events = append(s.Events, "model.set "+provider+"/"+name+" by "+s.Names[actor])
-	return s.withAgents(m), !ok, nil
-}
-
-// RemoveModel removes one of the organization's models unless agents run on it.
-func (s *Store) RemoveModel(_ context.Context, actor, orgID uuid.UUID, provider, name string, version int64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	k := modelKey{orgID, provider, name}
-	m, ok := s.models[k]
-	switch {
-	case !ok:
-		return orgs.ErrNotFound
-	case version >= 0 && m.Version != version:
-		return agents.ErrChanged
-	case len(s.withAgents(m).Agents) > 0:
-		return agents.ErrModelInUse
-	}
-	delete(s.models, k)
-	s.Events = append(s.Events, "model.removed "+provider+"/"+name+" by "+s.Names[actor])
-	return nil
+	s.Events = append(s.Events, "model.default_set "+provider+"/"+name+" by "+s.Names[actor])
+	return s.orgModel(orgID, m), nil
 }
 
 // RecordSpend records a call of a task's model once per ID, priced as the store prices it, and ends the task Failed
@@ -150,11 +153,11 @@ func (s *Store) RecordSpend(_ context.Context, taskID uuid.UUID, u agents.Usage)
 	t := s.spending(s.tasks[i])
 	if !slices.ContainsFunc(s.calls[taskID], func(c call) bool { return c.id == u.ID }) {
 		a := s.agents[t.Agent.ID]
-		priced, ok := s.models[modelKey{t.OrgID, a.Provider, u.Model}]
+		priced, ok := s.catalog[modelKey{a.Provider, u.Model}]
 		if !ok {
-			priced = s.models[modelKey{t.OrgID, a.Provider, a.Model}]
+			priced = s.catalog[modelKey{a.Provider, a.Model}]
 		}
-		cost := agents.PricesPerMillion(priced.InputPrice, priced.OutputPrice).Cost(a.Provider, u, s.Now)
+		cost := agents.PricesPerMillion(priced.Prices).Cost(a.Provider, u, s.Now)
 		s.calls[taskID] = append(s.calls[taskID], call{id: u.ID, provider: a.Provider, model: u.Model, input: u.InputTokens, output: u.OutputTokens,
 			cacheRead: u.CacheReadTokens, cacheWrite: u.CacheWriteTokens, cost: cost, at: s.Now})
 		t.Spent += cost
@@ -235,14 +238,14 @@ func (s *Store) agentSpend(a agents.Agent, in func(time.Time) bool, shown func(a
 	return out
 }
 
-// modelSpend is what the calls of each of the organization's models, and of each other model its tasks asked, cost in
-// a report's span, whose moments in says, by provider and name, under the lock.
+// modelSpend is what the calls of each model the organization's agents run on, and of each other model its tasks
+// asked, cost in a report's span, whose moments in says, by provider and name, under the lock.
 func (s *Store) modelSpend(orgID uuid.UUID, in func(time.Time) bool) []agents.ModelSpend {
 	by := map[modelKey]*agents.ModelSpend{}
 	tasks := map[modelKey]map[uuid.UUID]bool{}
-	for k := range s.models {
-		if k.org == orgID {
-			by[k] = &agents.ModelSpend{Provider: k.provider, Model: k.model}
+	for _, a := range s.agents {
+		if a.OrgID == orgID && a.Provider != "" {
+			by[modelKey{a.Provider, a.Model}] = &agents.ModelSpend{Provider: a.Provider, Model: a.Model}
 		}
 	}
 	for _, t := range s.tasks {
@@ -250,7 +253,7 @@ func (s *Store) modelSpend(orgID uuid.UUID, in func(time.Time) bool) []agents.Mo
 			if t.OrgID != orgID || !in(c.at) {
 				continue
 			}
-			k := modelKey{orgID, c.provider, c.model}
+			k := modelKey{c.provider, c.model}
 			if by[k] == nil {
 				by[k] = &agents.ModelSpend{Provider: c.provider, Model: c.model}
 			}

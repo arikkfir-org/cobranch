@@ -38,12 +38,15 @@ func syncAgents(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 	if err != nil || declared == nil {
 		return nil, err
 	}
-	if err := checkDeclared(ctx, q, orgID, declared, ceiling); err != nil {
-		return nil, err
-	}
 	current, err := q.RepositoryAgents(ctx, &push.RepoID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repository's agents: %w", err)
+	}
+	if err := holdProviders(ctx, q, orgID, declared); err != nil {
+		return nil, err
+	}
+	if err := checkDeclared(ctx, q, orgID, declared, current, ceiling); err != nil {
+		return nil, err
 	}
 	def, err := q.DefaultModel(ctx, orgID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -106,11 +109,45 @@ func mainAgents(push git.Push) ([]agents.Declared, string, error) {
 	return settings.Agents, settings.Repository.Ceiling, nil
 }
 
-// checkDeclared refuses agents that list a permission beyond the repository role ceiling names, or name a model the
-// organization doesn't have, naming the line of the first.
-func checkDeclared(ctx context.Context, q *queries.Queries, orgID uuid.UUID, declared []agents.Declared, ceiling string) error {
+// holdProviders holds, against removal until the transaction ends, the providers of the models the declared agents
+// name, and that of the organization's default model when one of them names none and so gets it. It comes before the
+// catalog's lock, as with every change of an agent's model, so that a provider removed meanwhile is either gone before
+// checkDeclared looks or waits for the push and sees its agents.
+func holdProviders(ctx context.Context, q *queries.Queries, orgID uuid.UUID, declared []agents.Declared) error {
+	var providers []string
+	takesDefault := false
+	for _, d := range declared {
+		takesDefault = takesDefault || d.Provider == ""
+		if d.Provider != "" && !slices.Contains(providers, d.Provider) {
+			providers = append(providers, d.Provider)
+		}
+	}
+	slices.Sort(providers)
+	for _, provider := range providers {
+		if _, err := q.ShareModelProvider(ctx, orgID, provider); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("holding provider %s: %w", provider, err)
+		}
+	}
+	if !takesDefault {
+		return nil
+	}
+	if err := q.ShareDefaultModelProvider(ctx, orgID); err != nil {
+		return fmt.Errorf("holding the default model's provider: %w", err)
+	}
+	return nil
+}
+
+// checkDeclared refuses agents that list a permission beyond the repository role ceiling names, or name a model other
+// than one of the organization's that the catalog lists or the one the agent of that name, of those current lists,
+// runs on, naming the line of the first. It holds the catalog against a sync until the transaction ends, so the models
+// it lets agents run on stay in it.
+func checkDeclared(ctx context.Context, q *queries.Queries, orgID uuid.UUID, declared []agents.Declared, current []queries.RepositoryAgentsRow,
+	ceiling string) error {
 	if len(declared) == 0 {
 		return nil
+	}
+	if err := q.ShareModelCatalog(ctx); err != nil {
+		return fmt.Errorf("holding the model catalog: %w", err)
 	}
 	allowedPermissions, err := q.RepositoryRolePermissions(ctx, ceiling)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -128,12 +165,16 @@ func checkDeclared(ctx context.Context, q *queries.Queries, orgID uuid.UUID, dec
 		if d.Provider == "" {
 			continue
 		}
-		has, err := q.HasModel(ctx, orgID, d.Provider, d.Model)
+		pickable, err := q.PickableModel(ctx, orgID, d.Provider, d.Model)
 		if err != nil {
 			return fmt.Errorf("finding model %s/%s: %w", d.Provider, d.Model, err)
 		}
-		if !has {
-			return refused(d.Line, fmt.Sprintf("agent %s runs on %s/%s, which isn't one of the organization's models", d.Name, d.Provider, d.Model))
+		runsOn := slices.ContainsFunc(current, func(r queries.RepositoryAgentsRow) bool {
+			return r.Name == d.Name && derefString(r.Provider) == d.Provider && derefString(r.Model) == d.Model
+		})
+		if !pickable && !runsOn {
+			return refused(d.Line, fmt.Sprintf("agent %s runs on %s/%s, which isn't one of the organization's models: "+
+				"the installation's catalog lists no such model of a provider the organization added", d.Name, d.Provider, d.Model))
 		}
 	}
 	return nil
