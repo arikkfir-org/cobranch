@@ -235,8 +235,12 @@ func check(c code.Check) BranchCheck {
 		}
 	case code.CheckReviewer:
 		out.Name = &c.Name
-		if c.AgentID != uuid.Nil {
-			out.AgentID = &c.AgentID
+		if c.PrincipalID != uuid.Nil {
+			kind := BranchCheckReviewerKind(c.ReviewerKind)
+			out.PrincipalID, out.ReviewerKind = &c.PrincipalID, &kind
+		}
+		if c.PrincipalID != uuid.Nil && c.ReviewerKind == auth.KindAgent {
+			out.AgentID = &c.PrincipalID
 		}
 		state := ReviewerCheckState(c.Reviewer)
 		out.ReviewerState = &state

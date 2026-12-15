@@ -1926,7 +1926,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createReviewer
-      summary: Adds a reviewer to the organization's settings, of one of its own agents, by name in any case (400 reviewer.agent_invalid without one); takes org.manage. It reviews the pushes of every repository and branch its patterns take, touching a path its paths take, wherever it is, and a repository can't turn it off. Required, its agent's approval is required on every branch it reviews. The organization keeps any number, and one agent may be in any number of them.
+      summary: Adds a reviewer to the organization's settings, of one of its own agents, by its username in any case (400 reviewer.agent_invalid without one); takes org.manage. It reviews the pushes of every repository and branch its patterns take, touching a path its paths take, wherever it is, and a repository can't turn it off. Required, its agent's approval is required on every branch it reviews. The organization keeps any number, and one agent may be in any number of them.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -5874,7 +5874,7 @@ paths:
   /orgs/{org}/repos/{repo}/reviewers:
     get:
       operationId: listRepositoryReviewers
-      summary: Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the repository's own of that name, and otherwise the organization's; it is absent when no agent has the name. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+      summary: Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -7184,11 +7184,11 @@ paths:
     post:
       operationId: requestReview
       summary: >-
-        Asks one of the agents reviewing the branch's head, by name in any case, for another review of it; takes
-        repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even for a
-        head pushed from outside the organization. Of the agents that the reviewers taking the head name, the first of
-        the name answers; a request without a body or a name asks the only one. A name no agent of the repository's or
-        its organization's has answers 404 agent.not_found, an agent none of whose reviewers takes the head, or a
+        Asks one of the agents reviewing the branch's head, by its username in any case, for another review of it;
+        takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even
+        for a head pushed from outside the organization. A request without a body or a username asks the only agent
+        reviewing the head. A username no agent of the repository's or its organization's holds answers 404
+        agent.not_found, an agent none of whose reviewers takes the head, or a
         request without a name for a head no agent reviews, 409 review.off, and a request without a name for a head that
         more than one agent reviews 400 review.agent_required. Main's pushes are never reviewed.
       parameters:
@@ -12316,7 +12316,7 @@ components:
       properties:
         agent:
           type: string
-          description: The agent's name, in any case; left out, the only agent reviewing the head.
+          description: The agent's username, in any case; left out, the only agent reviewing the head.
     BranchIssue:
       type: object
       description: >-
@@ -12566,8 +12566,8 @@ components:
         Where a branch stands as a request to merge into its base, the first that holds: processing while the push
         worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required
         agent's review task for its head is open, or any review task for its head is while its approvals fall short;
-        blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a
-        merge took its head into its base; ready otherwise.
+        blocked when it has commits to merge and a requirement holds them back, a required person's approval among
+        them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
       enum: [processing, blocked, empty, merged, ready]
     BranchCheck:
       type: object
@@ -12579,18 +12579,26 @@ components:
           description: >-
             annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to
             merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its
-            pusher's; reviewer, an agent whose own approval of its head is required, as the base names it under
-            reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip
-            in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them
+            pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names
+            their username under reviews.reviewers or as a required reviewer of the organization's takes the head;
+            up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them
             only until its status is worked out again.
           enum: [annotation, linear_history, approvals, reviewer, changes_requested, ai, up_to_date]
         name:
           type: string
-          description: The required annotation's name, for annotation; the agent's name, as required, for reviewer.
+          description: The required annotation's name, for annotation; the username, as required, for reviewer.
+        principalID:
+          type: string
+          format: uuid
+          description: For reviewer, the person or agent who holds the username; left out when nobody does, or when an agent of another organization does.
+        reviewerKind:
+          type: string
+          description: For reviewer, whether principalID is a person (user) or an agent; left out with it.
+          enum: [user, agent]
         agentID:
           type: string
           format: uuid
-          description: For reviewer, the agent that has the name; left out when none has it.
+          description: For reviewer, principalID again when it is an agent's; left out for a person.
         status:
           $ref: "#/components/schemas/AnnotationStatus"
         count:
@@ -12610,18 +12618,22 @@ components:
           description: Deprecated, and always left out, as kind ai is.
         reason:
           type: string
-          description: For reviewer, why the agent's task for the head failed or was cancelled.
+          description: >-
+            For reviewer, why they can't approve the head (cannot_approve): they wrote or pushed this head, are
+            suspended, or lack reviews.submit on the repository; or why the agent's task for the head failed or was
+            cancelled.
         met:
           type: boolean
     ReviewerCheckState:
       type: string
       description: >-
-        For reviewer, how a required agent's approval of the head stands: waiting, queued or running, its review task
-        for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or
-        not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or
-        cancelled, its task for the head, with the reason; not_reviewing, none of the agent's reviewers takes the
-        branch's head; missing, no agent of the repository's or its organization's has the name.
-      enum: [waiting, queued, running, approved, changes_requested, not_approved, unreviewed, failed, cancelled, not_reviewing, missing]
+        For reviewer, how a required person's or agent's approval of the head stands: waiting, queued or running, an
+        agent's review task for the head, which keeps the branch Processing; approved, the one that meets it;
+        changes_requested or not_approved, their latest review of the head; unreviewed, neither a task nor a review of
+        the head, which for a person blocks the branch until they review it; failed or cancelled, an agent's task for
+        the head, with the reason; not_reviewing, none of the agent's reviewers takes the branch's head; missing,
+        nobody holds the username; cannot_approve, they can't approve the head, with the reason.
+      enum: [waiting, queued, running, approved, changes_requested, not_approved, unreviewed, failed, cancelled, not_reviewing, missing, cannot_approve]
     AICheckState:
       type: string
       deprecated: true
@@ -12648,7 +12660,7 @@ components:
       description: >-
         The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest
         reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest
-        review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block
+        review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block
         requires one approval, and reviewers alone none beyond theirs.
       required: [approvals, reviewers, requiresAIReview]
       properties:
@@ -12658,7 +12670,7 @@ components:
           maximum: 10
         reviewers:
           type: array
-          description: The agents whose own approval is required, by name as main's /cobranch.yaml writes them, the repository's own agent of a name before its organization's; at most 20.
+          description: The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20.
           items:
             type: string
         requiresAIReview:
@@ -15150,7 +15162,7 @@ components:
       properties:
         agent:
           type: string
-          description: One of the organization's own agents, by name in any case.
+          description: One of the organization's own agents, by its username in any case.
         required:
           type: boolean
           description: Whether its agent's approval is required wherever it reviews; false when left out.
@@ -15186,7 +15198,7 @@ components:
       properties:
         agent:
           type: string
-          description: One of the organization's own agents, by name in any case.
+          description: One of the organization's own agents, by its username in any case.
         required:
           type: boolean
           description: Whether its agent's approval is required wherever it reviews.
@@ -15229,7 +15241,7 @@ components:
           $ref: "#/components/schemas/ReviewerLevel"
         agentName:
           type: string
-          description: The agent's name as the reviewer names it.
+          description: The agent's username as the reviewer names it.
         agent:
           $ref: "#/components/schemas/Principal"
         required:

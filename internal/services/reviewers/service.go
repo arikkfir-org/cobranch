@@ -293,10 +293,10 @@ func (s *Service) answer(ctx context.Context, v Viewer, orgID uuid.UUID, r Revie
 	return list[0], nil
 }
 
-// agentError is err, with ErrNoSuchAgent as the validation error of field agent that names name.
-func agentError(name string, err error) error {
+// agentError is err, with ErrNoSuchAgent as the validation error of field agent that names username.
+func agentError(username string, err error) error {
 	if errors.Is(err, ErrNoSuchAgent) {
-		return invalid("agent", fmt.Sprintf("the organization has no agent of its own named %q", name))
+		return invalid("agent", fmt.Sprintf("no agent of the organization's own has the username %q: a reviewer's agent is one of its agents' usernames", username))
 	}
 	return err
 }

@@ -65,7 +65,7 @@ func (s Settings) MainRefusal() *SettingsError {
 	if s.retiredAI == 0 {
 		return nil
 	}
-	return &SettingsError{Line: s.retiredAI, Message: "reviews takes no ai any more: Cobranch has no built-in reviewer. Name the agents whose approval a merge needs under reviews.reviewers"}
+	return &SettingsError{Line: s.retiredAI, Message: "reviews takes no ai any more: Cobranch has no built-in reviewer. Name the people and agents whose approval a merge needs under reviews.reviewers, by their usernames"}
 }
 
 // SettingsKeys are the top-level keys a SettingsFile may have, each read by ParseSettings. A key that configures
@@ -191,7 +191,9 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 }
 
 // reviewRequirements reads the reviews a branch requires: approvals, from 0 to git.MaxApprovals, and reviewers, the
-// agents whose own approval is required, by name, each once. A block that states neither requires one approval, and
+// people and agents whose own approval is required, by username, each once. A name that isn't a username parses, since
+// a file named agents by their names before they had usernames, and blocks the branches it guards, saying nobody holds
+// it. A block that states neither requires one approval, and
 // one that states reviewers alone none beyond theirs. ai, which named the built-in reviewer Cobranch no longer has,
 // is taken and ignored, so that a branch made before keeps its jobs; main's file that states it refuses the push that
 // brings it (Settings.MainRefusal).
@@ -201,12 +203,12 @@ func reviewRequirements(node *yaml.Node) (git.ReviewRequirements, error) {
 		return out, err
 	}
 	if n := valueOf(node, "reviewers"); n != nil && !isNull(n) {
-		names, err := distinctList(n, "reviewers", "reviewers must be a list of agents' names", validReviewerName)
+		names, err := distinctList(n, "reviewers", "reviewers must be a list of usernames, of people or agents", validReviewerName)
 		if err != nil {
 			return out, err
 		}
 		if len(names) > git.MaxRequiredReviewers {
-			return out, &SettingsError{Line: n.Line, Message: fmt.Sprintf("reviewers names at most %d agents", git.MaxRequiredReviewers)}
+			return out, &SettingsError{Line: n.Line, Message: fmt.Sprintf("reviewers names at most %d people and agents", git.MaxRequiredReviewers)}
 		}
 		out.Reviewers, out.Approvals = names, 0
 	}
@@ -220,7 +222,7 @@ func reviewRequirements(node *yaml.Node) (git.ReviewRequirements, error) {
 	return out, nil
 }
 
-// validReviewerName reports whether name may name an agent: 1 to agents.MaxName characters, not only spaces.
+// validReviewerName reports whether name may name a required reviewer: 1 to agents.MaxName characters, not only spaces.
 func validReviewerName(name string) bool {
 	return strings.TrimSpace(name) != "" && utf8.RuneCountInString(name) <= agents.MaxName
 }

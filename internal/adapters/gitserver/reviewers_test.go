@@ -76,7 +76,7 @@ func commitFeature(t *testing.T, dir string, files []string, orphan bool) {
 	mustGit(t, dir, "commit", "-q", "-m", "the feature")
 }
 
-// manyFiles names count files, sorted as Git lists them; as names, they are valid agents' names too.
+// manyFiles names count files, sorted as Git lists them; as names, a file of reviewers takes them too.
 func manyFiles(count int) []string {
 	files := make([]string, count)
 	for i := range files {
@@ -94,12 +94,12 @@ func TestMainRequiresReviewers(t *testing.T) {
 		want    []string
 		refusal string
 	}{
-		{name: "the agents it names", reviews: "reviewers: [Security, style]\n", want: []string{"Security", "style"}},
+		{name: "the people and agents it names", reviews: "reviewers: [Security, dana]\n", want: []string{"Security", "dana"}},
 		{name: "none without reviewers", reviews: "approvals: 2\n", want: []string{}},
 		{name: "ai, which Cobranch no longer has", reviews: "ai: true\n", refusal: retired},
 		{name: "ai beside reviewers", reviews: "reviewers: [security]\n        ai: false\n", refusal: "/cobranch.yaml: line 6: reviews takes no ai any more"},
-		{name: "too many agents", reviews: "reviewers: [" + strings.Join(manyFiles(git.MaxRequiredReviewers+1), ", ") + "]\n",
-			refusal: fmt.Sprintf("/cobranch.yaml: line 5: reviewers names at most %d agents", git.MaxRequiredReviewers)},
+		{name: "too many reviewers", reviews: "reviewers: [" + strings.Join(manyFiles(git.MaxRequiredReviewers+1), ", ") + "]\n",
+			refusal: fmt.Sprintf("/cobranch.yaml: line 5: reviewers names at most %d people and agents", git.MaxRequiredReviewers)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

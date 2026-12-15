@@ -11,7 +11,7 @@ import (
 )
 
 // parseReviewers reads the reviewers key of a SettingsFile: the repository's reviewers, in the file's order, each naming
-// an agent, the repository's own or the organization's, and the pushes it reviews. Only the default branch's file
+// an agent by its username, the repository's own or the organization's, and the pushes it reviews. Only the default branch's file
 // defines them, but every branch's must parse, so a branch that breaks the key can't merge it.
 func parseReviewers(node *yaml.Node) ([]reviewers.Declared, error) {
 	out := []reviewers.Declared{}
@@ -51,7 +51,7 @@ func parseReviewer(node *yaml.Node) (reviewers.Declared, error) {
 	if err != nil {
 		return reviewers.Declared{}, err
 	}
-	if in.Agent, err = stringOf(agent, "agent must name an agent of the repository or the organization"); err != nil {
+	if in.Agent, err = stringOf(agent, "agent must be the username of an agent of the repository or the organization"); err != nil {
 		return reviewers.Declared{}, err
 	}
 	in, err = reviewers.Validate(reviewers.LevelRepository, in)

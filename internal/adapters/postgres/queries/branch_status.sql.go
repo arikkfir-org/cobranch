@@ -66,6 +66,64 @@ func (q *Queries) BranchesAt(ctx context.Context, repoID uuid.UUID, head string)
 	return items, nil
 }
 
+const branchesNaming = `-- name: BranchesNaming :many
+SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head, b.changed_paths FROM branches b
+WHERE b.archived_at IS NULL AND b.base IS NOT NULL AND b.pending_push_id IS NULL
+  AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE jsonb_typeof(b.checks) WHEN 'array' THEN b.checks ELSE '[]' END) c
+    WHERE c->>'kind' = 'reviewer' AND lower(c->>'name') = ANY($1::text[]))
+ORDER BY b.id
+FOR UPDATE
+`
+
+type BranchesNamingRow struct {
+	ID            uuid.UUID
+	RepoID        uuid.UUID
+	Name          string
+	Head          string
+	Base          *string
+	Ahead         *int32
+	Behind        *int32
+	Merges        *int32
+	PendingPushID *uuid.UUID
+	MergedHead    *string
+	ChangedPaths  []string
+}
+
+// BranchesNaming lists the live branches that have a base, but those that wait for the push worker, whose status
+// requires the review of a username of usernames (lower case), in every organization the scope sees, by ID, locked
+// until the transaction ends: those whose status a username's change works out again.
+func (q *Queries) BranchesNaming(ctx context.Context, usernames []string) ([]BranchesNamingRow, error) {
+	rows, err := q.db.Query(ctx, branchesNaming, usernames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BranchesNamingRow
+	for rows.Next() {
+		var i BranchesNamingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RepoID,
+			&i.Name,
+			&i.Head,
+			&i.Base,
+			&i.Ahead,
+			&i.Behind,
+			&i.Merges,
+			&i.PendingPushID,
+			&i.MergedHead,
+			&i.ChangedPaths,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const branchesWaitingFor = `-- name: BranchesWaitingFor :many
 SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head, changed_paths FROM branches
 WHERE pending_push_id = $1 AND archived_at IS NULL
