@@ -6,10 +6,11 @@ import { api } from "./api.js";
 import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { ago, capitalized, plural, separated } from "./format.js";
+import { ago, plural, separated } from "./format.js";
 import { banner, checkbox, field, input, selectBox, textarea } from "./forms.js";
 import { avatar, icon } from "./icons.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
+import { dollars, providerName } from "./modeldata.js";
 import { principal, principalFace } from "./principal.js";
 import { go } from "./router.js";
 import { remember } from "./sidebar.js";
@@ -21,13 +22,8 @@ import { usernameField } from "./usernames.js";
 export const micros = (amount) => Math.round(Number(amount || 0) * 1e6);
 // usd writes millionths of a dollar as the Console shows a sum of money: $3.30.
 export const usd = (m) => "$" + (m / 1e6).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// dollars writes an amount as the API sends it, which keeps the digits a fraction of a cent takes: $0.00015.
-export const dollars = (amount) => "$" + (amount || "0.00");
-
-// providerNames are the model providers' names as they write them, where capitalizing the installation's name for one
-// would misspell it.
-const providerNames = { openai: "OpenAI", deepseek: "DeepSeek", xai: "xAI" };
-export const providerName = (name) => providerNames[name] || capitalized(name);
+// dollars and providerName are lib/modeldata.js's, which the pages that draw spend take from here.
+export { dollars, providerName };
 
 // tokens is a count of tokens as a column of them shows it: millions from a tenth of one, thousands, or a dash for none.
 export function tokens(n) {
