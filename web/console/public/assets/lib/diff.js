@@ -18,6 +18,7 @@ import { renderedFrame } from "./markdown.js";
 import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle, splitSides } from "./mdview.js";
 import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
+import { chosenWhitespace, whitespaceURL } from "./whitespace.js";
 
 // layoutKey is where this browser keeps how its viewer last read a diff, split or unified, on every page.
 const layoutKey = "cobranch.diff.layout";
@@ -26,17 +27,6 @@ const savedLayout = () => {
     return localStorage.getItem(layoutKey) === "split" ? "split" : "unified";
   } catch {
     return "unified";
-  }
-};
-
-// whitespaceKey is where this browser keeps whether its viewer hides changes of whitespace alone in diffs, on every
-// page: "ignore" while they do.
-const whitespaceKey = "cobranch.diff.whitespace";
-const savedWhitespace = () => {
-  try {
-    return localStorage.getItem(whitespaceKey) === "ignore";
-  } catch {
-    return false;
   }
 };
 
@@ -52,20 +42,13 @@ const longFile = 500;
 // file's card has Collapse, which folds it to its header, or expands it, and keeps which in folds. Hide whitespace,
 // beside the layout switch, reads the diff again without changes of whitespace alone, or with them, and keeps which.
 export async function diffView(url, at, drafting, chat, viewed, missing, folds) {
-  const view = h("div", { class: "diff-view" });
-  const whitespace = { ignored: savedWhitespace() };
-  const draw = async () => view.replaceChildren(...(await diffParts(whitespace.ignored ? url + (url.includes("?") ? "&" : "?") + "whitespace=ignore" : url,
-    at, drafting, chat, viewed, missing, folds, whitespace)).filter(Boolean));
-  whitespace.set = (on) => {
-    whitespace.ignored = on;
-    try {
-      if (on) localStorage.setItem(whitespaceKey, "ignore");
-      else localStorage.removeItem(whitespaceKey);
-    } catch {}
-    return draw();
-  };
+  const parts = h("div", { class: "diff-parts" });
+  const choice = chosenWhitespace();
+  const whitespace = { get ignored() { return choice.ignored(); }, set: (on) => { choice.set(on); return draw(); } };
+  const draw = async () => parts.replaceChildren(...(await diffParts(whitespaceURL(url, choice.ignored()), at, drafting, chat, viewed, missing, folds,
+    whitespace)).filter(Boolean));
   await draw();
-  return [view];
+  return [parts];
 }
 
 // diffParts are what diffView shows of the diff at url, as it reads it: its counts, Hide whitespace, which
