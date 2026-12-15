@@ -80,6 +80,16 @@ func (r *mutationResolver) DeleteAgent(ctx context.Context, organizationID strin
 	}, "deleting the agent")
 }
 
+// GrantAgentRole is the resolver for the grantAgentRole field.
+func (r *mutationResolver) GrantAgentRole(ctx context.Context, organizationID string, id string, roleID string) (bool, error) {
+	return r.changeGrant(ctx, organizationID, id, "agent", roleID, r.Agents.GrantRole, "granting the agent the role")
+}
+
+// RevokeAgentRole is the resolver for the revokeAgentRole field.
+func (r *mutationResolver) RevokeAgentRole(ctx context.Context, organizationID string, id string, roleID string) (bool, error) {
+	return r.changeGrant(ctx, organizationID, id, "agent", roleID, r.Agents.RevokeRole, "revoking the agent's role")
+}
+
 // SetAgentModel is the resolver for the setAgentModel field.
 func (r *mutationResolver) SetAgentModel(ctx context.Context, organizationID string, id string, provider *string, model *string, expectedVersion *int) (*Agent, error) {
 	v, err := viewer(ctx)

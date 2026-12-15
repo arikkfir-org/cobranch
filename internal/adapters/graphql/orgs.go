@@ -103,6 +103,7 @@ var conflicts = map[error]string{
 	agents.ErrNameTaken:          "agent.name_taken",
 	agents.ErrBuiltIn:            "agent.built_in",
 	agents.ErrDeclared:           "agent.declared",
+	agents.ErrSeesOrganization:   "agent.sees_organization",
 	agents.ErrEnded:              "task.ended",
 	agents.ErrTransition:         "task.transition_invalid",
 	agents.ErrProviderInUse:      "model_provider.in_use",
@@ -221,7 +222,8 @@ func roleInput(input RoleInput) orgs.RoleInput {
 	return in
 }
 
-// changeGrant grants or revokes a role of a member, through change, and answers true when it did.
+// changeGrant grants or revokes a role at the organization of a principal of kind, through change, and answers true
+// when it did.
 func (r *mutationResolver) changeGrant(ctx context.Context, organizationID, principalID, kind, roleID string,
 	change func(ctx context.Context, v orgs.Viewer, orgID, principalID, roleID uuid.UUID) error, what string) (bool, error) {
 	v, err := viewer(ctx)

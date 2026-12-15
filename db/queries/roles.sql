@@ -19,6 +19,18 @@ VALUES (@id, 'organization', @name, @description, @permissions, false, @org_id);
 UPDATE roles SET name = @name, description = @description, permissions = @permissions
 WHERE id = @id AND org_id = @org_id::uuid AND NOT built_in;
 
+-- AgentMissesOrganization says whether one of the organization's agents holds no role there that reads the
+-- organization.
+-- name: AgentMissesOrganization :one
+SELECT EXISTS (
+    SELECT FROM agents a
+    WHERE a.org_id = @org_id::uuid AND NOT EXISTS (
+        SELECT FROM grants g JOIN roles r ON r.id = g.role_id
+        WHERE g.principal_id = a.principal_id AND g.scope = 'organization' AND g.scope_id = a.org_id
+            AND 'org.read' = ANY (r.permissions)
+    )
+);
+
 -- name: DeleteRole :execrows
 DELETE FROM roles WHERE id = $1 AND org_id = @org_id::uuid AND NOT built_in;
 

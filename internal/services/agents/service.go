@@ -40,6 +40,12 @@ type Store interface {
 	// DeleteAgent deletes one of the organization's agents for actor, with its principal, grants and tasks, at version
 	// or at any version for AnyVersion; ErrChanged.
 	DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64) error
+	// GrantRole gives one of the organization's agents a role at the organization for actor; orgs.ErrGranted when it
+	// holds it.
+	GrantRole(ctx context.Context, actor, orgID, id, roleID uuid.UUID) error
+	// RevokeRole takes a role at the organization from one of its agents for actor; orgs.ErrNotFound when it doesn't
+	// hold it, and ErrSeesOrganization when it would then hold none there that reads the organization.
+	RevokeRole(ctx context.Context, actor, orgID, id, roleID uuid.UUID) error
 	// Branch finds one of the repository's live branches, by ID or else by name, and answers both.
 	Branch(ctx context.Context, repoID, id uuid.UUID, name string) (uuid.UUID, string, error)
 	// ArchivedBranch finds one of the repository's archived branches by its ID, and answers its name and the head it was
@@ -217,7 +223,7 @@ func wrap(what string, err error) error {
 		return nil
 	case errors.As(err, &verr), errors.Is(err, orgs.ErrNotFound), errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrNameTaken),
 		errors.Is(err, ErrBuiltIn), errors.Is(err, ErrEnded), errors.Is(err, ErrChanged), errors.Is(err, ErrProviderInUse),
-		errors.Is(err, ErrDeclared):
+		errors.Is(err, ErrDeclared), errors.Is(err, ErrSeesOrganization), errors.Is(err, orgs.ErrGranted):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -462,6 +468,56 @@ func (s *Service) DeleteAgent(ctx context.Context, v Viewer, orgID, id uuid.UUID
 		return recordFailure(span, "deleting the agent", err)
 	}
 	return recordFailure(span, "deleting the agent", s.store.DeleteAgent(ctx, v.ID, orgID, id, version))
+}
+
+// GrantRole gives one of the organization's agents another role at the organization, as granting a member one does:
+// it takes org.grants.manage and every permission of the role. A repository's agent holds what main's /cobranch.yaml
+// declares: ErrDeclared. It answers orgs.ErrGranted when the agent holds the role.
+func (s *Service) GrantRole(ctx context.Context, v Viewer, orgID, id, roleID uuid.UUID) error {
+	ctx, span := tracer.Start(ctx, "agents.Service.GrantRole", onOrg(orgID, attribute.String("cobranch.agent.id", id.String()),
+		attribute.String("cobranch.role.id", roleID.String())))
+	defer span.End()
+	if err := s.orgRole(ctx, v, orgID, id, roleID, "giving an agent"); err != nil {
+		return recordFailure(span, "granting the agent the role", err)
+	}
+	return recordFailure(span, "granting the agent the role", s.store.GrantRole(ctx, v.ID, orgID, id, roleID))
+}
+
+// RevokeRole takes a role at the organization from one of its agents, under the same rules as GrantRole. The agent
+// keeps a role that reads the organization (ErrSeesOrganization), as it gets one when it is made: grant it another
+// first. It answers orgs.ErrNotFound when the agent doesn't hold the role.
+func (s *Service) RevokeRole(ctx context.Context, v Viewer, orgID, id, roleID uuid.UUID) error {
+	ctx, span := tracer.Start(ctx, "agents.Service.RevokeRole", onOrg(orgID, attribute.String("cobranch.agent.id", id.String()),
+		attribute.String("cobranch.role.id", roleID.String())))
+	defer span.End()
+	if err := s.orgRole(ctx, v, orgID, id, roleID, "taking from an agent"); err != nil {
+		return recordFailure(span, "revoking the agent's role", err)
+	}
+	return recordFailure(span, "revoking the agent's role", s.store.RevokeRole(ctx, v.ID, orgID, id, roleID))
+}
+
+// orgRole holds the checks of GrantRole and RevokeRole: v holds org.grants.manage and every permission of roleID, a
+// role the organization grants at the organization, and id is one of the organization's own agents; what names the
+// change in a refusal.
+func (s *Service) orgRole(ctx context.Context, v Viewer, orgID, id, roleID uuid.UUID, what string) error {
+	orgPermissions, err := s.require(ctx, v, orgID, orgs.PermGrantsManage)
+	if err != nil {
+		return err
+	}
+	if _, err := s.orgAgent(ctx, orgID, id); err != nil {
+		return err
+	}
+	knownRoles := &roles{store: s.store, orgID: orgID, byScope: map[auth.Scope][]orgs.Role{}}
+	role, ok, err := knownRoles.find(ctx, roleID, uuid.Nil)
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		return invalid("roleID", "role.invalid", "not a role this organization grants")
+	case !auth.Covers(orgPermissions, role.Permissions):
+		return fmt.Errorf("%w: %s %s takes every permission of the role", auth.ErrForbidden, what, role.Name)
+	}
+	return nil
 }
 
 // coversGrants refuses grants v, holding atOrg at the organization, doesn't hold every permission of where they apply.

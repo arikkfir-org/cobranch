@@ -1483,7 +1483,7 @@ paths:
   /orgs/{org}/roles/{role}:
     patch:
       operationId: updateRole
-      summary: Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists.
+      summary: Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists. Refused (409 agent.sees_organization) when it would leave an agent without a role at the organization that reads it.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/role"
@@ -3740,6 +3740,69 @@ paths:
         "412":
           $ref: "#/components/responses/Problem"
         "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/agents/{agent}/roles:
+    post:
+      operationId: grantAgentRole
+      summary: >-
+        Gives one of the organization's agents another role at the organization, as granting a member one does; takes
+        org.grants.manage and every permission of the role. A repository's agent, whose main /cobranch.yaml declares
+        what it holds, answers 409 agent.declared, and an agent that holds the role 409 grant.exists. Its roles on
+        repositories change through each repository's access.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/agent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roleID]
+              properties:
+                roleID:
+                  type: string
+                  format: uuid
+                  description: The role's ID, among the roles the organization grants at the organization.
+      responses:
+        "204":
+          description: Granted.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/agents/{agent}/roles/{role}:
+    delete:
+      operationId: revokeAgentRole
+      summary: >-
+        Takes a role at the organization from one of its agents, under the same rules as granting it. An agent keeps a
+        role that reads its organization (409 agent.sees_organization): grant it another first.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/agent"
+        - $ref: "#/components/parameters/role"
+      responses:
+        "204":
+          description: Revoked.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"

@@ -247,6 +247,54 @@ func (s *Store) DeleteAgent(_ context.Context, actor, orgID, id uuid.UUID, versi
 	return nil
 }
 
+// GrantRole gives one of the organization's agents a role at the organization; orgs.ErrGranted when it holds it.
+func (s *Store) GrantRole(_ context.Context, actor, orgID, id, roleID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.agents[id]
+	if !ok || a.OrgID != orgID {
+		return orgs.ErrNotFound
+	}
+	if slices.ContainsFunc(a.Grants, func(g agents.Grant) bool { return g.RepoID == uuid.Nil && g.RoleID == roleID }) {
+		return orgs.ErrGranted
+	}
+	i := slices.IndexFunc(s.OrgRoles, func(r orgs.Role) bool { return r.ID == roleID })
+	if i < 0 {
+		return orgs.ErrNotFound
+	}
+	a.Grants = append([]agents.Grant{{RoleID: roleID, RoleName: s.OrgRoles[i].Name}}, a.Grants...)
+	s.agents[id] = a
+	s.Events = append(s.Events, "agent.role_granted "+a.Name+" "+s.OrgRoles[i].Name+" by "+s.Names[actor])
+	return nil
+}
+
+// RevokeRole takes a role at the organization from one of its agents: orgs.ErrNotFound when it doesn't hold it, and
+// agents.ErrSeesOrganization when it would then hold none there that reads the organization.
+func (s *Store) RevokeRole(_ context.Context, actor, orgID, id, roleID uuid.UUID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.agents[id]
+	if !ok || a.OrgID != orgID {
+		return orgs.ErrNotFound
+	}
+	i := slices.IndexFunc(a.Grants, func(g agents.Grant) bool { return g.RepoID == uuid.Nil && g.RoleID == roleID })
+	if i < 0 {
+		return orgs.ErrNotFound
+	}
+	kept := slices.Delete(slices.Clone(a.Grants), i, i+1)
+	seesOrganization := slices.ContainsFunc(kept, func(g agents.Grant) bool {
+		j := slices.IndexFunc(s.OrgRoles, func(r orgs.Role) bool { return r.ID == g.RoleID })
+		return g.RepoID == uuid.Nil && j >= 0 && slices.Contains(s.OrgRoles[j].Permissions, orgs.PermRead)
+	})
+	if !seesOrganization {
+		return agents.ErrSeesOrganization
+	}
+	s.Events = append(s.Events, "agent.role_revoked "+a.Name+" "+a.Grants[i].RoleName+" by "+s.Names[actor])
+	a.Grants = kept
+	s.agents[id] = a
+	return nil
+}
+
 // Branch finds one of the repository's live branches by ID, or else by name.
 func (s *Store) Branch(_ context.Context, repoID, id uuid.UUID, name string) (uuid.UUID, string, error) {
 	s.mu.Lock()

@@ -338,3 +338,58 @@ func TestAgentStoreDelete(t *testing.T) {
 		t.Errorf("DeleteAgent() again = %v, want %v", err, orgs.ErrNotFound)
 	}
 }
+
+// TestAgentStoreRoles grants Scout roles at Acme and takes them away; it keeps a role that reads Acme.
+func TestAgentStoreRoles(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	roles := func() []string {
+		t.Helper()
+		got, err := f.a.Agent(ctx, f.acme.ID, f.scout.ID)
+		if err != nil {
+			t.Fatalf("Agent() error = %v", err)
+		}
+		var names []string
+		for _, g := range got.Grants {
+			if g.RepoID == uuid.Nil {
+				names = append(names, g.RoleName)
+			}
+		}
+		slices.Sort(names)
+		return names
+	}
+	cases := []struct {
+		name    string
+		run     func() error
+		wantErr error
+		want    []string
+	}{
+		{name: "grant Guest", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleGuest) }, want: []string{"Guest", "Member"}},
+		{name: "grant Guest again", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleGuest) },
+			wantErr: orgs.ErrGranted, want: []string{"Guest", "Member"}},
+		{name: "grant at another organization", run: func() error { return f.a.GrantRole(ctx, f.olivia, uuid.New(), f.scout.ID, auth.RoleOwner) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest", "Member"}},
+		{name: "grant a role that isn't", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.scout.ID, uuid.New()) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest", "Member"}},
+		{name: "grant a member through an agent's call", run: func() error { return f.a.GrantRole(ctx, f.olivia, f.acme.ID, f.max, auth.RoleOwner) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest", "Member"}},
+		{name: "revoke Member", run: func() error { return f.a.RevokeRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleMember) }, want: []string{"Guest"}},
+		{name: "revoke Member again", run: func() error { return f.a.RevokeRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleMember) },
+			wantErr: orgs.ErrNotFound, want: []string{"Guest"}},
+		{name: "revoke the last role that reads Acme", run: func() error { return f.a.RevokeRole(ctx, f.olivia, f.acme.ID, f.scout.ID, auth.RoleGuest) },
+			wantErr: agents.ErrSeesOrganization, want: []string{"Guest"}},
+	}
+	for _, tc := range cases {
+		if err := tc.run(); !errors.Is(err, tc.wantErr) {
+			t.Errorf("%s: error = %v, want %v", tc.name, err, tc.wantErr)
+		}
+		if got := roles(); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: Scout holds %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	want := []string{"agent.created", "agent.role_granted", "agent.role_revoked"}
+	if got := eventKinds(t, f.pool); len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
+		t.Errorf("events = %v, want them to end with %v", got, want)
+	}
+}

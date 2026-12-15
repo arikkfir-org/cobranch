@@ -354,6 +354,9 @@ var (
 	ErrBuiltInRole = errors.New("a built-in role can't be changed")
 	// ErrRoleInUse is a custom role somebody still holds, or that the organization gives everyone who joins.
 	ErrRoleInUse = errors.New("the role is still granted, or is the membership role")
+	// ErrAgentSeesOrganization is a change that would leave an agent without a role at its organization that reads it:
+	// every agent sees its organization, so the conversations it is asked in stay readable to it.
+	ErrAgentSeesOrganization = errors.New("an agent keeps a role that reads its organization")
 	// ErrGranted is a role the member already holds.
 	ErrGranted = errors.New("the member already holds this role")
 	// ErrTwoSecrets is an API key that already holds two live secrets, the most a rotation overlaps.

@@ -190,6 +190,7 @@ A secret's value goes in and never comes out: no tool answers it. Reading a repo
 | Tool | What it does |
 | --- | --- |
 | `list_agents`, `create_agent`, `get_agent`, `update_agent`, `delete_agent` | An organization's agents; makes one with its instructions and grants; one of them; changes its name, username, instructions or spending cap; deletes it |
+| `grant_agent_role`, `revoke_agent_role` | Gives or takes an agent's role at its organization; it keeps one that reads the organization |
 | `set_agent_image`, `set_agent_model`, `set_agent_secrets` | The image an agent's tasks run in; the model it runs on; the secrets its tasks receive |
 | `list_tasks`, `assign_task`, `get_task`, `cancel_task` | An organization's tasks, by agent, repository, branch or state; assigns an agent a task, perhaps in a branch's chat thread; one of them; cancels it |
 | `list_task_transcript`, `get_task_transcript_entry` | What a task's agent did, entry by entry |

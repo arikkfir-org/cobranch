@@ -116,6 +116,21 @@ func (q *Queries) AgentGrants(ctx context.Context, ids []uuid.UUID) ([]AgentGran
 	return items, nil
 }
 
+const agentSeesOrganization = `-- name: AgentSeesOrganization :one
+SELECT EXISTS (
+    SELECT FROM grants g JOIN roles r ON r.id = g.role_id
+    WHERE g.principal_id = $1 AND g.scope = 'organization' AND g.scope_id = $2::uuid AND 'org.read' = ANY (r.permissions)
+)
+`
+
+// AgentSeesOrganization says whether an agent holds a role at its organization that reads the organization.
+func (q *Queries) AgentSeesOrganization(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, agentSeesOrganization, iD, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const agents = `-- name: Agents :many
 SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, p.username, c.display_name AS creator_name, c.username AS creator_username, rp.slug AS repo_slug
 FROM agents a JOIN principals p ON p.id = a.principal_id LEFT JOIN principals c ON c.id = a.created_by
