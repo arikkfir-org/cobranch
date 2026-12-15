@@ -50,7 +50,8 @@
 .diff-note + .diff-note { padding-top: 0; }
 
 /* Lines: 22px each in Code/Small, a hunk's header on bg/selected, numbers in fg/subtle (44px each in one column, 48px
-   a half in two), a 24px sign column, added lines on status/success and removed ones on status/danger. */
+   a half in two), a 24px sign column, added lines on status/success and removed ones on status/danger, what changed
+   inside a line on its status's border colour, 2px rounded. */
 .diff-lines { overflow-x: auto; font: var(--text-code-small); font-variant-ligatures: none; }
 .diff-rows { display: grid; width: max-content; min-width: 100%; }
 .diff-line, .diff-half { position: relative; display: flex; align-items: center; min-height: 22px; }
@@ -65,6 +66,8 @@
 :is(.diff-line, .diff-half).diff-added .diff-sign { color: var(--color-status-success-fg); }
 :is(.diff-line, .diff-half).diff-removed .diff-sign { color: var(--color-status-danger-fg); }
 :is(.diff-line, .diff-half) .diff-added, :is(.diff-line, .diff-half) .diff-removed { color: inherit; }
+:is(.diff-line, .diff-half).diff-added .diff-change { border-radius: var(--radius-xs); background: var(--color-status-success-border); }
+:is(.diff-line, .diff-half).diff-removed .diff-change { border-radius: var(--radius-xs); background: var(--color-status-danger-border); }
 
 /* Split: the old half beside the new, a border/subtle between; a long line wraps within its half, so both stay in
    step, a hunk's header is cut short, and the shorter side of a change pads with bg/sunken filler. */

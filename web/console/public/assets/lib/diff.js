@@ -11,6 +11,7 @@ import { markCode } from "./codemarks.js";
 import { fileGaps, fileLines, gapControls, hiddenLines, rowShows, showLines, shownLines, sizeEnd, step } from "./context.js";
 import { lineThreads } from "./diffthreads.js";
 import { h } from "./dom.js";
+import { lineChanges } from "./inlinechanges.js";
 import { plural } from "./format.js";
 import { banner, checkbox } from "./forms.js";
 import { icon } from "./icons.js";
@@ -528,23 +529,41 @@ const signs = { context: " ", added: "+", removed: "-" };
 // hunkHead is a hunk's header line: its ranges in the old file and the new, and the section it falls in.
 const hunkHead = (hk) => "@@ -" + hk.oldStart + "," + hk.oldLines + " +" + hk.newStart + "," + hk.newLines + " @@" + (hk.section ? " " + hk.section : "");
 
-// lineText is a line's text, and the mark of a last line without a newline.
-const lineText = (l) => h("span", { class: "diff-text" }, l.text, l.noNewline ? h("span", { class: "diff-no-newline" }, "  No newline at end of file") : null);
+// lineText is a line's text, the stretches of it that changed from the line it pairs with (lib/inlinechanges.js)
+// marked, and the mark of a last line without a newline.
+const lineText = (l, changed) => h("span", { class: "diff-text" }, changedText(l.text, changed || []),
+  l.noNewline ? h("span", { class: "diff-no-newline" }, "  No newline at end of file") : null);
+
+// changedText is text with each of ranges, [start, end) each, in a diff-change.
+function changedText(text, ranges) {
+  const parts = [];
+  let at = 0;
+  for (const [start, end] of ranges) {
+    parts.push(text.slice(at, start), h("span", { class: "diff-change" }, text.slice(start, end)));
+    at = end;
+  }
+  parts.push(text.slice(at));
+  return parts;
+}
 
 // unifiedRows are lines in one column: each line under its numbers in the old file and the new, then its sign, and
-// below(line) beneath it; with drafter, a line takes a comment.
+// below(line) beneath it; with drafter, a line takes a comment. A changed line marks what changed from its pair.
 function unifiedRows(lines, drafter, below) {
+  const changes = lineChanges(lines);
   return lines.flatMap((l) => [h("div", { class: "diff-line diff-" + l.kind }, drafter ? drafter.button(l) : null,
-    h("span", { class: "diff-num" }, l.oldLine || ""), h("span", { class: "diff-num" }, l.newLine || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l)),
+    h("span", { class: "diff-num" }, l.oldLine || ""), h("span", { class: "diff-num" }, l.newLine || ""), h("span", { class: "diff-sign" }, signs[l.kind]),
+    lineText(l, changes.get(l))),
   ...below(l)]);
 }
 
 // splitRows are lines with the old beside the new: context on both sides, and each run of removed lines beside the
-// run of added lines after it, the shorter side padded with filler; what shows below a line spans both. With drafter,
-// a removed line takes a comment on the old side and every other line on the new.
+// run of added lines after it, the shorter side padded with filler, each marking what changed from the line beside it;
+// what shows below a line spans both. With drafter, a removed line takes a comment on the old side and every other
+// line on the new.
 function splitRows(lines, drafter, below) {
+  const changes = lineChanges(lines);
   const half = (l, side) => l ? h("div", { class: "diff-half diff-" + l.kind }, drafter && (side === "old") === (l.kind === "removed") ? drafter.button(l) : null,
-    h("span", { class: "diff-num" }, (side === "old" ? l.oldLine : l.newLine) || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l))
+    h("span", { class: "diff-num" }, (side === "old" ? l.oldLine : l.newLine) || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l, changes.get(l)))
     : h("div", { class: "diff-half diff-filler" });
   const row = (old, now) => [h("div", { class: "diff-split-row" }, half(old, "old"), half(now, "new")),
     ...(old && old.kind === "removed" ? below(old) : []), ...(now ? below(now) : [])];

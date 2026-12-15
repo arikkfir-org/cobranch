@@ -310,6 +310,12 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   diff again ignoring whitespace, so a line that only moved (a realigned `=`, a re-indented block) shows unchanged and
   a file that only did is left out, and the browser keeps the choice for every diff. The Files changed tab's count stays
   whole.
+- **What changed inside a line is marked** in every diff: in each run of removed lines and the run of added lines
+  right after it, the first removed line pairs with the first added line, the second with the second, as Split shows
+  them side by side, and each pair's differing words, punctuation and whitespace show on a stronger tint of the line's
+  own (status/danger/border on a removed line, status/success/border on an added one). Lines that share less than half
+  their text, outside whitespace, show tinted alone, and so do pairs too long to compare, or past the comparisons one draw may make. The Console finds the marks
+  itself, from the lines the API answers ([ENG-426](https://linear.app/arikkfir/issue/ENG-426)).
 - **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, Copy path, what it
   adds and removes, Viewed, Full file and its menu) stays at the top of the content, and when the file ends, the next
   file's header takes its place.
