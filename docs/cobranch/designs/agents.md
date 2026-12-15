@@ -414,11 +414,16 @@ The harness holds no key, so every turn passes the proxy and is metered; a task 
 
 - **The model proxy meters, not the harness.** The harness holds no key and reaches the provider only through the proxy,
   so the proxy sees every turn: it sends on only a turn of the task's model, asked whole rather than streamed, reads the
-  tokens the answer says it read and wrote (cached input and thinking included), and reports them as the task's token,
-  under a call ID of its own, before the harness reads the answer.
-- **Cobranch prices the call.** The report carries tokens, never dollars: the REST API prices it at the organization's
-  prices for that model, or its agent's model's, in micro-dollars, and adds it to the task once, however often the
-  report repeats. Amounts travel as decimal strings in US dollars (`"8.00"`).
+  tokens the answer says it read and wrote, by kind (input read fresh, read from the provider's cache and written to it,
+  an hour's cache apart, and output, its thinking apart), and reports them as the task's token, under a call ID of its
+  own, before the harness reads the answer.
+- **Cobranch prices the call.** The report carries tokens, and dollars only where the provider's answer says what the
+  call cost (xAI's does), which then stands: the REST API prices each kind of token at its own price for that model, or
+  its agent's model's, a kind without one at the price of fresh input or output, and a call past a long-call threshold at
+  the model's prices above it. It prices in micro-dollars, rounding up, exactly as LiteLLM's own calculator does, which
+  the tests check on sample answers of every provider, and adds the call to the task once, however often the report
+  repeats. Amounts travel as decimal strings in US dollars (`"8.00"`). A task's spend, and a month's for each model,
+  show the tokens read from the cache and written to it among those read.
 - **The cap is the agent's** (**Agreed**, 2026-11-05): each agent's settings carry the most one of its tasks may spend,
   since two agents on one model may deserve different limits; models carry prices only, and an unset or zero cap is
   none. Setting it takes a person holding `org.principals.manage`, as picking the agent's model does: its creator alone

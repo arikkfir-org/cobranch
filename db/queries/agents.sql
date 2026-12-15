@@ -94,7 +94,7 @@ SELECT number FROM agent_tasks WHERE thread_id = $1 AND state IN ('queued', 'run
 -- name: Tasks :many
 SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
     cn.display_name AS canceller_name, cn.username AS canceller_username,
-    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
+    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
@@ -102,7 +102,9 @@ FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principal
     LEFT JOIN job_runs jr ON jr.id = t.run_id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
-            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens
+            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
+            coalesce(sum(s.cache_read_tokens), 0)::bigint AS cache_read_tokens,
+            coalesce(sum(s.cache_write_tokens), 0)::bigint AS cache_write_tokens
         FROM task_spend s WHERE s.task_id = t.id
     ) sp
 WHERE t.org_id = @org_id
@@ -120,7 +122,7 @@ ORDER BY t.number DESC LIMIT @lim;
 -- name: Task :one
 SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
     cn.display_name AS canceller_name, cn.username AS canceller_username,
-    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
+    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
@@ -128,7 +130,9 @@ FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principal
     LEFT JOIN job_runs jr ON jr.id = t.run_id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
-            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens
+            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
+            coalesce(sum(s.cache_read_tokens), 0)::bigint AS cache_read_tokens,
+            coalesce(sum(s.cache_write_tokens), 0)::bigint AS cache_write_tokens
         FROM task_spend s WHERE s.task_id = t.id
     ) sp
 WHERE t.org_id = @org_id AND t.number = @number;

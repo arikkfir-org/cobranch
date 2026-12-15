@@ -138,7 +138,8 @@ func task(t agents.Task) *Task {
 		Title: t.Title, Instructions: t.Instructions, RepositoryID: idOf(t.RepoID), RepositorySlug: text(t.RepoSlug), BranchID: idOf(t.BranchID),
 		Branch: text(t.Branch), ThreadID: idOf(t.ThreadID), Sha: text(t.SHA), State: TaskState(strings.ToUpper(string(t.State))), Reason: t.Reason, Summary: t.Summary,
 		CancelledBy: agentPrincipal(t.CancelledBy), CreatedAt: t.CreatedAt.UTC(), Version: int(t.Version), SpentUsd: t.Spent.String(),
-		InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, Cap: optionalUSD(t.Cap), Private: t.Private}
+		InputTokens: t.InputTokens, CacheReadTokens: t.CacheReadTokens, CacheWriteTokens: t.CacheWriteTokens, OutputTokens: t.OutputTokens,
+		Cap: optionalUSD(t.Cap), Private: t.Private}
 	if t.RunNumber != 0 {
 		run := int(t.RunNumber)
 		out.Run = &run

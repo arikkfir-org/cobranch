@@ -143,6 +143,17 @@ func TestRecordMyTaskSpend(t *testing.T) {
 					t.Errorf("spend = %s", body)
 				}
 			}},
+		{name: "cache tokens, at the provider's cost", viewer: spending(t, 1), method: "POST", path: fixed(path),
+			body:       `{"id":"` + uuid.NewString() + `","model":"a-model","inputTokens":10,"cacheReadTokens":4,"cacheWriteTokens":2,"outputTokens":1,"costUSD":"0.5"}`,
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if s := decode[TaskSpend](t, body); s.SpentUSD != "0.50" || s.InputTokens != 10 || s.CacheReadTokens != 4 || s.CacheWriteTokens != 2 || s.OutputTokens != 1 {
+					t.Errorf("spend = %s", body)
+				}
+			}},
+		{name: "a cost that isn't an amount", viewer: spending(t, 1), method: "POST", path: fixed(path),
+			body: `{"id":"` + uuid.NewString() + `","model":"a-model","inputTokens":1,"outputTokens":0,"costUSD":"half"}`, wantStatus: 400, wantCode: "spend.cost_invalid"},
+		{name: "cache tokens past those read", viewer: spending(t, 1), method: "POST", path: fixed(path),
+			body: `{"id":"` + uuid.NewString() + `","model":"a-model","inputTokens":1,"cacheReadTokens":2,"outputTokens":0}`, wantStatus: 400, wantCode: "spend.tokens_invalid"},
 		{name: "without a model", viewer: spending(t, 1), method: "POST", path: fixed(path), body: `{"id":"` + uuid.NewString() + `","model":"","inputTokens":1,"outputTokens":0}`,
 			wantStatus: 400, wantCode: "spend.model_invalid"},
 		{name: "a task that ended", viewer: working(3), method: "POST", path: fixed(path), body: call(1, 1), wantStatus: 409, wantCode: "task.ended"},

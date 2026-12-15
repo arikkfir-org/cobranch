@@ -31,7 +31,7 @@ func spendTasks(t *testing.T, f *taskPodFixture) (around, again, later agents.Ta
 		return task
 	}
 	around = run("Look around", false, agents.Usage{Model: "test-model", InputTokens: 100_000}, agents.Usage{Model: "other-model", OutputTokens: 20_000})
-	again = run("Look again", true, agents.Usage{Model: "test-model", InputTokens: 400_000})
+	again = run("Look again", true, agents.Usage{Model: "test-model", InputTokens: 400_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000})
 	later = f.assigned(t, "Look later", false, uuid.Nil)
 	return around, again, later, f.created(t, "Finder")
 }
@@ -61,14 +61,16 @@ func spendSteps(f *taskPodFixture, around, again, later agents.Task) []spendStep
 	unread, hidden := scout, scout
 	unread.Costliest, hidden.Costliest = &agents.TaskCost{Number: around.Number, Title: "Look around", Spent: 600_000}, nil
 	models := []agents.ModelSpend{{Provider: "anthropic", Model: "other-model", TaskCount: 1, OutputTokens: 20_000, Spent: 300_000},
-		{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, Spent: 1_500_000}}
+		{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000,
+			Spent: 1_500_000}}
 	stayed := agents.AgentSpend{Agent: scout.Agent, Provider: "anthropic", Model: "test-model", Cap: 1_000_000, TaskCount: 2, FailedOnCap: 1, ActiveTaskCount: 1,
 		Spent: 1_500_000, Costliest: scout.Costliest}
 	raised := stayed
 	raised.Cap = 5_000_000
 	private := raised
 	private.Costliest = &agents.TaskCost{Number: around.Number, Title: "Look around", Spent: 600_000}
-	after := []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, Spent: 1_500_000}}
+	after := []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000,
+		Spent: 1_500_000}}
 	return []spendStep{
 		{name: "every task the viewer reads", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID}, wantScout: scout, wantModels: models},
 		{name: "the costliest on a repository the viewer doesn't read isn't named", since: hour, until: now.Add(time.Hour), wantScout: unread, wantModels: models},
@@ -82,7 +84,8 @@ func spendSteps(f *taskPodFixture, around, again, later agents.Task) []spendStep
 				Costliest: &agents.TaskCost{Number: later.Number, Title: "Look later"}},
 			wantModels: []agents.ModelSpend{{Provider: "anthropic", Model: "other-model", TaskCount: 1, OutputTokens: 20_000, Spent: 300_000}, {Provider: "anthropic", Model: "test-model"}}},
 		{name: "and no longer here", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID}, moved: true, wantScout: stayed,
-			wantModels: []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, Spent: 1_500_000}}},
+			wantModels: []agents.ModelSpend{{Provider: "anthropic", Model: "test-model", TaskCount: 2, InputTokens: 500_000, CacheReadTokens: 300_000, CacheWriteTokens: 50_000,
+				Spent: 1_500_000}}},
 		{name: "a raised cap still counts the task that reached the old one", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID},
 			raised: true, wantScout: raised, wantModels: after},
 		{name: "another's private task counts but isn't named", since: hour, until: now.Add(time.Hour), readable: []uuid.UUID{f.website.ID},

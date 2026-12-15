@@ -236,6 +236,9 @@ type Task struct {
 	Spent        USD
 	InputTokens  int64
 	OutputTokens int64
+	// CacheReadTokens and CacheWriteTokens are those of InputTokens read from the provider's cache and written to it.
+	CacheReadTokens  int64
+	CacheWriteTokens int64
 	// Cap is the most it may spend, as its agent now caps it; 0 for none.
 	Cap USD
 }

@@ -118,21 +118,25 @@ func (q *Queries) AgentSpend(ctx context.Context, arg AgentSpendParams) ([]Agent
 }
 
 const insertSpend = `-- name: InsertSpend :execrows
-INSERT INTO task_spend (task_id, id, org_id, agent_id, provider, model, input_tokens, output_tokens, cost)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO task_spend (task_id, id, org_id, agent_id, provider, model, input_tokens, output_tokens, cache_read_tokens,
+    cache_write_tokens, cost)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11)
 ON CONFLICT (task_id, id) DO NOTHING
 `
 
 type InsertSpendParams struct {
-	TaskID       uuid.UUID
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	AgentID      uuid.UUID
-	Provider     string
-	Model        string
-	InputTokens  int64
-	OutputTokens int64
-	Cost         int64
+	TaskID           uuid.UUID
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	AgentID          uuid.UUID
+	Provider         string
+	Model            string
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	Cost             int64
 }
 
 // InsertSpend records a call of a task's model, unless the task has it under that ID.
@@ -146,6 +150,8 @@ func (q *Queries) InsertSpend(ctx context.Context, arg InsertSpendParams) (int64
 		arg.Model,
 		arg.InputTokens,
 		arg.OutputTokens,
+		arg.CacheReadTokens,
+		arg.CacheWriteTokens,
 		arg.Cost,
 	)
 	if err != nil {
@@ -230,11 +236,13 @@ func (q *Queries) ModelPrices(ctx context.Context, orgID uuid.UUID, provider str
 const modelSpend = `-- name: ModelSpend :many
 SELECT coalesce(m.provider, c.provider)::text AS provider, coalesce(m.model, c.model)::text AS model,
     coalesce(c.tasks, 0)::bigint AS tasks, coalesce(c.input_tokens, 0)::bigint AS input_tokens,
-    coalesce(c.output_tokens, 0)::bigint AS output_tokens, coalesce(c.spent, 0)::bigint AS spent
+    coalesce(c.output_tokens, 0)::bigint AS output_tokens, coalesce(c.cache_read_tokens, 0)::bigint AS cache_read_tokens,
+    coalesce(c.cache_write_tokens, 0)::bigint AS cache_write_tokens, coalesce(c.spent, 0)::bigint AS spent
 FROM (SELECT md.provider, md.model FROM models md WHERE md.org_id = $1) m
     FULL JOIN (
         SELECT s.provider, s.model, count(DISTINCT s.task_id)::bigint AS tasks,
             sum(s.input_tokens)::bigint AS input_tokens, sum(s.output_tokens)::bigint AS output_tokens,
+            sum(s.cache_read_tokens)::bigint AS cache_read_tokens, sum(s.cache_write_tokens)::bigint AS cache_write_tokens,
             sum(s.cost)::bigint AS spent
         FROM task_spend s
         WHERE s.org_id = $1 AND s.created_at >= $2 AND s.created_at < $3
@@ -244,16 +252,19 @@ ORDER BY 1, 2
 `
 
 type ModelSpendRow struct {
-	Provider     string
-	Model        string
-	Tasks        int64
-	InputTokens  int64
-	OutputTokens int64
-	Spent        int64
+	Provider         string
+	Model            string
+	Tasks            int64
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	Spent            int64
 }
 
 // ModelSpend answers each of an organization's models, and each other model its tasks' calls asked in [since, until),
-// by provider and name, with what those calls read, wrote and cost and how many tasks made them.
+// by provider and name, with what those calls read, of it from the provider's cache and to it, wrote and cost and how
+// many tasks made them.
 func (q *Queries) ModelSpend(ctx context.Context, orgID uuid.UUID, since time.Time, until time.Time) ([]ModelSpendRow, error) {
 	rows, err := q.db.Query(ctx, modelSpend, orgID, since, until)
 	if err != nil {
@@ -269,6 +280,8 @@ func (q *Queries) ModelSpend(ctx context.Context, orgID uuid.UUID, since time.Ti
 			&i.Tasks,
 			&i.InputTokens,
 			&i.OutputTokens,
+			&i.CacheReadTokens,
+			&i.CacheWriteTokens,
 			&i.Spent,
 		); err != nil {
 			return nil, err
@@ -283,20 +296,30 @@ func (q *Queries) ModelSpend(ctx context.Context, orgID uuid.UUID, since time.Ti
 
 const taskSpent = `-- name: TaskSpent :one
 SELECT coalesce(sum(cost), 0)::bigint AS spent, coalesce(sum(input_tokens), 0)::bigint AS input_tokens,
-    coalesce(sum(output_tokens), 0)::bigint AS output_tokens
+    coalesce(sum(output_tokens), 0)::bigint AS output_tokens, coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens,
+    coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens
 FROM task_spend WHERE task_id = $1
 `
 
 type TaskSpentRow struct {
-	Spent        int64
-	InputTokens  int64
-	OutputTokens int64
+	Spent            int64
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
 }
 
-// TaskSpent answers what a task spent, and the tokens its model read and wrote.
+// TaskSpent answers what a task spent, the tokens its model read and wrote, and those of them it read from its
+// provider's cache and wrote to it.
 func (q *Queries) TaskSpent(ctx context.Context, taskID uuid.UUID) (TaskSpentRow, error) {
 	row := q.db.QueryRow(ctx, taskSpent, taskID)
 	var i TaskSpentRow
-	err := row.Scan(&i.Spent, &i.InputTokens, &i.OutputTokens)
+	err := row.Scan(
+		&i.Spent,
+		&i.InputTokens,
+		&i.OutputTokens,
+		&i.CacheReadTokens,
+		&i.CacheWriteTokens,
+	)
 	return i, err
 }

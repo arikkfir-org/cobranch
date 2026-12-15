@@ -398,7 +398,7 @@ type taskRow struct {
 	// agentUsername, assignerUsername and cancellerUsername are the usernames of the agent, the assigner and the
 	// canceller.
 	agentUsername, assignerUsername, cancellerUsername *string
-	spent, input, output, cap                          int64
+	spent, input, output, cacheRead, cacheWrite, cap   int64
 	run                                                *int64
 }
 
@@ -428,6 +428,7 @@ func task(r taskRow) agents.Task {
 		out.RunID, out.RunNumber = *t.RunID, *r.run
 	}
 	out.Spent, out.InputTokens, out.OutputTokens, out.Cap = agents.USD(r.spent), r.input, r.output, agents.USD(r.cap)
+	out.CacheReadTokens, out.CacheWriteTokens = r.cacheRead, r.cacheWrite
 	return out
 }
 
@@ -480,7 +481,8 @@ func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFi
 	for _, r := range rows {
 		out = append(out, task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 			branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
-			spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cap: r.Cap, run: r.RunNumber}))
+			spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
+			cap: r.Cap, run: r.RunNumber}))
 	}
 	return out, nil
 }
@@ -498,7 +500,8 @@ func findTask(ctx context.Context, q *queries.Queries, orgID uuid.UUID, number i
 	}
 	return task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 		branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
-		spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cap: r.Cap, run: r.RunNumber}), nil
+		spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
+		cap: r.Cap, run: r.RunNumber}), nil
 }
 
 // Assign numbers the task in its organization and records it for actor, Queued, and answers it; orgs.ErrNotFound

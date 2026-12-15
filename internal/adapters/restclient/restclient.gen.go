@@ -1965,6 +1965,12 @@ type Task struct {
 	// BranchID The branch of that repository it works on; absent for none.
 	BranchID *openapi_types.UUID `json:"branchID,omitempty"`
 
+	// CacheReadTokens Those of its input tokens its model read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+
+	// CacheWriteTokens Those of its input tokens its model wrote to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+
 	// CancelledBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CancelledBy *Principal `json:"cancelledBy,omitempty"`
 
@@ -1974,7 +1980,7 @@ type Task struct {
 	EndedAt   *time.Time         `json:"endedAt,omitempty"`
 	Id        openapi_types.UUID `json:"id"`
 
-	// InputTokens The tokens its model read so far.
+	// InputTokens The tokens its model read so far, those read from or written to its provider's cache included.
 	InputTokens  int64  `json:"inputTokens"`
 	Instructions string `json:"instructions"`
 
@@ -2023,6 +2029,12 @@ type Task struct {
 
 // TaskSpend What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
 type TaskSpend struct {
+	// CacheReadTokens Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+
+	// CacheWriteTokens Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+
 	// Cap The most it may spend, in US dollars; absent for none.
 	Cap *string `json:"cap,omitempty"`
 
@@ -2040,17 +2052,32 @@ type TaskState string
 
 // TaskUsage A call of a task's model, as the model proxy of its pod reports it.
 type TaskUsage struct {
+	// CacheReadTokens Those of its input tokens the model read from its provider's cache; 0 when absent.
+	CacheReadTokens *int64 `json:"cacheReadTokens,omitempty"`
+
+	// CacheWrite1hTokens Those of its cache writes kept for an hour, which some providers price apart; 0 when absent.
+	CacheWrite1hTokens *int64 `json:"cacheWrite1hTokens,omitempty"`
+
+	// CacheWriteTokens Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent.
+	CacheWriteTokens *int64 `json:"cacheWriteTokens,omitempty"`
+
+	// CostUSD What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices.
+	CostUSD *string `json:"costUSD,omitempty"`
+
 	// Id The call's own ID, which a repeated report repeats, so that it counts once.
 	Id openapi_types.UUID `json:"id"`
 
-	// InputTokens The tokens the model read, 0 to 100000000.
+	// InputTokens The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included.
 	InputTokens int64 `json:"inputTokens"`
 
 	// Model The model the call asked, as its provider names it.
 	Model string `json:"model"`
 
-	// OutputTokens The tokens the model wrote, 0 to 100000000.
+	// OutputTokens The tokens the model wrote, 0 to 100000000, its reasoning included.
 	OutputTokens int64 `json:"outputTokens"`
+
+	// ReasoningTokens Those of its output tokens the model spent reasoning; 0 when absent.
+	ReasoningTokens *int64 `json:"reasoningTokens,omitempty"`
 }
 
 // TranscriptEntry A step of a task's transcript, numbered from 1 in its task; entries never change.

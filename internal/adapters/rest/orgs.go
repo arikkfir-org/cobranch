@@ -683,12 +683,13 @@ func (a api) Invite(ctx context.Context, req InviteRequestObject) (InviteRespons
 	return Invite201JSONResponse(invitation(inv)), nil
 }
 
-// deref is *id, or uuid.Nil for nil.
-func deref(id *uuid.UUID) uuid.UUID {
-	if id == nil {
-		return uuid.Nil
+// deref is *p, or T's zero value (uuid.Nil, 0) for nil.
+func deref[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
 	}
-	return *id
+	return *p
 }
 
 // CancelInvitation ends an invitation that waits.

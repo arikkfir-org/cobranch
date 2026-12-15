@@ -147,12 +147,13 @@ func TestRecordSpendStore(t *testing.T) {
 			spend: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000}},
 		{name: "a repeat counts once", task: task.ID, usage: agents.Usage{ID: first, Model: "test-model", InputTokens: 100_000, OutputTokens: 10_000},
 			spend: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000}},
-		{name: "another model of the organization's, at its prices", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "small-model", InputTokens: 50_000},
-			spend: agents.Spend{Spent: 500_000, InputTokens: 150_000, OutputTokens: 10_000, Cap: 1_000_000}},
+		{name: "another model of the organization's, at its prices", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "small-model", InputTokens: 50_000,
+			CacheReadTokens: 20_000, CacheWriteTokens: 10_000},
+			spend: agents.Spend{Spent: 500_000, InputTokens: 150_000, CacheReadTokens: 20_000, CacheWriteTokens: 10_000, OutputTokens: 10_000, Cap: 1_000_000}},
 		{name: "a model it hasn't added, at its agent's model's", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "other-model", OutputTokens: 20_000},
-			spend: agents.Spend{Spent: 800_000, InputTokens: 150_000, OutputTokens: 30_000, Cap: 1_000_000}},
+			spend: agents.Spend{Spent: 800_000, InputTokens: 150_000, CacheReadTokens: 20_000, CacheWriteTokens: 10_000, OutputTokens: 30_000, Cap: 1_000_000}},
 		{name: "the call that reaches the cap ends the task", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "test-model", InputTokens: 70_000},
-			spend: agents.Spend{Spent: 1_010_000, InputTokens: 220_000, OutputTokens: 30_000, Cap: 1_000_000, Ended: true}},
+			spend: agents.Spend{Spent: 1_010_000, InputTokens: 220_000, CacheReadTokens: 20_000, CacheWriteTokens: 10_000, OutputTokens: 30_000, Cap: 1_000_000, Ended: true}},
 		{name: "a call once it ended", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "test-model", InputTokens: 1}, want: agents.ErrEnded},
 		{name: "a task that isn't there", task: uuid.New(), usage: agents.Usage{ID: uuid.New(), Model: "test-model", InputTokens: 1}, want: orgs.ErrNotFound},
 	}
@@ -164,7 +165,8 @@ func TestRecordSpendStore(t *testing.T) {
 	}
 	ended, err := f.a.Task(ctx, f.acme.ID, task.Number)
 	if err != nil || ended.State != agents.TaskFailed || ended.Reason != "It spent $1.01, reaching its cap of $1.00 a task." ||
-		ended.Spent != 1_010_000 || ended.InputTokens != 220_000 || ended.OutputTokens != 30_000 || ended.Cap != 1_000_000 {
+		ended.Spent != 1_010_000 || ended.InputTokens != 220_000 || ended.CacheReadTokens != 20_000 || ended.CacheWriteTokens != 10_000 || ended.OutputTokens != 30_000 ||
+		ended.Cap != 1_000_000 {
 		t.Errorf("Task() = %+v, %v; want it failed at its cap, with what it spent", ended, err)
 	}
 	entries, err := f.a.Entries(ctx, task.ID, 0, 10)

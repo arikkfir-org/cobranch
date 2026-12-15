@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/harness"
 )
 
@@ -73,10 +74,29 @@ type geminiResponse struct {
 	PromptFeedback struct {
 		BlockReason string `json:"blockReason"`
 	} `json:"promptFeedback"`
-	UsageMetadata struct {
-		PromptTokenCount     int `json:"promptTokenCount"`
-		CandidatesTokenCount int `json:"candidatesTokenCount"`
-	} `json:"usageMetadata"`
+	UsageMetadata geminiUsage `json:"usageMetadata"`
+}
+
+// geminiUsage is what an answer of the Gemini API says its turn read and wrote: the input it read, with what of it came
+// from the cache, the input its tools read, and its output and thinking, counted apart.
+type geminiUsage struct {
+	PromptTokenCount        int64 `json:"promptTokenCount"`
+	CachedContentTokenCount int64 `json:"cachedContentTokenCount"`
+	ToolUsePromptTokenCount int64 `json:"toolUsePromptTokenCount"`
+	CandidatesTokenCount    int64 `json:"candidatesTokenCount"`
+	ThoughtsTokenCount      int64 `json:"thoughtsTokenCount"`
+	TotalTokenCount         int64 `json:"totalTokenCount"`
+}
+
+// tokens are the turn's tokens by kind, the input its tools read among its input. The output counts the thinking only
+// when the total does not hold it apart.
+func (u geminiUsage) tokens() agents.Usage {
+	out := agents.Usage{InputTokens: u.PromptTokenCount + u.ToolUsePromptTokenCount, CacheReadTokens: u.CachedContentTokenCount,
+		OutputTokens: u.CandidatesTokenCount, ReasoningTokens: u.ThoughtsTokenCount}
+	if u.PromptTokenCount+u.CandidatesTokenCount+u.ToolUsePromptTokenCount != u.TotalTokenCount {
+		out.OutputTokens += u.ThoughtsTokenCount
+	}
+	return clamped(out)
 }
 
 // geminiBlocks are the reasons a candidate finishes that Gemini's filters stopped it: asked again, they stop it again.
@@ -103,7 +123,7 @@ func (g gemini) chat(ctx context.Context, r harness.Request) (harness.Turn, answ
 	if err := g.post(ctx, endpoint, keyHeader(g.settings.Provider, g.settings.Key), req, &resp); err != nil {
 		return harness.Turn{}, answerMeta{}, err
 	}
-	meta := answerMeta{model: resp.ModelVersion, input: resp.UsageMetadata.PromptTokenCount, output: resp.UsageMetadata.CandidatesTokenCount}
+	meta := answerMeta{model: resp.ModelVersion, tokens: resp.UsageMetadata.tokens()}
 	if len(resp.Candidates) == 0 {
 		meta.blockReason = "the prompt was blocked: " + cmp.Or(resp.PromptFeedback.BlockReason, "no reason given")
 		return harness.Turn{Stop: "blocked"}, meta, nil

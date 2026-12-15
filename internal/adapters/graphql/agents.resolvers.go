@@ -251,7 +251,8 @@ func (r *mutationResolver) RecordTaskSpend(ctx context.Context, input TaskUsageI
 	if err != nil {
 		return nil, fail(ctx, err, "task", "recording the task's spend")
 	}
-	return &TaskSpend{SpentUsd: spend.Spent.String(), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
+	return &TaskSpend{SpentUsd: spend.Spent.String(), InputTokens: spend.InputTokens, CacheReadTokens: spend.CacheReadTokens,
+		CacheWriteTokens: spend.CacheWriteTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
 		Ended: spend.Ended}, nil
 }
 

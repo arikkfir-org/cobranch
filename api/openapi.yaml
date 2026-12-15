@@ -16843,7 +16843,7 @@ components:
     Task:
       type: object
       description: A task of one of the organization's agents, which the organization numbers.
-      required: [id, number, agent, kind, title, instructions, state, reason, summary, spentUSD, inputTokens, outputTokens, createdAt, version]
+      required: [id, number, agent, kind, title, instructions, state, reason, summary, spentUSD, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, createdAt, version]
       properties:
         id:
           type: string
@@ -16922,7 +16922,15 @@ components:
         inputTokens:
           type: integer
           format: int64
-          description: The tokens its model read so far.
+          description: The tokens its model read so far, those read from or written to its provider's cache included.
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens its model read from its provider's cache.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens its model wrote to its provider's cache.
         outputTokens:
           type: integer
           format: int64
@@ -16994,15 +17002,38 @@ components:
         inputTokens:
           type: integer
           format: int64
-          description: The tokens the model read, 0 to 100000000.
+          description: The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included.
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens the model read from its provider's cache; 0 when absent.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: >-
+            Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens;
+            0 when absent.
+        cacheWrite1hTokens:
+          type: integer
+          format: int64
+          description: Those of its cache writes kept for an hour, which some providers price apart; 0 when absent.
         outputTokens:
           type: integer
           format: int64
-          description: The tokens the model wrote, 0 to 100000000.
+          description: The tokens the model wrote, 0 to 100000000, its reasoning included.
+        reasoningTokens:
+          type: integer
+          format: int64
+          description: Those of its output tokens the model spent reasoning; 0 when absent.
+        costUSD:
+          type: string
+          description: >-
+            What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs
+            that rather than its tokens at their prices.
     TaskSpend:
       type: object
       description: What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
-      required: [spentUSD, inputTokens, outputTokens, ended]
+      required: [spentUSD, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, ended]
       properties:
         spentUSD:
           type: string
@@ -17010,6 +17041,14 @@ components:
         inputTokens:
           type: integer
           format: int64
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens read from its provider's cache.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens written to its provider's cache.
         outputTokens:
           type: integer
           format: int64
@@ -17097,7 +17136,7 @@ components:
     ModelSpend:
       type: object
       description: What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote.
-      required: [provider, model, tasks, inputTokens, outputTokens, spentUSD]
+      required: [provider, model, tasks, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, spentUSD]
       properties:
         provider:
           type: string
@@ -17109,6 +17148,15 @@ components:
         inputTokens:
           type: integer
           format: int64
+          description: The tokens it read, those read from or written to its provider's cache included.
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens read from its provider's cache.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens written to its provider's cache.
         outputTokens:
           type: integer
           format: int64
