@@ -268,6 +268,14 @@ client secrets and the organizations' and repositories' secrets. */}}
       key: {{ .Values.secretsKey.secretKey }}
 {{- end -}}
 
+{{/* Where the model catalog syncs from, which maintenance and the Admin server read: none when the URL is empty. */}}
+{{- define "cobranch.modelCatalogEnv" -}}
+{{- with .Values.models.catalog.url -}}
+- name: COBRANCH_MODEL_CATALOG_URL
+  value: {{ . | quote }}
+{{- end -}}
+{{- end -}}
+
 {{/* The values' identity providers, without their secrets: the Auth server signs in with them, and the Admin server
 shows them. */}}
 {{- define "cobranch.providersEnv" -}}
