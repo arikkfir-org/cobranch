@@ -71,7 +71,8 @@ func activityPage(page code.ActivityPage) *ActivityPage {
 // activity is x as the API shows it, with only what its kind names.
 func activity(x code.Activity) *Activity {
 	out := &Activity{ID: x.ID.String(), At: x.At.UTC(), Kind: ActivityKind(strings.ToUpper(string(x.Kind))), Repository: x.Repo,
-		Actor: &Actor{ID: x.Actor.ID.String(), DisplayName: x.Actor.DisplayName, Kind: x.Actor.Kind}}
+		Actor: &Actor{ID: x.Actor.ID.String(), DisplayName: x.Actor.DisplayName, Username: optional(x.Actor.Username),
+			Kind: x.Actor.Kind}}
 	switch x.Kind {
 	case code.ActivityPushed, code.ActivityMerged:
 		out.Refs = mapAll(x.Refs, func(u git.RefUpdate) *RefUpdate { return &RefUpdate{Name: u.Name, OldSha: u.Old, NewSha: u.New} })

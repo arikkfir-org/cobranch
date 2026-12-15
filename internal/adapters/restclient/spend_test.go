@@ -58,8 +58,8 @@ func TestRecordSpend(t *testing.T) {
 		wantErr error
 		wantAny bool
 	}{
-		{name: "under its cap", body: TaskSpend{SpentUSD: "0.45", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00")},
-			want: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000}},
+		{name: "under its cap", body: TaskSpend{SpentUSD: "0.45", InputTokens: 100_000, CacheReadTokens: 60_000, CacheWriteTokens: 5_000, OutputTokens: 10_000,
+			Cap: ptr("1.00")}, want: agents.Spend{Spent: 450_000, InputTokens: 100_000, CacheReadTokens: 60_000, CacheWriteTokens: 5_000, OutputTokens: 10_000, Cap: 1_000_000}},
 		{name: "with no cap", body: TaskSpend{SpentUSD: "0.45", InputTokens: 100_000, OutputTokens: 10_000},
 			want: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000}},
 		{name: "the call that ends it", body: TaskSpend{SpentUSD: "1.01", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00"), Ended: true},
@@ -92,5 +92,27 @@ func TestRecordSpend(t *testing.T) {
 				t.Errorf("the API was sent %+v, want the call", a.got)
 			}
 		})
+	}
+}
+
+func TestTaskUsage(t *testing.T) {
+	t.Parallel()
+	id := uuid.New()
+	tt := []struct {
+		name string
+		call agents.Usage
+		want string
+	}{
+		{name: "fresh tokens alone", call: agents.Usage{ID: id, Model: "test-model", InputTokens: 100, OutputTokens: 10},
+			want: `{"id":"` + id.String() + `","inputTokens":100,"model":"test-model","outputTokens":10}`},
+		{name: "every kind, at the provider's cost", call: agents.Usage{ID: id, Model: "test-model", InputTokens: 100, CacheReadTokens: 60, CacheWriteTokens: 30,
+			CacheWrite1hTokens: 10, OutputTokens: 10, ReasoningTokens: 4, ProviderCost: new(agents.USD(4_200))},
+			want: `{"cacheReadTokens":60,"cacheWrite1hTokens":10,"cacheWriteTokens":30,"costUSD":"0.0042","id":"` + id.String() +
+				`","inputTokens":100,"model":"test-model","outputTokens":10,"reasoningTokens":4}`},
+	}
+	for _, tc := range tt {
+		if got, err := json.Marshal(taskUsage(tc.call)); err != nil || string(got) != tc.want {
+			t.Errorf("%s: taskUsage() = %s, %v; want %s", tc.name, got, err, tc.want)
+		}
 	}
 }

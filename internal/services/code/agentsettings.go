@@ -9,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -27,8 +28,11 @@ func parseAgents(node *yaml.Node) ([]agents.Declared, error) {
 	}
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key, value := node.Content[i], node.Content[i+1]
-		if key.Kind != yaml.ScalarNode || key.Tag != "!!str" || ValidateAnnotationName(key.Value) != nil {
-			return nil, &SettingsError{Line: key.Line, Message: "an agent's name must be 1 to 100 lowercase letters, digits, '-', '_', '.' and '/', starting with a letter or digit"}
+		if key.Kind != yaml.ScalarNode || key.Tag != "!!str" {
+			return nil, &SettingsError{Line: key.Line, Message: agentNameRule}
+		}
+		if err := agentName(key.Value); err != nil {
+			return nil, &SettingsError{Line: key.Line, Message: err.Error()}
 		}
 		d, err := parseAgent(key.Value, key.Line, value)
 		if err != nil {
@@ -38,6 +42,23 @@ func parseAgents(node *yaml.Node) ([]agents.Declared, error) {
 	}
 	slices.SortFunc(out, func(a, b agents.Declared) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
+}
+
+// agentNameRule is what an agent's name under agents must be: its username, from the namespace people and every other
+// agent share (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md).
+const agentNameRule = "an agent's name is its username: 1 to 39 lowercase letters, digits and single hyphens, starting and ending with a letter or digit"
+
+// agentName refuses a name under agents that isn't a username as written, in lower case, nor one that is reserved.
+func agentName(name string) error {
+	username, err := auth.ParseUsername("agents", name)
+	var verr *auth.ValidationError
+	switch {
+	case errors.As(err, &verr) && verr.Code == "username.reserved":
+		return errors.New("agent " + name + ": " + verr.Message)
+	case err != nil || username != name:
+		return errors.New(agentNameRule)
+	}
+	return nil
 }
 
 // agentKeys are the keys of one agent under agents.

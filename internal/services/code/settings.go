@@ -10,16 +10,18 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/reviewers"
 )
 
 // SettingsError is a SettingsFile that doesn't parse, naming the line at fault, as a push into the default branch that
-// brings it is refused; or a ReviewSettingsFile, which File then names.
+// brings it is refused; File names another file, when one does.
 type SettingsError struct {
 	File    string
 	Line    int
@@ -37,8 +39,8 @@ func (e *SettingsError) Error() string {
 // Settings are what a SettingsFile says: of the repository, read from the default branch's only; the branches' merge
 // requirements, read from the default branch's only; the jobs, read from the file at the tip an event happened on; the
 // delivery, whose targets are read from the default branch's and roots from the tip being delivered; the repository's
-// agents, read from the default branch's only; and its archive policy, read from the default branch's only. The JSON
-// a store keeps of them leaves the merge requirements out, which it keeps on their own.
+// agents and reviewers, read from the default branch's only; and its archive policy, read from the default branch's
+// only. The JSON a store keeps of them leaves the merge requirements out, which it keeps on their own.
 type Settings struct {
 	Repository jobs.RepositorySettings `json:"repository"`
 	Branches   []git.Requirements      `json:"-"`
@@ -47,21 +49,36 @@ type Settings struct {
 	Delivery DeliverySettings `json:"delivery"`
 	// Agents are by name.
 	Agents []agents.Declared `json:"agents"`
+	// Reviewers are in the file's order; absent from the JSON of a file a store kept before Cobranch read them, which
+	// the store reads as none.
+	Reviewers []reviewers.Declared `json:"reviewers"`
 	// Archive is absent from the JSON of a file a store kept before Cobranch read it, which the store reads as the
 	// default.
 	Archive ArchivePolicy `json:"archive"`
+	// retiredAI is the line of the first ai a branch's requirements state, 0 without one: MainRefusal.
+	retiredAI int
+}
+
+// MainRefusal is why the settings refuse the push that brings them into the default branch though they parse: a
+// branch's requirements that state ai, the built-in reviewer's approval, which Cobranch no longer has. nil otherwise.
+func (s Settings) MainRefusal() *SettingsError {
+	if s.retiredAI == 0 {
+		return nil
+	}
+	return &SettingsError{Line: s.retiredAI, Message: "reviews takes no ai any more: Cobranch has no built-in reviewer. Name the people and agents whose approval a merge needs under reviews.reviewers, by their usernames"}
 }
 
 // SettingsKeys are the top-level keys a SettingsFile may have, each read by ParseSettings. A key that configures
 // something new joins them.
-var SettingsKeys = []string{"repository", "branches", "jobs", "delivery", "agents", "archive"}
+var SettingsKeys = []string{"repository", "branches", "jobs", "delivery", "agents", "reviewers", "archive"}
 
 // ParseSettings reads a SettingsFile, or answers a *SettingsError naming the line at fault: its top-level keys are
 // SettingsKeys, and every key under them is checked, so a misspelt key, requirement or trigger refuses the file rather
 // than requiring or running nothing. An empty file says nothing: the repository's defaults, no requirements, no jobs,
-// no delivery, no agents and the default archive policy.
+// no delivery, no agents, no reviewers and the default archive policy.
 func ParseSettings(content []byte) (Settings, error) {
-	out := Settings{Repository: jobs.DefaultRepositorySettings, Jobs: []jobs.Job{}, Agents: []agents.Declared{}, Archive: DefaultArchivePolicy()}
+	out := Settings{Repository: jobs.DefaultRepositorySettings, Jobs: []jobs.Job{}, Agents: []agents.Declared{}, Reviewers: []reviewers.Declared{},
+		Archive: DefaultArchivePolicy()}
 	var doc yaml.Node
 	dec := yaml.NewDecoder(bytes.NewReader(content))
 	if err := dec.Decode(&doc); errors.Is(err, io.EOF) {
@@ -95,9 +112,13 @@ func ParseSettings(content []byte) (Settings, error) {
 	if out.Agents, err = parseAgents(valueOf(root, "agents")); err != nil {
 		return Settings{}, err
 	}
+	if out.Reviewers, err = parseReviewers(valueOf(root, "reviewers")); err != nil {
+		return Settings{}, err
+	}
 	if out.Archive, err = parseArchive(valueOf(root, "archive")); err != nil {
 		return Settings{}, err
 	}
+	out.retiredAI = retiredAILine(root)
 	return out, nil
 }
 
@@ -169,18 +190,27 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 	return r, nil
 }
 
-// reviewRequirements reads the reviews a branch requires: how many approvals, from 0 to git.MaxApprovals, 0 when left
-// out, which still holds a merge back while a reviewer requests changes; and whether the AI reviewer's approval, false
-// when left out.
+// reviewRequirements reads the reviews a branch requires: approvals, from 0 to git.MaxApprovals, and reviewers, the
+// people and agents whose own approval is required, by username, each once. A name that isn't a username parses, since
+// a file named agents by their names before they had usernames, and blocks the branches it guards, saying nobody holds
+// it. A block that states neither requires one approval, and
+// one that states reviewers alone none beyond theirs. ai, which named the built-in reviewer Cobranch no longer has,
+// is taken and ignored, so that a branch made before keeps its jobs; main's file that states it refuses the push that
+// brings it (Settings.MainRefusal).
 func reviewRequirements(node *yaml.Node) (git.ReviewRequirements, error) {
-	var out git.ReviewRequirements
-	if err := onlyKeys(node, "reviews", "approvals", "ai"); err != nil {
+	out := git.ReviewRequirements{Approvals: 1}
+	if err := onlyKeys(node, "reviews", "approvals", "reviewers", "ai"); err != nil {
 		return out, err
 	}
-	if n := valueOf(node, "ai"); n != nil && !isNull(n) {
-		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&out.AI) != nil {
-			return out, &SettingsError{Line: n.Line, Message: "ai must be true or false"}
+	if n := valueOf(node, "reviewers"); n != nil && !isNull(n) {
+		names, err := distinctList(n, "reviewers", "reviewers must be a list of usernames, of people or agents", validReviewerName)
+		if err != nil {
+			return out, err
 		}
+		if len(names) > git.MaxRequiredReviewers {
+			return out, &SettingsError{Line: n.Line, Message: fmt.Sprintf("reviewers names at most %d people and agents", git.MaxRequiredReviewers)}
+		}
+		out.Reviewers, out.Approvals = names, 0
 	}
 	if n := valueOf(node, "approvals"); n != nil && !isNull(n) {
 		var approvals int
@@ -190,6 +220,42 @@ func reviewRequirements(node *yaml.Node) (git.ReviewRequirements, error) {
 		out.Approvals = approvals
 	}
 	return out, nil
+}
+
+// validReviewerName reports whether name may name a required reviewer: 1 to agents.MaxName characters, not only spaces.
+func validReviewerName(name string) bool {
+	return strings.TrimSpace(name) != "" && utf8.RuneCountInString(name) <= agents.MaxName
+}
+
+// retiredAILine is the line of the first ai under a branch's requires.reviews in the settings' root, 0 without one.
+func retiredAILine(root *yaml.Node) int {
+	branches := valueOf(root, "branches")
+	if branches == nil || branches.Kind != yaml.MappingNode {
+		return 0
+	}
+	for i := 1; i < len(branches.Content); i += 2 {
+		reviews := pathOf(branches.Content[i], "requires", "reviews")
+		if reviews == nil || reviews.Kind != yaml.MappingNode {
+			continue
+		}
+		for j := 0; j+1 < len(reviews.Content); j += 2 {
+			if reviews.Content[j].Value == "ai" {
+				return reviews.Content[j].Line
+			}
+		}
+	}
+	return 0
+}
+
+// pathOf is the value under keys in turn below node, nil where a mapping lacks one.
+func pathOf(node *yaml.Node, keys ...string) *yaml.Node {
+	for _, key := range keys {
+		if node == nil || node.Kind != yaml.MappingNode {
+			return nil
+		}
+		node = valueOf(node, key)
+	}
+	return node
 }
 
 // annotationNames reads a list of annotations' names, each once.

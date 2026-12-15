@@ -136,8 +136,8 @@ causes records both.
 ### Agents
 
 **Decided:** a user with `agents.create` creates an agent and grants it roles within their own permissions; the
-organization owns it, and `org.principals.manage` manages it. **Agreed:** the AI reviewer is a built-in agent of every
-organization, holding Automation there. Its outside credentials are [secrets](#secrets) it may read; its tools belong to
+organization owns it, and `org.principals.manage` manages it. Cobranch ships no agent of its own: an organization
+defines the agents that review ([review agents](review-agents.md)). Its outside credentials are [secrets](#secrets) it may read; its tools belong to
 the agents design.
 
 **A task runs as the agent, and never beyond what its assigner can do**
@@ -349,9 +349,9 @@ roles from the same permissions.
 - **Public access adds Visitor and Public reader,** which Anonymous alone holds: Visitor, an organization role holding
   `org.view`; Public reader, a repository role holding `repo.read` and `issues.read`. Nobody grants either to anyone
   else, and neither is listed among the roles to grant ([public access](public-access.md#how-a-read-is-answered)).
-- **The AI reviewer adds Automation at an organization,** an organization role holding `org.read` and the repositories'
-  Automation, which reaches every repository of the organization: the role of its built-in reviewer, since a role has
-  one scope ([AI review](reviews.md#the-ai-reviewer)).
+- **Automation at an organization,** an organization role holding `org.read` and the repositories' Automation, which
+  reaches every repository of the organization: the role an admin grants an agent that reviews them all, since a role
+  has one scope ([review agents](review-agents.md)).
 
 ## How a check runs
 
@@ -417,7 +417,7 @@ and their consents add tables in their own slice.
 | The chart's values name the first installation admins | Nobody becomes an administrator by being first | Agreed |
 | New members default to Member, which reads only the repositories it is granted | Review, 2026-10-27: a new repository is private to its creator | Changed |
 | A verified email claims a login-less user; a background task rewrites its references | The commits become the person's without a long transaction | Agreed |
-| The AI reviewer is a built-in agent holding Automation in every organization | It reads, annotates, reviews and posts, and nothing more | Agreed |
+| ~~The AI reviewer is a built-in agent holding Automation in every organization~~ | It reads, annotates, reviews and posts, and nothing more | Superseded 2026-12-14: organizations define their own review agents ([review agents](review-agents.md)) |
 | Commits signed by a key of the committer's verified email show as Verified; a branch can require them | Authorship can be proven, not only claimed | Agreed |
 | Visibility is inferred from grants, never counting the Owners: Private, Internal once a user besides its creator can reach a repository, Public once Anonymous can | Review, 2026-10-27: one model for access, no setting to drift from it | Agreed |
 | Anonymous is the one built-in principal, a row of its own kind, and can hold any repository role at a repository or its organization; Signed-in users is gone | Review, 2026-10-27: Internal means the organization's own users | Changed |

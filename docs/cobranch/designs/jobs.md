@@ -39,7 +39,8 @@ Jobs live beside the merge requirements, in the same file. Its three top-level k
 `repository` and `branches` only from `main`, `jobs` from wherever the event happened. Two more came later: `delivery`
 ([delivery](delivery.md)) and `agents`, read only from `main`, which declares the repository's own agents
 ([repository agents](repo-agents.md#repository-agents)), then `archive`, read only from `main`, when Cobranch archives
-the repository's branches by itself ([the policy](branch-archiving.md#the-policy)).
+the repository's branches by itself ([the policy](branch-archiving.md#the-policy)), and `reviewers`, read only from
+`main`, the agents that review its pushes ([review agents](review-agents.md#in-a-repository)).
 
 ```yaml
 # /cobranch.yaml
@@ -127,7 +128,7 @@ pattern that starts with `!` excludes what the rest of it matches ([ENG-404](htt
 a name matches a list when a pattern takes it in and none excludes it, and a list of exclusions alone starts from every
 name, so `["**", "!main"]` and `["!main"]` both take every branch but `main`. YAML reads an unquoted `!main` as a tag,
 so such a pattern is quoted; a bare `!` excludes nothing, and the file is refused for either. Every list of branch
-patterns in `/cobranch.yaml` and `/cobranch-review.yaml` reads the same way.
+patterns in `/cobranch.yaml`, and an organization's reviewers', reads the same way.
 
 **A push queues its runs with its processing; the controller runs them**
 

@@ -42,13 +42,14 @@ type startRow struct {
 	Image       string
 	Secrets     []byte
 	KeySecretID *uuid.UUID
+	Cataloged   bool
 	Attempt     int32
 }
 
 // taskToStart is the domain's view of a startRow.
 func taskToStart(r startRow) (taskrunner.Task, error) {
 	t := taskrunner.Task{ID: r.ID, OrgID: r.OrgID, AgentID: r.AgentID, Number: r.Number, OrgSlug: r.OrgSlug, KeyID: orNil(r.KeySecretID),
-		Image: r.Image, PodCount: int(r.Attempt)}
+		Cataloged: r.Cataloged, Image: r.Image, PodCount: int(r.Attempt)}
 	if r.Provider != nil && r.Model != nil {
 		t.Provider, t.Model = *r.Provider, *r.Model
 	}

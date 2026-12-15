@@ -90,9 +90,9 @@ func TestAgentStoreCreate(t *testing.T) {
 	}
 	f.created(t, "Archivist")
 	list, err := f.a.Agents(ctx, f.acme.ID)
-	if err != nil || len(list) != 3 || list[0].Name != agents.ReviewerName || list[1].Name != "Archivist" || list[2].Name != "Scout" ||
-		len(list[2].Grants) != 2 || len(list[1].Grants) != 1 || list[1].Grants[0].RoleID != auth.RoleGuest {
-		t.Errorf("Agents() = %+v, %v; want the AI reviewer, Archivist with Guest, made without a role, then Scout with its grants", list, err)
+	if err != nil || len(list) != 2 || list[0].Name != "Archivist" || list[1].Name != "Scout" ||
+		len(list[1].Grants) != 2 || len(list[0].Grants) != 1 || list[0].Grants[0].RoleID != auth.RoleGuest {
+		t.Errorf("Agents() = %+v, %v; want Archivist with Guest, made without a role, then Scout with its grants", list, err)
 	}
 	if _, err := f.a.Agent(ctx, uuid.New(), s.ID); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("Agent(of another organization) = %v, want %v", err, orgs.ErrNotFound)
@@ -185,7 +185,8 @@ func TestAgentStoreAssign(t *testing.T) {
 	thread := f.started(t, f.max, "Why?")
 	first, second := f.assigned(t, "Look around", false, uuid.Nil), f.assigned(t, "Answer the thread", true, thread.ID)
 	if first.Number != 1 || first.State != agents.TaskQueued || first.Agent.DisplayName != "Scout" || first.AssignedBy == nil ||
-		first.AssignedBy.ID != f.max || first.RepoID != uuid.Nil || first.Kind != agents.KindAssigned || first.Version != 1 || first.ByCobranch() {
+		first.AssignedBy.ID != f.max || wrongUsername(t, f.pool, f.scout.ID, first.Agent.Username) ||
+		wrongUsername(t, f.pool, f.max, first.AssignedBy.Username) || first.RepoID != uuid.Nil || first.Kind != agents.KindAssigned || first.Version != 1 || first.ByCobranch() {
 		t.Errorf("Assign() = %+v", first)
 	}
 	if second.Number != 2 || second.RepoSlug != "website" || second.Branch != "feature" || second.ThreadID != thread.ID {

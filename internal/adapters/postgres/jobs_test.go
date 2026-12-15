@@ -432,7 +432,8 @@ func TestCodeStoreReadsRuns(t *testing.T) {
 	if err != nil || run.Trigger.Kind != jobs.EventPush || run.Trigger.ActorID != f.olivia || run.Definition.Script != "make" || run.Job.DisplayName != "ci/build" {
 		t.Errorf("Run(#1) = %+v, %v", run, err)
 	}
-	if run.CausedBy == nil || run.CausedBy.ID != f.olivia || run.CausedBy.DisplayName == "" || run.CausedBy.Kind != "user" {
+	if run.CausedBy == nil || run.CausedBy.ID != f.olivia || run.CausedBy.DisplayName == "" || run.CausedBy.Kind != "user" ||
+		wrongUsername(t, f.pool, f.olivia, run.CausedBy.Username) {
 		t.Errorf("Run(#1) caused by %+v, want Olivia, who pushed it", run.CausedBy)
 	}
 }

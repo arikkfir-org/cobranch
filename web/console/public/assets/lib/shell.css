@@ -169,9 +169,9 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 /* Under a message that asked an agent: the agent, and the task it asked for. */
 .chat-message-asked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); color: var(--color-fg-muted); font: var(--text-body-small); }
 .chat-message-asked-state { display: inline-flex; align-items: center; gap: var(--space-6); }
-.chat-message-asked .icon svg { width: calc(var(--space-12) + var(--space-2)); height: calc(var(--space-12) + var(--space-2)); }
-.chat-message-asked a { color: var(--color-fg-link); text-decoration: none; }
-.chat-message-asked a:hover { text-decoration: underline; }
+.chat-message-asked > .icon svg { width: calc(var(--space-12) + var(--space-2)); height: calc(var(--space-12) + var(--space-2)); }
+.chat-message-asked a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
+.chat-message-asked a:not(.principal):hover { text-decoration: underline; }
 .chat-message-text { white-space: pre-wrap; }
 /* Pane · Status replies: Cobranch's own reply under a thread, saying why nobody answers; drawn, never stored. */
 .chat-message-status .chat-message-body { color: var(--color-fg-muted); }
@@ -221,6 +221,10 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 .app-ask-menu-text strong { color: var(--color-fg-default); font: var(--text-body-medium); }
 .app-ask-menu-text span { overflow: hidden; text-overflow: ellipsis; color: var(--color-fg-muted); font: var(--text-body-small); }
 .app-ask-menu-none { padding: var(--space-8) var(--space-12); color: var(--color-fg-muted); font: var(--text-body-small); }
+/* The @ menu (lib/mentionmenu.js), drawn as Ask's: Agents, then People, each heading over its rows, which show their
+   @username under their name; the row Enter picks shows as hovered while the text box keeps the focus. */
+.app-ask-menu .menu-item + .app-ask-menu-heading { border-top: 1px solid var(--color-border-subtle); }
+.app-mention-menu .menu-item[aria-selected="true"] { background: var(--color-bg-hover); }
 
 /* Narrower windows: below 1100px the pane lies over the content, at the body's right edge, with its close button; on
    a phone the sidebar slides in over a scrim from the menu button, and a page's header stacks its actions under its

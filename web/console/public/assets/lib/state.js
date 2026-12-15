@@ -10,7 +10,8 @@ export let me = null;
 export let orgs = [];
 export let roles = []; // the roles the organization shown grants
 export let permissions = []; // what a role at an organization may hold
-export let agents = new Set(); // the IDs of the agents of the organization shown, as its sidebar last read them
+export let agents = new Map(); // the agents of the organization shown, by ID, read before its page draws
+export let agentsOrg = null; // the organization those agents are of
 const pageStops = { lists: null, own: null }; // stop what the page follows live, by its kind, once the Console draws another
 // follows makes stop the one way to stop what the page follows live of a kind, stopping the one before of that kind: null
 // when it follows none. A page follows two kinds at once: its lists (lib/live.js), and what it reads of its own
@@ -28,4 +29,9 @@ export const setOrgs = (o) => { orgs = o; };
 export const setRoles = (r) => { roles = r; };
 export const setPermissions = (p) => { permissions = p; };
 export const setCarried = (err) => { carried = err; };
-export const setAgents = (ids) => { agents = ids; };
+// setAgents keeps list as the agents of org: of the organization the Console now shows when shown, else a newer read of
+// them, which changes nothing once the Console shows another organization's.
+export const setAgents = (org, list, shown = false) => {
+  if (!shown && agentsOrg && agentsOrg.slug !== org.slug) return;
+  agentsOrg = org; agents = new Map(list.map((a) => [a.id, a]));
+};

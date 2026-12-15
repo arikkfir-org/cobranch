@@ -1,23 +1,27 @@
 -- InsertAgentPrincipal makes the principal of kind agent an agent is, owned by its organization.
 -- name: InsertAgentPrincipal :exec
-INSERT INTO principals (id, kind, display_name, org_id, created_by) VALUES (@id, 'agent', @name, @org_id, sqlc.narg(created_by));
+INSERT INTO principals (id, kind, display_name, username, org_id, created_by)
+VALUES (@id, 'agent', @name, sqlc.narg(username), @org_id, sqlc.narg(created_by));
 
--- InsertAgent records an agent of its organization, perhaps a built-in one made for a purpose.
+-- InsertAgent records an agent of its organization.
 -- name: InsertAgent :exec
-INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, purpose, created_by)
-VALUES (@id, @org_id, @name, @description, @instructions, @built_in, sqlc.narg(purpose), sqlc.narg(created_by));
+INSERT INTO agents (principal_id, org_id, name, description, instructions, built_in, created_by)
+VALUES (@id, @org_id, @name, @description, @instructions, @built_in, sqlc.narg(created_by));
 
--- Agents lists an organization's agents by name, its own and its repositories', with the display names of their
--- creators and the slugs of their repositories.
+-- Agents lists an organization's agents by name, its own and its repositories', with their usernames, the display names
+-- and usernames of their creators and the slugs of their repositories.
 -- name: Agents :many
-SELECT sqlc.embed(a), c.display_name AS creator_name, rp.slug AS repo_slug
-FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
+SELECT sqlc.embed(a), p.username, c.display_name AS creator_name, c.username AS creator_username, rp.slug AS repo_slug
+FROM agents a JOIN principals p ON p.id = a.principal_id LEFT JOIN principals c ON c.id = a.created_by
+    LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.org_id = @org_id ORDER BY lower(a.name), a.repo_id NULLS FIRST, a.principal_id;
 
--- Agent finds one of an organization's agents, with the display name of its creator and the slug of its repository.
+-- Agent finds one of an organization's agents, with its username, the display name and username of its creator and the
+-- slug of its repository.
 -- name: Agent :one
-SELECT sqlc.embed(a), c.display_name AS creator_name, rp.slug AS repo_slug
-FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
+SELECT sqlc.embed(a), p.username, c.display_name AS creator_name, c.username AS creator_username, rp.slug AS repo_slug
+FROM agents a JOIN principals p ON p.id = a.principal_id LEFT JOIN principals c ON c.id = a.created_by
+    LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.principal_id = @id AND a.org_id = @org_id;
 
 -- AgentGrants lists the roles the agents ids name hold at their organization and on its repositories, those at the
@@ -88,16 +92,19 @@ SELECT number FROM agent_tasks WHERE thread_id = $1 AND state IN ('queued', 'run
 -- the kinds in hidden_kinds, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
 -- numbers, what each spent and the most it may spend: its agent's cap, or 0 for none.
 -- name: Tasks :many
-SELECT sqlc.embed(t), ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
-    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
+SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
+    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
-            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens
+            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
+            coalesce(sum(s.cache_read_tokens), 0)::bigint AS cache_read_tokens,
+            coalesce(sum(s.cache_write_tokens), 0)::bigint AS cache_write_tokens
         FROM task_spend s WHERE s.task_id = t.id
     ) sp
 WHERE t.org_id = @org_id
@@ -113,16 +120,19 @@ ORDER BY t.number DESC LIMIT @lim;
 -- Task finds one of an organization's tasks by its number, with the names of its agent, assigner, canceller,
 -- repository and branch, its run's number, what it spent and the most it may spend: its agent's cap, or 0 for none.
 -- name: Task :one
-SELECT sqlc.embed(t), ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
-    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens,
+SELECT sqlc.embed(t), ag.name AS agent_name, agp.username AS agent_username, asg.display_name AS assigner_name, asg.username AS assigner_username,
+    cn.display_name AS canceller_name, cn.username AS canceller_username,
+    rp.slug AS repo_slug, b.name AS branch_name, sp.spent, sp.input_tokens, sp.output_tokens, sp.cache_read_tokens, sp.cache_write_tokens,
     coalesce(ag.cap, 0)::bigint AS cap, jr.number AS run_number
-FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id
+FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN principals agp ON agp.id = t.agent_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
     LEFT JOIN job_runs jr ON jr.id = t.run_id
     CROSS JOIN LATERAL (
         SELECT coalesce(sum(s.cost), 0)::bigint AS spent, coalesce(sum(s.input_tokens), 0)::bigint AS input_tokens,
-            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens
+            coalesce(sum(s.output_tokens), 0)::bigint AS output_tokens,
+            coalesce(sum(s.cache_read_tokens), 0)::bigint AS cache_read_tokens,
+            coalesce(sum(s.cache_write_tokens), 0)::bigint AS cache_write_tokens
         FROM task_spend s WHERE s.task_id = t.id
     ) sp
 WHERE t.org_id = @org_id AND t.number = @number;
@@ -135,9 +145,11 @@ WHERE org_id = @org_id AND number = @number AND state IN ('queued', 'running', '
     AND (@version::bigint < 0 OR version = @version::bigint)
 RETURNING *;
 
--- RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too.
+-- RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too,
+-- with their usernames and the models they run on.
 -- name: RepositoryAgents :many
-SELECT principal_id, name, retired_at FROM agents WHERE repo_id = @repo_id ORDER BY name;
+SELECT a.principal_id, a.name, a.retired_at, p.username, a.provider, a.model FROM agents a JOIN principals p ON p.id = a.principal_id
+WHERE a.repo_id = @repo_id ORDER BY a.name;
 
 -- InsertRepositoryAgent records an agent a repository's main /cobranch.yaml declares, on a model or on none.
 -- name: InsertRepositoryAgent :exec
@@ -146,14 +158,14 @@ INSERT INTO agents (principal_id, org_id, repo_id, name, description, instructio
 VALUES (@id, @org_id, @repo_id, @name, @description, @instructions, @image, sqlc.narg(provider), sqlc.narg(model),
     @permissions::text[], @secrets, @declaration_line, sqlc.narg(created_by));
 
--- UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, bringing it back
--- when retired, and answers whether anything changed: a row unchanged keeps its version.
+-- UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, under the name it
+-- now writes, bringing it back when retired, and answers whether anything changed: a row unchanged keeps its version.
 -- name: UpdateRepositoryAgent :execrows
-UPDATE agents SET description = @description, instructions = @instructions, image = @image, provider = sqlc.narg(provider),
+UPDATE agents SET name = @name, description = @description, instructions = @instructions, image = @image, provider = sqlc.narg(provider),
     model = sqlc.narg(model), permissions = @permissions::text[], secrets = @secrets, declaration_line = @declaration_line, retired_at = NULL, updated_at = now()
 WHERE principal_id = @id AND repo_id = @repo_id
-    AND (description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
-        IS DISTINCT FROM (@description, @instructions, @image, sqlc.narg(provider), sqlc.narg(model), @permissions::text[], @secrets, @declaration_line, true);
+    AND (name, description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
+        IS DISTINCT FROM (@name, @description, @instructions, @image, sqlc.narg(provider), sqlc.narg(model), @permissions::text[], @secrets, @declaration_line, true);
 
 -- RetireRepositoryAgents retires those of a repository's agents its main /cobranch.yaml no longer declares, and
 -- answers their IDs. A retired agent runs on no model, so it holds none of the organization's models or providers in
@@ -163,16 +175,25 @@ UPDATE agents SET retired_at = now(), provider = NULL, model = NULL, updated_at 
 WHERE repo_id = @repo_id AND retired_at IS NULL AND NOT (name = ANY (@declared_names::text[]))
 RETURNING principal_id;
 
+-- FreeUsernames takes the usernames of the agents ids names, which a repository's main /cobranch.yaml no longer declares,
+-- so that anyone may take them.
+-- name: FreeUsernames :exec
+UPDATE principals SET username = NULL WHERE id = ANY (@ids::uuid[]) AND kind = 'agent' AND username IS NOT NULL;
+
 -- CancelAgentTasks cancels the active tasks of the agents ids names, for reason, by nobody, and answers them.
 -- name: CancelAgentTasks :many
 UPDATE agent_tasks SET state = 'cancelled', ended_at = now(), reason = @reason
 WHERE agent_id = ANY (@ids::uuid[]) AND state IN ('queued', 'running', 'waiting')
 RETURNING id, number;
 
--- HasModel reports whether the organization has the model of the provider.
--- name: HasModel :one
-SELECT EXISTS (SELECT 1 FROM models WHERE org_id = @org_id AND provider = @provider AND model = @model);
+-- PickableModel reports whether an agent of the organization may newly run on the model of the provider: the catalog
+-- lists it, and the organization has the provider.
+-- name: PickableModel :one
+SELECT EXISTS (SELECT FROM model_catalog c JOIN model_providers p ON p.org_id = @org_id AND p.provider = c.provider
+    WHERE c.provider = @provider AND c.model = @model AND c.listed);
 
--- DefaultModel finds the organization's default model.
+-- DefaultModel finds the organization's default model, when the catalog lists it and the organization has its provider.
 -- name: DefaultModel :one
-SELECT provider, model FROM models WHERE org_id = @org_id AND is_default;
+SELECT c.provider, c.model FROM organizations o JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider
+    JOIN model_catalog c ON c.provider = o.default_provider AND c.model = o.default_model AND c.listed
+WHERE o.id = @org_id;

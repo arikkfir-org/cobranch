@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -274,22 +275,48 @@ func TestProxyDropsAHeldAnswerForAnotherTurn(t *testing.T) {
 }
 
 func TestUsage(t *testing.T) {
+	cost := agents.USD(124)
 	tt := []struct {
-		provider, answer string
-		wantIn, wantOut  int64
-		wantErr          bool
+		name, provider, answer string
+		want                   agents.Usage
+		wantErr                bool
 	}{
-		{provider: "anthropic", answer: `{"usage":{"input_tokens":1,"cache_creation_input_tokens":2,"cache_read_input_tokens":3,"output_tokens":4}}`,
-			wantIn: 6, wantOut: 4},
-		{provider: "google", answer: `{"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":6,"thoughtsTokenCount":7}}`, wantIn: 5, wantOut: 13},
-		{provider: "deepseek", answer: `{"usage":{"prompt_tokens":8,"completion_tokens":9}}`, wantIn: 8, wantOut: 9},
-		{provider: "openai", answer: `{"choices":[]}`},
-		{provider: "openai", answer: `not JSON`, wantErr: true},
+		{name: "Anthropic's input, read from the cache, written to it, for an hour", provider: "anthropic",
+			answer: `{"usage":{"input_tokens":1,"cache_creation_input_tokens":20,"cache_read_input_tokens":300,"output_tokens":4,
+				"cache_creation":{"ephemeral_5m_input_tokens":15,"ephemeral_1h_input_tokens":5}}}`,
+			want: agents.Usage{InputTokens: 321, CacheReadTokens: 300, CacheWriteTokens: 20, CacheWrite1hTokens: 5, OutputTokens: 4}},
+		{name: "Gemini's thinking apart from its output, and its tools' input", provider: "google",
+			answer: `{"usageMetadata":{"promptTokenCount":50,"cachedContentTokenCount":30,"toolUsePromptTokenCount":2,"candidatesTokenCount":6,
+				"thoughtsTokenCount":7,"totalTokenCount":65}}`,
+			want: agents.Usage{InputTokens: 52, CacheReadTokens: 30, OutputTokens: 13, ReasoningTokens: 7}},
+		{name: "Gemini's thinking in its output", provider: "google",
+			answer: `{"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":13,"thoughtsTokenCount":7,"totalTokenCount":18}}`,
+			want:   agents.Usage{InputTokens: 5, OutputTokens: 13, ReasoningTokens: 7}},
+		{name: "OpenAI's cache, and thinking", provider: "openai",
+			answer: `{"usage":{"prompt_tokens":100,"completion_tokens":9,"total_tokens":109,"prompt_tokens_details":{"cached_tokens":40,
+				"cache_write_tokens":30},"completion_tokens_details":{"reasoning_tokens":5}}}`,
+			want: agents.Usage{InputTokens: 100, CacheReadTokens: 40, CacheWriteTokens: 30, OutputTokens: 9, ReasoningTokens: 5}},
+		{name: "DeepSeek's cache hits", provider: "deepseek",
+			answer: `{"usage":{"prompt_tokens":8,"completion_tokens":9,"total_tokens":17,"prompt_cache_hit_tokens":6,"prompt_cache_miss_tokens":2}}`,
+			want:   agents.Usage{InputTokens: 8, CacheReadTokens: 6, OutputTokens: 9}},
+		{name: "xAI's thinking apart from its output, and its cost", provider: "xai",
+			answer: `{"usage":{"prompt_tokens":8,"completion_tokens":9,"total_tokens":20,"completion_tokens_details":{"reasoning_tokens":3},
+				"cost_in_usd_ticks":1234567}}`,
+			want: agents.Usage{InputTokens: 8, OutputTokens: 12, ReasoningTokens: 3, ProviderCost: &cost}},
+		{name: "xAI's thinking in its output", provider: "xai",
+			answer: `{"usage":{"prompt_tokens":8,"completion_tokens":9,"total_tokens":17,"completion_tokens_details":{"reasoning_tokens":3}}}`,
+			want:   agents.Usage{InputTokens: 8, OutputTokens: 9, ReasoningTokens: 3}},
+		{name: "parts past their whole", provider: "openai",
+			answer: `{"usage":{"prompt_tokens":10,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":8,"cache_write_tokens":5},
+				"completion_tokens_details":{"reasoning_tokens":3}}}`,
+			want: agents.Usage{InputTokens: 10, CacheReadTokens: 8, CacheWriteTokens: 2, OutputTokens: 2, ReasoningTokens: 2}},
+		{name: "no usage", provider: "openai", answer: `{"choices":[]}`},
+		{name: "not JSON", provider: "openai", answer: `not JSON`, wantErr: true},
 	}
 	for _, tc := range tt {
-		in, out, err := usage(tc.provider, []byte(tc.answer))
-		if in != tc.wantIn || out != tc.wantOut || (err != nil) != tc.wantErr {
-			t.Errorf("usage(%s, %s) = %d, %d, %v; want %d, %d", tc.provider, tc.answer, in, out, err, tc.wantIn, tc.wantOut)
+		got, err := usage(tc.provider, []byte(tc.answer))
+		if !reflect.DeepEqual(got, tc.want) || (err != nil) != tc.wantErr {
+			t.Errorf("%s: usage = %+v, %v; want %+v", tc.name, got, err, tc.want)
 		}
 	}
 }

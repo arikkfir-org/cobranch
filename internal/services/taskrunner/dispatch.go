@@ -83,13 +83,16 @@ func (s *Service) startPod(ctx context.Context, t Task, pod int) (bool, error) {
 }
 
 // launch makes what the cluster starts the task's pod with, or answers why the task can't start: the installation runs
-// no pods, its agent has no model, or its agent may not read its provider's key or its secrets.
+// no pods, its agent has no model or one the installation's catalog lacks, or its agent may not read its provider's key
+// or its secrets.
 func (s *Service) launch(ctx context.Context, t Task, pod int) (Launch, string, error) {
 	switch {
 	case !s.settings.RunsPods:
 		return Launch{}, "this installation runs no pods", nil
 	case t.Provider == "":
 		return Launch{}, "its agent has no model: an admin picks one", nil
+	case !t.Cataloged:
+		return Launch{}, "its model isn't in this installation's catalog: an admin picks another", nil
 	case t.KeyID == uuid.Nil:
 		return Launch{}, "the organization's " + t.Provider + " provider has no secret with its key", nil
 	}

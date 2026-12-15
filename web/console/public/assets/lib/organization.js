@@ -8,7 +8,7 @@ import { checkButton } from "./menu.js";
 import { leavePreview, previewing } from "./preview.js";
 import { showRepository } from "./repository.js";
 import { go } from "./router.js";
-import { base, me, orgs, roles, setRoles } from "./state.js";
+import { base, me, orgs, roles, setAgents, setRoles } from "./state.js";
 import { showSignIn } from "../pages/sign-in.js";
 
 export const roleSelect = (selected) => h("select", { name: "roleID" }, roles.map((r) => h("option", { value: r.id, selected: r.id === selected }, r.name)));
@@ -113,7 +113,11 @@ export async function showOrganization(slug, page, sub, rest) {
   const visitor = visiting(org);
   // The Console's own pages draw in the sidebar of the organization the viewer opened last: one of theirs, never one they visit.
   if (!visitor) try { localStorage.setItem("cobranch.org", org.slug); } catch { /* a convenience */ }
-  setRoles(visitor ? [] : (await api("GET", "/orgs/" + org.slug + "/roles")).roles);
+  // Its roles, and its agents, which every principal on its pages is told apart and described by (lib/principal.js).
+  const [roleList, agentList] = visitor ? [[], []] : await Promise.all([api("GET", "/orgs/" + org.slug + "/roles").then((d) => d.roles),
+    api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents, () => [])]);
+  setRoles(roleList);
+  setAgents(org, agentList, true);
   const can = (p) => org.viewerPermissions.includes(p);
   const home = !page && visitor;
   const pageModule = orgPages.get(home ? "repos" : page);
@@ -145,12 +149,16 @@ export function lastOrganization() {
 // sidebar of the organization this browser opened last, or its first, or of none. Its module draws it into main from its
 // default export, given main, the route's parts after its own (rest) and that organization, and names it in the
 // breadcrumbs with its crumbs; the pane shows its subject, or says there is no conversation here.
-export async function showConsolePage(part, rest) {
-  const m = consolePages.get(part);
+export const showConsolePage = (part, rest) => showShellPage(consolePages.get(part), part, rest);
+
+// showShellPage draws module m's page in the app shell, as showConsolePage does, at the Console's path part, with
+// draw, m's default export unless given: one of the Console's own pages, or another the router names, as a username's
+// address (pages/person.js), which claims no path of its own.
+export async function showShellPage(m, part, rest, draw = m.default) {
   const org = await lastOrganization();
   const can = (p) => !!org && org.viewerPermissions.includes(p);
   const ctx = { org, rest, root: base + part };
   const none = { key: "console:" + part, title: "", scope: "Nothing to follow on this page", chat: null };
   const main = frame({ org, can, part: null, crumbs: crumbsOf(m, ctx), subject: subjectOf(m, ctx, none) });
-  return m.default({ main, rest, org });
+  return draw({ main, rest, org });
 }

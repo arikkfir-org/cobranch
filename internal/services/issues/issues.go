@@ -80,6 +80,8 @@ func ParsePriority(name string) (Priority, error) {
 type Principal struct {
 	ID          uuid.UUID
 	DisplayName string
+	// Username is its username; empty for a principal that holds none.
+	Username string
 	// IsAgent is whether it is one of the organization's agents, whom assigning the issue hands it as a task.
 	IsAgent bool
 }

@@ -82,14 +82,17 @@ type TaskCost struct {
 }
 
 // ModelSpend is what the calls of one model cost in a report's span: one of the organization's models, which shows
-// though none called it, or another its tasks asked; how many tasks called it, and the tokens it read and wrote.
+// though none called it, or another its tasks asked; how many tasks called it, the tokens it read and wrote, and those
+// it read of them from the provider's cache and wrote to it.
 type ModelSpend struct {
-	Provider     string
-	Model        string
-	TaskCount    int64
-	InputTokens  int64
-	OutputTokens int64
-	Spent        USD
+	Provider         string
+	Model            string
+	TaskCount        int64
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	Spent            USD
 }
 
 // SpendVisibility says which tasks a report may name to its viewer: those that name no repository or one of ReadableRepoIDs, are of none

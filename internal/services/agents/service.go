@@ -75,7 +75,7 @@ type Store interface {
 	SecretRepository(ctx context.Context, orgID, secretID uuid.UUID) (uuid.UUID, error)
 	// SetModel puts one of the organization's agents on a model of a provider it added, or on none with both empty,
 	// for actor, at version or at any version for AnyVersion, and answers it; ErrChanged, and a validation error for a
-	// provider the organization hasn't added.
+	// provider the organization hasn't added or a model the catalog doesn't list.
 	SetModel(ctx context.Context, actor, orgID, id uuid.UUID, version int64, provider, model string) (Agent, error)
 	// SetSecrets names the secrets one of the organization's agents' tasks receive, for actor, at version or at any
 	// version for AnyVersion, and answers it; ErrChanged.
@@ -83,17 +83,15 @@ type Store interface {
 	// SetImage names the image one of the organization's agents' tasks run in, or the installation's with an empty
 	// one, for actor, at version or at any version for AnyVersion, and answers it; ErrChanged.
 	SetImage(ctx context.Context, actor, orgID, id uuid.UUID, version int64, image string) (Agent, error)
-	// Models lists the organization's models by provider and name, each with the agents on it.
+	// Models lists the catalog's models of the providers the organization connected, as Service.Models does.
 	Models(ctx context.Context, orgID uuid.UUID) ([]Model, error)
-	// Model finds one of the organization's models, with the agents on it.
+	// Model finds one of the models Models lists.
 	Model(ctx context.Context, orgID uuid.UUID, provider, name string) (Model, error)
-	// PutModel adds the model for actor, or changes the one there, as Service.PutModel's version says, and answers it and
-	// whether it added it; ErrChanged, and a validation error for a provider the organization hasn't added.
-	PutModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, in ModelInput, version int64) (Model, bool, error)
-	// RemoveModel removes the model for actor, at version or at any version for AnyVersion; ErrChanged, ErrModelInUse
-	// while agents run on it.
-	RemoveModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, version int64) error
-	// RecordSpend records a call of the task's model, priced at its organization's prices, unless the task has one of
+	// SetDefaultModel makes the model the organization's default for actor, or leaves it with none if the model is its
+	// default and isDefault is false, if match finds it the model the caller read, and answers it;
+	// ErrChanged, and a validation error for a model the catalog no longer lists made the default.
+	SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, match ModelMatch) (Model, error)
+	// RecordSpend records a call of the task's model, priced at the catalog's prices, unless the task has one of
 	// that ID, and answers what the task spent; it ends a task that reaches its cap Failed. ErrEnded for a task that has
 	// ended, orgs.ErrNotFound for none.
 	RecordSpend(ctx context.Context, taskID uuid.UUID, u Usage) (Spend, error)
@@ -217,7 +215,7 @@ func wrap(what string, err error) error {
 		return nil
 	case errors.As(err, &verr), errors.Is(err, orgs.ErrNotFound), errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrNameTaken),
 		errors.Is(err, ErrBuiltIn), errors.Is(err, ErrEnded), errors.Is(err, ErrChanged), errors.Is(err, ErrProviderInUse),
-		errors.Is(err, ErrModelInUse), errors.Is(err, ErrDeclared):
+		errors.Is(err, ErrDeclared):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -383,8 +381,8 @@ func (s *Service) CreateAgent(ctx context.Context, v Viewer, orgID uuid.UUID, in
 		return Agent{}, recordFailure(span, "creating the agent", err)
 	}
 	knownRoles := &roles{store: s.store, orgID: orgID, byScope: map[auth.Scope][]orgs.Role{}}
-	a := Agent{OrgID: orgID, Name: in.Name, Description: in.Description, Instructions: in.Instructions,
-		CreatedBy: &Principal{ID: v.ID, DisplayName: v.DisplayName}, Version: 1}
+	a := Agent{OrgID: orgID, Name: in.Name, Username: in.Username, Description: in.Description, Instructions: in.Instructions,
+		CreatedBy: &Principal{ID: v.ID, DisplayName: v.DisplayName, Username: v.Username}, Version: 1}
 	for _, g := range in.Grants {
 		g, err := s.grant(ctx, v, orgID, knownRoles, orgPermissions, g)
 		if err != nil {

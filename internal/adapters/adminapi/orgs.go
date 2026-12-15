@@ -74,7 +74,7 @@ func (a api) ListUsers(ctx context.Context, req ListUsersRequestObject) (ListUse
 	resp.Body.Users = make([]User, 0, len(list.Items))
 	for _, u := range list.Items {
 		resp.Body.Users = append(resp.Body.Users, User{
-			Id: u.ID, DisplayName: u.DisplayName, Emails: emails(u.Emails), Issuers: nonNil(u.Issuers), Roles: nonNil(u.Roles),
+			Id: u.ID, DisplayName: u.DisplayName, Username: optional(u.Username), Emails: emails(u.Emails), Issuers: nonNil(u.Issuers), Roles: nonNil(u.Roles),
 			Organizations: u.OrganizationCount, Suspended: u.Suspended, CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt,
 		})
 	}

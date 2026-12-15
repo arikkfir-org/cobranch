@@ -26,8 +26,9 @@ const (
 type Option func(*options)
 
 type options struct {
-	meter    metric.MeterProvider
-	webhooks Webhooks
+	meter     metric.MeterProvider
+	webhooks  Webhooks
+	reviewers Reviewers
 }
 
 // WithMeterProvider records the handler's metrics with mp instead of the process's meter provider.

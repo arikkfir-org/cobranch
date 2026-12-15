@@ -1,10 +1,10 @@
 -- LiveBranches lists a repository's live branches, by name: what people browse of its code, as pushes recorded it,
 -- each with its status as a request to merge into its base, the last merge recorded of it, what a merge into it needs,
--- when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The AI reviewer's latest task
--- for its head is ReviewTasksAt's, which a visitor doesn't read.
+-- when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The latest review task of each
+-- agent reviewing its head is ReviewTasksAt's, which a visitor doesn't read.
 -- name: LiveBranches :many
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -16,7 +16,7 @@ ORDER BY b.name;
 
 -- name: LiveBranch :one
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -30,7 +30,7 @@ WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL;
 -- slug: what may need someone across an organization.
 -- name: OpenBranchesIn :many
 SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -46,9 +46,9 @@ LIMIT @lim;
 -- ArchivedBranchNamed reads the repository's branch of a name archived last, with the display names of the principals
 -- who merged and archived it; none while a branch of that name is live.
 -- name: ArchivedBranchNamed :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
-    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
 LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -59,9 +59,9 @@ LIMIT 1;
 
 -- ArchivedBranch reads one of the repository's archived branches by its ID, as ArchivedBranchNamed reads one.
 -- name: ArchivedBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
-    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
 LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -73,9 +73,9 @@ WHERE b.repo_id = @repo_id AND b.id = @id AND b.archived_at IS NOT NULL;
 -- work on the organization's issue numbered @issue_number; that merged at their head, or didn't, for @merged; and that
 -- were archived from @since on and before @until. A filter left out keeps every branch.
 -- name: ArchivedBranches :many
-SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name, d.username AS archived_by_username,
     b.archive_cause, b.archived_base, b.ahead,
-    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at
 FROM branches b
 LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -114,7 +114,8 @@ DELETE FROM branches WHERE id = @id AND archived_at IS NOT NULL;
 -- CommitsAt finds those of a repository's commits that shas name, with the display names of the principals behind
 -- their authors and committers, and the name of the branch that brought each and when it was archived.
 -- name: CommitsAt :many
-SELECT sqlc.embed(c), a.display_name AS author_display_name, m.display_name AS committer_display_name,
+SELECT sqlc.embed(c), a.display_name AS author_display_name, a.username AS author_username, m.display_name AS committer_display_name,
+    m.username AS committer_username,
     fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM commits c
 LEFT JOIN principals a ON a.id = c.author_id
@@ -137,7 +138,8 @@ WITH RECURSIVE line (sha, next, depth, matched, found) AS (
     CROSS JOIN LATERAL (SELECT strpos(lower(p.message), lower(@message_query::text)) > 0 AS matched) m
     WHERE line.found < @max::int
 )
-SELECT sqlc.embed(c), a.display_name AS author_display_name, m.display_name AS committer_display_name,
+SELECT sqlc.embed(c), a.display_name AS author_display_name, a.username AS author_username, m.display_name AS committer_display_name,
+    m.username AS committer_username,
     fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM line
 JOIN commits c ON c.repo_id = @repo_id AND c.sha = line.sha
@@ -162,7 +164,7 @@ SELECT count(*)::int FROM line WHERE strpos(lower(line.message), lower(@message_
 -- PushOf finds one of a repository's pushes, with its pusher's display name and the branches it moved, without
 -- refs/heads/, in the order it moved them; a branch it deleted isn't one.
 -- name: PushOf :one
-SELECT p.id, p.pusher_id, u.display_name AS pusher_display_name, p.transport, p.committed_at,
+SELECT p.id, p.pusher_id, u.display_name AS pusher_display_name, u.username AS pusher_username, p.transport, p.committed_at,
     ARRAY(
         SELECT substr(r.u ->> 'name', length('refs/heads/') + 1)
         FROM jsonb_array_elements(p.ref_updates) WITH ORDINALITY AS r (u, n)
@@ -180,4 +182,4 @@ ORDER BY name COLLATE "C";
 
 -- Slugs finds a repository's slug and its organization's, which its rendered Markdown's links name.
 -- name: Slugs :one
-SELECT o.slug AS org_slug, r.slug AS repo_slug FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1;
+SELECT o.slug AS org_slug, r.slug AS repo_slug, o.id AS org_id FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1;

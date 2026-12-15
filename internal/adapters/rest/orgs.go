@@ -23,6 +23,7 @@ type Organizations interface {
 	Permissions(ctx context.Context, v orgs.Viewer) ([]string, error)
 	Create(ctx context.Context, v orgs.Viewer, slug, name string) (orgs.Organization, error)
 	Memberships(ctx context.Context, v orgs.Viewer) ([]orgs.Membership, error)
+	Principal(ctx context.Context, v orgs.Viewer, username string) (orgs.Profile, error)
 	FollowMemberships(ctx context.Context, v orgs.Viewer) (<-chan []orgs.Membership, error)
 	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
@@ -123,17 +124,14 @@ var conflicts = map[error]string{
 	chats.ErrBranchArchived:      "branch.archived",
 	code.ErrRunEnded:             "run.ended",
 	agents.ErrNameTaken:          "agent.name_taken",
+	auth.ErrUsernameTaken:        "username.taken",
 	agents.ErrBuiltIn:            "agent.built_in",
 	agents.ErrDeclared:           "agent.declared",
 	agents.ErrEnded:              "task.ended",
 	agents.ErrTransition:         "task.transition_invalid",
 	agents.ErrProviderInUse:      "model_provider.in_use",
-	agents.ErrModelInUse:         "model.in_use",
 	code.ErrRunNotWaiting:        "run.not_waiting",
 	code.ErrReviewOff:            "review.off",
-	code.ErrNoReviewer:           "reviewer.missing",
-	code.ErrReviewerNoModel:      "reviewer.no_model",
-	code.ErrReviewerSuspended:    "reviewer.suspended",
 
 	code.ErrEnvironmentPaused:    "environment.paused",
 	code.ErrEnvironmentNotPaused: "environment.not_paused",
@@ -163,7 +161,7 @@ func fail(err error, kind string) error {
 		return refuse(http.StatusRequestEntityTooLarge, "render.too_large", "A render is at most 16 MiB.")
 	case errors.Is(err, code.ErrAnnotationChanged):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The annotation changed since you read it: read it again.")
-	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged):
+	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged), errors.Is(err, auth.ErrChanged):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "It changed since you read it: read it again.")
 	case errors.Is(err, auth.ErrForbidden):
 		return refuse(http.StatusForbidden, "auth.forbidden", "You lack the permission this takes.")
@@ -232,7 +230,7 @@ func invitation(i orgs.Invitation) Invitation {
 
 func joinRequest(r orgs.JoinRequest) JoinRequest {
 	return JoinRequest{Id: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, OrgName: r.OrgName, UserID: r.UserID, UserName: r.UserName,
-		Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
+		UserUsername: optional(r.UserUsername), Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
 }
 
 // mapAll applies f to each of in.
@@ -597,7 +595,7 @@ func (a api) ListMembers(ctx context.Context, req ListMembersRequestObject) (Lis
 	}, func(list []orgs.Member) (ListMembersResponseObject, bool, error) {
 		out := ListMembers200JSONResponse{}
 		out.Body.Members = mapAll(list, func(m orgs.Member) Member {
-			apiMember := Member{UserID: m.UserID, DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
+			apiMember := Member{UserID: m.UserID, DisplayName: m.DisplayName, Username: optional(m.Username), JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
 			if m.Email != "" {
 				apiMember.Email = &m.Email
 			}
@@ -684,12 +682,13 @@ func (a api) Invite(ctx context.Context, req InviteRequestObject) (InviteRespons
 	return Invite201JSONResponse(invitation(inv)), nil
 }
 
-// deref is *id, or uuid.Nil for nil.
-func deref(id *uuid.UUID) uuid.UUID {
-	if id == nil {
-		return uuid.Nil
+// deref is *p, or T's zero value (uuid.Nil, 0) for nil.
+func deref[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
 	}
-	return *id
+	return *p
 }
 
 // CancelInvitation ends an invitation that waits.

@@ -23,6 +23,8 @@ import (
 type Principal struct {
 	ID          uuid.UUID
 	DisplayName string
+	// Username is its username; empty for one that holds none, such as a user with no login or a job.
+	Username string
 }
 
 // Person is a commit's author or committer as the commit writes them, with the zone their time was written in, such
@@ -101,8 +103,8 @@ type Branch struct {
 	// SettingsError is why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing
 	// until it does. "" when it parses, or there is none.
 	SettingsError string
-	// AIReview is the AI reviewer's latest task for its head; nil when there is none, and for the default branch.
-	AIReview *AIReview
+	// ReviewTasks are each agent's latest review task for its head, by the agents' names.
+	ReviewTasks []ReviewTask
 	// ManualJobs are the jobs the /cobranch.yaml at its head declares with a manual trigger, which a member starts on
 	// it, by name.
 	ManualJobs []string

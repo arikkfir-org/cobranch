@@ -11,7 +11,9 @@ import (
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/db/seeds"
+	"cobranch.dev/internal/adapters/litellm"
 	"cobranch.dev/internal/adapters/postgres"
+	"cobranch.dev/internal/services/modelcatalog"
 	"cobranch.dev/internal/system/buildinfo"
 	"cobranch.dev/internal/system/config"
 	"cobranch.dev/internal/system/telemetry"
@@ -20,9 +22,10 @@ import (
 // firstMigrationRetry is how long the migrate Job waits before it tries migrating a database it could not reach again.
 const firstMigrationRetry = time.Second
 
-// runMigrate brings the database's schema to the version this build needs, then, when asked to, adds the demo data
-// (COBRANCH_SEED, the chart's seed.enabled), and exits, waiting for a database that doesn't answer yet until ctx ends.
-// The chart runs it as a Job before the servers roll out.
+// runMigrate brings the database's schema to the version this build needs, seeds the model catalog from the release's
+// snapshot when that is newer than what the catalog holds, then, when asked to, adds the demo data (COBRANCH_SEED, the
+// chart's seed.enabled), and exits, waiting for a database that doesn't answer yet until ctx ends. The chart runs it as
+// a Job before the servers roll out.
 func runMigrate(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "migrate", buildinfo.Version())
 	if err != nil {
@@ -49,10 +52,30 @@ func runMigrate(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("migrating: %w", err)
 	}
 	slog.InfoContext(ctx, "Migrated the database", "schemaVersion", schema.Version())
+	if err := seedModelCatalog(ctx, pool); err != nil {
+		return err
+	}
 	if !cfg.Seed {
 		return nil
 	}
 	return seed(ctx, pool)
+}
+
+// seedModelCatalog makes the release's snapshot of LiteLLM's catalog the installation's model catalog, when it is newer
+// than what the catalog holds or the catalog never synced: an installation that never reaches LiteLLM's file, or
+// stopped reaching it, runs on its release's.
+func seedModelCatalog(ctx context.Context, pool *pgxpool.Pool) error {
+	snapshot, err := litellm.Bundled()
+	if err != nil {
+		return fmt.Errorf("reading the release's model catalog: %w", err)
+	}
+	seeded, err := modelcatalog.NewService(postgres.NewModelCatalogStore(pool)).Seed(ctx, snapshot)
+	if err != nil {
+		return fmt.Errorf("seeding the model catalog: %w", err)
+	}
+	slog.InfoContext(ctx, "Read the release's model catalog", "seeded", seeded, "liteLLMCommit", snapshot.LiteLLMCommit,
+		"takenAt", snapshot.TakenAt, "models", len(snapshot.Models))
+	return nil
 }
 
 // seed adds the demo data the database lacks, once its schema is current: only the seeds it doesn't have yet, lower ones

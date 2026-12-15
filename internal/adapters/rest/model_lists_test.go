@@ -54,17 +54,21 @@ func TestModelListsWaitForAChange(t *testing.T) {
 			}
 			return out
 		}, want: []string{"anthropic", "openai"}},
-		{name: "a model added", list: "/v1/orgs/acme/models", change: func(t *testing.T, f *orgFixture) {
-			if _, _, err := f.agents.PutModel(t.Context(), f.olivia.User, f.acme.ID, "anthropic", "b-model", agents.ModelInput{}, agents.NoVersion); err != nil {
+		{name: "the default set", list: "/v1/orgs/acme/models", change: func(t *testing.T, f *orgFixture) {
+			if _, err := f.agents.SetDefaultModel(t.Context(), f.olivia.User, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 				t.Fatal(err)
 			}
 		}, names: func(t *testing.T, body []byte) []string {
 			var out []string
 			for _, m := range decode[ModelList](t, body).Models {
+				if m.Default {
+					out = append(out, m.Name+" (default)")
+					continue
+				}
 				out = append(out, m.Name)
 			}
 			return out
-		}, want: []string{"a-model", "b-model"}},
+		}, want: []string{"a-model (default)"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

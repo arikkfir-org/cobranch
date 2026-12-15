@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/reviewer"
 )
@@ -38,6 +39,9 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(w, http.StatusOK, Diff{Base: ptr("bbb"), BaseTip: ptr("ccc"), Head: reviewedSHA, Additions: 1, Deletions: 1, Files: []FileDiff{{Status: "renamed",
 			Path: "b.go", OldPath: ptr("a.go"), Additions: 1, Deletions: 1, Hunks: []Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1, Section: "func f()",
 				Lines: []DiffLine{{Kind: "removed", OldLine: ptr(1), Text: "x"}, {Kind: "added", NewLine: ptr(1), Text: "y", NoNewline: ptr(true)}}}}}}})
+	case "GET /v1/orgs/acme/repos/website":
+		answer(w, http.StatusOK, Repository{Id: uuid.New(), Slug: "website", Name: "website", ObjectFormat: "sha1", Visibility: "private",
+			ViewerPermissions: []string{"repo.read", "reviews.submit"}})
 	case "GET blob":
 		if q.Get("ref") != "main" || q.Get("path") != "cobranch-review.yaml" {
 			problem(w, http.StatusNotFound, "path.not_found", "No such file.")
@@ -59,11 +63,11 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // reviews answers the commit's reviews in two pages.
 func (a *codeAPI) reviews(w http.ResponseWriter, cursor string) {
-	page := []Review{{Id: uuid.New(), Sha: reviewedSHA, State: "approved", Body: "One.", ByPerson: true, SubmittedAt: time.Unix(1, 0).UTC()}}
+	page := []Review{{Id: uuid.New(), Sha: reviewedSHA, State: "approved", Body: "One.", ByPerson: true, ReviewerKind: "user", SubmittedAt: time.Unix(1, 0).UTC()}}
 	if cursor == "" {
 		w.Header().Set("Link", `<?cursor=second&limit=100>; rel="next"`)
 	} else {
-		page[0].Body, page[0].Reviewer = "Two.", &Principal{Id: agentID, DisplayName: "AI reviewer"}
+		page[0].Body, page[0].Reviewer, page[0].ByPerson, page[0].ReviewerKind = "Two.", &Principal{Id: agentID, DisplayName: "AI reviewer"}, false, "agent"
 	}
 	answer(w, http.StatusOK, map[string]any{"reviews": page})
 }
@@ -117,6 +121,12 @@ func TestReviewerReads(t *testing.T) {
 	if _, err := c.BranchDiff(ctx, "acme", "website", "gone"); !errors.Is(err, reviewer.ErrNotFound) || !strings.Contains(err.Error(), "No such branch.") {
 		t.Errorf("BranchDiff(a branch that is gone) = %v", err)
 	}
+	if held, err := c.Permissions(ctx, "acme", "website"); err != nil || !reflect.DeepEqual(held, []string{"repo.read", "reviews.submit"}) {
+		t.Errorf("Permissions() = %v, %v", held, err)
+	}
+	if _, err := c.Permissions(ctx, "acme", "hidden"); !errors.Is(err, reviewer.ErrNotFound) {
+		t.Errorf("Permissions(a repository it may not see) = %v", err)
+	}
 	f, err := c.File(ctx, "acme", "website", "main", "cobranch-review.yaml")
 	if err != nil || f.Text != "maxDiffLines: 9" || f.Kind != code.KindBlob || f.Commit != "ddd" {
 		t.Errorf("File() = %+v, %v", f, err)
@@ -129,7 +139,8 @@ func TestReviewerReads(t *testing.T) {
 		t.Errorf("Tree() = %+v, %v", tree, err)
 	}
 	reviews, err := c.Reviews(ctx, "acme", "website", reviewedSHA)
-	if err != nil || len(reviews) != 2 || reviews[0].Body != "One." || reviews[0].Reviewer != nil || reviews[1].Reviewer == nil || reviews[1].Reviewer.ID != agentID {
+	if err != nil || len(reviews) != 2 || reviews[0].Body != "One." || reviews[0].Reviewer != nil || reviews[0].ReviewerKind != auth.KindUser ||
+		reviews[1].Reviewer == nil || reviews[1].Reviewer.ID != agentID || reviews[1].ReviewerKind != auth.KindAgent {
 		t.Errorf("Reviews() = %+v, %v", reviews, err)
 	}
 }

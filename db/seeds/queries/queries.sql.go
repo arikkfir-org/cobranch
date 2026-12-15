@@ -14,17 +14,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const hasReviewer = `-- name: HasReviewer :one
-SELECT EXISTS (SELECT 1 FROM agents WHERE org_id = $1 AND purpose = 'review')
-`
-
-func (q *Queries) HasReviewer(ctx context.Context, orgID uuid.UUID) (bool, error) {
-	row := q.db.QueryRowContext(ctx, hasReviewer, orgID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const insertSeedAPIKey = `-- name: InsertSeedAPIKey :exec
 INSERT INTO principals (id, kind, display_name, org_id, created_by) VALUES ($1, 'api_key', $2, $3, $4)
 `
@@ -43,15 +32,6 @@ func (q *Queries) InsertSeedAPIKey(ctx context.Context, arg InsertSeedAPIKeyPara
 		arg.OrgID,
 		arg.CreatedBy,
 	)
-	return err
-}
-
-const insertSeedAgentPrincipal = `-- name: InsertSeedAgentPrincipal :exec
-INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', $2, $3)
-`
-
-func (q *Queries) InsertSeedAgentPrincipal(ctx context.Context, iD uuid.UUID, name string, orgID uuid.NullUUID) error {
-	_, err := q.db.ExecContext(ctx, insertSeedAgentPrincipal, iD, name, orgID)
 	return err
 }
 
@@ -364,27 +344,6 @@ func (q *Queries) InsertSeedRepositorySlug(ctx context.Context, orgID uuid.UUID,
 	return err
 }
 
-const insertSeedReviewer = `-- name: InsertSeedReviewer :exec
-INSERT INTO agents (principal_id, org_id, name, description, built_in, purpose) VALUES ($1, $2, $3, $4, true, 'review')
-`
-
-type InsertSeedReviewerParams struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	Name        string
-	Description string
-}
-
-func (q *Queries) InsertSeedReviewer(ctx context.Context, arg InsertSeedReviewerParams) error {
-	_, err := q.db.ExecContext(ctx, insertSeedReviewer,
-		arg.ID,
-		arg.OrgID,
-		arg.Name,
-		arg.Description,
-	)
-	return err
-}
-
 const insertSeedRole = `-- name: InsertSeedRole :exec
 INSERT INTO roles (id, scope, name, description, permissions, built_in, org_id)
 VALUES ($1, 'organization', $2, $3, string_to_array($4::text, ','), false, $5)
@@ -433,5 +392,14 @@ INSERT INTO principal_emails (email, principal_id, verified) VALUES ($1, $2, tru
 
 func (q *Queries) InsertVerifiedEmail(ctx context.Context, email string, principalID uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, insertVerifiedEmail, email, principalID)
+	return err
+}
+
+const setDemoUsername = `-- name: SetDemoUsername :exec
+UPDATE principals SET username = $1::text WHERE id = $2 AND username IS NULL
+`
+
+func (q *Queries) SetDemoUsername(ctx context.Context, username string, iD uuid.UUID) error {
+	_, err := q.db.ExecContext(ctx, setDemoUsername, username, iD)
 	return err
 }

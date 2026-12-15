@@ -890,6 +890,29 @@
         }
       }
     },
+    "models": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "catalog"
+      ],
+      "properties": {
+        "catalog": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "url"
+          ],
+          "properties": {
+            "url": {
+              "type": "string",
+              "pattern": "^$|^https?://[^\\s?#]+$",
+              "description": "Where maintenance syncs the model catalog from every hour, and the Back-office's Sync at once: LiteLLM's catalog file, or a copy of it. Empty turns syncing off."
+            }
+          }
+        }
+      }
+    },
     "delivery": {
       "type": "object",
       "additionalProperties": false,

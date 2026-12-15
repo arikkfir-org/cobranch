@@ -54,7 +54,7 @@ func (q *Queries) DeleteRepositoryGrantsAt(ctx context.Context, principalID uuid
 }
 
 const grantee = `-- name: Grantee :one
-SELECT p.id, p.kind, p.display_name,
+SELECT p.id, p.kind, p.display_name, p.username,
     EXISTS (SELECT 1 FROM agents a WHERE a.principal_id = p.id AND a.repo_id IS NOT NULL) AS declared
 FROM principals p
 WHERE p.id = $1 AND (p.org_id = $2::uuid
@@ -65,6 +65,7 @@ type GranteeRow struct {
 	ID          uuid.UUID
 	Kind        string
 	DisplayName string
+	Username    *string
 	Declared    bool
 }
 
@@ -77,6 +78,7 @@ func (q *Queries) Grantee(ctx context.Context, principalID uuid.UUID, orgID uuid
 		&i.ID,
 		&i.Kind,
 		&i.DisplayName,
+		&i.Username,
 		&i.Declared,
 	)
 	return i, err
@@ -407,7 +409,7 @@ func (q *Queries) RepositoryBySlug(ctx context.Context, orgID uuid.UUID, slug st
 }
 
 const repositoryGrants = `-- name: RepositoryGrants :many
-SELECT g.principal_id, p.kind, p.display_name, g.scope, g.created_at, r.id, r.scope, r.name, r.description, r.permissions, r.built_in, r.org_id FROM grants g JOIN roles r ON r.id = g.role_id
+SELECT g.principal_id, p.kind, p.display_name, p.username, g.scope, g.created_at, r.id, r.scope, r.name, r.description, r.permissions, r.built_in, r.org_id FROM grants g JOIN roles r ON r.id = g.role_id
 JOIN principals p ON p.id = g.principal_id
 WHERE (g.scope = 'repository' AND g.scope_id = $1::uuid)
    OR (g.scope = 'organization' AND g.scope_id = (SELECT rp.org_id FROM repositories rp WHERE rp.id = $1::uuid))
@@ -418,6 +420,7 @@ type RepositoryGrantsRow struct {
 	PrincipalID uuid.UUID
 	Kind        string
 	DisplayName string
+	Username    *string
 	Scope       string
 	CreatedAt   time.Time
 	Role        Role
@@ -439,6 +442,7 @@ func (q *Queries) RepositoryGrants(ctx context.Context, repoID uuid.UUID) ([]Rep
 			&i.PrincipalID,
 			&i.Kind,
 			&i.DisplayName,
+			&i.Username,
 			&i.Scope,
 			&i.CreatedAt,
 			&i.Role.ID,
@@ -610,8 +614,8 @@ type RepositoryVisibilitiesRow struct {
 // RepositoryVisibilities lists the IDs of the organization's repositories that aren't Private, each with whether it is
 // public: Anonymous holds a role on it and at the organization, whatever the installation allows. Any other is
 // Internal, which a user besides its creator and the organization's Owners reads, through a grant on the repository or
-// a role at the organization. Agents and API keys don't count, so the AI reviewer, which reads every repository,
-// leaves them Private.
+// a role at the organization. Agents and API keys don't count, so an agent that reads every repository leaves
+// them Private.
 func (q *Queries) RepositoryVisibilities(ctx context.Context, ownerRoleID uuid.UUID, orgID uuid.UUID) ([]RepositoryVisibilitiesRow, error) {
 	rows, err := q.db.Query(ctx, repositoryVisibilities, ownerRoleID, orgID)
 	if err != nil {

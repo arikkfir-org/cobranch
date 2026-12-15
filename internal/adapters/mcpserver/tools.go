@@ -6,7 +6,8 @@ import "slices"
 // coverage test as one no outside client calls, so the tools and the API never drift apart
 // unnoticed.
 func Tools() []Tool {
-	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, issueTools, organizationTools, repositoryTools, agentTools, artifactTools)
+	return slices.Concat(codeTools, branchTools, conversationTools, jobTools, webhookTools, reviewerTools, issueTools, organizationTools, repositoryTools,
+		agentTools, artifactTools)
 }
 
 // codeTools find organizations and repositories and read their code and history.
@@ -190,7 +191,7 @@ var conversationTools = []Tool{
 	{Name: "get_review", Operation: "getReview", Description: "One of a repository's reviews by its ID, as a thread's reviewID names it."},
 	{Name: "submit_review", Operation: "submitReview",
 		Description: "Submits the caller's review of a commit: approved, changes_requested or neutral, with comments on lines of files that open threads in the chat of the branch named."},
-	{Name: "request_review", Operation: "requestReview", Description: "Asks the organization's AI reviewer to review a branch's head again."},
+	{Name: "request_review", Operation: "requestReview", Description: "Asks one of the agents reviewing a branch's head, by its username, or without one the only one, for another review of it; it cancels that agent's open review task of the branch and queues a new one."},
 	{Name: "get_viewed_files", Operation: "getViewedFiles", Description: "The files of a branch the caller marked Viewed, by path, each with the object it was marked at."},
 	{Name: "update_viewed_files", Operation: "updateViewedFiles",
 		Description: "Marks files of a branch Viewed for the caller, or takes their marks off: files maps each path to {\"object\": …} to mark the file at that object, {} to mark a file the branch deletes, or null to take its mark off. ifMatch is the marks' etag from get_viewed_files, or *."},
@@ -326,6 +327,12 @@ var organizationTools = []Tool{
 	{Name: "revoke_api_key_secret", Operation: "revokeAPIKeySecret",
 		Description: "Revokes one of an API key's secrets; a key with no live secret fails every call until rotated. Takes org.principals.manage."},
 	// The caller's own account.
+	{Name: "update_me", Operation: "updateMe",
+		Description: "Changes the caller's username, which frees their old one at once; only a person changes theirs here, and an agent's changes with update_agent. ifMatch is the etag whoami answered, or *."},
+	{Name: "check_username", Operation: "checkUsername",
+		Description: "Whether a person or an agent holds a username, without saying who: to pick a free one for yourself or for a new agent."},
+	{Name: "get_principal", Operation: "getPrincipal",
+		Description: "Who holds a username, such as one an @mention names: a person or an agent, with the organizations it belongs to that the caller reads. Not found for a username nobody holds, and for one outside the caller's organizations."},
 	{Name: "get_my_preferences", Operation: "getMyPreferences", Description: "How Cobranch looks to the caller, such as the Console's theme; only a person has preferences."},
 	{Name: "update_my_preferences", Operation: "updateMyPreferences",
 		Description: "Changes the caller's preferences named, such as theme. ifMatch is the etag get_my_preferences answered, or *."},
@@ -361,6 +368,22 @@ var webhookTools = []Tool{
 		Description: "Gives a webhook a new signing secret and answers it, this once; the old one stops signing at once. Takes webhooks.manage on it."},
 	{Name: "list_webhook_deliveries", Operation: "listWebhookDeliveries",
 		Description: "A page of a webhook's deliveries, newest first, kept 30 days: each event as its receiver got it, and how posting it went. A page with one after it answers nextCursor: pass it as cursor for the next. Takes webhooks.manage on it and reading what its events carry: repo.read where it lives, and issues.read there for issue.changed and message.posted."},
+}
+
+// reviewerTools manage an organization's reviewers, the agents that review its repositories' pushes, and read every
+// reviewer of a repository's pushes, of both levels.
+var reviewerTools = []Tool{
+	{Name: "list_reviewers", Operation: "listReviewers",
+		Description: "An organization's reviewers, oldest first: each an agent of its own, the repositories, branches and paths whose pushes it reviews, by patterns where a leading ! excludes, its instructions, whether its approval is required, and the repositories it takes today. Takes org.read."},
+	{Name: "create_reviewer", Operation: "createReviewer",
+		Description: "Adds a reviewer to an organization: agent is the username of one of its own agents; repositories, branches and paths are patterns, everything when left out; instructions are added to the agent's own for these reviews; required makes its approval required wherever it reviews. A repository can't turn it off. Takes org.manage."},
+	{Name: "get_reviewer", Operation: "getReviewer", Description: "One of an organization's reviewers, by ID."},
+	{Name: "update_reviewer", Operation: "updateReviewer",
+		Description: "Changes one of an organization's reviewers: a field left out keeps its value, and a list set to null takes everything again (include, none). ifMatch is its etag or version, or * for whichever is there. Takes org.manage."},
+	{Name: "delete_reviewer", Operation: "deleteReviewer",
+		Description: "Removes one of an organization's reviewers; its agent stays. ifMatch is its etag or version, or * for whichever is there. Takes org.manage."},
+	{Name: "list_repository_reviewers", Operation: "listRepositoryReviewers",
+		Description: "Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main /cobranch.yaml declares under reviewers, each with the agent of its username. Takes repo.read."},
 }
 
 // issueTools file and track an organization's issues, link branches to them, and manage its labels.
@@ -479,10 +502,10 @@ var agentTools = []Tool{
 	{Name: "list_agents", Operation: "listAgents",
 		Description: "An organization's agents by name, each with its grants, its own and those its repositories' main /cobranch.yaml declares. Their IDs are the agent argument of the other agent tools."},
 	{Name: "create_agent", Operation: "createAgent",
-		Description: "Makes an agent of an organization, a principal it owns, with its first grants; takes agents.create and every permission of each grant. An agent makes no agents."},
+		Description: "Makes an agent of an organization, a principal it owns, with its username and first grants; takes agents.create and every permission of each grant. An agent makes no agents. Without a username, it takes its name shaped to fit."},
 	{Name: "get_agent", Operation: "getAgent", Description: "One of an organization's agents, with its grants, model, image and secrets."},
 	{Name: "update_agent", Operation: "updateAgent",
-		Description: "Changes an agent's name, description, standing instructions or cap; takes being its creator or org.principals.manage, and a person to change its cap. ifMatch is the etag get_agent answered."},
+		Description: "Changes an agent's name, username, description, standing instructions or cap; takes being its creator or org.principals.manage, and a person to change its cap. ifMatch is the etag get_agent answered."},
 	{Name: "delete_agent", Operation: "deleteAgent",
 		Description: "Deletes an agent with its grants and tasks; takes org.principals.manage and every permission of its roles. ifMatch is the etag get_agent answered."},
 	{Name: "set_agent_image", Operation: "setAgentImage",
@@ -501,19 +524,18 @@ var agentTools = []Tool{
 	{Name: "list_task_transcript", Operation: "listTranscript",
 		Description: "The entries of a task's transcript in order, numbered above after: what its agent said, the tools it called and their results, and its moves between states."},
 	{Name: "get_task_transcript_entry", Operation: "getTranscriptEntry", Description: "One entry of a task's transcript, by its number."},
-	// Model providers and models, which an organization adds for its agents to run on.
+	// Model providers, which an organization adds, and their models, which the installation's catalog lists.
 	{Name: "list_model_providers", Operation: "listModelProviders", Description: "The model providers an organization added, by name, and those the installation knows."},
 	{Name: "get_model_provider", Operation: "getModelProvider", Description: "A model provider an organization added."},
 	{Name: "set_model_provider", Operation: "setModelProvider",
 		Description: "Adds a provider the installation knows to an organization, with the organization secret that holds its API key, with ifNoneMatch *; or names another secret for it, with ifMatch its etag. Takes org.manage."},
 	{Name: "remove_model_provider", Operation: "removeModelProvider",
 		Description: "Removes a model provider from an organization while no agent runs on it; takes org.manage. ifMatch is the provider's etag."},
-	{Name: "list_models", Operation: "listModels", Description: "An organization's models, by provider and name, each with what it costs and the agents on it."},
-	{Name: "get_model", Operation: "getModel", Description: "One of an organization's models, with what it costs and the agents on it."},
+	{Name: "list_models", Operation: "listModels",
+		Description: "An organization's models, by provider and name: those the installation's catalog lists of the providers it added, each with its prices, limits, retirement day, the agents on it and whether it is the default."},
+	{Name: "get_model", Operation: "getModel", Description: "One of an organization's models, with its prices, limits, retirement day and the agents on it."},
 	{Name: "set_model", Operation: "setModel",
-		Description: "Adds a model of an added provider to an organization's models, with what it costs, with ifNoneMatch *; or changes one, such as making it the default, with ifMatch its etag. Takes org.manage."},
-	{Name: "remove_model", Operation: "removeModel",
-		Description: "Removes one of an organization's models while no agent runs on it; takes org.manage. ifMatch is the model's etag."},
+		Description: "Makes one of an organization's models its default, which a new agent starts on, or stops it being so; the catalog sets its prices. Takes org.manage. ifMatch is the model's etag."},
 }
 
 // artifactTools read and write an organization's artifacts, documents, diagrams and pages kept in versions, and who

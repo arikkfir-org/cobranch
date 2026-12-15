@@ -1,10 +1,12 @@
 package models
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 
+	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/harness"
 )
 
@@ -56,10 +58,44 @@ type openAIResponse struct {
 		Message      openAIMessage `json:"message"`
 		FinishReason string        `json:"finish_reason"`
 	} `json:"choices"`
-	Usage struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-	} `json:"usage"`
+	Usage openAIUsage `json:"usage"`
+}
+
+// openAIUsage is what an answer of the Chat Completions API says its turn read and wrote, as OpenAI, DeepSeek and xAI
+// write it: all the input it read, with what of it came from the cache and went to it, and all its output, with its
+// thinking. DeepSeek also counts the input read from the cache on its own, and xAI says what the turn cost.
+type openAIUsage struct {
+	PromptTokens        int64 `json:"prompt_tokens"`
+	CompletionTokens    int64 `json:"completion_tokens"`
+	TotalTokens         int64 `json:"total_tokens"`
+	PromptTokensDetails struct {
+		CachedTokens     int64 `json:"cached_tokens"`
+		CacheWriteTokens int64 `json:"cache_write_tokens"`
+	} `json:"prompt_tokens_details"`
+	CompletionTokensDetails struct {
+		ReasoningTokens int64 `json:"reasoning_tokens"`
+	} `json:"completion_tokens_details"`
+	PromptCacheHitTokens int64  `json:"prompt_cache_hit_tokens"`
+	CostInUSDTicks       *int64 `json:"cost_in_usd_ticks"`
+}
+
+// usdTicks are xAI's ticks of a dollar in each millionth of one.
+const usdTicks = 10_000
+
+// tokens are the turn's tokens of provider by kind. xAI leaves the thinking out of the output it counts, but not out of
+// the total, as the others do.
+func (u openAIUsage) tokens(provider string) agents.Usage {
+	out := agents.Usage{InputTokens: u.PromptTokens, CacheReadTokens: cmp.Or(u.PromptTokensDetails.CachedTokens, u.PromptCacheHitTokens),
+		CacheWriteTokens: u.PromptTokensDetails.CacheWriteTokens, OutputTokens: u.CompletionTokens,
+		ReasoningTokens: u.CompletionTokensDetails.ReasoningTokens}
+	if provider == "xai" && u.TotalTokens != u.PromptTokens+u.CompletionTokens {
+		out.OutputTokens += out.ReasoningTokens
+	}
+	if provider == "xai" && u.CostInUSDTicks != nil && *u.CostInUSDTicks >= 0 {
+		cost := agents.USD((*u.CostInUSDTicks + usdTicks - 1) / usdTicks)
+		out.ProviderCost = &cost
+	}
+	return clamped(out)
 }
 
 // chat asks the model for its next turn (adapter).
@@ -75,7 +111,7 @@ func (o openAI) chat(ctx context.Context, r harness.Request) (harness.Turn, answ
 	if err := o.post(ctx, o.url+"/chat/completions", keyHeader(o.settings.Provider, o.settings.Key), req, &resp); err != nil {
 		return harness.Turn{}, answerMeta{}, err
 	}
-	meta := answerMeta{model: resp.Model, input: resp.Usage.PromptTokens, output: resp.Usage.CompletionTokens}
+	meta := answerMeta{model: resp.Model, tokens: resp.Usage.tokens(o.provider)}
 	if len(resp.Choices) == 0 {
 		return harness.Turn{}, meta, fmt.Errorf("%s answered no choice", o.provider)
 	}

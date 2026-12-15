@@ -44,7 +44,6 @@ slices that build it. Choices beyond the four rules are under [Decisions](#decis
 | --- | --- | --- | --- |
 | Organization agent | Its settings page, field Image | The installation's `agents.image` | Whoever may pick its model (`org.principals.manage`), as a person |
 | Repository agent | `agents.<name>.image` in main's `/cobranch.yaml` | The installation's `agents.image` | A push to main |
-| The built-in reviewer | Its settings page, as any organization agent | The installation's `agents.image` | As any organization agent |
 
 - **Any image with `sh` and `git`.** The pod copies Cobranch's static binary in, as it does today ([the agent's
   pod](agents.md#the-agents-pod)); the harness clones and pushes with `git`, and its shell tool runs `sh -c`. The
@@ -63,12 +62,12 @@ slices that build it. Choices beyond the four rules are under [Decisions](#decis
 ```yaml
 # /cobranch.yaml, read from main
 agents:
-  site-checker:                       # 1-100 of a-z, 0-9, -, _, ., /; unique in the repository
+  site-checker:                       # its username: 1-39 of a-z, 0-9 and single -; unique in the installation
     description: Checks the site's pages and links
     instructions: |                   # standing instructions, as an organization agent's
       Run `python3 tools/check_links.py` and report every broken link.
     image: ghcr.io/acme/site-tools:1.4  # optional; the installation's agents.image by default
-    model: anthropic/claude-opus-5-5  # one of the organization's models
+    model: anthropic/claude-opus-5-5  # one the installation's catalog lists, of a provider the organization added
     permissions: [repo.read, messages.post]   # within main's ceiling; these by default
     secrets:
       SITE_TOKEN: 0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90
@@ -85,24 +84,26 @@ under its name, it comes back.
   permissions, so a branch may not define or change one; a branch's change to `agents` takes effect when it merges. A
   push that brings a broken `agents` key into main is refused, naming the line, as a broken `jobs` key is.
 - **One principal per name**, kind `agent`, owned by the repository (`agents.repo_id`), created when main's file first
-  declares it and updated each time main's file is recorded. Its commits carry its own email, as an organization agent's
-  do.
+  declares it and updated each time main's file is recorded. Its name is its [username](usernames.md), from the one
+  namespace of people and agents: a push into main that adds an agent under a username another holds is refused, naming
+  the line, and retiring the agent frees it. Its commits carry its own email, as an organization agent's do.
 - **Its permissions are what it declares, within main's ceiling**, on its own repository alone:
   `repository.jobs.ceiling`, Automation by default, which now caps everything main's file declares. A push into main
   whose file lists a permission beyond it is refused, naming the line. Without `permissions`: read the repository and
   post messages. It declares no artifact or secret permission: those come from grants, as anyone's.
-- **Its model is one of the organization's.** `model` names a provider the organization added and one of its models, as
-  `provider/model`, or a push into main that names another is refused, naming the line; without `model`, the
-  organization's default model. A task of an agent whose model the organization no longer has fails as it starts, as an
-  organization agent's without a model does today. The organization's spend caps and quotas count its tasks.
+- **Its model is one of the organization's.** `model` names a provider the organization added and a model of it that
+  the installation's catalog lists, as `provider/model`, or the unlisted one the same agent already runs on; a push into
+  main that names another is refused, naming the line; without `model`, the organization's default model. A task of an
+  agent whose model the catalog no longer holds fails as it starts, as an organization agent's without a model does
+  today. The organization's spend caps and quotas count its tasks.
 - **Its secrets work as a job's**: an environment variable from a secret's ID, received only once someone with
   `org.grants.manage` grants the agent Secret reader on the repository or on that secret.
 - **Who starts its tasks:** a member with `agents.assign`, in its repository alone (its issues and branch chats), and
   runs of the repository's jobs. Each task does no more than both the agent and whoever started it may, as today.
 - **Retired, not deleted.** An agent main's file no longer declares takes no new task, holds nothing on its repository,
-  runs on no model (so the organization may remove that model), and its running tasks are cancelled; its principal keeps
-  its tasks, commits and audit trail. Declared again under the same name, it comes back. The API changes no repository
-  agent: its file does.
+  runs on no model (so a sync may drop that model from the catalog), and its running tasks are cancelled; its principal keeps
+  its tasks, commits and audit trail. Declared again under the same name, it comes back, with its username unless
+  another took it meanwhile, which refuses the push. The API changes no repository agent: its file does.
 - **The Console lists them** on the repository's Agents page and in Settings › Agents under their repository, read-only,
   each with a link to its lines of main's file.
 
@@ -195,8 +196,7 @@ Slice 3 runs organization agents without slice 2, and reaches repository agents 
 
 - **Private images.** Organizations may want to name images from a private registry. Recommended later: a pull secret
   built from one of the organization's secrets, named beside the image.
-- **Reviews by repository agents.** The built-in reviewer stays an organization agent, so a repository's review runs in
-  the reviewer's image. Recommended: a later slice lets main's `/cobranch-review.yaml` name a repository agent that
-  reviews in the reviewer's place.
+- **Reviews by repository agents.** Done by [review agents](review-agents.md): a reviewer in main's `/cobranch.yaml` names
+  a repository agent, which reviews in its own image.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

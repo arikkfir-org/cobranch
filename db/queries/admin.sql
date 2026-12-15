@@ -21,7 +21,7 @@ LIMIT @max_rows;
 -- verified, in the same order), the issuers they sign in with, their latest sign-in (their sign-up, itself a sign-in,
 -- without an identity), the roles they hold at the installation, and how many organizations they belong to.
 -- name: AdminUsers :many
-SELECT p.id, p.display_name, p.suspended, p.created_at,
+SELECT p.id, p.display_name, p.username, p.suspended, p.created_at,
     coalesce((SELECT array_agg(e.email ORDER BY e.email) FROM principal_emails e WHERE e.principal_id = p.id), '{}')::text[] AS emails,
     coalesce((SELECT array_agg(e.verified ORDER BY e.email) FROM principal_emails e WHERE e.principal_id = p.id), '{}')::boolean[] AS verified,
     coalesce((SELECT array_agg(DISTINCT i.issuer ORDER BY i.issuer) FROM identities i WHERE i.principal_id = p.id), '{}')::text[] AS issuers,

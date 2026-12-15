@@ -34,7 +34,7 @@ func (s *CodeStore) Reviews(ctx context.Context, repoID uuid.UUID, sha string, a
 	}
 	out := make([]code.Review, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, reviewOf(r.Review, r.ReviewerDisplayName, r.ReviewerKind))
+		out = append(out, reviewOf(r.Review, r.ReviewerDisplayName, r.ReviewerUsername, r.ReviewerKind))
 	}
 	return out, nil
 }
@@ -48,7 +48,7 @@ func (s *CodeStore) Review(ctx context.Context, repoID, id uuid.UUID) (code.Revi
 	if err != nil {
 		return code.Review{}, fmt.Errorf("finding review %s: %w", id, err)
 	}
-	return reviewOf(row.Review, row.ReviewerDisplayName, row.ReviewerKind), nil
+	return reviewOf(row.Review, row.ReviewerDisplayName, row.ReviewerUsername, row.ReviewerKind), nil
 }
 
 // SubmitReview records actor's review of the repository's commit in one transaction that acts for actor: it opens the
@@ -84,7 +84,7 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 		if err != nil {
 			return fmt.Errorf("reading review %s back: %w", id, err)
 		}
-		out = reviewOf(row.Review, row.ReviewerDisplayName, row.ReviewerKind)
+		out = reviewOf(row.Review, row.ReviewerDisplayName, row.ReviewerUsername, row.ReviewerKind)
 		details := map[string]any{"repo": repoID, "sha": sha, "state": in.State}
 		if err := orgEvent(ctx, q, &orgID, actor, "review.submitted", id, details); err != nil {
 			return err
@@ -151,7 +151,7 @@ func reviewsAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, shas [
 	}
 	out := map[string][]code.Review{}
 	for _, r := range rows {
-		out[r.Review.Sha] = append(out[r.Review.Sha], reviewOf(r.Review, r.ReviewerDisplayName, r.ReviewerKind))
+		out[r.Review.Sha] = append(out[r.Review.Sha], reviewOf(r.Review, r.ReviewerDisplayName, r.ReviewerUsername, r.ReviewerKind))
 	}
 	return out, nil
 }
@@ -174,8 +174,12 @@ func authorsAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, shas [
 	return out, nil
 }
 
-// reviewOf is the domain's view of a reviews row, with the display name and kind of its reviewer.
-func reviewOf(r queries.Review, displayName, kind *string) code.Review {
-	return code.Review{ID: r.ID, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body,
-		Reviewer: principalOf(r.ReviewerID, displayName), ByPerson: kind != nil && *kind == string(auth.KindUser), SubmittedAt: r.SubmittedAt}
+// reviewOf is the domain's view of a reviews row, with the display name, username and kind of its reviewer.
+func reviewOf(r queries.Review, displayName, username, kind *string) code.Review {
+	out := code.Review{ID: r.ID, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body,
+		Reviewer: principalOf(r.ReviewerID, displayName, username), SubmittedAt: r.SubmittedAt}
+	if kind != nil {
+		out.ReviewerKind = auth.Kind(*kind)
+	}
+	return out
 }

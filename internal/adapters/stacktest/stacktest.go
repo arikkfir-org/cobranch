@@ -116,7 +116,7 @@ func New(t *testing.T) *Stack {
 
 // wire builds the services over the stack's pool, as the API servers build them.
 func (s *Stack) wire(ctx context.Context) {
-	renderer := markdown.New(nil, nil)
+	renderer := markdown.New(nil, nil).WithMentions(postgres.NewMentionStore(s.Pool))
 	orgStore := postgres.NewOrgStore(s.Pool)
 	authorizer := auth.NewAuthorizer(orgStore)
 	changes := postgres.ListenChanges(ctx, s.Pool)
@@ -304,16 +304,26 @@ func Capitalized(reason string) string {
 	return strings.ToUpper(reason[:1]) + reason[1:]
 }
 
-// BranchThread starts a thread of Olivia's on the chat of repo's live branch, whose one message asks the
-// organization's reviewer for a task there, with the chat's event, and returns the thread's ID and the message's.
+// Agent makes an agent of the organization of repo, named name, with no model, and returns its ID.
+func (s *Stack) Agent(t *testing.T, repo uuid.UUID, name string) uuid.UUID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	s.Exec(t, `INSERT INTO principals (id, kind, display_name, org_id) SELECT $1, 'agent', $2, org_id FROM repositories WHERE id = $3`, id, name, repo)
+	s.Exec(t, `INSERT INTO agents (principal_id, org_id, name) SELECT $1, org_id, $2 FROM repositories WHERE id = $3`, id, name, repo)
+	return id
+}
+
+// BranchThread starts a thread of Olivia's on the chat of repo's live branch, whose one message asks an agent of the
+// organization's for a task there, with the chat's event, and returns the thread's ID and the message's.
 func (s *Stack) BranchThread(t *testing.T, repo uuid.UUID, branch string) (thread, message uuid.UUID) {
 	t.Helper()
 	thread, message, task := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	agent := s.Agent(t, repo, "Critic "+thread.String()[24:])
 	s.Exec(t, `INSERT INTO chat_threads (id, org_id, repo_id, branch_id, created_by)
 		SELECT $1, org_id, repo_id, id, $2 FROM branches WHERE repo_id = $3 AND name = $4 AND archived_at IS NULL`, thread, Olivia, repo, branch)
 	s.Exec(t, `INSERT INTO agent_tasks (id, org_id, number, agent_id, title, repo_id, branch_id, kind, thread_id, assigned_by)
-		SELECT $1, t.org_id, 1000 + (SELECT count(*) FROM agent_tasks WHERE org_id = t.org_id), a.principal_id, 'Review it', t.repo_id, t.branch_id, 'chat', t.id, $2
-		FROM chat_threads t JOIN agents a ON a.org_id = t.org_id AND a.purpose = 'review' WHERE t.id = $3`, task, Olivia, thread)
+		SELECT $1, t.org_id, 1000 + (SELECT count(*) FROM agent_tasks WHERE org_id = t.org_id), $4, 'Review it', t.repo_id, t.branch_id, 'chat', t.id, $2
+		FROM chat_threads t WHERE t.id = $3`, task, Olivia, thread, agent)
 	s.Exec(t, `INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, asked_task_id)
 		SELECT $1, id, org_id, $2, 'Review it, please', $3 FROM chat_threads WHERE id = $4`, message, Olivia, task, thread)
 	s.Exec(t, `INSERT INTO events (actor_id, kind, subject_id, details, org_id)
@@ -322,14 +332,15 @@ func (s *Stack) BranchThread(t *testing.T, repo uuid.UUID, branch string) (threa
 	return thread, message
 }
 
-// Artifact makes an artifact of Olivia's attached to repo, with one version that the organization's reviewer wrote on
-// a task, open to everyone when public is, and returns its ID.
+// Artifact makes an artifact of Olivia's attached to repo, with one version that an agent of the organization's wrote
+// on a task, open to everyone when public is, and returns its ID.
 func (s *Stack) Artifact(t *testing.T, repo uuid.UUID, title string, public bool) uuid.UUID {
 	t.Helper()
 	id, task := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	agent := s.Agent(t, repo, "Writer "+id.String()[24:])
 	s.Exec(t, `INSERT INTO agent_tasks (id, org_id, number, agent_id, title, repo_id, assigned_by)
-		SELECT $1, r.org_id, 1000 + (SELECT count(*) FROM agent_tasks WHERE org_id = r.org_id), a.principal_id, 'Write it', r.id, $2
-		FROM repositories r JOIN agents a ON a.org_id = r.org_id AND a.purpose = 'review' WHERE r.id = $3`, task, Olivia, repo)
+		SELECT $1, r.org_id, 1000 + (SELECT count(*) FROM agent_tasks WHERE org_id = r.org_id), $4, 'Write it', r.id, $2
+		FROM repositories r WHERE r.id = $3`, task, Olivia, repo, agent)
 	access := "none"
 	if public {
 		access = "view"

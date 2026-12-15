@@ -30,8 +30,8 @@ func TestChangesHub(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		{name: "a model added", change: func(ctx context.Context, t *testing.T, f *agentFixture, _ uuid.UUID) {
-			if _, _, err := f.a.PutModel(ctx, f.olivia, f.acme.ID, "anthropic", "b-model", agents.ModelInput{}, agents.NoVersion); err != nil {
+		{name: "the default model set", change: func(ctx context.Context, t *testing.T, f *agentFixture, _ uuid.UUID) {
+			if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", true, agents.AtVersion(agents.AnyVersion)); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -59,7 +59,7 @@ func TestChangesHub(t *testing.T) {
 	}
 }
 
-// hearChangeOf connects anthropic to Acme with a secret of its own and adds a-model, watches Acme and another
+// hearChangeOf connects anthropic to Acme with a secret of its own, with the catalog listing its a-model, watches Acme and another
 // organization on a hub of the fixture's database, makes change, and checks that it wakes Acme's watcher alone.
 func hearChangeOf(t *testing.T, change func(ctx context.Context, t *testing.T, f *agentFixture, key uuid.UUID)) {
 	t.Helper()
@@ -70,9 +70,7 @@ func hearChangeOf(t *testing.T, change func(ctx context.Context, t *testing.T, f
 	if _, _, err := f.a.SetModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", key, agents.NoVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.a.PutModel(ctx, f.olivia, f.acme.ID, "anthropic", "a-model", agents.ModelInput{}, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
+	catalogued(t, f.pool, listed("anthropic", "a-model", 3_000_000, 15_000_000))
 	hub := ListenChanges(ctx, f.pool)
 	acme, stopAcme := hub.Watch(f.acme.ID)
 	defer stopAcme()

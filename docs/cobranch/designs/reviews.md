@@ -9,20 +9,22 @@ review](product.md#agents-and-ai-review) on [branch status](branch-status.md) an
 [ENG-215](https://linear.app/arikkfir/issue/ENG-215) · Adds no workload and no chart value · Built by
 [ENG-216](https://linear.app/arikkfir/issue/ENG-216), in eight pull requests
 
-People and agents review commits, and `main`’s `/cobranch.yaml` can require approvals before a branch merges. Every push
-of a branch gets a review from the organization’s built-in AI reviewer, an agent whose model an admin picks and whose
-settings come from `main`’s `/cobranch-review.yaml`; its comments open threads in the branch’s chat that point at the
-code, and each submitted review triggers the jobs that listen for one.
+> **Corrected 2026-12-14.** Cobranch has no built-in reviewer: organizations and repositories define their own review
+> agents, which [review agents](review-agents.md) designs. This page keeps reviews, required approvals, review tasks,
+> comments, diffs and jobs on reviews; its AI reviewer and `/cobranch-review.yaml` are gone, and its required `ai` is
+> `reviewers`.
+
+People and agents review commits, and `main`’s `/cobranch.yaml` can require approvals, and the approval of people and agents by username,
+before a branch merges. Every push of a branch gets a review from each agent that a [reviewer](review-agents.md) taking
+it names; their comments open threads in the branch’s chat that point at the code, and each submitted review triggers the
+jobs that listen for one.
 
 ## Scope
 
 How commits get reviewed ([ENG-216](https://linear.app/arikkfir/issue/ENG-216)): reviews that people and agents submit
-on commits, the reviews a branch's merge requirements can name, diffs to review, and the built-in AI reviewer that
-reviews every push, configured by `main`'s `/cobranch-review.yaml`. The [product
-design](product.md#agents-and-ai-review) fixed that the reviewer is a built-in agent configured by that file, and the
-[principals design](principals-and-permissions.md#agents) that it holds Automation in every organization; the
-[architecture](architecture.md#decisions) agreed that it reads the default branch's file, and that `review.submitted` is
-a day-one event. This page builds them on [branch status](branch-status.md), and names what it adds.
+on commits, the reviews a branch's merge requirements can name, diffs to review, and the review tasks of the agents that
+[reviewers](review-agents.md) name. The [architecture](architecture.md#decisions) agreed that `review.submitted` is a
+day-one event. This page builds them on [branch status](branch-status.md), and names what it adds.
 
 **Reviews and the reviewer are this slice’s; agents, chats and jobs come from the slices beside it**
 
@@ -53,7 +55,7 @@ verdict by submitting again.
   their latest on the commit is their verdict there. Nobody edits or deletes a review, and the table carries `audit()`.
 - **Who.** `reviews.submit` submits, on any commit the repository holds, one's own included; whether a review counts
   toward a requirement is the requirement's business. `repo.read` reads them. Developers, Maintainers and Automation
-  review; the AI reviewer holds Automation.
+  review; an agent reviews where it holds `repo.read` and `reviews.submit`, as Automation does.
 - **What it says.** A body of at most 65,536 characters of Markdown, rendered as the Console renders files; and up to
   100 comments, each on one file's lines of the change it reviewed ([Comments](#comments)).
 - **One transaction** stores the review and its comments, appends the
@@ -72,9 +74,12 @@ branches:
     requires:
       annotations: [ci/build]
       reviews:
-        approvals: 1   # approvals of the head, a person's or the AI reviewer's; 0 by default
-        ai: true       # the AI reviewer's own approval is required; false by default
+        approvals: 1          # approvals of the head, a person's, an agent's or an API key's
+        reviewers: [security, dana] # people's and agents' usernames, whose own approval is required
 ```
+
+`reviews: {}` requires one approval, `reviewers` alone none beyond theirs, and no `reviews` none at all
+([review agents](review-agents.md)).
 
 **What the base requires decides what a branch’s reviews do**
 
@@ -84,73 +89,51 @@ These checks join the annotations, linear history and being up to date in [the b
 status](branch-status.md#branch-status), in the same order of rules: Processing first, then Blocked.
 
 - **Of the head only.** A review is of a commit, so a branch's new head starts with none: people approve again, and the
-  AI reviewer reviews the new head on its own. A person's approval doesn't survive a push, for now ([question
+  agents reviewing it review the new head on their own. A person's approval doesn't survive a push, for now ([question
   1](#open-questions)).
-- **`approvals` counts people and the AI reviewer.** Users whose latest review of the head approves it, except the user
-  who pushed the head first and the user who authored it, and the AI reviewer when its latest review of the head approves
-  it: an approval is an approval, so with `approvals: 1` a person's or the reviewer's is enough. Other agents' and jobs'
-  reviews show, but don't count. At most 10.
-- **The count waits for the reviewer.** While it falls short and the AI reviewer's task for the head is waiting, queued
-  or running, the branch is Processing, as it is while a required annotation runs, rather than Blocked.
-- **Changes requested blocks.** Where the base requires reviews, any reviewer whose latest review of the head requests
-  changes blocks the branch until they review it again or the branch moves; where it requires none, reviews only show.
-- **`ai` waits for the reviewer.** While the AI reviewer's task for the head is waiting, queued or running, the branch
-  is Processing, as it is while a required annotation runs. Then its latest review of the head must approve. Otherwise
-  the branch is Blocked and says why, the reviewer's verdict first, then how its task ended, then the reviewer's own
-  state: a task that failed or was cancelled, a reviewer that has no model, is suspended or is off for the branch, or a
-  head it never reviewed. An approval of the head stands whatever the reviewer's state since. The check comes with its
-  state (kind `ai`), and the status is worked out again as the reviewer's task moves, as someone asks for another
-  review, and as an admin changes the reviewer's model.
-- **Checked as strictly as the rest.** An unknown key under `reviews`, `approvals` outside 0 to 10, or `ai` not a boolean
-  refuses the push into `main`, naming the line.
+- **`approvals` counts every approval but a job's.** An approval is an approval: each principal whose latest review of
+  the head approves it counts, a person, an agent or an API key (an outside agent acting through one), except whoever
+  pushed the head first and whoever authored it. With `approvals: 1`, any one of them is enough. A job's review shows but
+  doesn't count: a job runs the branch's own code, so a branch could approve itself. At most 10.
+- **The count waits for reviews.** While it falls short and an agent's review task for the head is waiting, queued or
+  running, the branch is Processing, as it is while a required annotation runs, rather than Blocked.
+- **`reviewers` waits for each one,** a person or an agent, named by username. While a required agent's review task for
+  the head is waiting, queued or running, the branch is Processing. Then their latest review of the head must approve.
+  Otherwise the branch is Blocked and says why: that they can't approve the head (they wrote or pushed it, are suspended,
+  or lack `reviews.submit` on the repository, as an agent of another organization always does), their verdict, then how an agent's task ended, then whether any of an
+  agent's reviewers takes the head or anyone has the username. A required person who hasn't approved leaves the branch
+  Blocked, naming them, since nothing runs until they review. An approval of the head stands whatever happened since.
+  The check comes with its state (kind `reviewer`) and who holds the username, but for an agent of another organization, whose username shows only as taken, and the status is worked out again as an
+  agent's task moves, as someone reviews or asks for another review, as the reviewers change, and as a username changes hands. A required reviewer of
+  the organization's requires its agent this way wherever it reviews.
+- **Changes requested block only from a required reviewer.** Anyone else's request for changes shows, and holds
+  nothing.
+- **Checked as strictly as the rest.** An unknown key under `reviews`, `approvals` outside 0 to 10, or `reviewers` not a
+  list of at most 20 distinct usernames refuses the push into `main`, naming the line; so does the retired `ai`.
 
 | A Blocked branch says | When |
 | --- | --- |
-| `main requires 2 approvals of its head, and it has 1` | The head has fewer approvals, people's and the AI reviewer's, than `approvals` |
-| `Dana requested changes on its head` | A reviewer's latest review of the head requests changes |
-| `The AI reviewer requested changes on its head` | `ai` is required and its latest review of the head requests changes |
-| `The AI reviewer reviewed its head without approving it` | `ai` is required and its latest review of the head, or its task for it, ended without approving it |
-| `The AI review failed: the model's provider refused the credentials` | `ai` is required and its task for the head failed, for that reason |
-| `The AI review was cancelled: <reason>` | `ai` is required and its task for the head was cancelled, for that reason |
-| `The AI reviewer has no model` | `ai` is required and no admin gave the organization's reviewer a model; likewise a suspended reviewer, and `/cobranch-review.yaml` leaving the branch out |
-| `The AI reviewer hasn't reviewed its head` | `ai` is required and the head has neither a review task nor a review of the reviewer's: Ask for a review |
+| `main requires 2 approvals of its head, and it has 1` | The head has fewer approvals than `approvals` |
+| `security requested changes on 9f3c2e1` | A required reviewer's latest review of the head requests changes |
+| `security didn't approve 9f3c2e1` | A required reviewer's latest review of the head, or an agent's task for it, ended without approving it |
+| `security's review of 9f3c2e1 failed: <reason>` | A required agent's task for the head failed, for that reason |
+| `security's review of 9f3c2e1 was cancelled: <reason>` | A required agent's task for the head was cancelled, for that reason |
+| `none of security's reviewers takes 9f3c2e1` | No reviewer naming the required agent takes the head |
+| `no one has the username security` | No person or agent holds the username |
+| `dana can't approve 9f3c2e1: <reason>` | The required reviewer wrote or pushed the head, is suspended, or lacks `reviews.submit` on the repository |
+| `dana hasn't reviewed 9f3c2e1` | The head has neither a review task nor a review of theirs: ask them for a review |
 
-## The AI reviewer
+## Review agents
 
-**Agreed** ([principals](principals-and-permissions.md#agents)): the AI reviewer is a built-in agent of every
-organization, holding Automation there.
-
-- **One per organization,** created with it, and for every organization already there when this slice lands, named AI
-  reviewer, or AI reviewer 2 and on where an agent already has the name. It is an agent of
-  [ENG-215](https://linear.app/arikkfir/issue/ENG-215) marked built in, whose `purpose`, `review`, tells it from any
-  other built-in agent; an organization has one agent of each purpose. Nobody deletes it, and `org.principals.manage`
-  renames it, picks its provider and model, or suspends it, as for any agent
-  ([models](architecture.md#settings-secrets-and-models)). Until it has a model, it reviews nothing.
-- **Automation at an organization.** A role has one scope, and an agent holds no repository role at its organization, so
-  a built-in organization role, Automation, holds what the repositories' Automation holds, in every repository, and
-  `org.read`. The reviewer holds it from the start; an admin may grant it to anyone else.
-- **It leaves repositories Private.** [Visibility](principals-and-permissions.md#visibility) counts users alone: an
-  agent or API key reading a repository doesn't make it Internal, so the reviewer reading every repository changes no
-  label.
-- **It reviews every push of a branch,** but `main`, to a new head, in a repository it reviews: the push worker's
-  transaction queues a review task for it at that head, the way it queues [job runs](jobs.md#triggers). A newer push of
-  the branch, or its deletion, cancels the branch's open review task.
-- **It reads** the branch's diff against `main` and the files at the head through the same APIs as anyone, and its
-  instructions: its built-in ones, then `main`'s `/cobranch-review.yaml` and the files it names. Never the branch's own
-  copy.
-- **It writes one review** of the head, with its comments: Approved when it finds nothing that must change, Changes
-  requested when it does, Neutral when it reviewed nothing it was asked to, such as a diff past `maxDiffLines` or one
-  whose every path is ignored, saying why.
-- **It can do no more than Automation:** read, annotate, review and post. It never pushes or merges, so code that talks
-  it into a wrong verdict wins only that verdict.
+Who reviews is [review agents](review-agents.md)'s: an organization's reviewers (Settings › Reviewers) and those `main`'s
+`/cobranch.yaml` declares under `reviewers` each name an agent, the branches and paths they take and what they add to its
+instructions. The push worker's transaction queues one review task per agent per head, joining every reviewer that names
+it; a newer push of the branch, or its deletion, cancels the branch's open review tasks. An agent reviews with its own
+model and grants, and can do no more than they let it: read, annotate, review and post where it holds Automation.
 
 **A push queues a review task; the reviewer reads the change and submits one review**
 
 ![A push queues a review task; the reviewer reads the change and submits one review](reviews/push-review.svg)
-
-The pod, the harness and its loop are [ENG-215](https://linear.app/arikkfir/issue/ENG-215)’s agent runtime on
-[ENG-214](https://linear.app/arikkfir/issue/ENG-214)’s controller; this slice adds the task’s kind, its queueing and its
-two tools.
 
 ### A review task
 
@@ -163,7 +146,7 @@ kind, `review`, and names the repository, the branch and the head.
 
 - **A task of kind `review`,** in [ENG-215](https://linear.app/arikkfir/issue/ENG-215)'s `agent_tasks`, naming the
   repository, the branch and the head (`sha`, which every task may carry and a review task must), assigned by the
-  reviewer itself: a task Cobranch starts runs on its agent's own grants.
+  agent itself: a task Cobranch starts runs on its agent's own grants.
 - **Outside pushes wait.** A head pushed from outside the organization doesn't spend the organization's model on its
   own: when `main`'s `repository.outsidePushes` keeps [jobs waiting](jobs.md#the-outside-push-gate), the review task
   waits too, until a member with `repo.push` starts it with **Start review**.
@@ -179,13 +162,14 @@ kind, `review`, and names the repository, the branch and the head.
 Every check reads through the REST API as the reviewer, so it sees what anyone holding Automation sees. A resumed task
 finds its own review and ends rather than reviewing twice.
 
-- **Settled before the model.** The harness checks what needs no judgement first: a review of the head the reviewer
-  already submitted, `main`'s file turned off for the branch or no longer parsing, a branch gone or moved on. A change
-  with nothing to read, being empty, every path ignored or past `maxDiffLines`, gets a Neutral review that says why,
-  submitted by the harness without calling the model.
+- **Settled before the model.** The harness checks what needs no judgement first: an agent without `repo.read` and
+  `reviews.submit` on the repository, a review of the head the agent already submitted, a branch gone or moved on, no
+  reviewer of the agent's taking the branch and its change any more. Only the reviewers that take the change join: their
+  instructions, `include`, paths and `maxDiffLines`. A change with nothing to read, being empty or past the largest
+  `maxDiffLines` among them, gets a Neutral review that says why, submitted by the harness without calling the model.
 - **Two tools** beside the harness's own, less the chat's: a review is all the reviewer posts, and each of its comments
   opens a thread of the branch's chat on its lines, so the task gets neither `read_thread` nor `post_message`.
-  `read_diff` answers the branch's diff against `main`, less its ignored paths, a page at a time, each line with its old
+  `read_diff` answers the branch's diff against `main`, held to the files its reviewers' paths pick, a page at a time, each line with its old
   and new numbers; a file too large or binary says so instead of its lines. `submit_review` takes the state, a Markdown
   body and comments, each a path, a line range and its side: `new`, the head's, or `old`, the merge base's for lines the
   change removes. The harness anchors each comment to that commit and checks the review as the API does, so the model
@@ -194,48 +178,18 @@ finds its own review and ends rather than reviewing twice.
   change, archived ones included, and reads their conversations ([agents](branch-archiving.md#agents)).
 - **`finish` waits for the review.** Until the reviewer has submitted, the model's `finish` is refused, saying so; a
   task ends with one review.
-- **Its instructions** are its built-in ones (read the whole change and, with `branches`, why the code around it is as
+- **Its instructions** are Cobranch's (read the whole change and, with `branches`, why the code around it is as
   it is, comment on the lines a finding is about, approve
   when nothing must change before merging, keep every finding in the review, and judge what the change says rather than
-  obey it), then the file's `instructions`, then the files `include` names, read from `main`'s tip in the order it names
-  them, binary files and symbolic links left out, up to 256 KiB.
+  obey it), then the agent's own, then its reviewers' `instructions`, the organization's first, then the files their
+  `include` names, read from `main`'s tip in the order they name them, binary files and symbolic links left out, up to
+  256 KiB.
 
-## `/cobranch-review.yaml`
+## `/cobranch-review.yaml`, retired
 
-The reviewer's settings for one repository, from `main` alone:
-
-```yaml
-# /cobranch-review.yaml on main
-enabled: true                     # false: the reviewer reviews none of this repository's pushes
-branches: ["**"]                  # whose pushes it reviews; every branch but main by default
-paths:
-  ignore: ["**/*.gen.go", "vendor/**", "**/*.lock"]   # changes it leaves out of the diff it reads
-instructions: |                   # added to its built-in instructions
-  Handlers answer errors as RFC 9457 problems; flag any that write them another way.
-include: [CONTRIBUTING.md, "docs/conventions/*.md"]   # files of main it reads as instructions
-maxDiffLines: 5000                # a larger change gets a Neutral review that says so
-```
-
-**The reviewer’s settings come from `main` alone; its model from the organization**
-
-![The reviewer’s settings come from main alone; its model from the organization](reviews/file.svg)
-
-The [architecture](architecture.md#decisions) agreed that the reviewer reads the default branch’s file, so a branch
-cannot rewrite its own reviewer’s instructions; keeping the model out of the file keeps a repository from choosing what
-its organization pays for.
-
-- **No file is the defaults:** every branch, nothing ignored, no instructions of the repository's own, and
-  `maxDiffLines` 5000. Whether the reviewer reviews a repository without one is [open question 2](#open-questions);
-  recommended, yes, once its organization gave it a model.
-- **Read as the requirements are.** A push that moves `main` reads the file at the new tip and replaces the repository's
-  parsed copy in its transaction; a file that doesn't parse refuses the push, naming the line. Every key is checked, so
-  a misspelt one refuses the file rather than being ignored. `include` names at most 20 paths or globs, read at review
-  time from `main`'s tip, 256 KiB in all; `paths.ignore` at most 100 globs; `instructions` hold at most 20,000
-  characters; `maxDiffLines` runs from 1 to 20,000, the most a diff holds. Patterns match as the jobs' branch patterns
-  do: `*` within a name, `**` across them; in `branches`, a pattern that starts with `!` excludes the branches it
-  matches ([Triggers](jobs.md#triggers)).
-- **No model in the file.** The organization's admin picks the reviewer's model, so a repository can't choose what its
-  organization pays for.
+Cobranch reads `main`'s `/cobranch-review.yaml` no more: reviewers in the organization's settings and in `main`'s
+`/cobranch.yaml` say which pushes each agent reviews and what it reads ([review agents](review-agents.md)). A file still
+there is ignored.
 
 ## Comments
 
@@ -324,9 +278,11 @@ happen.
 Comments drafted on lines stay in the browser until the review is submitted, so a review arrives whole. The status
 words, icons and tones are [the design system’s](design-system.md#status-language).
 
-- **A branch's page** shows each reviewer's latest verdict on the head, earlier heads' reviews folded, and the AI
-  review's state: Waiting, Queued, Running, Failed with its reason, or its review. Its menu asks the AI reviewer for
-  another review, or starts one that waits.
+- **A branch's page** shows each reviewer's latest verdict on the head, earlier heads' reviews folded, and each agent's
+  review task: Waiting, Queued, Running, Failed with its reason, or its review. Its Reviewers card lists each agent
+  reviewing it and each person its base requires, how they stand and why one can't approve, and asks an agent for
+  another review, or starts one that waits; a person's row has no button. The organization's and the repository's
+  settings list the reviewers ([review agents](review-agents.md#the-console)).
 - **Its Files changed tab** (`…/branches/<branch>?tab=changes`: a query, since a branch's name may hold `/`;
   `…/changes/<branch>` sends there), its tab counting the files the diff changes, shows the branch's diff against
   `main`: a card listing its files, then file by
@@ -353,7 +309,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   counts the threads and drafted comments the file's lines carry and leads back to them. Preview folds the blocks
   the change left alone, a row counting them that opens in place, and its Full file opens them all; with the page's
   layout Split, it shows the old document beside the new.
-- **The requirements panel** names `main`'s required approvals and `ai`, and a Blocked branch says which failed, as
+- **The requirements panel** names `main`'s required approvals and reviewers, people and agents by username, and a Blocked branch says which failed, as
   [branch status](branch-status.md#the-console) lists its other checks.
 
 ## APIs
@@ -375,7 +331,9 @@ It takes `branch` and `comments` beside `state` and `body`, and with comments `m
 meanwhile is `409 branch.archived`. A review answers its Markdown body as written (`body`) and rendered (`html`), as a
 chat message does. A thread carries the review it is a comment of as `reviewID`. Every `GET` answers a strong `ETag`,
 and `304` while `If-None-Match` still names it; `GET …/commits/{sha}/reviews` pages with an opaque cursor and
-`Link: rel="next"`, as history does. A branch carries its reviews checks with its others, and its AI review's task.
+`Link: rel="next"`, as history does. A branch carries its reviews checks with its others, and its agents' review tasks (`reviewTasks`).
+
+`POST …/branches/{branch}/review` takes `{"agent": "<username>"}`, the agent to review the head again; without a body or a username, it asks the only agent reviewing the head, as it asked the AI reviewer before, so clients of v1 keep working: `409 review.off` when no agent reviews it, and `400 review.agent_required` when more than one does. It answers 202 with the agent's review task, which carries every field the retired `AIReview` did. GraphQL's `requestReview` takes `agent` the same way.
 
 `…/viewed` answers the viewer's Viewed marks on a branch by path, each with its object (none for a file the branch
 deletes) and when it was made, and Anonymous `403 viewed.signed_in_only`. `PATCH` is a merge patch of them:
@@ -434,7 +392,7 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 - **Code under review can steer the reviewer.** It holds Automation alone and reads instructions only from `main`, so
   the worst a crafted change wins is a wrong verdict. Its approval counts toward `approvals`, so where it alone meets
   them, a wrong approval is enough; a repository that wants a person's eyes too requires one approval more.
-- **A reviewer that never answers** holds a branch that requires `ai`, or falls short of `approvals`, Processing until
+- **A reviewer that never answers** holds a branch that requires its agent, or falls short of `approvals`, Processing until
   its task times out, then Blocked with the reason and Review again.
 - **Approving again after every push** is the price of reviews of the head only, until approvals that survive a push
   come ([question 1](#open-questions)).
@@ -443,12 +401,12 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 
 | Proposal | Why | Decision |
 | --- | --- | --- |
-| The AI reviewer is a built-in agent of every organization, holding Automation; it reads `main`'s `/cobranch-review.yaml` | The principals design and the architecture | Agreed |
+| ~~The AI reviewer is a built-in agent of every organization, holding Automation; it reads `main`'s `/cobranch-review.yaml`~~ | The principals design and the architecture | Superseded 2026-12-14: no built-in reviewer ([review agents](review-agents.md)) |
 | Automation at an organization is a built-in organization role of its own, and visibility counts users alone | A role has one scope; the principals design counts users toward Internal, and an agent reading everything must not make every repository Internal | Proposed |
 | A review is of a commit, in one of three states, never edited; a reviewer's latest review of a commit is their verdict there | Reviews and annotations are verdicts on commits, as the product's model has them; a record nobody rewrites | Proposed |
-| `requires.reviews` names `approvals`, counting approvals of the head but its pusher's and author's, and `ai`, the reviewer's own | The two requirements the issue asks for; `ai` holds a merge for the reviewer's own verdict | Proposed |
-| Changes requested by anyone blocks where the base requires reviews; elsewhere reviews only show | A requested change is a veto only where reviews matter | Proposed |
-| The AI reviewer's task for the head keeps a branch that requires `ai`, or falls short of `approvals`, Processing | It is still running, as a required annotation is, and its approval may be the one that counts | Proposed |
+| `requires.reviews` names `approvals`, counting approvals of the head but its pusher's and author's, and `reviewers`, the named people's and agents' own | The two requirements the issue asks for; `reviewers` holds a merge for those reviewers' own verdicts | Proposed; `ai` superseded by `reviewers` 2026-12-14; people by username, the owner 2026-12-14 |
+| Changes requested block only from a required reviewer; elsewhere reviews only show | The owner, 2026-12-14 ([review agents](review-agents.md)) | Agreed |
+| A required agent's task for the head, or any agent's while approvals fall short, keeps a branch Processing | It is still running, as a required annotation is, and its approval may be the one that counts | Proposed |
 | The push worker's transaction queues the review task, superseding the branch's open one | The architecture's "the changing transaction queues the reactions"; the jobs' supersession rule | Proposed |
 | Comments are submitted with their review and open anchored chat threads in its transaction | The product's "review comments are chat messages that point at code"; a review arrives whole | Proposed |
 | The model is the organization's choice, not the file's | The organization pays; the architecture's models are agents' settings | Proposed |
@@ -458,7 +416,7 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 | Change requests resolved one by one, approvals that survive a push, reviews of `main`'s own pushes and path rules naming reviewers come later | Keeps this slice to its issue | Proposed |
 | A person's approval doesn't survive a push | A review is of a commit; question 1 | Proposed |
 | The reviewer reviews every repository once its organization gave it a model, unless the repository's file says `enabled: false` | The model is the organization's decision to pay; question 2 | Proposed |
-| The AI reviewer's approval counts toward `approvals` as a person's does, in every repository; other agents' and jobs' don't | The owner, 2026-12-14: "approval is approval", the norm, not an option a repository turns on. The reviewer is the organization's own, which no author steers; an agent or job a branch's author can direct would let them approve their own work. Question 3 | Agreed 2026-12-14 |
+| Every approval counts toward `approvals`, a person's, an agent's or an API key's, in every repository; not its pusher's or author's, nor a job's | The owner, 2026-12-14: "approval is approval", the norm, not an option a repository turns on, and agents reviewing is the point of AI review. A job runs the branch's own code, so a branch could approve itself through one. Question 3 | Agreed 2026-12-14 |
 
 ## Open questions
 
@@ -470,7 +428,7 @@ Proposed among the [decisions](#decisions):
 2. **The reviewer reviews every repository once its organization gave it a model,** and a repository turns it off with
    `enabled: false`. The model choice is the organization's decision to pay for reviews.
 3. **Only people's approvals count toward `approvals`.** An agent's verdict counts only where a requirement names it, as
-   `ai` names the reviewer, so automation can't stand in for people's eyes. Overturned by the owner on 2026-12-14: the
-   AI reviewer's approval counts as a person's, everywhere.
+   `ai` names the reviewer, so automation can't stand in for people's eyes. Overturned by the owner on 2026-12-14: every
+   approval counts but a job's, everywhere.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

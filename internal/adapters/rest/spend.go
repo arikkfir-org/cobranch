@@ -2,10 +2,15 @@ package rest
 
 import (
 	"context"
+	"errors"
 	"net/http"
-	"net/url"
+	"strings"
+
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // usd is an amount as the API shows it, such as 8.00.
@@ -29,13 +34,25 @@ func parseUSD(s, field, code string) (agents.USD, error) {
 }
 
 func model(m agents.Model) Model {
-	out := Model{Provider: m.Provider, Name: m.Name, InputPrice: usd(m.InputPrice), OutputPrice: usd(m.OutputPrice),
-		Default: m.Default, Agents: make([]Principal, 0, len(m.Agents)), CreatedBy: agentPrincipal(m.CreatedBy), CreatedAt: m.CreatedAt.UTC(),
-		UpdatedAt: m.UpdatedAt.UTC(), Version: m.Version}
+	out := Model{Provider: m.Provider, Name: m.Name, InputPrice: usd(m.Prices.Input), CacheReadPrice: usd(m.Prices.CacheRead),
+		CacheWritePrice: usd(m.Prices.CacheWrite), OutputPrice: usd(m.Prices.Output), MaxInputTokens: optionalCount(m.MaxInputTokens),
+		MaxOutputTokens: optionalCount(m.MaxOutputTokens), Listed: m.Listed, Default: m.IsDefault,
+		Agents: make([]Principal, 0, len(m.Agents)), CreatedAt: m.UpdatedAt.UTC(), UpdatedAt: m.UpdatedAt.UTC(), Version: m.Version}
+	if !m.DeprecationDate.IsZero() {
+		out.DeprecationDate = &openapi_types.Date{Time: m.DeprecationDate}
+	}
 	for _, a := range m.Agents {
 		out.Agents = append(out.Agents, *agentPrincipal(&a))
 	}
 	return out
+}
+
+// optionalCount is a count as the API shows it, or nil for 0, which the catalog leaves unsaid.
+func optionalCount(n int64) *int64 {
+	if n == 0 {
+		return nil
+	}
+	return &n
 }
 
 // taggedModel is m as the API shows it, with its ETag.
@@ -43,22 +60,6 @@ func taggedModel(m agents.Model) (Model, string, error) {
 	body := model(m)
 	tag, err := versionTag(m.Version, body)
 	return body, tag, err
-}
-
-// modelPath is the path of one of the organization's models from the API's base.
-func modelPath(org, provider, name string) string {
-	return BaseURL + "/orgs/" + url.PathEscape(org) + "/models/" + url.PathEscape(provider) + "/" + url.PathEscape(name)
-}
-
-// modelInput is what a PUT sets a model to.
-func modelInput(b ModelInput) (agents.ModelInput, error) {
-	in := agents.ModelInput{Default: b.Default != nil && *b.Default}
-	var err error
-	if in.InputPrice, err = parseUSD(b.InputPrice, "input price", "model.price_invalid"); err != nil {
-		return in, err
-	}
-	in.OutputPrice, err = parseUSD(b.OutputPrice, "output price", "model.price_invalid")
-	return in, err
 }
 
 // ListModels lists the organization's models, each with the agents on it; with If-None-Match and wait, it waits up to
@@ -115,21 +116,34 @@ func (a api) GetModel(ctx context.Context, req GetModelRequestObject) (GetModelR
 	return GetModel200JSONResponse{Body: body, Headers: GetModel200ResponseHeaders{ETag: tag}}, nil
 }
 
-// SetModel adds a model to the organization's, or changes one of them.
+// SetModel makes one of the organization's models its default, or stops it being; the catalog sets the rest. A client
+// written before the catalog may still send the model's prices, which must be the catalog's, or add a model under
+// If-None-Match: *: both are refused, announcing their end.
 func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelResponseObject, error) {
-	v, orgID, slug, err := a.agentOrg(ctx, req.Org)
+	v, orgID, _, err := a.agentOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
-	version, err := putPrecondition(req.Params.IfMatch, req.Params.IfNoneMatch, "model")
+	if req.Params.IfNoneMatch != nil && strings.TrimSpace(*req.Params.IfNoneMatch) != "" {
+		return a.addModel(ctx, v, orgID, req)
+	}
+	match, err := modelMatch(req.Params.IfMatch)
 	if err != nil {
 		return nil, err
 	}
-	in, err := modelInput(*req.Body)
-	if err != nil {
-		return nil, err
+	if req.Body.InputPrice != nil || req.Body.OutputPrice != nil {
+		catalogs, err := a.catalogPrices(ctx, v, orgID, req.Provider, req.Model, req.Body.InputPrice, req.Body.OutputPrice)
+		if err != nil {
+			return nil, err
+		}
+		if !catalogs {
+			deprecation, sunset := catalogDeprecation, catalogSunset
+			return SetModel400ApplicationProblemPlusJSONResponse{Headers: SetModel400ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset},
+				Body: problem(ctx, http.StatusBadRequest, "model.price_read_only", "The installation's catalog sets a model's prices: send default alone.")}, nil
+		}
 	}
-	m, created, err := a.agents.PutModel(ctx, v, orgID, req.Provider, req.Model, in, version)
+	isDefault := req.Body.Default != nil && *req.Body.Default
+	m, err := a.agents.SetDefaultModel(ctx, v, orgID, req.Provider, req.Model, isDefault, match)
 	if err != nil {
 		return nil, fail(err, "model")
 	}
@@ -137,26 +151,90 @@ func (a api) SetModel(ctx context.Context, req SetModelRequestObject) (SetModelR
 	if err != nil {
 		return nil, err
 	}
-	if created {
-		return SetModel201JSONResponse{Body: body, Headers: SetModel201ResponseHeaders{ETag: tag, Location: modelPath(slug, m.Provider, m.Name)}}, nil
-	}
 	return SetModel200JSONResponse{Body: body, Headers: SetModel200ResponseHeaders{ETag: tag}}, nil
 }
 
-// RemoveModel removes one of the organization's models that no agent runs on.
+// modelMatch is the model an If-Match header names: at its version, or at any version for *, and as its whole ETag when
+// it names one, since a model's version doesn't change with the organization's default or its agents, which its ETag
+// covers.
+func modelMatch(header *string) (agents.ModelMatch, error) {
+	version, err := versionMatch(header, agents.AnyVersion)
+	if err != nil {
+		return nil, err
+	}
+	tag := opaque(*header)
+	if !strings.Contains(tag, "-") {
+		return agents.AtVersion(version), nil
+	}
+	return func(m agents.Model) (bool, error) {
+		_, current, err := taggedModel(m)
+		return opaque(current) == tag, err
+	}, nil
+}
+
+// addModel answers an add of a model (If-None-Match: *), which a client written before the catalog sends: 412 for one
+// of the organization's models, as before, and otherwise 409 model.catalog_kept, announcing the end of adding, as the
+// installation's catalog adds an organization's models.
+func (a api) addModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, req SetModelRequestObject) (SetModelResponseObject, error) {
+	if _, err := putPrecondition(req.Params.IfMatch, req.Params.IfNoneMatch, "model"); err != nil {
+		return nil, err
+	}
+	_, err := a.agents.ManagedModel(ctx, v, orgID, req.Provider, req.Model)
+	switch {
+	case err == nil:
+		return nil, refuse(http.StatusPreconditionFailed, "precondition.failed", "The organization has this model: the installation's catalog brought it with its provider.")
+	case !errors.Is(err, orgs.ErrNotFound):
+		return nil, fail(err, "model")
+	}
+	deprecation, sunset := catalogDeprecation, catalogSunset
+	return SetModel409ApplicationProblemPlusJSONResponse{Headers: SetModel409ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset},
+		Body: problem(ctx, http.StatusConflict, "model.catalog_kept",
+			"The installation's catalog adds an organization's models: adding their provider brings them.")}, nil
+}
+
+// catalogPrices says whether input and output, the prices a client written before the catalog sends with a model's
+// default, are the model's prices in the catalog. It takes org.manage, as the change does.
+func (a api) catalogPrices(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, input, output *string) (bool, error) {
+	m, err := a.agents.ManagedModel(ctx, v, orgID, provider, name)
+	if err != nil {
+		return false, fail(err, "model")
+	}
+	for _, price := range []struct {
+		sent    *string
+		catalog agents.USD
+	}{{input, m.Prices.Input}, {output, m.Prices.Output}} {
+		if price.sent == nil {
+			continue
+		}
+		if sent, err := agents.ParseUSD(*price.sent); err != nil || sent != price.catalog {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// Deprecated parts of v1 announce their end with these headers (RFC 9745 and RFC 8594): adding a model, setting its
+// prices and removing it went when the installation's catalog took the organizations' models over, and go two minor
+// releases later.
+const (
+	catalogDeprecation = "@1797292800" // 2026-12-15
+	catalogSunset      = "Mon, 15 Mar 2027 00:00:00 GMT"
+)
+
+// RemoveModel answers 409 model.catalog_kept for one of the organization's models: deprecated, as the installation's
+// catalog keeps them, and a provider's removal takes its models with it.
 func (a api) RemoveModel(ctx context.Context, req RemoveModelRequestObject) (RemoveModelResponseObject, error) {
 	v, orgID, _, err := a.agentOrg(ctx, req.Org)
 	if err != nil {
 		return nil, err
 	}
-	match, err := versionMatch(req.Params.IfMatch, agents.AnyVersion)
-	if err != nil {
-		return nil, err
-	}
-	if err := a.agents.RemoveModel(ctx, v, orgID, req.Provider, req.Model, match); err != nil {
+	if _, err := a.agents.ManagedModel(ctx, v, orgID, req.Provider, req.Model); err != nil {
 		return nil, fail(err, "model")
 	}
-	return RemoveModel204Response{}, nil
+	deprecation, sunset := catalogDeprecation, catalogSunset
+	return RemoveModel409ApplicationProblemPlusJSONResponse{Headers: RemoveModel409ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset},
+		Body: problem(ctx, http.StatusConflict, "model.catalog_kept",
+			"The installation's catalog keeps an organization's models: removing their provider removes them.")}, nil
 }
 
 // RecordMyTaskSpend records a call of the model of the task the request's task token works, and answers what the task
@@ -166,11 +244,30 @@ func (a api) RecordMyTaskSpend(ctx context.Context, req RecordMyTaskSpendRequest
 	if err != nil {
 		return nil, err
 	}
-	b := req.Body
-	spend, err := a.agents.RecordSpend(ctx, v, agents.Usage{ID: b.Id, Model: b.Model, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens})
+	u, err := usage(*req.Body)
+	if err != nil {
+		return nil, err
+	}
+	spend, err := a.agents.RecordSpend(ctx, v, u)
 	if err != nil {
 		return nil, fail(err, "task")
 	}
-	return RecordMyTaskSpend200JSONResponse{SpentUSD: usd(spend.Spent), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
-		Ended: spend.Ended}, nil
+	return RecordMyTaskSpend200JSONResponse{SpentUSD: usd(spend.Spent), InputTokens: spend.InputTokens, CacheReadTokens: spend.CacheReadTokens,
+		CacheWriteTokens: spend.CacheWriteTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap), Ended: spend.Ended}, nil
+}
+
+// usage is the call a report describes, its absent counts 0, refusing a cost that isn't an amount with 400
+// spend.cost_invalid.
+func usage(b TaskUsage) (agents.Usage, error) {
+	u := agents.Usage{ID: b.Id, Model: b.Model, InputTokens: b.InputTokens, CacheReadTokens: deref(b.CacheReadTokens),
+		CacheWriteTokens: deref(b.CacheWriteTokens), CacheWrite1hTokens: deref(b.CacheWrite1hTokens), OutputTokens: b.OutputTokens,
+		ReasoningTokens: deref(b.ReasoningTokens)}
+	if b.CostUSD != nil {
+		cost, err := parseUSD(*b.CostUSD, "call's cost", "spend.cost_invalid")
+		if err != nil {
+			return agents.Usage{}, err
+		}
+		u.ProviderCost = &cost
+	}
+	return u, nil
 }

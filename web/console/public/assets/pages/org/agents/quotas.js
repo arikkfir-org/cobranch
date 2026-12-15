@@ -2,6 +2,7 @@ import { agentPage, card, emptyState, micros, providerName, spendReport, taskPag
 import { h } from "../../../lib/dom.js";
 import { plural } from "../../../lib/format.js";
 import { avatar } from "../../../lib/icons.js";
+import { opensCard } from "../../../lib/principal.js";
 
 export const tab = { label: "Quotas", order: 20 };
 export const view = "organization.agents-quotas";
@@ -53,8 +54,8 @@ function costliestMeter(org, a, highest) {
 // agentTable is each agent's month: its tasks, what they spent in all and each on average, its cap, and its costliest.
 function agentTable(org, report, highest) {
   const row = (a) => h("tr", {},
-    h("td", {}, h("a", { class: "quota-agent", href: agentPage(org, a.agent.id), "data-nav": "" }, avatar(a.agent.displayName, true, 24),
-      h("span", { class: "quota-agent-text" }, h("span", { class: "quota-agent-name" }, a.agent.displayName), h("code", {}, a.model || "No model")))),
+    h("td", {}, opensCard(h("a", { class: "quota-agent", href: agentPage(org, a.agent.id), "data-nav": "" }, avatar(a.agent.displayName, true, 24),
+      h("span", { class: "quota-agent-text" }, h("span", { class: "quota-agent-name" }, a.agent.displayName), h("code", {}, a.model || "No model"))), a.agent, { agent: true, org })),
     h("td", {}, String(a.tasks)),
     h("td", { class: "cell-mono" }, usd(micros(a.spentUSD))),
     h("td", { class: "cell-mono" }, a.tasks ? usd(micros(a.spentUSD) / a.tasks) : "–"),
@@ -64,10 +65,12 @@ function agentTable(org, report, highest) {
     h("th", {}, "Per task"), h("th", {}, "Cap per task"), h("th", {}, "Highest task against its cap"))), h("tbody", {}, report.agents.map(row)));
 }
 
-// modelTable is each model's month: the tasks that called it, the tokens it read and wrote, and what its calls cost.
+// modelTable is each model's month: the tasks that called it, the tokens it read, those of them it read from and wrote to
+// its provider's cache, the tokens it wrote, and what its calls cost.
 function modelTable(report) {
+  const counts = (m) => [m.inputTokens, m.cacheReadTokens, m.cacheWriteTokens, m.outputTokens].map((n) => h("td", { class: "cell-mono" }, tokens(n)));
   const row = (m) => h("tr", {}, h("td", { class: "cell-mono" }, m.model), h("td", {}, providerName(m.provider)), h("td", {}, String(m.tasks)),
-    h("td", { class: "cell-mono" }, tokens(m.inputTokens)), h("td", { class: "cell-mono" }, tokens(m.outputTokens)), h("td", { class: "cell-mono" }, usd(micros(m.spentUSD))));
-  return h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Model"), h("th", {}, "Provider"), h("th", {}, "Tasks"),
-    h("th", {}, "Input tokens"), h("th", {}, "Output tokens"), h("th", {}, "Spent"))), h("tbody", {}, report.models.map(row)));
+    ...counts(m), h("td", { class: "cell-mono" }, usd(micros(m.spentUSD))));
+  return h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["Model", "Provider", "Tasks", "Input tokens", "From the cache", "To the cache", "Output tokens", "Spent"]
+    .map((t) => h("th", {}, t)))), h("tbody", {}, report.models.map(row)));
 }

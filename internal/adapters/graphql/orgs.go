@@ -23,6 +23,7 @@ type Organizations interface {
 	Permissions(ctx context.Context, v orgs.Viewer) ([]string, error)
 	Create(ctx context.Context, v orgs.Viewer, slug, name string) (orgs.Organization, error)
 	Memberships(ctx context.Context, v orgs.Viewer) ([]orgs.Membership, error)
+	Principal(ctx context.Context, v orgs.Viewer, username string) (orgs.Profile, error)
 	FollowMemberships(ctx context.Context, v orgs.Viewer) (<-chan []orgs.Membership, error)
 	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
@@ -77,6 +78,7 @@ const (
 // conflicts maps the domain's conflicts to their reasons.
 var conflicts = map[error]string{
 	orgs.ErrSlugTaken:            "slug.taken",
+	auth.ErrUsernameTaken:        "username.taken",
 	orgs.ErrInvited:              "invitation.exists",
 	orgs.ErrRequested:            "join_request.exists",
 	orgs.ErrAlreadyMember:        "member.exists",
@@ -97,16 +99,12 @@ var conflicts = map[error]string{
 	code.ErrRunEnded:             "run.ended",
 	code.ErrRunNotWaiting:        "run.not_waiting",
 	code.ErrReviewOff:            "review.off",
-	code.ErrNoReviewer:           "reviewer.missing",
-	code.ErrReviewerNoModel:      "reviewer.no_model",
-	code.ErrReviewerSuspended:    "reviewer.suspended",
 	agents.ErrNameTaken:          "agent.name_taken",
 	agents.ErrBuiltIn:            "agent.built_in",
 	agents.ErrDeclared:           "agent.declared",
 	agents.ErrEnded:              "task.ended",
 	agents.ErrTransition:         "task.transition_invalid",
 	agents.ErrProviderInUse:      "model_provider.in_use",
-	agents.ErrModelInUse:         "model.in_use",
 
 	code.ErrEnvironmentPaused:    "environment.paused",
 	code.ErrEnvironmentNotPaused: "environment.not_paused",
@@ -141,7 +139,7 @@ func fail(ctx context.Context, err error, kind, what string) error {
 		return refuse(ctx, conflict, "limit."+string(exceeded.Kind), exceeded.Error())
 	case errors.Is(err, code.ErrAnnotationChanged):
 		return refuse(ctx, conflict, "precondition.failed", "the annotation changed since you read it: read it again")
-	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged):
+	case errors.Is(err, chats.ErrChanged), errors.Is(err, agents.ErrChanged), errors.Is(err, orgs.ErrChanged), errors.Is(err, auth.ErrChanged):
 		return refuse(ctx, conflict, "precondition.failed", "it changed since you read it: read it again")
 	case errors.Is(err, auth.ErrForbidden):
 		return refuse(ctx, forbidden, "", "you lack the permission this takes")
@@ -239,7 +237,7 @@ func (r *mutationResolver) changeGrant(ctx context.Context, organizationID, prin
 }
 
 func member(m orgs.Member) *Member {
-	return &Member{UserID: m.UserID.String(), DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
+	return &Member{UserID: m.UserID.String(), DisplayName: m.DisplayName, Username: optional(m.Username), JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
 }
 
 func invitation(i orgs.Invitation) *Invitation {
@@ -249,7 +247,7 @@ func invitation(i orgs.Invitation) *Invitation {
 
 func joinRequest(r orgs.JoinRequest) *JoinRequest {
 	return &JoinRequest{ID: r.ID.String(), OrganizationID: r.OrgID.String(), OrganizationSlug: r.OrgSlug, OrganizationName: r.OrgName,
-		UserID: r.UserID.String(), UserName: r.UserName, Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
+		UserID: r.UserID.String(), UserName: r.UserName, UserUsername: optional(r.UserUsername), Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
 }
 
 // nonNil is s, or an empty slice for nil, so the API shows [] rather than null.

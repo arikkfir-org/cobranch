@@ -9,7 +9,7 @@ import (
 )
 
 // Sessions is what the API needs of sign-in's service: the viewer's sessions, personal tokens and SSH keys, and
-// revoking one, and their preferences.
+// revoking one, their preferences, and their username.
 type Sessions interface {
 	Sessions(ctx context.Context, userID uuid.UUID) ([]auth.Session, error)
 	Revoke(ctx context.Context, userID, id uuid.UUID) error
@@ -21,6 +21,8 @@ type Sessions interface {
 	DeleteSSHKey(ctx context.Context, a auth.Authentication, id uuid.UUID) error
 	Preferences(ctx context.Context, a auth.Authentication) (auth.Preferences, error)
 	UpdatePreferences(ctx context.Context, a auth.Authentication, p auth.PreferencesPatch) (auth.Preferences, error)
+	ChangeUsername(ctx context.Context, a auth.Authentication, version int64, username string) (auth.User, error)
+	UsernameTaken(ctx context.Context, a auth.Authentication, username string) (string, bool, error)
 }
 
 // Resolver resolves api/graphql/'s schema. gqlgen generates its methods' stubs into <schema>.resolvers.go and keeps
@@ -54,4 +56,6 @@ type Resolver struct {
 	Overview Overview
 	// Webhooks is the service of the organizations' and repositories' webhooks; nil serves none.
 	Webhooks Webhooks
+	// Reviewers is the service of the organizations' and repositories' reviewers; nil serves none.
+	Reviewers Reviewers
 }

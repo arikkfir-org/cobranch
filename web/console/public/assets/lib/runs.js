@@ -3,7 +3,8 @@ import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
 import { h } from "./dom.js";
 import { capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
-import { actorAvatar, icon, machineAvatar } from "./icons.js";
+import { icon, machineAvatar } from "./icons.js";
+import { principalFace } from "./principal.js";
 import { go, render } from "./router.js";
 import { follows } from "./state.js";
 
@@ -225,9 +226,9 @@ const runRow = (at, r) => {
     h("td", {}, causer(r)));
 };
 
-// causer is the avatar of who caused a run, by its kind: a person, an agent, a job or an API key; its job's for a
-// schedule's run; or a dash once whoever caused it is gone.
-const causer = (r) => r.causedBy ? actorAvatar(r.causedBy)
+// causer is the avatar of who caused a run, by its kind, opening its card: a person, an agent, a job or an API key; its
+// job's for a schedule's run; or a dash once whoever caused it is gone.
+const causer = (r) => r.causedBy ? principalFace(r.causedBy)
   : r.trigger.kind === "schedule" ? machineAvatar(r.job.displayName + ", on its schedule")
   : h("span", { class: "cell-unassigned", title: "Someone since gone" }, "–");
 

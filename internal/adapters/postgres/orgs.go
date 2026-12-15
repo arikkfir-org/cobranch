@@ -13,7 +13,6 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/admin"
-	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs"
@@ -234,8 +233,7 @@ func (s *OrgStore) CreateFor(ctx context.Context, actor, owner uuid.UUID, org or
 	})
 }
 
-// create makes the organization with owner its first Owner and its AI reviewer, by actor, counted against createdBy
-// unless it is nil.
+// create makes the organization with owner its first Owner, by actor, counted against createdBy unless it is nil.
 func create(ctx context.Context, q *queries.Queries, actor, owner uuid.UUID, createdBy *uuid.UUID, org orgs.Organization) error {
 	if err := q.InsertOrganization(ctx, queries.InsertOrganizationParams{
 		ID: org.ID, Slug: org.Slug, Name: org.Name, MembershipRoleID: org.MembershipRoleID,
@@ -254,14 +252,7 @@ func create(ctx context.Context, q *queries.Queries, actor, owner uuid.UUID, cre
 	if err := orgEvent(ctx, q, &org.ID, actor, "org.created", org.ID, details); err != nil {
 		return err
 	}
-	if err := join(ctx, q, org.ID, actor, owner, auth.RoleOwner, org.CreatedAt, "created"); err != nil {
-		return err
-	}
-	reviewer, err := uuid.NewV7()
-	if err != nil {
-		return fmt.Errorf("making the AI reviewer's ID: %w", err)
-	}
-	return insertAgent(ctx, q, actor, agents.Reviewer(reviewer, org.ID))
+	return join(ctx, q, org.ID, actor, owner, auth.RoleOwner, org.CreatedAt, "created")
 }
 
 // join makes userID a member of orgID holding roleID, and records it: how says what made them one. It holds the
@@ -446,6 +437,15 @@ func (s *OrgStore) OrganizationsOf(ctx context.Context, principalID uuid.UUID) (
 	return out, nil
 }
 
+// PrincipalNamed finds the person or the agent that holds username, wherever it belongs, or orgs.ErrNotFound.
+func (s *OrgStore) PrincipalNamed(ctx context.Context, username string) (auth.Principal, error) {
+	row, err := s.db.Everywhere(addresses).PrincipalNamed(ctx, username)
+	if err != nil {
+		return auth.Principal{}, wrapOrg("finding who holds the username", err)
+	}
+	return userOf(row).Principal, nil
+}
+
 // CreatedCount counts the organizations the user created for themselves that still exist.
 func (s *OrgStore) CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error) {
 	createdCount, err := s.db.Everywhere(personal).CountCreatedOrganizations(ctx, userID)
@@ -489,7 +489,7 @@ func (s *OrgStore) Members(ctx context.Context, orgID uuid.UUID) ([]orgs.Member,
 	}
 	out := make([]orgs.Member, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, orgs.Member{UserID: r.UserID, DisplayName: r.DisplayName, Email: r.Email, JoinedAt: r.JoinedAt, Roles: rolesByPrincipal[r.UserID]})
+		out = append(out, orgs.Member{UserID: r.UserID, DisplayName: r.DisplayName, Username: orEmpty(r.Username), Email: r.Email, JoinedAt: r.JoinedAt, Roles: rolesByPrincipal[r.UserID]})
 	}
 	return out, nil
 }
@@ -682,10 +682,11 @@ func (s *OrgStore) CloseInvitation(ctx context.Context, actor uuid.UUID, id uuid
 	})
 }
 
-// joinRequest is the domain's view of a join_requests row with its organization's and user's names.
-func joinRequest(j queries.JoinRequest, slug, name, userName string) orgs.JoinRequest {
+// joinRequest is the domain's view of a join_requests row with its organization's and user's names and the user's
+// username.
+func joinRequest(j queries.JoinRequest, slug, name, userName string, userUsername *string) orgs.JoinRequest {
 	return orgs.JoinRequest{ID: j.ID, OrgID: j.OrgID, OrgSlug: slug, OrgName: name, UserID: j.UserID, UserName: userName,
-		Note: j.Note, State: orgs.State(j.State), CreatedAt: j.CreatedAt, ExpiresAt: j.ExpiresAt}
+		UserUsername: orEmpty(userUsername), Note: j.Note, State: orgs.State(j.State), CreatedAt: j.CreatedAt, ExpiresAt: j.ExpiresAt}
 }
 
 // Request records the join request.
@@ -709,7 +710,7 @@ func (s *OrgStore) JoinRequest(ctx context.Context, id uuid.UUID) (orgs.JoinRequ
 	if err != nil {
 		return orgs.JoinRequest{}, wrapOrg("reading the request", err)
 	}
-	return joinRequest(row.JoinRequest, row.Slug, row.Name, row.DisplayName), nil
+	return joinRequest(row.JoinRequest, row.Slug, row.Name, row.DisplayName, row.Username), nil
 }
 
 // JoinRequests lists the organization's pending requests at now, oldest first.
@@ -720,7 +721,7 @@ func (s *OrgStore) JoinRequests(ctx context.Context, orgID uuid.UUID, now time.T
 	}
 	out := make([]orgs.JoinRequest, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName))
+		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName, r.Username))
 	}
 	return out, nil
 }
@@ -733,7 +734,7 @@ func (s *OrgStore) JoinRequestsOf(ctx context.Context, userID uuid.UUID, now tim
 	}
 	out := make([]orgs.JoinRequest, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName))
+		out = append(out, joinRequest(r.JoinRequest, r.Slug, r.Name, r.DisplayName, r.Username))
 	}
 	return out, nil
 }

@@ -103,6 +103,9 @@ spec:
             {{- end }}
             {{- include "cobranch.providersEnv" $root | nindent 12 }}
             {{- include "cobranch.secretsKeyEnv" $root | nindent 12 }}
+            {{- with include "cobranch.modelCatalogEnv" $root | trim }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- else if has .component (list "rest-server" "graphql-server" "git-server" "controller" "mirror-worker") }}
             {{- include "cobranch.secretsKeyEnv" $root | nindent 12 }}
             {{- end }}

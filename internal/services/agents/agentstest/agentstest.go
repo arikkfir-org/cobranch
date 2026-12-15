@@ -49,9 +49,11 @@ type Store struct {
 	providers map[uuid.UUID]map[string]agents.ModelProvider
 	secrets   map[uuid.UUID]Secret
 	entries   map[uuid.UUID][]agents.Entry
-	models    map[modelKey]agents.Model
-	calls     map[uuid.UUID][]call
-	capped    map[uuid.UUID]bool
+	// catalog is the installation's model catalog, and defaults each organization's default model in it.
+	catalog  map[modelKey]agents.Model
+	defaults map[uuid.UUID]modelKey
+	calls    map[uuid.UUID][]call
+	capped   map[uuid.UUID]bool
 	// OrgSlugs are the organizations' slugs, by ID.
 	OrgSlugs map[uuid.UUID]string
 	// IssueOf answers the key and number that name an issue a task works on, by its ID; nil names none.
@@ -69,8 +71,9 @@ func NewStore() *Store {
 		RepoRoles: []orgs.Role{orgstest.Reader, orgstest.Developer, orgstest.Maintainer, orgstest.Automation},
 		Repos:     map[uuid.UUID]Repository{}, Branches: map[uuid.UUID]Branch{}, Threads: map[uuid.UUID]uuid.UUID{},
 		Names: map[uuid.UUID]string{}, providers: map[uuid.UUID]map[string]agents.ModelProvider{}, secrets: map[uuid.UUID]Secret{},
-		entries: map[uuid.UUID][]agents.Entry{}, OrgSlugs: map[uuid.UUID]string{}, models: map[modelKey]agents.Model{},
-		calls: map[uuid.UUID][]call{}, capped: map[uuid.UUID]bool{}}
+		entries: map[uuid.UUID][]agents.Entry{}, OrgSlugs: map[uuid.UUID]string{}, catalog: map[modelKey]agents.Model{},
+		defaults: map[uuid.UUID]modelKey{},
+		calls:    map[uuid.UUID][]call{}, capped: map[uuid.UUID]bool{}}
 }
 
 // AddAgent records a, as CreateAgent would without checking its name, and answers it as the store keeps it.
@@ -81,6 +84,7 @@ func (s *Store) AddAgent(a agents.Agent) agents.Agent {
 		a.ID = uuid.New()
 	}
 	a.CreatedAt, a.UpdatedAt, a.Version = s.Now, s.Now, max(a.Version, 1)
+	a.Username = cmp.Or(a.Username, auth.SuggestUsername(a.Name, auth.MaxUsernameLength))
 	s.agents[a.ID] = a
 	return a
 }
@@ -161,18 +165,31 @@ func (s *Store) taken(orgID, id uuid.UUID, name string) bool {
 	return false
 }
 
-// CreateAgent records a; ErrNameTaken for a name taken.
+// usernameTaken reports whether an agent other than id holds username.
+func (s *Store) usernameTaken(id uuid.UUID, username string) bool {
+	for _, a := range s.agents {
+		if a.ID != id && a.Username == username {
+			return true
+		}
+	}
+	return false
+}
+
+// CreateAgent records a, with its name shaped to fit for its username when it names none; ErrNameTaken for a name
+// taken, auth.ErrUsernameTaken for a username another agent holds.
 func (s *Store) CreateAgent(_ context.Context, actor uuid.UUID, a agents.Agent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.taken(a.OrgID, a.ID, a.Name) {
 		return agents.ErrNameTaken
 	}
+	a.Username = cmp.Or(a.Username, auth.SuggestUsername(a.Name, auth.MaxUsernameLength))
+	if s.usernameTaken(a.ID, a.Username) {
+		return auth.ErrUsernameTaken
+	}
 	a.CreatedAt, a.UpdatedAt, a.Version = s.Now, s.Now, 1
-	for k, m := range s.models {
-		if k.org == a.OrgID && m.Default {
-			a.Provider, a.Model = m.Provider, m.Name
-		}
+	if k, ok := s.defaultModel(a.OrgID); ok {
+		a.Provider, a.Model = k.provider, k.model
 	}
 	slices.SortStableFunc(a.Grants, func(x, y agents.Grant) int { return cmp.Compare(x.RepoSlug, y.RepoSlug) })
 	s.agents[a.ID] = a
@@ -181,7 +198,8 @@ func (s *Store) CreateAgent(_ context.Context, actor uuid.UUID, a agents.Agent) 
 	return nil
 }
 
-// UpdateAgent changes one of the organization's agents at version.
+// UpdateAgent changes one of the organization's agents at version; auth.ErrUsernameTaken for a username another agent
+// holds.
 func (s *Store) UpdateAgent(_ context.Context, actor, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,8 +211,10 @@ func (s *Store) UpdateAgent(_ context.Context, actor, orgID, id uuid.UUID, versi
 		return agents.Agent{}, agents.ErrChanged
 	case c.Name != nil && s.taken(orgID, id, *c.Name):
 		return agents.Agent{}, agents.ErrNameTaken
+	case c.Username != nil && s.usernameTaken(id, *c.Username):
+		return agents.Agent{}, auth.ErrUsernameTaken
 	}
-	for field, value := range map[*string]*string{&a.Name: c.Name, &a.Description: c.Description, &a.Instructions: c.Instructions} {
+	for field, value := range map[*string]*string{&a.Name: c.Name, &a.Username: c.Username, &a.Description: c.Description, &a.Instructions: c.Instructions} {
 		if value != nil {
 			*field = *value
 		}

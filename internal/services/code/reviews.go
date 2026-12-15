@@ -24,8 +24,8 @@ type ReviewState string
 
 // The three states of a review.
 const (
-	// ReviewApproved approves the commit: it counts towards a branch's required approvals when a person or the AI
-	// reviewer submits it.
+	// ReviewApproved approves the commit: it counts towards a branch's required approvals when a person, an agent or
+	// an API key submits it.
 	ReviewApproved ReviewState = "approved"
 	// ReviewChangesRequested asks for changes, which blocks a branch whose base requires reviews until its reviewer
 	// submits another.
@@ -60,10 +60,10 @@ type Review struct {
 	HTML string
 	// Reviewer is who submitted it; nil once they are gone, when it counts no more.
 	Reviewer *Principal
-	// ByPerson reports whether its reviewer is a person: of approvals, only people's and the AI reviewer's count towards
-	// a branch's required approvals, not other agents' or API keys'.
-	ByPerson    bool
-	SubmittedAt time.Time
+	// ReviewerKind is its reviewer's kind, empty once they are gone: of approvals, people's, agents' and API keys' count
+	// towards a branch's required approvals, not jobs'.
+	ReviewerKind auth.Kind
+	SubmittedAt  time.Time
 }
 
 // ReviewInput is the review a principal submits.
@@ -274,7 +274,7 @@ func (s *Service) renderReviews(ctx context.Context, repoID uuid.UUID, groups ..
 	if s.markdown == nil || !slices.ContainsFunc(groups, said) {
 		return nil
 	}
-	org, repo, err := s.store.Slugs(ctx, repoID)
+	slugs, err := s.store.Slugs(ctx, repoID)
 	if err != nil {
 		return fmt.Errorf("reading where the reviews are: %w", err)
 	}
@@ -283,7 +283,7 @@ func (s *Service) renderReviews(ctx context.Context, repoID uuid.UUID, groups ..
 			if r.Body == "" {
 				continue
 			}
-			if reviews[i].HTML, err = s.markdown.Render(ctx, []byte(r.Body), Document{Org: org, Repo: repo, Ref: r.SHA, Commit: r.SHA}); err != nil {
+			if reviews[i].HTML, err = s.markdown.Render(ctx, []byte(r.Body), Document{Org: slugs.Org, Repo: slugs.Repo, Ref: r.SHA, Commit: r.SHA, MentionOrgID: slugs.OrgID}); err != nil {
 				return fmt.Errorf("rendering a review of %s: %w", r.SHA, err)
 			}
 		}

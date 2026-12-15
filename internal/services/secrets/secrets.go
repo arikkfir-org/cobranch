@@ -42,6 +42,8 @@ type Principal struct {
 	ID          uuid.UUID
 	Kind        auth.Kind
 	DisplayName string
+	// Username is its username; empty for a principal that holds none, such as an API key or a job.
+	Username string
 }
 
 // Input is what a manager writes: a name, unique where the secret lives, and its value.

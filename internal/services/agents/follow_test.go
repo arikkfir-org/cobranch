@@ -13,18 +13,16 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// followed connects provider anthropic with the organization's own secret, whose ID it answers, and adds its model
-// claude-opus-5-5.
+// followed connects provider anthropic with the organization's own secret, whose ID it answers, with the catalog
+// holding its model claude-opus-5-5 and openai's gpt-5.5.
 func (f *fixture) followed(t *testing.T) uuid.UUID {
 	t.Helper()
 	key, _, _ := f.withProviders()
-	ctx := context.Background()
-	if _, _, err := f.service.SetModelProvider(ctx, f.olive, f.org, "anthropic", key, agents.NoVersion); err != nil {
+	if _, _, err := f.service.SetModelProvider(context.Background(), f.olive, f.org, "anthropic", key, agents.NoVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.service.PutModel(ctx, f.olive, f.org, "anthropic", "claude-opus-5-5", agents.ModelInput{}, agents.NoVersion); err != nil {
-		t.Fatal(err)
-	}
+	f.store.AddModel(agents.Model{Provider: "anthropic", Name: "claude-opus-5-5"})
+	f.store.AddModel(agents.Model{Provider: "openai", Name: "gpt-5.5"})
 	return key
 }
 
@@ -128,13 +126,13 @@ func TestFollow(t *testing.T) {
 					t.Fatal(err)
 				}
 			}, before: []string{"anthropic"}, after: []string{"anthropic", "openai"}},
-		{name: "a model added elsewhere",
+		{name: "a provider's models, once connected elsewhere",
 			follow: followModels,
-			change: func(t *testing.T, ctx context.Context, f *fixture, _ uuid.UUID) {
-				if _, _, err := f.service.PutModel(ctx, f.olive, f.org, "anthropic", "claude-sonnet-5-5", agents.ModelInput{}, agents.NoVersion); err != nil {
+			change: func(t *testing.T, ctx context.Context, f *fixture, key uuid.UUID) {
+				if _, _, err := f.service.SetModelProvider(ctx, f.olive, f.org, "openai", key, agents.NoVersion); err != nil {
 					t.Fatal(err)
 				}
-			}, before: []string{"anthropic/claude-opus-5-5"}, after: []string{"anthropic/claude-opus-5-5", "anthropic/claude-sonnet-5-5"}},
+			}, before: []string{"anthropic/claude-opus-5-5"}, after: []string{"anthropic/claude-opus-5-5", "openai/gpt-5.5"}},
 		{name: "an agent created elsewhere",
 			follow: followAgents,
 			change: func(t *testing.T, ctx context.Context, f *fixture, _ uuid.UUID) {

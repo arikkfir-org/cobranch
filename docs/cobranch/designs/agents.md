@@ -132,9 +132,9 @@ admin changes its model, its secrets, or deletes it.
   agent's commits to the agent. `.invalid` never resolves, so no mail goes anywhere, and the name stays the same
   whatever the installation's host. The trigger takes the address from whoever held it first: only a push's login-less
   user, made by a commit that named it, could, and leaving it to them would credit the agent's commits to them.
-- **Built-in agents,** such as the [AI reviewer](product.md#agents-and-ai-review) of
-  [ENG-216](https://linear.app/arikkfir/issue/ENG-216), are marked `built_in`: an admin changes their model, never
-  deletes them.
+- **No built-in agents.** Cobranch ships none: the AI reviewer that [ENG-216](https://linear.app/arikkfir/issue/ENG-216)
+  made in every organization became an ordinary agent, and organizations define the agents that review
+  ([review agents](review-agents.md)).
 
 ### Providers and models
 
@@ -145,19 +145,22 @@ credentials, kept as an organization secret its agents may read, and an admin pi
 
 ![An organization adds providers by their keys; each agent runs on one of them](agents/models.svg)
 
-Google and xAI are added the same way. Model names are the provider’s; Cobranch accepts any, and suggests none.
+Google and xAI are added the same way. Model names are the provider’s, as the installation's
+[model catalog](model-catalog.md) lists them.
 
 - **A provider is a row of the organization's settings:** one of Anthropic, Google, xAI, OpenAI or DeepSeek, and the ID
   of the organization secret that holds its API key. `org.manage` adds, changes and removes one. A provider whose secret
   is gone shows as broken.
-- **Picking a model** takes `org.principals.manage`: one of the models the organization added, under a provider it has.
-  Cobranch never checks a name against the provider, and the Console suggests none, which would date: a new model works
-  the day it ships.
-- **The organization's models** (**Proposed**, [ENG-257](https://linear.app/arikkfir/issue/ENG-257)) are rows of
-  `models`: a provider's model, its prices per million tokens read and written, and whether it is the model new agents
-  start on. `org.manage` adds, changes and removes one; one an agent runs on stays
-  until no agent does. The agents of an organization when it arrived kept their models, added unpriced, so nothing
-  stopped; an admin prices them. See [Spend and caps](#spend-and-caps).
+- **Picking a model** takes `org.principals.manage`: one the installation's catalog lists, under a provider the
+  organization has, or `agent.model_unknown`; an agent may stay on the model it runs on once the catalog no longer lists
+  it. A new model works once the catalog lists it, which its hourly sync brings.
+- **The organization's models** (**Agreed**, [ENG-416](https://linear.app/arikkfir/issue/ENG-416)) are the catalog's
+  models of the providers it added, with the catalog's prices and limits, and those its agents still run on that the
+  catalog no longer lists, marked unlisted. `org.manage` picks the default, which new agents start on
+  (`organizations.default_provider` and `default_model`), and nothing else: the catalog sets the prices. An agent on a
+  model the catalog lacks keeps naming it, and its tasks fail until an admin picks another. The organization's own
+  priced `models` of [ENG-257](https://linear.app/arikkfir/issue/ENG-257) are gone: a later migration dropped them
+  ([ENG-417](https://linear.app/arikkfir/issue/ENG-417)). See [Spend and caps](#spend-and-caps).
 - **The agent must read the key.** The controller gives a task its provider's key only if the agent holds `secrets.read`
   on that secret. The Console's model picker offers to grant Secret reader on it in the same step.
 - **Secrets a task receives** are the agent's `secrets` map, each an environment variable named after its key, from a
@@ -176,7 +179,7 @@ sequenceDiagram
     REST-->>Tab: 200, each list and its ETag
     Tab->>REST: each again, ?waitSeconds=15, If-None-Match: its ETag
     REST->>PG: LISTEN cobranch_changes (one connection per server)
-    Note over PG: elsewhere: a provider connected or removed, a model added, repriced or removed, an agent put on a model, a secret renamed or deleted
+    Note over PG: elsewhere: a provider connected or removed, the default model set, an agent put on a model, a secret renamed or deleted
     PG-->>REST: NOTIFY naming the organization
     REST->>PG: read the list again
     REST-->>Tab: 200, the new list and its ETag (or 304 after 15 s without a change)
@@ -187,14 +190,15 @@ The page used to read both lists once and again only after its own edits, so a p
 another tab, by another member or through the API stayed missing until a reload
 ([ENG-282](https://linear.app/arikkfir/issue/ENG-282)).
 
-- **The database says what changed.** Triggers on `model_providers`, `models`, `agents` and `secrets` notify channel
+- **The database says what changed.** Triggers on `model_providers`, the default model of `organizations`, `agents` and `secrets` notify channel
   `cobranch_changes` with the row's organization as their transaction commits: every path that changes them, the
   API, agents' own changes, a secret's deletion that leaves a provider broken, is caught alike. The channel is the
   Console's [live pages'](console.md#live-pages) one: a page that follows other rows adds their tables, each naming the
   IDs its followers watch (`notify_changes('org_id')` here). Settings · Agents follows the agents on it too.
 - **Each server listens once**, as for chats and people's organizations
   ([live organization lists](sign-in-and-organizations.md#live-organization-lists)), and wakes the requests that follow
-  the organization; a follower also reads once a minute, for a notification lost while the listener reconnected.
+  the organization; a follower also reads once a minute, for a notification lost while the listener reconnected, and
+  so shows what a sync of the installation's catalog changed.
 - **REST waits on each list's ETag.** `GET /orgs/{org}/model-providers` and `GET /orgs/{org}/models` carry a strong
   ETag of what they answer; with `If-None-Match` and `waitSeconds` (at most 15 seconds) they answer once the list differs, or
   304. Each read checks `org.read` again, so a viewer who loses it stops following.
@@ -364,7 +368,7 @@ adapters stay the same.
   task back to Running and answers what they posted after the question. The call has no result until then, so a pod that
   starts again runs it again: the question is there already, and by then so is the answer, which is what started the
   pod.
-- **Branches.** A task with a repository, the AI reviewer's included, gets `branches`, which finds the repository's
+- **Branches.** A task with a repository, a review task included, gets `branches`, which finds the repository's
   branches, live and [archived](branch-archiving.md#agents), by name, by the commit one brought, by issue or by
   person, and reads one's record: its head, status, merge and issue with the people behind them, its conversation's
   threads, and a thread's messages. It reads through the task's token and writes nothing. The prompt says when: before
@@ -414,11 +418,16 @@ The harness holds no key, so every turn passes the proxy and is metered; a task 
 
 - **The model proxy meters, not the harness.** The harness holds no key and reaches the provider only through the proxy,
   so the proxy sees every turn: it sends on only a turn of the task's model, asked whole rather than streamed, reads the
-  tokens the answer says it read and wrote (cached input and thinking included), and reports them as the task's token,
-  under a call ID of its own, before the harness reads the answer.
-- **Cobranch prices the call.** The report carries tokens, never dollars: the REST API prices it at the organization's
-  prices for that model, or its agent's model's, in micro-dollars, and adds it to the task once, however often the
-  report repeats. Amounts travel as decimal strings in US dollars (`"8.00"`).
+  tokens the answer says it read and wrote, by kind (input read fresh, read from the provider's cache and written to it,
+  an hour's cache apart, and output, its thinking apart), and reports them as the task's token, under a call ID of its
+  own, before the harness reads the answer.
+- **Cobranch prices the call.** The report carries tokens, and dollars only where the provider's answer says what the
+  call cost (xAI's does), which then stands: the REST API prices each kind of token at the catalog's price for that model, or
+  its agent's model's, a kind without one at the price of fresh input or output, and a call past a long-call threshold at
+  the model's prices above it. It prices in micro-dollars, rounding up, exactly as LiteLLM's own calculator does, which
+  the tests check on sample answers of every provider, and adds the call to the task once, however often the report
+  repeats. Amounts travel as decimal strings in US dollars (`"8.00"`). A task's spend, and a month's for each model,
+  show the tokens read from the cache and written to it among those read.
 - **The cap is the agent's** (**Agreed**, 2026-11-05): each agent's settings carry the most one of its tasks may spend,
   since two agents on one model may deserve different limits; models carry prices only, and an unset or zero cap is
   none. Setting it takes a person holding `org.principals.manage`, as picking the agent's model does: its creator alone
@@ -438,7 +447,7 @@ The harness holds no key, so every turn passes the proxy and is metered; a task 
   page. A task's own page (`/acme/agents/<id>/tasks/<n>`) shows its transcript step by step, each tool's call opening to
   what it answered, its facts and what it spent against the cap, with how it ended, and follows it until it ends;
   `/acme/tasks/<n>`, which a branch's AI review and older links name, opens it there. Settings gains Agents, where a person sets each agent's model, cap, secrets and grants, and Models, where an
-  admin connects providers and prices their models.
+  admin connects providers and picks the default model.
 - **What a month cost** (`GET /spend?month=2026-11&zone=Asia/Jerusalem`, `Organization.spend`): for each agent, its
   tasks queued in the month, by how they stand, what its calls in the month cost, and its costliest task; for each
   model, the tasks that called it, the tokens it read and wrote, and what its calls cost. The month is the viewer's, in
@@ -509,7 +518,7 @@ A message an agent posts links its task’s page, so a reader sees how it got th
 | `GET`, `PUT`, `DELETE /model-providers/{provider}` | `modelProviders`, `setModelProvider`, `removeModelProvider` | `org.read`; `org.manage` |
 | `GET`, `POST /tasks`; `GET /tasks/{n}`; `POST /tasks/{n}/cancel` | `tasks`, `assignTask`, `cancelTask` | `org.read`, and its kind's guard; `agents.assign`; its assigner or `org.principals.manage` |
 | `GET`, `POST /tasks/{n}/transcript`; `GET /tasks/{n}/transcript/{seq}` | `Task.transcript`, `appendTranscriptEntry` | Who reads the task; the task's own token appends |
-| `GET /models`; `GET`, `PUT`, `DELETE /models/{provider}/{model}` | `models`, `setModel`, `removeModel` | `org.read`; `org.manage` |
+| `GET /models`; `GET`, `PUT /models/{provider}/{model}` (the default alone; `DELETE`, deprecated, is refused) | `models`, `setModel` | `org.read`; `org.manage` |
 | `GET /spend`, a month's spend by agent and by model | `Organization.spend` | `org.read` |
 | `GET /v1/me/task`, outside `/orgs` | `myTask` | A task token, for the task it works |
 | `POST /v1/me/task/spend`, outside `/orgs` | `recordTaskSpend` | A task token, for the task it works; its pod's model proxy reports each turn |
@@ -532,6 +541,8 @@ through `task_id`. A message’s `task_id` names the task an agent posted it fro
 [ENG-257](https://linear.app/arikkfir/issue/ENG-257) adds `models`, audited, which `agents` names by provider and model,
 `agents.cap`, `agent_tasks.cap_reached`, set when a task fails on its cap, and `task_spend`, a row per call a task paid
 for, keyed by its task and the call's ID, which Cobranch alone writes and so doesn't audit.
+[ENG-416](https://linear.app/arikkfir/issue/ENG-416) moves the default model to `organizations` and stops reading
+`models`, which [ENG-417](https://linear.app/arikkfir/issue/ENG-417) then drops.
 
 ## Rollout
 
@@ -561,8 +572,7 @@ land.
   providers it trusts with them.
 - **Model calls cost money,** charged to the organization's own key; each task's cap bounds what one task spends, to
   within a turn, and `agents.maxTurns`, the timeout and [ENG-238](https://linear.app/arikkfir/issue/ENG-238)'s quotas
-  bound the rest. A model left unpriced records tokens and costs nothing, so its cap never trips until an admin prices
-  it.
+  bound the rest. A model the catalog prices at nothing records tokens and costs nothing, so its cap never trips.
 - **A shell in the pod runs what the model asks.** The pod's bounds are the namespace's: no ingress, egress to DNS, the
   internet and the installation's REST, GraphQL and Git servers, Pod Security `restricted`, no Kubernetes token, and a
   token capped by the assigner.
@@ -584,7 +594,7 @@ land.
 | An agent's creator gives its first grants, each within their own permissions, without `org.grants.manage` | Members create agents; nobody grants more than they hold | Proposed |
 | Providers are organization settings naming an organization secret; `org.manage` adds them | The architecture's providers as secrets | Proposed |
 | Settings · Models follows its lists live: database triggers notify `cobranch_changes` with the organization, REST waits on each list's ETag, on one channel every live page shares | The same mechanism as the organization switcher's, for every way a provider, model, agent or secret changes ([ENG-282](https://linear.app/arikkfir/issue/ENG-282)) | Proposed |
-| `org.principals.manage` picks an agent's model and secrets; Cobranch doesn't validate model names | An admin picks the model; new models work at once | Agreed |
+| `org.principals.manage` picks an agent's model and secrets, a model the installation's catalog lists | An admin picks the model; the catalog knows its prices ([ENG-416](https://linear.app/arikkfir/issue/ENG-416) reversed "new models work at once") | Agreed |
 | A task's permissions are the agent's intersected with the assigner's, checked at every call | The assigner cap; revocation applies at once | Agreed |
 | A task receives the agent's secrets whoever assigned it | The principals design | Agreed |
 | One pod per task, kept while the task lives, stopped when it waits past `agents.idleTimeout` | Tasks never share a workspace across assigners; resuming already exists | Agreed |
@@ -606,7 +616,7 @@ land.
 | A task's first thread in its branch's or issue's chat becomes its thread, and its messages link the task | A restarted pod finds the thread it started; readers see which task spoke | Proposed |
 | Mentions, agents waking on chat messages by themselves, and agents' files in the object store come later | Keeps this slice to its issue | Proposed |
 | A task is work given to an agent, and shows on its agent's page, with what it spent | The owner's call, 2026-11-04 | Agreed |
-| The organization keeps a catalog of models with their prices; an agent runs only on one of them | Prices need a place; one default for new agents | Proposed |
+| The installation's catalog lists the models and their prices; an agent runs only on one of them, and its organization picks one default | Prices come from LiteLLM, not typed by hand ([ENG-416](https://linear.app/arikkfir/issue/ENG-416), over the organization's own priced models) | Agreed |
 | The cap lives on the agent alone, not on its model | Two agents on one model may deserve different limits; the owner's call, 2026-11-05, over a model's cap as a ceiling | Agreed |
 | The model proxy meters each turn and reports tokens; Cobranch prices them | The proxy alone sees every turn; prices stay on the server | Proposed |
 | Money is integer micro-dollars, sent as decimal strings | No floating point; exact sums | Proposed |

@@ -137,6 +137,8 @@ type Principal struct {
 	ID          uuid.UUID
 	Kind        auth.Kind
 	DisplayName string
+	// Username is its username; empty for a principal that holds none, such as an API key.
+	Username string
 }
 
 // Artifact is an artifact as its readers see it: everything but its versions' bodies.
