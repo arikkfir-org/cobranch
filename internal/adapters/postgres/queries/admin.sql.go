@@ -14,7 +14,7 @@ import (
 
 const adminOrganizations = `-- name: AdminOrganizations :many
 
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, (SELECT count(*) FROM memberships m WHERE m.org_id = o.id) AS members,
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, o.default_provider, o.default_model, (SELECT count(*) FROM memberships m WHERE m.org_id = o.id) AS members,
     (SELECT count(*) FROM repositories r WHERE r.org_id = o.id AND r.deleting_at IS NULL) AS repositories,
     (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = o.id AND p.state = 'active'
         AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data,
@@ -77,6 +77,8 @@ func (q *Queries) AdminOrganizations(ctx context.Context, arg AdminOrganizations
 			&i.Organization.DeletingAt,
 			&i.Organization.DeletedBy,
 			&i.Organization.Public,
+			&i.Organization.DefaultProvider,
+			&i.Organization.DefaultModel,
 			&i.Members,
 			&i.Repositories,
 			&i.GitData,

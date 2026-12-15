@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"time"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
@@ -28,24 +29,25 @@ func parseUSD(ctx context.Context, s, code string) (agents.USD, error) {
 
 // modelOf is m as the API shows it; SetModel's model parameter shadows a function named model.
 func modelOf(m agents.Model) *Model {
-	out := &Model{Provider: m.Provider, Name: m.Name, InputPrice: m.InputPrice.String(), OutputPrice: m.OutputPrice.String(),
-		Default: m.Default, Agents: make([]*PrincipalRef, 0, len(m.Agents)), CreatedBy: agentPrincipal(m.CreatedBy), CreatedAt: m.CreatedAt.UTC(),
-		UpdatedAt: m.UpdatedAt.UTC(), Version: int(m.Version)}
+	out := &Model{Provider: m.Provider, Name: m.Name, InputPrice: m.Prices.Input.String(), CacheReadPrice: m.Prices.CacheRead.String(),
+		CacheWritePrice: m.Prices.CacheWrite.String(), OutputPrice: m.Prices.Output.String(), MaxInputTokens: optionalCount(m.MaxInputTokens),
+		MaxOutputTokens: optionalCount(m.MaxOutputTokens), Listed: m.Listed, IsDefault: m.IsDefault,
+		Agents: make([]*PrincipalRef, 0, len(m.Agents)), UpdatedAt: m.UpdatedAt.UTC(), Version: int(m.Version)}
+	if !m.DeprecationDate.IsZero() {
+		out.DeprecationDate = new(m.DeprecationDate.Format(time.DateOnly))
+	}
 	for _, a := range m.Agents {
 		out.Agents = append(out.Agents, agentPrincipal(&a))
 	}
 	return out
 }
 
-// modelInput is in as the domain takes it, or a BAD_USER_INPUT error for an amount that isn't one.
-func modelInput(ctx context.Context, in ModelInput) (agents.ModelInput, error) {
-	out := agents.ModelInput{Default: in.Default != nil && *in.Default}
-	var err error
-	if out.InputPrice, err = parseUSD(ctx, in.InputPrice, "model.price_invalid"); err != nil {
-		return out, err
+// optionalCount is a count as the API shows it, or nil for 0, which the catalog leaves unsaid.
+func optionalCount(n int64) *int64 {
+	if n == 0 {
+		return nil
 	}
-	out.OutputPrice, err = parseUSD(ctx, in.OutputPrice, "model.price_invalid")
-	return out, err
+	return &n
 }
 
 // capOrClear is the cap an omittable field names, 0 for null, or nil when it is left out.

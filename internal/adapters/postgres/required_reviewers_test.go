@@ -180,7 +180,7 @@ func (s reviewing) cancel(number int64) func() {
 func (s reviewing) model() {
 	ctx := context.Background()
 	exec(ctx, s.t, s.f.pool, "INSERT INTO model_providers (org_id, provider) VALUES ($1, 'acme-models')", s.f.acme.ID)
-	exec(ctx, s.t, s.f.pool, "INSERT INTO models (org_id, provider, model, input_price) VALUES ($1, 'acme-models', 'review-1', 3000000)", s.f.acme.ID)
+	catalogued(s.t, s.f.pool, listed("acme-models", "review-1", 3_000_000, 0))
 	exec(ctx, s.t, s.f.pool, "UPDATE agents SET provider = 'acme-models', model = 'review-1', cap = 250000 WHERE principal_id = $1", s.agent.ID)
 }
 

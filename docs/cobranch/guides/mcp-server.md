@@ -164,7 +164,7 @@ A secret's value goes in and never comes out: no tool answers it. Reading a repo
 | `list_tasks`, `assign_task`, `get_task`, `cancel_task` | An organization's tasks, by agent, repository, branch or state; assigns an agent a task, perhaps in a branch's chat thread; one of them; cancels it |
 | `list_task_transcript`, `get_task_transcript_entry` | What a task's agent did, entry by entry |
 | `list_model_providers`, `get_model_provider`, `set_model_provider`, `remove_model_provider` | The model providers an organization added and those it may add; adds one with the secret that holds its API key, or names another; removes it |
-| `list_models`, `get_model`, `set_model`, `remove_model` | The models an organization's agents may run on, with their prices; adds or reprices one; removes it |
+| `list_models`, `get_model`, `set_model` | The models an organization's agents may run on, which the installation's catalog lists, with their prices; makes one the default |
 | `list_organization_artifacts`, `list_repository_artifacts`, `create_organization_artifact`, `create_repository_artifact` | An organization's or a repository's documents, diagrams, reports and pages; writes one |
 | `get_artifact`, `update_artifact`, `delete_artifact` | One artifact; changes its title, summary or who reaches it; deletes it |
 | `get_artifact_access`, `share_artifact`, `unshare_artifact`, `list_my_artifact_access` | Who reaches an artifact; gives a member, API key or agent a role on it; takes it back; whom the caller let reach all of theirs |

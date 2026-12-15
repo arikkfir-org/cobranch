@@ -271,7 +271,11 @@ func bodyArguments(spec *openapi3.T, operation *openapi3.Operation) ([]argument,
 	}
 	required, _ := object["required"].([]any)
 	names := make([]string, 0, len(properties))
-	for propertyName := range properties {
+	for propertyName, property := range properties {
+		// A deprecated property is one the API refuses or ignores: a tool doesn't offer it.
+		if described, _ := property.(map[string]any); described["deprecated"] == true {
+			continue
+		}
 		names = append(names, propertyName)
 	}
 	sort.Strings(names)

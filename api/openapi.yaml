@@ -328,10 +328,10 @@ paths:
       summary: >-
         Records a call of the model of the task the request's task token works, as the model proxy of its pod reports
         it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the
-        organization's prices for that model of its agent's provider, or for its agent's model when the organization
-        has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its
-        cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers
-        409 task.ended.
+        installation's catalog's prices for that model of its agent's provider, or for its agent's model when the
+        catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records
+        nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then
+        acts no more; a task that has ended answers 409 task.ended.
       requestBody:
         required: true
         content:
@@ -3134,10 +3134,12 @@ paths:
     get:
       operationId: listModels
       summary: >-
-        The organization's models, by provider and name, each with what it costs and the agents on it; each agent caps
-        its own tasks. Takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change
-        before it answers 304, so a client follows the models (one added, repriced, made the default or removed
-        elsewhere, or an agent put on one) by asking again with the answer's ETag.
+        The organization's models, by provider and name: the models of the installation's catalog of the providers it
+        connected, each with what its tokens cost and the agents on it, those the catalog no longer lists that its
+        agents run on included; each agent caps its own tasks. Takes org.read. With If-None-Match and wait, it waits
+        up to wait seconds for the list to change before it answers 304, so a client follows the models (a provider
+        connected, a default made, or an agent put on one elsewhere) by asking again with the answer's ETag; a sync of
+        the catalog shows within a minute.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"
@@ -3168,7 +3170,7 @@ paths:
   /orgs/{org}/models/{provider}/{model}:
     get:
       operationId: getModel
-      summary: One of the organization's models, with the agents on it; takes org.read.
+      summary: One of the organization's models, as listModels lists it, with the agents on it; takes org.read.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/provider"
@@ -3198,40 +3200,28 @@ paths:
     put:
       operationId: setModel
       summary: >-
-        Adds a model of a provider the organization added to its models, with what it costs, under If-None-Match: *;
-        or changes one of them, under If-Match. Takes org.manage. Making it the default, which a new agent starts on,
-        makes the one before it no longer so. A provider the organization hasn't added answers 400
-        model.provider_invalid, a price past $10000 per million tokens 400 model.price_invalid, and a request with
-        neither header 428.
+        Makes one of the organization's models its default, which a new agent starts on, in place of the one before
+        it, or leaves the organization with no default if it is the default and isDefault is false. Takes org.manage.
+        The installation's catalog sets a model's prices: a price in the body answers 400 model.price_read_only, and a
+        model the catalog no longer lists, made the default, 400 model.unlisted; one it lacks answers 404. The change
+        names the model's ETag in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/provider"
         - $ref: "#/components/parameters/modelName"
         - $ref: "#/components/parameters/ifMatchModel"
-        - $ref: "#/components/parameters/ifNoneMatchModel"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ModelInput"
+              $ref: "#/components/schemas/ModelDefault"
       responses:
         "200":
           description: The model as it now is.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Model"
-        "201":
-          description: The model, added.
-          headers:
-            ETag:
-              $ref: "#/components/headers/ETag"
-            Location:
-              $ref: "#/components/headers/Location"
           content:
             application/json:
               schema:
@@ -3243,33 +3233,6 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
-          $ref: "#/components/responses/Problem"
-        "412":
-          $ref: "#/components/responses/Problem"
-        "428":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-    delete:
-      operationId: removeModel
-      summary: >-
-        Removes one of the organization's models; takes org.manage. While agents run on it, the answer is 409
-        model.in_use. The removal names the model's ETag in If-Match; without it, the answer is 428.
-      parameters:
-        - $ref: "#/components/parameters/org"
-        - $ref: "#/components/parameters/provider"
-        - $ref: "#/components/parameters/modelName"
-        - $ref: "#/components/parameters/ifMatchModel"
-      responses:
-        "204":
-          description: Removed.
-        "401":
-          $ref: "#/components/responses/Problem"
-        "403":
-          $ref: "#/components/responses/Problem"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
           $ref: "#/components/responses/Problem"
         "412":
           $ref: "#/components/responses/Problem"
@@ -3502,9 +3465,10 @@ paths:
     put:
       operationId: setAgentModel
       summary: >-
-        Puts an agent on a model of a provider the organization added, or on none with neither named; takes
-        org.principals.manage, and a person. A provider the organization hasn't added answers 400
-        agent.provider_invalid, and a repository's agent, which names its model in its main /cobranch.yaml, 409
+        Puts an agent on one of the organization's models, which the catalog lists, or on none with neither named; an
+        agent may stay on the model it runs on, listed or not. Takes org.principals.manage, and a person. A provider
+        the organization hasn't added answers 400 agent.provider_invalid, a model the catalog doesn't list 400
+        agent.model_unknown, and a repository's agent, which names its model in its main /cobranch.yaml, 409
         agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -11317,12 +11281,6 @@ components:
       description: The ETag of the model the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
       schema:
         type: string
-    ifNoneMatchModel:
-      name: If-None-Match
-      in: header
-      description: "*, to add a model the organization hasn't added: one it has refuses with 412."
-      schema:
-        type: string
     ifMatchTask:
       name: If-Match
       in: header
@@ -16734,43 +16692,69 @@ components:
     Model:
       type: object
       description: >-
-        One of an organization's models, of a provider it added, which its agents may run on: what the organization
-        pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend
-        is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as
-        3.00.
-      required: [provider, name, inputPrice, outputPrice, default, agents, createdAt, updatedAt, version]
+        One of an organization's models: a model of the installation's catalog, of a provider the organization
+        connected, which its agents may run on while the catalog lists it. Its prices, which the catalog keeps from
+        LiteLLM's, are what a million tokens of each kind cost in a call short of its long-call tiers, outside its
+        provider's off-peak hours; Cobranch prices each call of it by kind of token, those tiers and hours included.
+        What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after
+        the point, such as 3.00.
+      required: [provider, name, inputPrice, cacheReadPrice, cacheWritePrice, outputPrice, listed, isDefault, agents, updatedAt, version]
       properties:
         provider:
           type: string
         name:
           type: string
-          description: The model's name, as its provider gives it.
+          description: The model's name, as its provider's API takes it.
         inputPrice:
           type: string
-          description: What a million tokens it reads cost, such as 3.00.
+          description: What a million fresh tokens it reads cost, such as 3.00.
+        cacheReadPrice:
+          type: string
+          description: What a million tokens it reads from its provider's cache cost, such as 0.30; fresh input's where the catalog names none.
+        cacheWritePrice:
+          type: string
+          description: >-
+            What a million tokens it writes to its provider's cache, for its default few minutes, cost, such as 3.75;
+            fresh input's where the catalog names none.
         outputPrice:
           type: string
           description: What a million tokens it writes cost, such as 15.00.
-        default:
+        maxInputTokens:
+          type: integer
+          format: int64
+          description: The most tokens a call of it reads; absent when the catalog doesn't say.
+        maxOutputTokens:
+          type: integer
+          format: int64
+          description: The most tokens a call of it writes; absent when the catalog doesn't say.
+        deprecationDate:
+          type: string
+          format: date
+          description: The day its provider retires it; absent when the catalog names none.
+        listed:
           type: boolean
-          description: Whether a new agent starts on it; the organization has at most one.
+          description: >-
+            Whether the catalog's source still lists it. One it no longer does shows while the organization's agents
+            run on it, at its last prices, and no agent newly picks it.
+        isDefault:
+          type: boolean
+          description: Whether a new agent starts on it; the organization has at most one, which the catalog lists.
         agents:
           type: array
-          description: The agents that run on it, by name.
+          description: The organization's agents that run on it, by name.
           items:
             $ref: "#/components/schemas/Principal"
-        createdBy:
-          $ref: "#/components/schemas/Principal"
-        createdAt:
-          type: string
-          format: date-time
         updatedAt:
           type: string
           format: date-time
+          description: When the catalog last changed it.
         version:
           type: integer
           format: int64
-          description: Counts its changes from 1. Its ETag is this number and a digest of how it reads, which its agents' names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
+          description: >-
+            Counts the changes of the catalog's row from 1. Its ETag is this number and a digest of how it reads, which
+            the organization's default and its agents' names shape too, in quotes; If-Match names it, or this number
+            alone in quotes, to refuse a change made from another version of the catalog's row.
     ModelList:
       type: object
       required: [models]
@@ -16780,20 +16764,22 @@ components:
           description: The organization's models, by provider and name.
           items:
             $ref: "#/components/schemas/Model"
-    ModelInput:
+    ModelDefault:
       type: object
-      description: What a model costs and whether it is the default; it replaces what the model had.
-      required: [inputPrice, outputPrice]
+      description: Whether a model is the organization's default.
+      required: [isDefault]
       properties:
+        isDefault:
+          type: boolean
+          description: Whether a new agent starts on it.
         inputPrice:
           type: string
-          description: What a million tokens it reads cost, $0 to $10000, such as 3.00.
+          deprecated: true
+          description: Refused, 400 model.price_read_only; the installation's catalog sets a model's prices.
         outputPrice:
           type: string
-          description: What a million tokens it writes cost, $0 to $10000, such as 15.00.
-        default:
-          type: boolean
-          description: Whether a new agent starts on it; absent for not.
+          deprecated: true
+          description: Refused, 400 model.price_read_only; the installation's catalog sets a model's prices.
     ModelProviderInput:
       type: object
       description: The secret a provider's API key is in.
@@ -16918,7 +16904,7 @@ components:
           format: date-time
         spentUSD:
           type: string
-          description: What it spent so far, at its organization's prices, in US dollars such as 0.42.
+          description: What it spent so far, at the catalog's prices, in US dollars such as 0.42.
         inputTokens:
           type: integer
           format: int64
@@ -17037,7 +17023,7 @@ components:
       properties:
         spentUSD:
           type: string
-          description: In US dollars, at its organization's prices, such as 0.42.
+          description: In US dollars, at the catalog's prices, such as 0.42.
         inputTokens:
           type: integer
           format: int64
@@ -17084,7 +17070,7 @@ components:
             $ref: "#/components/schemas/AgentSpend"
         models:
           type: array
-          description: Every model of the organization, and every other model its tasks' calls asked in the month, by provider and name.
+          description: Every model the organization's agents run on, and every other model its tasks' calls asked in the month, by provider and name.
           items:
             $ref: "#/components/schemas/ModelSpend"
     AgentSpend:

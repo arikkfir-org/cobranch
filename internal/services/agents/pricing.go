@@ -167,11 +167,38 @@ func parseSpan(s string) ([2]int, bool) {
 	return out, true
 }
 
-// PricesPerMillion are prices of input and output tokens alone, each what a million tokens cost: every token read,
-// from the cache or not, at the input's.
-func PricesPerMillion(input, output USD) Prices {
+// ListPrices are what a million tokens of each kind of a model cost in a call short of its long-call tiers, outside
+// off-peak hours: what a list of models shows. A kind without a price of its own shows the one it costs.
+type ListPrices struct {
+	// Input is fresh input's: tokens read neither from the provider's cache nor written to it.
+	Input USD
+	// CacheRead and CacheWrite are those read from the provider's cache, and written to it for its default few minutes.
+	CacheRead  USD
+	CacheWrite USD
+	Output     USD
+}
+
+// List is what a million tokens of each kind of a model of provider cost at the prices, as ListPrices says, rounded up
+// to the next millionth of a dollar.
+func (p Prices) List(provider string) ListPrices {
+	r := p.rates(provider, 0, false)
+	perMillion := func(price *big.Rat) USD { return roundedUp(new(big.Rat).Mul(price, big.NewRat(1_000_000_000_000, 1))) }
+	return ListPrices{Input: perMillion(r.input), CacheRead: perMillion(r.cacheRead), CacheWrite: perMillion(r.cacheWrite),
+		Output: perMillion(r.output)}
+}
+
+// PricesPerMillion are the prices l lists, each what a million tokens of its kind cost, with none for a long call or
+// off-peak hours, and a cache read or write without one, 0, at fresh input's.
+func PricesPerMillion(l ListPrices) Prices {
 	perMillion := func(u USD) *big.Rat { return big.NewRat(int64(u), 1_000_000_000_000) }
-	return Prices{perToken: map[string]*big.Rat{priceInput: perMillion(input), priceOutput: perMillion(output)}}
+	p := Prices{perToken: map[string]*big.Rat{priceInput: perMillion(l.Input), priceOutput: perMillion(l.Output)}}
+	if l.CacheRead > 0 {
+		p.perToken[priceCacheRead] = perMillion(l.CacheRead)
+	}
+	if l.CacheWrite > 0 {
+		p.perToken[priceCacheWrite] = perMillion(l.CacheWrite)
+	}
+	return p
 }
 
 // Cost is what a call costs that used u's tokens of a model of provider at the prices, made at, rounded up to the next
@@ -183,7 +210,7 @@ func (p Prices) Cost(provider string, u Usage, at time.Time) USD {
 	if u.ProviderCost != nil {
 		return *u.ProviderCost
 	}
-	r := p.rates(provider, u.InputTokens, at)
+	r := p.rates(provider, u.InputTokens, p.offPeak.holds(at))
 	fresh := max(u.InputTokens-u.CacheReadTokens-u.CacheWriteTokens, 0)
 	shortWrites := max(u.CacheWriteTokens-u.CacheWrite1hTokens, 0)
 	text := max(u.OutputTokens-u.ReasoningTokens, 0)
@@ -218,10 +245,9 @@ type rates struct {
 	input, cacheRead, cacheWrite, cacheWrite1h, output, reasoning *big.Rat
 }
 
-// rates are the prices of a call that read input tokens of a model of provider, made at: each kind's own, or the one
-// it falls back to.
-func (p Prices) rates(provider string, input int64, at time.Time) rates {
-	offPeak := p.offPeak.holds(at)
+// rates are the prices of a call that read input tokens of a model of provider, in its provider's off-peak hours or
+// not: each kind's own, or the one it falls back to.
+func (p Prices) rates(provider string, input int64, offPeak bool) rates {
 	// xAI's tiers hold from their number of tokens on, every other provider's past it.
 	inclusive := provider == "xai"
 	price := func(name string, fallback *big.Rat) *big.Rat {

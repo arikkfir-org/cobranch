@@ -118,7 +118,8 @@ LiteLLM dropping a model stops new picks at once, and running agents only when t
 - **The default model stays** the organization's choice: one of its connected providers' listed models, which new agents
   start on.
 - **An agent runs only on a catalog model** of a provider its organization connected. The APIs refuse any other, 400
-  `agent.model_unknown`, and so does an [agent a repository declares](repo-agents.md#scope) on one.
+  `agent.model_unknown`, and so does an [agent a repository declares](repo-agents.md#scope) on one. An agent already on
+  a model the catalog no longer lists may stay on it.
 - **A call is priced at the catalog's prices when it is made,** each kind of token at its own ([pricing a
   call](#pricing-a-call)). A price LiteLLM changes applies to the next call; what a task already spent stays as
   recorded.
@@ -145,7 +146,7 @@ LiteLLM dropping a model stops new picks at once, and running agents only when t
 | A task's spend, and `GET /v1/orgs/{org}/spend` | Gain `cacheReadTokens` and `cacheWriteTokens` beside the input and output tokens |
 | `PUT /v1/orgs/{org}/models/{provider}/{model}` | Sets `isDefault` only; a price in its body is refused. On a model the catalog lacks: 404 |
 | `DELETE /v1/orgs/{org}/models/{provider}/{model}` | Removed |
-| `PUT /v1/orgs/{org}/agents/{agent}/model` | Refuses a model the catalog lacks or lists no more |
+| `PUT /v1/orgs/{org}/agents/{agent}/model` | Refuses a model the catalog lacks or lists no more, unless the agent already runs on it |
 | Admin `GET /model-catalog` | New: the sync's state and the count of models per provider |
 | Admin `POST /model-catalog/sync` | New: syncs now, and answers the state |
 

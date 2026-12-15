@@ -198,43 +198,19 @@ func (r *mutationResolver) SetModel(ctx context.Context, organizationID string, 
 	if err != nil {
 		return nil, err
 	}
-	version, err := providerVersion(ctx, expectedVersion)
-	if err != nil {
-		return nil, err
-	}
-	orgID, err := parseID(ctx, organizationID, "organization")
-	if err != nil {
-		return nil, err
-	}
-	in, err := modelInput(ctx, input)
-	if err != nil {
-		return nil, err
-	}
-	set, _, err := r.Agents.PutModel(ctx, v.User, orgID, provider, model, in, version)
-	if err != nil {
-		return nil, fail(ctx, err, "model", "setting the model")
-	}
-	return modelOf(set), nil
-}
-
-// RemoveModel is the resolver for the removeModel field.
-func (r *mutationResolver) RemoveModel(ctx context.Context, organizationID string, provider string, model string, expectedVersion *int) (bool, error) {
-	v, err := viewer(ctx)
-	if err != nil {
-		return false, err
-	}
-	orgID, err := parseID(ctx, organizationID, "organization")
-	if err != nil {
-		return false, err
-	}
 	version, err := agentVersion(ctx, expectedVersion)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if err := r.Agents.RemoveModel(ctx, v.User, orgID, provider, model, version); err != nil {
-		return false, fail(ctx, err, "model", "removing the model")
+	orgID, err := parseID(ctx, organizationID, "organization")
+	if err != nil {
+		return nil, err
 	}
-	return true, nil
+	set, err := r.Agents.SetDefaultModel(ctx, v.User, orgID, provider, model, input.IsDefault, version)
+	if err != nil {
+		return nil, fail(ctx, err, "model", "setting the default model")
+	}
+	return modelOf(set), nil
 }
 
 // RecordTaskSpend is the resolver for the recordTaskSpend field.

@@ -524,19 +524,18 @@ var agentTools = []Tool{
 	{Name: "list_task_transcript", Operation: "listTranscript",
 		Description: "The entries of a task's transcript in order, numbered above after: what its agent said, the tools it called and their results, and its moves between states."},
 	{Name: "get_task_transcript_entry", Operation: "getTranscriptEntry", Description: "One entry of a task's transcript, by its number."},
-	// Model providers and models, which an organization adds for its agents to run on.
+	// Model providers, which an organization adds, and their models, which the installation's catalog lists.
 	{Name: "list_model_providers", Operation: "listModelProviders", Description: "The model providers an organization added, by name, and those the installation knows."},
 	{Name: "get_model_provider", Operation: "getModelProvider", Description: "A model provider an organization added."},
 	{Name: "set_model_provider", Operation: "setModelProvider",
 		Description: "Adds a provider the installation knows to an organization, with the organization secret that holds its API key, with ifNoneMatch *; or names another secret for it, with ifMatch its etag. Takes org.manage."},
 	{Name: "remove_model_provider", Operation: "removeModelProvider",
 		Description: "Removes a model provider from an organization while no agent runs on it; takes org.manage. ifMatch is the provider's etag."},
-	{Name: "list_models", Operation: "listModels", Description: "An organization's models, by provider and name, each with what it costs and the agents on it."},
-	{Name: "get_model", Operation: "getModel", Description: "One of an organization's models, with what it costs and the agents on it."},
+	{Name: "list_models", Operation: "listModels",
+		Description: "An organization's models, by provider and name: those the installation's catalog lists of the providers it added, each with its prices, limits, retirement day, the agents on it and whether it is the default."},
+	{Name: "get_model", Operation: "getModel", Description: "One of an organization's models, with its prices, limits, retirement day and the agents on it."},
 	{Name: "set_model", Operation: "setModel",
-		Description: "Adds a model of an added provider to an organization's models, with what it costs, with ifNoneMatch *; or changes one, such as making it the default, with ifMatch its etag. Takes org.manage."},
-	{Name: "remove_model", Operation: "removeModel",
-		Description: "Removes one of an organization's models while no agent runs on it; takes org.manage. ifMatch is the model's etag."},
+		Description: "Makes one of an organization's models its default, which a new agent starts on, or stops it being so; the catalog sets its prices. Takes org.manage. ifMatch is the model's etag."},
 }
 
 // artifactTools read and write an organization's artifacts, documents, diagrams and pages kept in versions, and who

@@ -146,9 +146,9 @@ WHERE org_id = @org_id AND number = @number AND state IN ('queued', 'running', '
 RETURNING *;
 
 -- RepositoryAgents lists the agents a repository's main /cobranch.yaml declares or declared, the retired ones too,
--- with their usernames.
+-- with their usernames and the models they run on.
 -- name: RepositoryAgents :many
-SELECT a.principal_id, a.name, a.retired_at, p.username FROM agents a JOIN principals p ON p.id = a.principal_id
+SELECT a.principal_id, a.name, a.retired_at, p.username, a.provider, a.model FROM agents a JOIN principals p ON p.id = a.principal_id
 WHERE a.repo_id = @repo_id ORDER BY a.name;
 
 -- InsertRepositoryAgent records an agent a repository's main /cobranch.yaml declares, on a model or on none.
@@ -186,10 +186,14 @@ UPDATE agent_tasks SET state = 'cancelled', ended_at = now(), reason = @reason
 WHERE agent_id = ANY (@ids::uuid[]) AND state IN ('queued', 'running', 'waiting')
 RETURNING id, number;
 
--- HasModel reports whether the organization has the model of the provider.
--- name: HasModel :one
-SELECT EXISTS (SELECT 1 FROM models WHERE org_id = @org_id AND provider = @provider AND model = @model);
+-- PickableModel reports whether an agent of the organization may newly run on the model of the provider: the catalog
+-- lists it, and the organization has the provider.
+-- name: PickableModel :one
+SELECT EXISTS (SELECT FROM model_catalog c JOIN model_providers p ON p.org_id = @org_id AND p.provider = c.provider
+    WHERE c.provider = @provider AND c.model = @model AND c.listed);
 
--- DefaultModel finds the organization's default model.
+-- DefaultModel finds the organization's default model, when the catalog lists it and the organization has its provider.
 -- name: DefaultModel :one
-SELECT provider, model FROM models WHERE org_id = @org_id AND is_default;
+SELECT c.provider, c.model FROM organizations o JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider
+    JOIN model_catalog c ON c.provider = o.default_provider AND c.model = o.default_model AND c.listed
+WHERE o.id = @org_id;

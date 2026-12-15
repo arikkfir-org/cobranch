@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/agents"
@@ -32,18 +33,43 @@ func nullUSD(u agents.USD) *int64 {
 	return &v
 }
 
-// model is the domain's view of a models row, with its creator's name and username and the agents on it.
-func model(m queries.Model, creator, creatorUsername *string, on []agents.Principal) agents.Model {
-	out := agents.Model{OrgID: m.OrgID, Provider: m.Provider, Name: m.Model, InputPrice: agents.USD(m.InputPrice),
-		OutputPrice: agents.USD(m.OutputPrice), Default: m.IsDefault, Agents: on, CreatedAt: m.CreatedAt,
-		UpdatedAt: m.UpdatedAt, Version: m.Version}
+// orgModelRow is a model of the catalog as an organization's models list it: its row's fields, read by Models and
+// Model alike.
+type orgModelRow struct {
+	Provider, Model                 string
+	Prices                          []byte
+	MaxInputTokens, MaxOutputTokens *int64
+	DeprecationDate                 pgtype.Date
+	Listed                          bool
+	UpdatedAt                       time.Time
+	Version                         int64
+	IsDefault                       bool
+}
+
+// model is the domain's view of a model of the catalog as the organization's models list it, with the agents on it.
+func model(orgID uuid.UUID, m orgModelRow, on []agents.Principal) (agents.Model, error) {
+	prices, err := agents.ParsePrices(m.Prices)
+	if err != nil {
+		return agents.Model{}, fmt.Errorf("reading model %s of %s's prices: %w", m.Model, m.Provider, err)
+	}
+	out := agents.Model{OrgID: orgID, Provider: m.Provider, Name: m.Model, Prices: prices.List(m.Provider),
+		MaxInputTokens: derefInt64(m.MaxInputTokens), MaxOutputTokens: derefInt64(m.MaxOutputTokens), Listed: m.Listed,
+		IsDefault: m.IsDefault, Agents: on, UpdatedAt: m.UpdatedAt, Version: m.Version}
+	if m.DeprecationDate.Valid {
+		out.DeprecationDate = m.DeprecationDate.Time
+	}
 	if out.Agents == nil {
 		out.Agents = []agents.Principal{}
 	}
-	if m.CreatedBy != nil && creator != nil {
-		out.CreatedBy = &agents.Principal{ID: *m.CreatedBy, DisplayName: *creator, Username: orEmpty(creatorUsername)}
+	return out, nil
+}
+
+// derefInt64 is the number p points to, or 0 for none.
+func derefInt64(p *int64) int64 {
+	if p == nil {
+		return 0
 	}
-	return out
+	return *p
 }
 
 // modelKey names one of an organization's models among the others.
@@ -63,29 +89,36 @@ func modelAgents(ctx context.Context, q *queries.Queries, orgID uuid.UUID) (map[
 	return out, nil
 }
 
-// Models lists the organization's models by provider and name, each with the agents on it (agents.Store).
+// Models lists the catalog's models of the providers the organization connected, by provider and name, each with the
+// agents on it: those the catalog lists, and those it no longer does that the organization's agents run on
+// (agents.Store).
 func (s *AgentStore) Models(ctx context.Context, orgID uuid.UUID) ([]agents.Model, error) {
-	rows, err := s.db.In(orgID).Models(ctx, orgID)
+	q := s.db.In(orgID).Queries
+	rows, err := q.Models(ctx, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the models: %w", err)
 	}
-	on, err := modelAgents(ctx, s.db.In(orgID).Queries, orgID)
+	on, err := modelAgents(ctx, q, orgID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]agents.Model, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, model(r.Model, r.CreatorName, r.CreatorUsername, on[modelKey{r.Model.Provider, r.Model.Model}]))
+		m, err := model(orgID, orgModelRow(r), on[modelKey{r.Provider, r.Model}])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
 	}
 	return out, nil
 }
 
-// Model finds one of the organization's models, with the agents on it (agents.Store).
+// Model finds one of the models Models lists, with the agents on it (agents.Store).
 func (s *AgentStore) Model(ctx context.Context, orgID uuid.UUID, provider, name string) (agents.Model, error) {
 	return findModel(ctx, s.db.In(orgID).Queries, orgID, provider, name)
 }
 
-// findModel finds one of the organization's models, with the agents on it.
+// findModel finds one of the models Models lists, with the agents on it.
 func findModel(ctx context.Context, q *queries.Queries, orgID uuid.UUID, provider, name string) (agents.Model, error) {
 	r, err := q.Model(ctx, orgID, provider, name)
 	if err != nil {
@@ -95,102 +128,49 @@ func findModel(ctx context.Context, q *queries.Queries, orgID uuid.UUID, provide
 	if err != nil {
 		return agents.Model{}, err
 	}
-	return model(r.Model, r.CreatorName, r.CreatorUsername, on[modelKey{provider, name}]), nil
+	return model(orgID, orgModelRow(r), on[modelKey{provider, name}])
 }
 
-// PutModel adds a model of a provider the organization added to its models for actor, or changes one of them under
-// its row's lock, as the version says: agents.NoVersion only adds, agents.AnyVersion only changes, and any other
-// version changes it at that version; agents.ErrChanged otherwise, and a validation error for a provider the
-// organization hasn't added. Making it the default makes the one before it no longer so (agents.Store).
-func (s *AgentStore) PutModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, in agents.ModelInput, version int64) (agents.Model, bool, error) {
+// SetDefaultModel makes one of the models Models lists the organization's default for actor, or leaves it with none
+// if the model is its default and isDefault is false, at the model's version or at any version for agents.AnyVersion,
+// holding the catalog against a sync meanwhile; agents.ErrChanged, and a validation error for a model the catalog no
+// longer lists made the default (agents.Store).
+func (s *AgentStore) SetDefaultModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, isDefault bool, version int64) (agents.Model, error) {
 	var out agents.Model
-	var created bool
-	err := s.db.In(orgID).Transact(ctx, "setting the model", actor, func(ctx context.Context, q *queries.Queries) error {
-		if _, err := q.ShareModelProvider(ctx, orgID, provider); errors.Is(err, pgx.ErrNoRows) {
-			return &orgs.ValidationError{Field: "provider", Code: "model.provider_invalid", Message: "the organization hasn't added this provider"}
-		} else if err != nil {
-			return fmt.Errorf("holding model provider %s: %w", provider, err)
+	err := s.db.In(orgID).Transact(ctx, "setting the default model", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.ShareModelCatalog(ctx); err != nil {
+			return fmt.Errorf("holding the model catalog: %w", err)
 		}
-		if in.Default {
-			// One default at a time, which the index on it holds even within the transaction.
-			if err := q.UnsetDefaultModel(ctx, orgID, provider, name); err != nil {
-				return fmt.Errorf("unsetting the default model: %w", err)
-			}
-		}
-		var err error
-		if created, err = putModel(ctx, q, actor, orgID, provider, name, in, version); err != nil {
+		m, err := findModel(ctx, q, orgID, provider, name)
+		switch {
+		case err != nil:
 			return err
+		case version >= 0 && version != m.Version:
+			return agents.ErrChanged
+		case isDefault && !m.Listed:
+			return &orgs.ValidationError{Field: "isDefault", Code: "model.unlisted",
+				Message: "the catalog no longer lists this model, so no new agent may start on it"}
+		case isDefault:
+			err = q.SetDefaultModel(ctx, &provider, &name, orgID)
+		default:
+			err = q.UnsetDefaultModel(ctx, orgID, &provider, &name)
 		}
-		kind := map[bool]string{true: "model.added", false: "model.changed"}[created]
-		details := map[string]any{"provider": provider, "model": name, "inputPrice": in.InputPrice.String(),
-			"outputPrice": in.OutputPrice.String(), "default": in.Default}
-		if err := orgEvent(ctx, q, &orgID, actor, kind, orgID, details); err != nil {
+		if err != nil {
+			return fmt.Errorf("setting the default model to %s of %s: %w", name, provider, err)
+		}
+		details := map[string]any{"provider": provider, "model": name, "isDefault": isDefault}
+		if err := orgEvent(ctx, q, &orgID, actor, "model.default_set", orgID, details); err != nil {
 			return err
 		}
 		out, err = findModel(ctx, q, orgID, provider, name)
 		return err
 	})
-	return out, created, err
+	return out, err
 }
 
-// putModel adds the model or changes it, as PutModel's version says, and answers whether it added it.
-func putModel(ctx context.Context, q *queries.Queries, actor, orgID uuid.UUID, provider, name string, in agents.ModelInput, version int64) (bool, error) {
-	if version == agents.NoVersion {
-		addedCount, err := q.InsertModel(ctx, queries.InsertModelParams{OrgID: orgID, Provider: provider, Model: name,
-			InputPrice: int64(in.InputPrice), OutputPrice: int64(in.OutputPrice), IsDefault: in.Default, CreatedBy: &actor})
-		switch {
-		case err != nil:
-			return false, fmt.Errorf("adding model %s of %s: %w", name, provider, err)
-		case addedCount == 0:
-			return false, agents.ErrChanged
-		}
-		return true, nil
-	}
-	at, err := q.LockModel(ctx, orgID, provider, name)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return false, agents.ErrChanged
-	case err != nil:
-		return false, fmt.Errorf("locking model %s of %s: %w", name, provider, err)
-	case version > 0 && version != at:
-		return false, agents.ErrChanged
-	}
-	err = q.UpdateModel(ctx, queries.UpdateModelParams{InputPrice: int64(in.InputPrice), OutputPrice: int64(in.OutputPrice),
-		IsDefault: in.Default, OrgID: orgID, Provider: provider, Model: name})
-	if err != nil {
-		return false, fmt.Errorf("changing model %s of %s: %w", name, provider, err)
-	}
-	return false, nil
-}
-
-// RemoveModel removes one of the organization's models for actor under its row's lock, at version or at any version
-// for agents.AnyVersion; agents.ErrChanged, agents.ErrModelInUse while agents run on it (agents.Store).
-func (s *AgentStore) RemoveModel(ctx context.Context, actor, orgID uuid.UUID, provider, name string, version int64) error {
-	return s.db.In(orgID).Transact(ctx, "removing the model", actor, func(ctx context.Context, q *queries.Queries) error {
-		at, err := q.LockModel(ctx, orgID, provider, name)
-		switch {
-		case err != nil:
-			return fmt.Errorf("locking model %s of %s: %w", name, provider, notFound(err))
-		case version >= 0 && version != at:
-			return agents.ErrChanged
-		}
-		using, err := q.ModelAgentCount(ctx, orgID, &provider, &name)
-		switch {
-		case err != nil:
-			return fmt.Errorf("counting the agents on model %s of %s: %w", name, provider, err)
-		case using > 0:
-			return agents.ErrModelInUse
-		}
-		if err := q.DeleteModel(ctx, orgID, provider, name); err != nil {
-			return fmt.Errorf("removing model %s of %s: %w", name, provider, err)
-		}
-		return orgEvent(ctx, q, &orgID, actor, "model.removed", orgID, map[string]any{"provider": provider, "model": name})
-	})
-}
-
-// RecordSpend records a call of a task's model under the task's lock, priced at its organization's prices for the
-// reported model of its agent's provider, or for its agent's model when it has none for that one, each kind of token
-// at its own price, now, and answers what the task spent. A task that reaches its agent's cap ends Failed, saying so, and a
+// RecordSpend records a call of a task's model under the task's lock, priced at the catalog's prices for the reported
+// model of its agent's provider, or for its agent's model when it has none for that one, each kind of token at its own
+// price, now, and answers what the task spent. A task that reaches its agent's cap ends Failed, saying so, and a
 // report that repeats an ID records nothing; agents.ErrEnded for a task that has ended (agents.Store).
 func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents.Usage) (agents.Spend, error) {
 	var out agents.Spend
@@ -238,17 +218,24 @@ func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents
 	return out, err
 }
 
-// spendPrices answers the prices of the organization's model that the task's call asked, of its agent's provider, or
-// its agent's model's when the organization has none for that one; none when it has neither.
+// spendPrices answers the catalog's prices of the model the task's call asked, of its agent's provider, or its agent's
+// model's when the catalog has none for that one; none when it has neither.
 func spendPrices(ctx context.Context, q *queries.Queries, t queries.LockSpendingTaskRow, provider, askedModel string) (agents.Prices, error) {
-	p, err := q.ModelPrices(ctx, t.OrgID, provider, askedModel)
+	raw, err := q.CatalogPrices(ctx, provider, askedModel)
 	switch {
-	case err == nil:
-		return agents.PricesPerMillion(agents.USD(p.InputPrice), agents.USD(p.OutputPrice)), nil
-	case !errors.Is(err, pgx.ErrNoRows):
+	case errors.Is(err, pgx.ErrNoRows):
+		raw = t.ModelPrices
+	case err != nil:
 		return agents.Prices{}, fmt.Errorf("pricing model %s of %s: %w", askedModel, provider, err)
 	}
-	return agents.PricesPerMillion(usd(t.InputPrice), usd(t.OutputPrice)), nil
+	if raw == nil {
+		return agents.Prices{}, nil
+	}
+	prices, err := agents.ParsePrices(raw)
+	if err != nil {
+		return agents.Prices{}, fmt.Errorf("reading the prices of the model of task %d: %w", t.Number, err)
+	}
+	return prices, nil
 }
 
 // failTask ends a task that hasn't ended Failed, for reason, appends the change to its transcript, which no harness

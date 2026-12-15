@@ -189,3 +189,31 @@ func TestParsePrices(t *testing.T) {
 		}
 	}
 }
+
+func TestPricesList(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		prices agents.Prices
+		want   agents.ListPrices
+	}{
+		{name: "each kind its own", prices: parsed(t, everyKind),
+			want: agents.ListPrices{Input: 3_000_000, CacheRead: 300_000, CacheWrite: 3_750_000, Output: 15_000_000}},
+		{name: "a cache's at fresh input's", prices: parsed(t, catalogEntry),
+			want: agents.ListPrices{Input: 3_000_000, CacheRead: 3_000_000, CacheWrite: 3_000_000, Output: 15_000_000}},
+		{name: "short of every tier", prices: parsed(t, tiers), want: agents.ListPrices{Input: 1_000_000, CacheRead: 100_000,
+			CacheWrite: 1_250_000, Output: 10_000_000}},
+		{name: "at peak", prices: parsed(t, offPeak), want: agents.ListPrices{Input: 2_000_000, CacheRead: 200_000, CacheWrite: 2_000_000,
+			Output: 4_000_000}},
+		{name: "a part of a millionth rounds up", prices: parsed(t, `{"input_cost_per_token": 1e-13, "output_cost_per_token": 0}`),
+			want: agents.ListPrices{Input: 1, CacheRead: 1, CacheWrite: 1}},
+		{name: "as listed", prices: agents.PricesPerMillion(agents.ListPrices{Input: 2, CacheWrite: 5, Output: 9}),
+			want: agents.ListPrices{Input: 2, CacheRead: 2, CacheWrite: 5, Output: 9}},
+		{name: "none", want: agents.ListPrices{}},
+	}
+	for _, tt := range tests {
+		if got := tt.prices.List("anthropic"); got != tt.want {
+			t.Errorf("%s: List() = %+v, want %+v", tt.name, got, tt.want)
+		}
+	}
+}

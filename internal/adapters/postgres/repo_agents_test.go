@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // checkerFile declares website's checker, on Acme's opus in an image of its own.
@@ -53,7 +54,7 @@ func (f *agentFixture) mainTo(t *testing.T, old, sha, file string) git.Push {
 	return p
 }
 
-// addModels gives Acme Anthropic's opus and haiku, its default.
+// addModels connects Anthropic to Acme, with the catalog listing its opus and haiku, Acme's default.
 func (f *agentFixture) addModels(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
@@ -61,13 +62,9 @@ func (f *agentFixture) addModels(t *testing.T) {
 	if _, _, err := f.a.SetModelProvider(ctx, f.olivia, f.acme.ID, "anthropic", key, agents.NoVersion); err != nil {
 		t.Fatal(err)
 	}
-	for _, m := range []struct {
-		name string
-		def  bool
-	}{{"opus", false}, {"haiku", true}} {
-		if _, _, err := f.a.PutModel(ctx, f.olivia, f.acme.ID, "anthropic", m.name, agents.ModelInput{Default: m.def}, agents.NoVersion); err != nil {
-			t.Fatal(err)
-		}
+	catalogued(t, f.pool, listed("anthropic", "opus", 5_000_000, 25_000_000), listed("anthropic", "haiku", 1_000_000, 5_000_000))
+	if _, err := f.a.SetDefaultModel(ctx, f.olivia, f.acme.ID, "anthropic", "haiku", true, agents.AnyVersion); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -109,7 +106,8 @@ func TestGitStoreSyncsRepositoryAgents(t *testing.T) {
 		{name: "a ceiling that names no role", push: f.mainTo(t, f.shaD, shaB, "repository:\n  jobs:\n    ceiling: Nobody\n"+agentsFile),
 			refused: "/cobranch.yaml: line 5: repository.jobs.ceiling names no repository role, Nobody, which the agents stay within"},
 		{name: "a model Acme doesn't have", push: f.mainTo(t, f.shaD, shaB, strings.Replace(agentsFile, "anthropic/opus", "anthropic/mythos", 1)),
-			refused: "/cobranch.yaml: line 2: agent checker runs on anthropic/mythos, which isn't one of the organization's models"},
+			refused: "/cobranch.yaml: line 2: agent checker runs on anthropic/mythos, which isn't one of the organization's models: " +
+				"the installation's catalog lists no such model of a provider the organization added"},
 		{name: "main drops writer", push: f.mainTo(t, f.shaD, shaB, checkerFile), want: retired},
 		{name: "main declares writer again", push: f.mainTo(t, shaB, f.shaD, agentsFile), want: both},
 		{name: "main drops the file", push: f.mainTo(t, f.shaD, shaB, ""),
@@ -137,9 +135,37 @@ func TestGitStoreSyncsRepositoryAgents(t *testing.T) {
 			t.Errorf("%s: writer is %s, want the same principal, %s", s.name, id, writer)
 		}
 	}
-	// Retired, checker no longer holds opus in use.
-	if err := f.a.RemoveModel(ctx, f.olivia, f.acme.ID, "anthropic", "opus", agents.AnyVersion); err != nil {
-		t.Errorf("RemoveModel(opus) once its agent is retired = %v, want nil", err)
+	// Retired, checker no longer runs on opus, so a catalog that drops it drops it.
+	catalogued(t, f.pool, listed("anthropic", "haiku", 1_000_000, 5_000_000))
+	if _, err := f.a.Model(ctx, f.acme.ID, "anthropic", "opus"); !errors.Is(err, orgs.ErrNotFound) {
+		t.Errorf("Model(opus) once its agent is retired and the catalog drops it = %v, want %v", err, orgs.ErrNotFound)
+	}
+}
+
+// TestGitStoreKeepsAnAgentOnAnUnlistedModel checks that a repository's agent stays on a model the catalog no longer
+// lists, while no agent newly runs on it.
+func TestGitStoreKeepsAnAgentOnAnUnlistedModel(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	f.addModels(t)
+	if err := f.g.Record(ctx, f.mainTo(t, f.shaD, shaB, agentsFile)); err != nil {
+		t.Fatal(err)
+	}
+	catalogued(t, f.pool, listed("anthropic", "haiku", 1_000_000, 5_000_000))
+	if err := f.g.Record(ctx, f.mainTo(t, shaB, f.shaD, strings.Replace(agentsFile, "python:3.14.0", "python:3.14.1", 1))); err != nil {
+		t.Errorf("Record() of checker, still on opus, once the catalog no longer lists it = %v, want nil", err)
+	}
+	want := []string{"checker website python:3.14.1 anthropic/opus annotations.write,repo.read line 2", "writer website  anthropic/haiku messages.post,repo.read line 6"}
+	if got := f.repoAgents(t); !slices.Equal(got, want) {
+		t.Errorf("agents = %q, want %q", got, want)
+	}
+	var refused *git.RefusedError
+	moved := agentsFile + "    model: anthropic/opus\n"
+	if err := f.g.Record(ctx, f.mainTo(t, f.shaD, shaB, moved)); !errors.As(err, &refused) ||
+		refused.Message != "/cobranch.yaml: line 6: agent writer runs on anthropic/opus, which isn't one of the organization's models: "+
+			"the installation's catalog lists no such model of a provider the organization added" {
+		t.Errorf("Record() of writer moved to opus once the catalog no longer lists it = %v, want refused", err)
 	}
 }
 

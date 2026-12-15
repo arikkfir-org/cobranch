@@ -66,8 +66,8 @@ func TestMonthIn(t *testing.T) {
 func spendFixture(t *testing.T) (f *fixture, scout, quill agents.Agent, tasks map[string]agents.Task) {
 	t.Helper()
 	f = newFixture(t)
-	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "a-model", InputPrice: 3_000_000, OutputPrice: 15_000_000})
-	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "b-model", InputPrice: 1_000_000, OutputPrice: 5_000_000})
+	f.priced(t, agents.Model{Name: "a-model", Prices: agents.ListPrices{Input: 3_000_000, Output: 15_000_000}},
+		agents.Model{Name: "b-model", Prices: agents.ListPrices{Input: 1_000_000, Output: 5_000_000}})
 	scout = f.store.AddAgent(agents.Agent{OrgID: f.org, Name: "Scout", Provider: "anthropic", Model: "a-model", Cap: 1_000_000})
 	quill = f.store.AddAgent(agents.Agent{OrgID: f.org, Name: "Quill", Provider: "anthropic", Model: "b-model"})
 	tasks = map[string]agents.Task{}
@@ -149,7 +149,7 @@ func TestSpend(t *testing.T) {
 func TestSpendHidesPrivateTasks(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "a-model", InputPrice: 3_000_000, OutputPrice: 15_000_000})
+	f.priced(t, agents.Model{Name: "a-model", Prices: agents.ListPrices{Input: 3_000_000, Output: 15_000_000}})
 	scout := f.store.AddAgent(agents.Agent{OrgID: f.org, Name: "Scout", Provider: "anthropic", Model: "a-model"})
 	spend := func(task agents.Task, input int64) {
 		f.store.SetState(f.org, task.Number, agents.TaskRunning)
