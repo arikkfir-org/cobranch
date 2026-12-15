@@ -140,13 +140,16 @@ func TestRunServer(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			addr := startServer(t, tt.api)
-			if status, body := waitReady(t, addr, func(status int) bool { return status != 0 }); status != 503 || body != "not ready: schema\n" {
+			// A database ping can time out while CI's database server is busy: the server is still unmigrated once the
+			// schema alone fails.
+			schemaAlone := func(status int, body string) bool { return status == 503 && body == "not ready: schema\n" }
+			if status, body := waitReady(t, addr, schemaAlone); !schemaAlone(status, body) {
 				t.Fatalf("/readyz before cobranch migrate = %d %q, want 503 for the schema alone", status, body)
 			}
 			if err := runMigrate(context.Background(), io.Discard); err != nil {
 				t.Fatalf("runMigrate() = %v", err)
 			}
-			if status, body := waitReady(t, addr, func(status int) bool { return status == 200 }); status != 200 {
+			if status, body := waitReady(t, addr, func(status int, _ string) bool { return status == 200 }); status != 200 {
 				t.Fatalf("/readyz after cobranch migrate = %d %q, want 200", status, body)
 			}
 			for _, r := range tt.requests {
@@ -177,14 +180,14 @@ func startServer(t *testing.T, a api) string {
 	return addr
 }
 
-// waitReady asks the server at addr for /readyz until done accepts its status, for up to 30 seconds, and returns its
-// last answer.
-func waitReady(t *testing.T, addr string, done func(status int) bool) (int, string) {
+// waitReady asks the server at addr for /readyz until done accepts its status and body, for up to 30 seconds, and
+// returns its last answer.
+func waitReady(t *testing.T, addr string, done func(status int, body string) bool) (int, string) {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		status, body := get(addr, "GET", "/readyz", "")
-		if done(status) || time.Now().After(deadline) {
+		if done(status, body) || time.Now().After(deadline) {
 			return status, body
 		}
 		time.Sleep(100 * time.Millisecond)
