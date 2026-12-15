@@ -174,7 +174,7 @@ Console draws them from its export.
 | Component | What it is | Where |
 | --- | --- | --- |
 | [Brand/Logo](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=11-395) | The mark (28 px) and the wordmark, Inter Semi Bold 17 px | The sidebar, sign-in and the Console's cards |
-| [Brand/Mark small](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=73-594) | The branch graph in a 16 px ink square, a 1.5 px stroke | Below 24 px, and the favicon |
+| [Brand/Mark small](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=73-594) | The branch graph in a 16 px ink square, a 1.5 px stroke | Below 24 px, the favicon and the MCP server's icon |
 | [Brand/Credit](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=11-403) | "Cobranch is a Kfirs project" | The foot of the sidebar |
 
 ## Layout

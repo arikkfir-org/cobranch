@@ -5,6 +5,8 @@
 package mcpserver
 
 import (
+	_ "embed"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -20,6 +22,20 @@ import (
 // name is what the server calls itself to its clients.
 const name = "cobranch"
 
+// iconPNG is Cobranch's small mark, the favicon, at 128 pixels square in its light colours: the icon clients such as
+// Claude show for the server. Claude takes only an inline PNG or JPEG of 64 to 128 pixels and under 10 KB, and fetches
+// no URL.
+//
+//go:embed icon.png
+var iconPNG []byte
+
+// icons are the icons the server shows its clients: iconPNG, as a data: URL.
+var icons = []mcp.Icon{{
+	Source:   "data:image/png;base64," + base64.StdEncoding.EncodeToString(iconPNG),
+	MIMEType: "image/png",
+	Sizes:    []string{"128x128"},
+}}
+
 // NewHandler serves the Model Context Protocol over HTTP for a server built as version: every tool of Tools, each
 // calling the REST API at restURL through client with the request's own bearer credential, which it checks first,
 // and with adminURL, where the server reaches the Admin server, the Back-office's tools, which call the Admin API
@@ -32,7 +48,7 @@ func NewHandler(version string, restURL, adminURL, gitURL *url.URL, oauth OAuth,
 		return nil, err
 	}
 	api := caller{baseURL: restURL.JoinPath("v1"), client: client}
-	server := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Cobranch", Version: version}, &mcp.ServerOptions{Instructions: instructions(gitURL)})
+	server := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Cobranch", Version: version, Icons: icons}, &mcp.ServerOptions{Instructions: instructions(gitURL)})
 	for _, bound := range tools {
 		server.AddTool(bound.describe(), bound.handler(api))
 	}

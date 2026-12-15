@@ -1,7 +1,7 @@
 // The design system's marks, drawn as Figma draws them (components Brand/Logo and Brand/Mark small) in the theme's
 // colours: the mark, an ink square with a person and an agent on one trunk, for 24px and up; the logo, the mark with
-// the wordmark beside it; and the small mark, the branch graph, for 16px and as the favicon (index.html). A change to
-// a mark starts in Figma and is exported here.
+// the wordmark beside it; and the small mark, the branch graph, for 16px and as the favicon (favicon.svg, favicon.ico).
+// A change to a mark starts in Figma and is exported here.
 
 const ns = "http://www.w3.org/2000/svg";
 const ground = "fill:var(--color-bg-inverse)";

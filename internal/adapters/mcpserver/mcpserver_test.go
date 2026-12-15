@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	_ "image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -218,6 +220,65 @@ func TestInstructionsSayToWriteCodeWithGit(t *testing.T) {
 			}
 			if tt.absent != "" && strings.Contains(got, tt.absent) {
 				t.Errorf("instructions = %q, want them without %q", got, tt.absent)
+			}
+		})
+	}
+}
+
+func TestServerShowsItsIcon(t *testing.T) {
+	t.Parallel()
+	_, endpoint := serve(t, "")
+	info := connect(t, endpoint, auth.NewSecret(auth.PrefixAPIKey)).InitializeResult().ServerInfo
+	if len(info.Icons) != 1 {
+		t.Fatalf("serverInfo.icons = %v, want one icon", info.Icons)
+	}
+	icon := info.Icons[0]
+	const prefix = "data:image/png;base64,"
+	data, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(icon.Source, prefix))
+	if err != nil {
+		t.Fatalf("the icon's src isn't base64 after %q: %v", prefix, err)
+	}
+	encodedInfo, err := json.Marshal(info)
+	if err != nil {
+		t.Fatalf("Marshal(serverInfo) = %v", err)
+	}
+	// What Claude takes as a server's icon: an inline PNG or JPEG of 64 to 128 pixels and under 10 KB, in a serverInfo
+	// of about 16,000 characters at most, beyond which it drops all of it.
+	tests := []struct {
+		name  string
+		check func() error
+	}{
+		{name: "an inline PNG", check: func() error {
+			if !strings.HasPrefix(icon.Source, prefix) || icon.MIMEType != "image/png" {
+				return fmt.Errorf("src starts %.30q and mimeType is %q, want %q and image/png", icon.Source, icon.MIMEType, prefix)
+			}
+			return nil
+		}},
+		{name: "128 pixels square, as it says", check: func() error {
+			config, format, err := image.DecodeConfig(strings.NewReader(string(data)))
+			if err != nil || format != "png" || config.Width != 128 || config.Height != 128 || !slices.Equal(icon.Sizes, []string{"128x128"}) {
+				return fmt.Errorf("decoded as %s %dx%d (%v), sizes %v, want a 128x128 PNG", format, config.Width, config.Height, err, icon.Sizes)
+			}
+			return nil
+		}},
+		{name: "under 10 KB", check: func() error {
+			if len(data) >= 10_000 {
+				return fmt.Errorf("the icon takes %d bytes", len(data))
+			}
+			return nil
+		}},
+		{name: "in a serverInfo Claude keeps", check: func() error {
+			if len(encodedInfo) > 16_000 {
+				return fmt.Errorf("serverInfo takes %d characters", len(encodedInfo))
+			}
+			return nil
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if err := tt.check(); err != nil {
+				t.Error(err)
 			}
 		})
 	}
