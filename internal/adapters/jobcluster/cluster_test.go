@@ -525,6 +525,27 @@ func TestNamespacesAndDrop(t *testing.T) {
 	}
 }
 
+// TestRenderWithoutCheckout starts a delivery's pod that checks nothing out, as a Helm root's that uninstalls its
+// release does: its command alone, with no init container.
+func TestRenderWithoutCheckout(t *testing.T) {
+	ctx := context.Background()
+	delivery := uuid.MustParse("0193a8c0-0000-7000-8000-0000000000de")
+	client := fake.NewClientset()
+	c := New(client, config())
+	args := []string{"release", "--uninstall", "--root", "web"}
+	if err := c.StartRender(ctx, deliverer.Render{ID: delivery, OrgID: org, Args: args, Env: map[string]string{"COBRANCH_TOKEN": "cbd_token"},
+		MaskedValues: []string{"cbd_token"}, Timeout: 15 * time.Minute}); err != nil {
+		t.Fatalf("StartRender() = %v", err)
+	}
+	pod, err := client.CoreV1().Pods(ns).Get(ctx, "render-"+delivery.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := pod.Spec; len(s.InitContainers) != 0 || len(s.Containers) != 1 || !slices.Equal(s.Containers[0].Args, args) || *s.ActiveDeadlineSeconds != 900 {
+		t.Errorf("pod = %+v, want its command alone, nothing checked out", s)
+	}
+}
+
 // TestRenders starts a delivery's render pod beside a run's, and lists, reads and removes each apart from the other:
 // the runs never see a render pod, nor the renders a run's.
 func TestRenders(t *testing.T) {
@@ -537,7 +558,7 @@ func TestRenders(t *testing.T) {
 	if err := c.Start(ctx, launch(nil)); err != nil {
 		t.Fatalf("Start() = %v", err)
 	}
-	render := deliverer.Render{ID: delivery, OrgID: org, Args: []string{"--target", "preview"},
+	render := deliverer.Render{ID: delivery, OrgID: org, Args: []string{"render", "--target", "preview"}, Checkout: true,
 		Env: map[string]string{"COBRANCH_TOKEN": "cbd_token", "COBRANCH_UPLOAD_URL": "http://rest/v1/…"}, MaskedValues: []string{"cbd_token"},
 		Timeout: 10 * time.Minute}
 	if err := c.StartRender(ctx, render); err != nil {

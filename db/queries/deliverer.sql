@@ -86,9 +86,13 @@ UPDATE deliveries SET roots_planned = true WHERE id = @id;
 -- name: DeleteDeliveryRoots :exec
 DELETE FROM delivery_roots WHERE delivery_id = @delivery_id;
 
+-- InsertDeliveryRoot records one root a claim planned; a Helm root with its release, the release's namespace, how
+-- long Helm waits for it, and whether the commit dropped it, so that the delivery uninstalls it.
 -- name: InsertDeliveryRoot :exec
-INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, depends_on)
-VALUES (@id, @delivery_id, @org_id, @name, @kind, @position, @depends_on);
+INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, depends_on, release_name, release_namespace, timeout_seconds,
+    dropped)
+VALUES (@id, @delivery_id, @org_id, @name, @kind, @position, @depends_on, sqlc.narg('release_name'), sqlc.narg('release_namespace'),
+    sqlc.narg('timeout_seconds'), @dropped);
 
 -- HoldDeliveryRoots holds a rendering delivery whose roots are planned for a controller until lease_until, once no
 -- controller holds it, and answers what ClaimDelivery does; no row when it no longer renders or a controller holds it.
@@ -104,11 +108,44 @@ RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesc
 -- name: ReleaseDeliveryRoots :exec
 UPDATE deliveries SET lease_until = NULL WHERE id = @id AND state = 'rendering';
 
--- DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in.
+-- DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in and, for
+-- a Helm root, its release and what its pod reported of it.
 -- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
-    coalesce(started_at, now())::timestamptz AS started_at
+    coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position;
+
+-- ReportDeliveryRelease keeps what a Helm root's pod reported of its release, over what it reported before, while the
+-- root runs and its delivery renders or its teardown deletes: no row otherwise. A root still waiting runs too, as its
+-- pod may report before the controller marks it running.
+-- name: ReportDeliveryRelease :execrows
+UPDATE delivery_roots r SET report = @report::jsonb
+FROM deliveries d
+WHERE r.delivery_id = @delivery_id AND r.name = @name AND r.kind = 'helm' AND r.state IN ('waiting', 'running')
+  AND d.id = r.delivery_id AND d.state IN ('queued', 'rendering', 'deleting');
+
+-- EnvironmentReleases lists the Helm releases an environment holds.
+-- name: EnvironmentReleases :many
+SELECT * FROM environment_releases WHERE environment_id = $1 ORDER BY namespace, name;
+
+-- UpsertEnvironmentRelease records a release an environment holds as a delivery installed or upgraded it.
+-- name: UpsertEnvironmentRelease :exec
+INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds,
+    delivery_id)
+VALUES (@environment_id, @org_id, @namespace, @name, @root, @revision, @chart_digest, @values_digest, @timeout_seconds, @delivery_id)
+ON CONFLICT (environment_id, namespace, name) DO UPDATE SET root = excluded.root, revision = excluded.revision,
+    chart_digest = excluded.chart_digest, values_digest = excluded.values_digest, timeout_seconds = excluded.timeout_seconds,
+    delivery_id = excluded.delivery_id;
+
+-- DeleteEnvironmentRelease forgets a release an environment no longer holds.
+-- name: DeleteEnvironmentRelease :exec
+DELETE FROM environment_releases WHERE environment_id = @environment_id AND namespace = @namespace AND name = @name;
+
+-- DeliveryReleaseReports lists what a delivery's Helm roots' pods reported of their releases, in the order it planned
+-- them.
+-- name: DeliveryReleaseReports :many
+SELECT name, release_name, release_namespace, dropped, report FROM delivery_roots
+WHERE delivery_id = $1 AND kind = 'helm' AND report IS NOT NULL ORDER BY position;
 
 -- StartDeliveryRoot marks a waiting root running, as its pod starts.
 -- name: StartDeliveryRoot :exec
@@ -287,11 +324,11 @@ RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.star
     e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
     o.slug AS org_slug;
 
--- KubernetesRootDependencies lists what each Kubernetes root of an environment depends on, as the newest delivery
--- of a commit to it that planned its roots has them.
+-- KubernetesRootDependencies lists what each Kubernetes or Helm root of an environment depends on, as the newest
+-- delivery of a commit to it that planned its roots has them.
 -- name: KubernetesRootDependencies :many
 SELECT r.name, r.depends_on FROM delivery_roots r
-WHERE r.kind = 'kubernetes' AND r.delivery_id = (SELECT d.id FROM deliveries d
+WHERE r.kind IN ('kubernetes', 'helm') AND NOT r.dropped AND r.delivery_id = (SELECT d.id FROM deliveries d
     WHERE d.environment_id = @environment_id AND d.kind = 'deliver' AND d.roots_planned ORDER BY d.number DESC LIMIT 1);
 
 -- LeaseTeardown holds a teardown that deletes until a time: when the controller looks at it again.
@@ -460,3 +497,7 @@ WHERE e.deleted_at IS NULL
       END
 ORDER BY o.deleting_at IS NULL AND r.deleting_at IS NULL, coalesce(e.observed_at, e.created_at), e.id
 LIMIT @lim;
+
+-- DeliveryOfRoot answers the delivery a delivery root is of.
+-- name: DeliveryOfRoot :one
+SELECT delivery_id FROM delivery_roots WHERE id = $1;

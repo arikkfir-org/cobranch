@@ -1,0 +1,253 @@
+package deliverer
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// Release is a Helm release: its name and namespace, the root that delivers it, and, for one an environment holds,
+// the revision a delivery last made or found deployed, the digests of the chart and the merged values it was made
+// with, and how long Helm waits for it
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases").
+type Release struct {
+	Root                      string
+	Name, Namespace           string
+	Revision                  int
+	ChartDigest, ValuesDigest string
+	Timeout                   time.Duration
+}
+
+// String names the release as Helm's commands do, its name in its namespace.
+func (r Release) String() string { return r.Name + " in namespace " + r.Namespace }
+
+// same reports whether r and other are one release: the same name in the same namespace.
+func (r Release) same(other Release) bool {
+	return r.Name == other.Name && r.Namespace == other.Namespace
+}
+
+// ReleaseReport is what a Helm root's pod reports of its release: the revision it is at, 0 when there is none, its
+// status, the digests of its chart and merged values, what a dry run would change, empty when nothing, and the
+// objects its manifest holds, or for an uninstall those it let go.
+type ReleaseReport struct {
+	Revision                  int
+	Status                    string
+	ChartDigest, ValuesDigest string
+	Changes                   []string
+	Objects                   []Object
+}
+
+// The variables of a Helm root's pod, which config.Release reads, beside the token and the checkout's.
+const (
+	envClusterURL       = "COBRANCH_CLUSTER_URL"
+	envReleaseReportURL = "COBRANCH_RELEASE_REPORT_URL"
+)
+
+// noRoute is why a Helm root can't run: its pod reaches its cluster only through the cluster route.
+const noRoute = "this installation serves no cluster route, through which a Helm root's pod reaches its cluster"
+
+// helmArgs are `cobranch release`'s flags for one of d's Helm roots, and whether its pod checks the commit out:
+// installing or upgrading the release the commit declares, or uninstalling one it dropped. The environment's
+// namespace is prepared first, unless the delivery is dry, so that a release there finds it, as a Kubernetes root's
+// apply would. It answers why it can't when the root should fail for it.
+func (s *Service) helmArgs(ctx context.Context, d Delivery, root Root) ([]string, bool, string, error) {
+	if s.settings.ClusterRouteURL == "" {
+		return nil, false, noRoute, nil
+	}
+	env := d.environment()
+	if root.Dropped {
+		return uninstallArgs(root, d.DryRun), false, "", nil
+	}
+	if !d.DryRun {
+		target, why, err := s.open(ctx, env)
+		if err != nil || why != "" {
+			return nil, false, why, err
+		}
+		if err := target.Prepare(ctx, env); err != nil {
+			return nil, false, "preparing namespace " + env.Namespace + " failed: " + unrefused(err), nil
+		}
+	}
+	args := []string{"release", "--target", d.Target, "--namespace", d.Namespace, "--branch", d.Branch, "--commit", d.SHA,
+		"--repository", d.RepoSlug, "--organization", d.OrgSlug, "--root", root.Name}
+	recorded, rendered, err := s.releaseHistory(ctx, env.ID, root)
+	switch {
+	case err != nil:
+		return nil, false, "", err
+	case recorded != nil:
+		args = append(args, "--revision", strconv.Itoa(recorded.Revision))
+	case rendered:
+		// The root rendered its chart before it was a release: its first install takes what that render applied.
+		args = append(args, "--adopt")
+	}
+	if d.DryRun {
+		args = append(args, "--dry-run")
+	}
+	return args, true, "", nil
+}
+
+// uninstallArgs are `cobranch release`'s flags that uninstall root's release, or only say what that would delete when
+// dryRun.
+func uninstallArgs(root Root, dryRun bool) []string {
+	r := root.Release
+	args := []string{"release", "--uninstall", "--root", root.Name, "--release", r.Name, "--release-namespace", r.Namespace,
+		"--timeout", r.Timeout.String()}
+	if dryRun {
+		args = append(args, "--dry-run")
+	}
+	return args
+}
+
+// releaseHistory answers what environment envID holds of a Helm root's release: the release as a delivery recorded
+// it, nil when none did, and whether the environment holds objects an earlier render of the root applied, which the
+// release's first install takes over.
+func (s *Service) releaseHistory(ctx context.Context, envID uuid.UUID, root Root) (*Release, bool, error) {
+	releases, err := s.store.Releases(ctx, envID)
+	if err != nil {
+		return nil, false, fmt.Errorf("listing environment %s's releases: %w", envID, err)
+	}
+	if i := slices.IndexFunc(releases, root.Release.same); i >= 0 {
+		return &releases[i], false, nil
+	}
+	objects, err := s.store.Objects(ctx, envID)
+	if err != nil {
+		return nil, false, fmt.Errorf("listing environment %s's objects: %w", envID, err)
+	}
+	// Before a root was a release, its objects were recorded under its name, under the one root of a target that
+	// lists none, or, before roots applied apart, under none.
+	rendered := slices.ContainsFunc(objects, func(o Object) bool { return o.Root == root.Name || o.Root == EveryRoot || o.Root == "" })
+	return nil, rendered, nil
+}
+
+// helmEnv is what a Helm root's pod gets beside its token: where it reaches the cluster and where it reports.
+func (s *Service) helmEnv(deliveryURL string) map[string]string {
+	return map[string]string{envClusterURL: s.settings.ClusterRouteURL, envReleaseReportURL: deliveryURL + "/releases"}
+}
+
+// settleRelease moves on a Helm root whose pod succeeded, as its report says: a dry delivery's root succeeds with
+// what it would change kept for the delivery's outcome; one that installed or upgraded hands the objects it took from
+// earlier renders to its release, prunes what those renders applied that the release doesn't hold, and records the
+// release and its objects; one that uninstalled a dropped release forgets it. A pod that ended without reporting
+// fails its root.
+func (s *Service) settleRelease(ctx context.Context, d Delivery, root *Root) error {
+	switch {
+	case root.Report == nil:
+		return s.endRoot(ctx, d, root, RootFailed, because("its pod ended without reporting its release"), true)
+	case d.DryRun:
+		return s.endRoot(ctx, d, root, RootSucceeded, because(""), true)
+	}
+	if root.Dropped {
+		if err := s.store.ForgetRelease(ctx, root.ID, d.environment(), root.Release, root.Report.Objects); err != nil {
+			return fmt.Errorf("forgetting delivery %s's release %s: %w", d.ID, root.Release, err)
+		}
+	} else {
+		why, err := s.recordRelease(ctx, d, root)
+		switch {
+		case err != nil:
+			return err
+		case why != "":
+			return s.endRoot(ctx, d, root, RootFailed, because(why), true)
+		}
+	}
+	root.State, root.Reason = RootSucceeded, ""
+	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: d.OrgID, RepoID: d.RepoID}); err != nil {
+		return err
+	}
+	return wrapIf(s.pods.RemoveRender(ctx, d.OrgID, root.ID), "removing the pod of delivery "+d.ID.String()+"'s root "+root.Name)
+}
+
+// recordRelease records the release a Helm root's pod installed or upgraded, with the objects its manifest holds,
+// once the objects an earlier render of the root applied are the release's alone: those it holds are no longer the
+// environment's, and those it doesn't are pruned. It answers why it can't when the root should fail for it.
+func (s *Service) recordRelease(ctx context.Context, d Delivery, root *Root) (string, error) {
+	env := d.environment()
+	held := make([]Object, 0, len(root.Report.Objects))
+	for _, o := range root.Report.Objects {
+		o.Root = root.Name
+		held = append(held, o)
+	}
+	recorded, _, err := s.releaseHistory(ctx, env.ID, *root)
+	if err != nil {
+		return "", err
+	}
+	left, err := s.leftBehind(ctx, env.ID, root.Name, held)
+	if err != nil {
+		return "", err
+	}
+	if recorded == nil || len(left) > 0 {
+		target, why, err := s.open(ctx, env)
+		if err != nil || why != "" {
+			return why, err
+		}
+		if recorded == nil {
+			if err := target.Disown(ctx, env, held); err != nil {
+				return "", fmt.Errorf("handing environment %s's objects to release %s: %w", env.ID, root.Release, err)
+			}
+		}
+		if err := target.Prune(ctx, env, left, held); err != nil {
+			return "", fmt.Errorf("deleting what release %s no longer holds: %w", root.Release, err)
+		}
+	}
+	r := root.Release
+	r.Revision, r.ChartDigest, r.ValuesDigest = root.Report.Revision, root.Report.ChartDigest, root.Report.ValuesDigest
+	if err := s.store.RecordRelease(ctx, root.ID, env, r, held, left); err != nil {
+		return "", fmt.Errorf("recording delivery %s's release %s: %w", d.ID, root.Release, err)
+	}
+	return "", nil
+}
+
+// leftBehind are the objects environment envID holds under root name that held doesn't: what an earlier render of
+// the root applied, or an earlier revision of its release held, that its release holds no longer.
+func (s *Service) leftBehind(ctx context.Context, envID uuid.UUID, name string, held []Object) ([]Object, error) {
+	objects, err := s.store.Objects(ctx, envID)
+	if err != nil {
+		return nil, fmt.Errorf("listing environment %s's objects: %w", envID, err)
+	}
+	kept := map[string]bool{}
+	for _, o := range held {
+		kept[o.key()] = true
+	}
+	var left []Object
+	for _, o := range objects {
+		if o.Root == name && !kept[o.key()] {
+			left = append(left, o)
+		}
+	}
+	return left, nil
+}
+
+// releaseObjects are the objects of inventory that releases hold: an apply keeps them, and never prunes them.
+func releaseObjects(inventory []Object, releases []Release) ([]Object, []Object) {
+	roots := map[string]bool{}
+	for _, r := range releases {
+		roots[r.Root] = true
+	}
+	var held, rest []Object
+	for _, o := range inventory {
+		if roots[o.Root] {
+			held = append(held, o)
+		} else {
+			rest = append(rest, o)
+		}
+	}
+	return held, rest
+}
+
+// releaseDrift lists how the cluster differs from the releases o's environment holds, each difference naming its
+// release.
+func releaseDrift(ctx context.Context, target Target, o Observation) ([]string, error) {
+	var differences []string
+	for _, r := range o.Releases {
+		found, err := target.ReleaseDrift(ctx, r)
+		if err != nil {
+			return nil, fmt.Errorf("comparing release %s with the cluster: %w", r, err)
+		}
+		for _, f := range found {
+			differences = append(differences, "release "+r.Name+": "+f)
+		}
+	}
+	return differences, nil
+}

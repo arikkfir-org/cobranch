@@ -77,6 +77,9 @@ type world struct {
 	kubeconfigs map[uuid.UUID][]byte
 	secretErr   error
 	openErr     error
+	// The Helm releases each environment holds, by its ID, and how the cluster differs from each, by its name.
+	releases           map[uuid.UUID][]deliverer.Release
+	releaseDifferences map[string][]string
 }
 
 func newWorld() *world {
@@ -85,7 +88,7 @@ func newWorld() *world {
 		logs:      map[string][]byte{"checkout": []byte("Checked out.\n"), "render": []byte("Rendering chart.\n")},
 		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{},
 		held: map[uuid.UUID]*deliverer.Held{}, rootApplies: map[uuid.UUID]deliverer.RootApply{}, tokenRoots: map[string]uuid.UUID{},
-		routes: map[uuid.UUID]deliverer.Route{}}
+		routes: map[uuid.UUID]deliverer.Route{}, releases: map[uuid.UUID][]deliverer.Release{}}
 }
 
 func (w *world) log(format string, args ...any) {
@@ -237,9 +240,31 @@ func (s store) Schedule(_ context.Context, every time.Duration) (int, []delivere
 	return 2, s.observations, s.scheduleErr
 }
 
-func (s store) Drifted(_ context.Context, o deliverer.Observation, differences string) (bool, error) {
+func (s store) Drifted(_ context.Context, o deliverer.Observation, differences string, releasesDrifted bool) (bool, error) {
+	if releasesDrifted {
+		differences += " (a release drifted)"
+	}
 	s.log("%s at %s drifted: %s", o.Environment.Namespace, o.Revision, differences)
 	return !s.superseded, nil
+}
+
+func (s store) Releases(_ context.Context, environmentID uuid.UUID) ([]deliverer.Release, error) {
+	return s.releases[environmentID], nil
+}
+
+func (s store) RecordRelease(_ context.Context, rootID uuid.UUID, _ deliverer.Environment, r deliverer.Release, held, left []deliverer.Object) error {
+	root := s.root(rootID)
+	root.State, root.Reason = deliverer.RootSucceeded, ""
+	s.log("recorded release %s at revision %d of %s and %s, holding %q, letting go of %q", r, r.Revision, r.ChartDigest, r.ValuesDigest,
+		inventory(held), inventory(left))
+	return nil
+}
+
+func (s store) ForgetRelease(_ context.Context, rootID uuid.UUID, _ deliverer.Environment, r deliverer.Release, left []deliverer.Object) error {
+	root := s.root(rootID)
+	root.State, root.Reason = deliverer.RootSucceeded, ""
+	s.log("forgot release %s, letting go of %q", r, inventory(left))
+	return nil
 }
 
 func (s store) Matched(_ context.Context, o deliverer.Observation) error {
@@ -410,6 +435,16 @@ func (t target) Teardown(_ context.Context, env deliverer.Environment, objects [
 func (t target) Release(_ context.Context, env deliverer.Environment) (bool, error) {
 	t.log("released namespace %s: %t", env.Namespace, t.released)
 	return t.released, t.releaseErr
+}
+
+func (t target) ReleaseDrift(_ context.Context, r deliverer.Release) ([]string, error) {
+	t.log("compared release %s", r)
+	return t.releaseDifferences[r.Name], nil
+}
+
+func (t target) Disown(_ context.Context, env deliverer.Environment, objects []deliverer.Object) error {
+	t.log("disowned %q in %s", inventory(objects), env.Namespace)
+	return nil
 }
 
 func (t target) API() (*url.URL, http.RoundTripper) {

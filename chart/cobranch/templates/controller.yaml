@@ -55,7 +55,8 @@ controller's defaults stand in for what is unset. */}}
   "BACKOFF_INITIAL" ($delivery.backoff | default dict).initial
   "BACKOFF_RETRIES" ($delivery.backoff | default dict).retries
   "TEARDOWN_TIMEOUT" $delivery.teardownTimeout
-  "CLUSTERS_ALLOWED_CIDRS" (join "," (dig "clusters" "allowedCIDRs" list $delivery)) }}
+  "CLUSTERS_ALLOWED_CIDRS" (join "," (dig "clusters" "allowedCIDRs" list $delivery))
+  "CLUSTER_ROUTE_URL" (ternary (printf "http://%s-controller.%s.svc:8090" (include "cobranch.fullname" .) .Release.Namespace) "" $jobs.podsEnabled) }}
 {{- $inClusterRepositories := include "cobranch.inClusterRepositories" . }}
 {{- if ne $inClusterRepositories "[]" }}
 {{- $_ := set $deliveryEnv "IN_CLUSTER_REPOSITORIES" $inClusterRepositories }}

@@ -282,6 +282,16 @@ func (s *Store) ReportTerraformRoot(_ context.Context, deliveryID uuid.UUID, rep
 	return nil
 }
 
+// ReportRelease keeps a report of one of a delivery's Helm roots' releases over the one before, as code.Store does.
+func (s *Store) ReportRelease(_ context.Context, deliveryID uuid.UUID, report code.ReleaseReport) error {
+	if !slices.Contains(s.HelmRootNames[deliveryID], report.Root) {
+		return code.ErrNotRunningRelease
+	}
+	reports := slices.DeleteFunc(s.ReleaseReports[deliveryID], func(r code.ReleaseReport) bool { return r.Root == report.Root })
+	s.ReleaseReports[deliveryID] = append(reports, report)
+	return nil
+}
+
 // TerraformRoots lists what a delivery's pod reported of its Terraform roots, as code.Store does.
 func (s *Store) TerraformRoots(_ context.Context, deliveryID uuid.UUID) ([]code.TerraformRootReport, error) {
 	return s.TerraformReports[deliveryID], nil

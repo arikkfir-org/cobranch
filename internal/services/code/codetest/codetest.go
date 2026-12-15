@@ -68,6 +68,10 @@ type Store struct {
 	// TerraformRootNames the roots each delivery runs: a report of any other is refused.
 	TerraformReports   map[uuid.UUID][]code.TerraformRootReport
 	TerraformRootNames map[uuid.UUID][]string
+	// ReleaseReports holds what deliveries' pods reported of their Helm roots' releases, by delivery ID, and
+	// HelmRootNames the Helm roots each delivery runs: a report of any other is refused.
+	ReleaseReports map[uuid.UUID][]code.ReleaseReport
+	HelmRootNames  map[uuid.UUID][]string
 	// Defined are the jobs each branch's head declares, by repository and branch.
 	Defined map[uuid.UUID]map[string][]jobs.Job
 	// ActivityList holds each organization's activity, in the order it happened.
@@ -112,6 +116,7 @@ func NewStore() *Store {
 		RootList:           map[uuid.UUID][]code.DeliveryRoot{},
 		TerraformReports:   map[uuid.UUID][]code.TerraformRootReport{},
 		TerraformRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
+		ReleaseReports: map[uuid.UUID][]code.ReleaseReport{}, HelmRootNames: map[uuid.UUID][]string{},
 		Targets: map[uuid.UUID][]code.Target{},
 		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{},
 		Descriptions: map[uuid.UUID]code.BranchDescription{}, AutoMerges: map[uuid.UUID]code.AutoMerge{},

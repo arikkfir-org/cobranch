@@ -128,6 +128,9 @@ type Delivery struct {
 	// ClusterRouteAddr is where the controller serves the cluster route, through which Helm roots' pods reach their
 	// environments' clusters.
 	ClusterRouteAddr string `envconfig:"DELIVERY_CLUSTER_ROUTE_ADDR" default:":8090"`
+	// ClusterRouteURL is the cluster route's URL, as Helm roots' pods reach it: the controller's Service. Empty, Helm
+	// roots fail, saying the installation serves no route.
+	ClusterRouteURL string `envconfig:"DELIVERY_CLUSTER_ROUTE_URL"`
 }
 
 // Jobs are the installation's settings for runs, from the chart's jobs values.
@@ -294,6 +297,23 @@ func LoadRender() (Render, error) {
 	}
 	if r.URL != "" && r.Token == "" {
 		return Render{}, errors.New("COBRANCH_UPLOAD_URL needs COBRANCH_TOKEN, the delivery's token")
+	}
+	return r, nil
+}
+
+// Release configures `cobranch release` in a Helm root's pod: the cluster route through which it reaches the
+// environment's cluster, where it reports its release, and the delivery's token, which both take.
+type Release struct {
+	ClusterURL string `envconfig:"CLUSTER_URL" required:"true"`
+	ReportURL  string `envconfig:"RELEASE_REPORT_URL" required:"true"`
+	Token      string `envconfig:"TOKEN" required:"true"`
+}
+
+// LoadRelease reads release's configuration from the environment, the variables a Helm root's pod's container gets.
+func LoadRelease() (Release, error) {
+	var r Release
+	if err := envconfig.Process(Prefix, &r); err != nil {
+		return Release{}, fmt.Errorf("reading release's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return r, nil
 }

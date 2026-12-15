@@ -44,7 +44,7 @@ func (c *Cluster) drift(ctx context.Context, env Environment, renderedObjects []
 	order(objs)
 	var differences []string
 	for _, o := range objs {
-		difference, err := c.difference(ctx, o)
+		difference, err := c.difference(ctx, o, FieldManager)
 		if err != nil {
 			return nil, err
 		}
@@ -55,8 +55,9 @@ func (c *Cluster) drift(ctx context.Context, env Environment, renderedObjects []
 	return differences, nil
 }
 
-// difference is how the cluster differs from o, or empty when applying o would change nothing.
-func (c *Cluster) difference(ctx context.Context, o object) (string, error) {
+// difference is how the cluster differs from o, or empty when applying o as field manager manager would change
+// nothing.
+func (c *Cluster) difference(ctx context.Context, o object, manager string) (string, error) {
 	if o.pending {
 		return o.String() + " is missing", nil
 	}
@@ -68,7 +69,7 @@ func (c *Cluster) difference(ctx context.Context, o object) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", o, err)
 	}
-	appliedObject, err := client.Apply(ctx, o.u.GetName(), o.u, metav1.ApplyOptions{FieldManager: FieldManager, Force: true,
+	appliedObject, err := client.Apply(ctx, o.u.GetName(), o.u, metav1.ApplyOptions{FieldManager: manager, Force: true,
 		DryRun: []string{metav1.DryRunAll}})
 	switch {
 	case apierrors.IsNotFound(err):

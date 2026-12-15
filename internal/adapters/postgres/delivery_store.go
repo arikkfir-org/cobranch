@@ -224,10 +224,8 @@ func (s *DeliveryStore) TakeApply(ctx context.Context, deliveryID uuid.UUID, lea
 			Number: row.Number, Kind: kind, Target: row.TargetName, SHA: row.Sha, Namespace: row.Namespace, NamespaceLabels: labels,
 			Cluster: row.ClusterSecretID, Revision: derefString(row.Revision), Health: code.Health(row.EnvironmentHealth), Manifests: manifests, Rendered: rendered,
 			Inventory: inventory, DryRun: row.DryRun}
-		if a.DryRun {
-			if a.PlannedTerraformRoots, err = q.PlannedTerraformRoots(ctx, deliveryID); err != nil {
-				return fmt.Errorf("listing delivery %s's Terraform roots that would change: %w", deliveryID, err)
-			}
+		if err := addReleases(ctx, q, &a); err != nil {
+			return err
 		}
 		taken = true
 		if kind != code.DeliverCommit {
@@ -237,6 +235,20 @@ func (s *DeliveryStore) TakeApply(ctx context.Context, deliveryID uuid.UUID, lea
 			deliveryAnnotation(code.DeliveryApplying, ""))
 	})
 	return a, taken, err
+}
+
+// addReleases adds to a the Helm releases its environment holds and, when a is dry, what its Terraform roots and its
+// Helm roots' releases would change.
+func addReleases(ctx context.Context, q *queries.Queries, a *deliverer.Apply) error {
+	var err error
+	if a.Releases, err = releasesOf(ctx, q, a.EnvironmentID); err != nil || !a.DryRun {
+		return err
+	}
+	if a.PlannedTerraformRoots, err = q.PlannedTerraformRoots(ctx, a.ID); err != nil {
+		return fmt.Errorf("listing delivery %s's Terraform roots that would change: %w", a.ID, err)
+	}
+	a.ReleaseChanges, err = releaseChanges(ctx, q, a.ID)
+	return err
 }
 
 // renderOf is what a delivery of kind applies: its own render, or for a resync its environment's last delivery of a
@@ -314,19 +326,8 @@ func (s *DeliveryStore) TakeTeardown(ctx context.Context, deliveryID uuid.UUID, 
 			Cluster: row.ClusterSecretID, Namespace: row.Namespace}
 		t = deliverer.Teardown{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, Number: row.Number, Environment: env, StartedAt: row.StartedAt,
 			Branch: row.Branch, OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug}
-		if t.Inventory, err = objectsOf(ctx, q, row.EnvironmentID); err != nil {
+		if err := addHoldings(ctx, q, &t, row.Terraform); err != nil {
 			return err
-		}
-		if t.Terraform, err = terraformOf(row.Terraform); err != nil {
-			return fmt.Errorf("reading teardown %s's Terraform roots: %w", deliveryID, err)
-		}
-		dry, err := q.EnvironmentDryRun(ctx, row.EnvironmentID)
-		if err != nil {
-			return fmt.Errorf("reading environment %s: %w", row.EnvironmentID, err)
-		}
-		if dry {
-			// An environment in dry mode applied nothing, so its teardown destroys and deletes nothing.
-			t.Inventory, t.Terraform, t.Environment.Namespace = nil, nil, ""
 		}
 		if !row.RootsPlanned {
 			if err := planTeardown(ctx, q, t); err != nil {
@@ -340,6 +341,29 @@ func (s *DeliveryStore) TakeTeardown(ctx context.Context, deliveryID uuid.UUID, 
 		return nil
 	})
 	return t, taken, err
+}
+
+// addHoldings adds to t what its environment holds, which its teardown takes apart: its objects, its Terraform roots
+// as terraform records them, and its Helm releases; none, and no namespace, for an environment in dry mode, which
+// applied nothing.
+func addHoldings(ctx context.Context, q *queries.Queries, t *deliverer.Teardown, terraform []byte) error {
+	envID := t.Environment.ID
+	dry, err := q.EnvironmentDryRun(ctx, envID)
+	if err != nil {
+		return fmt.Errorf("reading environment %s: %w", envID, err)
+	}
+	if dry {
+		t.Environment.Namespace = ""
+		return nil
+	}
+	if t.Inventory, err = objectsOf(ctx, q, envID); err != nil {
+		return err
+	}
+	if t.Terraform, err = terraformOf(terraform); err != nil {
+		return fmt.Errorf("reading teardown %s's Terraform roots: %w", t.ID, err)
+	}
+	t.Releases, err = releasesOf(ctx, q, envID)
+	return err
 }
 
 // LookAgain holds a teardown that deletes until at (deliverer.Store).

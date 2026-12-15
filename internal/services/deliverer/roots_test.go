@@ -219,9 +219,9 @@ func TestFollowRoots(t *testing.T) {
 	}
 }
 
-// TestRootRenders starts `cobranch render` for one root of the delivery's target, namespace and commit, for what
-// the cluster serves, uploading that root's render with a token of its own that outlives the render's timeout; the
-// one root of a target that lists none renders every root.
+// TestRootRenders starts `cobranch render` for one root of the delivery's target, namespace and commit, once the
+// cluster answers, uploading that root's render with a token of its own that outlives the render's timeout; the one
+// root of a target that lists none renders every root.
 func TestRootRenders(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -254,8 +254,8 @@ func TestRootRenders(t *testing.T) {
 func checkRenderPod(t *testing.T, w *world, d deliverer.Delivery, root deliverer.Root, rootArgs []string, wantUpload string) {
 	t.Helper()
 	r := w.started[0]
-	wantArgs := append([]string{"--target", "preview", "--namespace", "website-x", "--branch", "feature/x", "--commit", d.SHA,
-		"--repository", "site", "--organization", "acme", "--kube-version", "v1.34.1", "--api-versions", "v1,v1/ConfigMap,apps/v1"}, rootArgs...)
+	wantArgs := append([]string{"render", "--target", "preview", "--namespace", "website-x", "--branch", "feature/x", "--commit", d.SHA,
+		"--repository", "site", "--organization", "acme"}, rootArgs...)
 	if !slices.Equal(r.Args, wantArgs) || r.ID != root.ID || r.OrgID != d.OrgID || r.Terraform != nil {
 		t.Errorf("pod %s = args %q, want the root's, %s, with %q", r.ID, r.Args, root.ID, wantArgs)
 	}

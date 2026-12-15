@@ -125,8 +125,8 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 	}
 	deliveryService := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool, deliverer.Backoff{Initial: d.BackoffInitial, Retries: d.BackoffRetries}), Pods: c.renders, Own: c.own,
 		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
-		Timeout: d.RenderTimeout, TerraformTimeout: d.TerraformTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace,
-		HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout})
+		Timeout: d.RenderTimeout, TerraformTimeout: d.TerraformTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, ClusterRouteURL: d.ClusterRouteURL, LogLimit: int64(j.LogsMaxBytes),
+		VanishGrace: j.VanishGrace, HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout})
 	// A store closed as the controller exits has nothing left to flush.
 	idTokenKeys := controller.Sweeper(idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).Rotate)
 	webhookDeliveries := webhooks.NewDeliverer(postgres.NewWebhookStore(pool), poster, box,

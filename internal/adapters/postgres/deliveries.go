@@ -349,16 +349,21 @@ func observationOf(ctx context.Context, q *queries.Queries, row queries.Environm
 	if err != nil {
 		return nil, fmt.Errorf("reading environment %s's last render: %w", env.ID, err)
 	}
+	releases, err := releasesOf(ctx, q, env.ID)
+	if err != nil {
+		return nil, err
+	}
 	return &deliverer.Observation{Environment: deliverer.Environment{ID: env.ID, OrgID: env.OrgID, RepoID: env.RepoID, TargetID: env.TargetID,
 		Target: row.TargetName, Cluster: env.ClusterSecretID, Namespace: env.Namespace}, Revision: derefString(env.Revision), Manifests: manifests,
-		DryRun: env.DryRun}, nil
+		Releases: releases, DryRun: env.DryRun}, nil
 }
 
 // Drifted queues the resync of an environment whose cluster differs from its render, with how as its reason, which
-// turns it Out of sync, in a transaction that holds the repository's delivery queue (deliverer.Store). It queues
+// turns it Out of sync, in a transaction that holds the repository's delivery queue (deliverer.Store); when one of its
+// Helm releases differs, a delivery of its revision instead, whose Helm roots' pods put their releases back. It queues
 // nothing, and answers false, when the environment ended, is paused, holds another revision by now, waits for the next
 // try of a failed delivery, or a delivery of it works or waits: that delivery brings what the cluster should hold.
-func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, differences string) (bool, error) {
+func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, differences string, releasesDrifted bool) (bool, error) {
 	queued := false
 	env := o.Environment
 	err := s.db.Everywhere(controllerQueues).Transact(ctx, "queueing environment "+env.ID.String()+"'s resync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -385,7 +390,11 @@ func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, di
 			queued, err = q.SetEnvironmentDryObserved(ctx, nil, &kubernetesDrifted, env.ID)
 			return wrapIf(err, "recording environment "+env.ID.String()+"'s drift")
 		}
-		_, err = enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: code.Resync, sha: o.Revision,
+		kind := code.Resync
+		if releasesDrifted {
+			kind = code.DeliverCommit
+		}
+		_, err = enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: kind, sha: o.Revision,
 			trigger: code.TriggeredByDrift, state: code.DeliveryQueued, reason: differences})
 		queued = err == nil
 		return err

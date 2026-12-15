@@ -1,0 +1,188 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/deliverer"
+)
+
+// storedReleaseReport is what a Helm root's pod reported of its release, as delivery_roots.report holds it.
+type storedReleaseReport struct {
+	Revision     int                   `json:"revision"`
+	Status       string                `json:"status"`
+	ChartDigest  string                `json:"chartDigest"`
+	ValuesDigest string                `json:"valuesDigest"`
+	Changes      []string              `json:"changes,omitempty"`
+	Objects      []storedReleaseObject `json:"objects,omitempty"`
+}
+
+// storedReleaseObject is one object a release's report names.
+type storedReleaseObject struct {
+	Group     string `json:"group"`
+	Version   string `json:"version"`
+	Kind      string `json:"kind"`
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+}
+
+// storedReport is r as delivery_roots.report holds it.
+func storedReport(r code.ReleaseReport) storedReleaseReport {
+	out := storedReleaseReport{Revision: r.Revision, Status: r.Status, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
+		Changes: r.Changes}
+	for _, o := range r.Objects {
+		out.Objects = append(out.Objects, storedReleaseObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
+	}
+	return out
+}
+
+// reportOf reads a Helm root's report, as delivery_roots.report holds it: nil before its pod reported.
+func reportOf(encoded []byte) (*deliverer.ReleaseReport, error) {
+	if encoded == nil {
+		return nil, nil
+	}
+	var stored storedReleaseReport
+	if err := json.Unmarshal(encoded, &stored); err != nil {
+		return nil, fmt.Errorf("reading a release's report: %w", err)
+	}
+	r := &deliverer.ReleaseReport{Revision: stored.Revision, Status: stored.Status, ChartDigest: stored.ChartDigest,
+		ValuesDigest: stored.ValuesDigest, Changes: stored.Changes}
+	for _, o := range stored.Objects {
+		r.Objects = append(r.Objects, deliverer.Object{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
+	}
+	return r, nil
+}
+
+// ReportRelease keeps what a Helm root's pod reported of its release, over what it reported before
+// (code.ReleaseStore): code.ErrNotRunningRelease when the delivery has ended or runs no Helm root of that name now.
+func (s *CodeStore) ReportRelease(ctx context.Context, deliveryID uuid.UUID, report code.ReleaseReport) error {
+	encoded, err := json.Marshal(storedReport(report))
+	if err != nil {
+		return fmt.Errorf("encoding the report of root %s: %w", report.Root, err)
+	}
+	n, err := s.db.Of(Deliveries, deliveryID).ReportDeliveryRelease(ctx, encoded, deliveryID, report.Root)
+	switch {
+	case err != nil:
+		return fmt.Errorf("keeping the report of delivery %s's root %s: %w", deliveryID, report.Root, err)
+	case n == 0:
+		return code.ErrNotRunningRelease
+	}
+	return nil
+}
+
+// releaseChanges lists what a dry delivery's Helm roots' pods reported their releases would change, each naming its
+// release.
+func releaseChanges(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]string, error) {
+	rows, err := q.DeliveryReleaseReports(ctx, deliveryID)
+	if err != nil {
+		return nil, fmt.Errorf("listing what delivery %s's releases would change: %w", deliveryID, err)
+	}
+	var changes []string
+	for _, r := range rows {
+		report, err := reportOf(r.Report)
+		if err != nil {
+			return nil, fmt.Errorf("reading delivery %s's root %s: %w", deliveryID, r.Name, err)
+		}
+		for _, c := range report.Changes {
+			changes = append(changes, "release "+derefString(r.ReleaseName)+": "+c)
+		}
+	}
+	return changes, nil
+}
+
+// releasesOf lists the Helm releases an environment holds.
+func releasesOf(ctx context.Context, q *queries.Queries, environmentID uuid.UUID) ([]deliverer.Release, error) {
+	rows, err := q.EnvironmentReleases(ctx, environmentID)
+	if err != nil {
+		return nil, fmt.Errorf("listing environment %s's releases: %w", environmentID, err)
+	}
+	out := make([]deliverer.Release, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, deliverer.Release{Root: r.Root, Name: r.Name, Namespace: r.Namespace, Revision: int(r.Revision),
+			ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest, Timeout: time.Duration(r.TimeoutSeconds) * time.Second})
+	}
+	return out, nil
+}
+
+// Releases lists the Helm releases an environment holds (deliverer.Store).
+func (s *DeliveryStore) Releases(ctx context.Context, environmentID uuid.UUID) ([]deliverer.Release, error) {
+	return releasesOf(ctx, s.db.Everywhere(controllerQueues).Queries, environmentID)
+}
+
+// RecordRelease ends a Helm root's turn Succeeded and records its release, in one transaction that holds its
+// environment: the environment's inventory holds held in place of left, and the environment holds the release
+// (deliverer.Store).
+func (s *DeliveryStore) RecordRelease(ctx context.Context, rootID uuid.UUID, env deliverer.Environment, r deliverer.Release,
+	held, left []deliverer.Object) error {
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording the release", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		deliveryID, err := s.replaceObjects(ctx, q, rootID, env.ID, held, keyedBy(left))
+		if err != nil {
+			return err
+		}
+		if err := q.UpsertEnvironmentRelease(ctx, queries.UpsertEnvironmentReleaseParams{EnvironmentID: env.ID, OrgID: env.OrgID,
+			Namespace: r.Namespace, Name: r.Name, Root: r.Root, Revision: int32(r.Revision), ChartDigest: r.ChartDigest, //nolint:gosec // Helm keeps far fewer revisions than 2^31
+			ValuesDigest: r.ValuesDigest, TimeoutSeconds: seconds(r.Timeout), DeliveryID: &deliveryID}); err != nil {
+			return fmt.Errorf("recording environment %s's release %s: %w", env.ID, r, err)
+		}
+		return wrapIf(q.EndDeliveryRoot(ctx, string(deliverer.RootSucceeded), "", rootID), "ending root "+rootID.String())
+	})
+}
+
+// ForgetRelease ends a Helm root's turn Succeeded once its release is uninstalled, in one transaction that holds its
+// environment: the environment no longer holds the release, nor left, what the uninstall let go (deliverer.Store).
+func (s *DeliveryStore) ForgetRelease(ctx context.Context, rootID uuid.UUID, env deliverer.Environment, r deliverer.Release, left []deliverer.Object) error {
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "forgetting the release", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if _, err := s.replaceObjects(ctx, q, rootID, env.ID, nil, keyedBy(left)); err != nil {
+			return err
+		}
+		if err := q.DeleteEnvironmentRelease(ctx, env.ID, r.Namespace, r.Name); err != nil {
+			return fmt.Errorf("forgetting environment %s's release %s: %w", env.ID, r, err)
+		}
+		return wrapIf(q.EndDeliveryRoot(ctx, string(deliverer.RootSucceeded), "", rootID), "ending root "+rootID.String())
+	})
+}
+
+// replaceObjects has environment environmentID's inventory hold held in place of the objects gone names, once it
+// holds the environment, and answers the delivery root rootID is of.
+func (s *DeliveryStore) replaceObjects(ctx context.Context, q *queries.Queries, rootID, environmentID uuid.UUID, held []deliverer.Object,
+	gone func(deliverer.Object) bool) (uuid.UUID, error) {
+	if err := q.LockEnvironment(ctx, environmentID); err != nil {
+		return uuid.Nil, fmt.Errorf("holding environment %s: %w", environmentID, err)
+	}
+	deliveryID, err := q.DeliveryOfRoot(ctx, rootID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("finding root %s's delivery: %w", rootID, err)
+	}
+	inventory, err := objectsOf(ctx, q, environmentID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	kept := slices.DeleteFunc(inventory, gone)
+	return deliveryID, setInventory(ctx, q, environmentID, deliveryID, deliverer.Merge(kept, held))
+}
+
+// keyedBy reports whether an object is one of objects, by its key.
+func keyedBy(objects []deliverer.Object) func(deliverer.Object) bool {
+	keys := map[string]bool{}
+	for _, o := range objects {
+		keys[objectKey(o)] = true
+	}
+	return func(o deliverer.Object) bool { return keys[objectKey(o)] }
+}
+
+// objectKey is what makes an object the same one across renders, as deliverer.Object's key is.
+func objectKey(o deliverer.Object) string {
+	return o.Group + "/" + o.Kind + "/" + o.Namespace + "/" + o.Name
+}
+
+// seconds is d in whole seconds, at least one.
+func seconds(d time.Duration) int32 {
+	return int32(max(d/time.Second, 1)) //nolint:gosec // a root's timeout is at most an hour
+}

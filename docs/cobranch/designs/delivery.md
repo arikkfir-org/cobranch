@@ -100,8 +100,9 @@ The Git server records each tip’s parsed file in the push’s transaction
   or `k8s.io` (their subdomains, such as `pod-security.kubernetes.io`, are open), and `app.kubernetes.io/managed-by`, are
   refused: they say whose a namespace is. A namespace that exists
   already is used as it is, so a change to the labels reaches only the namespaces made after it.
-- **A root** is a directory of the commit: `helm` renders the chart there, `kustomize` builds the kustomization there,
-  and neither reads every manifest under it, in path order. `targets` limits a root to some targets.
+- **A root** is a directory of the commit: `helm` installs the chart there as a Helm release ([Helm
+  releases](#helm-releases)), `kustomize` builds the kustomization there, and neither reads every manifest under it, in
+  path order. `targets` limits a root to some targets.
 - **Checked strictly,** as the rest of the file is: a push that brings a broken `delivery` into `main` is refused,
   naming the line; on any other branch the push is accepted, and its environments show the error and deliver nothing
   until it is fixed.
@@ -180,12 +181,8 @@ needs no namespace.
   `POST /v1/orgs/{org}/repos/{repo}/deliveries/{n}/manifests`, using a token scoped to that one delivery, `cbd_…`, valid
   for the pod's timeout: the render's, 10 minutes by default, or Terraform's for a pod that runs a Terraform root. The REST server keeps the render once, while the delivery renders, in
   the database beside the delivery, at most 16 MiB; it never prints it, since it may hold Secrets.
-- **Helm** renders the chart at `path` as `helm template` would, release `release`, namespace the environment's, its
-  values from `valuesFiles` (relative to `path`, in order) then `values`. `.Capabilities` are the target cluster's: the
-  controller reads its version and API groups before the render and passes them in, so charts that check for an API
-  render as they would install. Dependencies come from the chart's `charts/` directory; rendering downloads no chart.
-  Hooks and `NOTES.txt` are left out until delivery orders work in waves ([Decisions](#decisions)), and a chart whose
-  `kubeVersion` the cluster's version doesn't satisfy fails, as `helm install` does.
+- **Helm** renders nothing: a Helm root is a Helm release, which its pod installs or upgrades with Helm's own library
+  ([Helm releases](#helm-releases)).
 - **Kustomize** builds the kustomization at `path`, with no plugins and no Helm inflation. Remote bases work, since the
   pod reaches the internet as a job does.
 - **Plain manifests** are every `.yaml`, `.yml` and `.json` under `path`, in path order, each file one or more
@@ -195,7 +192,7 @@ needs no namespace.
 - **`cobranch render`** also runs on a developer's checkout:
   `cobranch render --target preview --branch feature/login --commit "$(git rev-parse HEAD)"` prints, as one YAML stream,
   what Cobranch would apply, from the working tree, for a target the checkout declares, or for `main`'s with
-  `--namespace`; `--kube-version` and `--api-versions` stand in for the cluster's.
+  `--namespace`, leaving charts out: `cobranch release` installs them, in a Helm root's pod.
 
 ## Applying
 
@@ -234,7 +231,9 @@ objects that still carry the environment’s label, and never a CRD.
   controller's sweep always keeps. When it would change nothing, nothing is queued. When it would, the environment is
   in drift and a resync is queued, saying what differs: it applies that render, prunes against the inventory, and reads
   its health again, so a change made by hand is put back. It renders nothing, reports no annotation, and a push
-  supersedes it as it supersedes any queued delivery ([reconciliation](delivery-reconciliation.md)).
+  supersedes it as it supersedes any queued delivery ([reconciliation](delivery-reconciliation.md)). A Helm release
+  that drifted queues a delivery of the environment's commit instead, whose Helm roots put their releases back
+  ([Helm releases](#helm-releases)).
 
 ### Adoption
 
@@ -272,6 +271,91 @@ them without deleting them, and a root that renders the same objects adopts them
 - **Stop the other tool first.** One that still reconciles the object takes its fields back, and the two fight until it
   lets go.
 
+## Helm releases
+
+**A Helm root is a Helm release: its pod runs Helm's own install or upgrade, through the controller, only when something
+differs**
+
+```mermaid
+flowchart LR
+  P["The Helm root's pod<br/>(job namespace)"] --> L["Loads the commit's chart<br/>and merges its values"]
+  L --> C{"Does the release differ?<br/>missing, not deployed, another<br/>revision, chart or values,<br/>objects changed by hand"}
+  C -- no --> N["Nothing: no new revision"]
+  C -- yes --> U["Helm's upgrade --install,<br/>through the cluster route,<br/>as the environment's identity"]
+  U --> R["Reports the revision, the digests<br/>of its chart and values, its objects"]
+  N --> R
+  R --> K["The controller records the release<br/>and follows its objects' health"]
+```
+
+A person who knows Helm knows what a Helm root does: what `helm upgrade --install` would do with the same chart and
+values, hooks, `NOTES.txt`, `lookup` and the cluster's real capabilities included. Cobranch adds when it runs (every
+delivery, and on drift), where (each environment) and as whom (the environment's identity)
+([ENG-428](https://linear.app/arikkfir/issue/ENG-428), [the design](https://claude.ai/artifact/FWSvshUJqSE9cPRwd7W3x9)).
+
+```yaml
+delivery:
+  roots:
+    helm:
+      api:
+        path: deploy/chart             # a chart directory of the commit
+        release: api                   # the directory's name by default
+        namespace: api-${branch.slug}  # the release's; the environment's by default
+        createNamespace: true          # Helm's --create-namespace
+        valuesFiles: [values.yaml, values-${environment}.yaml]
+        values:
+          image:
+            tag: ${commit}             # a new value every commit: an upgrade every commit
+        adopt: true                    # Helm's --take-ownership, on the first install only
+        timeout: 10m                   # Helm's --timeout; 5m by default, at most 1h
+        dependsOn: [crds]
+```
+
+- **The keys** are Helm's own: `path`, a chart directory of the commit, whose dependencies are in its `charts/`
+  directory (nothing is downloaded); `release`; `namespace`, which takes the variables but the commit's, since a
+  release stays in one namespace; `createNamespace`; `valuesFiles`, relative to `path`, then `values`, as `-f` then
+  `--set` would be, both taking `${…}` as before, never a chart's templates; `adopt`; `timeout`; and `dependsOn`, as
+  for every kind. Nothing else of Helm's is a key yet.
+- **Helm runs in the root's pod,** `cobranch release`, with Helm's library inside: no `helm` command of the
+  repository's choosing, no plugins, no post-renderers. The pod holds no credential of the cluster's: its Helm client
+  talks to [the cluster route](#the-cluster-route), with the root's token, while the root runs. Helm applies
+  server-side, field manager `helm`, forcing conflicts, waits for the release's objects with its status watcher up to
+  `timeout`, and keeps ten revisions.
+- **An upgrade only when something differs:** the release is missing or uninstalled, its last revision isn't
+  `deployed`, it is at another revision than the environment's last delivery made, its chart or merged values differ
+  from the commit's, or Helm applying its manifest again would change a live object. Otherwise the pod reports the
+  release as it stands, and `helm history` lists real changes only. Values that hold `${commit}` differ on every
+  commit, so each delivery of a new commit upgrades.
+- **The commit wins, both ways.** A person's `helm upgrade` or `helm rollback` by hand is drift, and the next look puts
+  the commit's release back; so does a commit with an older chart, within Helm's own limits.
+- **Drift without rendering.** Each upgrade writes the digests of its chart and of its merged values on the release,
+  as Helm labels `cobranch.dev/chart-digest` and `cobranch.dev/values-digest`, and Cobranch records them with the
+  revision. Every `driftInterval` the controller compares each release the environment holds with the cluster: its
+  revision, its status, its digests, and its manifest, by a server-side dry run of each object as Helm would apply it.
+  A difference queues a delivery of the environment's commit, whose pod upgrades. Hook objects, which Helm keeps out
+  of the manifest, aren't compared.
+- **A dry delivery** runs Helm's server dry run of the install or upgrade and reports what would change, `would be
+  upgraded from revision 3, as its values differ`; hooks don't run and nothing is written.
+- **A release that is `pending`** for longer than `timeout`, its Helm gone, is marked failed and upgraded; one pending
+  for less fails the root, as another Helm is at work on it.
+- **Its objects are Helm's.** The release's objects, those of its manifest and the CRDs of its chart's `crds/`, are in
+  the environment's inventory, by root, for their health, but carry no `cobranch.dev/environment` label: Helm, not
+  Cobranch, prunes them between revisions and deletes them.
+- **Adoption** is `adopt: true`: Helm's `--take-ownership`, on the first install only, which takes objects that exist,
+  whoever made them, and upgrades them to the chart. Without it, a first install that finds an object fails, as Helm
+  does. An object whose immutable field differs fails the install, as it would by hand. Install hooks run on that
+  first install.
+- **Roots that rendered their charts before** become releases on their next delivery, taking what they applied: their
+  first install takes ownership of those objects, which then lose the environment's label, and what the render applied
+  that the release doesn't hold is pruned.
+- **Removal is Helm's `uninstall`.** Dropping a Helm root from the file uninstalls its release, after every other root
+  of the delivery, and so does deleting the branch, in the graph's reverse order. What Helm leaves, Cobranch leaves: CRDs
+  of the chart's `crds/`, objects annotated `helm.sh/resource-policy: keep`, and a namespace `createNamespace` made.
+- **What stays Helm's own:** the release's state is Secrets in its namespace, so the environment's identity needs to
+  read and write Secrets there; CRDs in `crds/` are installed once and never upgraded, unless the chart templates
+  them; `helm test` isn't run.
+- **A file that declares targets** keeps working: each of its Helm roots is a release of its own, the root named by its
+  place in the list, one after another, and its other roots render together after them, as one root.
+
 ## A delivery's life
 
 **A delivery waits, queues, renders, applies and ends; a teardown deletes instead; a newer one supersedes them on the
@@ -305,8 +389,9 @@ annotation, since neither delivers a commit.
   one failed or was cancelled. A commit that ran no jobs, and one the environment already holds, is delivered at once
   ([delivery reconciliation](delivery-reconciliation.md#a-commits-jobs-come-first)).
 - **Dry mode.** An environment with `dryRun: true` is only observed: its deliveries plan its Terraform roots, compare
-  its Kubernetes roots' render with the cluster, and apply, prune and destroy nothing; they succeed saying what would
-  change, and the environment is in drift until nothing would ([delivery
+  its Kubernetes roots' render with the cluster, run their Helm roots' upgrades as Helm's server dry runs, and apply,
+  prune, install and destroy nothing; they succeed saying what would change, and the environment is in drift until
+  nothing would ([delivery
   reconciliation](delivery-reconciliation.md#dry-mode)).
 - **What a tip holds decides what it delivers.** A tip whose `/cobranch.yaml` doesn't parse fails its deliveries with
   the file's error; a tip without the file, or without `roots`, renders nothing, so its environments hold nothing.
@@ -339,7 +424,8 @@ one that times out fails, naming what remains.
   remains, for the schedule to tear down again. One whose cluster can no longer be opened fails at once, saying why.
 - **An environment's roots go one at a time,** in the reverse of the order they deliver in, so that what depends on a
   root goes before it: a Kubernetes root's objects, which the inventory records by root, are deleted as above, a
-  Terraform root is destroyed in a pod, and the namespace goes with the last Kubernetes root
+  Terraform root is destroyed in a pod, a Helm root's release is uninstalled with Helm in its pod, and the namespace
+  goes with the last Kubernetes root
   ([Roots as a graph](delivery-reconciliation.md#roots-as-a-graph)). Objects no root applied go first.
 - **What it keeps:** CRDs, objects someone relabelled or recreated, and the environment's history: its deliveries,
   renders until the controller deletes them, and its last inventory.
@@ -384,7 +470,8 @@ completions) and when its cluster created it, which the Console shows as its Rea
 - **A target is a principal,** one per name in a repository, so the audit log reads "target `production` of `acme/api`".
 - **It holds no role**, only Secret reader on the secret its `clusterSecretID` names, granted by a principal with
   `org.grants.manage`. A delivery whose target may not read its secret fails before rendering, naming the secret by its name and where it lives (the organization, or which repository), for every reader of the repository: a failure is how whoever must grant the secret finds it. A secret that is gone is named by the ID `clusterSecretID` gives. A visitor reads no delivery's reason, nor its target's annotation's summary, since what the cluster answered may name the cluster and its secret ([public access](public-access.md#who-sees-what)).
-- **Its token** `cbd_…` reads its repository, to check the commit out, and uploads its delivery's manifests, once; while
+- **Its token** `cbd_…` reads its repository, to check the commit out, uploads its delivery's manifests, once, and
+  reports a Helm root's release; while
   the delivery runs [Terraform roots](delivery-reconciliation.md#terraform-roots) it also reports them and fetches the
   delivery's [ID tokens](delivery-reconciliation.md#id-tokens). Each of a delivery's pods holds a token of its own,
   which names its root, and a Helm root's opens [the cluster route](#the-cluster-route) while that root runs. The pod
@@ -486,9 +573,7 @@ sequenceDiagram
 
 A Helm root is to install its release with Helm, in its pod, as a person who runs Helm would; Helm needs the cluster's
 API, and the pod holds no credential of the cluster's. The controller, which holds them, serves that API to the pod for
-as long as its root runs ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)). The route comes first: until the
-change that installs releases follows it, Helm roots still render as [Roots and rendering](#roots-and-rendering) says,
-and no pod calls it.
+as long as its root runs ([ENG-428](https://linear.app/arikkfir/issue/ENG-428), [Helm releases](#helm-releases)).
 
 - **A port of its own,** 8090, behind Service `<fullname>-controller`, which exposes it alone. The job namespaces'
   egress admits the controller's pods on that port and no other, so nothing else the controller serves, its health
@@ -548,6 +633,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `POST /environments/{id}/redeliver`, `/pause`, `/resume` | `redeliver`, `pauseEnvironment`, `resumeEnvironment` | `delivery.run` |
 | `POST /deliveries/{n}/start` | `startDelivery` | `delivery.run` |
 | `POST /deliveries/{n}/manifests` | None | The delivery's own `cbd_…` token, while it renders |
+| `POST /deliveries/{n}/releases` | None | The delivery's own `cbd_…` token, while its [Helm root](#helm-releases) runs |
 | `GET /deliveries/{n}/id-token` | None | The delivery's own `cbd_…` token, while it runs Terraform roots ([ID tokens](delivery-reconciliation.md#id-tokens)) |
 | `GET /deliveries/{n}/terraform-roots` | None yet | `repo.read`, for members: closed to visitors |
 | `POST /deliveries/{n}/terraform-roots` | None | The delivery's own `cbd_…` token, while it runs its [Terraform roots](delivery-reconciliation.md#terraform-roots) |
@@ -582,7 +668,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | Value | Default | What it sets |
 | --- | --- | --- |
 | `delivery.inCluster.repositories` | None | The repositories that deliver into this installation's cluster, each `{id, serviceAccount: {namespace, name}}`, with `environments: {<name>: {serviceAccount}}` for an account per environment: the controller applies as that account, which the operator makes and grants ([This installation's cluster](#this-installations-cluster)); needs `jobs.podsEnabled` |
-| `delivery.render.timeout`, `resources` | 10m; requests 100m, 256Mi, memory limit 1Gi | Render pods |
+| `delivery.render.timeout`, `resources` | 10m; requests 100m, 256Mi, memory limit 1Gi | Render pods, and Helm roots' pods, which run as long again as their release's `timeout` |
 | `delivery.healthInterval` | 15s | How often a Progressing environment's health is read again |
 | `delivery.driftInterval` | 10m | How often each environment no delivery works on is compared with its cluster, and re-applied when it drifted, or torn down once its branch or target is gone |
 | `delivery.backoff.initial` | 30s | How long after a delivery fails it is tried again; twice as long after each failure in a row |
@@ -646,6 +732,10 @@ Delivery into this cluster started with the fourth, in namespaces Cobranch fence
 - **Forced server-side apply takes fields back** from controllers that set what the repository also declares, such as an
   autoscaler's `replicas`: leave such fields out of the manifests.
 - **CRDs outlive their environments,** by design; they are deleted by hand.
+- **A Helm root's delivery identity holds Secrets in the release's namespace,** where Helm keeps the release's state;
+  a chart's own Secrets are there too, so grant it what those need and no more.
+- **A chart's hooks run** as the environment's identity on every install and upgrade, as with `helm` by hand: whoever
+  may push to a delivered branch may already apply objects.
 
 ## Decisions
 
@@ -675,7 +765,9 @@ Delivery into this cluster started with the fourth, in namespaces Cobranch fence
 | A teardown whose branch came back ends with its environment live and empty, and the new delivery waits for it | Nothing the new delivery applies is deleted, and its namespace is made anew | Proposed |
 | Pausing holds back deliveries, never a teardown | A paused environment whose branch is gone still deletes what it created | Proposed |
 | Deliveries are their own queue, claimed under a lease, one at a time per environment | The jobs model; an apply is never interleaved with another | Proposed |
-| Waves, hooks, promotion, charts from registries, secrets in manifests, cloud identities, several namespaces and diffs come later | Keeps this slice to its issue | Proposed |
+| A Helm root is a Helm release, installed and upgraded by Helm's own library in the root's pod, which reaches the cluster only through the controller's route, as the environment's identity; render-only Helm roots are gone, and those that rendered become releases on their next delivery, taking what they applied | People who know Helm know what a Helm root does: hooks, `NOTES.txt`, `lookup`, `helm list` and `helm history` work; rejected: Helm in the controller (a chart's templates are repository code), a kubeconfig in the pod (the credential beside repository code), and a render-only kind beside releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
+| A Helm root's release is named after its chart's directory by default | Roots that rendered before keep their objects' release name when they become releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
+| Waves, promotion, charts from repositories and registries, secrets in manifests, cloud identities, several namespaces and diffs come later | Keeps this slice to its issue; charts from repositories and registries are [ENG-429](https://linear.app/arikkfir/issue/ENG-429) | Proposed |
 
 ## Open questions
 

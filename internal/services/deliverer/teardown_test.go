@@ -128,6 +128,7 @@ func TestTeardownRoots(t *testing.T) {
 		name      string
 		inventory []deliverer.Object
 		terraform *deliverer.Terraform
+		releases  []deliverer.Release
 		namespace string
 		dependsOn map[string][]string
 		want      []string
@@ -149,26 +150,41 @@ func TestTeardownRoots(t *testing.T) {
 		{name: "objects of a root that is now Terraform's go with those no root applied",
 			inventory: []deliverer.Object{of("dns", "site")}, terraform: infra(plans.TerraformRoot{Name: "dns"}),
 			want: []string{"kubernetes ", "terraform dns"}},
+		{name: "a Helm root's release after the Kubernetes root that depends on it, its objects under it", namespace: "website-x",
+			inventory: []deliverer.Object{of("app", "site"), of("web", "deployment")},
+			releases:  []deliverer.Release{{Root: "web", Name: "web", Namespace: "website-x"}}, dependsOn: map[string][]string{"app": {"web"}},
+			want: []string{"kubernetes app", "helm web"}},
+		{name: "a release alone leaves no root for the namespace, which its release's uninstall leaves", namespace: "website-x",
+			releases: []deliverer.Release{{Root: "web", Name: "web", Namespace: "website-x"}}, want: []string{"helm web"}},
 		{name: "roots that depend on each other in a circle keep their order, reversed",
 			inventory: []deliverer.Object{of("a", "site"), of("b", "old")}, dependsOn: map[string][]string{"a": {"b"}, "b": {"a"}},
 			want: []string{"kubernetes b", "kubernetes a"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var got []string
-			for _, r := range deliverer.TeardownRoots(tt.inventory, tt.terraform, tt.namespace, tt.dependsOn) {
-				kind := "kubernetes "
-				if r.Terraform {
-					kind = "terraform "
-				}
-				if r.State != deliverer.RootWaiting || len(r.DependsOn) > 0 {
-					t.Errorf("root %s = %+v, want it waiting and depending on nothing", r.Name, r)
-				}
-				got = append(got, kind+r.Name)
-			}
-			if !slices.Equal(got, tt.want) {
+			if got := teardownRoots(t, deliverer.TeardownRoots(tt.inventory, tt.terraform, tt.releases, tt.namespace, tt.dependsOn)); !slices.Equal(got, tt.want) {
 				t.Errorf("TeardownRoots() = %q, want %q", got, tt.want)
 			}
 		})
 	}
+}
+
+// teardownRoots lists roots as "<kind> <name>", each of which must wait and depend on nothing.
+func teardownRoots(t *testing.T, roots []deliverer.Root) []string {
+	t.Helper()
+	var got []string
+	for _, r := range roots {
+		kind := "kubernetes "
+		switch {
+		case r.Terraform:
+			kind = "terraform "
+		case r.Helm:
+			kind = "helm "
+		}
+		if r.State != deliverer.RootWaiting || len(r.DependsOn) > 0 {
+			t.Errorf("root %s = %+v, want it waiting and depending on nothing", r.Name, r)
+		}
+		got = append(got, kind+r.Name)
+	}
+	return got
 }

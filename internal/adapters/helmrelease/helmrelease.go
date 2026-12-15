@@ -1,0 +1,359 @@
+// Package helmrelease is a Helm root's Helm: it installs, upgrades and uninstalls the root's release with Helm's own
+// library, as `helm upgrade --install` and `helm uninstall` do, in the environment's cluster, which a Helm root's pod
+// reaches only through Cobranch's cluster route, as the environment's delivery identity
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases"). It upgrades
+// only when something differs: the chart, the values, the release's revision or status, or the cluster from the
+// release's manifest. `cobranch release` uses it.
+package helmrelease
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"helm.sh/helm/v4/pkg/action"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/kube"
+	rcommon "helm.sh/helm/v4/pkg/release/common"
+	release "helm.sh/helm/v4/pkg/release/v1"
+	"helm.sh/helm/v4/pkg/storage/driver"
+	"k8s.io/client-go/rest"
+
+	"cobranch.dev/internal/adapters/cluster"
+	"cobranch.dev/internal/services/code"
+)
+
+var tracer = otel.Tracer("cobranch.dev/internal/adapters/helmrelease")
+
+// MaxHistory is how many revisions of a release Helm keeps: older ones are deleted as it upgrades.
+const MaxHistory = 10
+
+// maxChangeLength is how long one change a dry run reports may be: the REST API refuses longer ones.
+const maxChangeLength = 1024
+
+// fieldManager sets the field manager Helm applies as, Helm's own, which Helm reads from a variable of its package.
+var fieldManager sync.Once
+
+// Client is a Helm root's Helm, reaching the environment's cluster as Config says: in a Helm root's pod, the cluster
+// route with the delivery's token, which the route takes in place of the environment's identity.
+type Client struct {
+	Config *rest.Config
+}
+
+// Request is the release a Helm root's pod delivers: its name and namespace, whether Helm creates the namespace as it
+// installs it, how long Helm waits for it, whether its first install takes objects that exist without it, the revision
+// a delivery last recorded of it, 0 when none did, and whether it only says what it would do.
+type Request struct {
+	Name, Namespace string
+	CreateNamespace bool
+	Timeout         time.Duration
+	Adopt           bool
+	Revision        int
+	DryRun          bool
+}
+
+// session is one Helm configuration for a request's release, and the cluster as Cobranch reads it, both through the
+// route.
+type session struct {
+	helm    *action.Configuration
+	cluster *cluster.Cluster
+}
+
+// open configures Helm and Cobranch's cluster for req's release: as Config says, with Helm's field manager, and the
+// release's revisions kept as Secrets of its namespace, as Helm keeps them by default.
+func (c Client) open(req Request) (session, error) {
+	fieldManager.Do(func() { kube.ManagedFieldsManager = cluster.HelmFieldManager })
+	helm := action.NewConfiguration()
+	if err := helm.Init(&getter{cfg: c.Config, namespace: req.Namespace}, req.Namespace, "secret"); err != nil {
+		return session{}, fmt.Errorf("configuring Helm for the cluster at %s: %w", c.Config.Host, err)
+	}
+	k, err := cluster.New(c.Config)
+	if err != nil {
+		return session{}, fmt.Errorf("reaching the cluster at %s: %w", c.Config.Host, err)
+	}
+	return session{helm: helm, cluster: k}, nil
+}
+
+// Deliver makes req's release hold chrt with values, as `helm upgrade --install` does, and reports where it stands:
+// an install when the cluster holds no revision of it, an upgrade when something differs, and nothing when nothing
+// does. A dry request runs Helm's server-side dry run of what it would do instead, and reports what that would change.
+func (c Client) Deliver(ctx context.Context, req Request, chrt *chart.Chart, values map[string]any) (_ code.ReleaseReport, err error) {
+	ctx, span := tracer.Start(ctx, "helmrelease.Client.Deliver", attributes(req)...)
+	defer span.End()
+	defer func() { record(span, err) }()
+	s, err := c.open(req)
+	if err != nil {
+		return code.ReleaseReport{}, err
+	}
+	report := code.ReleaseReport{ChartDigest: ChartDigest(chrt), ValuesDigest: ValuesDigest(values)}
+	last, err := s.last(req)
+	if err != nil {
+		return code.ReleaseReport{}, err
+	}
+	reasons, err := s.reasons(ctx, req, last, report)
+	switch {
+	case err != nil:
+		return code.ReleaseReport{}, err
+	case len(reasons) == 0:
+		return s.current(ctx, req, last, report)
+	case req.DryRun:
+		return s.dryRun(ctx, req, last, reasons, chrt, values, report)
+	}
+	rel, err := s.upgrade(ctx, req, last, chrt, values, report)
+	if err != nil {
+		return code.ReleaseReport{}, err
+	}
+	return s.current(ctx, req, rel, report)
+}
+
+// last is the newest revision of req's release the cluster holds, nil when it holds none. A revision left pending
+// longer than req's timeout is one whose Helm was stopped before it finished, such as by its pod's deadline: unless
+// req is dry, it is marked failed, as `helm` leaves it for a person to recover, so that the delivery goes on. One
+// pending for less is another Helm at work, and fails the delivery.
+func (s session) last(req Request) (*release.Release, error) {
+	history, err := s.helm.Releases.History(req.Name)
+	if errors.Is(err, driver.ErrReleaseNotFound) || (err == nil && len(history) == 0) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading release %s's revisions: %w", req.Name, err)
+	}
+	var last *release.Release
+	for _, h := range history {
+		if r, ok := h.(*release.Release); ok && (last == nil || r.Version > last.Version) {
+			last = r
+		}
+	}
+	if last == nil || !last.Info.Status.IsPending() {
+		return last, nil
+	}
+	since := time.Since(last.Info.LastDeployed)
+	switch {
+	case since < req.Timeout:
+		return nil, fmt.Errorf("release %s's revision %d is %s since %s ago: another Helm is at work on it", req.Name, last.Version,
+			last.Info.Status, since.Round(time.Second))
+	case req.DryRun:
+		return last, nil
+	}
+	last.SetStatus(rcommon.StatusFailed, "Cobranch: its Helm stopped before it finished")
+	if err := s.helm.Releases.Update(last); err != nil {
+		return nil, fmt.Errorf("marking release %s's stopped revision %d failed: %w", req.Name, last.Version, err)
+	}
+	return last, nil
+}
+
+// reasons lists why req's release needs an upgrade, nothing when it holds what report's digests say, at the revision
+// a delivery last recorded, deployed, and the cluster holds its manifest as Helm applied it.
+func (s session) reasons(ctx context.Context, req Request, last *release.Release, report code.ReleaseReport) ([]string, error) {
+	switch {
+	case last == nil:
+		return []string{"it isn't installed"}, nil
+	case last.Info.Status == rcommon.StatusUninstalled:
+		return []string{"it was uninstalled"}, nil
+	}
+	var reasons []string
+	if last.Info.Status != rcommon.StatusDeployed {
+		reasons = append(reasons, fmt.Sprintf("its revision %d is %s", last.Version, last.Info.Status))
+	}
+	if req.Revision != 0 && last.Version != req.Revision {
+		reasons = append(reasons, fmt.Sprintf("its revision is %d, not %d, which the last delivery made", last.Version, req.Revision))
+	}
+	if last.Labels[cluster.ChartDigestLabel] != report.ChartDigest {
+		reasons = append(reasons, "its chart changed")
+	}
+	if last.Labels[cluster.ValuesDigestLabel] != report.ValuesDigest {
+		reasons = append(reasons, "its values changed")
+	}
+	if len(reasons) > 0 {
+		return reasons, nil
+	}
+	differences, err := s.cluster.ReleaseDrift(ctx, req.Namespace, req.Name, last.Manifest)
+	if err != nil {
+		return nil, fmt.Errorf("comparing release %s with the cluster: %w", req.Name, err)
+	}
+	return differences, nil
+}
+
+// upgrade installs req's release, or upgrades it from last, with chrt and values, as `helm upgrade --install` does:
+// server-side applied as Helm's field manager, forcing conflicts, values the commit's alone, waiting up to req's
+// timeout for what it applies to be ready, keeping MaxHistory revisions, and labelling the revision with report's
+// digests. Until a delivery recorded the release, an adopting request takes objects that exist without it.
+func (s session) upgrade(ctx context.Context, req Request, last *release.Release, chrt *chart.Chart, values map[string]any,
+	report code.ReleaseReport) (*release.Release, error) {
+	labels := map[string]string{cluster.ChartDigestLabel: report.ChartDigest, cluster.ValuesDigestLabel: report.ValuesDigest}
+	adopt := req.Adopt && req.Revision == 0
+	var (
+		rel any
+		err error
+	)
+	if last == nil || last.Info.Status == rcommon.StatusUninstalled {
+		install := s.install(req, labels)
+		install.Replace, install.TakeOwnership = last != nil, adopt
+		rel, err = install.RunWithContext(ctx, chrt, values)
+	} else {
+		upgrade := s.newUpgrade(req, labels)
+		upgrade.TakeOwnership = adopt
+		rel, err = upgrade.RunWithContext(ctx, req.Name, chrt, values)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("installing release %s: %w", req.Name, err)
+	}
+	made, ok := rel.(*release.Release)
+	if !ok {
+		return nil, fmt.Errorf("installing release %s: Helm answered a %T", req.Name, rel)
+	}
+	return made, nil
+}
+
+// install is Helm's install of req's release.
+func (s session) install(req Request, labels map[string]string) *action.Install {
+	install := action.NewInstall(s.helm)
+	install.ReleaseName, install.Namespace, install.CreateNamespace = req.Name, req.Namespace, req.CreateNamespace
+	install.ServerSideApply, install.ForceConflicts = true, true
+	install.WaitStrategy, install.Timeout, install.Labels = kube.StatusWatcherStrategy, req.Timeout, labels
+	return install
+}
+
+// newUpgrade is Helm's upgrade of req's release.
+func (s session) newUpgrade(req Request, labels map[string]string) *action.Upgrade {
+	upgrade := action.NewUpgrade(s.helm)
+	upgrade.Namespace, upgrade.ResetValues, upgrade.MaxHistory = req.Namespace, true, MaxHistory
+	upgrade.ServerSideApply, upgrade.ForceConflicts = "true", true
+	upgrade.WaitStrategy, upgrade.Timeout, upgrade.Labels = kube.StatusWatcherStrategy, req.Timeout, labels
+	return upgrade
+}
+
+// dryRun runs Helm's server-side dry run of the install or upgrade reasons call for, and reports what it would
+// change, with the revision the release is at.
+func (s session) dryRun(ctx context.Context, req Request, last *release.Release, reasons []string, chrt *chart.Chart,
+	values map[string]any, report code.ReleaseReport) (code.ReleaseReport, error) {
+	labels := map[string]string{cluster.ChartDigestLabel: report.ChartDigest, cluster.ValuesDigestLabel: report.ValuesDigest}
+	var err error
+	if last == nil || last.Info.Status == rcommon.StatusUninstalled {
+		install := s.install(req, labels)
+		install.DryRunStrategy, install.TakeOwnership = action.DryRunServer, req.Adopt && req.Revision == 0
+		_, err = install.RunWithContext(ctx, chrt, values)
+		report.Changes = []string{"would be installed, as " + reasons[0]}
+	} else {
+		upgrade := s.newUpgrade(req, labels)
+		upgrade.DryRunStrategy = action.DryRunServer
+		_, err = upgrade.RunWithContext(ctx, req.Name, chrt, values)
+		report.Revision, report.Status = last.Version, string(last.Info.Status)
+		report.Changes = changes("would be upgraded from revision "+strconv.Itoa(last.Version)+", as ", reasons)
+	}
+	if err != nil {
+		return code.ReleaseReport{}, fmt.Errorf("trying release %s: %w", req.Name, err)
+	}
+	return report, nil
+}
+
+// changes are reasons as a dry run reports them, the first after lead, each cut to what the REST API takes and at
+// most code.MaxReleaseChanges of them.
+func changes(lead string, reasons []string) []string {
+	out := make([]string, 0, min(len(reasons), code.MaxReleaseChanges))
+	for i, r := range reasons[:min(len(reasons), code.MaxReleaseChanges)] {
+		if i == 0 {
+			r = lead + r
+		}
+		if len(r) > maxChangeLength {
+			r = strings.ToValidUTF8(r[:maxChangeLength-3], "") + "..."
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// current reports rel, the revision req's release is at: its number, its status, and the objects it holds, its
+// manifest's and its chart's CRDs, which Helm installs once and leaves.
+func (s session) current(ctx context.Context, req Request, rel *release.Release, report code.ReleaseReport) (code.ReleaseReport, error) {
+	report.Revision, report.Status = rel.Version, string(rel.Info.Status)
+	if req.DryRun {
+		return report, nil
+	}
+	objects, err := s.objects(ctx, req, rel)
+	if err != nil {
+		return code.ReleaseReport{}, err
+	}
+	report.Objects = objects
+	return report, nil
+}
+
+// objects are the objects rel holds: its manifest's, and its chart's CRDs.
+func (s session) objects(ctx context.Context, req Request, rel *release.Release) ([]code.ReleaseObject, error) {
+	manifests := []string{rel.Manifest}
+	if rel.Chart != nil {
+		for _, crd := range rel.Chart.CRDObjects() {
+			manifests = append(manifests, string(crd.File.Data))
+		}
+	}
+	refs, err := s.cluster.ReleaseObjects(ctx, req.Namespace, manifests...)
+	if err != nil {
+		return nil, fmt.Errorf("listing release %s's objects: %w", req.Name, err)
+	}
+	if len(refs) > code.MaxReleaseObjects {
+		return nil, fmt.Errorf("release %s holds %d objects, more than the %d Cobranch records", req.Name, len(refs), code.MaxReleaseObjects)
+	}
+	objects := make([]code.ReleaseObject, 0, len(refs))
+	for _, r := range refs {
+		objects = append(objects, code.ReleaseObject{Group: r.Group, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name})
+	}
+	return slices.Clip(objects), nil
+}
+
+// Uninstall uninstalls req's release, as `helm uninstall` does, keeping no history and waiting up to req's timeout
+// for what it deletes to be gone, and reports the objects the release held, which the environment no longer holds,
+// whether Helm deleted them or left them, as it leaves CRDs and what a resource policy keeps. A release the cluster
+// holds no revision of reports nothing. A dry request only says what it would delete.
+func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseReport, err error) {
+	ctx, span := tracer.Start(ctx, "helmrelease.Client.Uninstall", attributes(req)...)
+	defer span.End()
+	defer func() { record(span, err) }()
+	s, err := c.open(req)
+	if err != nil {
+		return code.ReleaseReport{}, err
+	}
+	last, err := s.last(Request{Name: req.Name, Namespace: req.Namespace, DryRun: true})
+	if err != nil || last == nil {
+		return code.ReleaseReport{}, err
+	}
+	report := code.ReleaseReport{Revision: last.Version, Status: string(last.Info.Status)}
+	objects, err := s.objects(ctx, req, last)
+	if err != nil {
+		return code.ReleaseReport{}, err
+	}
+	if req.DryRun {
+		report.Changes = []string{fmt.Sprintf("would be uninstalled, with what Helm owns of the %d objects it holds", len(objects))}
+		return report, nil
+	}
+	uninstall := action.NewUninstall(s.helm)
+	uninstall.IgnoreNotFound, uninstall.DeletionPropagation = true, "background"
+	uninstall.WaitStrategy, uninstall.Timeout = kube.StatusWatcherStrategy, req.Timeout
+	if _, err := uninstall.Run(req.Name); err != nil {
+		return code.ReleaseReport{}, fmt.Errorf("uninstalling release %s: %w", req.Name, err)
+	}
+	report.Status, report.Objects = string(rcommon.StatusUninstalled), objects
+	return report, nil
+}
+
+// attributes are a request's span attributes: the release it acts on.
+func attributes(req Request) []trace.SpanStartOption {
+	return []trace.SpanStartOption{trace.WithAttributes(attribute.String("cobranch.release.namespace", req.Namespace),
+		attribute.String("cobranch.release.name", req.Name), attribute.Bool("cobranch.delivery.dry_run", req.DryRun))}
+}
+
+// record ends a span with err, when there is one.
+func record(span trace.Span, err error) {
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		span.RecordError(err)
+	}
+}

@@ -86,7 +86,7 @@ func TestRunRender(t *testing.T) {
 func TestRunRenderRoot(t *testing.T) {
 	checkout := checkoutOf(t, map[string]string{
 		"cobranch.yaml": "delivery:\n  roots:\n    terraform:\n      cloud: {path: infra}\n    manifests:\n" +
-			"      app: {path: deploy, dependsOn: [cloud]}\n      extra: {path: extra}\n",
+			"      app: {path: deploy, dependsOn: [cloud]}\n      extra: {path: extra}\n    helm:\n      web: {path: chart}\n",
 		"deploy/cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n",
 		"extra/cm.yaml":  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: extra\n",
 	})
@@ -101,6 +101,8 @@ func TestRunRenderRoot(t *testing.T) {
 		{name: "one of the roots", root: "app", wantStdout: "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n"},
 		{name: "a root the commit doesn't declare", root: "chart", wantCode: 1,
 			wantStderr: "cobranch render: planning: invalid delivery: target production delivers no root chart in this commit's /cobranch.yaml\n"},
+		{name: "a Helm root", root: "web", wantCode: 1,
+			wantStderr: "cobranch render: planning: root web is a Helm root, which installs as a release and renders nothing\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

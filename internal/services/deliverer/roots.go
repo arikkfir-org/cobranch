@@ -113,8 +113,8 @@ func (s *Service) startRoot(ctx context.Context, d Delivery, root *Root) error {
 }
 
 // settle moves on a root that runs or applies, as its pod, which ok says it has, stands: a Kubernetes root is applied
-// once its render is in, a Terraform root succeeds with its pod, and either fails with its pod, or when the pod
-// vanished, outlived its timeout or ended without uploading.
+// once its render is in, a Terraform root succeeds with its pod, a Helm root's release is recorded as its pod reported
+// it, and any fails with its pod, or when the pod vanished, outlived its timeout or ended without uploading.
 func (s *Service) settle(ctx context.Context, d Delivery, root *Root, pod runner.Pod, ok bool) error {
 	elapsed := s.now().Sub(root.StartedAt)
 	timeout := s.rootTimeout(*root)
@@ -128,6 +128,8 @@ func (s *Service) settle(ctx context.Context, d Delivery, root *Root, pod runner
 		return s.endRoot(ctx, d, root, RootFailed, because("its pod vanished"), false)
 	case pod.Outcome == runner.Succeeded && root.Terraform:
 		return s.endRoot(ctx, d, root, RootSucceeded, because(""), true)
+	case pod.Outcome == runner.Succeeded && root.Helm:
+		return s.settleRelease(ctx, d, root)
 	case pod.Outcome == runner.Succeeded:
 		// It may have uploaded since HoldRoots read: apply, and fail it only when it didn't.
 		applied, err := s.applyRoot(ctx, d, root)

@@ -80,7 +80,7 @@ func TestDeliveryStoreObservesADryEnvironment(t *testing.T) {
 		t.Errorf("Environment() = %+v, %v, want it and its newest delivery read as dry", read, err)
 	}
 	o := deliverer.Observation{Environment: deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID}, Revision: shaA, DryRun: true}
-	if queued, err := f.d.Drifted(ctx, o, "drift: ConfigMap/site differs"); queued || err != nil {
+	if queued, err := f.d.Drifted(ctx, o, "drift: ConfigMap/site differs", false); queued || err != nil {
 		t.Fatalf("Drifted() of a dry environment already in drift = %t, %v, want nothing queued", queued, err)
 	}
 	if err := f.d.Matched(ctx, o); err != nil {
@@ -89,7 +89,7 @@ func TestDeliveryStoreObservesADryEnvironment(t *testing.T) {
 	f.wantState(t, d.EnvironmentID, code.Drift, "while its Terraform root would still change")
 	f.lookDry(t, code.TerraformUnchanged)
 	f.wantState(t, d.EnvironmentID, code.InSync, "once neither its roots nor its cluster differ")
-	if queued, err := f.d.Drifted(ctx, o, "drift: ConfigMap/site differs"); !queued || err != nil {
+	if queued, err := f.d.Drifted(ctx, o, "drift: ConfigMap/site differs", false); !queued || err != nil {
 		t.Fatalf("Drifted() of a dry environment in sync = %t, %v, want its next delivery due", queued, err)
 	}
 	if n, _ := f.schedule(t, time.Hour); n != 1 {

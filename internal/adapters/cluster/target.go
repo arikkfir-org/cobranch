@@ -94,6 +94,39 @@ func (t *Target) Teardown(ctx context.Context, env deliverer.Environment, object
 	return remainingObjects, nil
 }
 
+// ReleaseDrift lists how the cluster differs from release r as the environment's delivery left it: a release that is
+// gone, at another revision than the delivery made or found, not deployed, or of other digests, as a person's `helm`
+// leaves it, and otherwise each object of its manifest that Helm applying it again would change (deliverer.Target).
+func (t *Target) ReleaseDrift(ctx context.Context, r deliverer.Release) ([]string, error) {
+	live, ok, err := t.Cluster.ReadHelmRelease(ctx, r.Namespace, r.Name)
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("reading release %s: %w", r, err)
+	case !ok:
+		return []string{"it is not installed"}, nil
+	case live.Revision != r.Revision:
+		return []string{fmt.Sprintf("it is at revision %d, not %d", live.Revision, r.Revision)}, nil
+	case live.Status != helmDeployed:
+		return []string{fmt.Sprintf("its revision %d is %s", live.Revision, live.Status)}, nil
+	case live.Labels[ChartDigestLabel] != r.ChartDigest || live.Labels[ValuesDigestLabel] != r.ValuesDigest:
+		return []string{fmt.Sprintf("its revision %d holds another chart or other values", live.Revision)}, nil
+	}
+	differences, err := t.Cluster.ReleaseDrift(ctx, r.Namespace, r.Name, live.Manifest)
+	if err != nil {
+		return nil, fmt.Errorf("comparing release %s with the cluster: %w", r, err)
+	}
+	return differences, nil
+}
+
+// Disown makes those of objects that carry env's label no longer env's, keeping all else of them: what a release took
+// over from env's earlier renders (deliverer.Target).
+func (t *Target) Disown(ctx context.Context, env deliverer.Environment, objects []deliverer.Object) error {
+	if err := t.Cluster.Disown(ctx, t.environment(env), refsOf(objects)); err != nil {
+		return fmt.Errorf("handing objects of namespace %s over: %w", env.Namespace, err)
+	}
+	return nil
+}
+
 // environment is env as the cluster applies for it.
 func (t *Target) environment(env deliverer.Environment) Environment {
 	return Environment{ID: env.ID.String(), Namespace: env.Namespace}

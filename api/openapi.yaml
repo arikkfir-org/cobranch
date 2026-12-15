@@ -10384,6 +10384,41 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/deliveries/{number}/releases:
+    post:
+      operationId: reportDeliveryRelease
+      summary: Keeps what the pod of one of the repository's deliveries reports of the release of one of its Helm roots once Helm is done, over what it reported of that root before; takes the delivery's own token, which only its pod holds. The controller then records the release and the objects it holds. A delivery that ended, or that runs no Helm root of that name now, answers 409 delivery.not_running_release.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryReleaseInput"
+      responses:
+        "201":
+          description: The report is kept; Location names the delivery's roots.
+          headers:
+            Location:
+              description: The URL of the delivery's roots.
+              required: true
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/deliveries/{number}/terraform-roots:
     get:
       operationId: listDeliveryTerraformRoots
@@ -14075,6 +14110,64 @@ components:
           items:
             type: string
             maxLength: 1024
+    DeliveryReleaseInput:
+      type: object
+      description: What a delivery's pod reports of the release of one of its Helm roots once Helm is done.
+      required: [root, revision, changes, objects]
+      properties:
+        root:
+          type: string
+          description: The Helm root's name among the delivery's roots.
+          maxLength: 64
+        revision:
+          type: integer
+          minimum: 0
+          description: The release's revision Helm reached, or found it at; 0 when the cluster holds none.
+        status:
+          type: string
+          maxLength: 32
+          description: Helm's status of that revision, such as deployed.
+        chartDigest:
+          type: string
+          maxLength: 128
+          description: The digest of the chart the revision was made with, which the controller compares with the next commit's.
+        valuesDigest:
+          type: string
+          maxLength: 128
+          description: The digest of the merged values the revision was made with, which the controller compares with the next commit's.
+        changes:
+          type: array
+          description: What a dry run found the release would change; empty when nothing, and for a delivery that isn't dry.
+          maxItems: 500
+          items:
+            type: string
+            maxLength: 1024
+        objects:
+          type: array
+          description: The objects the release holds, its manifest's and its chart's CRDs, or, for an uninstall, those it held.
+          maxItems: 5000
+          items:
+            $ref: "#/components/schemas/DeliveryReleaseObject"
+    DeliveryReleaseObject:
+      type: object
+      description: An object a Helm release holds.
+      required: [version, kind, name]
+      properties:
+        group:
+          type: string
+          description: Its API group; empty for the core group.
+        version:
+          type: string
+          description: Its API version.
+        kind:
+          type: string
+          description: Its kind.
+        namespace:
+          type: string
+          description: Its namespace; empty for an object of the cluster's.
+        name:
+          type: string
+          description: Its name.
     DeliveryTerraformRootInput:
       type: object
       description: What a delivery's pod reports of one of its Terraform roots.

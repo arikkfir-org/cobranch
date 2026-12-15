@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -31,7 +32,8 @@ func (s *Service) startTeardown(ctx context.Context, d Delivery) error {
 
 // tearDown takes a teardown that deletes, unless another controller holds it, and takes its environment's roots
 // apart one at a time, in the reverse of the order they deliver in: a Kubernetes root by deleting the objects it
-// applied, and a Terraform root in a pod that destroys what it manages
+// applied, a Helm root in a pod that uninstalls its release, and a Terraform root in a pod that destroys what it
+// manages
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Roots as a
 // graph"). The environment's namespace, if Cobranch made it, goes with the last of its Kubernetes roots. It ends
 // Succeeded once every root is gone, Failed at a root that failed, and Failed once a root's objects outlived TeardownTimeout, when the
@@ -48,7 +50,7 @@ func (s *Service) tearDown(ctx context.Context, deliveryID uuid.UUID) (err error
 	span.SetAttributes(deliveryAttrs(t.ID, t.OrgID, t.RepoID, t.Number)...)
 	span.SetAttributes(attribute.String("cobranch.environment.id", t.Environment.ID.String()))
 	var pods map[uuid.UUID]runner.Pod
-	if slices.ContainsFunc(t.Roots, func(r Root) bool { return r.Terraform }) {
+	if slices.ContainsFunc(t.Roots, func(r Root) bool { return r.Terraform || r.Helm }) {
 		if pods, err = s.pods.Renders(ctx, t.OrgID); err != nil {
 			return fmt.Errorf("listing organization %s's pods: %w", t.OrgID, err)
 		}
@@ -66,9 +68,12 @@ func (s *Service) tearDown(ctx context.Context, deliveryID uuid.UUID) (err error
 			return s.endTeardown(ctx, t, t.holding(root, nil), code.DeliveryFailed, rootFailure(*root))
 		}
 		gone := false
-		if root.Terraform {
+		switch {
+		case root.Terraform:
 			gone, err = s.destroyRoot(ctx, t, root, pods)
-		} else {
+		case root.Helm:
+			gone, err = s.uninstallRoot(ctx, t, root, pods)
+		default:
 			gone, err = s.deleteRoot(ctx, t, root)
 		}
 		if err != nil || !gone {
@@ -156,6 +161,96 @@ func (s *Service) destroyRoot(ctx context.Context, t Teardown, root *Root, pods 
 	return false, wrapIf(s.store.LookAgain(ctx, t.ID, s.now().Add(s.settings.HealthEvery)), "holding teardown "+t.ID.String())
 }
 
+// uninstallRoot follows the pod that uninstalls the release of a Helm root of t's environment, and reports whether
+// the release is gone, the root then succeeded, with the environment's namespace when the root is the last of its
+// Kubernetes roots and Cobranch made it. It starts the pod when there is none: one that vanished is started again, as
+// uninstalling a release that is gone changes nothing. A pod that failed, or outlived its timeout, fails the root and
+// ends t Failed, saying why.
+func (s *Service) uninstallRoot(ctx context.Context, t Teardown, root *Root, pods map[uuid.UUID]runner.Pod) (bool, error) {
+	pod, ok := pods[root.ID]
+	timeout := s.rootTimeout(*root)
+	switch {
+	case root.State == RootWaiting || !ok:
+		return false, s.startUninstall(ctx, t, root, timeout)
+	case pod.Outcome == runner.Failed:
+		return false, s.failRoot(ctx, t, root, func(logs map[string][]byte) string { return podFailure(logs, pod.Reason) }, true)
+	case pod.Outcome != runner.Succeeded && s.now().Sub(root.StartedAt) > timeout+lateSlack:
+		return false, s.failRoot(ctx, t, root, because("uninstalling its release timed out after "+timeout.String()), true)
+	case pod.Outcome != runner.Succeeded:
+		return false, wrapIf(s.store.LookAgain(ctx, t.ID, s.now().Add(s.settings.HealthEvery)), "holding teardown "+t.ID.String())
+	}
+	if t.lastKubernetes(root) {
+		target, why, err := s.open(ctx, t.Environment)
+		switch {
+		case err != nil:
+			return false, err
+		case why != "":
+			return false, s.endTeardown(ctx, t, t.holding(root, nil), code.DeliveryFailed, why)
+		}
+		gone, err := target.Release(ctx, t.Environment)
+		switch {
+		case err != nil:
+			return false, s.lookAgain(ctx, t, root, nil, fmt.Errorf("deleting environment %s's namespace: %w", t.Environment.ID, err))
+		case !gone:
+			return false, s.lookAgain(ctx, t, root, nil, nil)
+		}
+	}
+	var left []Object
+	if root.Report != nil {
+		left = root.Report.Objects
+	}
+	if err := s.store.ForgetRelease(ctx, root.ID, t.Environment, root.Release, left); err != nil {
+		return false, fmt.Errorf("forgetting teardown %s's release %s: %w", t.ID, root.Release, err)
+	}
+	root.State = RootSucceeded
+	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: t.OrgID, RepoID: t.RepoID}); err != nil {
+		return false, err
+	}
+	return true, wrapIf(s.pods.RemoveRender(ctx, t.OrgID, root.ID), "removing the pod of teardown "+t.ID.String()+"'s root "+root.Name)
+}
+
+// startUninstall starts the pod that uninstalls the release of a Helm root of t's, marks the root running, and holds
+// t until the controller looks again. A pod the installation can't run, or the cluster refuses, fails the root and
+// ends t Failed, saying why; one the quota refuses waits.
+func (s *Service) startUninstall(ctx context.Context, t Teardown, root *Root, timeout time.Duration) error {
+	switch {
+	case !s.settings.RunsPods:
+		return s.failRoot(ctx, t, root, because(noPods), false)
+	case s.settings.ClusterRouteURL == "":
+		return s.failRoot(ctx, t, root, because(noRoute), false)
+	}
+	token, err := s.token(ctx, t.ID, root.ID, timeout)
+	if err != nil {
+		return err
+	}
+	env := s.helmEnv(s.deliveryURL(t.OrgSlug, t.RepoSlug, t.Number))
+	env["COBRANCH_TOKEN"] = token
+	if err := s.pods.Prepare(ctx, t.OrgID); err != nil {
+		return fmt.Errorf("preparing teardown %s's job namespace: %w", t.ID, err)
+	}
+	err = s.pods.StartRender(ctx, Render{ID: root.ID, OrgID: t.OrgID, Args: uninstallArgs(*root, false), Env: env,
+		MaskedValues: []string{token}, Timeout: timeout})
+	return s.started(ctx, t, root, err)
+}
+
+// started follows the start of the pod that takes a root of t's apart, as err says it went: a pod the cluster refuses
+// fails the root and ends t Failed, one the quota refuses waits, and one that started marks the root running. Then it
+// holds t until the controller looks again.
+func (s *Service) started(ctx context.Context, t Teardown, root *Root, err error) error {
+	switch {
+	case errors.Is(err, runner.ErrRefused):
+		return s.failRoot(ctx, t, root, because("the cluster refused its pod: "+strings.TrimPrefix(err.Error(), runner.ErrRefused.Error()+": ")), false)
+	case errors.Is(err, runner.ErrNoRoom):
+	case err != nil:
+		return fmt.Errorf("starting the pod of teardown %s's root %s: %w", t.ID, root.Name, err)
+	case root.State == RootWaiting:
+		if err := s.store.StartRoot(ctx, root.ID); err != nil {
+			return fmt.Errorf("marking teardown %s's root %s running: %w", t.ID, root.Name, err)
+		}
+	}
+	return wrapIf(s.store.LookAgain(ctx, t.ID, s.now().Add(s.settings.HealthEvery)), "holding teardown "+t.ID.String())
+}
+
 // startDestroy starts the pod that destroys a Terraform root of t's, marks the root running, and holds t until the
 // controller looks again. A pod the installation can't run, or the cluster refuses, fails the root and ends t
 // Failed, saying why; one the quota refuses waits.
@@ -184,22 +279,12 @@ func (s *Service) startDestroy(ctx context.Context, t Teardown, root *Root) erro
 	if err := s.pods.Prepare(ctx, t.OrgID); err != nil {
 		return fmt.Errorf("preparing teardown %s's job namespace: %w", t.ID, err)
 	}
-	err = s.pods.StartRender(ctx, Render{ID: root.ID, OrgID: t.OrgID, Env: env, MaskedValues: append(masked, token), Timeout: s.settings.TerraformTimeout, Terraform: pod})
-	switch {
-	case errors.Is(err, runner.ErrRefused):
-		return s.failRoot(ctx, t, root, because("the cluster refused its pod: "+strings.TrimPrefix(err.Error(), runner.ErrRefused.Error()+": ")), false)
-	case errors.Is(err, runner.ErrNoRoom):
-	case err != nil:
-		return fmt.Errorf("starting the pod of teardown %s's root %s: %w", t.ID, root.Name, err)
-	case root.State == RootWaiting:
-		if err := s.store.StartRoot(ctx, root.ID); err != nil {
-			return fmt.Errorf("marking teardown %s's root %s running: %w", t.ID, root.Name, err)
-		}
-	}
-	return wrapIf(s.store.LookAgain(ctx, t.ID, s.now().Add(s.settings.HealthEvery)), "holding teardown "+t.ID.String())
+	err = s.pods.StartRender(ctx, Render{ID: root.ID, OrgID: t.OrgID, Env: env, MaskedValues: append(masked, token), Timeout: s.settings.TerraformTimeout,
+		Checkout: true, Terraform: pod})
+	return s.started(ctx, t, root, err)
 }
 
-// failRoot fails a Terraform root of t's for the reason its pod's logs give, if it had a pod, and ends t Failed,
+// failRoot fails a Terraform or Helm root of t's for the reason its pod's logs give, if it had a pod, and ends t Failed,
 // naming the root and the reason, its environment holding what the roots not yet taken apart applied.
 func (s *Service) failRoot(ctx context.Context, t Teardown, root *Root, why func(logs map[string][]byte) string, hadPod bool) error {
 	if err := s.endRoot(ctx, t.delivery(), root, RootFailed, why, hadPod); err != nil {
@@ -325,11 +410,11 @@ func (t Teardown) holding(root *Root, remaining []Object) []Object {
 }
 
 // TeardownRoots plans the roots a teardown takes apart, in order: the reverse of the order they deliver in, so that
-// what depends on a root goes before it. They are the Terraform roots the environment holds, terraform's, and the
-// Kubernetes roots that applied what it holds, inventory, each depending on what dependsOn says by its name. The
-// objects no Kubernetes root applied go first, under a root without a name, which also stands for the namespace of
-// an environment that holds no object.
-func TeardownRoots(inventory []Object, terraform *Terraform, namespace string, dependsOn map[string][]string) []Root {
+// what depends on a root goes before it. They are the Terraform roots the environment holds, terraform's, the Helm
+// roots of the releases it holds, releases, and the Kubernetes roots that applied what it holds, inventory, each
+// depending on what dependsOn says by its name. The objects no Kubernetes root applied go first, under a root without
+// a name, which also stands for the namespace of an environment that holds no object.
+func TeardownRoots(inventory []Object, terraform *Terraform, releases []Release, namespace string, dependsOn map[string][]string) []Root {
 	var roots []Root
 	names := map[string]bool{}
 	if terraform != nil {
@@ -337,7 +422,12 @@ func TeardownRoots(inventory []Object, terraform *Terraform, namespace string, d
 			roots, names[r.Name] = append(roots, Root{Name: r.Name, Terraform: true, DependsOn: r.DependsOn}), true
 		}
 	}
-	unnamed, kubernetes := false, false
+	for _, r := range releases {
+		if !names[r.Root] {
+			roots, names[r.Root] = append(roots, Root{Name: r.Root, Helm: true, Release: r, DependsOn: dependsOn[r.Root]}), true
+		}
+	}
+	unnamed, kubernetes := false, len(releases) > 0
 	for _, o := range inventory {
 		switch {
 		case o.Root == "" || slices.ContainsFunc(roots, func(r Root) bool { return r.Terraform && r.Name == o.Root }):

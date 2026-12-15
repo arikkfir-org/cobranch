@@ -24,6 +24,7 @@ var exemptOperations = map[string]string{
 	"getRunIDToken":               "a run asks it with its own token",
 	"listBuiltInRoles":            "deprecated: list_roles lists an organization's built-in roles with its own",
 	"recordMyTaskSpend":           "a task's model proxy reports with its task's token",
+	"reportDeliveryRelease":       "a delivery's pod reports with the delivery's own token",
 	"reportDeliveryTerraformRoot": "a delivery's pod reports with the delivery's own token",
 	"reportPageViews":             "the Console's pages report their own views",
 	"removeModel":                 "deprecated: the installation's catalog keeps an organization's models, and remove_model_provider takes a provider's",

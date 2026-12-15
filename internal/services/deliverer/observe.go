@@ -35,9 +35,10 @@ func (s *Service) Schedule(ctx context.Context) (err error) {
 	return errors.Join(errs...)
 }
 
-// observe compares one environment with its cluster and, when they differ, queues its resync, saying how; it answers
-// whether it did. One in dry mode that matches is recorded so. An environment whose cluster this installation can't open is left as it stands: its next delivery
-// says why.
+// observe compares one environment with its cluster, its render and its Helm releases, and, when they differ, queues
+// its resync, or a delivery of its revision when a release differs, saying how; it answers whether it did. One in dry
+// mode that matches is recorded so. An environment whose cluster this installation can't open is left as it stands:
+// its next delivery says why.
 func (s *Service) observe(ctx context.Context, o Observation) (bool, error) {
 	target, why, err := s.open(ctx, o.Environment)
 	if err != nil || why != "" {
@@ -47,6 +48,11 @@ func (s *Service) observe(ctx context.Context, o Observation) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("comparing environment %s with its cluster: %w", o.Environment.ID, err)
 	}
+	releaseDifferences, err := releaseDrift(ctx, target, o)
+	if err != nil {
+		return false, fmt.Errorf("comparing environment %s with its cluster: %w", o.Environment.ID, err)
+	}
+	differences = append(differences, releaseDifferences...)
 	if len(differences) == 0 {
 		if !o.DryRun {
 			return false, nil
@@ -54,7 +60,7 @@ func (s *Service) observe(ctx context.Context, o Observation) (bool, error) {
 		// Nothing delivers to an environment in dry mode, so nothing else would say that it matches again.
 		return false, wrapIf(s.store.Matched(ctx, o), "recording that environment "+o.Environment.ID.String()+" matches its render")
 	}
-	drifted, err := s.store.Drifted(ctx, o, driftReason(differences))
+	drifted, err := s.store.Drifted(ctx, o, driftReason(differences), len(releaseDifferences) > 0)
 	if err != nil {
 		return false, fmt.Errorf("queueing environment %s's resync: %w", o.Environment.ID, err)
 	}

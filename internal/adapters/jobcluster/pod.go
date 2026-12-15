@@ -58,14 +58,14 @@ const (
 	toolsDir           = "/cobranch-tools"
 )
 
-// StartRender creates one of a delivery's pods, with the delivery's commit checked out first, and its Secret, as
-// Start does a run's (deliverer.Pods): its Terraform roots, run by `cobranch terraform` in the repository's image,
-// into which an init container copies Cobranch's binary, or without any `cobranch render` in Cobranch's own image.
-// The Terraform container alone gets its variables.
+// StartRender creates one of a delivery's pods, with the delivery's commit checked out first when the pod asks for it,
+// and its Secret, as Start does a run's (deliverer.Pods): its Terraform roots, run by `cobranch terraform` in the
+// repository's image, into which an init container copies Cobranch's binary, or without any Cobranch's own command,
+// `cobranch render` or `cobranch release`, in Cobranch's own image. The Terraform container alone gets its variables.
 func (c *Cluster) StartRender(ctx context.Context, r deliverer.Render) error {
-	render := corev1.Container{Name: "render", Image: c.cfg.CheckoutImage, Args: append([]string{"render"}, r.Args...), Resources: c.cfg.RenderResources}
+	render := corev1.Container{Name: "render", Image: c.cfg.CheckoutImage, Args: r.Args, Resources: c.cfg.RenderResources}
 	pod := corev1.PodSpec{Containers: []corev1.Container{render}}
-	l := runner.Launch{Run: runner.Run{ID: r.ID, OrgID: r.OrgID}, Env: r.Env, MaskedValues: r.MaskedValues, Checkout: true,
+	l := runner.Launch{Run: runner.Run{ID: r.ID, OrgID: r.OrgID}, Env: r.Env, MaskedValues: r.MaskedValues, Checkout: r.Checkout,
 		Timeout: r.Timeout}
 	if t := r.Terraform; t != nil {
 		tools := corev1.VolumeMount{Name: volumeTools, MountPath: toolsDir}

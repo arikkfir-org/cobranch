@@ -565,6 +565,8 @@ delivery:
     # name in the repository's file, so that one environment's deliveries hold none of another's rights:
     # [{id: <ID>, environments: {production: {serviceAccount: {namespace: site, name: deliverer}}}}]. An environment
     # the entry doesn't name applies as the entry's own serviceAccount, or, when it has none, needs a clusterSecretID.
+    # A Helm root's release keeps its state in Secrets in its namespace, so an account whose repository has Helm roots
+    # needs to read, create, change and delete Secrets there.
     repositories: []
 
 # The Job that migrates the database before the servers of a new version roll out.
