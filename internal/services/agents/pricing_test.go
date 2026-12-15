@@ -22,6 +22,13 @@ func parsed(t *testing.T, raw string) agents.Prices {
 const everyKind = `{"input_cost_per_token": 3e-06, "cache_read_input_token_cost": 3e-07, "cache_creation_input_token_cost": 3.75e-06,
 	"cache_creation_input_token_cost_above_1hr": 6e-06, "output_cost_per_token": 1.5e-05, "output_cost_per_reasoning_token": 2e-05}`
 
+// catalogEntry is an entry of LiteLLM's catalog as it writes it: $3 a million tokens read, beside what the model is,
+// and costs per search, per image and per video clip, some of them objects.
+const catalogEntry = `{"litellm_provider": "anthropic", "mode": "chat", "max_input_tokens": 200000, "supports_vision": true,
+	"input_cost_per_token": 3e-06, "output_cost_per_token": 1.5e-05, "input_cost_per_image": 0.0048,
+	"search_context_cost_per_query": {"search_context_size_low": 0.01, "search_context_size_medium": 0.01},
+	"output_cost_per_video_clip": {"720p": 0.1}, "guardrail_cost_per_unit": {"text": 0.0001}}`
+
 // mixed reads a million tokens, 200000 from the cache and 300000 to it, 100000 of those for an hour, and writes 100000,
 // 40000 of them thought.
 var mixed = agents.Usage{InputTokens: 1_000_000, CacheReadTokens: 200_000, CacheWriteTokens: 300_000, CacheWrite1hTokens: 100_000,
@@ -54,6 +61,7 @@ func TestPricesCost(t *testing.T) {
 			prices: `{"input_cost_per_token": 3e-06, "input_cost_per_token_flex": 1e-06, "input_cost_per_token_above_200k_tokens_batches": 1e-07,
 				"output_cost_per_token": 0}`,
 			usage: agents.Usage{InputTokens: 1_000_000}, want: 3_000_000},
+		{name: "costs other than per token are left out", prices: catalogEntry, usage: agents.Usage{InputTokens: 1_000_000}, want: 3_000_000},
 	}
 	for _, tt := range tests {
 		at := tt.at
@@ -167,6 +175,7 @@ func TestParsePrices(t *testing.T) {
 		{name: "off-peak prices", raw: offPeak, valid: true},
 		{name: "what else an entry holds", raw: `{"input_cost_per_token": 1e-06, "litellm_provider": "anthropic", "off_peak_pricing": null}`,
 			valid: true},
+		{name: "costs other than per token, some of them objects", raw: catalogEntry, valid: true},
 		{name: "not JSON", raw: `{`},
 		{name: "a price that isn't a number", raw: `{"input_cost_per_token": "cheap"}`},
 		{name: "a price below 0", raw: `{"input_cost_per_token": -1e-06}`},

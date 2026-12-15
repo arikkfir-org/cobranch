@@ -28,7 +28,7 @@ const (
 )
 
 // Prices are what each kind of token of a model costs, as LiteLLM's catalog of models prices it
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/model-catalog.md, "Pricing a call"): its
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Spend and caps"): its
 // prices by their names, each in dollars per token and exact, and the prices its provider charges in its off-peak
 // hours, with those hours. A price of a long call, one whose input passes a number of tokens, is named after the
 // plain one: input_cost_per_token_above_200k_tokens. The zero Prices price every token at nothing.
@@ -55,9 +55,9 @@ type offPeakWindow struct {
 // _above_, the number, in thousands with k, and _tokens.
 var tierKey = regexp.MustCompile(`^(.+)_above_(\d+)(k?)_tokens$`)
 
-// ParsePrices reads a model's prices as LiteLLM's catalog writes them, a JSON object of numbers by their names, with
-// the off-peak prices under off_peak_pricing; it ignores what else the object holds, and refuses a price that isn't a
-// number of 0 or more.
+// ParsePrices reads a model's prices per token as LiteLLM's catalog writes them, numbers by names that hold "cost" and
+// "token", with the off-peak prices under off_peak_pricing; it ignores what else the entry holds, such as a price per
+// query or per image, and refuses a price per token that isn't a number of 0 or more.
 func ParsePrices(raw []byte) (Prices, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
@@ -76,11 +76,12 @@ func ParsePrices(raw []byte) (Prices, error) {
 	return p, nil
 }
 
-// parsePerToken reads the prices among fields, which are those whose names hold "cost": the rest it ignores.
+// parsePerToken reads the prices per token among fields, which are those whose names hold "cost" and "token": the
+// rest it ignores.
 func parsePerToken(fields map[string]json.RawMessage) (map[string]*big.Rat, error) {
 	out := map[string]*big.Rat{}
 	for name, value := range fields {
-		if name == offPeakPricing || !strings.Contains(name, "cost") {
+		if !strings.Contains(name, "cost") || !strings.Contains(name, "token") {
 			continue
 		}
 		var number json.Number
