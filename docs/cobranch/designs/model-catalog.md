@@ -169,8 +169,8 @@ The catalog has no organization: it is the installation’s, and every organizat
 
 - **`model_catalog` is the installation's:** no `org_id`, so no row-level policy; closed to visitors; Cobranch alone
   writes it, so it isn't audited.
-- **`models` goes in two steps,** since old and new pods run side by side through an upgrade: first nothing reads it,
-  then a later migration drops it.
+- **`models` went in two steps,** since old and new pods run side by side through an upgrade: first nothing read it,
+  then a later migration dropped it ([ENG-417](https://linear.app/arikkfir/issue/ENG-417)).
 
 ## Slices
 
