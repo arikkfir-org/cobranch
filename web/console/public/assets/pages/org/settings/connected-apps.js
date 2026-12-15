@@ -1,9 +1,9 @@
-import { api } from "../../../lib/api.js";
 import { accessWords, appFrom, appReach, appsCount } from "../../../lib/apps.js";
 import { h } from "../../../lib/dom.js";
 import { failure } from "../../../lib/forms.js";
 import { fromNow, when } from "../../../lib/format.js";
 import { avatar, icon } from "../../../lib/icons.js";
+import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
 
 export const tab = { label: "Connected apps", order: 35 };
 export const allowed = (can) => can("org.principals.manage");
@@ -12,10 +12,13 @@ export default ({ org, main }) => showConnectedApps(org, main);
 
 // showConnectedApps lists, for a viewer with org.principals.manage, the apps the organization's members let act as
 // them here: each app, where it is from, whose it is, what it may do, when it was allowed and when it last acted. It
-// only reads: a member ends an app's access from their own account.
+// only reads: a member ends an app's access from their own account. It follows the apps while it shows, and draws
+// itself again once they change, keeping the filter.
 async function showConnectedApps(org, main) {
   const error = failure();
-  const apps = await api("GET", "/orgs/" + org.slug + "/connected-apps").then((d) => d.connectedApps);
+  const path = "/orgs/" + org.slug + "/connected-apps";
+  const list = await readTagged(path);
+  const apps = list.data.connectedApps;
   const orgNames = new Map([[org.id, org.name]]);
   const twoLines = (first, second) => h("td", { class: "cell-two-lines" }, h("span", {}, first), h("span", {}, second));
   const row = (a) => h("tr", { "data-filter": (a.app.name + " " + appFrom(a) + " " + (a.person ? a.person.displayName : "")).toLowerCase() },
@@ -39,4 +42,6 @@ async function showConnectedApps(org, main) {
     ...(apps.length ? [h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), h("span", { class: "filters-count" }, appsCount(apps))), table, none]
       : [h("div", { class: "card empty-centred" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("link")), h("h2", { class: "empty-title" }, "No connected apps"),
         h("p", { class: "empty-description" }, "Apps that members let act as them show here, with who let them and what they may do.")))]));
+  const still = () => error.el.isConnected;
+  followLists([[path, list.tag]], still, () => drawAgain(() => showConnectedApps(org, main), still));
 }

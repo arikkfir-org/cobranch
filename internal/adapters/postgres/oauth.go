@@ -219,7 +219,7 @@ func (s *OrgStore) ConnectedApps(ctx context.Context, orgID uuid.UUID) ([]orgs.C
 		if grant.OrgIDs != nil {
 			grant.OrgIDs = []uuid.UUID{orgID}
 		}
-		apps = append(apps, orgs.ConnectedApp{Grant: grant, Person: auth.Principal{ID: grant.PrincipalID, DisplayName: r.DisplayName, Kind: auth.Kind(r.Kind)}})
+		apps = append(apps, orgs.ConnectedApp{Grant: grant, Person: auth.Principal{ID: grant.PrincipalID, DisplayName: r.DisplayName, Kind: auth.Kind(r.Kind), Username: orEmpty(r.Username)}})
 	}
 	return apps, nil
 }

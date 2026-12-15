@@ -335,7 +335,7 @@ func (q *Queries) OAuthToken(ctx context.Context, tokenHash []byte) (OAuthTokenR
 }
 
 const organizationOAuthGrants = `-- name: OrganizationOAuthGrants :many
-SELECT g.id, g.principal_id, g.client_id, g.client_name, g.redirect_uri, g.access, g.org_ids, g.resource, g.created_at, g.last_used_at, p.display_name, p.kind
+SELECT g.id, g.principal_id, g.client_id, g.client_name, g.redirect_uri, g.access, g.org_ids, g.resource, g.created_at, g.last_used_at, p.display_name, p.kind, p.username
 FROM oauth_grants g
 JOIN memberships m ON m.user_id = g.principal_id AND m.org_id = $1
 JOIN principals p ON p.id = g.principal_id
@@ -347,6 +347,7 @@ type OrganizationOAuthGrantsRow struct {
 	OauthGrant  OauthGrant
 	DisplayName string
 	Kind        string
+	Username    *string
 }
 
 // OrganizationOAuthGrants lists the grants that let apps act in an organization, newest first, each with its person: a
@@ -373,6 +374,7 @@ func (q *Queries) OrganizationOAuthGrants(ctx context.Context, orgID uuid.UUID) 
 			&i.OauthGrant.LastUsedAt,
 			&i.DisplayName,
 			&i.Kind,
+			&i.Username,
 		); err != nil {
 			return nil, err
 		}

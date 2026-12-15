@@ -22,9 +22,9 @@ func oauthRequestOf(at time.Time) auth.OAuthRequest {
 }
 
 // tradedGrant records an app's request, allows it in orgIDs and trades its code: the grant it made.
-func tradedGrant(t *testing.T, s *AuthStore, principalID uuid.UUID, orgIDs []uuid.UUID, tokens []auth.IssuedOAuthToken) auth.OAuthGrant {
+func tradedGrant(ctx context.Context, t *testing.T, s *AuthStore, principalID uuid.UUID, orgIDs []uuid.UUID, tokens []auth.IssuedOAuthToken) auth.OAuthGrant {
 	t.Helper()
-	ctx, r := context.Background(), oauthRequestOf(now)
+	r := oauthRequestOf(now)
 	requestHash, codeHash := auth.Hash(uuid.NewString()), auth.Hash(uuid.NewString())
 	if err := s.CreateOAuthRequest(ctx, requestHash, r); err != nil {
 		t.Fatalf("CreateOAuthRequest() = %v", err)
@@ -61,7 +61,7 @@ func TestAuthStoreOAuth(t *testing.T) {
 	ctx := context.Background()
 	up := alice(t, s)
 	access, refresh := auth.Hash("access"), auth.Hash("refresh")
-	grant := tradedGrant(t, s, up.Principal.ID, []uuid.UUID{uuid.New()}, []auth.IssuedOAuthToken{
+	grant := tradedGrant(ctx, t, s, up.Principal.ID, []uuid.UUID{uuid.New()}, []auth.IssuedOAuthToken{
 		{Hash: access, Kind: auth.OAuthAccessToken, ExpiresAt: now.Add(time.Hour)},
 		{Hash: refresh, Kind: auth.OAuthRefreshToken, ExpiresAt: now.Add(auth.OAuthRefreshLifetime)},
 	})
@@ -106,7 +106,7 @@ func TestAuthStoreDeleteExpiredOAuth(t *testing.T) {
 	s, _ := authStore(t)
 	ctx := context.Background()
 	up := alice(t, s)
-	tradedGrant(t, s, up.Principal.ID, nil, []auth.IssuedOAuthToken{{Hash: auth.Hash("a"), Kind: auth.OAuthAccessToken, ExpiresAt: now.Add(time.Hour)}})
+	tradedGrant(ctx, t, s, up.Principal.ID, nil, []auth.IssuedOAuthToken{{Hash: auth.Hash("a"), Kind: auth.OAuthAccessToken, ExpiresAt: now.Add(time.Hour)}})
 	waiting := auth.Hash("waiting")
 	if err := s.CreateOAuthRequest(ctx, waiting, oauthRequestOf(now)); err != nil {
 		t.Fatal(err)
@@ -135,10 +135,10 @@ func TestConnectedApps(t *testing.T) {
 	auths := NewAuthStore(f.pool)
 	ctx := context.Background()
 	elsewhere := uuid.New()
-	everywhere := tradedGrant(t, auths, f.max, nil, nil)
-	picked := tradedGrant(t, auths, f.max, []uuid.UUID{f.acme.ID, elsewhere}, nil)
-	tradedGrant(t, auths, f.max, []uuid.UUID{elsewhere}, nil)
-	tradedGrant(t, auths, f.nia, nil, nil)
+	everywhere := tradedGrant(ctx, t, auths, f.max, nil, nil)
+	picked := tradedGrant(ctx, t, auths, f.max, []uuid.UUID{f.acme.ID, elsewhere}, nil)
+	tradedGrant(ctx, t, auths, f.max, []uuid.UUID{elsewhere}, nil)
+	tradedGrant(ctx, t, auths, f.nia, nil, nil)
 	mine, err := auths.OAuthGrants(ctx, f.max)
 	if err != nil || len(mine) != 3 || mine[0].Client.Name != "Claude" {
 		t.Fatalf("OAuthGrants(Max) = %+v, %v, want his three grants", mine, err)
@@ -152,11 +152,13 @@ func TestConnectedApps(t *testing.T) {
 	}
 	var got []string
 	for _, a := range apps {
-		got = append(got, fmt.Sprintf("%s %s %v", a.Person.DisplayName, a.Grant.ID, a.Grant.OrgIDs))
+		got = append(got, fmt.Sprintf("%s %q %s %v", a.Person.DisplayName, a.Person.Username, a.Grant.ID, a.Grant.OrgIDs))
 	}
+	var username string
+	must(t, f.pool.QueryRow(ctx, `SELECT username FROM principals WHERE id = $1`, f.max).Scan(&username))
 	want := []string{
-		fmt.Sprintf("Alice %s %v", picked.ID, []uuid.UUID{f.acme.ID}),
-		fmt.Sprintf("Alice %s %v", everywhere.ID, []uuid.UUID(nil)),
+		fmt.Sprintf("Alice %q %s %v", username, picked.ID, []uuid.UUID{f.acme.ID}),
+		fmt.Sprintf("Alice %q %s %v", username, everywhere.ID, []uuid.UUID(nil)),
 	}
 	slices.Sort(got)
 	slices.Sort(want)

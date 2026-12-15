@@ -62,6 +62,7 @@ type Organizations interface {
 	APIKeys(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]orgs.APIKey, error)
 	FollowAPIKeys(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) (<-chan []orgs.APIKey, error)
 	ConnectedApps(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]orgs.ConnectedApp, error)
+	FollowConnectedApps(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) (<-chan []orgs.ConnectedApp, error)
 	CreateAPIKey(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, in orgs.APIKeyInput) (orgs.APIKey, string, error)
 	RotateAPIKey(ctx context.Context, v orgs.Viewer, orgID, keyID uuid.UUID, expiry orgs.Expiry) (orgs.APIKey, string, error)
 	RevokeSecret(ctx context.Context, v orgs.Viewer, orgID, keyID, secretID uuid.UUID) error

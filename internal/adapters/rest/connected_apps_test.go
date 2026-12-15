@@ -104,9 +104,11 @@ func connectedAppPath(grantID uuid.UUID) string { return "/v1/me/connected-apps/
 
 func TestOrganizationConnectedApps(t *testing.T) {
 	f := newOrgFixture(t)
+	person := f.max.User.Principal
+	person.Username = "max"
 	f.store.Apps = map[uuid.UUID][]orgs.ConnectedApp{f.acme.ID: {{
 		Grant:  auth.OAuthGrant{ID: uuid.New(), PrincipalID: f.max.User.ID, Client: claudeApp, Access: auth.OAuthWrite, CreatedAt: now},
-		Person: f.max.User.Principal,
+		Person: person,
 	}}}
 	tests := []struct {
 		name       string
@@ -130,7 +132,8 @@ func TestOrganizationConnectedApps(t *testing.T) {
 			}
 			got := decode[struct{ ConnectedApps []ConnectedApp }](t, rec.Body.Bytes())
 			if len(got.ConnectedApps) != 1 || got.ConnectedApps[0].Person == nil || got.ConnectedApps[0].Person.DisplayName != "Max" ||
-				got.ConnectedApps[0].Access != ConnectedAppWrite || got.ConnectedApps[0].OrganizationIDs != nil {
+				orEmpty(got.ConnectedApps[0].Person.Username) != "max" || got.ConnectedApps[0].Access != ConnectedAppWrite ||
+				got.ConnectedApps[0].OrganizationIDs != nil || rec.Header().Get("ETag") == "" {
 				t.Errorf("connected apps = %s", rec.Body)
 			}
 		})

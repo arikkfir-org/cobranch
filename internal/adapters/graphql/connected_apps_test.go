@@ -69,17 +69,19 @@ func appViewer(_, app auth.Authentication) *auth.Authentication { return &app }
 
 func TestOrganizationConnectedApps(t *testing.T) {
 	withApp := func(f *orgFixture) {
+		person := f.max.User.Principal
+		person.Username = "max"
 		f.store.Apps = map[uuid.UUID][]orgs.ConnectedApp{f.acme.ID: {{
 			Grant:  auth.OAuthGrant{ID: uuid.New(), PrincipalID: f.max.User.ID, Client: claudeApp, Access: auth.OAuthWrite},
-			Person: f.max.User.Principal,
+			Person: person,
 		}}}
 	}
 	document := func(*orgFixture) string {
-		return `{ organization(slug: "acme") { connectedApps { app { name } access organizationIDs person { displayName } } } }`
+		return `{ organization(slug: "acme") { connectedApps { app { name } access organizationIDs person { displayName username } } } }`
 	}
 	runOrgCases(t, []orgCase{
 		{name: "the Owner", viewer: olivia, before: withApp, document: document,
-			want: []string{`"connectedApps":[{"app":{"name":"Claude"},"access":"WRITE","organizationIDs":null,"person":{"displayName":"Max"}}]`}},
+			want: []string{`"connectedApps":[{"app":{"name":"Claude"},"access":"WRITE","organizationIDs":null,"person":{"displayName":"Max","username":"max"}}]`}},
 		{name: "a Member", viewer: maxim, before: withApp, document: document, wantCode: forbidden},
 	})
 }

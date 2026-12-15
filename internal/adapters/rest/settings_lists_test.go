@@ -7,7 +7,7 @@ import (
 
 // settingsLists are the lists of Acme's Settings pages that a read may wait on.
 var settingsLists = []string{"/v1/orgs/acme/members", "/v1/orgs/acme/invitations", "/v1/orgs/acme/join-requests",
-	"/v1/orgs/acme/roles", "/v1/orgs/acme/api-keys", "/v1/orgs/acme/secrets", "/v1/orgs/acme/agents"}
+	"/v1/orgs/acme/roles", "/v1/orgs/acme/api-keys", "/v1/orgs/acme/connected-apps", "/v1/orgs/acme/secrets", "/v1/orgs/acme/agents"}
 
 // pageLists are the lists and figures of Acme's other pages, and of its sidebar, that a read may wait on.
 var pageLists = []string{"/v1/orgs/acme/repos", "/v1/orgs/acme/tasks", "/v1/orgs/acme/artifacts", "/v1/orgs/acme/overview",

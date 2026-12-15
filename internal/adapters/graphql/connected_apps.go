@@ -57,7 +57,7 @@ func (r *Resolver) organizationConnectedApps(ctx context.Context, obj *Organizat
 	}
 	return nonNil(mapAll(apps, func(c orgs.ConnectedApp) *ConnectedApp {
 		out := connectedApp(c.Grant)
-		out.Person = &Actor{ID: c.Person.ID.String(), DisplayName: c.Person.DisplayName, Kind: string(c.Person.Kind)}
+		out.Person = &Actor{ID: c.Person.ID.String(), DisplayName: c.Person.DisplayName, Username: optional(c.Person.Username), Kind: string(c.Person.Kind)}
 		return out
 	})), nil
 }

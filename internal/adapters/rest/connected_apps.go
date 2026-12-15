@@ -42,25 +42,35 @@ func (a api) EndMyConnectedApp(ctx context.Context, req EndMyConnectedAppRequest
 	return EndMyConnectedApp204Response{}, nil
 }
 
-// ListOrganizationConnectedApps lists the apps that act in the organization as its members, each with its member.
+// ListOrganizationConnectedApps lists the apps that act in the organization as its members, each with its member; a
+// client follows the list with If-None-Match and waitSeconds, as Settings · Connected apps does.
 func (a api) ListOrganizationConnectedApps(ctx context.Context, req ListOrganizationConnectedAppsRequestObject) (ListOrganizationConnectedAppsResponseObject, error) {
-	v, err := viewer(ctx)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
-	org, err := a.org(ctx, v, req.Org)
-	if err != nil {
-		return nil, err
-	}
-	apps, err := a.orgs.ConnectedApps(ctx, v, org.ID)
-	if err != nil {
-		return nil, fail(err, "organization")
-	}
-	return ListOrganizationConnectedApps200JSONResponse{ConnectedApps: nonNil(mapAll(apps, func(c orgs.ConnectedApp) ConnectedApp {
-		out := connectedApp(c.Grant)
-		out.Person = &Principal{Id: c.Person.ID, DisplayName: c.Person.DisplayName}
-		return out
-	}))}, nil
+	return readList(ctx, waits, func(ctx context.Context) ([]orgs.ConnectedApp, error) {
+		list, err := a.orgs.ConnectedApps(ctx, v, org.ID)
+		return list, fail(err, "organization")
+	}, func(ctx context.Context) (<-chan []orgs.ConnectedApp, error) {
+		lists, err := a.orgs.FollowConnectedApps(ctx, v, org.ID)
+		return lists, fail(err, "organization")
+	}, func(list []orgs.ConnectedApp) (ListOrganizationConnectedAppsResponseObject, bool, error) {
+		out := ListOrganizationConnectedApps200JSONResponse{}
+		out.Body.ConnectedApps = nonNil(mapAll(list, organizationConnectedApp))
+		return listAnswer("connected_apps", out.Body, req.Params.IfNoneMatch,
+			func(etag string) ListOrganizationConnectedAppsResponseObject { out.Headers.ETag = etag; return out },
+			func(etag string) ListOrganizationConnectedAppsResponseObject {
+				return ListOrganizationConnectedApps304Response{Headers: ListOrganizationConnectedApps304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// organizationConnectedApp is an app that acts in the organization as the API shows it, with the member who let it.
+func organizationConnectedApp(c orgs.ConnectedApp) ConnectedApp {
+	out := connectedApp(c.Grant)
+	out.Person = &Principal{Id: c.Person.ID, DisplayName: c.Person.DisplayName, Username: optional(c.Person.Username)}
+	return out
 }
 
 // connectedApp is a person's grant to an app as the API shows it.

@@ -1534,12 +1534,17 @@ paths:
   /orgs/{org}/connected-apps:
     get:
       operationId: listOrganizationConnectedApps
-      summary: The apps that act in the organization as its members, who let them, newest first, each with its person, what it may do, when they approved it and when it last acted; takes org.principals.manage. Only the member who gave an app access ends it, from their account.
+      summary: The apps that act in the organization as its members, who let them, newest first, each with its person, what it may do, when they approved it and when it last acted; takes org.principals.manage. Only the member who gave an app access ends it, from their account. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
       responses:
         "200":
           description: The apps.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
           content:
             application/json:
               schema:
@@ -1550,6 +1555,13 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/ConnectedApp"
+        "304":
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
