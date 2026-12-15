@@ -65,7 +65,11 @@ func (s *Service) Route(ctx context.Context, tokenHash []byte) (_ Route, _ strin
 }
 
 // RouteOpen reports whether r's root still runs, so its pod's requests may go on.
-func (s *Service) RouteOpen(ctx context.Context, r Route) (bool, error) {
+func (s *Service) RouteOpen(ctx context.Context, r Route) (_ bool, err error) {
+	ctx, span := tracer.Start(ctx, "deliverer.Service.RouteOpen")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.org.id", r.Environment.OrgID.String()), attribute.String("cobranch.delivery.root", r.Root))
+	defer func() { record(span, err) }()
 	open, err := s.store.RouteOpen(ctx, r.Environment.OrgID, r.RootID)
 	if err != nil {
 		return false, fmt.Errorf("checking that root %s runs: %w", r.Root, err)

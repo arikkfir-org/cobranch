@@ -284,7 +284,7 @@ own, with no ingress and egress only to the internet, the cluster's DNS and the 
 ![An organization’s runs execute in a namespace of its own, reaching only the internet, DNS and Cobranch’s servers](jobs/namespace.svg)
 
 The prefix, `<namespace>-jobs-` by default, keeps two installations in one cluster apart; the organization’s ID never
-changes. Runs reach the REST, GraphQL and Git servers’ pods on their port, and nothing else inside the cluster. The
+changes. Runs reach the REST, GraphQL and Git servers’ pods on their port and the controller’s cluster route on its port, and nothing else inside the cluster. The
 namespace names the installation’s controller ClusterRole as its owner, so uninstalling deletes it.
 
 - **Its name** is the chart's `jobs.namespacePrefix`, the release's namespace and `-jobs-` by default, then the

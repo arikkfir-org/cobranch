@@ -484,9 +484,11 @@ sequenceDiagram
   Note over R,D: a request in flight looks again every 10 seconds,<br/>and is cut once its root ends or its token expires
 ```
 
-A Helm root installs its release with Helm, in its pod, as a person who runs Helm would; Helm needs the cluster's API,
-and the pod holds no credential of the cluster's. The controller, which holds them, serves that API to the pod for as
-long as its root runs ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)).
+A Helm root is to install its release with Helm, in its pod, as a person who runs Helm would; Helm needs the cluster's
+API, and the pod holds no credential of the cluster's. The controller, which holds them, serves that API to the pod for
+as long as its root runs ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)). The route comes first: until the
+change that installs releases follows it, Helm roots still render as [Roots and rendering](#roots-and-rendering) says,
+and no pod calls it.
 
 - **A port of its own,** 8090, behind Service `<fullname>-controller`, which exposes it alone. The job namespaces'
   egress admits the controller's pods on that port and no other, so nothing else the controller serves, its health
