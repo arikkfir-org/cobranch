@@ -120,12 +120,75 @@ func (q *Queries) LoginlessHolder(ctx context.Context, email string) (uuid.UUID,
 	return principal_id, err
 }
 
+const mentionablePrincipals = `-- name: MentionablePrincipals :many
+SELECT p.id, p.kind, p.username::text AS username, p.display_name FROM principals p
+WHERE p.username = ANY ($1::text[])
+  AND ((p.kind = 'agent' AND p.org_id = $2::uuid) OR (p.kind = 'user' AND member_of_current_org(p.id)))
+`
+
+type MentionablePrincipalsRow struct {
+	ID          uuid.UUID
+	Kind        string
+	Username    string
+	DisplayName string
+}
+
+// MentionablePrincipals finds who of usernames, each lower case, the pinned organization's texts mention: its members
+// and its agents, an organization's or a repository's. A member's transaction and a visitor's answer alike, through
+// member_of_current_org, since a visitor reads no membership.
+func (q *Queries) MentionablePrincipals(ctx context.Context, usernames []string, orgID uuid.UUID) ([]MentionablePrincipalsRow, error) {
+	rows, err := q.db.Query(ctx, mentionablePrincipals, usernames, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MentionablePrincipalsRow
+	for rows.Next() {
+		var i MentionablePrincipalsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Username,
+			&i.DisplayName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const principal = `-- name: Principal :one
 SELECT id, kind, display_name, suspended, created_at, org_id, created_by, username, version FROM principals WHERE id = $1
 `
 
 func (q *Queries) Principal(ctx context.Context, id uuid.UUID) (Principal, error) {
 	row := q.db.QueryRow(ctx, principal, id)
+	var i Principal
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.DisplayName,
+		&i.Suspended,
+		&i.CreatedAt,
+		&i.OrgID,
+		&i.CreatedBy,
+		&i.Username,
+		&i.Version,
+	)
+	return i, err
+}
+
+const principalNamed = `-- name: PrincipalNamed :one
+SELECT id, kind, display_name, suspended, created_at, org_id, created_by, username, version FROM principals WHERE username = $1::text
+`
+
+// PrincipalNamed finds the person or the agent that holds username, wherever it belongs.
+func (q *Queries) PrincipalNamed(ctx context.Context, username string) (Principal, error) {
+	row := q.db.QueryRow(ctx, principalNamed, username)
 	var i Principal
 	err := row.Scan(
 		&i.ID,

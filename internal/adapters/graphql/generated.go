@@ -1280,6 +1280,20 @@ type ComplexityRoot struct {
 		Username    func(childComplexity int) int
 	}
 
+	Profile struct {
+		DisplayName   func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Kind          func(childComplexity int) int
+		Organizations func(childComplexity int) int
+		Username      func(childComplexity int) int
+	}
+
+	ProfileOrganization struct {
+		ID   func(childComplexity int) int
+		Name func(childComplexity int) int
+		Slug func(childComplexity int) int
+	}
+
 	PublicationCheck struct {
 		AnnotationCount       func(childComplexity int) int
 		ArtifactCount         func(childComplexity int) int
@@ -1366,6 +1380,7 @@ type ComplexityRoot struct {
 		MyTask        func(childComplexity int) int
 		Organization  func(childComplexity int, slug string) int
 		Permissions   func(childComplexity int, scope RoleScope) int
+		Principal     func(childComplexity int, username string) int
 		Roles         func(childComplexity int, scope RoleScope) int
 		UsernameCheck func(childComplexity int, username string) int
 		Version       func(childComplexity int) int
@@ -2010,6 +2025,7 @@ type QueryResolver interface {
 	Version(ctx context.Context) (string, error)
 	Viewer(ctx context.Context) (*User, error)
 	UsernameCheck(ctx context.Context, username string) (*UsernameCheck, error)
+	Principal(ctx context.Context, username string) (*Profile, error)
 	MyTask(ctx context.Context) (*MyTask, error)
 	Installation(ctx context.Context) (*Installation, error)
 	Home(ctx context.Context, yoursAfter *string, publicAfter *string) (*Home, error)
@@ -8222,6 +8238,56 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PrincipalRef.Username(childComplexity), true
 
+	case "Profile.displayName":
+		if e.ComplexityRoot.Profile.DisplayName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Profile.DisplayName(childComplexity), true
+	case "Profile.id":
+		if e.ComplexityRoot.Profile.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Profile.ID(childComplexity), true
+	case "Profile.kind":
+		if e.ComplexityRoot.Profile.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Profile.Kind(childComplexity), true
+	case "Profile.organizations":
+		if e.ComplexityRoot.Profile.Organizations == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Profile.Organizations(childComplexity), true
+	case "Profile.username":
+		if e.ComplexityRoot.Profile.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Profile.Username(childComplexity), true
+
+	case "ProfileOrganization.id":
+		if e.ComplexityRoot.ProfileOrganization.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProfileOrganization.ID(childComplexity), true
+	case "ProfileOrganization.name":
+		if e.ComplexityRoot.ProfileOrganization.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProfileOrganization.Name(childComplexity), true
+	case "ProfileOrganization.slug":
+		if e.ComplexityRoot.ProfileOrganization.Slug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProfileOrganization.Slug(childComplexity), true
+
 	case "PublicationCheck.annotationCount":
 		if e.ComplexityRoot.PublicationCheck.AnnotationCount == nil {
 			break
@@ -8663,6 +8729,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Permissions(childComplexity, args["scope"].(RoleScope)), true
+	case "Query.principal":
+		if e.ComplexityRoot.Query.Principal == nil {
+			break
+		}
+
+		args, err := ec.field_Query_principal_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Principal(childComplexity, args["username"].(string)), true
 	case "Query.roles":
 		if e.ComplexityRoot.Query.Roles == nil {
 			break
@@ -14456,6 +14533,8 @@ type Query {
   viewer: User
   "Whether a person or an agent holds a username, without saying who, for a person picking one as they type it; takes signing in. A username compares in lower case: one of the wrong shape is refused (BAD_USER_INPUT, username.invalid), and so is one nobody is given (BAD_USER_INPUT, username.reserved)."
   usernameCheck(username: String!): UsernameCheck!
+  "Who holds a username, as its address in the Console shows them (/@username), with the organizations it belongs to that the viewer reads; takes signing in. The viewer finds themselves, and the people and agents of the organizations where they hold org.read; anyone else is NOT_FOUND, as a username nobody holds is, so nobody learns of a person or an agent outside their organizations."
+  principal(username: String!): Profile!
 }
 
 type Mutation {
@@ -14473,6 +14552,30 @@ type Mutation {
   updatePreferences(input: PreferencesPatch!, expectedVersion: Int): Preferences!
   "Changes the viewer's username, which frees their old one at once for anyone to take; only a person changes theirs here, an agent's with updateAgent (FORBIDDEN otherwise). One another person or agent holds is refused (CONFLICT, username.taken); with expectedVersion, so is a viewer at another version (CONFLICT, precondition.failed)."
   changeUsername(username: String!, expectedVersion: Int): User!
+}
+
+"A person or an agent as a username's address shows them (Query.principal)."
+type Profile {
+  id: ID!
+  "USER for a person, AGENT for an agent."
+  kind: ProfileKind!
+  "The username, in lower case."
+  username: String!
+  displayName: String!
+  "The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the one an agent works for. Empty only for the viewer's own address, when they belong to none."
+  organizations: [ProfileOrganization!]!
+}
+
+enum ProfileKind {
+  USER
+  AGENT
+}
+
+"An organization a profile's person or agent belongs to."
+type ProfileOrganization {
+  id: ID!
+  slug: String!
+  name: String!
 }
 
 "Whether a username is taken."
@@ -17438,6 +17541,34 @@ func (ec *executionContext) childFields_PrincipalRef(ctx context.Context, field 
 		return ec.fieldContext_PrincipalRef_username(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PrincipalRef", field.Name)
+}
+
+func (ec *executionContext) childFields_Profile(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Profile_id(ctx, field)
+	case "kind":
+		return ec.fieldContext_Profile_kind(ctx, field)
+	case "username":
+		return ec.fieldContext_Profile_username(ctx, field)
+	case "displayName":
+		return ec.fieldContext_Profile_displayName(ctx, field)
+	case "organizations":
+		return ec.fieldContext_Profile_organizations(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Profile", field.Name)
+}
+
+func (ec *executionContext) childFields_ProfileOrganization(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_ProfileOrganization_id(ctx, field)
+	case "slug":
+		return ec.fieldContext_ProfileOrganization_slug(ctx, field)
+	case "name":
+		return ec.fieldContext_ProfileOrganization_name(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ProfileOrganization", field.Name)
 }
 
 func (ec *executionContext) childFields_PublicationCheck(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -22815,6 +22946,20 @@ func (ec *executionContext) field_Query_permissions_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["scope"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_principal_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "username",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["username"] = arg0
 	return args, nil
 }
 
@@ -48351,6 +48496,199 @@ func (ec *executionContext) fieldContext_PrincipalRef_username(_ context.Context
 	return graphql.NewScalarFieldContext("PrincipalRef", field, false, false, "String")
 }
 
+func (ec *executionContext) _Profile_id(ctx context.Context, field graphql.CollectedField, obj *Profile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Profile_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Profile_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Profile", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Profile_kind(ctx context.Context, field graphql.CollectedField, obj *Profile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Profile_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ProfileKind) graphql.Marshaler {
+			return ec.marshalNProfileKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfileKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Profile_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Profile", field, false, false, "ProfileKind")
+}
+
+func (ec *executionContext) _Profile_username(ctx context.Context, field graphql.CollectedField, obj *Profile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Profile_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Profile_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Profile", field, false, false, "String")
+}
+
+func (ec *executionContext) _Profile_displayName(ctx context.Context, field graphql.CollectedField, obj *Profile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Profile_displayName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DisplayName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Profile_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Profile", field, false, false, "String")
+}
+
+func (ec *executionContext) _Profile_organizations(ctx context.Context, field graphql.CollectedField, obj *Profile) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Profile_organizations(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Organizations, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*ProfileOrganization) graphql.Marshaler {
+			return ec.marshalNProfileOrganization2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfileOrganizationᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Profile_organizations(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Profile",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ProfileOrganization(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ProfileOrganization_id(ctx context.Context, field graphql.CollectedField, obj *ProfileOrganization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProfileOrganization_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProfileOrganization_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProfileOrganization", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ProfileOrganization_slug(ctx context.Context, field graphql.CollectedField, obj *ProfileOrganization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProfileOrganization_slug(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Slug, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProfileOrganization_slug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProfileOrganization", field, false, false, "String")
+}
+
+func (ec *executionContext) _ProfileOrganization_name(ctx context.Context, field graphql.CollectedField, obj *ProfileOrganization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProfileOrganization_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProfileOrganization_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProfileOrganization", field, false, false, "String")
+}
+
 func (ec *executionContext) _PublicationCheck_findings(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -49975,6 +50313,50 @@ func (ec *executionContext) fieldContext_Query_usernameCheck(ctx context.Context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_usernameCheck_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_principal(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_principal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().Principal(ctx, fc.Args["username"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Profile) graphql.Marshaler {
+			return ec.marshalNProfile2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfile(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_principal(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Profile(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_principal_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -70636,6 +71018,102 @@ func (ec *executionContext) _PrincipalRef(ctx context.Context, sel ast.Selection
 	return out
 }
 
+var profileImplementors = []string{"Profile"}
+
+func (ec *executionContext) _Profile(ctx context.Context, sel ast.SelectionSet, obj *Profile) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, profileImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Profile")
+		case "id":
+			out.Values[i] = ec._Profile_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._Profile_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._Profile_username(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "displayName":
+			out.Values[i] = ec._Profile_displayName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "organizations":
+			out.Values[i] = ec._Profile_organizations(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var profileOrganizationImplementors = []string{"ProfileOrganization"}
+
+func (ec *executionContext) _ProfileOrganization(ctx context.Context, sel ast.SelectionSet, obj *ProfileOrganization) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, profileOrganizationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ProfileOrganization")
+		case "id":
+			out.Values[i] = ec._ProfileOrganization_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "slug":
+			out.Values[i] = ec._ProfileOrganization_slug(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._ProfileOrganization_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var publicationCheckImplementors = []string{"PublicationCheck"}
 
 func (ec *executionContext) _PublicationCheck(ctx context.Context, sel ast.SelectionSet, obj *PublicationCheck) graphql.Marshaler {
@@ -71138,6 +71616,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_usernameCheck(ctx, field)
+				})
+		case "principal":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_principal(ctx, field)
 				})
 		case "myTask":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -76484,6 +76968,48 @@ func (ec *executionContext) marshalNPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋ
 		return graphql.Null
 	}
 	return ec._PrincipalRef(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNProfile2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfile(ctx context.Context, sel ast.SelectionSet, v *Profile) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Profile!")
+		return graphql.Null
+	}
+	return ec._Profile(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNProfileKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfileKind(ctx context.Context, v any) (ProfileKind, error) {
+	var res ProfileKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNProfileKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfileKind(ctx context.Context, sel ast.SelectionSet, v ProfileKind) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNProfileOrganization2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfileOrganizationᚄ(ctx context.Context, sel ast.SelectionSet, v []*ProfileOrganization) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNProfileOrganization2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfileOrganization(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNProfileOrganization2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐProfileOrganization(ctx context.Context, sel ast.SelectionSet, v *ProfileOrganization) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ProfileOrganization!")
+		return graphql.Null
+	}
+	return ec._ProfileOrganization(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicAccess(ctx context.Context, v any) (PublicAccess, error) {

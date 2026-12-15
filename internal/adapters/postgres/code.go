@@ -419,15 +419,15 @@ func (s *CodeStore) Tags(ctx context.Context, repoID uuid.UUID) ([]code.Tag, err
 }
 
 // Slugs finds the repository's slug and its organization's (code.Store).
-func (s *CodeStore) Slugs(ctx context.Context, repoID uuid.UUID) (org, repo string, err error) {
+func (s *CodeStore) Slugs(ctx context.Context, repoID uuid.UUID) (code.RepoSlugs, error) {
 	row, err := s.db.Of(Repositories, repoID).Slugs(ctx, repoID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", "", repos.ErrNotFound
+		return code.RepoSlugs{}, repos.ErrNotFound
 	}
 	if err != nil {
-		return "", "", fmt.Errorf("reading the repository's slugs: %w", err)
+		return code.RepoSlugs{}, fmt.Errorf("reading the repository's slugs: %w", err)
 	}
-	return row.OrgSlug, row.RepoSlug, nil
+	return code.RepoSlugs{OrgID: row.OrgID, Org: row.OrgSlug, Repo: row.RepoSlug}, nil
 }
 
 // CommitsAt finds those of the repository's commits that shas name, with their annotations, by name, and their reviews

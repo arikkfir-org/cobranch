@@ -79,6 +79,24 @@ func (r *Resolver) usernameCheck(ctx context.Context, username string) (*Usernam
 	return &UsernameCheck{Username: name, Taken: taken}, nil
 }
 
+// principal answers who holds username, as its address shows them.
+func (r *Resolver) principal(ctx context.Context, username string) (*Profile, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	found, err := r.Orgs.Principal(ctx, v.User, username)
+	if err != nil {
+		return nil, fail(ctx, err, "principal", "Finding who holds the username")
+	}
+	out := &Profile{ID: found.ID.String(), Kind: ProfileKind(upper(found.Kind)), Username: found.Username, DisplayName: found.DisplayName,
+		Organizations: make([]*ProfileOrganization, 0, len(found.Organizations))}
+	for _, org := range found.Organizations {
+		out.Organizations = append(out.Organizations, &ProfileOrganization{ID: org.ID.String(), Slug: org.Slug, Name: org.Name})
+	}
+	return out, nil
+}
+
 // sessions lists the viewer's live sessions, marking the request's own.
 func (r *Resolver) sessions(ctx context.Context, v auth.Authentication) ([]*Session, error) {
 	all, err := r.Sessions.Sessions(ctx, v.User.ID)

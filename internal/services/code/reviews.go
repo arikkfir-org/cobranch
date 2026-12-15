@@ -274,7 +274,7 @@ func (s *Service) renderReviews(ctx context.Context, repoID uuid.UUID, groups ..
 	if s.markdown == nil || !slices.ContainsFunc(groups, said) {
 		return nil
 	}
-	org, repo, err := s.store.Slugs(ctx, repoID)
+	slugs, err := s.store.Slugs(ctx, repoID)
 	if err != nil {
 		return fmt.Errorf("reading where the reviews are: %w", err)
 	}
@@ -283,7 +283,7 @@ func (s *Service) renderReviews(ctx context.Context, repoID uuid.UUID, groups ..
 			if r.Body == "" {
 				continue
 			}
-			if reviews[i].HTML, err = s.markdown.Render(ctx, []byte(r.Body), Document{Org: org, Repo: repo, Ref: r.SHA, Commit: r.SHA}); err != nil {
+			if reviews[i].HTML, err = s.markdown.Render(ctx, []byte(r.Body), Document{Org: slugs.Org, Repo: slugs.Repo, Ref: r.SHA, Commit: r.SHA, MentionOrgID: slugs.OrgID}); err != nil {
 				return fmt.Errorf("rendering a review of %s: %w", r.SHA, err)
 			}
 		}

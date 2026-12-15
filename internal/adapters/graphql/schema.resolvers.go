@@ -490,6 +490,11 @@ func (r *queryResolver) UsernameCheck(ctx context.Context, username string) (*Us
 	return r.usernameCheck(ctx, username)
 }
 
+// Principal is the resolver for the principal field.
+func (r *queryResolver) Principal(ctx context.Context, username string) (*Profile, error) {
+	return r.principal(ctx, username)
+}
+
 // Installation is the resolver for the installation field.
 func (r *queryResolver) Installation(ctx context.Context) (*Installation, error) {
 	if _, err := viewer(ctx); err != nil {

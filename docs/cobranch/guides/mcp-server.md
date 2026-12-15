@@ -129,6 +129,7 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `list_api_keys`, `create_api_key`, `delete_api_key` | An organization's API keys with their roles and secrets; makes one, answering its secret once; deletes one |
 | `grant_api_key_role`, `revoke_api_key_role`, `rotate_api_key`, `revoke_api_key_secret` | Gives or takes a key's role; gives it a new secret beside the old; revokes a secret |
 | `update_me`, `check_username` | Changes the caller's username, freeing their old one at once; whether a person or an agent holds a username, without saying who |
+| `get_principal` | Who holds a username, such as one an @mention names, with the organizations it belongs to that the caller reads |
 | `get_my_preferences`, `update_my_preferences`, `get_my_usage` | The caller's preferences, such as the Console's theme; changes them; what the caller takes of their own limits |
 | `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens and SSH keys; ends a session; revokes a token |
 | `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |

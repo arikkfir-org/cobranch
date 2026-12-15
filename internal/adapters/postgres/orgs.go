@@ -415,6 +415,15 @@ func (s *OrgStore) OrganizationsOf(ctx context.Context, principalID uuid.UUID) (
 	return out, nil
 }
 
+// PrincipalNamed finds the person or the agent that holds username, wherever it belongs, or orgs.ErrNotFound.
+func (s *OrgStore) PrincipalNamed(ctx context.Context, username string) (auth.Principal, error) {
+	row, err := s.db.Everywhere(addresses).PrincipalNamed(ctx, username)
+	if err != nil {
+		return auth.Principal{}, wrapOrg("finding who holds the username", err)
+	}
+	return userOf(row).Principal, nil
+}
+
 // CreatedCount counts the organizations the user created for themselves that still exist.
 func (s *OrgStore) CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error) {
 	createdCount, err := s.db.Everywhere(personal).CountCreatedOrganizations(ctx, userID)

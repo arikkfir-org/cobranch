@@ -65,3 +65,36 @@ func TestUsernames(t *testing.T) {
 		})
 	}
 }
+
+// TestPrincipalQuery looks usernames up through GraphQL: Max finds Olivia, a member of Acme as he is, and Acme's agent
+// Scout; Nia, who belongs to no organization, finds herself alone; anyone without a credential signs in first.
+func TestPrincipalQuery(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		viewer   func(f *orgFixture) *auth.Authentication
+		username string
+		wantBody string
+	}{
+		{name: "a member of the same organization", viewer: func(f *orgFixture) *auth.Authentication { return &f.max }, username: "Olivia",
+			wantBody: `{"data":{"principal":{"kind":"USER","username":"olivia","displayName":"Olivia","organizations":[{"slug":"acme","name":"Acme"}]}}}`},
+		{name: "an agent of the viewer's organization", viewer: func(f *orgFixture) *auth.Authentication { return &f.max }, username: "scout",
+			wantBody: `{"data":{"principal":{"kind":"AGENT","username":"scout","displayName":"Scout","organizations":[{"slug":"acme","name":"Acme"}]}}}`},
+		{name: "oneself, in no organization", viewer: func(f *orgFixture) *auth.Authentication { return &f.nia }, username: "nia",
+			wantBody: `{"data":{"principal":{"kind":"USER","username":"nia","displayName":"Nia","organizations":[]}}}`},
+		{name: "someone who shares no organization", viewer: func(f *orgFixture) *auth.Authentication { return &f.nia }, username: "olivia",
+			wantBody: `"code":"NOT_FOUND"`},
+		{name: "without a credential", viewer: func(*orgFixture) *auth.Authentication { return nil }, username: "olivia", wantBody: `"code":"UNAUTHENTICATED"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newOrgFixture()
+			f.store.AddAgent(uuid.New(), f.acme.ID, "Scout", "scout")
+			body := f.query(tt.viewer(f), `{ principal(username: "`+tt.username+`") { kind username displayName organizations { slug name } } }`)
+			if !strings.Contains(body, tt.wantBody) {
+				t.Errorf("body = %s, want %s in it", body, tt.wantBody)
+			}
+		})
+	}
+}
