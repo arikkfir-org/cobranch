@@ -355,6 +355,65 @@ func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID
 	return restatusNamingApart(ctx, s.db, actor, username)
 }
 
+// GrantRole gives one of the organization's agents a role at the organization for actor, under the organization's lock,
+// as every grant is, so the role can't be deleted meanwhile; orgs.ErrGranted when the agent holds it (agents.Store).
+func (s *AgentStore) GrantRole(ctx context.Context, actor, orgID, id, roleID uuid.UUID) error {
+	return s.db.In(orgID).Transact(ctx, "granting the agent the role", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := lockAgentGrants(ctx, q, orgID, id); err != nil {
+			return err
+		}
+		if _, err := q.Role(ctx, roleID); err != nil {
+			return fmt.Errorf("reading the role: %w", notFound(err))
+		}
+		grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{PrincipalID: id, RoleID: roleID, Scope: string(auth.ScopeOrganization),
+			ScopeID: &orgID, Source: string(auth.SourceGrant)})
+		if err != nil {
+			return fmt.Errorf("inserting the grant: %w", err)
+		}
+		if grantedCount == 0 {
+			return orgs.ErrGranted
+		}
+		return orgEvent(ctx, q, &orgID, actor, "agent.role_granted", id, map[string]any{"role": roleID})
+	})
+}
+
+// RevokeRole takes a role at the organization from one of its agents for actor: orgs.ErrNotFound when the agent doesn't
+// hold it, and agents.ErrSeesOrganization when the agent would then hold no role there that reads the organization,
+// decided under the organization's lock, so two revocations at once can't leave it with none (agents.Store).
+func (s *AgentStore) RevokeRole(ctx context.Context, actor, orgID, id, roleID uuid.UUID) error {
+	return s.db.In(orgID).Transact(ctx, "revoking the agent's role", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := lockAgentGrants(ctx, q, orgID, id); err != nil {
+			return err
+		}
+		revokedCount, err := q.DeleteOrganizationGrant(ctx, id, roleID, orgID)
+		if err != nil {
+			return fmt.Errorf("deleting the grant: %w", err)
+		}
+		if revokedCount == 0 {
+			return orgs.ErrNotFound
+		}
+		seesOrganization, err := q.AgentSeesOrganization(ctx, id, orgID)
+		if err != nil {
+			return fmt.Errorf("finding whether the agent still reads its organization: %w", err)
+		}
+		if !seesOrganization {
+			return agents.ErrSeesOrganization
+		}
+		return orgEvent(ctx, q, &orgID, actor, "agent.role_revoked", id, map[string]any{"role": roleID})
+	})
+}
+
+// lockAgentGrants holds the organization, as every change of a grant does, then one of its agents, which must be there.
+func lockAgentGrants(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID) error {
+	if _, err := q.LockOrganization(ctx, orgID); err != nil {
+		return fmt.Errorf("locking the organization: %w", notFound(err))
+	}
+	if _, err := q.LockAgent(ctx, id, orgID); err != nil {
+		return fmt.Errorf("locking agent %s: %w", id, notFound(err))
+	}
+	return nil
+}
+
 // Branch finds one of the repository's live branches, by ID or else by name, and answers both (agents.Store).
 func (s *AgentStore) Branch(ctx context.Context, repoID, id uuid.UUID, name string) (uuid.UUID, string, error) {
 	row, err := s.db.Of(Repositories, repoID).TaskBranch(ctx, repoID, idOrNil(id), name)

@@ -289,3 +289,129 @@ func TestDeleteAgent(t *testing.T) {
 		})
 	}
 }
+
+// granter manages grants and holds nothing else, so it gives an agent Guest but not Member.
+var granter = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f03"), Name: "Granter", Permissions: []string{"org.view", "org.read", "org.grants.manage"}}
+
+// withGranter is f with Gina, who holds granter at its organization.
+func withGranter(f *fixture) agents.Viewer {
+	gina := agents.Viewer{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: "Gina"}}
+	f.grants.RoleList = append(f.grants.RoleList, granter)
+	f.store.OrgRoles = append(f.store.OrgRoles, granter)
+	f.grants.AddMember(f.org, gina.ID, granter.ID)
+	f.store.Names[gina.ID] = "Gina"
+	return gina
+}
+
+// orgRoleNames are the names of the roles a holds at its organization, in order.
+func orgRoleNames(a agents.Agent) []string {
+	var out []string
+	for _, g := range a.Grants {
+		if g.RepoID == uuid.Nil {
+			out = append(out, g.RoleName)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestGrantRole(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		viewer func(*fixture) agents.Viewer
+		agent  func(*testing.T, *fixture) agents.Agent
+		role   uuid.UUID
+		want   error
+		roles  []string
+	}{
+		{name: "an owner gives Member", viewer: func(f *fixture) agents.Viewer { return f.olive }, role: auth.RoleMember,
+			agent: func(t *testing.T, f *fixture) agents.Agent { return f.agent(t, f.mel, "Scout") }, roles: []string{"Guest", "Member"}},
+		{name: "a granter gives Guest", viewer: withGranter, role: auth.RoleGuest,
+			agent: func(t *testing.T, f *fixture) agents.Agent {
+				return f.agent(t, f.mel, "Scout", agents.Grant{RoleID: auth.RoleMember})
+			}, roles: []string{"Guest", "Member"}},
+		{name: "a granter gives what it lacks", viewer: withGranter, role: auth.RoleMember, want: auth.ErrForbidden,
+			agent: func(t *testing.T, f *fixture) agents.Agent { return f.agent(t, f.mel, "Scout") }, roles: []string{"Guest"}},
+		{name: "a member, without grants.manage", viewer: func(f *fixture) agents.Viewer { return f.mel }, role: auth.RoleGuest, want: auth.ErrForbidden,
+			agent: func(t *testing.T, f *fixture) agents.Agent {
+				return f.agent(t, f.mel, "Scout", agents.Grant{RoleID: auth.RoleMember})
+			}, roles: []string{"Member"}},
+		{name: "a role it holds", viewer: func(f *fixture) agents.Viewer { return f.olive }, role: auth.RoleGuest, want: orgs.ErrGranted,
+			agent: func(t *testing.T, f *fixture) agents.Agent { return f.agent(t, f.mel, "Scout") }, roles: []string{"Guest"}},
+		{name: "a repository role", viewer: func(f *fixture) agents.Viewer { return f.olive }, role: auth.RoleReader, want: invalid("role.invalid"),
+			agent: func(t *testing.T, f *fixture) agents.Agent { return f.agent(t, f.mel, "Scout") }, roles: []string{"Guest"}},
+		{name: "a repository's agent", viewer: func(f *fixture) agents.Viewer { return f.olive }, role: auth.RoleMember, want: agents.ErrDeclared,
+			agent: func(_ *testing.T, f *fixture) agents.Agent {
+				return f.store.AddAgent(agents.Agent{OrgID: f.org, Name: "checker", RepoID: f.website, RepoSlug: "website"})
+			}},
+		{name: "no member", viewer: func(f *fixture) agents.Viewer { return f.nia }, role: auth.RoleGuest, want: orgs.ErrNotFound,
+			agent: func(t *testing.T, f *fixture) agents.Agent {
+				return f.agent(t, f.mel, "Scout", agents.Grant{RoleID: auth.RoleMember})
+			}, roles: []string{"Member"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			v := tt.viewer(f)
+			a := tt.agent(t, f)
+			if err := f.service.GrantRole(context.Background(), v, f.org, a.ID, tt.role); !is(err, tt.want) {
+				t.Fatalf("GrantRole() = %v, want %v", err, tt.want)
+			}
+			if a.Declared() {
+				return
+			}
+			got, err := f.service.Agent(context.Background(), f.olive, f.org, a.ID)
+			if err != nil {
+				t.Fatalf("Agent() = %v", err)
+			}
+			if names := orgRoleNames(got); !slices.Equal(names, tt.roles) {
+				t.Errorf("after GrantRole(): roles at the organization = %v, want %v", names, tt.roles)
+			}
+		})
+	}
+}
+
+func TestRevokeRole(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		viewer func(*fixture) agents.Viewer
+		grants []agents.Grant
+		role   uuid.UUID
+		want   error
+		roles  []string
+	}{
+		{name: "one of two that read", viewer: func(f *fixture) agents.Viewer { return f.olive }, role: auth.RoleMember,
+			grants: []agents.Grant{{RoleID: auth.RoleMember}, {RoleID: auth.RoleGuest}}, roles: []string{"Guest"}},
+		{name: "the last that reads", viewer: func(f *fixture) agents.Viewer { return f.olive }, role: auth.RoleMember, want: agents.ErrSeesOrganization,
+			grants: []agents.Grant{{RoleID: auth.RoleMember}}, roles: []string{"Member"}},
+		{name: "a granter takes what it lacks", viewer: withGranter, role: auth.RoleMember, want: auth.ErrForbidden,
+			grants: []agents.Grant{{RoleID: auth.RoleMember}, {RoleID: auth.RoleGuest}}, roles: []string{"Guest", "Member"}},
+		{name: "a granter takes Guest", viewer: withGranter, role: auth.RoleGuest,
+			grants: []agents.Grant{{RoleID: auth.RoleMember}, {RoleID: auth.RoleGuest}}, roles: []string{"Member"}},
+		{name: "a role it doesn't hold", viewer: func(f *fixture) agents.Viewer { return f.olive }, role: auth.RoleGuest, want: orgs.ErrNotFound,
+			grants: []agents.Grant{{RoleID: auth.RoleMember}}, roles: []string{"Member"}},
+		{name: "a member, without grants.manage", viewer: func(f *fixture) agents.Viewer { return f.mel }, role: auth.RoleGuest, want: auth.ErrForbidden,
+			grants: []agents.Grant{{RoleID: auth.RoleMember}, {RoleID: auth.RoleGuest}}, roles: []string{"Guest", "Member"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			v := tt.viewer(f)
+			a := f.agent(t, f.olive, "Scout", tt.grants...)
+			if err := f.service.RevokeRole(context.Background(), v, f.org, a.ID, tt.role); !is(err, tt.want) {
+				t.Fatalf("RevokeRole() = %v, want %v", err, tt.want)
+			}
+			got, err := f.service.Agent(context.Background(), f.olive, f.org, a.ID)
+			if err != nil {
+				t.Fatalf("Agent() = %v", err)
+			}
+			if names := orgRoleNames(got); !slices.Equal(names, tt.roles) {
+				t.Errorf("after RevokeRole(): roles at the organization = %v, want %v", names, tt.roles)
+			}
+		})
+	}
+}

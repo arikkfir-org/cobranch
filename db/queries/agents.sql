@@ -49,6 +49,13 @@ UPDATE principals SET display_name = @name WHERE id = @id AND kind = 'agent';
 -- name: LockAgent :one
 SELECT version FROM agents WHERE principal_id = @id AND org_id = @org_id FOR UPDATE;
 
+-- AgentSeesOrganization says whether an agent holds a role at its organization that reads the organization.
+-- name: AgentSeesOrganization :one
+SELECT EXISTS (
+    SELECT FROM grants g JOIN roles r ON r.id = g.role_id
+    WHERE g.principal_id = @id AND g.scope = 'organization' AND g.scope_id = @org_id::uuid AND 'org.read' = ANY (r.permissions)
+);
+
 -- DeleteAgentPrincipal deletes an agent's principal, and with it the agent, its grants and its tasks.
 -- name: DeleteAgentPrincipal :execrows
 DELETE FROM principals WHERE id = @id AND kind = 'agent' AND org_id = @org_id::uuid;

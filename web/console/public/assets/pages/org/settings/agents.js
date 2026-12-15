@@ -10,7 +10,7 @@ import { popover } from "../../../lib/menu.js";
 import { inCatalog, modelGroups, modelKey } from "../../../lib/modeldata.js";
 import { opensCard } from "../../../lib/principal.js";
 import { go } from "../../../lib/router.js";
-import { base } from "../../../lib/state.js";
+import { base, roles } from "../../../lib/state.js";
 import { usernameField } from "../../../lib/usernames.js";
 
 export const tab = { label: "Agents", order: 40 };
@@ -221,29 +221,39 @@ function secretLines(a, ownSecrets, manage) {
   return { el, value, changed: () => JSON.stringify(Object.entries(value()).sort()) !== JSON.stringify(Object.entries(a.secrets).sort()) };
 }
 
-// grantsField is agent a's grants: its roles at the organization, which it got when it was made, and on repositories,
-// which a viewer who manages the organization's grants adds and removes; done draws the editor again.
+// grantsField is agent a's grants: its roles at the organization and on repositories, which a viewer who manages the
+// organization's grants adds and removes; done draws the editor again.
 function grantsField(org, a, can, done) {
   const manage = can("org.grants.manage");
-  const revoke = (g) => api("DELETE", "/orgs/" + org.slug + "/repos/" + g.repositorySlug + "/access/" + a.id + "/roles/" + g.roleID).then(done);
+  const revoke = (g) => api("DELETE", (g.repositorySlug ? "/orgs/" + org.slug + "/repos/" + g.repositorySlug + "/access/" : "/orgs/" + org.slug + "/agents/") + a.id + "/roles/" + g.roleID).then(done);
+  const where = (g) => g.repositorySlug || "the organization";
   const row = (g) => h("tr", {}, h("td", {}, g.repositorySlug || "The organization"), h("td", {}, g.roleName),
-    h("td", { class: "cell-actions" }, manage && g.repositorySlug ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + grantName(g), title: "Revoke",
-      onclick: () => ask("Revoke " + g.roleName + " on " + g.repositorySlug + "?", a.name + "'s tasks lose what the role gives them there.", "Revoke", () => revoke(g)) }, icon("trash-2")) : ""));
+    h("td", { class: "cell-actions" }, manage ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + grantName(g), title: "Revoke",
+      onclick: () => ask("Revoke " + g.roleName + " on " + where(g) + "?", a.name + "'s tasks lose what the role gives them there.", "Revoke", () => revoke(g)) }, icon("trash-2")) : ""));
   return h("div", { class: "field" }, h("span", { class: "field-label" }, "Grants"),
     a.grants.length ? h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Scope"), h("th", {}, "Role"), h("th", { "aria-label": "Actions" }))), h("tbody", {}, a.grants.map(row)))
       : h("p", { class: "field-help" }, "None: its tasks may touch nothing."),
     manage ? h("div", {}, h("button", { class: "btn btn-sm", type: "button", onclick: () => addGrant(org, a, done) }, icon("plus"), "Add grant")) : "");
 }
 
-// addGrant asks for a role on one of the organization's repositories and gives it to agent a there.
+// addGrant asks for a role at the organization or on one of its repositories and gives it to agent a there. At the
+// organization, it offers the roles the viewer holds every permission of that the agent doesn't hold yet.
 async function addGrant(org, a, done) {
   const repos = await api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories, () => []);
-  const repo = h("select", { required: true }, repos.map((r) => h("option", { value: r.slug }, r.name)));
+  const scope = h("select", { required: true }, h("option", { value: "" }, "The organization"), repos.map((r) => h("option", { value: r.slug }, r.name)));
   const role = h("select", { required: true });
-  const fill = () => api("GET", "/orgs/" + org.slug + "/repos/" + repo.value + "/roles").then((d) => role.replaceChildren(...d.roles.map((r) => h("option", { value: r.id }, r.name))), () => role.replaceChildren());
-  repo.addEventListener("change", fill);
-  if (repos.length) fill();
+  const held = new Set(a.grants.filter((g) => !g.repositorySlug).map((g) => g.roleID));
+  const orgRoles = () => roles.filter((r) => !held.has(r.id) && r.permissions.every((p) => org.viewerPermissions.includes(p)));
+  const option = (r) => h("option", { value: r.id }, r.name);
+  const fill = () => scope.value
+    ? api("GET", "/orgs/" + org.slug + "/repos/" + scope.value + "/roles").then((d) => role.replaceChildren(...d.roles.map(option)), () => role.replaceChildren())
+    : role.replaceChildren(...orgRoles().map(option));
+  scope.addEventListener("change", fill);
+  fill();
   openDialog({ title: "Give " + a.name + " a role", action: "Grant",
-    body: [field("Repository", selectBox(repo)), field("Role", selectBox(role), "Only roles whose every permission you hold there.")],
-    submit: () => api("POST", "/orgs/" + org.slug + "/repos/" + repo.value + "/access/" + a.id + "/roles", { roleID: role.value }).then(done) });
+    body: [h("p", {}, "A role at the organization reaches every repository of it; one on a repository, that repository alone."),
+      field("Scope", selectBox(scope), "The organization, or one of its repositories"),
+      field("Role", selectBox(role), "Only roles whose every permission you hold there.")],
+    submit: () => api("POST", scope.value ? "/orgs/" + org.slug + "/repos/" + scope.value + "/access/" + a.id + "/roles" : "/orgs/" + org.slug + "/agents/" + a.id + "/roles",
+      { roleID: role.value }).then(done) });
 }

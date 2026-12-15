@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"testing"
@@ -123,6 +124,64 @@ func TestAgents(t *testing.T) {
 				list, _ := f.agentStore.Agents(t.Context(), f.acme.ID)
 				return "/v1/orgs/acme/agents/" + list[0].ID.String()
 			}},
+	})
+}
+
+// scoutRoles gives Scout roles at Acme.
+func scoutRoles(roleIDs ...uuid.UUID) func(f *orgFixture) {
+	return func(f *orgFixture) {
+		for _, id := range roleIDs {
+			if err := f.agentStore.GrantRole(context.Background(), f.olivia.User.ID, f.acme.ID, f.scout.ID, id); err != nil {
+				panic(err)
+			}
+		}
+	}
+}
+
+// scoutHolds checks Scout's roles at Acme, by name in order.
+func scoutHolds(want ...string) func(t *testing.T, f *orgFixture, _ []byte) {
+	return func(t *testing.T, f *orgFixture, _ []byte) {
+		a, err := f.agentStore.Agent(t.Context(), f.acme.ID, f.scout.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, g := range a.Grants {
+			if g.RepoID == uuid.Nil {
+				names = append(names, g.RoleName)
+			}
+		}
+		slices.Sort(names)
+		if !slices.Equal(names, want) {
+			t.Errorf("Scout's roles at Acme = %v, want %v", names, want)
+		}
+	}
+}
+
+func TestAgentRoles(t *testing.T) {
+	scoutRolesPath := func(f *orgFixture) string { return scoutPath(f) + "/roles" }
+	scoutRolePath := func(role uuid.UUID) func(f *orgFixture) string {
+		return func(f *orgFixture) string { return scoutPath(f) + "/roles/" + role.String() }
+	}
+	runOrgCases(t, []orgCase{
+		{name: "grant", viewer: olivia, method: "POST", path: scoutRolesPath, before: scoutRoles(auth.RoleGuest),
+			body: `{"roleID":"` + auth.RoleMember.String() + `"}`, wantStatus: 204, check: scoutHolds("Guest", "Member")},
+		{name: "grant a role it holds", viewer: olivia, method: "POST", path: scoutRolesPath, before: scoutRoles(auth.RoleGuest),
+			body: `{"roleID":"` + auth.RoleGuest.String() + `"}`, wantStatus: 409, wantCode: "grant.exists"},
+		{name: "grant a repository's role", viewer: olivia, method: "POST", path: scoutRolesPath,
+			body: `{"roleID":"` + auth.RoleReader.String() + `"}`, wantStatus: 400, wantCode: "role.invalid"},
+		{name: "grant as a Member", viewer: maxim, method: "POST", path: scoutRolesPath,
+			body: `{"roleID":"` + auth.RoleGuest.String() + `"}`, wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "grant to an agent not there", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/agents/" + uuid.NewString() + "/roles"),
+			body: `{"roleID":"` + auth.RoleGuest.String() + `"}`, wantStatus: 404, wantCode: "agent.not_found"},
+		{name: "revoke", viewer: olivia, method: "DELETE", path: scoutRolePath(auth.RoleMember), before: scoutRoles(auth.RoleGuest, auth.RoleMember),
+			wantStatus: 204, check: scoutHolds("Guest")},
+		{name: "revoke the last role that reads Acme", viewer: olivia, method: "DELETE", path: scoutRolePath(auth.RoleGuest), before: scoutRoles(auth.RoleGuest),
+			wantStatus: 409, wantCode: "agent.sees_organization", check: scoutHolds("Guest")},
+		{name: "revoke a role it doesn't hold", viewer: olivia, method: "DELETE", path: scoutRolePath(auth.RoleMember), before: scoutRoles(auth.RoleGuest),
+			wantStatus: 404, wantCode: "grant.not_found"},
+		{name: "revoke as a Member", viewer: maxim, method: "DELETE", path: scoutRolePath(auth.RoleMember), before: scoutRoles(auth.RoleGuest, auth.RoleMember),
+			wantStatus: 403, wantCode: "auth.forbidden", check: scoutHolds("Guest", "Member")},
 	})
 }
 

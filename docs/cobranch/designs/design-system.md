@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 138 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 140 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -491,6 +491,8 @@ Researcher waits for a task.
 | [Settings · Reviewers · Add reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108113) | Adding a reviewer, in a dialog: the agent, Required, the repositories, branches and paths it reviews (a pattern a line), its instructions, the files of main it reads as instructions and the most diff lines it reads; [Change reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108548) is the same, filled, and [Delete reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108942) asks first; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108300) mode beside it |
 | [Settings · Usage](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9789) | What the organization uses against the installation's limits, and each repository's Git data |
 | [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, its username beside its name, then its repositories' agents, read-only |
+| [Settings · Agents · Grant a role](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=539-123497) | Giving an agent a role at the organization or on one of its repositories, picked under Scope; each of its grants, the organization's included, is revoked from its row |
+| [Settings · Agents · Grant a role · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=539-123705) | The same in dark |
 | [Settings · Agents · Pick a model](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-122036) | The model picker: the catalog's models by provider, with their input and output prices |
 | [Settings · Agents · Model not in the catalog](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=519-121683) | An agent on a model the installation's catalog lacks: tagged in the list, and its picker in error until another is picked |
 | [Settings · Agents · Model not in the catalog · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-122732) | The same in dark |

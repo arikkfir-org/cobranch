@@ -50,6 +50,9 @@ var (
 	ErrEnded = errors.New("the task has ended")
 	// ErrChanged is a change from a version that is no longer the latest.
 	ErrChanged = errors.New("it changed since it was read")
+	// ErrSeesOrganization is a revocation that would leave an agent without a role that reads its organization: every
+	// agent sees its organization, so the conversations it is asked in stay readable to it.
+	ErrSeesOrganization = errors.New("an agent keeps a role that reads its organization")
 )
 
 // AnyVersion changes whichever version is there (If-Match: *).

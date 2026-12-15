@@ -23,6 +23,8 @@ type Agents interface {
 	CreateAgent(ctx context.Context, v agents.Viewer, orgID uuid.UUID, in agents.Input) (agents.Agent, error)
 	UpdateAgent(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error)
 	DeleteAgent(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, version int64) error
+	GrantRole(ctx context.Context, v agents.Viewer, orgID, id, roleID uuid.UUID) error
+	RevokeRole(ctx context.Context, v agents.Viewer, orgID, id, roleID uuid.UUID) error
 	Tasks(ctx context.Context, v agents.Viewer, orgID uuid.UUID, f agents.TaskFilter, limit int) (agents.TaskPage, error)
 	FollowTasks(ctx context.Context, v agents.Viewer, orgID uuid.UUID, f agents.TaskFilter, limit int) (<-chan agents.TaskPage, error)
 	Task(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64) (agents.Task, error)
@@ -265,6 +267,30 @@ func (a api) DeleteAgent(ctx context.Context, req DeleteAgentRequestObject) (Del
 		return nil, fail(err, "agent")
 	}
 	return DeleteAgent204Response{}, nil
+}
+
+// GrantAgentRole gives one of the organization's agents another role at the organization.
+func (a api) GrantAgentRole(ctx context.Context, req GrantAgentRoleRequestObject) (GrantAgentRoleResponseObject, error) {
+	v, orgID, _, err := a.agentOrg(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.agents.GrantRole(ctx, v, orgID, req.AgentID, req.Body.RoleID); err != nil {
+		return nil, fail(err, "agent")
+	}
+	return GrantAgentRole204Response{}, nil
+}
+
+// RevokeAgentRole takes a role at the organization from one of its agents.
+func (a api) RevokeAgentRole(ctx context.Context, req RevokeAgentRoleRequestObject) (RevokeAgentRoleResponseObject, error) {
+	v, orgID, _, err := a.agentOrg(ctx, req.Org)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.agents.RevokeRole(ctx, v, orgID, req.AgentID, req.RoleID); err != nil {
+		return nil, fail(err, "grant")
+	}
+	return RevokeAgentRole204Response{}, nil
 }
 
 // taskFilter reads a list's filter, page start and limit from its query.

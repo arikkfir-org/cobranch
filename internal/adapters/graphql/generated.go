@@ -1058,6 +1058,7 @@ type ComplexityRoot struct {
 		EditIssueChatMessage        func(childComplexity int, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) int
 		EnableAutoMerge             func(childComplexity int, repositoryID string, branch string, method *MergeMethod, expectedVersion *int) int
 		GrantAPIKeyRole             func(childComplexity int, organizationID string, id string, roleID string) int
+		GrantAgentRole              func(childComplexity int, organizationID string, id string, roleID string) int
 		GrantRepositoryRole         func(childComplexity int, repositoryID string, principalID string, roleID string) int
 		GrantRole                   func(childComplexity int, organizationID string, userID string, roleID string) int
 		GrantSecret                 func(childComplexity int, organizationID string, id string, principalID string) int
@@ -1086,6 +1087,7 @@ type ComplexityRoot struct {
 		ResumeEnvironment           func(childComplexity int, repositoryID string, environmentID string) int
 		RevokeAPIKeyRole            func(childComplexity int, organizationID string, id string, roleID string) int
 		RevokeAPIKeySecret          func(childComplexity int, organizationID string, id string, secretID string) int
+		RevokeAgentRole             func(childComplexity int, organizationID string, id string, roleID string) int
 		RevokePersonalToken         func(childComplexity int, id string) int
 		RevokeRepositoryRole        func(childComplexity int, repositoryID string, principalID string, roleID string) int
 		RevokeRole                  func(childComplexity int, organizationID string, userID string, roleID string) int
@@ -1884,6 +1886,8 @@ type MutationResolver interface {
 	CreateAgent(ctx context.Context, organizationID string, input AgentInput) (*Agent, error)
 	UpdateAgent(ctx context.Context, organizationID string, id string, input AgentPatch, expectedVersion *int) (*Agent, error)
 	DeleteAgent(ctx context.Context, organizationID string, id string, expectedVersion *int) (bool, error)
+	GrantAgentRole(ctx context.Context, organizationID string, id string, roleID string) (bool, error)
+	RevokeAgentRole(ctx context.Context, organizationID string, id string, roleID string) (bool, error)
 	SetAgentModel(ctx context.Context, organizationID string, id string, provider *string, model *string, expectedVersion *int) (*Agent, error)
 	SetAgentSecrets(ctx context.Context, organizationID string, id string, secrets []*AgentSecretInput, expectedVersion *int) (*Agent, error)
 	SetAgentImage(ctx context.Context, organizationID string, id string, image string, expectedVersion *int) (*Agent, error)
@@ -6788,6 +6792,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.GrantAPIKeyRole(childComplexity, args["organizationID"].(string), args["id"].(string), args["roleID"].(string)), true
+	case "Mutation.grantAgentRole":
+		if e.ComplexityRoot.Mutation.GrantAgentRole == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_grantAgentRole_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.GrantAgentRole(childComplexity, args["organizationID"].(string), args["id"].(string), args["roleID"].(string)), true
 	case "Mutation.grantRepositoryRole":
 		if e.ComplexityRoot.Mutation.GrantRepositoryRole == nil {
 			break
@@ -7096,6 +7111,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokeAPIKeySecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["secretID"].(string)), true
+	case "Mutation.revokeAgentRole":
+		if e.ComplexityRoot.Mutation.RevokeAgentRole == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_revokeAgentRole_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RevokeAgentRole(childComplexity, args["organizationID"].(string), args["id"].(string), args["roleID"].(string)), true
 	case "Mutation.revokePersonalToken":
 		if e.ComplexityRoot.Mutation.RevokePersonalToken == nil {
 			break
@@ -11556,6 +11582,10 @@ extend type Mutation {
   updateAgent(organizationID: ID!, id: ID!, input: AgentPatch!, expectedVersion: Int): Agent!
   "Deletes an agent with its grants and tasks, and answers true; takes org.principals.manage and every permission of the roles it holds where they apply. A built-in agent is refused (CONFLICT, agent.built_in), and so is a repository's, which its main /cobranch.yaml retires (CONFLICT, agent.declared); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
   deleteAgent(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
+  "Gives one of the organization's agents another role at the organization, as granting a member one does, and answers true; takes org.grants.manage and every permission of the role. A repository's agent, whose main /cobranch.yaml declares what it holds, is refused (CONFLICT, agent.declared), and so is a role it holds (CONFLICT, grant.exists). Its roles on repositories change through grantRepositoryRole."
+  grantAgentRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
+  "Takes a role at the organization from one of its agents, under the same rules as grantAgentRole, and answers true. An agent keeps a role that reads its organization (CONFLICT, agent.sees_organization): grant it another first."
+  revokeAgentRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
   "Puts an agent on one of the organization's models, which the catalog lists, or on none with neither given; an agent may stay on the model it runs on, listed or not. Takes org.principals.manage, and a person. A provider the organization hasn't added is refused (BAD_USER_INPUT, agent.provider_invalid), and so is a model the catalog doesn't list (BAD_USER_INPUT, agent.model_unknown), and a repository's agent, which names its model in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
   setAgentModel(organizationID: ID!, id: ID!, provider: String, model: String, expectedVersion: Int): Agent!
   "Names the secrets an agent's tasks receive, at most 50, in place of those it named; takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A repository's agent names its secrets in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, an agent at another version is refused (CONFLICT, precondition.failed)."
@@ -20591,6 +20621,36 @@ func (ec *executionContext) field_Mutation_grantAPIKeyRole_args(ctx context.Cont
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_grantAgentRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["roleID"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_grantRepositoryRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -21436,6 +21496,36 @@ func (ec *executionContext) field_Mutation_revokeAPIKeySecret_args(ctx context.C
 		return nil, err
 	}
 	args["secretID"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_revokeAgentRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["roleID"] = arg2
 	return args, nil
 }
 
@@ -40761,6 +40851,94 @@ func (ec *executionContext) fieldContext_Mutation_deleteAgent(ctx context.Contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_deleteAgent_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_grantAgentRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_grantAgentRole(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().GrantAgentRole(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["roleID"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_grantAgentRole(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_grantAgentRole_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_revokeAgentRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_revokeAgentRole(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RevokeAgentRole(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["roleID"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_revokeAgentRole(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_revokeAgentRole_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -69733,6 +69911,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "deleteAgent":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_deleteAgent(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "grantAgentRole":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_grantAgentRole(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "revokeAgentRole":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_revokeAgentRole(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
