@@ -3988,16 +3988,19 @@ const (
 	ConnectedAppAccessRead ConnectedAppAccess = "READ"
 	// Read and write.
 	ConnectedAppAccessWrite ConnectedAppAccess = "WRITE"
+	// Read, write and run the installation, which only an administrator gives.
+	ConnectedAppAccessAdminister ConnectedAppAccess = "ADMINISTER"
 )
 
 var AllConnectedAppAccess = []ConnectedAppAccess{
 	ConnectedAppAccessRead,
 	ConnectedAppAccessWrite,
+	ConnectedAppAccessAdminister,
 }
 
 func (e ConnectedAppAccess) IsValid() bool {
 	switch e {
-	case ConnectedAppAccessRead, ConnectedAppAccessWrite:
+	case ConnectedAppAccessRead, ConnectedAppAccessWrite, ConnectedAppAccessAdminister:
 		return true
 	}
 	return false

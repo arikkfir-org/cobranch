@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 146 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 148 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -357,7 +357,7 @@ only cue.
 
 ## Screens
 
-One hundred and forty-six screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and forty-eight screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -369,6 +369,8 @@ Researcher waits for a task.
 | [Authorize](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93429) | The consent page an app, such as Claude, sends a person to: the app, where it is from and sends them back to, who it acts as, what it may do and where; Deny or Allow |
 | [Authorize · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94319) | The same in the dark theme |
 | [Authorize · On this computer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94357) | An app that sends the person back to their own computer, with a warning, read and write, in picked organizations |
+| [Authorize · Administrator](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=537-123395) | The same for an administrator, who may also let the app run the installation, always in all their organizations |
+| [Authorize · Administrator · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=537-123439) | The same in the dark theme |
 | [Authorize · Can't ask](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94462) | A request Cobranch can't put to the person, and why: here, an address the app's document doesn't list |
 | [Account · Connected apps](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-96451) | The person's account with the apps that act as them: each app and where it is from, what it may do and where, when they approved it, when it last acted, and End access |
 | [Account · Connected apps · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-96823) | The same in the dark theme |

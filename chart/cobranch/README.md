@@ -64,7 +64,8 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
   their bearer token
   ([connecting Claude](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/guides/mcp-server.md)). It calls the
   REST server through its Service and takes no database and no secret; its clients carry no cookie, so its URL needn't
-  share the others' parent domain.
+  share the others' parent domain. With `urls.admin`, it offers the Back-office's tools too, which call the Admin
+  server through its Service with their caller's credential, so the Admin API still admits only your administrators.
 - **Back-office.** Set `urls.admin` and `urls.backOffice`, together, to run the Admin server and the Back-office, where
   the administrators that `auth.admins` names list and create organizations, enter one (recorded in its audit trail),
   list the users and change the installation's settings and identity providers. Both may stay on a gateway only your

@@ -85,3 +85,23 @@ func TestOrganizationConnectedApps(t *testing.T) {
 		{name: "a Member", viewer: maxim, before: withApp, document: document, wantCode: forbidden},
 	})
 }
+
+// TestConnectedAppAccess shows every access a person may give an app as one of the schema's values.
+func TestConnectedAppAccess(t *testing.T) {
+	tests := []struct {
+		access auth.OAuthAccess
+		want   ConnectedAppAccess
+	}{
+		{auth.OAuthRead, ConnectedAppAccessRead},
+		{auth.OAuthWrite, ConnectedAppAccessWrite},
+		{auth.OAuthAdminister, ConnectedAppAccessAdminister},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.access), func(t *testing.T) {
+			got := connectedApp(auth.OAuthGrant{Access: tt.access}).Access
+			if got != tt.want || !got.IsValid() {
+				t.Errorf("connectedApp(%s).Access = %q (valid %t), want %q", tt.access, got, got.IsValid(), tt.want)
+			}
+		})
+	}
+}

@@ -596,9 +596,10 @@ func TestAuthorizerListsNothingAmongForAnonymous(t *testing.T) {
 	}
 }
 
-// TestAuthorizerUnderAnAppsToken holds the authorizer to an app's grant: it reads alone, or does what its person may
-// but manage the installation; in every organization of its person's, or only in those they picked, where it holds
-// nothing elsewhere, at the installation included. The fake answers the same permissions at every scope.
+// TestAuthorizerUnderAnAppsToken holds the authorizer to an app's grant: it reads alone, does what its person may but
+// manage the installation, or, let run the installation, all its person may; in every organization of its person's, or
+// only in those they picked, where it holds nothing elsewhere, at the installation included. The fake answers the same
+// permissions at every scope.
 func TestAuthorizerUnderAnAppsToken(t *testing.T) {
 	user, picked, other := uuid.New(), uuid.New(), uuid.New()
 	inPicked, inOther := uuid.New(), uuid.New()
@@ -609,6 +610,7 @@ func TestAuthorizerUnderAnAppsToken(t *testing.T) {
 			Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialOAuth, OAuth: auth.OAuthGrant{Access: access, OrgIDs: orgIDs}}}
 	}
 	read, write := []string{"org.read", "repo.read"}, []string{"org.read", "orgs.create", "repo.push", "repo.read"}
+	administer := []string{"installation.manage", "org.read", "orgs.create", "repo.push", "repo.read"}
 	tests := []struct {
 		name                                   string
 		viewer                                 *auth.Authentication
@@ -617,6 +619,7 @@ func TestAuthorizerUnderAnAppsToken(t *testing.T) {
 		{name: "read, everywhere", viewer: app(auth.OAuthRead), wantInstallation: read, wantPicked: read, wantElse: read},
 		{name: "write, everywhere", viewer: app(auth.OAuthWrite), wantInstallation: write, wantPicked: write, wantElse: write},
 		{name: "write, in one organization", viewer: app(auth.OAuthWrite, picked), wantPicked: write},
+		{name: "run the installation", viewer: app(auth.OAuthAdminister), wantInstallation: administer, wantPicked: administer, wantElse: administer},
 		{name: "read, in one organization", viewer: app(auth.OAuthRead, picked), wantPicked: read},
 	}
 	for _, tt := range tests {

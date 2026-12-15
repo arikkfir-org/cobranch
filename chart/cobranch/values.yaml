@@ -40,7 +40,8 @@ urls:
   auth: ""
   # The Admin server, which the Back-office calls: such as https://admin.cobranch.example.com/api. With it, the chart
   # runs the Admin server and the Back-office, which backOffice names; without it, neither. Both may stay on a gateway
-  # only your operators reach; the Admin API checks every caller's permissions either way.
+  # only your operators reach; the Admin API checks every caller's permissions either way. With urls.mcp, the MCP
+  # server's Back-office tools call it too, through its Service.
   admin: ""
   # The Back-office, where the installation's administrators run it: such as https://admin.cobranch.example.com.
   backOffice: ""
@@ -243,7 +244,8 @@ adminServer:
 
 # The MCP server, with urls.mcp: Cobranch's tools for Model Context Protocol clients
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mcp-server.md). It calls the REST API for
-# every tool call and keeps nothing between requests, so any replica answers any request.
+# every tool call, or with urls.admin the Admin API for the Back-office's, and keeps nothing between requests, so any
+# replica answers any request.
 mcpServer:
   replicas: 2
   resources:

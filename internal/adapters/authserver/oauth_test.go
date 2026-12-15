@@ -15,6 +15,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/auth/authtest"
+	"cobranch.dev/internal/services/orgs/orgstest"
 )
 
 // The app the tests sign in, the Auth server's public URL, which is its issuer, and the MCP server's.
@@ -42,7 +43,7 @@ func newOAuthHandler(t *testing.T) (http.Handler, *authtest.Store, string) {
 	consoleURL, _ := url.Parse(console) // a constant
 	store := authtest.NewStore()
 	service := auth.NewService(store, nil, auth.Settings{})
-	service.OfferOAuth(documents{}, auth.OAuthSettings{Issuer: issuer, Resources: []string{resource}})
+	service.OfferOAuth(documents{}, auth.NewAuthorizer(orgstest.NewStore()), auth.OAuthSettings{Issuer: issuer, Resources: []string{resource}})
 	person := auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: "Alice"}}
 	store.Users[person.ID] = person
 	token := auth.NewSecret(auth.PrefixSession)

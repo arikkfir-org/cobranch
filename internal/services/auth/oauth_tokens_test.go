@@ -215,6 +215,7 @@ func TestRefuseReadOnlyApps(t *testing.T) {
 		{name: "a person signed in", ctx: auth.WithViewer(context.Background(), auth.Authentication{Session: auth.Session{ID: uuid.New()}})},
 		{name: "a personal token", ctx: auth.WithViewer(context.Background(), auth.Authentication{Credential: auth.Credential{Kind: auth.CredentialPersonalToken}})},
 		{name: "an app that reads and writes", ctx: app(auth.OAuthWrite)},
+		{name: "an app that runs the installation", ctx: app(auth.OAuthAdminister)},
 		{name: "an app that only reads", ctx: app(auth.OAuthRead), wantErr: auth.ErrReadOnlyApp},
 	}
 	for _, tt := range tests {

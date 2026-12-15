@@ -29,6 +29,7 @@ test("appReach", async (t) => {
 test("accessWords", () => {
   assert.equal(accessWords.read, "Read only");
   assert.equal(accessWords.write, "Read and write");
+  assert.equal(accessWords.administer, "Read, write and run the installation");
 });
 
 test("appsCount", async (t) => {

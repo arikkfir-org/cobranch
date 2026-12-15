@@ -163,3 +163,23 @@ func TestAppBesideTheActor(t *testing.T) {
 		})
 	}
 }
+
+// TestConnectedAppAccess shows every access a person may give an app as one of the contract's values.
+func TestConnectedAppAccess(t *testing.T) {
+	tests := []struct {
+		access auth.OAuthAccess
+		want   ConnectedAppAccess
+	}{
+		{auth.OAuthRead, ConnectedAppRead},
+		{auth.OAuthWrite, ConnectedAppWrite},
+		{auth.OAuthAdminister, ConnectedAppAdminister},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.access), func(t *testing.T) {
+			got := connectedApp(auth.OAuthGrant{Access: tt.access}).Access
+			if got != tt.want || !got.Valid() {
+				t.Errorf("connectedApp(%s).Access = %q (valid %t), want %q", tt.access, got, got.Valid(), tt.want)
+			}
+		})
+	}
+}

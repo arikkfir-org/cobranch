@@ -6,11 +6,11 @@ Cobranch serves its tools over the Model Context Protocol (MCP), so Claude, or a
 sequenceDiagram
   participant Claude
   participant MCP as MCP server
-  participant REST as REST API
+  participant API as REST API, or Admin API for the Back-office's tools
   participant Git as Git server
   Claude->>MCP: a tool call, Authorization: Bearer <API key>
-  MCP->>REST: the same call, with the same key
-  REST-->>MCP: the answer, or the problem
+  MCP->>API: the same call, with the same key
+  API-->>MCP: the answer, or the problem
   MCP-->>Claude: the same answer
   Claude->>Git: git clone, git push (the key as the password)
 ```
@@ -45,8 +45,8 @@ In Claude's apps, add a custom connector with the MCP server's URL and no creden
 
 | | |
 | --- | --- |
-| What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do. Either way it never manages your tokens, keys, sessions or apps, nor the installation |
-| Where | All your organizations, including those you join later, or only the ones you pick |
+| What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do, but never runs the installation. Read, write and run the installation, which only administrators are offered: it also runs the installation through the Back-office's tools. Whichever you pick, it never manages your tokens, keys, sessions or apps |
+| Where | All your organizations, including those you join later, or only the ones you pick. An app that runs the installation acts in all of them |
 
 Claude then acts as you, and what it does is recorded as yours, with the app's name beside yours in the activity. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.
 
@@ -71,7 +71,7 @@ Code is written with Git, never through a tool: the server tells every client so
 
 ## The tools
 
-Every tool that works in an organization takes its slug as `org`, and one that works in a repository takes its slug as `repo`. A tool's arguments and its answer are those of the REST API's operation it performs. An argument the operation repeats in its query, such as a list's `state`, is an array; one that changes an object by a merge patch takes `null` to clear a field, such as an issue's `assigneeID`.
+Every tool that works in an organization takes its slug as `org`, and one that works in a repository takes its slug as `repo`. A tool's arguments and its answer are those of the operation it performs: the REST API's, or the Admin API's for the Back-office's tools. An argument the operation repeats in its query, such as a list's `state`, is an array; one that changes an object by a merge patch takes `null` to clear a field, such as an issue's `assigneeID`.
 
 | Tool | What it answers |
 | --- | --- |
@@ -164,7 +164,7 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_connected_apps`, `end_my_connected_app`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens, connected apps and SSH keys; ends a session; revokes a token; ends an app's access |
 | `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |
 
-Each takes the permission the REST API's operation takes, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
+Each takes the permission its operation takes in the REST API, or in the Admin API for the Back-office's tools, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
 
 ### Repository settings, secrets and mirrors
 
@@ -224,17 +224,32 @@ Managing an organization's webhooks takes `webhooks.manage` there, which Owner g
 
 Reading an organization's reviewers takes `org.read`, and changing them `org.manage`, which Owner gives; a repository's reviewers take `repo.read` there. A repository's own reviewers change in its main `/cobranch.yaml` alone ([review agents](../designs/review-agents.md#in-a-repository)).
 
+### The Back-office
+
+Where the installation runs the Back-office (`urls.admin` in the chart's values), the Back-office's tools run the installation through the Admin API, for its administrators alone: the Admin API refuses everyone else. Sign in with OAuth and allow **Read, write and run the installation**, which the consent page offers administrators alone. An app allowed less, or an API key, gets only `admin_get_version` and `admin_whoami` answered.
+
+| Tool | What it does |
+| --- | --- |
+| `admin_get_version`, `admin_whoami` | The Admin server's version; the installation's permissions the caller holds |
+| `admin_list_organizations`, `admin_create_organization`, `admin_enter_organization` | Every organization of the installation; creates one for its first Owner; makes the administrator an Owner of one, recorded with its reason |
+| `admin_get_organization_limits`, `admin_change_organization_limits` | An organization's limits; sets its own, or clears them with `null` |
+| `admin_list_users` | Every user of the installation |
+| `admin_get_settings`, `admin_change_settings`, `admin_remove_github_app` | The installation's settings, those the chart's values lock among them; changes the others; forgets the GitHub App |
+| `admin_list_identity_providers`, `admin_add_identity_provider`, `admin_get_identity_provider`, `admin_change_identity_provider`, `admin_remove_identity_provider` | The identity providers people sign in with; adds, changes or removes one administrators added |
+| `admin_list_id_token_keys`, `admin_replace_id_token_keys` | The keys that sign jobs' ID tokens; replaces them all with a new one, for a key that leaked |
+| `admin_get_model_catalog`, `admin_sync_model_catalog` | The installation's model catalog, where it came from and how many models each provider has; syncs it from its URL now |
+
 ## Changing what was read, and waiting for a change
 
-An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`. A parameter or body property the REST API marks deprecated is no argument of a tool: `set_model` takes no `ifNoneMatch` and no prices.
+An answer that the REST API or the Admin API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`. A parameter or body property the API marks deprecated is no argument of a tool: `set_model` takes no `ifNoneMatch` and no prices.
 
 | To | Pass | And the tool |
 | --- | --- | --- |
-| Change an object only while it is the one you read | The read's `etag` as `ifMatch` | Answers the changed object, or the REST API's `412` once it changed meanwhile. Where the REST API refuses a change without `If-Match`, the tool requires `ifMatch`; `*` changes whichever is there. |
+| Change an object only while it is the one you read | The read's `etag` as `ifMatch` | Answers the changed object, or the API's `412` once it changed meanwhile. Where the API refuses a change without `If-Match`, the tool requires `ifMatch`; `*` changes whichever is there. |
 | Wait for an object or a list to change | The last answer's `etag` as `ifNoneMatch`, and `waitSeconds`, up to 50 | Answers as soon as it changes, or `{"etag": …, "unchanged": true}` once the time is up. Ask again with the same `etag` to wait on. |
 | Know whether you still hold the latest | The last answer's `etag` as `ifNoneMatch` alone | Answers it again if it changed, or `unchanged` at once. |
 
-The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
+The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. The Admin API doesn't wait: its tools take `ifNoneMatch` alone. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
 
 ## Starting Claude when something happens
 
@@ -253,10 +268,10 @@ The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `r
 | `401` when connecting | The request carries no bearer token, something that is neither an API key, a personal token nor an OAuth access token, or one that is unknown, expired or revoked. With `urls.auth`, the answer tells the client where to sign in. |
 | Cobranch can't ask you about this app | The app's client document couldn't be read, or doesn't list the address the app asked to send you back to. Nothing was shared. |
 | `organization.not_found` or `repository.not_found` signed in with OAuth | You allowed the app only in other organizations, so this one is hidden from it. Sign in again to choose otherwise. |
-| `auth.forbidden` signed in with OAuth | You may not do it yourself, or it is the installation's administration, which an app never does. |
+| `auth.forbidden` signed in with OAuth | You may not do it yourself, or it is the installation's administration, which an app does only where an administrator allowed it to run the installation. |
 | `app.forbidden` signed in with OAuth | The app asked to end one of your sessions or tokens, which an app never does. |
-| `app.read_only` signed in with OAuth | You allowed read only, so the app changes nothing. Sign in again to allow read and write. |
+| `app.read_only` signed in with OAuth | You allowed read only, so the app changes nothing. Sign in again to allow read and write, or, an administrator, read, write and run the installation. |
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
-| A tool's error with a `code` | The REST API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
+| A tool's error with a `code` | The API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
 | A tool's error with `precondition.failed` | The object changed since the read whose `etag` the call passed as `ifMatch`: read it again, and decide again. |
