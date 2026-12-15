@@ -69,7 +69,7 @@ Code is written with Git, never through a tool: the server tells every client so
 
 ## The tools
 
-Every tool that works in an organization takes its slug as `org`, and one that works in a repository takes its slug as `repo`. A tool's arguments and its answer are those of the REST API's operation it performs. An argument the operation repeats in its query, such as a list's `state`, is an array; one that changes an object by a merge patch takes `null` to clear a field, such as an issue's `assigneeID`.
+Every tool that works in an organization takes its slug as `org`, and one that works in a repository takes its slug as `repo`. A tool's arguments and its answer are those of the operation it performs: the REST API's, or the Admin API's for the Back-office's tools. An argument the operation repeats in its query, such as a list's `state`, is an array; one that changes an object by a merge patch takes `null` to clear a field, such as an issue's `assigneeID`.
 
 | Tool | What it answers |
 | --- | --- |
@@ -238,15 +238,15 @@ Where the installation runs the Back-office (`urls.admin` in the chart's values)
 
 ## Changing what was read, and waiting for a change
 
-An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`. A parameter or body property the REST API marks deprecated is no argument of a tool: `set_model` takes no `ifNoneMatch` and no prices.
+An answer that the REST API or the Admin API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`. A parameter or body property the API marks deprecated is no argument of a tool: `set_model` takes no `ifNoneMatch` and no prices.
 
 | To | Pass | And the tool |
 | --- | --- | --- |
-| Change an object only while it is the one you read | The read's `etag` as `ifMatch` | Answers the changed object, or the REST API's `412` once it changed meanwhile. Where the REST API refuses a change without `If-Match`, the tool requires `ifMatch`; `*` changes whichever is there. |
+| Change an object only while it is the one you read | The read's `etag` as `ifMatch` | Answers the changed object, or the API's `412` once it changed meanwhile. Where the API refuses a change without `If-Match`, the tool requires `ifMatch`; `*` changes whichever is there. |
 | Wait for an object or a list to change | The last answer's `etag` as `ifNoneMatch`, and `waitSeconds`, up to 50 | Answers as soon as it changes, or `{"etag": …, "unchanged": true}` once the time is up. Ask again with the same `etag` to wait on. |
 | Know whether you still hold the latest | The last answer's `etag` as `ifNoneMatch` alone | Answers it again if it changed, or `unchanged` at once. |
 
-The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
+The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the MCP server asks it again until the time is up. The Admin API doesn't wait: its tools take `ifNoneMatch` alone. 50 seconds stays under the minute that MCP clients give a call unless told otherwise.
 
 ## Starting Claude when something happens
 

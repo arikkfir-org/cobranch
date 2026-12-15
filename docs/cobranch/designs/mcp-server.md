@@ -6,7 +6,7 @@
 
 **Status**: Agreed 2026-12-14 · [ENG-231](https://linear.app/arikkfir/issue/ENG-231) · Builds the MCP server that [the
 product design](product.md#phase-2) plans · Signs in with OAuth as a person, or with an API key · Covers the whole REST
-API · Nine slices, in Linear project “Integration with external agents”
+API and the Admin API · Nine slices, in Linear project “Integration with external agents”
 
 Cobranch serves its tools over the Model Context Protocol, so Claude works in an installation the way it works in
 GitHub: it reads code, follows a branch’s runs and reviews, answers threads, merges, and works issues and deliveries.
@@ -20,20 +20,20 @@ issues. This page designs the same for Cobranch. Claude connects in one of two w
 OAuth, or as an [API key](principals-and-permissions.md#api-keys-and-personal-tokens), sent in a header with no browser
 involved.
 
-**Claude calls tools on the MCP server, which calls the REST API with Claude’s key**
+**Claude calls tools on the MCP server, which calls Cobranch’s APIs with Claude’s key**
 
-![Claude calls tools on the MCP server, which calls the REST API with Claude’s key](mcp-server/sits.svg)
+![Claude calls tools on the MCP server, which calls Cobranch’s APIs with Claude’s key](mcp-server/sits.svg)
 
 One key reaches both: tools through the MCP server, code through Git. Neither path gives the key more than its roles
 allow.
 
-- **A client of the REST API, with no privileges of its own,** as [the product design](product.md#phase-2) set for it.
-  Every tool call becomes REST requests made with the caller's credential, or for the Back-office's tools Admin API
-  requests, so Claude can do exactly what that person or key may, and every action is recorded as theirs.
+- **A client of Cobranch's APIs, with no privileges of its own,** as [the product design](product.md#phase-2) set for
+  it. Every tool call becomes REST requests made with the caller's credential, or Admin API requests for the
+  Back-office's tools, so Claude can do exactly what that person or key may, and every action is recorded as theirs.
 - **A workload of the one binary,** `cobranch mcp-server`, which the chart runs when you give it a URL.
 - **Git for Git, tools for operations.** Claude clones, commits and pushes with Git. No tool writes a file or a commit,
   and the server says so to every client ([below](#git-for-git)).
-- **Everything the REST API does, the tools do** ([Tools](#tools)).
+- **Everything the REST API and the Admin API do, the tools do** ([Tools](#tools)).
 - **Cobranch can start Claude,** through webhooks for events ([Events](#events)).
 - **Out of scope:** Claude Code skills and mods, which are a slice of the same project but not designed here.
 
@@ -71,10 +71,10 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
 - **The person approves on a consent page** in the Console's look, at `/authorize/<request>`: who is asking (the
   client's name and its host), where it sends them back to, and what it gets. They pick **read only** or **read and
   write**, or, an administrator, **read, write and run the installation**, and may hold the grant to chosen
-  organizations, but for running the installation, which reaches them all. A grant never exceeds what the person may do, and a read-only one changes nothing: the REST API refuses
-  its every write and GraphQL its every mutation, those a person makes without a permission too, such as leaving an
-  organization. A request the Auth server can't put to them, such as one whose redirect address the client's document
-  doesn't list, shows why instead, and nothing is shared.
+  organizations, but for running the installation, which reaches them all. A grant never exceeds what the person may do,
+  and a read-only one changes nothing: the REST API refuses its every write and GraphQL its every mutation, those a
+  person makes without a permission too, such as leaving an organization. A request the Auth server can't put to them,
+  such as one whose redirect address the client's document doesn't list, shows why instead, and nothing is shared.
 - **Tokens are Cobranch credentials like the others:** an access token (`cbo_`) that lasts an hour and a refresh token
   (`cbf_`) that lasts 30 days unused and is replaced each time it is used. The REST and GraphQL APIs and Git resolve an
   access token to the person, held to the grant's limits. A refresh token used twice ends the grant, since that means it
@@ -131,28 +131,29 @@ Any MCP client connects either way; nothing here is Claude's alone.
 
 ## A tool call
 
-**A tool call is one REST request, made as the key**
+**A tool call is one API request, made as the key**
 
-![A tool call is one REST request, made as the key](mcp-server/call.svg)
+![A tool call is one API request, made as the key](mcp-server/call.svg)
 
 The MCP server keeps nothing between calls, so any replica answers any call.
 
 - **Streamable HTTP, stateless.** The server speaks MCP's 2026-07-28 revision, which has no sessions and no handshake,
   and answers clients on earlier revisions the same way. It serves tools only: no resources, no prompts.
-- **It holds no database connection, no secrets key and no cluster access.** Its only upstreams are the REST server's URL and,
-  where the installation runs one, the Admin server's. A break-in at the MCP server reaches nothing a caller couldn't already call.
-- **Arguments and results are REST's,** or the Admin API's for the Back-office's tools, unchanged: a tool takes its operation's path and query parameters and the
-  properties of its body, by their names, and its headers, named in camel case (`ifMatch`, `ifNoneMatch`), but none the
-  document marks deprecated, and answers the operation's object, with the same camelCase fields, typed IDs and
-  timestamps, as structured content. Both schemas
-  are read from the API's document when the server starts, so the document stays the one place that says them. A model
-  that has seen a branch from one tool recognizes it from another.
+- **It holds no database connection, no secrets key and no cluster access.** Its only upstreams are the REST server's
+  URL and, where the installation runs one, the Admin server's. A break-in at the MCP server reaches nothing a caller
+  couldn't already call.
+- **Arguments and results are REST's,** or the Admin API's for the Back-office's tools, unchanged: a tool takes its
+  operation's path and query parameters and the properties of its body, by their names, and its headers, named in camel
+  case (`ifMatch`, `ifNoneMatch`), but none the document marks deprecated, and answers the operation's object, with the
+  same camelCase fields, typed IDs and timestamps, as structured content. Both schemas are read from the API's document
+  when the server starts, so the document stays the one place that says them. A model that has seen a branch from one
+  tool recognizes it from another.
 - **Results stay small.** A list is one page, and a page with one after it answers `nextCursor` beside its items, to
   pass back as `cursor`, alone: it holds the page's filters and size too; a log is its tail unless a range is asked for;
   a diff can be held to named paths. A file is its text up to 1 MiB today, and a line range once the REST API takes one.
   `get_raw_file` and `get_raw_artifact_version` answer bytes as they are served, up to 16 MiB: text as `text`, a field
   of data, and anything else in base64 as `data`, beside the image itself for an image.
-- **A refusal is a tool error Claude can act on:** the REST problem's `code` and detail, such as `branch.not_ready` with
+- **A refusal is a tool error Claude can act on:** the API problem's `code` and detail, such as `branch.not_ready` with
   what the merge still needs. An object the key can't see is `not_found`, as in REST.
 - **Writes carry the version they were decided on.** A result carries its answer's ETag as `etag`, as REST's `ETag`
   header gives it. A tool that changes an object takes that `etag` as `ifMatch`, or the object's bare version where its
@@ -198,7 +199,7 @@ guessing.
 
 ## Tools
 
-**If the REST API can do it, a tool can.** Tools are named as a verb and a noun. Each takes `org`, and `repo` where it
+**If the REST API or the Admin API can do it, a tool can.** Tools are named as a verb and a noun. Each takes `org`, and `repo` where it
 applies. The tables below are the tools of the main loops; [the rest](#the-rest-of-the-api) follows the same pattern.
 
 ### Repositories and code
@@ -309,13 +310,13 @@ A branch is linked to an issue with `link_branch_issue` and unlinked with `unlin
 | Events | Posting an event that runs jobs; [webhooks](#events) | `jobs.run`; `webhooks.manage` |
 | Back-office | The Admin API's operations, where the installation runs the Admin server | The installation's permissions |
 
-- **Complete by test, not by promise.** Every tool names the REST operations it performs. A test walks the API's
-  document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
+- **Complete by test, not by promise.** Every tool names the REST or Admin API operation it performs. A test walks each
+  API's document and fails when an operation is reached by no tool. An operation is exempt only by name, with its reason, in
   one list: those that serve a run's, a task's or a delivery's own token, those only a session may call, the public OIDC
   documents, the Console's page-view counter, and deprecated operations whose replacements have tools. A second list
-  named the operations whose tools were still to come, until slice 7 gave the last of them theirs. A pull request that adds an operation
-  adds its tool.
-- **One tool per operation.** Each REST operation has its own tool, named for what it does and where: a thread is posted
+  named the operations whose tools were still to come, until slice 7 gave the last of them theirs. A pull request that
+  adds an operation adds its tool.
+- **One tool per operation.** Each REST and Admin API operation has its own tool, named for what it does and where: a thread is posted
   with `post_branch_message` in a branch and `post_issue_message` in an issue. A model picks a tool by its name without
   guessing a `where`, and a client that loads tools as it needs them pays nothing for the rest.
 - **Clients that load tools on demand,** as Claude does, pay nothing for the breadth.
