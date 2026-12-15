@@ -102,7 +102,7 @@ function principals() {
     h("div", { class: "principal-card-head" }, h("span", { class: avatarClass + " avatar-40", "aria-hidden": "true" }, icon(glyph)),
       h("div", { class: "principal-card-names" }, h("span", { class: "principal-card-name" }, p.displayName), h("span", { class: "principal-card-username" }, "@" + p.username))),
     h("div", { class: "principal-card-kind" }, icon(glyph), kind), p.description ? h("p", { class: "principal-card-description" }, p.description) : null);
-  return section("Principal", "A person or an agent wherever a page names one: its avatar and its name, the whole a link to its page (a person has none yet), its name underlined on hover. Hovering or focusing it opens its Principal card 8px below it: who it is, its @username, what it is and an agent's description.",
+  return section("Principal", "A person or an agent wherever a page names one: its avatar and its name, the whole a link to its page (a person's is /@username), its name underlined on hover. Hovering or focusing it opens its Principal card 8px below it: who it is, its @username, what it is and an agent's description.",
     [["Principal", ".principal"], ["Principal card", ".principal-card"]],
     h("div", { class: "specimens-row" }, principal(noa), principal(builder, { agent: true })),
     h("div", { class: "specimens-row" }, card("avatar", "user", noa, "Person"), card("avatar avatar-agent", "bot", builder, "Agent of Kfirs")));

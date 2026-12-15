@@ -8,7 +8,8 @@ import { ago, separated, shortSHA, whenExactly } from "./format.js";
 import { avatar, icon, machineAvatar } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
 import { popover } from "./menu.js";
-import { principal, principalParts } from "./principal.js";
+import { mentionMenu } from "./mentionmenu.js";
+import { mention, principal, principalParts } from "./principal.js";
 import { agents, base, me } from "./state.js";
 
 // lineLabel names lines of a file a thread is on: its path, then its line or its first and last.
@@ -33,14 +34,15 @@ function diagramFrame(source) {
 }
 
 // messageBody is a chat message's rendered HTML as the page's elements: links to the Console's pages stay in the
-// Console, other links open in a new tab, and only web addresses are followed or shown. A mermaid block draws as its
-// diagram, in a frame of its own.
+// Console, other links open in a new tab, and only web addresses are followed or shown. A mention draws as the person
+// or agent it names, and a mermaid block as its diagram, in a frame of its own.
 export function messageBody(html) {
   const copy = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
     if (node.nodeType !== Node.ELEMENT_NODE) return null;
     const source = diagramSource(node);
     if (source !== null) return diagramFrame(source);
+    if (node.tagName === "A" && node.classList.contains("mention")) return mention(node);
     const children = [...node.childNodes].map(copy);
     if (!messageTags.has(node.tagName)) return children;
     const el = document.createElement(node.tagName);
@@ -212,9 +214,9 @@ export async function conversation(s, signal) {
     return card;
   };
 
-  // asker picks the agent a message asks, beside its text: Ask opens the organization's agents in a menu above form,
-  // as typing @ at the start of a word does, which then writes the agent's name after it. The agent picked shows as
-  // its tag at the start of form, in Ask's place, whose × asks nobody again, and the text's placeholder asks it.
+  // asker picks the agent a message asks, beside its text: Ask opens the agents that work here in a menu above form,
+  // and picking one of them in the @ menu asks it too (askMentioned). The agent picked shows as its tag at the start
+  // of form, in Ask's place, whose × asks nobody again, and the text's placeholder asks it.
   const asker = (form, text) => {
     const placeholder = text.placeholder;
     let picked = null;
@@ -228,23 +230,22 @@ export async function conversation(s, signal) {
       tag.replaceChildren(...(a ? [icon("sparkles"), h("span", {}, a.name), h("button", { type: "button", "aria-label": "Ask nobody", title: "Ask nobody",
         onclick: () => { pick(null); text.focus(); } }, icon("x"))] : []));
     };
-    const menu = (list, mention) => (close) => [h("div", { class: "app-ask-menu-heading", "aria-hidden": "true" }, "Ask an agent"),
+    const menu = (list) => (close) => [h("div", { class: "app-ask-menu-heading", "aria-hidden": "true" }, "Ask an agent"),
       list.length ? list.map((a) => h("button", { class: "menu-item app-ask-menu-item", type: "button", role: "menuitem", onclick: () => {
         close();
-        if (mention) text.setRangeText(a.name + " ", text.selectionStart, text.selectionEnd, "end");
         pick(a);
         text.focus();
       } }, avatar(a.name, true, 24), h("span", { class: "app-ask-menu-text" }, h("strong", {}, a.name), a.description ? h("span", {}, a.description) : null)))
         : h("p", { class: "app-ask-menu-none" }, "The organization has no agents yet.")];
-    const open = (mention) => agentsToAsk().then((list) => {
-      const el = popover(form, "above", menu(list, mention), "app-ask-menu");
+    ask.addEventListener("click", () => agentsToAsk().then((list) => {
+      const el = popover(form, "above", menu(list), "app-ask-menu");
       if (el) el.style.width = form.offsetWidth + "px";
-    }).catch(fail);
-    ask.addEventListener("click", () => open(false));
-    text.addEventListener("input", (e) => {
-      if (e.inputType === "insertText" && e.data === "@" && /(^|\s)@$/.test(text.value.slice(0, text.selectionStart))) open(true);
-    });
-    return { tag, ask, agent: () => picked, clear: () => pick(null) };
+    }).catch(fail));
+    // askMentioned asks the agent a choice of the @ menu names, when it works here.
+    const askMentioned = (c) => {
+      if (c.kind === "agent") agentsToAsk().then((list) => { const a = list.find((x) => x.id === c.id); if (a) pick(a); }).catch(fail);
+    };
+    return { tag, ask, askMentioned, agent: () => picked, clear: () => pick(null) };
   };
   // asking is what a message's input adds for the agent it asks, if any.
   const asking = (picker) => (picker && picker.agent() ? { askedAgentID: picker.agent().id } : {});
@@ -334,7 +335,7 @@ export async function conversation(s, signal) {
     const edit = () => {
       const entry = v.messages.get(m.id);
       entry.editing = true;
-      const text = h("textarea", { class: "textarea", required: true, maxlength: 20000, "aria-label": "Message" });
+      const text = mentionMenu(h("textarea", { class: "textarea", required: true, maxlength: 20000, "aria-label": "Message" }));
       text.value = m.body;
       const save = h("button", { class: "btn btn-primary btn-sm", type: "submit" }, "Save");
       const done = (latest) => {
@@ -454,6 +455,7 @@ export async function conversation(s, signal) {
     const grow = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 200) + "px"; };
     const form = h("form", { class: "app-pane-composer" });
     const picker = ask ? asker(form, text) : null;
+    mentionMenu(text, { anchor: form, picked: picker && picker.askMentioned });
     const send = picker || !button ? null : h("button", { class: "btn btn-primary btn-sm", type: "submit", title: button + " (Enter), in Markdown; Shift+Enter starts a new line" }, button);
     let busy = false;
     text.addEventListener("input", grow);

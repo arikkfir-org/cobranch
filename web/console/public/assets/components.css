@@ -112,8 +112,8 @@ a.tag:hover { text-decoration: underline; }
 .avatar .icon svg { width: var(--avatar-glyph); height: var(--avatar-glyph); }
 
 /* Principal: a person or an agent wherever a page names one, in a cell, a fact, a message or a sentence: its avatar,
-   then its name in Body/Small Strong, underlined on hover or focus; the whole a link to its page (a person has none
-   yet: a span it can still focus). A machine, or a commit author no account holds, shows the same without either. Principal card: what hovering or focusing
+   then its name in Body/Small Strong, underlined on hover or focus; the whole a link to its page (a person's is
+   /@username; one without a username is a span it can still focus). A machine, or a commit author no account holds, shows the same without either. Principal card: what hovering or focusing
    it opens 8px below it, on Elevation/2: its 40px avatar, its name in Body/Medium Strong over its @username in
    Body/Small muted, what it is with its glyph, and an agent's description (lib/principal.js). */
 .principal { display: inline-flex; align-items: center; gap: var(--space-6); min-width: 0; max-width: 100%; color: var(--color-fg-default); font: var(--text-body-small-strong); text-decoration: none; vertical-align: middle; }

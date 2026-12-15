@@ -221,6 +221,10 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 .app-ask-menu-text strong { color: var(--color-fg-default); font: var(--text-body-medium); }
 .app-ask-menu-text span { overflow: hidden; text-overflow: ellipsis; color: var(--color-fg-muted); font: var(--text-body-small); }
 .app-ask-menu-none { padding: var(--space-8) var(--space-12); color: var(--color-fg-muted); font: var(--text-body-small); }
+/* The @ menu (lib/mentionmenu.js), drawn as Ask's: Agents, then People, each heading over its rows, which show their
+   @username under their name; the row Enter picks shows as hovered while the text box keeps the focus. */
+.app-ask-menu .menu-item + .app-ask-menu-heading { border-top: 1px solid var(--color-border-subtle); }
+.app-mention-menu .menu-item[aria-selected="true"] { background: var(--color-bg-hover); }
 
 /* Narrower windows: below 1100px the pane lies over the content, at the body's right edge, with its close button; on
    a phone the sidebar slides in over a scrim from the menu button, and a page's header stacks its actions under its

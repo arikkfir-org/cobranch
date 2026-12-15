@@ -15,6 +15,7 @@ import { banner, checkbox } from "./forms.js";
 import { icon } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
 import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle, splitSides } from "./mdview.js";
+import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
 
 // layoutKey is where this browser keeps how its viewer last read a diff, split or unified, on every page.
@@ -561,7 +562,7 @@ function lineDrafter(f, d, drafting) {
       row.replaceWith(drafted(c));
       drafting.changed();
     };
-    const row = h("div", { class: "diff-draft" }, h("form", { class: "draft-comment", onsubmit: add }, markCode(text),
+    const row = h("div", { class: "diff-draft" }, h("form", { class: "draft-comment", onsubmit: add }, markCode(mentionMenu(text)),
       h("div", { class: "draft-comment-actions" }, h("button", { class: "btn btn-sm", type: "button", onclick: () => row.remove() }, "Cancel"),
         h("button", { class: "btn btn-sm btn-primary", type: "submit" }, "Add comment"))));
     line.after(row);

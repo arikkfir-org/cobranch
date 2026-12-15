@@ -25,6 +25,20 @@ export function principalKind(shown, orgName) {
   return orgName ? "Agent of " + orgName : "Agent";
 }
 
+// principalPath is the Console path, under its root, of a shown principal's page: an agent's in the organization
+// whose agent it is (org, when the Console knows it), or else the address of its username, @username, which is a
+// person's page and leads to an agent's (docs/cobranch/designs/mentions.md); null for a machine, or for one with
+// neither.
+export function principalPath(shown, org) {
+  if (shown.kind === "machine") return null;
+  if (shown.kind === "agent" && org && shown.id) return org.slug + "/agents/" + shown.id;
+  return shown.username ? "@" + shown.username : null;
+}
+
+// mentioned is the principal a mention in rendered text names, as the API writes one (a link of class mention, with
+// the username, kind and ID it resolved to, and the name it showed), in the shape the API names a principal in.
+export const mentioned = (data, name) => ({ id: data.id || null, username: data.username || null, kind: data.kind === "agent" ? "agent" : "user", displayName: name });
+
 // cardGap is how far a Principal card sits from the principal it is about, and from the window's edges.
 export const cardGap = 8;
 

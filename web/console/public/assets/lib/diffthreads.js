@@ -9,6 +9,7 @@ import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { ago, whenExactly } from "./format.js";
 import { avatar, icon } from "./icons.js";
+import { mentionMenu } from "./mentionmenu.js";
 import { openThread } from "./pane.js";
 import { principal, principalParts } from "./principal.js";
 import { agents, me } from "./state.js";
@@ -83,7 +84,7 @@ function threadView(t, c) {
       }, (err) => { send.disabled = false; fail(err); });
     };
     text.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-    reply = h("form", { class: "diff-thread-reply", onsubmit: submit }, markCode(text),
+    reply = h("form", { class: "diff-thread-reply", onsubmit: submit }, markCode(mentionMenu(text)),
       h("div", { class: "draft-comment-actions" }, h("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: close }, "Cancel"), send));
     draw();
     text.focus();
