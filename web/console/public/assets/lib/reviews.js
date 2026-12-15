@@ -4,6 +4,7 @@ import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
+import { mentionMenu } from "./mentionmenu.js";
 import { principal } from "./principal.js";
 import { render } from "./router.js";
 import { agents } from "./state.js";
@@ -127,7 +128,7 @@ function reviewForm(path, c, fail, drafting) {
       .catch((err) => { button.disabled = false; fail(err); });
   };
   return h("form", { class: "card-body review-form", onsubmit: submit },
-    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSHA(c.sha)), markCode(body)),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSHA(c.sha)), markCode(mentionMenu(body))),
     h("div", { class: "review-form-actions" }, h("div", { class: "review-states", role: "radiogroup", "aria-label": "Verdict" },
       states.map(([value, label], i) => h("label", { class: "radio" }, h("input", { type: "radio", name: "state", value, checked: i === 2, required: true }), label))),
     drafted, button));

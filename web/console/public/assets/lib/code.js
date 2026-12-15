@@ -8,6 +8,7 @@ import { failure, field, input, textarea } from "./forms.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { renderedFrame } from "./markdown.js";
+import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
 import { author, authorFace, authorParts, principal } from "./principal.js";
 import { go } from "./router.js";
@@ -576,7 +577,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
         .catch((err) => { button.disabled = false; fail(err); });
     };
     form = h("form", { class: "file-thread-form", onsubmit: startThread }, field("From line", start), field("To line", end),
-      field("Message", markCode(body), "Everyone who can see the branch reads it; @mention an agent to bring it in."), h("div", { class: "file-thread-form-footer" }, button));
+      field("Message", markCode(mentionMenu(body)), "Everyone who can see the branch reads it; @mention an agent to bring it in."), h("div", { class: "file-thread-form-footer" }, button));
   }
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Threads on this file"),
     h("span", { class: "card-meta" }, threads.length ? threads.length + " on this branch" : "Shift-click two lines to pick a range")), error,

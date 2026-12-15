@@ -1,5 +1,6 @@
 import { drawDiagrams, drawingWidth, markShrunkDiagrams, shrunkDiagram } from "./diagrams.js";
 import { h } from "./dom.js";
+import { mentionsIn } from "./principal.js";
 import { go } from "./router.js";
 import { base } from "./state.js";
 import { onThemeChange } from "./theme.js";
@@ -21,6 +22,14 @@ const frameStyle = "html,body{margin:0;background:transparent}body{color:var(--c
   "padding:0 var(--space-4);border:1px solid var(--color-border-default);border-radius:var(--radius-sm)}" +
   "figure.diagram{overflow:auto;text-align:center}figure.diagram svg{max-width:100%;height:auto;vertical-align:top}p.diagram-error{color:var(--color-status-danger-fg)}" +
   "figure.diagram-shrunk{cursor:zoom-in;border-radius:var(--radius-sm)}figure.diagram-shrunk:focus-visible{outline:2px solid var(--color-border-focus);outline-offset:2px}";
+
+// principalStyle is the component stylesheet's rules that draw a Principal, its avatar and their glyph, as the page
+// has them, which a document with mentions draws them with (lib/principal.js mentionsIn): read from the page once.
+let principalRules = null;
+const principalStyle = () => principalRules ??= [...document.styleSheets]
+  .flatMap((sheet) => { try { return [...sheet.cssRules]; } catch { return []; } }) // another origin's sheet keeps its rules
+  .filter((rule) => rule.selectorText && /\.(principal(-name)?|avatar(-[a-z0-9]+)?|icon)(?![\w-])/.test(rule.selectorText))
+  .map((rule) => rule.cssText).join("");
 
 // tokensOf are the tokens a style draws with.
 const tokensOf = (style) => [...new Set(style.match(/--[a-z0-9-]+/g))];
@@ -51,10 +60,12 @@ function tokens(names) {
 // only images, the REST API's and other hosts', and the Console's typefaces: sandboxed without scripts and under its
 // own Content Security Policy, as a second guard behind the sanitizer. The Console sizes the frame to its content,
 // draws its mermaid blocks as their diagrams (lib/diagrams.js) and follows its links: its own pages within the
-// Console, anchors by scrolling to them, anything else in a new tab. With extraStyle, the frame draws with it after a
-// document's own style, as a diff's Preview draws a change's marks.
+// Console, anchors by scrolling to them, anything else in a new tab. Its mentions draw as the page draws a person or an
+// agent, with their cards (lib/principal.js). With extraStyle, the frame draws with it after a document's own style,
+// as a diff's Preview draws a change's marks.
 export function renderedFrame(html, extraStyle = "") {
-  const style = frameStyle + extraStyle, names = tokensOf(style);
+  const mentions = html.includes('class="mention"');
+  const style = frameStyle + (mentions ? principalStyle() : "") + extraStyle, names = tokensOf(style);
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
     srcdoc: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +
@@ -69,6 +80,7 @@ export function renderedFrame(html, extraStyle = "") {
     if (!doc) return;
     frames.forEach((_, other) => { if (!other.isConnected) frames.delete(other); });
     frames.set(frame, { fit, names });
+    if (mentions) mentionsIn(frame);
     fit();
     doc.fonts.ready.then(fit);
     doc.querySelectorAll("img").forEach((img) => img.addEventListener("load", fit));

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { cardPlace, principalKind, shownPrincipal } from "../public/assets/lib/principaldata.js";
+import { cardPlace, mentioned, principalKind, principalPath, shownPrincipal } from "../public/assets/lib/principaldata.js";
 
 test("shownPrincipal reads every shape the API names a principal in", () => {
   const builder = { id: "a1", name: "Builder", username: "builder", description: "Implements issues", repositorySlug: null };
@@ -48,4 +48,31 @@ test("cardPlace opens a card under its principal, over it when only that fits, i
     { name: "kept off the left edge", anchor: { top: 100, bottom: 120, left: 2 }, want: { top: 128, left: 8 } },
   ];
   for (const c of cases) assert.deepEqual(cardPlace(c.anchor, card, c.view || view), c.want, c.name);
+});
+
+test("principalPath leads to a principal's page: an agent's in its organization, else its username's address", () => {
+  const kfirs = { slug: "kfirs", name: "Kfirs" };
+  const cases = [
+    { name: "a person", shown: { id: "u1", kind: "person", username: "dana" }, org: null, want: "@dana" },
+    { name: "a person, with an organization shown", shown: { id: "u1", kind: "person", username: "dana" }, org: kfirs, want: "@dana" },
+    { name: "an agent of the organization shown", shown: { id: "a1", kind: "agent", username: "builder" }, org: kfirs, want: "kfirs/agents/a1" },
+    { name: "an agent of an organization not known", shown: { id: "a2", kind: "agent", username: "lint" }, org: null, want: "@lint" },
+    { name: "a person with no username", shown: { id: "u2", kind: "person", username: null }, org: null, want: null },
+    { name: "a machine", shown: { id: "k1", kind: "machine", username: null }, org: kfirs, want: null },
+  ];
+  for (const c of cases) assert.equal(principalPath(c.shown, c.org), c.want, c.name);
+});
+
+test("mentioned reads who a mention names from the attributes the API writes", () => {
+  const cases = [
+    { name: "a person", data: { username: "dana", kind: "user", id: "u1" }, text: "Dana Levi",
+      want: { id: "u1", username: "dana", kind: "user", displayName: "Dana Levi" } },
+    { name: "an agent", data: { username: "builder", kind: "agent", id: "a1" }, text: "Builder",
+      want: { id: "a1", username: "builder", kind: "agent", displayName: "Builder" } },
+    { name: "attributes missing", data: {}, text: "Someone", want: { id: null, username: null, kind: "user", displayName: "Someone" } },
+  ];
+  for (const c of cases) {
+    assert.deepEqual(mentioned(c.data, c.text), c.want, c.name);
+    assert.equal(shownPrincipal(mentioned(c.data, c.text)).kind, c.data.kind === "agent" ? "agent" : "person", c.name + ": its kind as shown");
+  }
 });

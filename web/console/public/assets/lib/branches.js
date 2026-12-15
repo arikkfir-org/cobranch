@@ -8,6 +8,7 @@ import { field, textarea } from "./forms.js";
 import { plural } from "./format.js";
 import { icon } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
+import { mentionMenu } from "./mentionmenu.js";
 import { principal } from "./principal.js";
 import { reviewerState, reviewerStates, reviewingShort } from "./reviewerdata.js";
 
@@ -142,7 +143,7 @@ function editDescription(path, b, onSaved) {
   const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
   description.value = b.description.description;
   openDialog({ title: "Edit description", action: "Save",
-    body: [field("Description", markCode(description), "Markdown. What this branch changes and why, for whoever reviews it.")],
+    body: [field("Description", markCode(mentionMenu(description)), "Markdown. What this branch changes and why, for whoever reviews it.")],
     submit: async () => {
       await api("PUT", path + "/branches/" + encodeURIComponent(b.name) + "/description", { description: description.value },
         { "If-Match": '"' + b.description.version + '"' });
