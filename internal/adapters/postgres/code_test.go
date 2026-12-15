@@ -256,11 +256,11 @@ func TestCodeStoreSlugs(t *testing.T) {
 	t.Parallel()
 	f := newCodeFixture(t)
 	ctx := context.Background()
-	org, repo, err := f.c.Slugs(ctx, f.website.ID)
-	if err != nil || org != "acme" || repo != "website" {
-		t.Errorf("Slugs() = %q, %q, %v, want acme, website", org, repo, err)
+	slugs, err := f.c.Slugs(ctx, f.website.ID)
+	if want := (code.RepoSlugs{OrgID: f.website.OrgID, Org: "acme", Repo: "website"}); err != nil || slugs != want {
+		t.Errorf("Slugs() = %+v, %v, want %+v", slugs, err, want)
 	}
-	if _, _, err := f.c.Slugs(ctx, uuid.New()); !errors.Is(err, repos.ErrNotFound) {
+	if _, err := f.c.Slugs(ctx, uuid.New()); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Slugs() of no repository: %v, want repos.ErrNotFound", err)
 	}
 }

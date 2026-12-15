@@ -182,4 +182,4 @@ ORDER BY name COLLATE "C";
 
 -- Slugs finds a repository's slug and its organization's, which its rendered Markdown's links name.
 -- name: Slugs :one
-SELECT o.slug AS org_slug, r.slug AS repo_slug FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1;
+SELECT o.slug AS org_slug, r.slug AS repo_slug, o.id AS org_id FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1;

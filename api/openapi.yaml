@@ -266,6 +266,43 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /principals/{username}:
+    get:
+      operationId: getPrincipal
+      summary: >-
+        Who holds a username, as its address in the Console shows them (/@username): a person or an agent, with the
+        organizations it belongs to that the viewer reads, by name; takes signing in. The viewer finds themselves, and
+        the people and agents of the organizations where they hold org.read; 404 principal.not_found for anyone else,
+        as for a username nobody holds, so nobody learns of a person or an agent outside their organizations.
+      parameters:
+        - name: username
+          in: path
+          required: true
+          description: The username, in any case.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: Who holds it.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "304":
+          description: Who holds it is still as If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /me/task:
     get:
       operationId: getMyTask
@@ -13065,6 +13102,42 @@ components:
         username:
           type: string
           description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
+    Profile:
+      type: object
+      description: A person or an agent as a username's address shows them (getPrincipal).
+      required: [id, kind, username, displayName, organizations]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [user, agent]
+          description: A person (user) or an agent.
+        username:
+          type: string
+          description: The username, in lower case.
+        displayName:
+          type: string
+        organizations:
+          type: array
+          description: >-
+            The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the
+            one an agent works for. Empty only for the viewer's own address, when they belong to none.
+          items:
+            $ref: "#/components/schemas/ProfileOrganization"
+    ProfileOrganization:
+      type: object
+      description: An organization a profile's person or agent belongs to.
+      required: [id, slug, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
     Push:
       type: object
       description: The push that first brought a commit; getCommit alone answers it.

@@ -14,6 +14,8 @@ type Query {
   viewer: User
   "Whether a person or an agent holds a username, without saying who, for a person picking one as they type it; takes signing in. A username compares in lower case: one of the wrong shape is refused (BAD_USER_INPUT, username.invalid), and so is one nobody is given (BAD_USER_INPUT, username.reserved)."
   usernameCheck(username: String!): UsernameCheck!
+  "Who holds a username, as its address in the Console shows them (/@username), with the organizations it belongs to that the viewer reads; takes signing in. The viewer finds themselves, and the people and agents of the organizations where they hold org.read; anyone else is NOT_FOUND, as a username nobody holds is, so nobody learns of a person or an agent outside their organizations."
+  principal(username: String!): Profile!
 }
 
 type Mutation {
@@ -31,6 +33,30 @@ type Mutation {
   updatePreferences(input: PreferencesPatch!, expectedVersion: Int): Preferences!
   "Changes the viewer's username, which frees their old one at once for anyone to take; only a person changes theirs here, an agent's with updateAgent (FORBIDDEN otherwise). One another person or agent holds is refused (CONFLICT, username.taken); with expectedVersion, so is a viewer at another version (CONFLICT, precondition.failed)."
   changeUsername(username: String!, expectedVersion: Int): User!
+}
+
+"A person or an agent as a username's address shows them (Query.principal)."
+type Profile {
+  id: ID!
+  "USER for a person, AGENT for an agent."
+  kind: ProfileKind!
+  "The username, in lower case."
+  username: String!
+  displayName: String!
+  "The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the one an agent works for. Empty only for the viewer's own address, when they belong to none."
+  organizations: [ProfileOrganization!]!
+}
+
+enum ProfileKind {
+  USER
+  AGENT
+}
+
+"An organization a profile's person or agent belongs to."
+type ProfileOrganization {
+  id: ID!
+  slug: String!
+  name: String!
 }
 
 "Whether a username is taken."

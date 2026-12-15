@@ -23,6 +23,7 @@ type Organizations interface {
 	Permissions(ctx context.Context, v orgs.Viewer) ([]string, error)
 	Create(ctx context.Context, v orgs.Viewer, slug, name string) (orgs.Organization, error)
 	Memberships(ctx context.Context, v orgs.Viewer) ([]orgs.Membership, error)
+	Principal(ctx context.Context, v orgs.Viewer, username string) (orgs.Profile, error)
 	FollowMemberships(ctx context.Context, v orgs.Viewer) (<-chan []orgs.Membership, error)
 	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)

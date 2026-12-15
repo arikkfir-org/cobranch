@@ -1987,6 +1987,25 @@ type PrincipalRef struct {
 	Username *string `json:"username,omitempty"`
 }
 
+// A person or an agent as a username's address shows them (Query.principal).
+type Profile struct {
+	ID string `json:"id"`
+	// USER for a person, AGENT for an agent.
+	Kind ProfileKind `json:"kind"`
+	// The username, in lower case.
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	// The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the one an agent works for. Empty only for the viewer's own address, when they belong to none.
+	Organizations []*ProfileOrganization `json:"organizations"`
+}
+
+// An organization a profile's person or agent belongs to.
+type ProfileOrganization struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
 // A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret.
 type PublicationCheck struct {
 	// What it found, in the order it found them; takes repo.manage.
@@ -5608,6 +5627,61 @@ func (e *OrganizationVisibility) UnmarshalJSON(b []byte) error {
 }
 
 func (e OrganizationVisibility) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ProfileKind string
+
+const (
+	ProfileKindUser  ProfileKind = "USER"
+	ProfileKindAgent ProfileKind = "AGENT"
+)
+
+var AllProfileKind = []ProfileKind{
+	ProfileKindUser,
+	ProfileKindAgent,
+}
+
+func (e ProfileKind) IsValid() bool {
+	switch e {
+	case ProfileKindUser, ProfileKindAgent:
+		return true
+	}
+	return false
+}
+
+func (e ProfileKind) String() string {
+	return string(e)
+}
+
+func (e *ProfileKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ProfileKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ProfileKind", str)
+	}
+	return nil
+}
+
+func (e ProfileKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ProfileKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ProfileKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -116,7 +116,7 @@ func New(t *testing.T) *Stack {
 
 // wire builds the services over the stack's pool, as the API servers build them.
 func (s *Stack) wire(ctx context.Context) {
-	renderer := markdown.New(nil, nil)
+	renderer := markdown.New(nil, nil).WithMentions(postgres.NewMentionStore(s.Pool))
 	orgStore := postgres.NewOrgStore(s.Pool)
 	authorizer := auth.NewAuthorizer(orgStore)
 	changes := postgres.ListenChanges(ctx, s.Pool)

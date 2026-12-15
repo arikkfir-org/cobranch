@@ -35,6 +35,7 @@ type Store struct {
 	TagList       map[uuid.UUID][]code.Tag
 	Pushes        map[uuid.UUID]code.Push
 	SlugList      map[uuid.UUID][2]string
+	OrgIDs        map[uuid.UUID]uuid.UUID // repository → its organization, which Slugs answers with SlugList's
 	Notes         map[uuid.UUID]map[string][]code.Annotation
 	ReviewList    map[uuid.UUID][]code.Review
 	Submitted     map[uuid.UUID]code.ReviewInput
@@ -104,7 +105,7 @@ func NewStore() *Store {
 	return &Store{Commits: map[uuid.UUID]map[string]code.Commit{}, BranchList: map[uuid.UUID][]code.Branch{},
 		Archived: map[uuid.UUID][]code.ArchivedBranch{}, TagList: map[uuid.UUID][]code.Tag{},
 		AtWork: map[uuid.UUID][]TaskAtWork{}, Deleted: map[uuid.UUID]uuid.UUID{},
-		Pushes: map[uuid.UUID]code.Push{}, SlugList: map[uuid.UUID][2]string{}, Notes: map[uuid.UUID]map[string][]code.Annotation{},
+		Pushes: map[uuid.UUID]code.Push{}, SlugList: map[uuid.UUID][2]string{}, OrgIDs: map[uuid.UUID]uuid.UUID{}, Notes: map[uuid.UUID]map[string][]code.Annotation{},
 		ReviewList: map[uuid.UUID][]code.Review{}, Submitted: map[uuid.UUID]code.ReviewInput{}, Names: map[uuid.UUID]string{},
 		Kinds: map[uuid.UUID]auth.Kind{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
 		DeliveryList: map[uuid.UUID][]code.Delivery{}, Renders: map[uuid.UUID][]byte{}, RootNames: map[uuid.UUID][]string{}, RootRenders: map[uuid.UUID]map[string][]byte{},
@@ -444,12 +445,12 @@ func (s *Store) Tags(_ context.Context, repoID uuid.UUID) ([]code.Tag, error) {
 }
 
 // Slugs finds the repository's slugs, or repos.ErrNotFound.
-func (s *Store) Slugs(_ context.Context, repoID uuid.UUID) (org, repo string, err error) {
+func (s *Store) Slugs(_ context.Context, repoID uuid.UUID) (code.RepoSlugs, error) {
 	slugs, ok := s.SlugList[repoID]
 	if !ok {
-		return "", "", repos.ErrNotFound
+		return code.RepoSlugs{}, repos.ErrNotFound
 	}
-	return slugs[0], slugs[1], nil
+	return code.RepoSlugs{OrgID: s.OrgIDs[repoID], Org: slugs[0], Repo: slugs[1]}, nil
 }
 
 // OpenBranches lists, latest moved first, at most limit of the branches of the repositories of repoIDs that stand

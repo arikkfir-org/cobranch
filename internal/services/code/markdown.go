@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -17,13 +18,41 @@ import (
 // the repository's slug and its organization's, the ref it was asked at (links keep it, so a reader stays on a branch),
 // the commit that ref resolved to (images name it, so they never change) and its path. A document of the
 // organization's, such as an issue's description, names no repository: its path is its Console page's under the
-// organization's, its relative links resolve beside that page, and it has no relative images.
+// organization's, its relative links resolve beside that page, and it has no relative images. MentionOrgID is the
+// organization whose members and agents a text someone wrote in Cobranch (a message, a review, a description) names
+// by its @usernames; uuid.Nil for a file of a repository, or an artifact, which mention nobody
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/mentions.md).
 type Document struct {
-	Org    string
-	Repo   string
-	Ref    string
-	Commit string
-	Path   string
+	Org          string
+	Repo         string
+	Ref          string
+	Commit       string
+	Path         string
+	MentionOrgID uuid.UUID
+}
+
+// Mention is a person or an agent that a text names by its username: its principal's ID, its kind (auth.KindUser or
+// auth.KindAgent), its username and its display name.
+type Mention struct {
+	ID          uuid.UUID
+	Kind        auth.Kind
+	Username    string
+	DisplayName string
+}
+
+// Mentions finds the people and agents texts mention, which a Renderer asks while it renders one: an adapter
+// implements it over the database.
+type Mentions interface {
+	// Mentionable answers who of usernames, each lower case, are organization orgID's own: its members and its
+	// agents, an organization's or a repository's. A username nobody there holds is left out, whoever holds it
+	// elsewhere.
+	Mentionable(ctx context.Context, orgID uuid.UUID, usernames []string) ([]Mention, error)
+}
+
+// RepoSlugs is where a repository is: its organization's ID and slug, and its own slug.
+type RepoSlugs struct {
+	OrgID     uuid.UUID
+	Org, Repo string
 }
 
 // Renderer renders a repository's Markdown as HTML that runs nothing and loads nothing from outside the installation
@@ -120,11 +149,11 @@ func (s *Service) render(ctx context.Context, repoID uuid.UUID, ref string, f Fi
 	if s.markdown == nil || f.Binary || f.Kind != KindBlob || !IsMarkdown(f.Path) {
 		return f, nil
 	}
-	org, repo, err := s.store.Slugs(ctx, repoID)
+	slugs, err := s.store.Slugs(ctx, repoID)
 	if err != nil {
 		return File{}, fmt.Errorf("reading where %s is: %w", f.Path, err)
 	}
-	doc := Document{Org: org, Repo: repo, Ref: ref, Commit: f.Commit, Path: f.Path}
+	doc := Document{Org: slugs.Org, Repo: slugs.Repo, Ref: ref, Commit: f.Commit, Path: f.Path}
 	if f.HTML, err = s.markdown.Render(ctx, []byte(f.Text), doc); err != nil {
 		return File{}, fmt.Errorf("rendering %s: %w", f.Path, err)
 	}
@@ -149,7 +178,7 @@ func (s *Service) MarkdownDiff(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	if err := s.checkMarkdownDiff(ctx, v, repoID, base, head, oldPath, path); err != nil {
 		return MarkdownDiff{}, recordFailure(span, "reading the file's rendered change", err)
 	}
-	org, repo, err := s.store.Slugs(ctx, repoID)
+	slugs, err := s.store.Slugs(ctx, repoID)
 	if err != nil {
 		return MarkdownDiff{}, recordFailure(span, "reading where the file is", err)
 	}
@@ -165,7 +194,7 @@ func (s *Service) MarkdownDiff(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	}
 	out := MarkdownDiff{OldPath: oldPath, Path: path, Changed: true}
 	doc := func(ref string, b *Blob) Document {
-		return Document{Org: org, Repo: repo, Ref: ref, Commit: b.Commit, Path: b.Path}
+		return Document{Org: slugs.Org, Repo: slugs.Repo, Ref: ref, Commit: b.Commit, Path: b.Path}
 	}
 	switch {
 	case before == nil && after == nil:

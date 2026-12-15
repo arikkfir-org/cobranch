@@ -331,6 +331,8 @@ var organizationTools = []Tool{
 		Description: "Changes the caller's username, which frees their old one at once; only a person changes theirs here, and an agent's changes with update_agent. ifMatch is the etag whoami answered, or *."},
 	{Name: "check_username", Operation: "checkUsername",
 		Description: "Whether a person or an agent holds a username, without saying who: to pick a free one for yourself or for a new agent."},
+	{Name: "get_principal", Operation: "getPrincipal",
+		Description: "Who holds a username, such as one an @mention names: a person or an agent, with the organizations it belongs to that the caller reads. Not found for a username nobody holds, and for one outside the caller's organizations."},
 	{Name: "get_my_preferences", Operation: "getMyPreferences", Description: "How Cobranch looks to the caller, such as the Console's theme; only a person has preferences."},
 	{Name: "update_my_preferences", Operation: "updateMyPreferences",
 		Description: "Changes the caller's preferences named, such as theme. ifMatch is the etag get_my_preferences answered, or *."},

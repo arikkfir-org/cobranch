@@ -85,6 +85,7 @@ const (
 	authenticating   = "authenticating a credential, before its organization is known"
 	signingIn        = "signing in and a person's sessions belong to no organization"
 	personal         = "a person's own things span their organizations"
+	addresses        = "a username's address names its holder, whichever organizations it belongs to"
 	installation     = "the installation's settings belong to no organization"
 	objectStore      = "the object store keeps objects by key, whoever's they are"
 	controllerQueues = "the controller's queues hold every organization's work"

@@ -924,6 +924,7 @@ func (s *Service) render(ctx context.Context, subj Subject, m *Message) error {
 	case KindAgent:
 		doc = code.Document{Org: subj.OrgSlug, Path: "agents/" + subj.AgentID.String()}
 	}
+	doc.MentionOrgID = subj.OrgID
 	html, err := s.markdown.Render(ctx, []byte(m.Body), doc)
 	if err != nil {
 		return fmt.Errorf("rendering message %s: %w", m.ID, err)

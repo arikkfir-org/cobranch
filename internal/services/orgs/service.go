@@ -38,6 +38,8 @@ type Store interface {
 	// OrganizationsOf lists the organizations a principal belongs to, by name: a user's memberships, and the one
 	// that owns a principal of an organization's, such as an API key.
 	OrganizationsOf(ctx context.Context, principalID uuid.UUID) ([]Organization, error)
+	// PrincipalNamed finds the person or the agent that holds username, wherever it belongs, or ErrNotFound.
+	PrincipalNamed(ctx context.Context, username string) (auth.Principal, error)
 	// CreatedCount counts the organizations the user created for themselves, those that still exist.
 	CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error)
 	// Members lists the organization's members with the roles they hold there, by display name.

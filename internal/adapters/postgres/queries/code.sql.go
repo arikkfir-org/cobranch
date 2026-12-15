@@ -765,19 +765,20 @@ func (q *Queries) PushOf(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (P
 }
 
 const slugs = `-- name: Slugs :one
-SELECT o.slug AS org_slug, r.slug AS repo_slug FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1
+SELECT o.slug AS org_slug, r.slug AS repo_slug, o.id AS org_id FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1
 `
 
 type SlugsRow struct {
 	OrgSlug  string
 	RepoSlug string
+	OrgID    uuid.UUID
 }
 
 // Slugs finds a repository's slug and its organization's, which its rendered Markdown's links name.
 func (q *Queries) Slugs(ctx context.Context, id uuid.UUID) (SlugsRow, error) {
 	row := q.db.QueryRow(ctx, slugs, id)
 	var i SlugsRow
-	err := row.Scan(&i.OrgSlug, &i.RepoSlug)
+	err := row.Scan(&i.OrgSlug, &i.RepoSlug, &i.OrgID)
 	return i, err
 }
 
