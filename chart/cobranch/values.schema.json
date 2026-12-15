@@ -1186,6 +1186,79 @@
         }
       }
     },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "schedule",
+        "activeDeadlineSeconds",
+        "serviceAccount",
+        "mountPath",
+        "resources"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Where backups go, a Go Cloud URL: gs://, s3://, azblob:// or file:// on volume; empty takes none."
+        },
+        "schedule": {
+          "type": "string",
+          "minLength": 9,
+          "description": "A cron schedule; daily at 03:00 by default."
+        },
+        "activeDeadlineSeconds": {
+          "type": "integer",
+          "minimum": 60,
+          "description": "How long a backup may take, in seconds, after which it fails."
+        },
+        "envFromSecret": {
+          "type": "string",
+          "description": "A Secret whose keys become the backup's environment, for its store's credentials."
+        },
+        "serviceAccount": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "volume": {
+          "type": "object",
+          "description": "The volume of a file:// URL's directory, as a pod spec writes one without its name."
+        },
+        "mountPath": {
+          "type": "string",
+          "minLength": 1
+        },
+        "resources": {
+          "$ref": "#/definitions/resources"
+        },
+        "nodeSelector": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "tolerations": {
+          "type": "array"
+        },
+        "affinity": {
+          "type": "object"
+        },
+        "podAnnotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "seed": {
       "type": "object",
       "additionalProperties": false,

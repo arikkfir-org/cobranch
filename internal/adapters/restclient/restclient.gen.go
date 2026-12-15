@@ -2016,8 +2016,11 @@ type Task struct {
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
 	State TaskState `json:"state"`
 
-	// Summary What the agent said it did, once it ended.
+	// Summary What the agent said it did, once it ended, in Markdown.
 	Summary string `json:"summary"`
+
+	// SummaryHTML The summary rendered and sanitized, as the Console shows it; absent for no summary.
+	SummaryHTML *string `json:"summaryHTML,omitempty"`
 
 	// ThreadID The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
 	ThreadID *openapi_types.UUID `json:"threadID,omitempty"`
@@ -2085,6 +2088,9 @@ type TranscriptEntry struct {
 	// Body What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason.
 	Body      json.RawMessage `json:"body"`
 	CreatedAt time.Time       `json:"createdAt"`
+
+	// Html What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's text, or a state entry's summary; absent for none, and for a tool's result.
+	Html *string `json:"html,omitempty"`
 
 	// Kind What an entry records: input, what the task began with or a message a person sent it since; turn, a turn of the agent's model with the tool calls it asked for; result, a tool's result; state, a change of the task's state.
 	Kind TranscriptEntryKind `json:"kind"`

@@ -17121,7 +17121,10 @@ components:
           description: Why it failed or was cancelled; empty otherwise.
         summary:
           type: string
-          description: What the agent said it did, once it ended.
+          description: What the agent said it did, once it ended, in Markdown.
+        summaryHTML:
+          type: string
+          description: The summary rendered and sanitized, as the Console shows it; absent for no summary.
         cancelledBy:
           $ref: "#/components/schemas/Principal"
         createdAt:
@@ -17399,6 +17402,11 @@ components:
           additionalProperties: true
           description: What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason.
           x-go-type: json.RawMessage
+        html:
+          type: string
+          description: >-
+            What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's
+            text, or a state entry's summary; absent for none, and for a tool's result.
         createdAt:
           type: string
           format: date-time

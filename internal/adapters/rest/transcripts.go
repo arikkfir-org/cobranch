@@ -18,7 +18,7 @@ const defaultTranscriptPage = 100
 // transcriptEntry is e as the API shows it, with its ETag: an entry never changes, so its first version is its only
 // one.
 func transcriptEntry(e agents.Entry) (TranscriptEntry, string, error) {
-	body := TranscriptEntry{Seq: e.Seq, Kind: TranscriptEntryKind(e.Kind), Body: e.Body, CreatedAt: e.CreatedAt.UTC()}
+	body := TranscriptEntry{Seq: e.Seq, Kind: TranscriptEntryKind(e.Kind), Body: e.Body, Html: optional(e.HTML), CreatedAt: e.CreatedAt.UTC()}
 	tag, err := versionTag(1, body)
 	return body, tag, err
 }

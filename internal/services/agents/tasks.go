@@ -69,6 +69,11 @@ func (s *Service) Tasks(ctx context.Context, v Viewer, orgID uuid.UUID, f TaskFi
 		page.Next = page.Tasks[limit-1].Number
 	}
 	page.Tasks = redact(page.Tasks, auth.PrivateFor(ctx, v.ID), f.RepoID != uuid.Nil || f.BranchID != uuid.Nil)
+	for i := range page.Tasks {
+		if err := s.renderSummary(ctx, &page.Tasks[i]); err != nil {
+			return TaskPage{}, recordFailure(span, "listing the tasks", err)
+		}
+	}
 	return page, nil
 }
 
@@ -102,7 +107,7 @@ func (s *Service) Task(ctx context.Context, v Viewer, orgID uuid.UUID, number in
 	if err := s.visible(ctx, v, permissions, t); err != nil {
 		return Task{}, recordFailure(span, "finding the task", err)
 	}
-	return t, nil
+	return t, recordFailure(span, "finding the task", s.renderSummary(ctx, &t))
 }
 
 // Prepare checks that v may assign the task to the agent and answers the task to record, Queued, without its number:

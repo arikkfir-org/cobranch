@@ -58,6 +58,9 @@ type Entry struct {
 	Kind      EntryKind
 	Body      json.RawMessage
 	CreatedAt time.Time
+	// HTML is what its body says in Markdown, rendered (Markdown): an input's or a turn's text, or a state entry's
+	// summary; empty for none, or where the service renders no Markdown.
+	HTML string
 }
 
 // StateChange is a state entry's body: the state its task moves to, with the summary of a task that succeeded or the
@@ -221,7 +224,10 @@ func (s *Service) Transcript(ctx context.Context, v Viewer, orgID uuid.UUID, num
 		return nil, recordFailure(span, "reading the transcript", err)
 	}
 	entries, err := s.store.Entries(ctx, t.ID, max(after, 0), limit)
-	return entries, recordFailure(span, "reading the transcript", err)
+	if err != nil {
+		return nil, recordFailure(span, "reading the transcript", err)
+	}
+	return entries, recordFailure(span, "rendering the transcript", s.renderEntries(ctx, t, entries))
 }
 
 // Append records entry e of one of the organization's tasks, the next of its transcript, and answers it and whether
@@ -248,5 +254,9 @@ func (s *Service) Append(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 		return Entry{}, false, recordFailure(span, "appending to the transcript", err)
 	}
 	out, created, err := s.store.Append(ctx, v.ID, t.ID, e, change)
-	return out, created, recordFailure(span, "appending to the transcript", err)
+	if err != nil {
+		return Entry{}, false, recordFailure(span, "appending to the transcript", err)
+	}
+	entries := []Entry{out}
+	return entries[0], created, recordFailure(span, "rendering the entry", s.renderEntries(ctx, t, entries))
 }

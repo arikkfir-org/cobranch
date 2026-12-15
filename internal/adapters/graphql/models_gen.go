@@ -2679,8 +2679,10 @@ type Task struct {
 	State TaskState `json:"state"`
 	// Why it failed or was cancelled; empty otherwise.
 	Reason string `json:"reason"`
-	// What the agent said it did, once it ended.
-	Summary     string        `json:"summary"`
+	// What the agent said it did, once it ended, in Markdown.
+	Summary string `json:"summary"`
+	// The summary rendered and sanitized, as the Console shows it; null for no summary.
+	SummaryHTML *string       `json:"summaryHTML,omitempty"`
 	CancelledBy *PrincipalRef `json:"cancelledBy,omitempty"`
 	CreatedAt   time.Time     `json:"createdAt"`
 	// When it started; null until it does.
@@ -2776,8 +2778,10 @@ type TranscriptEntry struct {
 	Seq  int                 `json:"seq"`
 	Kind TranscriptEntryKind `json:"kind"`
 	// What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason.
-	Body      map[string]any `json:"body"`
-	CreatedAt time.Time      `json:"createdAt"`
+	Body map[string]any `json:"body"`
+	// What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's text, or a state entry's summary; null for none, and for a tool's result.
+	HTML      *string   `json:"html,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // The next entry of a task's transcript. Its body is a JSON object of at most 256 KiB; a state entry's holds state (running, waiting, succeeded or failed), with a summary of 1 to 20000 characters for succeeded and a reason of 1 to 1000 for failed.
