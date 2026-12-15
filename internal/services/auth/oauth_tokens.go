@@ -205,6 +205,27 @@ func (s *Service) authenticateOAuth(ctx context.Context, tokenHash []byte) (Auth
 	return Authentication{User: user, Credential: credential}, nil
 }
 
+// ConnectedApps lists the apps user userID let act as them, newest first: their grants, which their account shows.
+func (s *Service) ConnectedApps(ctx context.Context, userID uuid.UUID) ([]OAuthGrant, error) {
+	grants, err := s.store.OAuthGrants(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the connected apps: %w", err)
+	}
+	return grants, nil
+}
+
+// EndConnectedApp ends user userID's grant id to an app, or ErrNotFound; the app's tokens stop working at once. An
+// app's token ends none (ErrForbidden): an app ends its own access by revoking its token (RevokeOAuth).
+func (s *Service) EndConnectedApp(ctx context.Context, userID, id uuid.UUID) error {
+	if err := refuseApps(ctx); err != nil {
+		return err
+	}
+	if err := s.store.EndOAuthGrant(ctx, userID, id); err != nil {
+		return fmt.Errorf("ending the app's access: %w", err)
+	}
+	return nil
+}
+
 // DeleteExpiredOAuth drops the authorization requests, codes and tokens that expired, and the grants they leave with
 // no token: the maintenance job's hourly task.
 func (s *Service) DeleteExpiredOAuth(ctx context.Context) (int64, error) {

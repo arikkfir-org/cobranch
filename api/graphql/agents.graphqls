@@ -235,8 +235,10 @@ type Task {
   state: TaskState!
   "Why it failed or was cancelled; empty otherwise."
   reason: String!
-  "What the agent said it did, once it ended."
+  "What the agent said it did, once it ended, in Markdown."
   summary: String!
+  "The summary rendered and sanitized, as the Console shows it; null for no summary."
+  summaryHTML: String
   cancelledBy: PrincipalRef
   createdAt: Time!
   "When it started; null until it does."
@@ -297,6 +299,8 @@ type TranscriptEntry {
   kind: TranscriptEntryKind!
   "What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason."
   body: Map!
+  "What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's text, or a state entry's summary; null for none, and for a tool's result."
+  html: String
   createdAt: Time!
 }
 

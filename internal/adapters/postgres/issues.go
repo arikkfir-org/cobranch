@@ -242,7 +242,7 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 	}
 	out := make([]issues.Event, 0, len(rows))
 	for _, r := range rows {
-		e := issues.Event{ID: r.ID, Kind: r.Kind, At: r.At}
+		e := issues.Event{ID: r.ID, Kind: r.Kind, At: r.At, App: auth.OAuthClient{ID: orEmpty(r.ClientID), Name: orEmpty(r.ClientName)}}
 		if r.ActorName != nil {
 			e.Actor = &issues.Principal{ID: r.ActorID, DisplayName: *r.ActorName, Username: orEmpty(r.ActorUsername)}
 		}

@@ -5,5 +5,7 @@ INSERT INTO grants (principal_id, role_id, scope, source) VALUES ($1, $2, 'insta
 -- name: DeleteGrant :execrows
 DELETE FROM grants WHERE principal_id = $1 AND role_id = $2 AND source = $3;
 
+-- InsertEvent appends an event, with the app its actor acted through, if any.
 -- name: InsertEvent :exec
-INSERT INTO events (actor_id, kind, subject_id, details, org_id) VALUES ($1, $2, $3, $4, $5);
+INSERT INTO events (actor_id, kind, subject_id, details, org_id, client_id, client_name)
+VALUES (@actor_id, @kind, @subject_id, @details, @org_id, sqlc.narg(client_id), sqlc.narg(client_name));

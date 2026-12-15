@@ -459,8 +459,9 @@ func (s *AgentStore) ActiveTask(ctx context.Context, threadID uuid.UUID) (int64,
 
 // taskRow is what a read of a task answers: the row, the names around it, what it spent and its cap.
 type taskRow struct {
-	t                                   queries.AgentTask
-	agent                               string
+	t queries.AgentTask
+	// org is its organization's slug, and agent its agent's name.
+	org, agent                          string
 	assigner, canceller, repo, branchOf *string
 	// agentUsername, assignerUsername and cancellerUsername are the usernames of the agent, the assigner and the
 	// canceller.
@@ -473,7 +474,7 @@ type taskRow struct {
 func task(r taskRow) agents.Task {
 	t := r.t
 	agent := agents.Principal{ID: t.AgentID, DisplayName: r.agent, Username: orEmpty(r.agentUsername)}
-	out := agents.Task{ID: t.ID, OrgID: t.OrgID, Number: t.Number, Agent: agent, Kind: t.Kind,
+	out := agents.Task{ID: t.ID, OrgID: t.OrgID, OrgSlug: r.org, Number: t.Number, Agent: agent, Kind: t.Kind,
 		Title: t.Title, Instructions: t.Instructions, Private: t.Private, State: agents.TaskState(t.State), Reason: t.Reason, Summary: t.Summary,
 		CreatedAt: t.CreatedAt, StartedAt: zero(t.StartedAt), EndedAt: zero(t.EndedAt), Version: t.Version}
 	out.AssignedBy = taskPrincipal(t.AssignedBy, r.assigner, r.assignerUsername)
@@ -546,7 +547,7 @@ func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFi
 	}
 	out := make([]agents.Task, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
+		out = append(out, task(taskRow{t: r.AgentTask, org: r.OrgSlug, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 			branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
 			spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
 			cap: r.Cap, run: r.RunNumber}))
@@ -565,7 +566,7 @@ func findTask(ctx context.Context, q *queries.Queries, orgID uuid.UUID, number i
 	if err != nil {
 		return agents.Task{}, fmt.Errorf("finding task %d: %w", number, notFound(err))
 	}
-	return task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
+	return task(taskRow{t: r.AgentTask, org: r.OrgSlug, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
 		branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
 		spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
 		cap: r.Cap, run: r.RunNumber}), nil

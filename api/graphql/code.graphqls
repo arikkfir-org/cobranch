@@ -952,6 +952,8 @@ type Activity {
   at: Time!
   kind: ActivityKind!
   actor: Actor!
+  "The app the actor did it through, if they let one act as them; null for none."
+  app: App
   "The repository's slug."
   repository: String!
   "A push's refs, each with the object it was at and the one it is at; all zeros for none."

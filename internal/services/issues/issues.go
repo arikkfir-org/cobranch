@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/agents"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -240,7 +241,9 @@ type Event struct {
 	ID   uuid.UUID
 	Kind string
 	// Actor is who did it; nil once they are gone.
-	Actor   *Principal
+	Actor *Principal
+	// App is the app Actor acted through, if any: an app a person let act as them; zero for none.
+	App     auth.OAuthClient
 	At      time.Time
 	Changes []Change
 	// Branch is the branch a link or an unlink names; nil for the other kinds.

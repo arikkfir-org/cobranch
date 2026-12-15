@@ -1,4 +1,5 @@
 import { api } from "../lib/api.js";
+import { accessWords, appFrom, appReach } from "../lib/apps.js";
 import { ask, dialog, openDialog } from "../lib/dialog.js";
 import { h } from "../lib/dom.js";
 import { avatar, icon } from "../lib/icons.js";
@@ -54,17 +55,17 @@ function showPreferences(main) {
 }
 
 // showAccount draws the viewer's account: who they are, their personal tokens, which act as them wherever a password
-// or a bearer token goes, their SSH keys, which act as them over SSH, and who lists or reads all their artifacts. made
-// is a token just made, whose secret it shows once.
+// or a bearer token goes, the apps they let act as them, their SSH keys, which act as them over SSH, and who lists or
+// reads all their artifacts. made is a token just made, whose secret it shows once.
 async function showAccount(main, createdToken = null) {
   const error = h("div", { class: "banner banner-danger", role: "alert", hidden: true }, icon("circle-x"), h("div", { class: "banner-text" }, h("p", {})));
   const fail = (err) => { error.querySelector("p").textContent = err.message; error.hidden = false; };
   const refresh = (freshToken) => showAccount(main, freshToken || null).catch(fail);
-  const [tokens, keys, access] = await Promise.all([api("GET", "/me/tokens").then((d) => d.tokens), api("GET", "/me/ssh-keys").then((d) => d.sshKeys),
-    api("GET", "/me/artifact-access").then((d) => d.grants).then(withAgents)]);
-  main.replaceChildren(pageHeader({ title: "Account", description: "Who you are to Cobranch, the tokens that act as you, the keys that push as you, and who sees all your artifacts. Your name and email come from sign-in; your username is yours to change." }),
-    ...[error, createdToken ? revealToken(createdToken) : null, profile(refresh), tokensCard(tokens, refresh, fail), keysCard(keys, refresh, fail),
-      accessCard(access, refresh, fail)].filter(Boolean));
+  const [tokens, apps, keys, access] = await Promise.all([api("GET", "/me/tokens").then((d) => d.tokens), api("GET", "/me/connected-apps").then((d) => d.connectedApps),
+    api("GET", "/me/ssh-keys").then((d) => d.sshKeys), api("GET", "/me/artifact-access").then((d) => d.grants).then(withAgents)]);
+  main.replaceChildren(pageHeader({ title: "Account", description: "Who you are to Cobranch, the tokens and apps that act as you, the keys that push as you, and who sees all your artifacts. Your name and email come from sign-in; your username is yours to change." }),
+    ...[error, createdToken ? revealToken(createdToken) : null, profile(refresh), tokensCard(tokens, refresh, fail), appsCard(apps, refresh, fail),
+      keysCard(keys, refresh, fail), accessCard(access, refresh, fail)].filter(Boolean));
 }
 
 // profile is who the viewer is: their name and email as sign-in gave them, their username, which opens the dialog that
@@ -115,6 +116,22 @@ function tokensCard(tokens, refresh, fail) {
     tokens.length ? h("table", { class: "table listing" }, h("thead", {}, h("tr", {}, ["Token", "Created", "Last used", "Expires"].map((t) => h("th", {}, t)), h("th", { "aria-label": "Actions" }))),
       h("tbody", {}, tokens.map(row)))
       : empty("key-round", "No personal tokens", "A token acts as you, narrowed to the permissions it lists: Git asks for one as your password over HTTPS, and scripts send it as a bearer token."));
+}
+
+// appsCard lists the apps the viewer let act as them, each with where it is from, what it may do and where, when they
+// allowed it and when it last acted, and End access, which ends its grant at once.
+function appsCard(apps, refresh, fail) {
+  const orgNames = new Map(orgs.map((o) => [o.id, o.name]));
+  const end = (a) => ask("End " + a.app.name + "'s access?", a.app.name + " stops acting as you at once, and its tokens stop working. It can ask you again.", "End access",
+    () => api("DELETE", "/me/connected-apps/" + a.id).then(() => refresh()));
+  const twoLines = (first, second) => h("div", { class: "row-text" }, h("span", {}, first), h("span", { class: "row-meta" }, second));
+  const row = (a) => h("tr", {}, h("td", {}, twoLines(a.app.name, appFrom(a))), h("td", {}, twoLines(accessWords[a.access] || a.access, appReach(a, orgNames))),
+    h("td", {}, ago(a.createdAt)), h("td", {}, a.lastUsedAt ? ago(a.lastUsedAt) : "never"),
+    h("td", { class: "cell-actions" }, h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => end(a).catch(fail) }, "End access")));
+  return card("Connected apps", apps.length ? (apps.length === 1 ? "1 app" : apps.length + " apps") : null, null,
+    apps.length ? h("table", { class: "table listing" }, h("thead", {}, h("tr", {}, ["App", "Access", "Approved", "Last acted"].map((t) => h("th", {}, t)), h("th", { "aria-label": "Actions" }))),
+      h("tbody", {}, apps.map(row)))
+      : h("div", { class: "empty-centred" }, empty("link", "No connected apps", "Apps you let act as you, such as Claude, show here, and you can end their access at any time.")));
 }
 
 // keysCard lists the viewer's SSH keys, each with its fingerprint, when it was added and a button that deletes it,

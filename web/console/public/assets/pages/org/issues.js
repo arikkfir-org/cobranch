@@ -248,11 +248,12 @@ function branchesCard(org, issue, branches) {
       : h("p", { class: "card-body card-note" }, "No branch works on it yet" + (visiting(org) ? "." : ": push one whose name holds " + issue.identifier.toLowerCase() + ", or link one from its page.")));
 }
 
-// issueActivity is an issue's activity, newest first: each event a line of who did what, and when.
+// issueActivity is an issue's activity, newest first: each event a line of who did what, through which app if one
+// acted as them, and when.
 const issueActivity = (issue, events) => h("section", { class: "issue-activity" },
   h("div", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Activity"))),
   h("ol", { class: "issue-events" }, [...events].reverse().map((e) => h("li", { class: "event-row" },
-    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", " " + eventWords(issue, e)),
+    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", (e.app ? " via " + e.app.name : "") + " " + eventWords(issue, e)),
     h("time", { datetime: e.at, title: whenExactly(e.at) }, capitalized(ago(e.at)))))));
 
 // eventWords says what an event did to issue, a change each field it changed, joined by dots.

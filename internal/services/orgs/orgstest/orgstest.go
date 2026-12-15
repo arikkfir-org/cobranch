@@ -85,6 +85,8 @@ type Store struct {
 	// Keys are the API keys by ID; Hashes the hash of each secret, by secret ID, so a test can tell what was kept.
 	Keys   map[uuid.UUID]orgs.APIKey
 	Hashes map[uuid.UUID][]byte
+	// Apps are the apps that act in each organization, as ConnectedApps answers them.
+	Apps   map[uuid.UUID][]orgs.ConnectedApp
 	Events []string
 	// Entered records each entry into an organization from the Back-office.
 	Entered []Entry
@@ -930,6 +932,11 @@ func (s *Store) APIKeys(_ context.Context, org uuid.UUID) ([]orgs.APIKey, error)
 	}
 	slices.SortFunc(out, func(a, b orgs.APIKey) int { return cmpStrings(a.Name, b.Name) })
 	return out, nil
+}
+
+// ConnectedApps lists the apps that act in the organization, as Apps holds them.
+func (s *Store) ConnectedApps(_ context.Context, org uuid.UUID) ([]orgs.ConnectedApp, error) {
+	return s.Apps[org], nil
 }
 
 // APIKey finds one of the organization's keys.

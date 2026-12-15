@@ -5,6 +5,7 @@
 
 import { api } from "./api.js";
 import { activeTask, agentPage, card, dollars, emptyState, fact, micros, quiet, since, stateBadge } from "./agent.js";
+import { messageBody } from "./chat.js";
 import { ask } from "./dialog.js";
 import { h } from "./dom.js";
 import { capitalized, plural, separated, whenExactly } from "./format.js";
@@ -123,7 +124,7 @@ function taskHeader(org, t, can, turns, cancel) {
 
 // outcome is how t ended, or that it waits for an answer, as a Banner in its tone; nothing while it is queued or runs.
 function outcome(t) {
-  if (t.state === "succeeded") return banner("success", "Finished", t.summary);
+  if (t.state === "succeeded") return banner("success", "Finished", t.summaryHTML ? rendered(t.summaryHTML) : t.summary);
   if (t.state === "failed") return banner("danger", "Failed", t.reason && capitalized(t.reason));
   // The Console's Cancel task gives no reason of its own, which the API records as "Cancelled".
   const why = t.reason && t.reason.toLowerCase() !== "cancelled" ? capitalized(t.reason) : "";
@@ -238,14 +239,14 @@ function steps(entries, t) {
     if (e.kind === "result" && calls.has(b.callId)) {
       calls.get(b.callId).result = b;
     } else if (e.kind === "turn") {
-      if (typeof b.text === "string" && b.text.trim()) out.push({ at: e.createdAt, kind: "say", text: b.text });
+      if (typeof b.text === "string" && b.text.trim()) out.push({ at: e.createdAt, kind: "say", text: b.text, html: e.html });
       for (const c of Array.isArray(b.calls) ? b.calls : []) {
         const s = { at: e.createdAt, kind: "call", call: c, seq: e.seq };
         calls.set(c.id, s);
         out.push(s);
       }
     } else {
-      out.push({ at: e.createdAt, kind: e.kind, body: b, first: e.kind === "input" && b.by !== "harness" && inputs++ === 0, seq: e.seq });
+      out.push({ at: e.createdAt, kind: e.kind, body: b, html: e.html, first: e.kind === "input" && b.by !== "harness" && inputs++ === 0, seq: e.seq });
     }
   }
   return out.map((s) => ({ ...s, offset: offset(s.at, t.startedAt || t.createdAt) }));
@@ -257,16 +258,21 @@ function offset(at, from) {
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
 
-// stepItem draws a step of the transcript (Turn): when it came, its icon, who or what it was with a note, and its text;
-// a tool's call opens to what it answered, and stays open, by its call's ID, while the page draws again.
+// rendered is Markdown's rendered HTML as the page's elements, drawn as a chat message's body is.
+const rendered = (html) => h("div", { class: "chat-message-body" }, messageBody(html));
+
+// stepItem draws a step of the transcript (Turn): when it came, its icon, who or what it was with a note, and its text,
+// what it says in Markdown rendered; a tool's call opens to what it answered, and stays open, by its call's ID, while
+// the page draws again.
 function stepItem(s, t, opened) {
   const [glyph, tone, name, note, text, code] = stepParts(s, t);
+  const said = s.html ? h("div", { class: "task-step-body task-step-markdown chat-message-body" }, messageBody(s.html)) : "";
   const row = (tag, attrs) => h(tag, { class: "task-step", ...attrs },
     h("span", { class: "task-step-time", title: whenExactly(s.at) }, s.offset),
     h("span", { class: "task-step-icon tone-" + tone }, icon(glyph)),
     h("span", { class: "task-step-text" },
       h("span", { class: "task-step-head" }, h("span", { class: "task-step-name" }, name), note ? h("span", { class: "task-step-note" + (s.result && s.result.error ? " tone-danger" : "") }, note) : ""),
-      text ? h("span", { class: code ? "task-step-code" : "task-step-body" }, text) : ""));
+      text ? h("span", { class: code ? "task-step-code" : "task-step-body" }, text) : "", said));
   if (s.kind !== "call" || !s.result) return h("li", {}, row("div", {}));
   const id = s.call.id || String(s.seq);
   const output = h("div", { class: "task-step-more" }, h("pre", { class: "task-step-output" }, s.result.text || "No output."),
@@ -279,19 +285,22 @@ function stepItem(s, t, opened) {
 const stateWords = { running: ["clock", "neutral", "Started"], waiting: ["circle-pause", "warning", "Waiting for an answer"],
   succeeded: ["circle-check", "success", "Finished"], failed: ["circle-x", "danger", "Failed"] };
 
-// stepParts are what step s shows: its icon and the icon's tone, its name and note, and its text, in code type when code.
+// stepParts are what step s shows: its icon and the icon's tone, its name and note, and its text, in code type when code;
+// no text where the step's rendered Markdown says it all, and only the move of a state entry whose summary it renders.
 function stepParts(s, t) {
   const b = s.body;
-  if (s.kind === "say") return ["sparkles", "ai", principal(t.agent, { agent: true }), "", s.text];
+  const plain = (text) => s.html ? "" : text;
+  if (s.kind === "say") return ["sparkles", "ai", principal(t.agent, { agent: true }), "", plain(s.text)];
   if (s.kind === "call") return ["command", "neutral", String(s.call.name || "?"), callNote(s, t), firstText(s.call.arguments), true];
-  if (s.kind === "input" && b.by === "harness") return ["info", "neutral", "Cobranch", "told it", b.text];
-  if (s.kind === "input") return s.first ? ["user", "neutral", t.assignedBy ? assigner(t) : "Its assigner", "assigned", b.text] : ["message-square", "neutral", "Its thread", "answered", b.text];
+  if (s.kind === "input" && b.by === "harness") return ["info", "neutral", "Cobranch", "told it", plain(b.text)];
+  if (s.kind === "input") return s.first ? ["user", "neutral", t.assignedBy ? assigner(t) : "Its assigner", "assigned", plain(b.text)]
+    : ["message-square", "neutral", "Its thread", "answered", plain(b.text)];
   if (s.kind === "state") {
     const [glyph, tone, word] = stateWords[b.state] || ["info", "neutral", capitalized(String(b.state))];
     const at = t.kind === "job" && t.sha ? t.repositorySlug + " at " + t.sha.slice(0, 7) : [t.repositorySlug, t.branch].filter(Boolean).join(" · ");
     const where = b.state === "running" && t.repositorySlug ? " on " + at : "";
-    const summary = b.summary || (b.reason && capitalized(b.reason));
-    return [glyph, tone, "Task", "", word + where + (summary ? ": " + summary : "")];
+    const summary = s.html ? "" : b.summary || (b.reason && capitalized(b.reason));
+    return [glyph, tone, "Task", "", word + where + (s.html ? ":" : summary ? ": " + summary : "")];
   }
   return ["info", "neutral", capitalized(s.kind), "", typeof b.text === "string" ? b.text : JSON.stringify(b)];
 }

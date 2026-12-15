@@ -334,7 +334,9 @@ adapters stay the same.
   `finish`, or the task reaches `agents.maxTurns` (200 unless the operator says otherwise), its timeout or its
   cancellation. A turn that calls no tool gets a nudge, an `input` entry from the harness, to carry on or finish.
 - **`finish` ends the task,** as Succeeded with a summary or Failed with a reason, which Cobranch validates as a state
-  entry; one it refuses comes back to the model as the call's failure. It runs after the turn's other calls.
+  entry; one it refuses comes back to the model as the call's failure. It runs after the turn's other calls. The summary,
+  like the text of the transcript's turns and inputs, is Markdown, which the API also serves rendered as the Console
+  shows it (a task's `summaryHTML`, an entry's `html`).
 - **What fails a task, and what restarts its pod.** A provider's refusal, such as an unknown model or a key it doesn't
   take, or a turn it stopped for its content, such as a blocked prompt, fails the task with the provider's message or
   reason; its overload, rate limit or own failure is retried, waiting as long as it asks, and only then exits for the

@@ -41,7 +41,7 @@ organization reaches outside it.
 | Agent | A user, inside one of their organizations, which owns it | A short-lived token for each task |
 | Job | A job in a repository's `/cobranch.yaml`, one principal per job name | A short-lived token for each run |
 | API key | A principal manager of the organization | Its secret, as a bearer token |
-| OAuth app | A principal manager of the organization, in a later slice | Client credentials, or a member's consent |
+| OAuth app | A person's consent, for an app that acts as them ([connected apps](mcp-server.md#with-oauth-as-a-person)); a principal manager of the organization, for an app that acts as itself, still to come | A member's consent; client credentials, still to come |
 | Workload identity | A principal manager of the organization | An outside platform's OpenID Connect token, exchanged |
 | Mirror | Whoever adds a [mirror](remote-mirrors.md) to a repository, one principal per mirror | Nothing: Cobranch syncs as it, and it only receives its secret |
 | Anonymous | Built in: one row, made by the first migration | Nothing: every caller, with a credential or without, holds its grants |
@@ -175,15 +175,17 @@ one.
 
 ### OAuth apps
 
-In a later slice Cobranch becomes an OAuth authorization server. Decided on 2026-10-27: an app belongs to the
+Cobranch is an OAuth authorization server. Decided on 2026-10-27: an app belongs to the
 organization that registers it and acts only there, as itself with client credentials, or for a consenting member
 through the authorization code flow with PKCE.
 
 The authorization code half came first, with the MCP server ([signing in with
 OAuth](mcp-server.md#with-oauth-as-a-person)): any app that names itself by its client document asks a person's consent,
 with no registration, and then acts as that person, read only or read and write, in all their organizations or those
-they pick, never beyond what they may do and never managing their tokens, sessions, keys or grants. Apps an organization
-registers, acting as themselves with client credentials, are still to come.
+they pick, never beyond what they may do and never managing their tokens, sessions, keys or grants. The person lists
+and ends those apps in their account, under Connected apps, and those holding `org.principals.manage` list the apps that
+act in their organization. Apps an organization registers, acting as themselves with client credentials, are still to
+come.
 
 ### Workload identities
 

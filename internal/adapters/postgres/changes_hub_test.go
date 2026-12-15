@@ -356,3 +356,80 @@ func hearSettingsChange(t *testing.T, change func(ctx context.Context, t *testin
 		}
 	}
 }
+
+// TestConnectedAppsNotify checks that letting an app act, its use and the end of its access wake the watchers of the
+// organizations its grant acts in, so that Settings · Connected apps shows a new app, when an app last acted and drops
+// an app whose access ended: every organization of its person's for a grant that reaches them all, the ones it names
+// otherwise, and no other.
+func TestConnectedAppsNotify(t *testing.T) {
+	t.Parallel()
+	every := func(*orgFixture) []uuid.UUID { return nil }
+	acme := func(f *orgFixture) []uuid.UUID { return []uuid.UUID{f.acme.ID} }
+	elsewhere := func(*orgFixture) []uuid.UUID { return []uuid.UUID{uuid.New()} }
+	made := func(ctx context.Context, t *testing.T, s *AuthStore, f *orgFixture, _ auth.OAuthGrant, reach func(*orgFixture) []uuid.UUID) {
+		tradedGrant(ctx, t, s, f.max, reach(f), nil)
+	}
+	used := func(ctx context.Context, t *testing.T, s *AuthStore, _ *orgFixture, grant auth.OAuthGrant, _ func(*orgFixture) []uuid.UUID) {
+		must(t, s.TouchCredential(ctx, grant.ID, auth.CredentialOAuth, now.Add(time.Minute)))
+	}
+	ended := func(ctx context.Context, t *testing.T, s *AuthStore, f *orgFixture, grant auth.OAuthGrant, _ func(*orgFixture) []uuid.UUID) {
+		must(t, s.EndOAuthGrant(ctx, f.max, grant.ID))
+	}
+	tests := []struct {
+		name     string
+		reach    func(*orgFixture) []uuid.UUID
+		change   func(ctx context.Context, t *testing.T, s *AuthStore, f *orgFixture, grant auth.OAuthGrant, reach func(*orgFixture) []uuid.UUID)
+		wantWake bool
+	}{
+		{name: "let act in every organization of a member's", reach: every, change: made, wantWake: true},
+		{name: "let act in the organization", reach: acme, change: made, wantWake: true},
+		{name: "let act only elsewhere", reach: elsewhere, change: made},
+		{name: "used, in every organization", reach: every, change: used, wantWake: true},
+		{name: "used, in the organization", reach: acme, change: used, wantWake: true},
+		{name: "used, only elsewhere", reach: elsewhere, change: used},
+		{name: "ended, in every organization", reach: every, change: ended, wantWake: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newOrgFixture(t)
+			s := NewAuthStore(f.pool)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			// The grant that the change uses or ends, made before the hub listens; a change that makes one makes its own.
+			grant := tradedGrant(ctx, t, s, f.max, tt.reach(f), nil)
+			wake := watchAcme(ctx, t, f)
+			tt.change(ctx, t, s, f, grant, tt.reach)
+			if woken := wokenWithin(wake, tt.wantWake); woken != tt.wantWake {
+				t.Errorf("the change woke Acme's watcher: %t, want %t", woken, tt.wantWake)
+			}
+		})
+	}
+}
+
+// watchAcme watches Acme on a hub of the fixture's database until ctx ends, once the hub listens.
+func watchAcme(ctx context.Context, t *testing.T, f *orgFixture) <-chan struct{} {
+	t.Helper()
+	wake, stop := ListenChanges(ctx, f.pool).Watch(f.acme.ID)
+	t.Cleanup(stop)
+	select {
+	case <-wake:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no wake once the hub listened")
+	}
+	return wake
+}
+
+// wokenWithin reports whether wake wakes within ten seconds when one is wanted, or within 200ms when none is.
+func wokenWithin(wake <-chan struct{}, wanted bool) bool {
+	wait := 200 * time.Millisecond
+	if wanted {
+		wait = 10 * time.Second
+	}
+	select {
+	case <-wake:
+		return true
+	case <-time.After(wait):
+		return false
+	}
+}

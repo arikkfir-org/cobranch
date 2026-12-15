@@ -467,6 +467,50 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /me/connected-apps:
+    get:
+      operationId: listMyConnectedApps
+      summary: The apps the user let act as them through OAuth, newest first, each with what it may do, where, when they approved it and when it last acted.
+      responses:
+        "200":
+          description: The apps.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connectedApps]
+                properties:
+                  connectedApps:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ConnectedApp"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/connected-apps/{id}:
+    delete:
+      operationId: endMyConnectedApp
+      summary: Ends the access the user gave an app; its tokens stop working at once. An app's own token ends none (403, app.forbidden); an app ends its own access through the Auth server's revocation.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The connected app's ID, which names the user's grant to it.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Ended.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /me/ssh-keys:
     get:
       operationId: listMySSHKeys
@@ -1484,6 +1528,45 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/connected-apps:
+    get:
+      operationId: listOrganizationConnectedApps
+      summary: The apps that act in the organization as its members, who let them, newest first, each with its person, what it may do, when they approved it and when it last acted; takes org.principals.manage. Only the member who gave an app access ends it, from their account. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The apps.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connectedApps]
+                properties:
+                  connectedApps:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ConnectedApp"
+        "304":
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -11475,7 +11558,7 @@ components:
           type: string
           description: The Console's page.
           enum: [sign-in, home, welcome, authorize, settings, help, help.components, connect, person, organization, organization.members,
-            organization.roles, organization.api-keys, organization.settings, organization.new-repository, organization.issues,
+            organization.roles, organization.api-keys, organization.connected-apps, organization.settings, organization.new-repository, organization.issues,
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
             organization.secrets, organization.webhooks, organization.publication, organization.usage, organization.artifacts, repository.code, repository.file,
             repository.commits, repository.commit, repository.branches, repository.branch, repository.changes,
@@ -12148,7 +12231,8 @@ components:
     Activity:
       type: object
       description: >-
-        One thing that happened in one of an organization's repositories: who did it, when and what. A push names the
+        One thing that happened in one of an organization's repositories: who did it, the app they did it through if
+        they let one act as them, when and what. A push names the
         refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review
         its commit, verdict and the live branch at it; an archived branch deleted for good the name and head it had; a
         delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it. A
@@ -12167,6 +12251,8 @@ components:
           x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated, ActivityBranchDeleted, ActivityMirrorDrifted, ActivityMirrorFailed]
         actor:
           $ref: "#/components/schemas/Actor"
+        app:
+          $ref: "#/components/schemas/App"
         repository:
           type: string
           description: The repository's slug.
@@ -13126,7 +13212,7 @@ components:
           description: What it is for, at most 200 characters on one line.
     IssueEvent:
       type: object
-      description: Something that happened to an issue.
+      description: Something that happened to an issue, with the app its actor did it through if they let one act as them.
       required: [id, kind, at, changes]
       properties:
         id:
@@ -13137,6 +13223,8 @@ components:
           description: issue.created, issue.changed, issue.branch_linked, issue.branch_unlinked or issue.task_started.
         actor:
           $ref: "#/components/schemas/Principal"
+        app:
+          $ref: "#/components/schemas/App"
         at:
           type: string
           format: date-time
@@ -14469,6 +14557,57 @@ components:
         revokedAt:
           type: string
           format: date-time
+    App:
+      type: object
+      description: An app a person let act as them through OAuth, as its client document names it.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: The URL of the app's client document, which is its client ID.
+        name:
+          type: string
+          description: The name its client document gave it.
+    ConnectedApp:
+      type: object
+      description: >-
+        An app a person let act as them through OAuth: what it may do (read, or read and write), where (every
+        organization of the person's, those they join later included, or only those listed), when they approved it and
+        when it last acted.
+      required: [id, app, redirectURI, access, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The person's grant to the app.
+        app:
+          $ref: "#/components/schemas/App"
+        redirectURI:
+          type: string
+          description: Where the app has the person sent back after they approve it; a loopback address for an app on their own computer.
+        access:
+          type: string
+          enum: [read, write]
+          x-enum-varnames: [ConnectedAppRead, ConnectedAppWrite]
+          description: read for reading alone; write for reading and writing.
+        organizationIDs:
+          type: array
+          description: >-
+            The organizations the app acts in, when the person picked them; left out for every organization of theirs.
+            An organization's list names only that organization.
+          items:
+            type: string
+            format: uuid
+        person:
+          $ref: "#/components/schemas/Principal"
+        createdAt:
+          type: string
+          format: date-time
+          description: When the person approved the app.
+        lastUsedAt:
+          type: string
+          format: date-time
+          description: When the app last acted, to within a minute; left out until it first does.
     PersonalToken:
       type: object
       description: A personal token, as its user sees it; the token itself was shown once.
@@ -17045,7 +17184,10 @@ components:
           description: Why it failed or was cancelled; empty otherwise.
         summary:
           type: string
-          description: What the agent said it did, once it ended.
+          description: What the agent said it did, once it ended, in Markdown.
+        summaryHTML:
+          type: string
+          description: The summary rendered and sanitized, as the Console shows it; absent for no summary.
         cancelledBy:
           $ref: "#/components/schemas/Principal"
         createdAt:
@@ -17323,6 +17465,11 @@ components:
           additionalProperties: true
           description: What the harness recorded, as it wrote it. A state entry's holds state, and summary or reason.
           x-go-type: json.RawMessage
+        html:
+          type: string
+          description: >-
+            What the body says in Markdown, rendered and sanitized, as the Console shows it: an input's or a turn's
+            text, or a state entry's summary; absent for none, and for a tool's result.
         createdAt:
           type: string
           format: date-time

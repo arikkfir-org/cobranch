@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/adapters/markdown"
 	"cobranch.dev/internal/services/code"
 )
@@ -110,6 +112,25 @@ func TestRenderWithoutURLs(t *testing.T) {
 		if !strings.Contains(got, w) {
 			t.Errorf("Render() = %s\nwant it to hold %s", got, w)
 		}
+	}
+}
+
+func TestRenderText(t *testing.T) {
+	r := markdown.New(mustURL(t, "https://console.example.com/"), mustURL(t, "https://api.example.com"))
+	tests := []struct {
+		name, text, want string
+	}{
+		{name: "Markdown", text: "Did **this** with `code`", want: "<p>Did <strong>this</strong> with <code>code</code></p>"},
+		{name: "a link beside the task's page", text: "[the agent](..)", want: `href="https://console.example.com/acme/agents/a1"`},
+		{name: "a script runs nothing", text: "<script>alert(1)</script>Done", want: "Done"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := r.RenderText(t.Context(), tt.text, "acme", uuid.Nil, "agents/a1/tasks/7")
+			if err != nil || !strings.Contains(got, tt.want) || strings.Contains(got, "<script") {
+				t.Errorf("RenderText(%q) = %s, %v\nwant it to hold %s", tt.text, got, err, tt.want)
+			}
+		})
 	}
 }
 

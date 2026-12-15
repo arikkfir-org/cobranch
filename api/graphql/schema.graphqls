@@ -25,6 +25,8 @@ type Mutation {
   createPersonalToken(input: PersonalTokenInput!): PersonalTokenCreated!
   "Revokes one of the viewer's personal tokens; the next request with it fails. False when the viewer has no such token."
   revokePersonalToken(id: ID!): Boolean!
+  "Ends the access the viewer gave an app; its tokens stop working at once. An app's own token ends none (FORBIDDEN, app.forbidden): an app ends its own access by revoking its token. False when the viewer gave no such app access."
+  endConnectedApp(id: ID!): Boolean!
   "Adds an SSH key that acts as the viewer over SSH, as their session would; only from a session, never from a token or an API key."
   addSSHKey(input: SSHKeyInput!): SSHKey!
   "Deletes one of the viewer's SSH keys; the next connection with it fails; only from a session, never from a token or an API key. False when the viewer has no such key."
@@ -81,6 +83,8 @@ type User {
   sessions: [Session!]!
   "The user's personal tokens that are not revoked, expired ones included, newest first."
   personalTokens: [PersonalToken!]!
+  "The apps the user let act as them through OAuth, newest first."
+  connectedApps: [ConnectedApp!]!
   "The user's SSH keys, newest first."
   sshKeys: [SSHKey!]!
   "How Cobranch looks to the user, wherever they sign in: the defaults, at version 0, until they first change one."
@@ -136,6 +140,40 @@ type PersonalToken {
   "When the token stops working."
   expiresAt: Time!
   lastUsedAt: Time
+}
+
+"An app a person let act as them through OAuth, as its client document names it."
+type App {
+  "The URL of the app's client document, which is its client ID."
+  id: String!
+  "The name its client document gave it."
+  name: String!
+}
+
+"An app a person let act as them through OAuth: what it may do, where, when they approved it and when it last acted."
+type ConnectedApp {
+  "The person's grant to the app."
+  id: ID!
+  app: App!
+  "Where the app has the person sent back after they approve it; a loopback address for an app on their own computer."
+  redirectURI: String!
+  access: ConnectedAppAccess!
+  "The organizations the app acts in, when the person picked them; null for every organization of theirs. An organization's list names only that organization."
+  organizationIDs: [ID!]
+  "The person who let the app in; null in their own list."
+  person: Actor
+  "When the person approved the app."
+  createdAt: Time!
+  "When the app last acted, to within a minute; null until it first does."
+  lastUsedAt: Time
+}
+
+"What a person let an app do as them."
+enum ConnectedAppAccess {
+  "Read alone."
+  READ
+  "Read and write."
+  WRITE
 }
 
 "What makes a personal token."
@@ -308,6 +346,8 @@ type Organization {
   roles: [Role!]!
   "The API keys, with their roles and secrets, by name; takes org.principals.manage."
   apiKeys: [APIKey!]!
+  "The apps that act here as its members, who let them, newest first, each with its member; takes org.principals.manage. Only the member who let an app in ends its access, from their account."
+  connectedApps: [ConnectedApp!]!
 }
 
 "An API key: a principal of the organization that a script acts as, with the roles it holds there and its secrets."

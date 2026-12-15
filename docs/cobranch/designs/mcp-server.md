@@ -85,10 +85,6 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
 - **A person sees and ends their grants** in their account, under Connected apps: each client, when it was approved and
   when it last acted. An organization's Owner sees which clients act in the organization.
 - **What Claude does is recorded as the person's,** with the client's name beside it in the activity.
-
-Not built yet, and coming in this slice's next change: Connected apps, where the person sees and ends their grants and an
-Owner sees the clients acting in the organization, and the client's name in the activity. Until then a grant ends when the
-app revokes its token, or when its refresh token goes unused for 30 days.
 - **The MCP server only points the way:** it answers `401` with the address of its protected resource metadata, which
   names the Auth server. It issues nothing and stores nothing.
 - **Clients find the Auth server's metadata** at `/.well-known/oauth-authorization-server` followed by the Auth server's

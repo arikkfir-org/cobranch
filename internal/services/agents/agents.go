@@ -193,10 +193,12 @@ func (s TaskState) Active() bool {
 
 // Task is a task of one of the organization's agents, which its organization numbers.
 type Task struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
-	Number int64
-	Agent  Principal
+	ID    uuid.UUID
+	OrgID uuid.UUID
+	// OrgSlug is its organization's slug, which its rendered Markdown's relative links resolve under.
+	OrgSlug string
+	Number  int64
+	Agent   Principal
 	// Kind is what the task is for: KindAssigned, or the kind of a task Cobranch starts itself.
 	Kind string
 	// AssignedBy is its assigner, whose permissions cap it: the agent itself for a task Cobranch starts, and nil once
@@ -225,8 +227,10 @@ type Task struct {
 	State   TaskState
 	// Reason says why it failed or was cancelled; empty otherwise.
 	Reason string
-	// Summary is what the agent said it did, once it ended.
+	// Summary is what the agent said it did, once it ended, in Markdown, and SummaryHTML that rendered (Markdown);
+	// empty for none, or where the service renders no Markdown.
 	Summary     string
+	SummaryHTML string
 	CancelledBy *Principal
 	CreatedAt   time.Time
 	// StartedAt and EndedAt are zero until it starts, and until it ends.
@@ -260,7 +264,7 @@ func (t Task) HiddenFrom(viewer uuid.UUID) bool {
 // Redacted is the task as others than its assigner see a private one: its number, agent, kind, state and times, which
 // place it in its agent's queue, and nothing of who asked for it, what it is, where it works or how it went.
 func (t Task) Redacted() Task {
-	return Task{ID: t.ID, OrgID: t.OrgID, Number: t.Number, Agent: t.Agent, Kind: t.Kind, Private: true, State: t.State,
+	return Task{ID: t.ID, OrgID: t.OrgID, OrgSlug: t.OrgSlug, Number: t.Number, Agent: t.Agent, Kind: t.Kind, Private: true, State: t.State,
 		CreatedAt: t.CreatedAt, StartedAt: t.StartedAt, EndedAt: t.EndedAt, Version: t.Version}
 }
 
