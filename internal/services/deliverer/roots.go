@@ -18,30 +18,38 @@ import (
 // and starts the pod of each root whose dependencies all succeeded. Once every root ended, it ends the delivery:
 // failed, naming the roots that failed and those it skipped, or, when all succeeded, applied as one whole
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Roots as a
-// graph"). pods are the organization's pods, by their keys.
+// graph"). pods are the organization's pods, by their keys. It keeps its hold on the delivery while it works, and
+// stops once another controller holds it.
 func (s *Service) runRoots(ctx context.Context, w Working, pods map[uuid.UUID]runner.Pod) error {
-	held, ok, err := s.store.HoldRoots(ctx, w.ID, s.now().Add(s.settings.Lease))
+	leaseUntil := s.leaseUntil()
+	held, ok, err := s.store.HoldRoots(ctx, w.ID, leaseUntil)
 	if err != nil {
 		return fmt.Errorf("holding delivery %s's roots: %w", w.ID, err)
 	}
 	if !ok {
 		return nil
 	}
-	err = s.advance(ctx, w, held, pods)
-	return errors.Join(err, wrapIf(s.store.ReleaseRoots(ctx, w.ID), "letting go of delivery "+w.ID.String()+"'s roots"))
+	roots := held.Roots
+	heldUntil, err := s.keepLease(ctx, w.ID, leaseUntil, func(ctx context.Context) error {
+		return s.advance(ctx, held.Delivery, roots, pods)
+	})
+	if err == nil && !slices.ContainsFunc(roots, func(r Root) bool { return !r.State.ended() }) {
+		// The delivery's own apply keeps a lease of its own.
+		err = s.endRoots(ctx, w, roots)
+	}
+	return errors.Join(err, wrapIf(s.store.ReleaseRoots(ctx, w.ID, heldUntil), "letting go of delivery "+w.ID.String()+"'s roots"))
 }
 
-// advance is runRoots for a delivery it holds. A root it fails to move on stays as it is for the next pass, and the
-// others go on.
-func (s *Service) advance(ctx context.Context, w Working, held Held, pods map[uuid.UUID]runner.Pod) error {
+// advance is runRoots for a delivery d it holds, whose roots are roots, which it moves on in place. A root it fails to
+// move on stays as it is for the next pass, and the others go on.
+func (s *Service) advance(ctx context.Context, d Delivery, roots []Root, pods map[uuid.UUID]runner.Pod) error {
 	var errs []error
-	roots := held.Roots
 	for i := range roots {
 		if roots[i].State != RootRunning && roots[i].State != RootApplying {
 			continue
 		}
 		pod, ok := pods[roots[i].ID]
-		if err := s.settle(ctx, held.Delivery, &roots[i], pod, ok); err != nil {
+		if err := s.settle(ctx, d, &roots[i], pod, ok); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -53,18 +61,12 @@ func (s *Service) advance(ctx context.Context, w Working, held Held, pods map[uu
 		if roots[i].State != RootWaiting {
 			continue
 		}
-		if err := s.next(ctx, held.Delivery, &roots[i], states); err != nil {
+		if err := s.next(ctx, d, &roots[i], states); err != nil {
 			errs = append(errs, err)
 		}
 		states[roots[i].Name] = roots[i].State
 	}
-	if err := errors.Join(errs...); err != nil {
-		return err
-	}
-	if slices.ContainsFunc(roots, func(r Root) bool { return !r.State.ended() }) {
-		return nil
-	}
-	return s.endRoots(ctx, w, roots)
+	return errors.Join(errs...)
 }
 
 // next starts a waiting root whose dependencies all succeeded, skips one that depends on a root that didn't, and
@@ -87,8 +89,9 @@ func (s *Service) next(ctx context.Context, d Delivery, root *Root, states map[s
 	return s.startRoot(ctx, d, root)
 }
 
-// startRoot starts a root's pod and marks the root running. A pod the quota refuses leaves it waiting for the next
-// pass; one that can't be made, or that the cluster refuses, fails it, saying why.
+// startRoot marks a root running and starts its pod, unless another controller started it first: a root runs once. A
+// pod the quota refuses, or that failed to start, puts the root back to waiting for the next pass; one that can't be
+// made, or that the cluster refuses, fails it, saying why.
 func (s *Service) startRoot(ctx context.Context, d Delivery, root *Root) error {
 	pod, why, err := s.rootPod(ctx, d, *root)
 	switch {
@@ -97,19 +100,35 @@ func (s *Service) startRoot(ctx context.Context, d Delivery, root *Root) error {
 	case why != "":
 		return s.endRoot(ctx, d, root, RootFailed, because(why), false)
 	}
-	switch err := s.pods.StartRender(ctx, pod); {
-	case errors.Is(err, runner.ErrNoRoom):
+	started, err := s.store.StartRoot(ctx, root.ID)
+	switch {
+	case err != nil:
+		return fmt.Errorf("marking delivery %s's root %s running: %w", d.ID, root.Name, err)
+	case !started:
+		// Another controller started it, or the delivery ended, since this pass read it: its pod is that controller's.
+		root.State = RootRunning
 		return nil
+	}
+	root.State, root.StartedAt = RootRunning, s.now()
+	switch err := s.pods.StartRender(ctx, pod); {
 	case errors.Is(err, runner.ErrRefused):
 		return s.endRoot(ctx, d, root, RootFailed, because("the cluster refused its pod: "+strings.TrimPrefix(err.Error(), runner.ErrRefused.Error()+": ")), false)
+	case errors.Is(err, runner.ErrNoRoom):
+		return s.unstartRoot(ctx, d, root, nil)
 	case err != nil:
-		return fmt.Errorf("starting the pod of delivery %s's root %s: %w", d.ID, root.Name, err)
+		return s.unstartRoot(ctx, d, root, fmt.Errorf("starting the pod of delivery %s's root %s: %w", d.ID, root.Name, err))
 	}
-	if err := s.store.StartRoot(ctx, root.ID); err != nil {
-		return fmt.Errorf("marking delivery %s's root %s running: %w", d.ID, root.Name, err)
-	}
-	root.State = RootRunning
 	return nil
+}
+
+// unstartRoot puts a root whose pod didn't start, for startErr, nil when the quota had no room, back to waiting: also
+// when the pass stops, which may be why it didn't, or the root would wait for a pod that never comes.
+func (s *Service) unstartRoot(ctx context.Context, d Delivery, root *Root, startErr error) error {
+	if err := s.store.UnstartRoot(context.WithoutCancel(ctx), root.ID); err != nil {
+		return errors.Join(startErr, fmt.Errorf("putting delivery %s's root %s back to waiting: %w", d.ID, root.Name, err))
+	}
+	root.State = RootWaiting
+	return startErr
 }
 
 // settle moves on a root that runs or applies, as its pod, which ok says it has, stands: a Kubernetes root is applied

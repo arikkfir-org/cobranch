@@ -33,7 +33,8 @@ func releaseArgs(d deliverer.Delivery, more ...string) []string {
 
 // TestReleasePods starts `cobranch release` for a Helm root, in a pod that checks the commit out and reaches the
 // cluster only through the cluster route: with the revision a delivery last recorded, or, for a root whose render an
-// environment holds, taking those objects over; dry for a dry delivery. A release the commit no longer declares is
+// environment holds, taking those objects over; with when the release's earlier roots last reached the cluster, past
+// the route's check, for a revision their Helm left pending; dry for a dry delivery. A release the commit no longer declares is
 // uninstalled, without a checkout. Without a route, the root fails.
 func TestReleasePods(t *testing.T) {
 	dropped := web()
@@ -48,23 +49,27 @@ func TestReleasePods(t *testing.T) {
 		want         []string
 	}{
 		{name: "a release no delivery recorded", root: web(), wantArgs: releaseArgs(delivery()), wantCheckout: true,
-			want: []string{"prepared namespace website-x", "started render pod", "root web running"}},
+			want: []string{"prepared namespace website-x", "root web running", "started render pod"}},
 		{name: "a release a delivery recorded", root: web(), wantArgs: releaseArgs(delivery(), "--revision", "3"), wantCheckout: true,
 			world: func(w *world, d deliverer.Delivery) {
 				w.releases[d.EnvironmentID] = []deliverer.Release{{Root: "web", Name: "web", Namespace: "website-x", Revision: 3}}
 			},
-			want: []string{"prepared namespace website-x", "started render pod", "root web running"}},
+			want: []string{"prepared namespace website-x", "root web running", "started render pod"}},
 		{name: "a root whose render the environment holds", root: web(), wantArgs: releaseArgs(delivery(), "--adopt"), wantCheckout: true,
 			world: func(w *world, d deliverer.Delivery) {
 				o := object("site")
 				o.Root = deliverer.EveryRoot
 				w.objects[d.EnvironmentID] = []deliverer.Object{o}
 			},
-			want: []string{"prepared namespace website-x", "started render pod", "root web running"}},
+			want: []string{"prepared namespace website-x", "root web running", "started render pod"}},
+		{name: "a release earlier roots reached until the route stopped serving them a minute ago", root: web(),
+			wantArgs: releaseArgs(delivery(), "--earlier-stopped-by", "2026-11-02T08:59:15Z"), wantCheckout: true,
+			world: func(w *world, _ deliverer.Delivery) { w.routesClosedAt = now.Add(-time.Minute) },
+			want:  []string{"prepared namespace website-x", "root web running", "started render pod"}},
 		{name: "a dry delivery", root: web(), dry: true, wantArgs: releaseArgs(delivery(), "--dry-run"), wantCheckout: true,
-			want: []string{"started render pod", "root web running"}},
+			want: []string{"root web running", "started render pod"}},
 		{name: "a release the commit dropped", root: dropped, wantArgs: []string{"release", "--uninstall", "--root", "web (dropped)", "--release", "web",
-			"--release-namespace", "website-x", "--timeout", "5m0s"}, want: []string{"started render pod", "root web (dropped) running"}},
+			"--release-namespace", "website-x", "--timeout", "5m0s"}, want: []string{"root web (dropped) running", "started render pod"}},
 		{name: "an installation without a route", root: web(), noRoute: true,
 			want: []string{"root web failed: " + noRouteWhy, "failed: root web: " + noRouteWhy}},
 	}
@@ -74,7 +79,7 @@ func TestReleasePods(t *testing.T) {
 			d.Number, d.DryRun = 7, tt.dry
 			d.SHA = delivery().SHA
 			if !tt.noRoute {
-				s.ClusterRouteURL = routeURL
+				s.ClusterRouteURL, s.ClusterRouteCheckInterval = routeURL, 10*time.Second
 			}
 			if tt.world != nil {
 				tt.world(w, d)

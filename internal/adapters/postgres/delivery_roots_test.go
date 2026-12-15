@@ -35,11 +35,12 @@ func (f *deliveryFixture) plannedRoots(t *testing.T, deliveryID uuid.UUID) []str
 // hold holds the rendering delivery's roots, which must be free, and answers them by name.
 func (f *deliveryFixture) hold(t *testing.T, deliveryID uuid.UUID) map[string]deliverer.Root {
 	t.Helper()
-	held, ok, err := f.d.HoldRoots(context.Background(), deliveryID, time.Now().Add(time.Hour))
+	until := time.Now().Add(time.Hour)
+	held, ok, err := f.d.HoldRoots(context.Background(), deliveryID, until)
 	if err != nil || !ok {
 		t.Fatalf("HoldRoots() = %t, %v, want the delivery", ok, err)
 	}
-	if err := f.d.ReleaseRoots(context.Background(), deliveryID); err != nil {
+	if err := f.d.ReleaseRoots(context.Background(), deliveryID, until); err != nil {
 		t.Fatalf("ReleaseRoots() = %v", err)
 	}
 	roots := map[string]deliverer.Root{}
@@ -50,11 +51,12 @@ func (f *deliveryFixture) hold(t *testing.T, deliveryID uuid.UUID) map[string]de
 }
 
 // holdOnce holds rendering delivery d's roots of environmentsFile's production, which only one controller may at a
-// time, lets go of them and answers them.
+// time, keeps its lease, which another controller's can neither keep nor let go of, lets go of them and answers them.
 func (f *deliveryFixture) holdOnce(t *testing.T, d deliverer.Delivery) deliverer.Held {
 	t.Helper()
 	ctx := context.Background()
-	held, ok, err := f.d.HoldRoots(ctx, d.ID, time.Now().Add(time.Hour))
+	until := time.Now().Add(time.Hour)
+	held, ok, err := f.d.HoldRoots(ctx, d.ID, until)
 	if err != nil || !ok || held.Delivery.ID != d.ID || held.Delivery.Namespace != "shop" || len(held.Roots) != 2 ||
 		held.Roots[0].State != deliverer.RootWaiting || held.Roots[1].Name != "app" || !slices.Equal(held.Roots[1].DependsOn, []string{"extra"}) {
 		t.Fatalf("HoldRoots() = %+v, %t, %v, want the delivery and its two waiting roots", held, ok, err)
@@ -62,7 +64,21 @@ func (f *deliveryFixture) holdOnce(t *testing.T, d deliverer.Delivery) deliverer
 	if _, ok, err := f.d.HoldRoots(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
 		t.Errorf("HoldRoots() of a held delivery = %t, %v, want false", ok, err)
 	}
-	if err := f.d.ReleaseRoots(ctx, d.ID); err != nil {
+	other := until.Add(-time.Minute)
+	if kept, err := f.d.KeepLease(ctx, d.ID, other, until.Add(time.Hour)); kept || err != nil {
+		t.Errorf("KeepLease() of another controller's lease = %t, %v, want false", kept, err)
+	}
+	if err := f.d.ReleaseRoots(ctx, d.ID, other); err != nil {
+		t.Fatalf("ReleaseRoots() of another controller's lease = %v", err)
+	}
+	if _, ok, err := f.d.HoldRoots(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
+		t.Errorf("HoldRoots() of a delivery another controller's lease let go of = %t, %v, want false: it still holds", ok, err)
+	}
+	kept := until.Add(time.Minute)
+	if ok, err := f.d.KeepLease(ctx, d.ID, until, kept); !ok || err != nil {
+		t.Fatalf("KeepLease() = %t, %v, want the lease kept", ok, err)
+	}
+	if err := f.d.ReleaseRoots(ctx, d.ID, kept); err != nil {
 		t.Fatalf("ReleaseRoots() = %v", err)
 	}
 	return held
@@ -76,8 +92,8 @@ func (f *deliveryFixture) runRoot(t *testing.T, d deliverer.Delivery, root deliv
 	if err := f.c.KeepRender(ctx, d.ID, root.Name, []byte(manifests)); err != nil {
 		t.Fatalf("KeepRender() of waiting root %s = %v, want it kept: a fast pod uploads before it is marked running", root.Name, err)
 	}
-	if err := f.d.StartRoot(ctx, root.ID); err != nil {
-		t.Fatalf("StartRoot(%s) = %v", root.Name, err)
+	if started, err := f.d.StartRoot(ctx, root.ID); !started || err != nil {
+		t.Fatalf("StartRoot(%s) = %t, %v", root.Name, started, err)
 	}
 	if err := f.c.KeepRender(ctx, d.ID, root.Name, []byte("kind: Secret\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
 		t.Errorf("KeepRender() of root %s again = %v, want %v", root.Name, err, code.ErrDeliveryNotRendering)
@@ -236,8 +252,8 @@ func (f *deliveryFixture) applyRoots(t *testing.T, delivered deliverer.Delivery)
 		if err := f.c.KeepRender(ctx, delivered.ID, name, []byte("kind: ConfigMap\n")); err != nil {
 			t.Fatalf("KeepRender(%s) = %v", name, err)
 		}
-		if err := f.d.StartRoot(ctx, root.ID); err != nil {
-			t.Fatalf("StartRoot(%s) = %v", name, err)
+		if started, err := f.d.StartRoot(ctx, root.ID); !started || err != nil {
+			t.Fatalf("StartRoot(%s) = %t, %v", name, started, err)
 		}
 		a, ok, err := f.d.TakeRootApply(ctx, root.ID, time.Now().Add(time.Hour))
 		if err != nil || !ok {
@@ -299,13 +315,86 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 	if _, ok, err := f.d.TakeTeardown(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
 		t.Errorf("TakeTeardown() of a teardown in hand = %t, %v, want false", ok, err)
 	}
-	if err := errors.Join(f.d.StartRoot(ctx, td.Roots[0].ID), f.d.EndRoot(ctx, td.Roots[0].ID, deliverer.RootSucceeded, ""),
-		f.d.LookAgain(ctx, d.ID, time.Now().Add(-time.Second))); err != nil {
+	if started, err := f.d.StartRoot(ctx, td.Roots[0].ID); !started || err != nil {
+		t.Fatalf("StartRoot(app) of the teardown = %t, %v", started, err)
+	}
+	if err := errors.Join(f.d.EndRoot(ctx, td.Roots[0].ID, deliverer.RootSucceeded, ""), f.d.LookAgain(ctx, d.ID, time.Now().Add(-time.Second))); err != nil {
 		t.Fatalf("taking root app apart = %v", err)
 	}
 	again, ok, err := f.d.TakeTeardown(ctx, d.ID, time.Now().Add(time.Hour))
 	if err != nil || !ok || len(again.Roots) != 2 || again.Roots[0].ID != td.Roots[0].ID || again.Roots[0].State != deliverer.RootSucceeded ||
 		again.Roots[1].ID != td.Roots[1].ID || again.Roots[1].State != deliverer.RootWaiting {
 		t.Errorf("TakeTeardown() again = %+v, %t, %v, want the roots it planned, app succeeded", again.Roots, ok, err)
+	}
+}
+
+// TestDeliveryStoreStartsRootOnce marks a waiting root running once, whichever controller asks first, puts one whose
+// pod didn't start back to waiting, and starts none of a delivery that ended.
+func TestDeliveryStoreStartsRootOnce(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	d, root := f.runningRoot(t, "kubernetes", "")
+	if started, err := f.d.StartRoot(ctx, root.ID); started || err != nil {
+		t.Errorf("StartRoot() of a root another controller started = %t, %v, want false", started, err)
+	}
+	if err := f.d.UnstartRoot(ctx, root.ID); err != nil {
+		t.Fatalf("UnstartRoot() = %v", err)
+	}
+	if started, err := f.d.StartRoot(ctx, root.ID); !started || err != nil {
+		t.Errorf("StartRoot() of a root put back to waiting = %t, %v, want true", started, err)
+	}
+	if err := f.d.UnstartRoot(ctx, root.ID); err != nil {
+		t.Fatalf("UnstartRoot() = %v", err)
+	}
+	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "superseded"); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	if started, err := f.d.StartRoot(ctx, root.ID); started || err != nil {
+		t.Errorf("StartRoot() of a root of a delivery that ended = %t, %v, want false", started, err)
+	}
+}
+
+// TestDeliveryStoreReleaseRoutesClosed answers when the cluster route last served an environment's earlier Helm roots
+// of a release, once none of them, nor its delivery, runs: when the root ended, or its delivery did first.
+func TestDeliveryStoreReleaseRoutesClosed(t *testing.T) {
+	t.Parallel()
+	ended := time.Date(2026, 12, 15, 22, 21, 9, 0, time.UTC)
+	tests := []struct {
+		name  string
+		setUp string
+		// release is the release asked about, site in shop unless set, and asking whether the root itself asks.
+		release    deliverer.Release
+		asking     bool
+		wantClosed bool
+	}{
+		{name: "a root that runs"},
+		{name: "a root that ended", setUp: "UPDATE delivery_roots SET state = 'failed', ended_at = '2026-12-15T22:21:09Z' WHERE id = $1",
+			wantClosed: true},
+		{name: "a root whose delivery a newer one replaced",
+			setUp:      "UPDATE deliveries SET state = 'cancelled', ended_at = '2026-12-15T22:21:09Z' WHERE id = (SELECT delivery_id FROM delivery_roots WHERE id = $1)",
+			wantClosed: true},
+		{name: "a root that never started", setUp: "UPDATE delivery_roots SET state = 'waiting', started_at = NULL, ended_at = now() WHERE id = $1"},
+		{name: "another release", setUp: "UPDATE delivery_roots SET state = 'failed', ended_at = now() WHERE id = $1",
+			release: deliverer.Release{Name: "web", Namespace: "shop"}},
+		{name: "the root itself", setUp: "UPDATE delivery_roots SET state = 'failed', ended_at = now() WHERE id = $1", asking: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			d, root := f.runningRoot(t, "helm", tt.setUp)
+			release, asking := tt.release, uuid.New()
+			if release.Name == "" {
+				release = deliverer.Release{Name: "site", Namespace: "shop"}
+			}
+			if tt.asking {
+				asking = root.ID
+			}
+			closedAt, closed, err := f.d.ReleaseRoutesClosed(context.Background(), d.EnvironmentID, release, asking)
+			if err != nil || closed != tt.wantClosed || closed && !closedAt.Equal(ended) {
+				t.Errorf("ReleaseRoutesClosed() = %s, %t, %v, want %t at %s", closedAt, closed, err, tt.wantClosed, ended)
+			}
+		})
 	}
 }

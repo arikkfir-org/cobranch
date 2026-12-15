@@ -21,7 +21,7 @@ import (
 )
 
 // releaseUsage is what `cobranch release` takes: its input, as flags, since its pod runs it once.
-const releaseUsage = "usage: cobranch release --target <target> --namespace <namespace> --branch <branch> --commit <sha> --root <name> [--revision <n> | --adopt] [--repository <slug>] [--organization <slug>] [--dir <checkout>] [--dry-run]\n" +
+const releaseUsage = "usage: cobranch release --target <target> --namespace <namespace> --branch <branch> --commit <sha> --root <name> [--revision <n> | --adopt] [--earlier-stopped-by <time>] [--repository <slug>] [--organization <slug>] [--dir <checkout>] [--dry-run]\n" +
 	"       cobranch release --uninstall --root <name> --release <name> --release-namespace <namespace> --timeout <duration> [--dry-run]"
 
 // errReleaseUsage is a command line `cobranch release` doesn't take.
@@ -58,6 +58,7 @@ type releaseFlags struct {
 	adopt, dryRun, uninstall                                               bool
 	release, releaseNamespace                                              string
 	timeout                                                                time.Duration
+	earlierStoppedBy                                                       time.Time
 }
 
 // parseReleaseFlags reads args, or errReleaseUsage.
@@ -80,6 +81,14 @@ func parseReleaseFlags(args []string) (releaseFlags, error) {
 	set.StringVar(&f.release, "release", "", "the release to uninstall")
 	set.StringVar(&f.releaseNamespace, "release-namespace", "", "the namespace of the release to uninstall")
 	set.DurationVar(&f.timeout, "timeout", 0, "how long Helm waits for what it uninstalls to be gone")
+	set.Func("earlier-stopped-by", "when the release's earlier Helm roots could last have reached the cluster, in RFC 3339", func(value string) error {
+		at, err := time.Parse(time.RFC3339Nano, value)
+		if err != nil {
+			return fmt.Errorf("reading %q as a time: %w", value, err)
+		}
+		f.earlierStoppedBy = at
+		return nil
+	})
 	if err := set.Parse(args); err != nil || set.NArg() > 0 || f.root == "" || f.revision < 0 || (f.adopt && f.revision > 0) {
 		return f, errReleaseUsage
 	}
@@ -147,7 +156,7 @@ func deliverRelease(ctx context.Context, f releaseFlags, client helmrelease.Clie
 		return code.ReleaseReport{}, fmt.Errorf("loading: %w", err)
 	}
 	req := helmrelease.Request{Name: root.Release, Namespace: root.ReleaseNamespace, CreateNamespace: root.CreateNamespace,
-		Timeout: root.Timeout, Adopt: root.Adopt || f.adopt, Revision: f.revision, DryRun: f.dryRun}
+		Timeout: root.Timeout, Adopt: root.Adopt || f.adopt, Revision: f.revision, EarlierStoppedBy: f.earlierStoppedBy, DryRun: f.dryRun}
 	report, err := client.Deliver(ctx, req, chrt, values)
 	if err != nil {
 		return code.ReleaseReport{}, fmt.Errorf("running Helm: %w", err)

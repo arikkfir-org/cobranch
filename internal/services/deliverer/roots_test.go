@@ -75,7 +75,7 @@ func (tt rootsCase) run(t *testing.T) {
 		t.Fatalf("Follow() = %v", err)
 	}
 	got := trimmed(w.events)
-	if len(got) < 2 || got[0] != "holding #7's roots until 09:02:00" || got[len(got)-1] != "let go of the roots" {
+	if len(got) < 2 || got[0] != "holding #7's roots until 09:02:00" || got[len(got)-1] != "let go of the roots held until 09:02:00" {
 		t.Fatalf("events = %q, want it to hold the delivery's roots, and let go of them", got)
 	}
 	if got = got[1 : len(got)-1]; !slices.Equal(got, tt.want) {
@@ -100,28 +100,30 @@ var (
 func rootsThatRun() []rootsCase {
 	return []rootsCase{
 		{name: "the roots that depend on nothing start at once",
-			want: []string{"started render pod", "root infra running", "started render pod", "root edge running"}},
+			want: []string{"root infra running", "started render pod", "root edge running", "started render pod"}},
+		{name: "a root another controller started is left to it", world: func(w *world) { w.startedElsewhere = []string{"infra"} },
+			want: []string{"root edge running", "started render pod"}},
 		{name: "a root waits while one it depends on runs", states: map[string]deliverer.RootState{"infra": running, "edge": running},
 			pods: map[string]runner.Pod{"infra": {}, "edge": {}}, want: nil},
 		{name: "a Terraform root whose pod succeeded lets the next start",
 			states: map[string]deliverer.RootState{"infra": running, "edge": running}, pods: map[string]runner.Pod{"infra": done, "edge": {}},
-			want: slices.Concat(keptLogs, []string{"root infra succeeded: ", "removed render pod", "started render pod", "root crds running"})},
+			want: slices.Concat(keptLogs, []string{"root infra succeeded: ", "removed render pod", "root crds running", "started render pod"})},
 		{name: "a Kubernetes root is applied once its render is in",
 			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": running}, rendered: []string{"crds"},
 			pods: map[string]runner.Pod{"crds": done},
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "prepared namespace website-x", `applied "kind: crds" to website-x`,
-				`recorded root crds succeeded, holding ["ConfigMap/site:unknown@crds"]: `}, keptLogs, []string{"removed render pod", "started render pod",
-				"root app running"})},
+				`recorded root crds succeeded, holding ["ConfigMap/site:unknown@crds"]: `}, keptLogs, []string{"removed render pod", "root app running",
+				"started render pod"})},
 		{name: "a dry delivery's Kubernetes root applies nothing",
 			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": running}, rendered: []string{"crds"},
 			pods: map[string]runner.Pod{"crds": done}, dry: true,
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "recorded root crds succeeded, holding []: "}, keptLogs,
-				[]string{"removed render pod", "started render pod", "root app running"})},
+				[]string{"removed render pod", "root app running", "started render pod"})},
 		{name: "an apply a controller left is applied again",
 			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": rootApplying},
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "prepared namespace website-x", `applied "kind: crds" to website-x`,
-				`recorded root crds succeeded, holding ["ConfigMap/site:unknown@crds"]: `}, keptLogs, []string{"removed render pod", "started render pod",
-				"root app running"})},
+				`recorded root crds succeeded, holding ["ConfigMap/site:unknown@crds"]: `}, keptLogs, []string{"removed render pod", "root app running",
+				"started render pod"})},
 	}
 }
 
@@ -167,7 +169,8 @@ func rootsThatFail() []rootsCase {
 				"root app skipped: it depends on root crds, which didn't succeed", "failed: root crds: its pod timed out after 10m0s without running; didn't run: app"})},
 		{name: "a Terraform root's pod has Terraform's timeout", states: map[string]deliverer.RootState{"infra": running, "edge": succeeded},
 			startedAgo: 16 * time.Minute, pods: map[string]runner.Pod{"infra": {}}, want: nil},
-		{name: "no room in the quota leaves the root waiting", world: func(w *world) { w.startErr = fmt.Errorf("pod: %w", runner.ErrNoRoom) }, want: nil},
+		{name: "no room in the quota leaves the root waiting", world: func(w *world) { w.startErr = fmt.Errorf("pod: %w", runner.ErrNoRoom) },
+			want: []string{"root infra running", "root infra waiting again", "root edge running", "root edge waiting again"}},
 	}
 }
 
@@ -176,7 +179,7 @@ func rootsThatEnded() []rootsCase {
 	return []rootsCase{
 		{name: "a pod the cluster refuses fails its root", states: map[string]deliverer.RootState{"edge": succeeded},
 			world: func(w *world) { w.startErr = fmt.Errorf("%w: bad image", runner.ErrRefused) },
-			want: []string{"root infra failed: the cluster refused its pod: bad image", "root crds skipped: it depends on root infra, which didn't succeed",
+			want: []string{"root infra running", "root infra failed: the cluster refused its pod: bad image", "root crds skipped: it depends on root infra, which didn't succeed",
 				"root app skipped: it depends on root crds, which didn't succeed",
 				"failed: root infra: the cluster refused its pod: bad image; didn't run: crds, app"}},
 		{name: "every root succeeded: the delivery applies as a whole and prunes",

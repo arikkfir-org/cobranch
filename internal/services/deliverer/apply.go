@@ -15,23 +15,28 @@ import (
 )
 
 // apply takes w's apply and delivers it, answering whether it took it: it doesn't when w neither rendered, nor is a
-// queued resync, nor had its apply left by a controller. Then, for a commit's, it keeps w's render pod's logs and
-// removes the pod, which Sweep does later when that fails.
+// queued resync, nor had its apply left by a controller. It keeps its lease on the apply while it delivers, and stops
+// once another controller holds it. Then, for a commit's, it keeps w's render pod's logs and removes the pod, which
+// Sweep does later when that fails.
 func (s *Service) apply(ctx context.Context, w Working) (bool, error) {
-	a, ok, err := s.store.TakeApply(ctx, w.ID, s.now().Add(s.settings.Lease))
+	leaseUntil := s.leaseUntil()
+	a, ok, err := s.store.TakeApply(ctx, w.ID, leaseUntil)
 	if err != nil {
 		return false, fmt.Errorf("taking delivery %s's apply: %w", w.ID, err)
 	}
 	if !ok {
 		return false, nil
 	}
-	o, err := s.outcome(ctx, a)
+	var o Outcome
+	_, err = s.keepLease(ctx, w.ID, leaseUntil, func(ctx context.Context) (err error) {
+		if o, err = s.outcome(ctx, a); err != nil {
+			return err
+		}
+		// The controller stops, or another holds the apply: whoever takes it once its lease lapses applies it again.
+		return wrapIf(ctx.Err(), "applying delivery "+w.ID.String())
+	})
 	if err != nil {
 		return true, err
-	}
-	if err := ctx.Err(); err != nil {
-		// The controller stops: whoever takes the apply once its lease lapses applies it again.
-		return true, fmt.Errorf("applying delivery %s: %w", w.ID, err)
 	}
 	o.Inventory = rooted(o.Inventory, a.Inventory)
 	if err := s.store.Record(ctx, o); err != nil {

@@ -86,8 +86,8 @@ func (f *deliveryFixture) runningRoot(t *testing.T, kind, setUp string) (deliver
 		t.Fatalf("MarkRendering() = %t, %v", marked, err)
 	}
 	root := f.holdOnce(t, d).Roots[0]
-	if err := f.d.StartRoot(ctx, root.ID); err != nil {
-		t.Fatal(err)
+	if started, err := f.d.StartRoot(ctx, root.ID); !started || err != nil {
+		t.Fatalf("StartRoot() = %t, %v", started, err)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE delivery_roots SET kind = $2, release_name = CASE WHEN $2 = 'helm' THEN 'site' END,
 		release_namespace = CASE WHEN $2 = 'helm' THEN 'shop' END, timeout_seconds = CASE WHEN $2 = 'helm' THEN 300 END WHERE id = $1`,

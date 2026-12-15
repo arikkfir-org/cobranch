@@ -349,8 +349,11 @@ delivery:
   chart against the cluster, its `lookup` and capabilities, and checks that the objects are the release's to take, but
   sends the cluster no apply, so a change the API server would refuse, such as of an immutable field, fails only the
   delivery that runs it.
-- **A release that is `pending`** for longer than `timeout`, its Helm gone, is marked failed and upgraded; one pending
-  for less fails the root, as another Helm is at work on it.
+- **A release that is `pending`** since before every earlier Helm root of it lost the cluster route, or for longer
+  than `timeout`, its Helm gone, is marked failed and upgraded; any other pending fails the root, as another Helm is at
+  work on it. The route stops serving a root once it, or its delivery, ended, as when a newer delivery replaces it, and
+  cancels its requests within its check interval: the controller passes the root's pod that time, past the interval,
+  and the pod waits for it before it takes the release on.
 - **Its objects are Helm's.** The release's objects, those of its manifest and the CRDs of its chart's `crds/`, are in
   the environment's inventory, by root, for their health, but carry no `cobranch.dev/environment` label: Helm, not
   Cobranch, prunes them between revisions and deletes them.

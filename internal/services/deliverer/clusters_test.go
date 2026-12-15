@@ -27,7 +27,7 @@ func TestRootOtherCluster(t *testing.T) {
 		world func(*world)
 		want  []string
 	}{
-		{name: "a kubeconfig the target reads", want: []string{claimed, `opened "apiVersion: v1"`, "started render pod", "root * running", "let go of the roots"}},
+		{name: "a kubeconfig the target reads", want: []string{claimed, `opened "apiVersion: v1"`, "root * running", "started render pod", "let go of the roots held until 09:02:00"}},
 		{name: "an organization's secret the target may not read", world: func(w *world) {
 			w.secretErr = &secrets.RefusedError{Label: secrets.Label{ID: secret, Name: "prod-kubeconfig"}}
 		}, want: failedRoot(claimed, `target preview may not read the organization's secret "prod-kubeconfig", which holds its cluster's kubeconfig: grant it Secret reader on the secret`)},
@@ -68,7 +68,7 @@ func TestRootOtherCluster(t *testing.T) {
 // with it.
 func failedRoot(before ...string) []string {
 	reason := before[len(before)-1]
-	return append(before[:len(before)-1], "root * failed: "+reason, "failed: "+reason, "let go of the roots")
+	return append(before[:len(before)-1], "root * failed: "+reason, "failed: "+reason, "let go of the roots held until 09:02:00")
 }
 
 // TestDispatchResync applies an environment's last render again, as it applies a commit's, without a render pod or an

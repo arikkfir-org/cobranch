@@ -917,6 +917,21 @@ func (q *Queries) JoinRootRenders(ctx context.Context, deliveryID uuid.UUID) err
 	return err
 }
 
+const keepDeliveryLease = `-- name: KeepDeliveryLease :execrows
+UPDATE deliveries SET lease_until = $1::timestamptz
+WHERE id = $2 AND state IN ('rendering', 'applying') AND lease_until = $3::timestamptz
+`
+
+// KeepDeliveryLease holds a delivery a controller holds until held_until, to run its roots or apply it, until
+// lease_until instead: no row once another controller holds it, or it no longer renders or applies.
+func (q *Queries) KeepDeliveryLease(ctx context.Context, leaseUntil time.Time, iD uuid.UUID, heldUntil time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, keepDeliveryLease, leaseUntil, iD, heldUntil)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const keepRootRender = `-- name: KeepRootRender :execrows
 UPDATE delivery_roots r SET manifests = $1::bytea
 FROM deliveries d
@@ -1129,13 +1144,49 @@ func (q *Queries) ProgressingEnvironments(ctx context.Context) ([]ProgressingEnv
 }
 
 const releaseDeliveryRoots = `-- name: ReleaseDeliveryRoots :exec
-UPDATE deliveries SET lease_until = NULL WHERE id = $1 AND state = 'rendering'
+UPDATE deliveries SET lease_until = NULL WHERE id = $1 AND state = 'rendering' AND lease_until = $2::timestamptz
 `
 
-// ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots.
-func (q *Queries) ReleaseDeliveryRoots(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, releaseDeliveryRoots, id)
+// ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots until held_until: no row
+// once another controller holds it.
+func (q *Queries) ReleaseDeliveryRoots(ctx context.Context, iD uuid.UUID, heldUntil time.Time) error {
+	_, err := q.db.Exec(ctx, releaseDeliveryRoots, iD, heldUntil)
 	return err
+}
+
+const releaseRoutesClosedAt = `-- name: ReleaseRoutesClosedAt :one
+SELECT (NOT coalesce(bool_or(r.ended_at IS NULL AND d.ended_at IS NULL), true))::boolean AS closed,
+    coalesce(max(least(r.ended_at, d.ended_at)), 'epoch')::timestamptz AS closed_at
+FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
+WHERE d.environment_id = $1 AND r.kind = 'helm' AND r.release_name = $2
+  AND r.release_namespace = $3 AND r.id <> $4 AND r.started_at IS NOT NULL
+`
+
+type ReleaseRoutesClosedAtParams struct {
+	EnvironmentID    uuid.UUID
+	ReleaseName      *string
+	ReleaseNamespace *string
+	RootID           uuid.UUID
+}
+
+type ReleaseRoutesClosedAtRow struct {
+	Closed   bool
+	ClosedAt time.Time
+}
+
+// ReleaseRoutesClosedAt is when the cluster route last served an environment's Helm root of a release, other than
+// this one: the newest of when each such root that started, or its delivery, ended, as the route serves a root only
+// while both run. closed is false while one of them runs, and when none started.
+func (q *Queries) ReleaseRoutesClosedAt(ctx context.Context, arg ReleaseRoutesClosedAtParams) (ReleaseRoutesClosedAtRow, error) {
+	row := q.db.QueryRow(ctx, releaseRoutesClosedAt,
+		arg.EnvironmentID,
+		arg.ReleaseName,
+		arg.ReleaseNamespace,
+		arg.RootID,
+	)
+	var i ReleaseRoutesClosedAtRow
+	err := row.Scan(&i.Closed, &i.ClosedAt)
+	return i, err
 }
 
 const reportDeliveryRelease = `-- name: ReportDeliveryRelease :execrows
@@ -1359,14 +1410,20 @@ func (q *Queries) SetObjectHealths(ctx context.Context, arg SetObjectHealthsPara
 	return err
 }
 
-const startDeliveryRoot = `-- name: StartDeliveryRoot :exec
-UPDATE delivery_roots SET state = 'running', started_at = now() WHERE id = $1 AND state = 'waiting'
+const startDeliveryRoot = `-- name: StartDeliveryRoot :execrows
+UPDATE delivery_roots r SET state = 'running', started_at = now()
+FROM deliveries d
+WHERE r.id = $1 AND r.state = 'waiting' AND d.id = r.delivery_id AND d.state IN ('rendering', 'deleting')
 `
 
-// StartDeliveryRoot marks a waiting root running, as its pod starts.
-func (q *Queries) StartDeliveryRoot(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, startDeliveryRoot, id)
-	return err
+// StartDeliveryRoot marks a waiting root of a delivery that renders, or a teardown that deletes, running, before its
+// pod starts: no row once another controller started it, or its delivery ended.
+func (q *Queries) StartDeliveryRoot(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, startDeliveryRoot, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const takeDeliveryApply = `-- name: TakeDeliveryApply :one
@@ -1594,6 +1651,16 @@ UPDATE delivery_tokens SET last_used_at = $1::timestamptz WHERE delivery_id = $2
 
 func (q *Queries) TouchDeliveryToken(ctx context.Context, usedAt time.Time, deliveryID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, touchDeliveryToken, usedAt, deliveryID)
+	return err
+}
+
+const unstartDeliveryRoot = `-- name: UnstartDeliveryRoot :exec
+UPDATE delivery_roots SET state = 'waiting', started_at = NULL WHERE id = $1 AND state = 'running'
+`
+
+// UnstartDeliveryRoot puts a root StartDeliveryRoot marked running back to waiting, when its pod didn't start.
+func (q *Queries) UnstartDeliveryRoot(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unstartDeliveryRoot, id)
 	return err
 }
 

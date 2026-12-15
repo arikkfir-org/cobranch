@@ -598,3 +598,57 @@ func TestRenders(t *testing.T) {
 		t.Errorf("Pods() after RemoveRender = %v, %v, want the run's still", runs, err)
 	}
 }
+
+// TestRenderAlreadyThere starts a root's pod that is there already, as a second controller working the same delivery
+// does: the pod and its Secret stay as they are, for the root runs once, and only a Secret the pod still waits for is
+// made, owned by the pod that is there (ENG-432).
+func TestRenderAlreadyThere(t *testing.T) {
+	ctx := context.Background()
+	for _, secretThere := range []bool{true, false} {
+		t.Run(fmt.Sprintf("its Secret there: %t", secretThere), func(t *testing.T) {
+			client := fake.NewClientset()
+			name := startTwice(ctx, t, New(client, config()), client, secretThere)
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+			if err != nil || pod.Annotations["started"] != "first" {
+				t.Fatalf("pod = %+v, %v, want the one that was there", pod, err)
+			}
+			want := map[bool]string{true: "cbd_first", false: "cbd_second"}[secretThere]
+			secret, err := client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
+			if err != nil || string(secret.Data["COBRANCH_TOKEN"]) != want || len(secret.OwnerReferences) != 1 || secret.OwnerReferences[0].Name != name {
+				t.Errorf("Secret = %+v, %v, want %s's token, owned by the pod", secret, err, want)
+			}
+		})
+	}
+}
+
+// startTwice starts a root's pod, marks it as the first, deletes its Secret unless secretThere, and starts the root
+// again, with another token, as a second controller would. It answers the pod's name.
+func startTwice(ctx context.Context, t *testing.T, c *Cluster, client *fake.Clientset, secretThere bool) string {
+	t.Helper()
+	root := uuid.MustParse("0193a8c0-0000-7000-8000-0000000000df")
+	render := func(token string) deliverer.Render {
+		return deliverer.Render{ID: root, OrgID: org, Args: []string{"render", "--root", "web"}, Checkout: true,
+			Env: map[string]string{"COBRANCH_TOKEN": token}, MaskedValues: []string{token}, Timeout: 10 * time.Minute}
+	}
+	if err := c.StartRender(ctx, render("cbd_first")); err != nil {
+		t.Fatalf("StartRender() = %v", err)
+	}
+	name := "render-" + root.String()
+	first, err := client.CoreV1().Pods(ns).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first.Annotations = map[string]string{"started": "first"}
+	if _, err := client.CoreV1().Pods(ns).Update(ctx, first, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if !secretThere {
+		if err := client.CoreV1().Secrets(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.StartRender(ctx, render("cbd_second")); err != nil {
+		t.Errorf("StartRender() of a pod that is there = %v, want it kept", err)
+	}
+	return name
+}

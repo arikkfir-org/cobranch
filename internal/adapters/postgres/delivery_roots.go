@@ -438,14 +438,45 @@ func (s *DeliveryStore) HoldRoots(ctx context.Context, deliveryID uuid.UUID, lea
 	return held, ok, err
 }
 
-// ReleaseRoots lets go of a delivery HoldRoots held, if it still renders (deliverer.Store).
-func (s *DeliveryStore) ReleaseRoots(ctx context.Context, deliveryID uuid.UUID) error {
-	return wrapIf(s.db.Everywhere(controllerQueues).ReleaseDeliveryRoots(ctx, deliveryID), "letting go of delivery "+deliveryID.String()+"'s roots")
+// ReleaseRoots lets go of a delivery HoldRoots held until heldUntil, if it still renders and no other controller holds
+// it since (deliverer.Store).
+func (s *DeliveryStore) ReleaseRoots(ctx context.Context, deliveryID uuid.UUID, heldUntil time.Time) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).ReleaseDeliveryRoots(ctx, deliveryID, heldUntil), "letting go of delivery "+deliveryID.String()+"'s roots")
 }
 
-// StartRoot marks a waiting root running (deliverer.Store).
-func (s *DeliveryStore) StartRoot(ctx context.Context, rootID uuid.UUID) error {
-	return wrapIf(s.db.Everywhere(controllerQueues).StartDeliveryRoot(ctx, rootID), "marking root "+rootID.String()+" running")
+// KeepLease holds a delivery a controller holds until heldUntil, to run its roots or apply it, until leaseUntil instead
+// (deliverer.Store).
+func (s *DeliveryStore) KeepLease(ctx context.Context, deliveryID uuid.UUID, heldUntil, leaseUntil time.Time) (bool, error) {
+	kept, err := s.db.Everywhere(controllerQueues).KeepDeliveryLease(ctx, leaseUntil, deliveryID, heldUntil)
+	if err != nil {
+		return false, fmt.Errorf("keeping delivery %s's lease: %w", deliveryID, err)
+	}
+	return kept == 1, nil
+}
+
+// StartRoot marks a waiting root of a delivery that renders, or a teardown that deletes, running (deliverer.Store).
+func (s *DeliveryStore) StartRoot(ctx context.Context, rootID uuid.UUID) (bool, error) {
+	started, err := s.db.Everywhere(controllerQueues).StartDeliveryRoot(ctx, rootID)
+	if err != nil {
+		return false, fmt.Errorf("marking root %s running: %w", rootID, err)
+	}
+	return started == 1, nil
+}
+
+// UnstartRoot puts a root StartRoot marked running back to waiting (deliverer.Store).
+func (s *DeliveryStore) UnstartRoot(ctx context.Context, rootID uuid.UUID) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).UnstartDeliveryRoot(ctx, rootID), "putting root "+rootID.String()+" back to waiting")
+}
+
+// ReleaseRoutesClosed answers when the cluster route last served an environment's Helm root of release, other than
+// root rootID, once none of them runs (deliverer.Store).
+func (s *DeliveryStore) ReleaseRoutesClosed(ctx context.Context, environmentID uuid.UUID, release deliverer.Release, rootID uuid.UUID) (time.Time, bool, error) {
+	row, err := s.db.Everywhere(controllerQueues).ReleaseRoutesClosedAt(ctx, queries.ReleaseRoutesClosedAtParams{EnvironmentID: environmentID,
+		ReleaseName: &release.Name, ReleaseNamespace: &release.Namespace, RootID: rootID})
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("finding when environment %s's release %s was last reached: %w", environmentID, release, err)
+	}
+	return row.ClosedAt, row.Closed, nil
 }
 
 // EndRoot ends a root that hasn't ended, in state with reason (deliverer.Store).
