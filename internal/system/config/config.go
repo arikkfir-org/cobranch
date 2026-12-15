@@ -603,11 +603,12 @@ func LoadModelProxy() (ModelProxy, error) {
 }
 
 // MCPServer configures mcp-server, which serves Cobranch to Model Context Protocol clients as a client of the REST
-// API.
+// API and the Admin API.
 type MCPServer struct {
 	// HTTPAddr is the address the server listens on.
 	HTTPAddr string `envconfig:"HTTP_ADDR" default:":8080"`
-	// REST is the REST server's URL as the server reaches it, which every tool calls with its caller's credential.
+	// REST is the REST server's URL as the server reaches it, which every tool but the Back-office's calls with its
+	// caller's credential.
 	REST URL `envconfig:"REST_URL" required:"true"`
 	// Git is the Git server's public URL, which the server's instructions name as where code is written; empty in an
 	// installation without a Git server.

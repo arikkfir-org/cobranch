@@ -73,12 +73,13 @@ No secret is copied anywhere. The person can end Claude’s access from their ac
   write**, or, an administrator, **read, write and run the installation**, and may hold the grant to chosen
   organizations, but for running the installation, which reaches them all. A grant never exceeds what the person may do,
   and a read-only one changes nothing: the REST API refuses its every write and GraphQL its every mutation, those a
-  person makes without a permission too, such as leaving an organization. A request the Auth server can't put to them,
-  such as one whose redirect address the client's document doesn't list, shows why instead, and nothing is shared.
+  person makes without a permission too, such as leaving an organization, and it holds none of the installation's
+  permissions, which the Admin API asks of every change. A request the Auth server can't put to them, such as one whose
+  redirect address the client's document doesn't list, shows why instead, and nothing is shared.
 - **Tokens are Cobranch credentials like the others:** an access token (`cbo_`) that lasts an hour and a refresh token
-  (`cbf_`) that lasts 30 days unused and is replaced each time it is used. The REST and GraphQL APIs and Git resolve an
-  access token to the person, held to the grant's limits. A refresh token used twice ends the grant, since that means it
-  leaked, and so does revoking either token.
+  (`cbf_`) that lasts 30 days unused and is replaced each time it is used. The REST, GraphQL and Admin APIs and Git
+  resolve an access token to the person, held to the grant's limits. A refresh token used twice ends the grant, since
+  that means it leaked, and so does revoking either token.
 - **An app never manages its person's access:** under any grant it can't create or revoke their tokens, sessions, SSH
   keys or grants, and it holds the installation's administration only where an administrator let it run the
   installation. Held to chosen organizations, it holds nothing outside them: it neither sees nor answers other
