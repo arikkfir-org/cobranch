@@ -269,10 +269,12 @@ function factsCard(a, providers, report) {
     fact("This month", report ? thisMonth : "–")));
 }
 
-// activityCard is what happened to agent a's latest tasks, the newest five events.
+// activityCard is what happened to agent a's latest tasks, the newest five events, each cut to three lines, with the
+// whole of it on hover.
 function activityCard(a, tasks) {
   const latest = events(tasks).slice(0, 5);
-  return card("Activity", "", latest.length ? h("div", { class: "agent-facts" }, latest.map((e) => fact(since(e.at), eventParts(e, true, (p) => principal(p, { machine: e.task.kind === "job" })))))
+  const event = (e) => h("span", { class: "fact-row-clamp", title: eventText(e, true) }, eventParts(e, true, (p) => principal(p, { machine: e.task.kind === "job" })));
+  return card("Activity", "", latest.length ? h("div", { class: "agent-facts agent-activity" }, latest.map((e) => fact(since(e.at), event(e))))
     : emptyState("activity", "No activity yet", a.name + " has not run a task."));
 }
 
