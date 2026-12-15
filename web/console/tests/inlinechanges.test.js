@@ -44,6 +44,16 @@ test("changedRanges", async (t) => {
     const long = Array.from({ length: 600 }, (_, i) => "w" + i).join(" ");
     assert.equal(changedRanges(long, long + " x"), null);
   });
+  await t.test("comparisons stop marking once a task's budget is spent, and mark again in the next", async () => {
+    const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+    // Each pair compares 499 tokens with 501, near the per-pair limit; 16 fit the budget.
+    const words = Array.from({ length: 250 }, (_, i) => "w" + i).join(" ");
+    await nextTask();
+    const marks = Array.from({ length: 17 }, () => changedRanges(words, words + " x") !== null);
+    assert.deepEqual(marks, [...Array(16).fill(true), false]);
+    await nextTask();
+    assert.notEqual(changedRanges(words, words + " x"), null);
+  });
 });
 
 test("lineChanges", async (t) => {

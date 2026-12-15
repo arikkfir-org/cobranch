@@ -66,8 +66,8 @@
 :is(.diff-line, .diff-half).diff-added .diff-sign { color: var(--color-status-success-fg); }
 :is(.diff-line, .diff-half).diff-removed .diff-sign { color: var(--color-status-danger-fg); }
 :is(.diff-line, .diff-half) .diff-added, :is(.diff-line, .diff-half) .diff-removed { color: inherit; }
-:is(.diff-line, .diff-half).diff-added .diff-change { border-radius: 2px; background: var(--color-status-success-border); }
-:is(.diff-line, .diff-half).diff-removed .diff-change { border-radius: 2px; background: var(--color-status-danger-border); }
+:is(.diff-line, .diff-half).diff-added .diff-change { border-radius: var(--radius-xs); background: var(--color-status-success-border); }
+:is(.diff-line, .diff-half).diff-removed .diff-change { border-radius: var(--radius-xs); background: var(--color-status-danger-border); }
 
 /* Split: the old half beside the new, a border/subtle between; a long line wraps within its half, so both stay in
    step, a hunk's header is cut short, and the shorter side of a change pads with bg/sunken filler. */

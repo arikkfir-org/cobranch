@@ -9,6 +9,25 @@ const tokenPattern = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu;
 // shows tinted alone, as before.
 const tokenPairsLimit = 250000;
 
+// tokenPairsBudget caps the tables the comparisons of one go of drawing (one task) fill together: a diff of many long
+// pairs marks the pairs it draws first, and the rest show tinted alone, rather than holding the page.
+const tokenPairsBudget = 4000000;
+let tokenPairsSpent = 0, budgetRenewing = false;
+
+// spend takes count token pairs from this task's budget: false, and none taken, when too few are left.
+function spend(count) {
+  if (!budgetRenewing) {
+    budgetRenewing = true;
+    setTimeout(() => {
+      tokenPairsSpent = 0;
+      budgetRenewing = false;
+    });
+  }
+  if (tokenPairsSpent + count > tokenPairsBudget) return false;
+  tokenPairsSpent += count;
+  return true;
+}
+
 // sharedShare is how much of the longer line's text outside its whitespace the two lines must share for their
 // differences to mark: lines that differ almost entirely show tinted alone, marks over most of them saying nothing.
 const sharedShare = 0.5;
@@ -66,11 +85,11 @@ function rangesOf(text, tokens, shared) {
 const textLength = (tokens, keep) => tokens.reduce((sum, t, i) => sum + (keep(i) && !t.blank ? t.text.length : 0), 0);
 
 // changedRanges are the stretches of removed line before and added line after that differ, { before, after }, each a
-// list of [start, end); null when the lines differ almost entirely, or are too long to compare. Lines that differ in
-// whitespace alone mark the whitespace that changed.
+// list of [start, end); null when the lines differ almost entirely, are too long to compare, or come after the
+// comparisons of this task used up their budget. Lines that differ in whitespace alone mark the whitespace that changed.
 export function changedRanges(before, after) {
   const a = tokensOf(before), b = tokensOf(after);
-  if (a.length * b.length > tokenPairsLimit) return null;
+  if (a.length * b.length > tokenPairsLimit || !spend(a.length * b.length)) return null;
   const [inA, inB] = sharedTokens(a, b);
   const longest = Math.max(textLength(a, () => true), textLength(b, () => true));
   if (longest && textLength(a, (i) => inA[i]) < sharedShare * longest) return null;
