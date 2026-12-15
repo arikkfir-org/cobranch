@@ -121,7 +121,9 @@ func withPlans(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *a
 	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][1]
-		e.URL, e.Renders = "https://feature-login.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}, {Kind: "kustomize", Path: "deploy/previews"}}
+		e.URL, e.Renders = "https://feature-login.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}, {Kind: "kustomize", Path: "deploy/previews"},
+			{Kind: "helm", Chart: &code.RenderChart{Name: "traefik", Repository: "https://traefik.github.io/charts", Version: "42.0.0"}},
+			{Kind: "helm", Chart: &code.RenderChart{Name: "oci://ghcr.io/example/charts/metrics", Version: "1.0.0"}}}
 		f.codeStore.Clusters = []code.ClusterSecret{{ID: *e.ClusterSecretID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "previews-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
 			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Progressing, Message: "Ready: 1/2",
@@ -145,9 +147,11 @@ func TestEnvironmentPlanQueries(t *testing.T) {
 	reader, maintainer := withPlans(maxHolding(auth.RoleReader)), withPlans(maxHolding(auth.RoleMaintainer))
 	preview, production := `environment(id: "`+previewID.String()+`")`, `environment(id: "`+productionID.String()+`")`
 	runOrgCases(t, []orgCase{
-		{name: "a Maintainer sees its URL, renders and cluster's name", viewer: maintainer, document: repo(preview + ` { url clusterName renders { kind path } }`),
+		{name: "a Maintainer sees its URL, renders and cluster's name", viewer: maintainer, document: repo(preview + ` { url clusterName renders { kind path chart { name repository version } } }`),
 			want: []string{`"environment":{"url":"https://feature-login.example.com","clusterName":"previews-gke",` +
-				`"renders":[{"kind":"HELM","path":"deploy/chart"},{"kind":"KUSTOMIZE","path":"deploy/previews"}]}`}},
+				`"renders":[{"kind":"HELM","path":"deploy/chart","chart":null},{"kind":"KUSTOMIZE","path":"deploy/previews","chart":null},` +
+				`{"kind":"HELM","path":"","chart":{"name":"traefik","repository":"https://traefik.github.io/charts","version":"42.0.0"}},` +
+				`{"kind":"HELM","path":"","chart":{"name":"oci://ghcr.io/example/charts/metrics","repository":null,"version":"1.0.0"}}]}`}},
 		{name: "a Reader sees no cluster's name", viewer: reader, document: repo(preview + ` { clusterSecretID clusterName }`),
 			want: []string{`"environment":{"clusterSecretID":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b","clusterName":null}`}},
 		{name: "one without a URL or renders", viewer: reader, document: repo(production + ` { url renders { path } }`),

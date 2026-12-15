@@ -94,7 +94,16 @@ type HelmRoot struct {
 	Namespace       string         `json:"namespace,omitempty"`
 	CreateNamespace bool           `json:"createNamespace,omitempty"`
 	Timeout         time.Duration  `json:"timeout,omitempty"`
+	// Chart, when set, is a chart that isn't the commit's, at Version exactly: the chart of that name in the chart
+	// repository at Repository, or, when it is an oci:// address, the chart there. Its root then has no path, its
+	// release is the root's own name when Release is empty, and its values files are relative to the repository.
+	Chart      string `json:"chart,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Version    string `json:"version,omitempty"`
 }
+
+// OCIScheme starts the address of a chart in an OCI registry, as Helm writes one.
+const OCIScheme = "oci://"
 
 // DefaultHelmTimeout is how long Helm waits for a release's objects and hooks when its root sets no timeout, as
 // Helm's own --timeout does; MaxHelmTimeout is the longest a root may set.

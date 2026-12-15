@@ -164,12 +164,16 @@ function tornDown(e, list, live) {
 export const fact = (label, value, code) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label),
   h("span", { class: "fact-value" + (code ? " environment-code" : "") }, value));
 
+// rendered names what a root renders: its kind, then its directory, or a chart of a chart repository or a registry
+// as a delivery's log names it.
+const rendered = (r) => r.kind + " " + (!r.chart ? r.path : r.chart.name + " " + r.chart.version + (r.chart.repository ? " of " + r.chart.repository : ""));
+
 // facts are e's cluster, but to a visitor, its namespace, what its branch's head renders, when it is torn down, and,
 // in dry mode, that its deliveries apply nothing.
 const facts = (e, list, live, visitor) => h("div", { class: "facts environment-facts" },
   visitor ? null : fact("Cluster", clusterName(e, "This installation’s cluster")),
   fact("Namespace", e.namespace, true),
-  fact("Renders", e.renders.length ? e.renders.map((r) => r.kind + " " + r.path).join(" · ") : h("span", { class: "environment-quiet" }, "Nothing: no root renders for it"), e.renders.length > 0),
+  fact("Renders", e.renders.length ? e.renders.map(rendered).join(" · ") : h("span", { class: "environment-quiet" }, "Nothing: no root renders for it"), e.renders.length > 0),
   fact("Torn down", tornDown(e, list, live)),
   e.dryRun ? fact("Mode", "Dry run: deliveries plan and compare, and apply nothing") : null);
 

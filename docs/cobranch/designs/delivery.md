@@ -278,7 +278,7 @@ differs**
 
 ```mermaid
 flowchart LR
-  P["The Helm root's pod<br/>(job namespace)"] --> L["Loads the commit's chart<br/>and merges its values"]
+  P["The Helm root's pod<br/>(job namespace)"] --> L["Loads its chart, the commit's<br/>or a repository's or registry's,<br/>and merges its values"]
   L --> C{"Does the release differ?<br/>missing, not deployed, another<br/>revision, chart or values,<br/>objects changed by hand"}
   C -- no --> N["Nothing: no new revision"]
   C -- yes --> U["Helm's upgrade --install,<br/>through the cluster route,<br/>as the environment's identity"]
@@ -308,13 +308,24 @@ delivery:
         adopt: true                    # Helm's --take-ownership, on the first install only
         timeout: 10m                   # Helm's --timeout; 5m by default, at most 1h
         dependsOn: [crds]
+      proxy:
+        chart: proxy                   # a chart of a chart repository, at an exact version
+        repository: https://charts.example.com
+        version: 4.2.0
+        valuesFiles: [deploy/proxy.yaml]  # relative to the repository
+      metrics:
+        chart: oci://registry.example.com/charts/metrics  # a chart of an OCI registry
+        version: v1.21.2
 ```
 
 - **The keys** are Helm's own: `path`, a chart directory of the commit, whose dependencies are in its `charts/`
-  directory (nothing is downloaded); `release`; `namespace`, which takes the variables but the commit's, since a
-  release stays in one namespace; `createNamespace`; `valuesFiles`, relative to `path`, then `values`, as `-f` then
-  `--set` would be, both taking `${…}` as before, never a chart's templates; `adopt`; `timeout`; and `dependsOn`, as
-  for every kind. Nothing else of Helm's is a key yet.
+  directory or locked in its `Chart.lock`, or instead `chart`, `repository` and `version`, a chart of a chart
+  repository or an OCI registry ([charts from repositories and registries](#charts-from-repositories-and-registries));
+  `release`, the chart directory's name by default, or the root's for a chart that isn't the commit's; `namespace`,
+  which takes the variables but the commit's, since a release stays in one namespace; `createNamespace`; `valuesFiles`,
+  relative to `path`, or to the repository for a chart that isn't the commit's, then `values`, as `-f` then `--set`
+  would be, both taking `${…}` as before, never a chart's templates; `adopt`; `timeout`; and `dependsOn`, as for every
+  kind. Nothing else of Helm's is a key yet.
 - **Helm runs in the root's pod,** `cobranch release`, with Helm's library inside: no `helm` command of the
   repository's choosing, no plugins, no post-renderers. The pod holds no credential of the cluster's: its Helm client
   talks to [the cluster route](#the-cluster-route), with the root's token, while the root runs. Helm applies
@@ -357,7 +368,8 @@ delivery:
   read and write Secrets there; CRDs in `crds/` are installed once and never upgraded, unless the chart templates
   them; `helm test` isn't run.
 - **A file that declares targets** keeps working: each of its Helm roots is a release of its own, the root named by its
-  place in the list, one after another, and its other roots render together after them, as one root.
+  place in the list, one after another, and its other roots render together after them, as one root. Its Helm roots
+  take a `path` only: a chart of a repository or a registry needs a file of environments.
 - **The Console shows the release** ([ENG-430](https://linear.app/arikkfir/issue/ENG-430)): a Helm root on its
   delivery's page, and each release on its environment's card, with its name and namespace, revision, Helm's status,
   the chart and version it was made from, and the notes Helm rendered from the chart's `NOTES.txt`, or what a dry run
@@ -365,6 +377,55 @@ delivery:
   the release. Notes are kept as Helm rendered them and read by whoever may read the environment's deliveries, members
   but never visitors, as `helm status` shows them to whoever may read the release: a chart whose notes print a secret
   its values hold shows it to them.
+
+### Charts from repositories and registries
+
+**A Helm root installs a public chart of a chart repository or an OCI registry, at an exact version, as `helm install`
+would fetch it** ([ENG-429](https://linear.app/arikkfir/issue/ENG-429))
+
+```mermaid
+flowchart LR
+  F["The root names chart,<br/>repository, version"] --> S{"Where?"}
+  S -- "repository: https://" --> I["index.yaml: the version's<br/>archive and its digest"] --> A["Downloads the archive,<br/>checks its digest"]
+  S -- "chart: oci://" --> O["Pulls the version's tag,<br/>anonymously"]
+  A --> V["Checks it holds that chart<br/>at that version"]
+  O --> V
+  V --> L["Logs the address and digest,<br/>then installs as any Helm root"]
+```
+
+- **A chart repository's chart** is `chart`, its name in the repository's index, `repository`, the repository's address,
+  and `version`: what `helm install <chart> --repo <repository> --version <version>` installs. The pod reads the
+  repository's `index.yaml`, downloads the archive it lists for the version, checks the archive against the digest the
+  index lists, when it lists one, and checks that the archive holds that chart at that version.
+- **A registry's chart** is `chart`, its `oci://` address without a tag, and `version`: what `helm install
+  oci://… --version <version>` installs, the version's tag (Helm's, with `+` written `_`), pulled with Helm's own
+  registry client.
+- **Public charts only, over TLS.** A repository's address, its archives' addresses, every redirect and every registry
+  are `https://`, with no credentials: the file's check refuses a plain `http://` address, and so does the pod. A chart's
+  templates run with the environment's identity, and over plain HTTP anyone on the way could change the chart Helm
+  installs. The pod signs in to no registry and reads no Docker credentials, so a private chart can't be fetched.
+- **The exact version, never a range.** `version` is SemVer, with the leading `v` some charts' versions have; none of
+  the three keys takes variables, so a commit installs the same chart in every environment.
+- **Within the job pods' egress.** The pod reaches the internet, but not the address ranges the chart's
+  `jobs.egress.except` holds: a repository on the installation's own network is out of reach. An index may be 64 MiB
+  and an archive 100 MiB at most, and each request ends after two minutes.
+- **What was fetched is logged and recorded.** The pod's log names it, `Fetched chart proxy 4.2.0 from
+  https://charts.example.com/proxy-4.2.0.tgz, sha256:…`, the archive's digest for a repository's chart and the
+  manifest's for a registry's. The release's chart digest is of the chart's files, as for a chart of the commit, so a
+  version whose content changed at its source is seen by the next delivery, which upgrades, `as its chart proxy 4.2.0
+  changed without a new version`. The controller's look every `driftInterval` fetches no chart: it compares the cluster
+  with the release the last delivery recorded, so such a change waits for the next delivery, of a new commit or Sync
+  now.
+- **A source that fails** fails the root, which retries as any root does; the deployed release stays as it is.
+- **A chart of the commit with a `Chart.lock`** gets the dependencies its `charts/` directory lacks as `helm dependency
+  build` would: each at the version the lock holds, never from Chart.yaml's ranges, from its `https://` repository or
+  `oci://` registry under the rules above, or from its `file://` directory, which must be the commit's. The fetched
+  archives and directories are among the chart's files as `charts/` would hold them, so its digest is the same as with
+  them there. A lock to build from that doesn't lock what Chart.yaml lists fails, as `helm dependency build` does
+  (`helm dependency update` fixes it), and so does a repository named by an alias (`@name` or `alias:name`), which
+  only a person's `helm repo add` gives an address. A chart without a `Chart.lock` holds its dependencies in
+  `charts/`, as Helm needs it to, and a chart whose `charts/` holds every dependency installs as it is, whatever its
+  lock says, as `helm install` installs it.
 
 ## A delivery's life
 
@@ -651,7 +712,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 
 - **`delivery.run`** is a new permission, held by the built-in roles that hold `jobs.run`.
 - **An environment reads as the Console draws it:** its URL, the roots its branch's head renders in the namespace it keeps (`helm deploy/chart`,
-  `kustomize deploy/overlays/preview`), and its cluster's secret by name for a viewer who holds `secrets.manage` where the
+  `kustomize deploy/overlays/preview`, or a Helm root's `chart` with its name, repository and version where it isn't the commit's), and its cluster's secret by name for a viewer who holds `secrets.manage` where the
   secret lives, as the list of secrets shows it; others see its ID alone. `/targets` lists `main`'s targets as the file
   declares them, their variables unexpanded, and `/deliveries?kind=deliver&kind=teardown` leaves the resyncs out. A
   delivery carries its commit's subject, which the Console lists it by.

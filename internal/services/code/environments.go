@@ -174,10 +174,19 @@ type Environment struct {
 	Latest *Delivery
 }
 
-// Render is a root a delivery renders: how, helm, kustomize or manifests, and the directory, its variables expanded.
+// Render is a root a delivery renders: how, helm, kustomize or manifests, and the directory, its variables expanded,
+// or for a Helm root whose chart isn't the commit's, that chart.
 type Render struct {
 	Kind string
 	Path string
+	// Chart is the chart a Helm root installs from a chart repository or a registry, nil for a chart of the commit.
+	Chart *RenderChart
+}
+
+// RenderChart is a chart of a chart repository or a registry: its name there, or its oci:// address, the chart
+// repository's address, empty for a registry's chart, and its exact version.
+type RenderChart struct {
+	Name, Repository, Version string
 }
 
 // EnvironmentObject is an object an environment holds, in the order its last apply applied it, with its health as

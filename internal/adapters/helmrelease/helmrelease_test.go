@@ -3,6 +3,7 @@ package helmrelease_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,11 +94,25 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-// loadChart is a chart with a CRD, a hook, a ConfigMap that holds its greeting and NOTES.txt.
+// loadChart is chart web 0.1.0, with a CRD, a hook, a ConfigMap that holds its greeting and NOTES.txt.
 func loadChart(t *testing.T) *chart.Chart {
 	t.Helper()
+	return chartAt("web", "0.1.0", "")(t)
+}
+
+// chartAt is loadChart's chart as chart name at version, its README the readme given.
+func chartAt(name, version, readme string) func(t *testing.T) *chart.Chart {
+	return func(t *testing.T) *chart.Chart {
+		t.Helper()
+		return writeChart(t, map[string]string{"Chart.yaml": "apiVersion: v2\nname: " + name + "\nversion: " + version + "\n", "README.md": readme})
+	}
+}
+
+// writeChart loads the chart of loadChart's files, files laid over them, an empty one left out.
+func writeChart(t *testing.T, files map[string]string) *chart.Chart {
+	t.Helper()
 	dir := t.TempDir()
-	for name, content := range map[string]string{
+	all := map[string]string{
 		"Chart.yaml":          "apiVersion: v2\nname: web\nversion: 0.1.0\n",
 		"values.yaml":         "greeting: hello\n",
 		"templates/cm.yaml":   "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-settings\ndata:\n  greeting: {{ .Values.greeting | quote }}\n",
@@ -118,7 +133,12 @@ spec:
       schema:
         openAPIV3Schema: {type: object}
 `,
-	} {
+	}
+	maps.Copy(all, files)
+	for name, content := range all {
+		if content == "" {
+			continue
+		}
 		p := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -158,6 +178,7 @@ func (f *fixture) revisions(t *testing.T) int {
 // releaseStep is one delivery of release web in a scenario, and what it should report and leave.
 type releaseStep struct {
 	name                       string
+	chart                      func(t *testing.T) *chart.Chart
 	values                     map[string]any
 	revision                   int
 	dryRun, uninstall          bool
@@ -188,6 +209,15 @@ func TestDeliver(t *testing.T) {
 			wantRevisions: 1},
 		{name: "new values", values: hi, revision: 1, wantRevision: 2, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
 			wantGreeting: "hi", wantRevisions: 2, wantObjects: 2},
+		{name: "a dry run of its chart's new version", chart: chartAt("web", "0.2.0", ""), values: hi, revision: 2, dryRun: true, wantRevision: 2,
+			wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be upgraded from revision 2, as its chart web changed from version 0.1.0 to 0.2.0"}, wantGreeting: "hi", wantRevisions: 2},
+		{name: "a dry run of its chart changed without a new version", chart: chartAt("web", "0.1.0", "# edited\n"), values: hi, revision: 2, dryRun: true,
+			wantRevision: 2, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be upgraded from revision 2, as its chart web 0.1.0 changed without a new version"}, wantGreeting: "hi", wantRevisions: 2},
+		{name: "a dry run of another chart", chart: chartAt("site", "1.0.0", ""), values: hi, revision: 2, dryRun: true, wantRevision: 2,
+			wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be upgraded from revision 2, as its chart changed from web 0.1.0 to site 1.0.0"}, wantGreeting: "hi", wantRevisions: 2},
 		{name: "a hand edit of an object", values: hi, revision: 2, before: handEdit, wantRevision: 3, wantStatus: "deployed",
 			wantChart: "web 0.1.0", wantNotes: "Installed web.", wantGreeting: "hi", wantRevisions: 3, wantObjects: 2},
 		{name: "a dry uninstall", uninstall: true, dryRun: true, wantRevision: 3, wantStatus: "deployed", wantChart: "web 0.1.0",
@@ -222,6 +252,10 @@ func (f *fixture) step(t *testing.T, s releaseStep) {
 	if s.before != nil {
 		s.before(t, f)
 	}
+	chrt := f.chart
+	if s.chart != nil {
+		chrt = s.chart(t)
+	}
 	req := helmrelease.Request{Name: "web", Namespace: f.ns, Timeout: time.Minute, Revision: s.revision, DryRun: s.dryRun}
 	var (
 		report code.ReleaseReport
@@ -230,7 +264,7 @@ func (f *fixture) step(t *testing.T, s releaseStep) {
 	if s.uninstall {
 		report, err = f.client.Uninstall(context.Background(), req)
 	} else {
-		report, err = f.client.Deliver(context.Background(), req, f.chart, s.values)
+		report, err = f.client.Deliver(context.Background(), req, chrt, s.values)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -242,7 +276,7 @@ func (f *fixture) step(t *testing.T, s releaseStep) {
 	if chart := strings.TrimSpace(report.Chart + " " + report.ChartVersion); chart != s.wantChart || strings.TrimSpace(report.Notes) != s.wantNotes {
 		t.Errorf("report's chart = %q with notes %q, want %q with %q", chart, report.Notes, s.wantChart, s.wantNotes)
 	}
-	if !s.uninstall && (report.ChartDigest != helmrelease.ChartDigest(f.chart) || report.ValuesDigest != helmrelease.ValuesDigest(s.values)) {
+	if !s.uninstall && (report.ChartDigest != helmrelease.ChartDigest(chrt) || report.ValuesDigest != helmrelease.ValuesDigest(s.values)) {
 		t.Errorf("report's digests = %s and %s, want the chart's and the values'", report.ChartDigest, report.ValuesDigest)
 	}
 	if got := f.greeting(t); got != s.wantGreeting {

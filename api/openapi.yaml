@@ -14126,7 +14126,23 @@ components:
           enum: [helm, kustomize, manifests]
         path:
           type: string
-          description: The directory, relative to the repository, with its variables expanded.
+          description: The directory, relative to the repository, with its variables expanded. Empty for a Helm root whose chart isn't the commit's.
+        chart:
+          $ref: '#/components/schemas/RenderChart'
+    RenderChart:
+      type: object
+      description: The chart a Helm root installs when it isn't the commit's, but a chart repository's or an OCI registry's.
+      required: [name, version]
+      properties:
+        name:
+          type: string
+          description: The chart's name in its chart repository, or its oci:// address in a registry.
+        repository:
+          type: string
+          description: The chart repository's https:// address. Absent for a registry's chart, whose address names its registry.
+        version:
+          type: string
+          description: The chart's exact version.
     DeliveryTerraformRootState:
       type: string
       description: Where a delivery stands with one of its Terraform roots. unchanged, its plan holds no changes; planned, its plan holds some; applying and applied, the plan's apply; destroying and destroyed, a teardown's destroy; failed, its plan, apply or destroy failed.

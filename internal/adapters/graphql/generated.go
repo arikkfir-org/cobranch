@@ -1452,8 +1452,15 @@ type ComplexityRoot struct {
 	}
 
 	Render struct {
-		Kind func(childComplexity int) int
-		Path func(childComplexity int) int
+		Chart func(childComplexity int) int
+		Kind  func(childComplexity int) int
+		Path  func(childComplexity int) int
+	}
+
+	RenderChart struct {
+		Name       func(childComplexity int) int
+		Repository func(childComplexity int) int
+		Version    func(childComplexity int) int
 	}
 
 	Repository struct {
@@ -9160,6 +9167,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RefUpdate.OldSha(childComplexity), true
 
+	case "Render.chart":
+		if e.ComplexityRoot.Render.Chart == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Render.Chart(childComplexity), true
 	case "Render.kind":
 		if e.ComplexityRoot.Render.Kind == nil {
 			break
@@ -9172,6 +9185,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Render.Path(childComplexity), true
+
+	case "RenderChart.name":
+		if e.ComplexityRoot.RenderChart.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RenderChart.Name(childComplexity), true
+	case "RenderChart.repository":
+		if e.ComplexityRoot.RenderChart.Repository == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RenderChart.Repository(childComplexity), true
+	case "RenderChart.version":
+		if e.ComplexityRoot.RenderChart.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RenderChart.Version(childComplexity), true
 
 	case "Repository.access":
 		if e.ComplexityRoot.Repository.Access == nil {
@@ -13496,8 +13528,20 @@ type Environment {
 "A root a delivery renders."
 type Render {
   kind: RenderKind!
-  "The directory, relative to the repository, with its variables expanded."
+  "The directory, relative to the repository, with its variables expanded. Empty for a Helm root whose chart isn't the commit's."
   path: String!
+  "The chart a Helm root installs when it isn't the commit's, but a chart repository's or an OCI registry's."
+  chart: RenderChart
+}
+
+"A chart of a chart repository or an OCI registry that a Helm root installs."
+type RenderChart {
+  "The chart's name in its chart repository, or its oci:// address in a registry."
+  name: String!
+  "The chart repository's https:// address. Null for a registry's chart, whose address names its registry."
+  repository: String
+  "The chart's exact version."
+  version: String!
 }
 
 "How a root renders."
@@ -18415,8 +18459,22 @@ func (ec *executionContext) childFields_Render(ctx context.Context, field graphq
 		return ec.fieldContext_Render_kind(ctx, field)
 	case "path":
 		return ec.fieldContext_Render_path(ctx, field)
+	case "chart":
+		return ec.fieldContext_Render_chart(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Render", field.Name)
+}
+
+func (ec *executionContext) childFields_RenderChart(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_RenderChart_name(ctx, field)
+	case "repository":
+		return ec.fieldContext_RenderChart_repository(ctx, field)
+	case "version":
+		return ec.fieldContext_RenderChart_version(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RenderChart", field.Name)
 }
 
 func (ec *executionContext) childFields_Repository(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -52756,6 +52814,107 @@ func (ec *executionContext) fieldContext_Render_path(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Render", field, false, false, "String")
 }
 
+func (ec *executionContext) _Render_chart(ctx context.Context, field graphql.CollectedField, obj *Render) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Render_chart(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Chart, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RenderChart) graphql.Marshaler {
+			return ec.marshalORenderChart2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRenderChart(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Render_chart(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Render",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RenderChart(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RenderChart_name(ctx context.Context, field graphql.CollectedField, obj *RenderChart) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RenderChart_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RenderChart_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RenderChart", field, false, false, "String")
+}
+
+func (ec *executionContext) _RenderChart_repository(ctx context.Context, field graphql.CollectedField, obj *RenderChart) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RenderChart_repository(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Repository, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RenderChart_repository(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RenderChart", field, false, false, "String")
+}
+
+func (ec *executionContext) _RenderChart_version(ctx context.Context, field graphql.CollectedField, obj *RenderChart) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RenderChart_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RenderChart_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RenderChart", field, false, false, "String")
+}
+
 func (ec *executionContext) _Repository_id(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -74271,6 +74430,54 @@ func (ec *executionContext) _Render(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "chart":
+			out.Values[i] = ec._Render_chart(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var renderChartImplementors = []string{"RenderChart"}
+
+func (ec *executionContext) _RenderChart(ctx context.Context, sel ast.SelectionSet, obj *RenderChart) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, renderChartImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RenderChart")
+		case "name":
+			out.Values[i] = ec._RenderChart_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "repository":
+			out.Values[i] = ec._RenderChart_repository(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._RenderChart_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -81940,6 +82147,13 @@ func (ec *executionContext) marshalORefUpdate2ᚕᚖcobranchᚗdevᚋinternalᚋ
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalORenderChart2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRenderChart(ctx context.Context, sel ast.SelectionSet, v *RenderChart) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RenderChart(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalORepository2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepository(ctx context.Context, sel ast.SelectionSet, v *Repository) graphql.Marshaler {

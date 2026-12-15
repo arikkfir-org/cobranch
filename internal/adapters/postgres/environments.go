@@ -84,12 +84,23 @@ func (s *CodeStore) withPlans(ctx context.Context, repoID uuid.UUID, envs []code
 		envs[i].URL, _ = delivery.URLFor(target, c, e.Namespace) // a URL that doesn't expand opens nothing
 		target.Namespace = e.Namespace
 		if plan, err := delivery.PlanFor(tip.roots, target, c); err == nil && tip.settingsProblem == "" {
-			for _, r := range plan.Roots {
-				envs[i].Renders = append(envs[i].Renders, code.Render{Kind: string(r.Kind), Path: r.Path})
-			}
+			envs[i].Renders = rendersOf(plan)
 		}
 	}
 	return nil
+}
+
+// rendersOf is what plan's roots render: each one's kind, and its path or the chart that isn't the commit's.
+func rendersOf(plan delivery.Plan) []code.Render {
+	var renders []code.Render
+	for _, r := range plan.Roots {
+		render := code.Render{Kind: string(r.Kind), Path: r.Path}
+		if r.Chart != "" {
+			render.Chart = &code.RenderChart{Name: r.Chart, Repository: r.Repository, Version: r.Version}
+		}
+		renders = append(renders, render)
+	}
+	return renders
 }
 
 // EnvironmentObjects lists what a live environment holds, in order, or repos.ErrNotFound without it (code.Store).

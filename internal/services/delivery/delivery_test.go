@@ -197,6 +197,51 @@ func TestPlanForEveryRoot(t *testing.T) {
 	}
 }
 
+// TestPlanForCharts plans Helm roots that name a chart of a chart repository or a registry: they have no path, their
+// release is the root's name unless they name one, and their values files are the repository's.
+func TestPlanForCharts(t *testing.T) {
+	environment := previews
+	environment.EveryRoot = true
+	proxy := code.Root{Name: "proxy", Helm: &code.HelmRoot{Chart: "traefik", Repository: "https://traefik.github.io/charts", Version: "42.0.0",
+		ValuesFiles: []string{"deploy/traefik-${environment}.yaml"}}}
+	metrics := code.Root{Name: "metrics", Helm: &code.HelmRoot{Chart: "oci://ghcr.io/example/charts/metrics", Version: "v1.2.3", Release: "edge-${branch.slug}"}}
+	tests := []struct {
+		name    string
+		roots   []code.Root
+		want    []delivery.PlannedRoot
+		wantErr string
+	}{
+		{name: "a chart repository's and a registry's", roots: []code.Root{proxy, metrics}, want: []delivery.PlannedRoot{
+			{Name: "proxy", Kind: delivery.Helm, Release: "proxy", ReleaseNamespace: "shop-feature-login", ValuesFiles: []string{"deploy/traefik-previews.yaml"},
+				Timeout: code.DefaultHelmTimeout, Chart: "traefik", Repository: "https://traefik.github.io/charts", Version: "42.0.0"},
+			{Name: "metrics", Kind: delivery.Helm, Release: "edge-feature-login", ReleaseNamespace: "shop-feature-login", Timeout: code.DefaultHelmTimeout,
+				Chart: "oci://ghcr.io/example/charts/metrics", Version: "v1.2.3"},
+		}},
+		{name: "a chart's release that a chart of the commit has too", roots: []code.Root{proxy, {Name: "edge", Path: "deploy/proxy", Helm: &code.HelmRoot{}}},
+			wantErr: "invalid delivery: root edge: its release proxy in namespace shop-feature-login is root proxy's too: give one of them a release of its own"},
+		{name: "a values file leaving the repository", roots: []code.Root{{Name: "proxy", Helm: &code.HelmRoot{Chart: "traefik",
+			Repository: "https://traefik.github.io/charts", Version: "42.0.0", ValuesFiles: []string{"../v.yaml"}}}},
+			wantErr: `invalid delivery: root proxy: values file ../v.yaml: path "../v.yaml" must name a directory inside the repository`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := delivery.PlanFor(tt.roots, environment, planContext)
+			if tt.wantErr != "" {
+				if !errors.Is(err, delivery.ErrInvalid) || err.Error() != tt.wantErr {
+					t.Fatalf("PlanFor() = %v, want ErrInvalid %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Roots, tt.want) {
+				t.Errorf("PlanFor() = %+v, want %+v", got.Roots, tt.want)
+			}
+		})
+	}
+}
+
 func TestPlanFor(t *testing.T) {
 	for _, tt := range planForTests {
 		t.Run(tt.name, func(t *testing.T) {
