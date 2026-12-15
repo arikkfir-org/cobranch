@@ -135,6 +135,7 @@ Large objects belong to the role that wrote them, and only it may delete them: a
   them; a restore as another role needs `ALTER LARGE OBJECT … OWNER TO` that role before maintenance can sweep.
 - **With a bucket or a directory,** the store and the database are backed up apart, and a restore brings both back to
   the same moment: a pack the database lists and the store lacks fails every fetch that needs it.
+- **Cobranch's own backups** take both, one after the other, on a schedule ([backups](backups.md)).
 
 ## Moving between adapters
 

@@ -91,6 +91,10 @@ spec:
     - name: maintenance
       image: docker.io/alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
       command: [sh, .tekton/scripts/chart-maintenance.sh]
+    # Backs the release up once, with the image's pg_dump.
+    - name: backup
+      image: docker.io/alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
+      command: [sh, .tekton/scripts/chart-backup.sh]
     - name: test-compacted
       image: docker.io/alpine/k8s:1.37.1@sha256:712dc5385d1c1a3f83b747fa9e40f64d433a97f72ff42f9755ff7dd1f62846e4
       command: [sh, .tekton/scripts/chart-test.sh]

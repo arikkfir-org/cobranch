@@ -604,6 +604,44 @@ maintenance:
   affinity: {}
   podAnnotations: {}
 
+# Backups (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md): a CronJob that writes
+# the whole installation into a folder of its own in url's store, named for when it started: the database's dump,
+# large objects and so every repository included, and, when the object store isn't the database, its objects. The
+# folder's backup.json, written last, marks a backup complete. Cobranch deletes no backup: give the store a lifecycle
+# rule that deletes them at the age you want. A backup holds no secrets key: keep the key apart, since a restore needs
+# it to open the secrets it seals.
+backup:
+  # Where backups go, a Go Cloud URL: a cloud's bucket, gs://cobranch-backups, s3://cobranch-backups?region=eu-west-1
+  # or azblob://cobranch-backups, or file:///var/lib/cobranch/backups, a directory on volume, never the object store's
+  # bucket or directory. Empty takes no backups.
+  url: ""
+  # A cron schedule: daily at 03:00 by default.
+  schedule: "0 3 * * *"
+  # How long a backup may take, after which it fails and leaves its folder without a manifest.
+  activeDeadlineSeconds: 21600
+  # A Secret whose keys become the backup's environment, for credentials url's driver reads (such as
+  # AWS_ACCESS_KEY_ID); blob.envFromSecret's join them when the backup copies the object store. Prefer the cloud's
+  # workload identity: serviceAccount.annotations.
+  envFromSecret: ""
+  # The backup's own ServiceAccount, which writes to url's store and, when the object store is a bucket, reads it.
+  serviceAccount:
+    # Binds it to the cloud's workload identity.
+    annotations: {}
+  # A volume, as a pod spec writes one without its name, mounted at mountPath: the directory of a file:// URL, which
+  # must last, such as a claim of its own.
+  volume: {}
+  mountPath: /var/lib/cobranch/backups
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
 # Cobranch's demo data (db/seeds): users, organizations, repositories and the rest, for a demo installation such as
 # Cobranch's own pull request previews. Never turn it on for a real one: the sign-in page then signs anyone in as a demo
 # user.
