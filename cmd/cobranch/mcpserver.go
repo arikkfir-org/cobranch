@@ -17,8 +17,8 @@ import (
 )
 
 // runMCPServer serves Cobranch to Model Context Protocol clients until ctx ends, at every path but the health
-// endpoints. It is a client of the REST API, which it calls with each caller's own credential, and holds no database
-// and no secret: it is ready as soon as it listens.
+// endpoints. It is a client of the REST API and the Admin API, which it calls with each caller's own credential, and
+// holds no database and no secret: it is ready as soon as it listens.
 func runMCPServer(ctx context.Context, logs io.Writer) error {
 	version := buildinfo.Version()
 	flush, err := telemetry.Setup(ctx, logs, "mcp-server", version)

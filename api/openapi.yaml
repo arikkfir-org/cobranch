@@ -14508,9 +14508,9 @@ components:
     ConnectedApp:
       type: object
       description: >-
-        An app a person let act as them through OAuth: what it may do (read, or read and write), where (every
-        organization of the person's, those they join later included, or only those listed), when they approved it and
-        when it last acted.
+        An app a person let act as them through OAuth: what it may do (read; read and write; or read, write and run the
+        installation), where (every organization of the person's, those they join later included, or only those
+        listed), when they approved it and when it last acted.
       required: [id, app, redirectURI, access, createdAt]
       properties:
         id:

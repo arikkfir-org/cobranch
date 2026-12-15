@@ -45,7 +45,7 @@ In Claude's apps, add a custom connector with the MCP server's URL and no creden
 
 | | |
 | --- | --- |
-| What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do, but run the installation. Read, write and run the installation, which only administrators are offered: it also runs the installation through the Back-office's tools. Whichever you pick, it never manages your tokens, keys, sessions or apps |
+| What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do, but never runs the installation. Read, write and run the installation, which only administrators are offered: it also runs the installation through the Back-office's tools. Whichever you pick, it never manages your tokens, keys, sessions or apps |
 | Where | All your organizations, including those you join later, or only the ones you pick. An app that runs the installation acts in all of them |
 
 Claude then acts as you, and what it does is recorded as yours, with the app's name beside yours in the activity. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.

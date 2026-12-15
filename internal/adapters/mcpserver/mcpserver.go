@@ -1,7 +1,7 @@
 // Package mcpserver serves Cobranch to Model Context Protocol clients, such as Claude: tools that do what the REST API
-// does, for the caller whose credential each request carries. It is a client of the REST API and holds nothing of its
-// own: every tool call becomes REST requests with the caller's own credential, so the REST API's checks decide what a
-// caller may do, and a tool's result is the REST API's answer.
+// does, and the Back-office's tools what the Admin API does, for the caller whose credential each request carries. It
+// is a client of those APIs and holds nothing of its own: every tool call becomes requests to its API with the
+// caller's own credential, so that API's checks decide what a caller may do, and a tool's result is its answer.
 package mcpserver
 
 import (
@@ -94,7 +94,7 @@ func bindAll(spec func() (*openapi3.T, error), tools []Tool) ([]boundTool, error
 // Git, at gitURL when the installation has a Git server, and never through a tool.
 func instructions(gitURL *url.URL) string {
 	text := "Cobranch is a development platform: organizations hold Git repositories, and work happens on branches that merge into main. " +
-		"These tools do what Cobranch's REST API does, as the credential you connected with, and answer what the API answers. " +
+		"These tools do what Cobranch's REST API does, and the admin_* tools what its Admin API does, as the credential you connected with, and answer what the API answers. " +
 		"Most tools take org and repo, an organization's and a repository's slugs: list_organizations and list_repositories find them. " +
 		"A refused call answers the API's problem, whose code names what went wrong. " +
 		"Write code with Git, not with these tools: no tool changes a file or makes a commit. Clone the repository, commit, and push a branch."
