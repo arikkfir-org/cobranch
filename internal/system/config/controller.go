@@ -125,6 +125,9 @@ type Delivery struct {
 	// ClustersAllowedCIDRs are ranges of the jobs' EgressExcept where other clusters' API servers may be all the same:
 	// private clusters'.
 	ClustersAllowedCIDRs []string `envconfig:"DELIVERY_CLUSTERS_ALLOWED_CIDRS"`
+	// ClusterRouteAddr is where the controller serves the cluster route, through which Helm roots' pods reach their
+	// environments' clusters.
+	ClusterRouteAddr string `envconfig:"DELIVERY_CLUSTER_ROUTE_ADDR" default:":8090"`
 }
 
 // Jobs are the installation's settings for runs, from the chart's jobs values.

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -29,11 +31,14 @@ type world struct {
 	moveRefusal string
 	// The store's: the queued deliveries, those that work, the applies TakeApply answers, where each stands, the
 	// tokens, the Progressing environments and their objects, and what was recorded.
-	queued      []deliverer.Delivery
-	working     []deliverer.Working
-	applies     map[uuid.UUID]deliverer.Apply
-	standing    map[uuid.UUID]deliverer.Standing
-	tokens      map[uuid.UUID]time.Time
+	queued   []deliverer.Delivery
+	working  []deliverer.Working
+	applies  map[uuid.UUID]deliverer.Apply
+	standing map[uuid.UUID]deliverer.Standing
+	tokens   map[uuid.UUID]time.Time
+	// tokenRoots are the roots whose pods hold each token, by its hash, and routes the Helm roots that run, by ID.
+	tokenRoots  map[string]uuid.UUID
+	routes      map[uuid.UUID]deliverer.Route
 	progressing []deliverer.Environment
 	objects     map[uuid.UUID][]deliverer.Object
 	recorded    []deliverer.Outcome
@@ -79,7 +84,8 @@ func newWorld() *world {
 		objects: map[uuid.UUID][]deliverer.Object{}, pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{}, health: code.Healthy,
 		logs:      map[string][]byte{"checkout": []byte("Checked out.\n"), "render": []byte("Rendering chart.\n")},
 		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{},
-		held: map[uuid.UUID]*deliverer.Held{}, rootApplies: map[uuid.UUID]deliverer.RootApply{}}
+		held: map[uuid.UUID]*deliverer.Held{}, rootApplies: map[uuid.UUID]deliverer.RootApply{}, tokenRoots: map[string]uuid.UUID{},
+		routes: map[uuid.UUID]deliverer.Route{}}
 }
 
 func (w *world) log(format string, args ...any) {
@@ -99,12 +105,23 @@ func (s store) Claim(_ context.Context, leaseUntil time.Time) (deliverer.Deliver
 	return d, true, nil
 }
 
-func (s store) Token(_ context.Context, deliveryID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error {
-	if len(hash) == 0 || hint == "" {
+func (s store) Token(_ context.Context, deliveryID, rootID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error {
+	if len(hash) == 0 || hint == "" || rootID == uuid.Nil {
 		return errors.New("no delivery token")
 	}
 	s.tokens[deliveryID] = expiresAt
+	s.tokenRoots[string(hash)] = rootID
 	return nil
+}
+
+func (s store) Route(_ context.Context, tokenHash []byte) (deliverer.Route, bool, error) {
+	r, ok := s.routes[s.tokenRoots[string(tokenHash)]]
+	return r, ok, nil
+}
+
+func (s store) RouteOpen(_ context.Context, _, rootID uuid.UUID) (bool, error) {
+	_, ok := s.routes[rootID]
+	return ok, nil
 }
 
 func (s store) HoldRoots(_ context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Held, bool, error) {
@@ -393,6 +410,10 @@ func (t target) Teardown(_ context.Context, env deliverer.Environment, objects [
 func (t target) Release(_ context.Context, env deliverer.Environment) (bool, error) {
 	t.log("released namespace %s: %t", env.Namespace, t.released)
 	return t.released, t.releaseErr
+}
+
+func (t target) API() (*url.URL, http.RoundTripper) {
+	return &url.URL{Scheme: "https", Host: "cluster.example"}, http.DefaultTransport
 }
 
 // clusters is the world's deliverer.Clusters: each kubeconfig opens the world's target.

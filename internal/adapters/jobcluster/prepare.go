@@ -41,6 +41,13 @@ var serverComponents = []string{"rest-server", "graphql-server", "git-server"}
 // serverPort is the port the servers listen on.
 const serverPort = 8080
 
+// routeComponent is the controller, and routePort the port of its cluster route, through which a Helm root's pod
+// reaches its environment's cluster: the only one of the controller's that runs may reach.
+const (
+	routeComponent = "controller"
+	routePort      = 8090
+)
+
 // How long Prepare waits for its RoleBinding to take effect, and how often it tries meanwhile.
 const (
 	bindWait  = 10 * time.Second
@@ -141,7 +148,8 @@ func denyIngress(ns string) *networkingv1ac.NetworkPolicyApplyConfiguration {
 		WithSpec(networkingv1ac.NetworkPolicySpec().WithPodSelector(metav1ac.LabelSelector()).WithPolicyTypes("Ingress"))
 }
 
-// egress lets the namespace's pods reach DNS, every address outside EgressExcept, and the installation's servers.
+// egress lets the namespace's pods reach DNS, every address outside EgressExcept, the installation's servers, and the
+// controller's cluster route.
 func (c *Cluster) egress(ns string) (*networkingv1ac.NetworkPolicyApplyConfiguration, error) {
 	dns, err := DNSEgress(c.cfg.DNS)
 	if err != nil {
@@ -158,9 +166,15 @@ func (c *Cluster) egress(ns string) (*networkingv1ac.NetworkPolicyApplyConfigura
 				WithMatchExpressions(metav1ac.LabelSelectorRequirement().WithKey("app.kubernetes.io/component").
 					WithOperator(metav1.LabelSelectorOpIn).WithValues(serverComponents...)))).
 		WithPorts(networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(serverPort)))
+	route := networkingv1ac.NetworkPolicyEgressRule().
+		WithTo(networkingv1ac.NetworkPolicyPeer().
+			WithNamespaceSelector(metav1ac.LabelSelector().WithMatchLabels(map[string]string{"kubernetes.io/metadata.name": c.cfg.Home})).
+			WithPodSelector(metav1ac.LabelSelector().WithMatchLabels(map[string]string{"app.kubernetes.io/instance": c.cfg.Release,
+				"app.kubernetes.io/component": routeComponent}))).
+		WithPorts(networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(routePort)))
 	return networkingv1ac.NetworkPolicy(policyEgress, ns).WithLabels(map[string]string{labelManagedBy: "cobranch"}).
 		WithSpec(networkingv1ac.NetworkPolicySpec().WithPodSelector(metav1ac.LabelSelector()).WithPolicyTypes("Egress").
-			WithEgress(dns, internet, servers)), nil
+			WithEgress(dns, internet, servers, route)), nil
 }
 
 // DNSEgress lets a namespace's pods ask DNS on port 53: of the peers dns names, or of any address without them, which

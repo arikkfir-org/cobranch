@@ -11,6 +11,8 @@ package deliverer
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -277,8 +279,15 @@ type Store interface {
 	// JoinRenders keeps a rendering delivery's render, once: its roots' renders, in the order it planned them. It
 	// answers why it can't when the delivery should fail for it: together they are larger than a render may be.
 	JoinRenders(ctx context.Context, deliveryID uuid.UUID) (string, error)
-	// Token records one of the delivery's tokens by its hash and hint, until expiresAt: each of its pods holds its own.
-	Token(ctx context.Context, deliveryID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error
+	// Token records one of the delivery's tokens by its hash and hint, until expiresAt: each of its pods holds its own,
+	// which names the pod's root.
+	Token(ctx context.Context, deliveryID, rootID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error
+	// Route finds the Helm root whose pod holds the token with hash tokenHash, while the token holds, the root hasn't
+	// ended and its delivery renders, or its teardown deletes: the root and its environment, with the token's expiry as
+	// its deadline. False for any other token.
+	Route(ctx context.Context, tokenHash []byte) (Route, bool, error)
+	// RouteOpen reports whether organization orgID's Helm root rootID still runs, as Route requires of its token's.
+	RouteOpen(ctx context.Context, orgID, rootID uuid.UUID) (bool, error)
 	// MarkRendering marks a queued delivery rendering and its target's annotation In progress; false when it is no
 	// longer queued.
 	MarkRendering(ctx context.Context, deliveryID uuid.UUID) (bool, error)
@@ -397,6 +406,9 @@ type Target interface {
 	// Release deletes the environment's namespace if Cobranch made it, and answers whether it is gone, or was never
 	// Cobranch's.
 	Release(ctx context.Context, env Environment) (bool, error)
+	// API is the cluster's API server, which a Helm root's pod reaches through the cluster route: its address, and a
+	// transport that adds the target's credentials, or its impersonation, to each request that carries none.
+	API() (*url.URL, http.RoundTripper)
 }
 
 // OwnCluster is this installation's own cluster, which takes only the repositories its operator listed: the in-cluster
@@ -464,6 +476,8 @@ type Service struct {
 	mu sync.Mutex
 	// lastHealthRead is when each Progressing environment's health was last read.
 	lastHealthRead map[uuid.UUID]time.Time
+	// routes are the clusters the cluster route reached for each Helm root, by the root's ID.
+	routes map[uuid.UUID]routedTarget
 }
 
 // Ports are what a Service works through. An installation that lets no repository into its own cluster has no Own:
@@ -481,7 +495,7 @@ type Ports struct {
 // cluster, or to the one a target's kubeconfig, a secret it reads, reaches, keeping the renders' logs in the archive.
 func NewService(p Ports, settings Settings) *Service {
 	return &Service{store: p.Store, pods: p.Pods, own: p.Own, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
-		settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}}
+		settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}, routes: map[uuid.UUID]routedTarget{}}
 }
 
 // SetClock replaces the Service's clock, for tests.

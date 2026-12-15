@@ -293,8 +293,9 @@ namespace names the installation’s controller ClusterRole as its owner, so uni
 - **The controller creates it** with the organization's first run, labelled with the installation
   (`cobranch.dev/installation`, the release's namespace and name) and the organization, enforcing the chart's Pod
   Security level (`restricted` by default), and in it: the two NetworkPolicies (deny all ingress; allow egress to DNS on
-  port 53, at the peers `jobs.egress.dns` names or any address, to the installation's REST, GraphQL and Git servers, and
-  to every address outside `jobs.egress.except`, which lists the private, link-local and shared ranges, cloud metadata
+  port 53, at the peers `jobs.egress.dns` names or any address, to the installation's REST, GraphQL and Git servers, to
+  the controller's [cluster route](delivery.md#the-cluster-route) on its port alone, and to every address outside
+  `jobs.egress.except`, which lists the private, link-local and shared ranges, cloud metadata
   servers included), a LimitRange whose defaults are `jobs.resources`, an optional ResourceQuota from `jobs.quota`, and
   RoleBindings to the chart's ClusterRoles: one lets the controller run pods there, the other lets the REST and GraphQL
   servers read their pods, logs and Secrets. Copies of the installation's `imagePullSecrets` sit beside them, for

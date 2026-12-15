@@ -143,22 +143,10 @@ func checkPrepared(t *testing.T, client *fake.Clientset) {
 		t.Errorf("deny-ingress = %+v, %v", deny, err)
 	}
 	egress, err := client.NetworkingV1().NetworkPolicies(ns).Get(ctx, policyEgress, metav1.GetOptions{})
-	if err != nil || len(egress.Spec.Egress) != 3 {
+	if err != nil || len(egress.Spec.Egress) != 4 {
 		t.Fatalf("egress = %+v, %v", egress, err)
 	}
-	if dns := egress.Spec.Egress[0]; len(dns.Ports) != 2 || len(dns.To) != 1 || dns.To[0].PodSelector.MatchLabels["k8s-app"] != "kube-dns" {
-		t.Errorf("egress to DNS = %+v", dns)
-	}
-	blocks := egress.Spec.Egress[1].To
-	if len(blocks) != 2 || !slices.Equal(blocks[0].IPBlock.Except, []string{"10.0.0.0/8", "169.254.169.254/32"}) ||
-		!slices.Equal(blocks[1].IPBlock.Except, []string{"fc00::/7"}) {
-		t.Errorf("egress to the internet = %+v", blocks)
-	}
-	servers := egress.Spec.Egress[2].To[0]
-	if servers.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "cobranch" ||
-		servers.PodSelector.MatchLabels["app.kubernetes.io/instance"] != "cobranch" || egress.Spec.Egress[2].Ports[0].Port.IntValue() != 8080 {
-		t.Errorf("egress to the servers = %+v", egress.Spec.Egress[2])
-	}
+	checkEgress(t, egress.Spec.Egress)
 	limits, err := client.CoreV1().LimitRanges(ns).Get(ctx, limitRange, metav1.GetOptions{})
 	if err != nil || limits.Spec.Limits[0].DefaultRequest.Cpu().String() != "100m" || limits.Spec.Limits[0].Default.Memory().String() != "1Gi" {
 		t.Errorf("LimitRange = %+v, %v", limits, err)
@@ -166,6 +154,33 @@ func checkPrepared(t *testing.T, client *fake.Clientset) {
 	quota, err := client.CoreV1().ResourceQuotas(ns).Get(ctx, resourceQuota, metav1.GetOptions{})
 	if err != nil || quota.Spec.Hard.Pods().String() != "10" {
 		t.Errorf("ResourceQuota = %+v, %v", quota, err)
+	}
+}
+
+// checkEgress fails t unless rules let a job namespace's pods reach DNS, the internet but the ranges it excepts, the
+// servers on their port, and the controller on its cluster route's port alone.
+func checkEgress(t *testing.T, rules []networkingv1.NetworkPolicyEgressRule) {
+	t.Helper()
+	if dns := rules[0]; len(dns.Ports) != 2 || len(dns.To) != 1 || dns.To[0].PodSelector.MatchLabels["k8s-app"] != "kube-dns" {
+		t.Errorf("egress to DNS = %+v", dns)
+	}
+	blocks := rules[1].To
+	if len(blocks) != 2 || !slices.Equal(blocks[0].IPBlock.Except, []string{"10.0.0.0/8", "169.254.169.254/32"}) ||
+		!slices.Equal(blocks[1].IPBlock.Except, []string{"fc00::/7"}) {
+		t.Errorf("egress to the internet = %+v", blocks)
+	}
+	servers := rules[2].To[0]
+	if servers.NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "cobranch" ||
+		servers.PodSelector.MatchLabels["app.kubernetes.io/instance"] != "cobranch" || rules[2].Ports[0].Port.IntValue() != 8080 ||
+		slices.Contains(servers.PodSelector.MatchExpressions[0].Values, "controller") {
+		t.Errorf("egress to the servers = %+v", rules[2])
+	}
+	route := rules[3]
+	if len(route.To) != 1 || route.To[0].NamespaceSelector.MatchLabels["kubernetes.io/metadata.name"] != "cobranch" ||
+		route.To[0].PodSelector.MatchLabels["app.kubernetes.io/instance"] != "cobranch" ||
+		route.To[0].PodSelector.MatchLabels["app.kubernetes.io/component"] != "controller" ||
+		len(route.Ports) != 1 || route.Ports[0].Port.IntValue() != 8090 || *route.Ports[0].Protocol != corev1.ProtocolTCP {
+		t.Errorf("egress to the controller = %+v", route)
 	}
 }
 

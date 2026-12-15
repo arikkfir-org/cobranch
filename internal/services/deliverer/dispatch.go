@@ -138,7 +138,7 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 		}
 		r.Args = args
 	}
-	token, err := s.token(ctx, d.ID, r.Timeout)
+	token, err := s.token(ctx, d.ID, root.ID, r.Timeout)
 	if err != nil {
 		return Render{}, "", err
 	}
@@ -165,10 +165,11 @@ func terraformRoot(t *Terraform, name string) (Terraform, bool) {
 	return Terraform{}, false
 }
 
-// token makes one of a delivery's tokens, which one of its pods holds for as long as it may run, and records it.
-func (s *Service) token(ctx context.Context, deliveryID uuid.UUID, timeout time.Duration) (string, error) {
+// token makes one of a delivery's tokens, which the pod of its root rootID holds for as long as it may run, and
+// records it.
+func (s *Service) token(ctx context.Context, deliveryID, rootID uuid.UUID, timeout time.Duration) (string, error) {
 	token := auth.NewSecret(auth.PrefixDeliveryToken)
-	if err := s.store.Token(ctx, deliveryID, auth.Hash(token), auth.Hint(token), s.now().Add(timeout+tokenSlack)); err != nil {
+	if err := s.store.Token(ctx, deliveryID, rootID, auth.Hash(token), auth.Hint(token), s.now().Add(timeout+tokenSlack)); err != nil {
 		return "", fmt.Errorf("recording delivery %s's token: %w", deliveryID, err)
 	}
 	return token, nil

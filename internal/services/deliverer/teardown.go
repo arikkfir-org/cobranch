@@ -176,7 +176,7 @@ func (s *Service) startDestroy(ctx context.Context, t Teardown, root *Root) erro
 	case why != "":
 		return s.failRoot(ctx, t, root, because(why), false)
 	}
-	token, err := s.token(ctx, t.ID, s.settings.TerraformTimeout)
+	token, err := s.token(ctx, t.ID, root.ID, s.settings.TerraformTimeout)
 	if err != nil {
 		return err
 	}

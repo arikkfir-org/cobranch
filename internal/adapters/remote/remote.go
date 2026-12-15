@@ -191,6 +191,9 @@ type Target struct {
 	*cluster.Target
 	client       kubernetes.Interface
 	installation string
+	// apiURL and apiTransport are the API server's address and a transport that adds the configuration's credentials.
+	apiURL       *url.URL
+	apiTransport http.RoundTripper
 }
 
 var _ deliverer.Target = (*Target)(nil)
@@ -206,5 +209,20 @@ func NewTarget(cfg *rest.Config, installation string) (*Target, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reaching the cluster: %w", err)
 	}
-	return &Target{Target: &cluster.Target{Cluster: c}, client: client, installation: installation}, nil
+	apiURL, _, err := rest.DefaultServerUrlFor(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("reading the cluster's address: %w", err)
+	}
+	apiTransport, err := rest.TransportFor(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("making the cluster's transport: %w", err)
+	}
+	return &Target{Target: &cluster.Target{Cluster: c}, client: client, installation: installation, apiURL: apiURL, apiTransport: apiTransport}, nil
+}
+
+// API is the cluster's API server: its address, and a transport that adds the configuration's credentials, or its
+// impersonation, to each request that carries none of its own (deliverer.Target). It connects as the configuration
+// does: to another cluster only where the guard lets it, through no proxy.
+func (t *Target) API() (*url.URL, http.RoundTripper) {
+	return t.apiURL, t.apiTransport
 }
