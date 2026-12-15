@@ -58,6 +58,9 @@ type Entry struct {
 	Kind      EntryKind
 	Body      json.RawMessage
 	CreatedAt time.Time
+	// HTML is what its body says in Markdown, rendered (Markdown): an input's or a turn's text, or a state entry's
+	// summary; empty for none, or where the service renders no Markdown.
+	HTML string
 }
 
 // StateChange is a state entry's body: the state its task moves to, with the summary of a task that succeeded or the
@@ -221,7 +224,10 @@ func (s *Service) Transcript(ctx context.Context, v Viewer, orgID uuid.UUID, num
 		return nil, recordFailure(span, "reading the transcript", err)
 	}
 	entries, err := s.store.Entries(ctx, t.ID, max(after, 0), limit)
-	return entries, recordFailure(span, "reading the transcript", err)
+	if err != nil {
+		return nil, recordFailure(span, "reading the transcript", err)
+	}
+	return entries, recordFailure(span, "rendering the transcript", s.renderEntries(ctx, t, entries))
 }
 
 // Append records entry e of one of the organization's tasks, the next of its transcript, and answers it and whether

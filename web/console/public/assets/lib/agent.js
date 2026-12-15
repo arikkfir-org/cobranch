@@ -3,6 +3,7 @@
 // to tasks as events, the month's spend report, and the dialogs that make an agent and give one a task.
 
 import { api } from "./api.js";
+import { messageBody } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
@@ -270,10 +271,12 @@ function factsCard(a, providers, report) {
 }
 
 // activityCard is what happened to agent a's latest tasks, the newest five events, each cut to three lines, with the
-// whole of it on hover.
+// whole of it on hover; a finished task's summary is its Markdown rendered, run into one paragraph.
 function activityCard(a, tasks) {
   const latest = events(tasks).slice(0, 5);
-  const event = (e) => h("span", { class: "fact-row-clamp", title: eventText(e, true) }, eventParts(e, true, (p) => principal(p, { machine: e.task.kind === "job" })));
+  const parts = (e) => e.kind === "succeeded" && e.task.summaryHTML ? [verbs[e.kind] + " #" + e.task.number + ": ", ...messageBody(e.task.summaryHTML)]
+    : eventParts(e, true, (p) => principal(p, { machine: e.task.kind === "job" }));
+  const event = (e) => h("span", { class: "fact-row-clamp chat-message-body", title: eventText(e, true) }, parts(e));
   return card("Activity", "", latest.length ? h("div", { class: "agent-facts agent-activity" }, latest.map((e) => fact(since(e.at), event(e))))
     : emptyState("activity", "No activity yet", a.name + " has not run a task."));
 }

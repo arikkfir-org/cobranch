@@ -189,7 +189,7 @@ func TestAgentStoreAssign(t *testing.T) {
 		wrongUsername(t, f.pool, f.max, first.AssignedBy.Username) || first.RepoID != uuid.Nil || first.Kind != agents.KindAssigned || first.Version != 1 || first.ByCobranch() {
 		t.Errorf("Assign() = %+v", first)
 	}
-	if second.Number != 2 || second.RepoSlug != "website" || second.Branch != "feature" || second.ThreadID != thread.ID {
+	if second.Number != 2 || second.RepoSlug != "website" || second.Branch != "feature" || second.ThreadID != thread.ID || second.OrgSlug != f.acme.Slug {
 		t.Errorf("Assign(on feature) = %+v", second)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'agent_tasks' AND principal_id = $1", f.max); n != 2 {
@@ -236,6 +236,22 @@ func TestAgentStoreAssign(t *testing.T) {
 	}
 	if _, err := f.a.Task(ctx, f.acme.ID, 3); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("Task(3) = %v, want %v", err, orgs.ErrNotFound)
+	}
+}
+
+// TestAgentStoreTaskOrgSlug checks that a task read singly or listed names its organization's slug, which its rendered
+// Markdown's relative links resolve under.
+func TestAgentStoreTaskOrgSlug(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	assigned := f.assigned(t, "Look around", false, uuid.Nil)
+	if got, err := f.a.Task(ctx, f.acme.ID, assigned.Number); err != nil || got.OrgSlug != f.acme.Slug {
+		t.Errorf("Task() = %+v, %v, want organization %q", got, err, f.acme.Slug)
+	}
+	list, err := f.a.Tasks(ctx, f.acme.ID, agents.TaskFilter{}, nil, nil, 10)
+	if err != nil || len(list) != 1 || list[0].OrgSlug != f.acme.Slug {
+		t.Errorf("Tasks() = %+v, %v, want one in organization %q", list, err, f.acme.Slug)
 	}
 }
 

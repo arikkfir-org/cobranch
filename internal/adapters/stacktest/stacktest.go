@@ -127,7 +127,7 @@ func (s *Stack) wire(ctx context.Context) {
 	s.Code.WithNotifier(changes)
 	s.Code.WithRunLogs(archivedLogs{}, nil, 0)
 	agentStore := postgres.NewAgentStore(s.Pool)
-	s.Agents = agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changes)
+	s.Agents = agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changes).WithMarkdown(renderer)
 	s.Issues = issues.NewService(postgres.NewIssueStore(s.Pool), renderer, authorizer).WithAgents(s.Agents, agentStore).WithNotifier(changes)
 	s.Chats = chats.NewService(postgres.NewChatStore(s.Pool), postgres.ListenChats(ctx, s.Pool), renderer, authorizer).WithAgents(s.Agents, agentStore)
 	s.Secrets = secrets.NewService(postgres.NewSecretStore(s.Pool), authorizer, nil).WithNotifier(changes)
