@@ -46,6 +46,8 @@ func TestRun(t *testing.T) {
 			wantStderr: "cobranch mcp-server: configuring: reading the MCP server's configuration from the COBRANCH_ variables: required key REST_URL missing value\n"},
 		{name: "push worker polling at no interval", args: []string{"push-worker"}, env: map[string]string{"COBRANCH_PUSH_POLL_INTERVAL": "often"}, wantCode: 1,
 			wantStderr: "cobranch push-worker: configuring: reading push-worker's configuration from the COBRANCH_ variables: envconfig.Process: assigning COBRANCH_PUSH_POLL_INTERVAL to PollInterval: converting 'often' to type time.Duration. details: time: invalid duration \"often\"\n"},
+		{name: "backup with nowhere to go", args: []string{"backup"}, wantCode: 1,
+			wantStderr: "cobranch backup: configuring: reading the backup job's configuration from the COBRANCH_ variables: required key BACKUP_URL missing value\n"},
 		{name: "a hook outside a push", args: []string{"git-hook"}, wantCode: 1, wantStderr: git.MessageNotRecorded + "\n"},
 		{name: "extra arguments", args: []string{"version", "now"}, wantCode: 2, wantStderr: usage + "\n"},
 	}

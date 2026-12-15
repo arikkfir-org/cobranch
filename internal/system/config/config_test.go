@@ -10,7 +10,7 @@ import (
 )
 
 // every names every variable the loaders read, to unset before each test.
-var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
+var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "BACKUP_URL", "BACKUP_PG_DUMP_PATH", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
 	"AUTH_URL", "ADMIN_URL", "BACK_OFFICE_URL", "AUTH_PROVIDERS", "AUTH_SIGN_UP_POLICY", "AUTH_SIGN_UP_DOMAINS", "AUTH_ADMINS", "ORGANIZATIONS_SELF_SERVE", "SEED", "SECRETS_KEY",
 	"AUTH_CLIENT_SECRET_GOOGLE", "AUTH_CLIENT_SECRET_MY_IDP", "PUSH_POLL_INTERVAL", "GIT_DATA_DIR", "GIT_CACHE_SIZE",
 	"GIT_MAX_PUSH_SIZE", "GIT_COMPACT_MIN_PACKS", "GIT_SSH_ADDR", "GIT_SSH_HOST_KEY", "HOOK_URL", "HOOK_TOKEN",
@@ -403,6 +403,35 @@ func TestLoadMaintenance(t *testing.T) {
 			got, err := LoadMaintenance()
 			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadMaintenance() = %+v, %v, want %+v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestLoadBackup(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    Backup
+		wantErr bool
+	}{
+		{name: "the database alone", env: map[string]string{"COBRANCH_BACKUP_URL": "gs://backups"},
+			want: Backup{BackupURL: "gs://backups"}},
+		{name: "a bucket of objects", env: map[string]string{"COBRANCH_BACKUP_URL": "s3://backups?region=eu-west-1",
+			"COBRANCH_DATABASE_URL": "postgres://db/cobranch", "COBRANCH_BLOB_URL": "gs://objects"},
+			want: Backup{BackupURL: "s3://backups?region=eu-west-1", DatabaseURL: "postgres://db/cobranch", BlobURL: "gs://objects"}},
+		{name: "objects moving, and pg_dump of its own", env: map[string]string{"COBRANCH_BACKUP_URL": "file:///backups",
+			"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects", "COBRANCH_BACKUP_PG_DUMP_PATH": "/usr/lib/postgresql/18/bin/pg_dump"},
+			want: Backup{BackupURL: "file:///backups", BlobMoveFromURL: "gs://objects", PgDumpPath: "/usr/lib/postgresql/18/bin/pg_dump"}},
+		{name: "nowhere to back up to", env: map[string]string{}, wantErr: true},
+		{name: "into the database", env: map[string]string{"COBRANCH_BACKUP_URL": "postgres://"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadBackup()
+			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("LoadBackup() = %+v, %v, want %+v", got, err, tt.want)
 			}
 		})
 	}

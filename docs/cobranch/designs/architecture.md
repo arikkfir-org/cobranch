@@ -601,7 +601,7 @@ design, and settled the open questions.
 | Settings take effect from the default branch's `/cobranch.yaml`; clients cannot push under `cobranch/` | A branch's own settings count only once merged | Agreed |
 | Each agent task runs in its own pod, its transcript appended to PostgreSQL as it goes | A restarted pod resumes where it stopped | Agreed |
 | Reviewers are read from the default branch's `/cobranch.yaml` and the organization's settings | A branch cannot rewrite its own reviewer's instructions | Agreed |
-| Later: push limits and the Git server's cache placement. Phase 2: Git LFS and all search, semantic search on pgvector embeddings included. The operator's: backup and restore | Not needed for the foundations | Deferred |
+| Later: push limits and the Git server's cache placement. Phase 2: Git LFS and all search, semantic search on pgvector embeddings included. **Changed** (2026-12-15): backups are Cobranch's, restore the operator's ([backups](backups.md)) | Not needed for the foundations | Deferred |
 
 ## Open questions
 

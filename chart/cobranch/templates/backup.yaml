@@ -1,0 +1,122 @@
+{{- if .Values.backup.url }}
+{{- include "cobranch.checkDatabase" . }}
+{{- $component := dict "root" . "component" "backup" }}
+{{- $values := .Values.backup }}
+{{- $blobVolume := .Values.blob.volume | default dict }}
+{{- $backupVolume := $values.volume | default dict }}
+{{- $copiesStore := or (and .Values.blob.url (ne .Values.blob.url "postgres://")) .Values.blob.moveFromURL }}
+{{- if and (hasPrefix "file:" $values.url) (not $backupVolume) }}
+{{- fail "backup.url names a directory: mount it from backup.volume, a volume that lasts" }}
+{{- end }}
+{{- if and $copiesStore (or (hasPrefix "file:" .Values.blob.url) (hasPrefix "file:" .Values.blob.moveFromURL)) (hasKey $blobVolume "emptyDir") }}
+{{- fail "backup.url can't back up a file:// object store on an emptyDir: each Git server's pod has its own, which the backup never sees" }}
+{{- end }}
+{{- if hasPrefix "postgres" $values.url }}
+{{- fail "backup.url names a database: backups go to a bucket or a directory, apart from what they back up" }}
+{{- end }}
+# Writes a backup of the whole installation into backup.url on backup.schedule: the database's dump, large objects and
+# so every repository included, and the object store's objects when it isn't the database
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/backups.md). One run at a time.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "cobranch.fullname" . }}-backup
+  labels:
+    {{- include "cobranch.labels" $component | nindent 4 }}
+  {{- with $values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+# It calls no Kubernetes API.
+automountServiceAccountToken: false
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "cobranch.fullname" . }}-backup
+  labels:
+    {{- include "cobranch.labels" $component | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  schedule: {{ $values.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # A retry writes a backup of its own, in a folder of its own.
+      backoffLimit: 1
+      activeDeadlineSeconds: {{ $values.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "cobranch.labels" $component | nindent 12 }}
+          {{- with $values.podAnnotations }}
+          annotations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "cobranch.fullname" . }}-backup
+          automountServiceAccountToken: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- include "cobranch.podSecurityContext" . | nindent 10 }}
+          {{- include "cobranch.placement" $values | nindent 10 }}
+          containers:
+            - name: backup
+              image: {{ include "cobranch.image" (dict "root" . "image" .Values.images.cobranch) }}
+              imagePullPolicy: {{ .Values.images.cobranch.pullPolicy }}
+              args: [backup]
+              env:
+                {{- include "cobranch.telemetryEnv" . | nindent 16 }}
+                {{- include "cobranch.databaseEnv" . | nindent 16 }}
+                - name: COBRANCH_BACKUP_URL
+                  value: {{ $values.url | quote }}
+                {{- if $copiesStore }}
+                - name: COBRANCH_BLOB_URL
+                  value: {{ .Values.blob.url | quote }}
+                {{- with .Values.blob.moveFromURL }}
+                - name: COBRANCH_BLOB_MOVE_FROM_URL
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- end }}
+              {{- $secrets := list }}
+              {{- if $copiesStore }}{{ $secrets = append $secrets .Values.blob.envFromSecret }}{{ end }}
+              {{- $secrets = append $secrets $values.envFromSecret | compact | uniq }}
+              {{- with $secrets }}
+              envFrom:
+                {{- range . }}
+                - secretRef:
+                    name: {{ . }}
+                {{- end }}
+              {{- end }}
+              resources:
+                {{- toYaml $values.resources | nindent 16 }}
+              securityContext:
+                {{- include "cobranch.containerSecurityContext" . | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                {{- if and $copiesStore $blobVolume }}
+                - name: blob
+                  mountPath: {{ .Values.blob.mountPath }}
+                {{- end }}
+                {{- if $backupVolume }}
+                - name: backups
+                  mountPath: {{ $values.mountPath }}
+                {{- end }}
+          volumes:
+            - name: tmp
+              emptyDir: {}
+            {{- if and $copiesStore $blobVolume }}
+            - {{- toYaml (merge (dict "name" "blob") $blobVolume) | nindent 14 }}
+            {{- end }}
+            {{- if $backupVolume }}
+            - {{- toYaml (merge (dict "name" "backups") $backupVolume) | nindent 14 }}
+            {{- end }}
+{{- end }}
