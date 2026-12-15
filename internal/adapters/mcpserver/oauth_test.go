@@ -36,7 +36,7 @@ func TestOAuthPointsTheWay(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			restURL, _ := url.Parse("http://rest.invalid") // never called: no request here carries a credential
-			handler, err := NewHandler("test", restURL, nil, tt.oauth, http.DefaultClient)
+			handler, err := NewHandler("test", restURL, nil, nil, tt.oauth, http.DefaultClient)
 			if err != nil {
 				t.Fatalf("NewHandler() = %v", err)
 			}

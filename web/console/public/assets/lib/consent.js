@@ -53,6 +53,9 @@ export function cantAsk(code, clientID) {
   return (reasons[code] || "Something went wrong on our side.") + " Nothing was shared. Go back to the app and try again.";
 }
 
+// managesInstallation is whether the viewer manages the installation, which lets them allow an app to run it too.
+export const managesInstallation = (viewer) => Boolean(viewer && viewer.permissions && viewer.permissions.includes("installation.manage"));
+
 // answerOf is the consent page's answer to the Auth server: allow or deny, and when allow, what the app may do and
 // where, null for every organization the viewer belongs to, now and later.
 export const answerOf = (allow, access, picked) => allow

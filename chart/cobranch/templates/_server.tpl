@@ -4,8 +4,8 @@ the subcommand too, and the server's values; and, for the Git workloads, readsBl
 service (false for one nobody calls), env (more of the container's variables, as YAML), volumes (more emptyDirs: a
 name, a mountPath and the emptyDir each) and ports (more of the container's: a name and a containerPort each); and,
 for the controller, serviceAccount (a ServiceAccount of its own, whose token it mounts); and, for the MCP server,
-client (true for a server that only calls the REST API: it takes no database, no URLs but those env gives it and none
-of the servers' settings). Values without replicas leave the count to an autoscaler.
+client (true for a server that only calls the REST API and the Admin API: it takes no database, no URLs but those env
+gives it and none of the servers' settings). Values without replicas leave the count to an autoscaler.
 */}}
 {{- define "cobranch.server" -}}
 {{- $root := .root }}

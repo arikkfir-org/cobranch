@@ -25,7 +25,7 @@ const (
 	oauthCodeLifetime = time.Minute
 )
 
-// OAuthAccess is what a person let an app do as them: read, or read and write.
+// OAuthAccess is what a person let an app do as them: read, read and write, or, an administrator, run the installation too.
 type OAuthAccess string
 
 // The accesses a person picks from on the consent page.
@@ -34,13 +34,16 @@ const (
 	OAuthRead OAuthAccess = "read"
 	// OAuthWrite lets the app do what the person may, but manage the installation.
 	OAuthWrite OAuthAccess = "write"
+	// OAuthAdminister lets the app do what the person may, managing the installation included: offered only to a
+	// person who manages it, and always in every organization, since running the installation reaches them all.
+	OAuthAdminister OAuthAccess = "administer"
 )
 
 // OAuthReadPermissions are what an app that may only read uses of its person's permissions: those that read and change
 // nothing.
 var OAuthReadPermissions = []string{"artifacts.list", "artifacts.read", "issues.read", "org.audit.read", "org.read", "org.view", "repo.read"}
 
-// oauthWithholds are what no app may use, whatever its person may: managing the installation.
+// oauthWithholds are what an app may use only when its person let it run the installation: managing the installation.
 var oauthWithholds = []string{"installation.manage", "installation.users.manage"}
 
 // OAuthClient is an app that signs in with OAuth: the URL of the client document it publishes, which is its ID, and
@@ -50,9 +53,9 @@ type OAuthClient struct {
 	Name string
 }
 
-// OAuthGrant is what a person let an app do as them: read or read and write, in every organization of theirs, those they
-// join later included, or only in OrgIDs. It lasts until the person ends it, the app revokes it, a refresh token of it
-// is used twice, or its last token expires.
+// OAuthGrant is what a person let an app do as them: read, read and write, or run the installation too, in every
+// organization of theirs, those they join later included, or, but for running the installation, only in OrgIDs. It
+// lasts until the person ends it, the app revokes it, a refresh token of it is used twice, or its last token expires.
 type OAuthGrant struct {
 	ID          uuid.UUID
 	PrincipalID uuid.UUID
@@ -137,13 +140,16 @@ type OAuthSettings struct {
 // oauth is what the service needs to authorize apps (OfferOAuth).
 type oauth struct {
 	documents ClientDocuments
-	settings  OAuthSettings
+	// authorizer tells who manages the installation, the only people who may let an app run it.
+	authorizer *Authorizer
+	settings   OAuthSettings
 }
 
 // OfferOAuth lets the service authorize apps that sign in with OAuth: it reads their client documents through
-// documents. Only the Auth server offers it; any service resolves an app's access token.
-func (s *Service) OfferOAuth(documents ClientDocuments, settings OAuthSettings) {
-	s.oauth = &oauth{documents: documents, settings: settings}
+// documents, and asks authorizer whether a person who lets an app run the installation manages it. Only the Auth
+// server offers it; any service resolves an app's access token.
+func (s *Service) OfferOAuth(documents ClientDocuments, authorizer *Authorizer, settings OAuthSettings) {
+	s.oauth = &oauth{documents: documents, authorizer: authorizer, settings: settings}
 }
 
 // OAuthSettings returns the service's OAuth settings, and whether it offers OAuth.
@@ -222,7 +228,7 @@ var ErrReadOnlyApp = fmt.Errorf("%w: the app's person let it only read", ErrForb
 // is theirs without a permission (their preferences, memberships, invitations and own conversations), so the APIs ask
 // it before every change, whatever it changes.
 func RefuseReadOnlyApps(ctx context.Context) error {
-	if v, ok := Viewer(ctx); ok && v.Credential.Kind == CredentialOAuth && v.Credential.OAuth.Access != OAuthWrite {
+	if v, ok := Viewer(ctx); ok && v.Credential.Kind == CredentialOAuth && v.Credential.OAuth.Access == OAuthRead {
 		return ErrReadOnlyApp
 	}
 	return nil

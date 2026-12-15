@@ -15002,6 +15002,8 @@ enum ConnectedAppAccess {
   READ
   "Read and write."
   WRITE
+  "Read, write and run the installation, which only an administrator gives."
+  ADMINISTER
 }
 
 "What makes a personal token."

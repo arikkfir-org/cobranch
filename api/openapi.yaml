@@ -14571,9 +14571,9 @@ components:
     ConnectedApp:
       type: object
       description: >-
-        An app a person let act as them through OAuth: what it may do (read, or read and write), where (every
-        organization of the person's, those they join later included, or only those listed), when they approved it and
-        when it last acted.
+        An app a person let act as them through OAuth: what it may do (read; read and write; or read, write and run the
+        installation), where (every organization of the person's, those they join later included, or only those
+        listed), when they approved it and when it last acted.
       required: [id, app, redirectURI, access, createdAt]
       properties:
         id:
@@ -14587,9 +14587,9 @@ components:
           description: Where the app has the person sent back after they approve it; a loopback address for an app on their own computer.
         access:
           type: string
-          enum: [read, write]
-          x-enum-varnames: [ConnectedAppRead, ConnectedAppWrite]
-          description: read for reading alone; write for reading and writing.
+          enum: [read, write, administer]
+          x-enum-varnames: [ConnectedAppRead, ConnectedAppWrite, ConnectedAppAdminister]
+          description: read for reading alone; write for reading and writing; administer for running the installation too, which only an administrator gives.
         organizationIDs:
           type: array
           description: >-

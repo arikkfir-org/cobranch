@@ -101,6 +101,54 @@ func TestAuthStoreOAuth(t *testing.T) {
 	}
 }
 
+// TestAuthStoreOAuthAccess records each access a person may allow an app, and refuses an app that runs the installation
+// in picked organizations, since running it reaches them all.
+func TestAuthStoreOAuthAccess(t *testing.T) {
+	t.Parallel()
+	s, _ := authStore(t)
+	ctx := context.Background()
+	up := alice(t, s)
+	picked := []uuid.UUID{uuid.New()}
+	tests := []struct {
+		name    string
+		access  auth.OAuthAccess
+		orgIDs  []uuid.UUID
+		refused bool
+	}{
+		{name: "read, in picked organizations", access: auth.OAuthRead, orgIDs: picked},
+		{name: "write, everywhere", access: auth.OAuthWrite},
+		{name: "run the installation", access: auth.OAuthAdminister},
+		{name: "run the installation in picked organizations", access: auth.OAuthAdminister, orgIDs: picked, refused: true},
+		{name: "an access that isn't one", access: "admin", refused: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			requestHash, codeHash := auth.Hash(uuid.NewString()), auth.Hash(uuid.NewString())
+			r := oauthRequestOf(now)
+			if err := s.CreateOAuthRequest(ctx, requestHash, r); err != nil {
+				t.Fatalf("CreateOAuthRequest() = %v", err)
+			}
+			approval := auth.OAuthApproval{PrincipalID: up.Principal.ID, Access: tt.access, OrgIDs: tt.orgIDs}
+			err := s.AllowOAuthRequest(ctx, requestHash, approval, codeHash, now.Add(time.Minute))
+			if (err != nil) != tt.refused {
+				t.Fatalf("AllowOAuthRequest() = %v, want refused %t", err, tt.refused)
+			}
+			if tt.refused {
+				return
+			}
+			access := auth.Hash(uuid.NewString())
+			grant := auth.OAuthGrant{ID: uuid.New(), PrincipalID: up.Principal.ID, Client: r.Client, RedirectURI: r.RedirectURI, Access: tt.access,
+				OrgIDs: tt.orgIDs, Resource: r.Resource, CreatedAt: now}
+			if err := s.TradeOAuthCode(ctx, codeHash, grant, []auth.IssuedOAuthToken{{Hash: access, Kind: auth.OAuthAccessToken, ExpiresAt: now.Add(time.Hour)}}); err != nil {
+				t.Fatalf("TradeOAuthCode() = %v", err)
+			}
+			if token, _, err := s.OAuthToken(ctx, access); err != nil || token.Grant.Access != tt.access || !slices.Equal(token.Grant.OrgIDs, tt.orgIDs) {
+				t.Errorf("OAuthToken() = %+v, %v, want a grant of %s in %v", token.Grant, err, tt.access, tt.orgIDs)
+			}
+		})
+	}
+}
+
 func TestAuthStoreDeleteExpiredOAuth(t *testing.T) {
 	t.Parallel()
 	s, _ := authStore(t)

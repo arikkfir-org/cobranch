@@ -175,11 +175,17 @@ func narrowed(ctx context.Context, principalID uuid.UUID, permissions []string) 
 	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return !slices.Contains(listed, p) })
 }
 
-// oauthNarrowed is what of held an app may use under grant: OAuthReadPermissions alone when its person let it read, and
-// all but managing the installation when they let it write too.
+// oauthNarrowed is what of held an app may use under grant: OAuthReadPermissions alone when its person let it read, all
+// but managing the installation when they let it write too, and all of it when they let it run the installation.
 func oauthNarrowed(grant OAuthGrant, permissions []string) []string {
 	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool {
-		return slices.Contains(oauthWithholds, p) || (grant.Access != OAuthWrite && !slices.Contains(OAuthReadPermissions, p))
+		switch grant.Access {
+		case OAuthAdminister:
+			return false
+		case OAuthWrite:
+			return slices.Contains(oauthWithholds, p)
+		}
+		return !slices.Contains(OAuthReadPermissions, p)
 	})
 }
 

@@ -4,7 +4,7 @@
 import { appHost, onThisComputer } from "./consent.js";
 
 // accessWords are what an app may do, as its access names it.
-export const accessWords = { read: "Read only", write: "Read and write" };
+export const accessWords = { read: "Read only", write: "Read and write", administer: "Read, write and run the installation" };
 
 // appFrom is where a connected app is from: the host of its document, and whether it gets its person's approval on
 // their own computer.

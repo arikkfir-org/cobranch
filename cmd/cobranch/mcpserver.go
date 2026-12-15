@@ -17,8 +17,8 @@ import (
 )
 
 // runMCPServer serves Cobranch to Model Context Protocol clients until ctx ends, at every path but the health
-// endpoints. It is a client of the REST API, which it calls with each caller's own credential, and holds no database
-// and no secret: it is ready as soon as it listens.
+// endpoints. It is a client of the REST API and the Admin API, which it calls with each caller's own credential, and
+// holds no database and no secret: it is ready as soon as it listens.
 func runMCPServer(ctx context.Context, logs io.Writer) error {
 	version := buildinfo.Version()
 	flush, err := telemetry.Setup(ctx, logs, "mcp-server", version)
@@ -31,7 +31,7 @@ func runMCPServer(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("configuring: %w", err)
 	}
 	client := &http.Client{Timeout: restTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
-	api, err := mcpserver.NewHandler(version, cfg.REST.URL, cfg.Git.URL, mcpserver.OAuth{Resource: cfg.Public.URL, AuthServer: cfg.Auth.URL}, client)
+	api, err := mcpserver.NewHandler(version, cfg.REST.URL, cfg.Admin.URL, cfg.Git.URL, mcpserver.OAuth{Resource: cfg.Public.URL, AuthServer: cfg.Auth.URL}, client)
 	if err != nil {
 		return fmt.Errorf("building the tools: %w", err)
 	}
@@ -39,7 +39,7 @@ func runMCPServer(ctx context.Context, logs io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
-	slog.InfoContext(ctx, "Starting the MCP server", "restURL", cfg.REST.String(), "oauth", cfg.Public.URL != nil && cfg.Auth.URL != nil)
+	slog.InfoContext(ctx, "Starting the MCP server", "restURL", cfg.REST.String(), "oauth", cfg.Public.URL != nil && cfg.Auth.URL != nil, "adminTools", cfg.Admin.URL != nil)
 	if err := server.Serve(ctx, ln, server.Handler("/", api, nil), cfg.ShutdownTimeout); err != nil {
 		return fmt.Errorf("serving: %w", err)
 	}
