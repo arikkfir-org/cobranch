@@ -7,8 +7,9 @@ DROP TABLE models;
 -- +goose Down
 
 -- The table as 00050_spend_and_caps.sql made it and later migrations kept it, isolated, closed to visitors and followed.
--- Its rows are the models the organization's agents run on and its default, without prices, as 00050 filled it: what
--- the release before 00122, which reads it, needs to keep its agents running.
+-- Its rows are the models the organization's agents run on and its default, as 00050 filled it, at the catalog's prices
+-- where the catalog holds the model and none where it doesn't: what the release before 00122, which reads it and prices
+-- its tasks' calls from it, needs to keep its agents running and their spend counted.
 CREATE TABLE models (
     org_id uuid NOT NULL,
     provider text NOT NULL,
@@ -32,10 +33,11 @@ CREATE TRIGGER notify_changes AFTER INSERT OR UPDATE OR DELETE ON models
 SELECT isolate_organization('models');
 SELECT close_to_visitors('models');
 
-INSERT INTO models (org_id, provider, model)
-SELECT DISTINCT org_id, provider, model FROM agents WHERE provider IS NOT NULL;
-INSERT INTO models (org_id, provider, model, is_default)
-SELECT o.id, o.default_provider, o.default_model, true FROM organizations o
-JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider
-WHERE o.default_provider IS NOT NULL
-ON CONFLICT (org_id, provider, model) DO UPDATE SET is_default = true;
+INSERT INTO models (org_id, provider, model, input_price, output_price, is_default)
+SELECT m.org_id, m.provider, m.model, coalesce(c.input_price, 0), coalesce(c.output_price, 0),
+    o.default_provider IS NOT DISTINCT FROM m.provider AND o.default_model IS NOT DISTINCT FROM m.model
+FROM (SELECT org_id, provider, model FROM agents WHERE provider IS NOT NULL
+    UNION SELECT o.id, o.default_provider, o.default_model FROM organizations o
+    JOIN model_providers p ON p.org_id = o.id AND p.provider = o.default_provider) m
+JOIN organizations o ON o.id = m.org_id
+LEFT JOIN model_catalog c ON c.provider = m.provider AND c.model = m.model;
