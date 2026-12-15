@@ -49,7 +49,7 @@ Whoever a username names, a file that lists it means exactly that one.
   reads a username says when one no longer resolves.
 - **Shown** on the card that hovering or focusing a principal opens. Every person and agent shows as its avatar (a
   profile picture or an agent's image once they exist, until then a person or bot glyph) and its name, the whole a link
-  to its page (a person's once people have pages, [ENG-414](https://linear.app/arikkfir/issue/ENG-414)). Every API that
+  to its page (a person's is their username's address, `/@username`, [ENG-414](https://linear.app/arikkfir/issue/ENG-414)). Every API that
   returns a principal returns its `username`.
 
 ## Everyone who exists

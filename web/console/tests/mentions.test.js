@@ -13,12 +13,19 @@ test("mentionAt finds the mention being typed before the caret, where the API wo
     { name: "an email address", value: "mail dana@example", want: null },
     { name: "a path", value: "see ./@scope", want: null },
     { name: "inside inline code", value: "run `@x", want: null },
+    { name: "inside inline code being typed", value: "run `some @da", want: null },
+    { name: "after inline code closed", value: "run `x` then @da", want: { start: 13, query: "da" } },
+    { name: "after an escaped backtick", value: "a \\` then @da", want: { start: 10, query: "da" } },
+    { name: "after a backtick an earlier paragraph left open", value: "it`s\n\n@da", want: { start: 6, query: "da" } },
+    { name: "inside a fenced block", value: "```\ncode\n\n@da", want: null },
+    { name: "after a fenced block", value: "```\ncode\n```\n@da", want: { start: 13, query: "da" } },
     { name: "a mention already ended", value: "@dana thanks", want: null },
     { name: "a double @", value: "@@dana", want: null },
     { name: "nothing typed", value: "", want: null },
   ];
   for (const c of cases) assert.deepEqual(mentionAt(c.value, c.value.length), c.want, c.name);
   assert.deepEqual(mentionAt("@da and more", 3), { start: 0, query: "da" }, "the caret inside a word");
+  assert.equal(mentionAt("run `@da` now", 8), null, "the caret inside closed inline code");
 });
 
 test("mentionChoices narrows the organization's agents and people by username or a word of the name", () => {
