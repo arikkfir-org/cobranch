@@ -282,6 +282,9 @@ type EnvironmentStore interface {
 	Environment(ctx context.Context, repoID, id uuid.UUID) (Environment, error)
 	// EnvironmentObjects lists what a live environment holds, in order: repos.ErrNotFound without it.
 	EnvironmentObjects(ctx context.Context, repoID, environmentID uuid.UUID) ([]EnvironmentObject, error)
+	// EnvironmentReleases lists the Helm releases a live environment holds, by namespace and name: repos.ErrNotFound
+	// without it.
+	EnvironmentReleases(ctx context.Context, repoID, environmentID uuid.UUID) ([]EnvironmentRelease, error)
 	// Deliveries lists at most limit of a live environment's deliveries of kinds (every kind when it is empty), newest
 	// first, numbered before before (0 for the newest): repos.ErrNotFound without the environment.
 	Deliveries(ctx context.Context, repoID, environmentID uuid.UUID, kinds []DeliveryKind, before int64, limit int) ([]Delivery, error)
@@ -373,6 +376,30 @@ func (s *Service) EnvironmentObjects(ctx context.Context, v Viewer, repoID, envi
 	list, err := s.store.EnvironmentObjects(ctx, repoID, environmentID)
 	if err != nil {
 		return nil, recordFailure(span, "reading the environment's objects", err)
+	}
+	return list, nil
+}
+
+// EnvironmentReleases lists the Helm releases one of the repository's live environments holds, by namespace and name,
+// with the notes their charts rendered; it takes repo.read. An environment that isn't there is repos.ErrNotFound, and
+// a visitor reads none: notes are what a chart chose to print, which may hold what its values hold.
+func (s *Service) EnvironmentReleases(ctx context.Context, v Viewer, repoID, environmentID uuid.UUID) ([]EnvironmentRelease, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.EnvironmentReleases")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
+		return nil, recordFailure(span, "reading the environment's releases", err)
+	}
+	if _, err := s.store.Environment(ctx, repoID, environmentID); err != nil {
+		return nil, recordFailure(span, "reading the environment's releases", err)
+	}
+	if visiting {
+		return nil, nil // before the store's read, which a visitor's role may not make: their table is closed to visitors
+	}
+	list, err := s.store.EnvironmentReleases(ctx, repoID, environmentID)
+	if err != nil {
+		return nil, recordFailure(span, "reading the environment's releases", err)
 	}
 	return list, nil
 }

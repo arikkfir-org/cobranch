@@ -185,36 +185,44 @@ type releaseStep struct {
 	before                     func(t *testing.T, f *fixture)
 	wantRevision               int
 	wantStatus                 string
+	wantChart, wantNotes       string
 	wantChanges                []string
 	wantGreeting               string
 	wantRevisions, wantObjects int
 }
 
-// TestDeliver installs a release, leaves it as it is while nothing differs, upgrades it when its values change or the
-// cluster drifts from it, says what it would do in a dry run, and uninstalls it, leaving its CRD.
+// TestDeliver says what a dry run of a first install would do, installs a release, leaves it as it is while nothing
+// differs, upgrades it when its values change or the cluster drifts from it, says what it would do in a dry run, and
+// uninstalls it, leaving its CRD.
 func TestDeliver(t *testing.T) {
 	f := newFixture(t)
 	hello, hi := map[string]any{"greeting": "hello"}, map[string]any{"greeting": "hi"}
 	steps := []releaseStep{
-		{name: "the first install", values: hello, wantRevision: 1, wantStatus: "deployed", wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
-		{name: "nothing differs", values: hello, revision: 1, wantRevision: 1, wantStatus: "deployed", wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
-		{name: "a dry run of new values", values: hi, revision: 1, dryRun: true, wantRevision: 1, wantStatus: "deployed",
-			wantChanges: []string{"would be upgraded from revision 1, as its values changed"}, wantGreeting: "hello", wantRevisions: 1},
-		{name: "new values", values: hi, revision: 1, wantRevision: 2, wantStatus: "deployed", wantGreeting: "hi", wantRevisions: 2, wantObjects: 2},
+		{name: "a dry run of the first install", values: hello, dryRun: true, wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be installed, as it isn't installed"}},
+		{name: "the first install", values: hello, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
+		{name: "nothing differs", values: hello, revision: 1, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0",
+			wantNotes: "Installed web.", wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
+		{name: "a dry run of new values", values: hi, revision: 1, dryRun: true, wantRevision: 1, wantStatus: "deployed", wantChart: "web 0.1.0",
+			wantNotes: "Installed web.", wantChanges: []string{"would be upgraded from revision 1, as its values changed"}, wantGreeting: "hello",
+			wantRevisions: 1},
+		{name: "new values", values: hi, revision: 1, wantRevision: 2, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantGreeting: "hi", wantRevisions: 2, wantObjects: 2},
 		{name: "a dry run of its chart's new version", chart: chartAt("web", "0.2.0", ""), values: hi, revision: 2, dryRun: true, wantRevision: 2,
-			wantStatus: "deployed", wantChanges: []string{"would be upgraded from revision 2, as its chart web changed from version 0.1.0 to 0.2.0"},
-			wantGreeting: "hi", wantRevisions: 2},
+			wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be upgraded from revision 2, as its chart web changed from version 0.1.0 to 0.2.0"}, wantGreeting: "hi", wantRevisions: 2},
 		{name: "a dry run of its chart changed without a new version", chart: chartAt("web", "0.1.0", "# edited\n"), values: hi, revision: 2, dryRun: true,
-			wantRevision: 2, wantStatus: "deployed", wantChanges: []string{"would be upgraded from revision 2, as its chart web 0.1.0 changed without a new version"},
-			wantGreeting: "hi", wantRevisions: 2},
+			wantRevision: 2, wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be upgraded from revision 2, as its chart web 0.1.0 changed without a new version"}, wantGreeting: "hi", wantRevisions: 2},
 		{name: "a dry run of another chart", chart: chartAt("site", "1.0.0", ""), values: hi, revision: 2, dryRun: true, wantRevision: 2,
-			wantStatus: "deployed", wantChanges: []string{"would be upgraded from revision 2, as its chart changed from web 0.1.0 to site 1.0.0"},
-			wantGreeting: "hi", wantRevisions: 2},
-		{name: "a hand edit of an object", values: hi, revision: 2, before: handEdit, wantRevision: 3, wantStatus: "deployed", wantGreeting: "hi",
-			wantRevisions: 3, wantObjects: 2},
-		{name: "a dry uninstall", uninstall: true, dryRun: true, wantRevision: 3, wantStatus: "deployed",
+			wantStatus: "deployed", wantChart: "web 0.1.0", wantNotes: "Installed web.",
+			wantChanges: []string{"would be upgraded from revision 2, as its chart changed from web 0.1.0 to site 1.0.0"}, wantGreeting: "hi", wantRevisions: 2},
+		{name: "a hand edit of an object", values: hi, revision: 2, before: handEdit, wantRevision: 3, wantStatus: "deployed",
+			wantChart: "web 0.1.0", wantNotes: "Installed web.", wantGreeting: "hi", wantRevisions: 3, wantObjects: 2},
+		{name: "a dry uninstall", uninstall: true, dryRun: true, wantRevision: 3, wantStatus: "deployed", wantChart: "web 0.1.0",
 			wantChanges: []string{"would be uninstalled, with what Helm owns of the 2 objects it holds"}, wantGreeting: "hi", wantRevisions: 3},
-		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantObjects: 2},
+		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantChart: "web 0.1.0", wantObjects: 2},
 		{name: "an uninstall of nothing", uninstall: true},
 	}
 	for _, s := range steps {
@@ -264,6 +272,9 @@ func (f *fixture) step(t *testing.T, s releaseStep) {
 	if report.Revision != s.wantRevision || report.Status != s.wantStatus || !slices.Equal(report.Changes, s.wantChanges) ||
 		len(report.Objects) != s.wantObjects {
 		t.Errorf("report = %+v, want revision %d, %q, changes %q and %d objects", report, s.wantRevision, s.wantStatus, s.wantChanges, s.wantObjects)
+	}
+	if chart := strings.TrimSpace(report.Chart + " " + report.ChartVersion); chart != s.wantChart || strings.TrimSpace(report.Notes) != s.wantNotes {
+		t.Errorf("report's chart = %q with notes %q, want %q with %q", chart, report.Notes, s.wantChart, s.wantNotes)
 	}
 	if !s.uninstall && (report.ChartDigest != helmrelease.ChartDigest(chrt) || report.ValuesDigest != helmrelease.ValuesDigest(s.values)) {
 		t.Errorf("report's digests = %s and %s, want the chart's and the values'", report.ChartDigest, report.ValuesDigest)

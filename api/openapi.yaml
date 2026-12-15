@@ -9931,6 +9931,50 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/environments/{environment}/releases:
+    get:
+      operationId: listEnvironmentReleases
+      x-visitor: true
+      summary: >-
+        The Helm releases one of the repository's environments holds, by namespace and name, each as the delivery that
+        last installed or upgraded it recorded it, with its chart's notes; takes repo.read. A visitor reads none, since a
+        chart's notes may print what its values hold. With If-None-Match and wait, it waits up to wait seconds for them to
+        change before it answers 304, so a client follows them by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/environmentID"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The environment's releases.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [releases]
+                properties:
+                  releases:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EnvironmentRelease"
+        "304":
+          description: The releases are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/targets:
     get:
       operationId: listDeliveryTargets
@@ -14143,6 +14187,18 @@ components:
           type: string
           maxLength: 32
           description: Helm's status of that revision, such as deployed.
+        chart:
+          type: string
+          maxLength: 1024
+          description: The name of the chart that revision was made from, as its Chart.yaml has it.
+        chartVersion:
+          type: string
+          maxLength: 1024
+          description: The version of that chart, as its Chart.yaml has it.
+        notes:
+          type: string
+          maxLength: 65536
+          description: What Helm rendered from that chart's NOTES.txt for the revision, cut to 64 KiB; empty for a chart without one, and for an uninstall.
         chartDigest:
           type: string
           maxLength: 128
@@ -14412,6 +14468,78 @@ components:
         endedAt:
           type: string
           format: date-time
+        release:
+          $ref: "#/components/schemas/DeliveryRootRelease"
+    DeliveryRootRelease:
+      type: object
+      description: >-
+        The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done;
+        only a Helm root has one. Before its pod reports, and when it ended without reporting, it has only its name,
+        namespace and uninstalled.
+      required: [name, namespace, uninstalled]
+      properties:
+        name:
+          type: string
+          description: The release's name.
+        namespace:
+          type: string
+          description: The namespace Helm keeps the release in.
+        uninstalled:
+          type: boolean
+          description: Whether the delivery uninstalls the release, as its commit no longer declares the root.
+        revision:
+          type: integer
+          description: The revision Helm reached, or for an uninstall or a dry run the one the release was at; absent when there is none.
+        status:
+          type: string
+          description: Helm's status of that revision, such as deployed, failed or uninstalled.
+        chart:
+          type: string
+          description: The name of the chart that revision was made from.
+        chartVersion:
+          type: string
+          description: The version of that chart.
+        notes:
+          type: string
+          description: What Helm rendered from that chart's NOTES.txt for the revision, as Helm stores it with the revision; absent when empty.
+        changes:
+          type: array
+          description: What a dry run found an install, upgrade or uninstall would change; absent when nothing.
+          items:
+            type: string
+    EnvironmentRelease:
+      type: object
+      description: A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it.
+      required: [name, namespace, root, revision, status]
+      properties:
+        name:
+          type: string
+          description: The release's name.
+        namespace:
+          type: string
+          description: The namespace Helm keeps the release in.
+        root:
+          type: string
+          description: The root of /cobranch.yaml that delivers it.
+        revision:
+          type: integer
+          description: The revision the delivery made or found deployed.
+        status:
+          type: string
+          description: Helm's status of that revision, such as deployed; empty for a release recorded before deliveries reported it.
+        chart:
+          type: string
+          description: The name of the chart that revision was made from; absent for a release recorded before deliveries reported it.
+        chartVersion:
+          type: string
+          description: The version of that chart.
+        notes:
+          type: string
+          description: What Helm rendered from that chart's NOTES.txt for the revision; absent when empty.
+        delivery:
+          type: integer
+          format: int64
+          description: The number of the delivery that recorded it; absent once that delivery is gone.
     DeliveryLogs:
       type: object
       required: [logs]

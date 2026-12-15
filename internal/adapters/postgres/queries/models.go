@@ -270,6 +270,10 @@ type EnvironmentRelease struct {
 	ValuesDigest   string
 	TimeoutSeconds int32
 	DeliveryID     *uuid.UUID
+	Status         string
+	Chart          string
+	ChartVersion   string
+	Notes          string
 }
 
 type IDTokenKey struct {

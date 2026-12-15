@@ -115,8 +115,8 @@ func paused(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth
 	}
 }
 
-// withPlans gives withEnvironments' preview its URL and what it renders, production what it holds and a resync, and
-// website its targets, before next's setup; the preview's cluster is website's secret previews-gke.
+// withPlans gives withEnvironments' preview its URL and what it renders, production what it holds, its Helm releases
+// and a resync, and website its targets, before next's setup; the preview's cluster is website's secret previews-gke.
 func withPlans(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
@@ -129,6 +129,9 @@ func withPlans(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *a
 			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Progressing, Message: "Ready: 1/2",
 				Ready: "1/2", CreatedAt: &created, DeliveryNumber: 1},
 			{Version: "v1", Kind: "Service", Namespace: "shop", Name: "api", Health: code.Healthy}}
+		f.codeStore.Releases[productionID] = []code.EnvironmentRelease{
+			{Name: "api", Namespace: "shop", Root: "api", Revision: 3, Status: "deployed", Chart: "api", ChartVersion: "1.2.0", Notes: "Visit the shop.", DeliveryNumber: 1},
+			{Name: "web", Namespace: "shop", Root: "web", Revision: 1}}
 		f.codeStore.Targets[f.website.ID] = []code.Target{{Name: "previews", Branches: []string{"feature/**"}, ClusterSecretID: e.ClusterSecretID,
 			Namespace: "shop-${branch.slug}", URL: "https://${branch.slug}.example.com"}}
 		f.codeStore.AddDelivery(f.website.ID, code.Delivery{EnvironmentID: productionID, Kind: code.Resync, SHA: shaOf("b"),
@@ -157,6 +160,11 @@ func TestEnvironmentPlanQueries(t *testing.T) {
 			want: []string{`"objects":[{"group":"apps","version":"v1","kind":"Deployment","namespace":"shop","name":"api","health":"PROGRESSING",` +
 				`"message":"Ready: 1/2","readiness":"1/2","createdAt":"2026-11-02T07:00:00Z","delivery":1},` +
 				`{"group":"","version":"v1","kind":"Service","namespace":"shop","name":"api","health":"HEALTHY","message":"","readiness":null,"createdAt":null,"delivery":null}]`}},
+		{name: "its Helm releases", viewer: reader,
+			document: repo(production + ` { releases { name namespace root revision status chart chartVersion notes delivery } }`),
+			want: []string{`"releases":[{"name":"api","namespace":"shop","root":"api","revision":3,"status":"deployed","chart":"api","chartVersion":"1.2.0",` +
+				`"notes":"Visit the shop.","delivery":1},{"name":"web","namespace":"shop","root":"web","revision":1,"status":"","chart":null,` +
+				`"chartVersion":null,"notes":null,"delivery":null}]`}},
 		{name: "its deliveries of some kinds", viewer: reader,
 			document: repo(production + ` { commits: deliveries(kinds: [DELIVER, TEARDOWN]) { deliveries { number } } resyncs: deliveries(kinds: [RESYNC]) { deliveries { number kind } } }`),
 			want:     []string{`"commits":{"deliveries":[{"number":2},{"number":1}]}`, `"resyncs":{"deliveries":[{"number":4,"kind":"RESYNC"}]}`}},

@@ -53,6 +53,8 @@ type DeliveryRoot struct {
 	Reason    string
 	StartedAt *time.Time
 	EndedAt   *time.Time
+	// Release is a Helm root's release, nil for another kind of root.
+	Release *DeliveryRelease
 }
 
 // DeliveryLog is the log of one of the containers of a delivery's root's pod, with the values the delivery masks

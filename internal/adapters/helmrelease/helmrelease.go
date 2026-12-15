@@ -37,7 +37,8 @@ var tracer = otel.Tracer("cobranch.dev/internal/adapters/helmrelease")
 // MaxHistory is how many revisions of a release Helm keeps: older ones are deleted as it upgrades.
 const MaxHistory = 10
 
-// maxChangeLength is how long one change a dry run reports may be: the REST API refuses longer ones.
+// maxChangeLength is how long one change a dry run reports may be, and a chart's name or version: the REST API
+// refuses longer ones.
 const maxChangeLength = 1024
 
 // fieldManager sets the field manager Helm applies as, Helm's own, which Helm reads from a variable of its package.
@@ -258,13 +259,17 @@ func (s session) dryRun(ctx context.Context, req Request, last *release.Release,
 	if last == nil || last.Info.Status == rcommon.StatusUninstalled {
 		install := s.install(req, labels)
 		install.DryRunStrategy, install.TakeOwnership = action.DryRunServer, req.Adopt && req.Revision == 0
-		_, err = install.RunWithContext(ctx, chrt, values)
+		var tried any
+		tried, err = install.RunWithContext(ctx, chrt, values)
+		if made, ok := tried.(*release.Release); ok {
+			report = drafted(report, made)
+		}
 		report.Changes = []string{"would be installed, as " + reasons[0]}
 	} else {
 		upgrade := s.newUpgrade(req, labels)
 		upgrade.DryRunStrategy = action.DryRunServer
 		_, err = upgrade.RunWithContext(ctx, req.Name, chrt, values)
-		report.Revision, report.Status = last.Version, string(last.Info.Status)
+		report = described(report, last)
 		report.Changes = changes("would be upgraded from revision "+strconv.Itoa(last.Version)+", as ", reasons)
 	}
 	if err != nil {
@@ -281,18 +286,46 @@ func changes(lead string, reasons []string) []string {
 		if i == 0 {
 			r = lead + r
 		}
-		if len(r) > maxChangeLength {
-			r = strings.ToValidUTF8(r[:maxChangeLength-3], "") + "..."
-		}
-		out = append(out, r)
+		out = append(out, cut(r, maxChangeLength))
 	}
 	return out
 }
 
-// current reports rel, the revision req's release is at: its number, its status, and the objects it holds, its
-// manifest's and its chart's CRDs, which Helm installs once and leaves.
+// described is report with rel's revision and status, the name and version of the chart it was made from, and the
+// notes Helm rendered from that chart's NOTES.txt, each cut to what the REST API takes.
+func described(report code.ReleaseReport, rel *release.Release) code.ReleaseReport {
+	report.Revision = rel.Version
+	if rel.Info != nil {
+		report.Status = string(rel.Info.Status)
+	}
+	return drafted(report, rel)
+}
+
+// drafted is report with the name and version of the chart rel was made from and the notes Helm rendered from its
+// NOTES.txt, each cut to what the REST API takes, and no revision: what a dry run of an install knows, as it makes
+// none.
+func drafted(report code.ReleaseReport, rel *release.Release) code.ReleaseReport {
+	if rel.Info != nil {
+		report.Notes = cut(rel.Info.Notes, code.MaxReleaseNotes)
+	}
+	if rel.Chart != nil && rel.Chart.Metadata != nil {
+		report.Chart, report.ChartVersion = cut(rel.Chart.Metadata.Name, maxChangeLength), cut(rel.Chart.Metadata.Version, maxChangeLength)
+	}
+	return report
+}
+
+// cut is text at most limit bytes long: whole, or its start and "..." in place of the rest.
+func cut(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	return strings.ToValidUTF8(text[:limit-3], "") + "..."
+}
+
+// current reports rel, the revision req's release is at: its number, its status, its chart and notes, and the objects
+// it holds, its manifest's and its chart's CRDs, which Helm installs once and leaves.
 func (s session) current(ctx context.Context, req Request, rel *release.Release, report code.ReleaseReport) (code.ReleaseReport, error) {
-	report.Revision, report.Status = rel.Version, string(rel.Info.Status)
+	report = described(report, rel)
 	if req.DryRun {
 		return report, nil
 	}
@@ -357,7 +390,8 @@ func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseRepor
 	if err != nil || last == nil {
 		return code.ReleaseReport{}, err
 	}
-	report := code.ReleaseReport{Revision: last.Version, Status: string(last.Info.Status)}
+	report := described(code.ReleaseReport{}, last)
+	report.Notes = "" // they tell how to use what is installed, which this removes
 	refs, err := s.refs(ctx, req, last)
 	if err != nil {
 		return code.ReleaseReport{}, err

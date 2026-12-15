@@ -12,11 +12,13 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// The most a report of a Helm release holds: objects in its manifest, and differences a dry run found. A release
-// with more is refused, as a render of more objects would be.
+// The most a report of a Helm release holds: objects in its manifest, differences a dry run found, and bytes of its
+// chart's notes. A release with more objects or differences is refused, as a render of more objects would be; the pod
+// cuts longer notes to MaxReleaseNotes.
 const (
 	MaxReleaseObjects  = 5000
 	MaxReleaseChanges  = 500
+	MaxReleaseNotes    = 64 << 10
 	maxReleaseText     = 1024
 	maxReleaseStatus   = 32
 	maxReleaseDigest   = 128
@@ -33,17 +35,53 @@ type ReleaseObject struct {
 }
 
 // ReleaseReport is what a Helm root's pod reports of its release once Helm is done: the revision it reached and
-// Helm's status of it, the digests of the chart and the merged values it installed, which the controller compares
-// with the next commit's without rendering, the objects its manifest holds, which the delivery's health and
-// inventory follow, and, from a dry run, the differences an upgrade would make.
+// Helm's status of it, the name and version of that revision's chart and the notes Helm rendered from it, the digests
+// of the chart and the merged values it installed, which the controller compares with the next commit's without
+// rendering, the objects its manifest holds, which the delivery's health and inventory follow, and, from a dry run,
+// the differences an upgrade would make.
 type ReleaseReport struct {
 	Root         string
 	Revision     int
 	Status       string
+	Chart        string
+	ChartVersion string
+	Notes        string
 	ChartDigest  string
 	ValuesDigest string
 	Changes      []string
 	Objects      []ReleaseObject
+}
+
+// DeliveryRelease is the Helm release one of a delivery's Helm roots installs, upgrades or uninstalls, with what its
+// pod reported of it once Helm was done, which is empty before then and when its pod ended without reporting.
+type DeliveryRelease struct {
+	Name, Namespace string
+	// Uninstalled is whether the delivery uninstalls it, as its commit no longer declares its root.
+	Uninstalled bool
+	// Revision is the revision it reached, or for an uninstall or a dry run the one it was at; 0 for none.
+	Revision int
+	// Status is Helm's status of that revision, such as deployed, failed or uninstalled.
+	Status string
+	// Chart and ChartVersion name the chart that revision was made from, and Notes are what Helm rendered from its
+	// NOTES.txt, as Helm stores them with the revision.
+	Chart, ChartVersion, Notes string
+	// Changes are what a dry run found an install, upgrade or uninstall would change.
+	Changes []string
+}
+
+// EnvironmentRelease is a Helm release an environment holds, as the delivery that last installed or upgraded it
+// recorded it.
+type EnvironmentRelease struct {
+	Name, Namespace string
+	// Root is the root of /cobranch.yaml that delivers it.
+	Root     string
+	Revision int
+	Status   string
+	// Chart and ChartVersion name the chart that revision was made from, and Notes are what Helm rendered from its
+	// NOTES.txt; empty for a release recorded before deliveries reported them.
+	Chart, ChartVersion, Notes string
+	// DeliveryNumber is the number of the delivery that recorded it; 0 once that delivery is gone.
+	DeliveryNumber int64
 }
 
 // ErrNotRunningRelease is a report of a Helm root for a delivery that runs none now, or not that root.
@@ -85,7 +123,7 @@ func (s *Service) ReportRelease(ctx context.Context, v Viewer, repoID uuid.UUID,
 }
 
 // checkReleaseReport refuses a report the store would not keep as it is: one that names no root, a revision out of
-// range, or more objects, differences or text than a report holds.
+// range, or more objects, differences, notes or text than a report holds.
 func checkReleaseReport(r ReleaseReport) error {
 	switch {
 	case r.Root == "" || len(r.Root) > maxReleaseText:
@@ -94,6 +132,10 @@ func checkReleaseReport(r ReleaseReport) error {
 		return &orgs.ValidationError{Field: "revision", Code: "revision.invalid", Message: "A release's revision is a positive number."}
 	case len(r.Status) > maxReleaseStatus || len(r.ChartDigest) > maxReleaseDigest || len(r.ValuesDigest) > maxReleaseDigest:
 		return &orgs.ValidationError{Field: "status", Code: "status.invalid", Message: "A release's status and digests are short."}
+	case len(r.Chart) > maxReleaseText || len(r.ChartVersion) > maxReleaseText:
+		return &orgs.ValidationError{Field: "chart", Code: "chart.invalid", Message: "A chart's name and version are at most 1024 bytes each."}
+	case len(r.Notes) > MaxReleaseNotes:
+		return &orgs.ValidationError{Field: "notes", Code: "notes.invalid", Message: fmt.Sprintf("A chart's notes are at most %d bytes.", MaxReleaseNotes)}
 	case len(r.Objects) > MaxReleaseObjects:
 		return &orgs.ValidationError{Field: "objects", Code: "objects.invalid", Message: fmt.Sprintf("A release holds at most %d objects.", MaxReleaseObjects)}
 	case len(r.Changes) > MaxReleaseChanges:

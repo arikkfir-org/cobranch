@@ -1,10 +1,12 @@
 import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
+import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
+import { chartOf, notesLines, releaseTone, releaseWord } from "./releases.js";
 import { render } from "./router.js";
 import { follows } from "./state.js";
 
@@ -159,7 +161,7 @@ function tornDown(e, list, live) {
 }
 
 // fact is a Fact row of label and value; code sets the value in Code/Small.
-const fact = (label, value, code) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label),
+export const fact = (label, value, code) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label),
   h("span", { class: "fact-value" + (code ? " environment-code" : "") }, value));
 
 // rendered names what a root renders: its kind, then its directory, or a chart of a chart repository or a registry
@@ -176,7 +178,7 @@ const facts = (e, list, live, visitor) => h("div", { class: "facts environment-f
   e.dryRun ? fact("Mode", "Dry run: deliveries plan and compare, and apply nothing") : null);
 
 // section is a card's Section line: a title and, at its end, what it holds.
-const section = (title, meta, cls) => h("div", { class: "environment-section" + (cls ? " " + cls : "") }, h("h3", {}, title),
+export const section = (title, meta, cls) => h("div", { class: "environment-section" + (cls ? " " + cls : "") }, h("h3", {}, title),
   meta ? h("span", { class: "card-meta" }, meta) : null);
 
 // objectsTable is what e holds, as its last apply recorded it, each with its kind, health, how much of it is ready and
@@ -194,6 +196,38 @@ function objectsTable(objects) {
   return [section("Objects", objects.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "")),
     h("table", { class: "table environment-objects" }, h("thead", {}, h("tr", {}, ["Object", "Kind", "Health", "Ready", "Age"].map((c) => h("th", {}, c)))),
       h("tbody", {}, objects.map(row)))];
+}
+
+// releaseBadge is Helm's status of a release's revision as a Badge/Quiet says it: Deployed, Failed, Pending upgrade.
+export const releaseBadge = (status) => quiet(releaseTone(status), releaseWord(status));
+
+// notesLog is a chart's notes as Log/Line draws them, numbered.
+export const notesLog = (notes) => h("div", { class: "log" }, notesLines(notes).map((line, i) => h("div", { class: "log-line" },
+  h("span", { class: "log-time" }, String(i + 1)), h("span", { class: "log-text" }, line))));
+
+// openNotes opens a release's notes in a dialog (Repository · Environment · Release notes): what Helm rendered from its
+// chart's NOTES.txt for the revision, as Helm stores it.
+function openNotes(r) {
+  const chart = chartOf(r);
+  openDialog({ title: "Notes · " + r.name, body: [h("div", { class: "field-help" }, "NOTES.txt of revision " + r.revision + (chart ? ", chart " + chart : "") + ", as Helm rendered it."),
+    notesLog(r.notes)] }).classList.add("release-dialog");
+}
+
+// releasesTable is the Helm releases e holds, each with its namespace, chart, revision and Helm's status of it, and
+// Notes, which opens what its chart's NOTES.txt rendered; nothing when it holds none.
+function releasesTable(releases) {
+  if (!releases.length) return null;
+  const row = (r) => h("tr", {},
+    h("td", { class: "cell-mono", title: "Root " + r.root + (r.delivery ? ", recorded by #" + r.delivery : "") }, r.name),
+    h("td", { class: "cell-mono", title: r.namespace }, r.namespace),
+    h("td", { class: "cell-muted" }, chartOf(r) || ""),
+    h("td", {}, String(r.revision)),
+    h("td", {}, r.status ? releaseBadge(r.status) : ""),
+    h("td", { class: "environment-release-notes" }, r.notes ? h("button", { class: "btn btn-ghost btn-sm", type: "button", title: "Read the notes of " + r.name + "'s chart",
+      onclick: () => openNotes(r) }, "Notes") : null));
+  return [section("Releases", plural(releases.length, "release")),
+    h("table", { class: "table environment-releases" }, h("thead", {}, h("tr", {}, ["Release", "Namespace", "Chart", "Revision", "Status", ""].map((c) => h("th", {}, c)))),
+      h("tbody", {}, releases.map(row)))];
 }
 
 // deliveryAside is the end of a Delivery row: when it ended and how long it took, why it failed, or what it waits on.
@@ -278,23 +312,30 @@ function actions(ctx, e, list, page) {
 }
 
 // environmentCard is e's card: its target, and its branch on its own page; Open, Sync now or Resume, and its menu;
-// its status; its facts; its objects; and its deliveries, which it follows with ctx.follow(path, tag) as an apply
-// progresses. head is its branch's head, when known, and live whether the branch still is.
+// its status; its facts; its Helm releases, for a member; its objects; and its deliveries, which it follows with
+// ctx.follow(path, tag) as an apply progresses. head is its branch's head, when known, and live whether the branch
+// still is.
 export async function environmentCard(ctx, e, { page = false, head = "", live = true } = {}) {
   const { path, at, follow, orgCan } = ctx;
+  const visitor = !orgCan("org.read");
   const base = path + "/environments/" + e.id;
   const deliveries = base + "/deliveries?" + new URLSearchParams([["kind", "deliver"], ["kind", "teardown"]]);
-  const [objectsAnswer, first] = await Promise.all([readTagged(base + "/objects"), apiPage(deliveries)]);
+  // A visitor reads no releases; releases that can't be read, as from a rest-server of the release before while a
+  // rollout replaces it, leave the section out.
+  const [objectsAnswer, releasesAnswer, first] = await Promise.all([readTagged(base + "/objects"),
+    visitor ? null : readTagged(base + "/releases").catch(() => null), apiPage(deliveries)]);
   follow(base + "/objects", objectsAnswer.tag);
+  if (releasesAnswer) follow(base + "/releases", releasesAnswer.tag);
   follow(deliveries, first.tag);
   const objects = objectsAnswer.data.objects;
+  const releases = releasesAnswer ? releasesAnswer.data.releases : [];
   const list = first.data.deliveries;
   const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon("git-branch"),
     h("a", { class: "environment-branch", href: at.branchPage(e.branch), "data-nav": "" }, e.branch)] : null);
   return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + e.branch },
     h("div", { class: "card-header" }, title, actions(ctx, e, list, page)),
     h("div", { class: "environment-status" }, statusLines(at, e, list, head)),
-    facts(e, list, live, !orgCan("org.read")), objectsTable(objects), deliveriesList(ctx, e, first, live));
+    facts(e, list, live, visitor), releasesTable(releases), objectsTable(objects), deliveriesList(ctx, e, first, live));
 }
 
 // shortStanding is how e stands on the Delivery page's row, from its newest delivery of any kind: its number, linking

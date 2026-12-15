@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -247,6 +248,53 @@ func TestEnvironmentObjects(t *testing.T) {
 			got, err := f.service.EnvironmentObjects(context.Background(), tt.viewer(f), f.repo, id)
 			if !errors.Is(err, tt.wantErr) || len(got) != tt.want {
 				t.Errorf("EnvironmentObjects() = %d objects, %v, want %d, %v", len(got), err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestEnvironmentReleases(t *testing.T) {
+	tests := []struct {
+		name    string
+		viewer  func(*fixture) code.Viewer
+		other   bool
+		public  bool
+		want    []string
+		wantErr error
+	}{
+		{name: "a reader", viewer: func(f *fixture) code.Viewer { return f.max }, want: []string{"api 3 deployed", "web 1 failed"}},
+		{name: "another environment", viewer: func(f *fixture) code.Viewer { return f.max }, other: true, wantErr: repos.ErrNotFound},
+		{name: "a viewer who doesn't read the repository", viewer: func(f *fixture) code.Viewer { return f.nia }, wantErr: repos.ErrNotFound},
+		{name: "a visitor of a public repository reads none", viewer: func(*fixture) code.Viewer { return anonymous }, public: true},
+		{name: "a visitor of another environment", viewer: func(*fixture) code.Viewer { return anonymous }, public: true, other: true,
+			wantErr: repos.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture()
+			if tt.public {
+				f = publicFixture()
+			}
+			env := f.store.AddEnvironment(f.repo, code.Environment{Branch: "main", Namespace: "website"})
+			f.store.Releases[env.ID] = []code.EnvironmentRelease{
+				{Name: "api", Namespace: "website", Root: "api", Revision: 3, Status: "deployed", Chart: "api", ChartVersion: "1.2.0",
+					Notes: "Visit https://api.example.com", DeliveryNumber: 4},
+				{Name: "web", Namespace: "website", Root: "web", Revision: 1, Status: "failed", Chart: "web", ChartVersion: "0.1.0", DeliveryNumber: 2}}
+			id := env.ID
+			if tt.other {
+				id = uuid.New()
+			}
+			ctx := context.Background()
+			if tt.public {
+				ctx = auth.AsVisitor(ctx) // as the APIs serve a visitor, whose role reads no releases
+			}
+			got, err := f.service.EnvironmentReleases(ctx, tt.viewer(f), f.repo, id)
+			var names []string
+			for _, r := range got {
+				names = append(names, fmt.Sprintf("%s %d %s", r.Name, r.Revision, r.Status))
+			}
+			if !errors.Is(err, tt.wantErr) || !slices.Equal(names, tt.want) {
+				t.Errorf("EnvironmentReleases() = %q, %v, want %q, %v", names, err, tt.want, tt.wantErr)
 			}
 		})
 	}

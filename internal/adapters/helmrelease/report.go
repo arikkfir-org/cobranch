@@ -30,6 +30,9 @@ type releaseReport struct {
 	Root         string          `json:"root"`
 	Revision     int             `json:"revision"`
 	Status       string          `json:"status,omitempty"`
+	Chart        string          `json:"chart,omitempty"`
+	ChartVersion string          `json:"chartVersion,omitempty"`
+	Notes        string          `json:"notes,omitempty"`
 	ChartDigest  string          `json:"chartDigest,omitempty"`
 	ValuesDigest string          `json:"valuesDigest,omitempty"`
 	Changes      []string        `json:"changes"`
@@ -48,8 +51,9 @@ type releaseObject struct {
 // Report posts report, again while the server can't be reached or answers that it failed, and fails with the
 // server's problem when it refuses it.
 func (r Reporter) Report(ctx context.Context, report code.ReleaseReport) error {
-	in := releaseReport{Root: report.Root, Revision: report.Revision, Status: report.Status, ChartDigest: report.ChartDigest,
-		ValuesDigest: report.ValuesDigest, Changes: append([]string{}, report.Changes...), Objects: make([]releaseObject, 0, len(report.Objects))}
+	in := releaseReport{Root: report.Root, Revision: report.Revision, Status: report.Status, Chart: report.Chart,
+		ChartVersion: report.ChartVersion, Notes: report.Notes, ChartDigest: report.ChartDigest, ValuesDigest: report.ValuesDigest,
+		Changes: append([]string{}, report.Changes...), Objects: make([]releaseObject, 0, len(report.Objects))}
 	for _, o := range report.Objects {
 		in.Objects = append(in.Objects, releaseObject(o))
 	}

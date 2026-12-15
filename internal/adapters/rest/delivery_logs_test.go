@@ -23,7 +23,12 @@ func withRoots(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 			Reason: "Terraform failed: terraform plan exited 1: denied", StartedAt: &started, EndedAt: &started}
 		f.codeStore.RootList[first.ID] = []code.DeliveryRoot{network,
 			{ID: uuid.New(), OrgID: f.acme.ID, Name: "app", Kind: code.RootKubernetes, DependsOn: []string{"network"}, State: code.RootSkipped,
-				Reason: "it depends on root network, which didn't succeed"}}
+				Reason: "it depends on root network, which didn't succeed"},
+			{ID: uuid.New(), OrgID: f.acme.ID, Name: "web", Kind: code.RootHelm, State: code.RootSucceeded, StartedAt: &started, EndedAt: &started,
+				Release: &code.DeliveryRelease{Name: "web", Namespace: "shop", Revision: 2, Status: "deployed", Chart: "web", ChartVersion: "0.1.0",
+					Changes: []string{"Deployment shop/web"}}},
+			{ID: uuid.New(), OrgID: f.acme.ID, Name: "old", Kind: code.RootHelm, State: code.RootWaiting,
+				Release: &code.DeliveryRelease{Name: "old", Namespace: "shop", Uninstalled: true}}}
 		f.code.WithRunLogs(logArchive{network.ID: {"terraform": []byte("Planning\n\x1b[31mError: \x1b[0mdenied \xff\n"), "cobranch-checkout": []byte("checked out\n")}}, nil, 0)
 		if viewer == nil {
 			return nil
@@ -37,11 +42,19 @@ func TestDeliveryRootsAPI(t *testing.T) {
 		{name: "a Reader reads a delivery's roots, in the order planned", viewer: withRoots(maxReading), method: http.MethodGet,
 			path: fixed(deliveriesPath + "/1/roots"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[DeliveryRoots](t, body).Roots
-				if len(got) != 2 || got[0].Name != "network" || got[0].Kind != "terraform" || got[0].State != "failed" ||
+				if len(got) != 4 || got[0].Release != nil || got[1].Release != nil || got[0].Name != "network" || got[0].Kind != "terraform" || got[0].State != "failed" ||
 					got[0].Reason != "Terraform failed: terraform plan exited 1: denied" || got[0].DependsOn == nil || len(got[0].DependsOn) != 0 ||
 					got[0].StartedAt == nil || got[0].EndedAt == nil || got[1].Name != "app" || got[1].Kind != "kubernetes" || got[1].State != "skipped" ||
 					len(got[1].DependsOn) != 1 || got[1].DependsOn[0] != "network" || got[1].StartedAt != nil {
-					t.Errorf("roots = %s", body)
+					t.Fatalf("roots = %s", body)
+				}
+				if w := got[2].Release; w == nil || w.Name != "web" || w.Namespace != "shop" || w.Uninstalled || w.Revision == nil || *w.Revision != 2 ||
+					w.Status == nil || *w.Status != "deployed" || w.Chart == nil || *w.Chart != "web" || w.ChartVersion == nil || *w.ChartVersion != "0.1.0" ||
+					w.Notes != nil || w.Changes == nil || len(*w.Changes) != 1 {
+					t.Errorf("web's release = %+v", w)
+				}
+				if o := got[3].Release; o == nil || !o.Uninstalled || o.Revision != nil || o.Status != nil || o.Chart != nil || o.Changes != nil {
+					t.Errorf("old's release = %+v, want uninstalled and nothing reported", o)
 				}
 			}},
 		{name: "none of a delivery that planned none", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/2/roots"),

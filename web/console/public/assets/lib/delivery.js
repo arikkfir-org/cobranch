@@ -2,11 +2,12 @@ import { ansiLines, plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
 import { capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
-import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
+import { deliveryGlyphs, dryBadge, emptyCentred, ended, fact, notesLog, releaseBadge, section, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { logText } from "./logtext.js";
 import { principal } from "./principal.js";
+import { changesSentence, chartOf, releaseNoteText } from "./releases.js";
 import { render } from "./router.js";
 import { duration } from "./runs.js";
 import { config, follows } from "./state.js";
@@ -128,7 +129,30 @@ function deliveryBody(path, view, visitor, select) {
   const rows = roots.map((r) => rootRow(r, r === picked, () => select(r.name)));
   const card = h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Roots"),
     d.startedAt ? h("span", { class: "card-meta" }, took(d.startedAt, d.endedAt)) : null), h("nav", { "aria-label": "Roots" }, rows));
-  return [h("div", { class: "run-columns" }, card, rootLog(path, d, picked, logs))];
+  const log = rootLog(path, d, picked, logs);
+  return [h("div", { class: "run-columns" }, card, picked.release ? h("div", { class: "delivery-root" }, releaseCard(d, picked), log) : log)];
+}
+
+// releaseCard is a Helm root's Release card above its log (Delivery · Helm release): Helm's status of the revision and
+// its number, the release's name, namespace and chart, what a dry run would change, and the notes Helm rendered from
+// the chart's NOTES.txt; or, until its pod reports, why it shows no more.
+function releaseCard(d, r) {
+  const rel = r.release;
+  const changes = rel.changes || [];
+  const chart = chartOf(rel);
+  return h("section", { class: "card delivery-release" },
+    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Release", rel.status ? releaseBadge(rel.status) : null),
+      rel.revision ? h("span", { class: "card-meta" }, "revision " + rel.revision) : null),
+    h("div", { class: "facts" }, fact("Name", rel.name, true), fact("Namespace", rel.namespace, true), chart ? fact("Chart", chart, true) : null,
+      changes.length ? fact("Would change", changesSentence(changes)) : null),
+    rel.notes ? [section("Notes", rel.revision ? "NOTES.txt of revision " + rel.revision : "NOTES.txt as an install would render it"), notesLog(rel.notes)]
+      : releaseNote(d, r));
+}
+
+// releaseNote is the note a Helm root's release card ends with when its release shows no notes, where that needs saying.
+function releaseNote(d, r) {
+  const text = releaseNoteText(r.release, r.state, ended(d));
+  return text ? h("p", { class: "card-body card-note" }, text) : null;
 }
 
 // noRoots is the Empty state of a delivery with no roots to show: it hasn't planned them yet, or it ended without any,
