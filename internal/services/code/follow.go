@@ -171,6 +171,20 @@ func (s *Service) FollowEnvironmentObjects(ctx context.Context, v Viewer, repoID
 	return list, recordFailure(span, "following the environment's objects", err)
 }
 
+// FollowEnvironmentReleases sends the Helm releases one of the repository's environments holds, as EnvironmentReleases
+// lists them, at once, then again each time they change (a delivery records one), until ctx ends or a read fails, and
+// then closes the channel. An environment's card follows them.
+func (s *Service) FollowEnvironmentReleases(ctx context.Context, v Viewer, repoID, environmentID uuid.UUID) (<-chan []EnvironmentRelease, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.FollowEnvironmentReleases")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
+	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]EnvironmentRelease, error) {
+		list, err := s.EnvironmentReleases(ctx, v, repoID, environmentID)
+		return list, gone(err)
+	}, repoID)
+	return list, recordFailure(span, "following the environment's releases", err)
+}
+
 // FollowDeliveryTargets sends the targets the repository's default branch declares, as DeliveryTargets lists them, at
 // once, then again each time they change (a push to it), until ctx ends or a read fails, and then closes the channel.
 // The Delivery page follows them.

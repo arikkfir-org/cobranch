@@ -255,8 +255,8 @@ func (s store) Releases(_ context.Context, environmentID uuid.UUID) ([]deliverer
 func (s store) RecordRelease(_ context.Context, rootID uuid.UUID, _ deliverer.Environment, r deliverer.Release, held, left []deliverer.Object) error {
 	root := s.root(rootID)
 	root.State, root.Reason = deliverer.RootSucceeded, ""
-	s.log("recorded release %s at revision %d of %s and %s, holding %q, letting go of %q", r, r.Revision, r.ChartDigest, r.ValuesDigest,
-		inventory(held), inventory(left))
+	s.log("recorded release %s at revision %d (%s, chart %s %s, notes %q) of %s and %s, holding %q, letting go of %q", r, r.Revision, r.Status,
+		r.Chart, r.ChartVersion, r.Notes, r.ChartDigest, r.ValuesDigest, inventory(held), inventory(left))
 	return nil
 }
 

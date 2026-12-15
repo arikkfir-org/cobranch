@@ -642,7 +642,7 @@ func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUI
 }
 
 const environmentReleases = `-- name: EnvironmentReleases :many
-SELECT environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds, delivery_id FROM environment_releases WHERE environment_id = $1 ORDER BY namespace, name
+SELECT environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds, delivery_id, status, chart, chart_version, notes FROM environment_releases WHERE environment_id = $1 ORDER BY namespace, name
 `
 
 // EnvironmentReleases lists the Helm releases an environment holds.
@@ -666,6 +666,10 @@ func (q *Queries) EnvironmentReleases(ctx context.Context, environmentID uuid.UU
 			&i.ValuesDigest,
 			&i.TimeoutSeconds,
 			&i.DeliveryID,
+			&i.Status,
+			&i.Chart,
+			&i.ChartVersion,
+			&i.Notes,
 		); err != nil {
 			return nil, err
 		}
@@ -1594,10 +1598,12 @@ func (q *Queries) TouchDeliveryToken(ctx context.Context, usedAt time.Time, deli
 }
 
 const upsertEnvironmentRelease = `-- name: UpsertEnvironmentRelease :exec
-INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds,
-    delivery_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, status, chart, chart_version, notes,
+    chart_digest, values_digest, timeout_seconds, delivery_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+    $12, $13, $14)
 ON CONFLICT (environment_id, namespace, name) DO UPDATE SET root = excluded.root, revision = excluded.revision,
+    status = excluded.status, chart = excluded.chart, chart_version = excluded.chart_version, notes = excluded.notes,
     chart_digest = excluded.chart_digest, values_digest = excluded.values_digest, timeout_seconds = excluded.timeout_seconds,
     delivery_id = excluded.delivery_id
 `
@@ -1609,6 +1615,10 @@ type UpsertEnvironmentReleaseParams struct {
 	Name           string
 	Root           string
 	Revision       int32
+	Status         string
+	Chart          string
+	ChartVersion   string
+	Notes          string
 	ChartDigest    string
 	ValuesDigest   string
 	TimeoutSeconds int32
@@ -1624,6 +1634,10 @@ func (q *Queries) UpsertEnvironmentRelease(ctx context.Context, arg UpsertEnviro
 		arg.Name,
 		arg.Root,
 		arg.Revision,
+		arg.Status,
+		arg.Chart,
+		arg.ChartVersion,
+		arg.Notes,
 		arg.ChartDigest,
 		arg.ValuesDigest,
 		arg.TimeoutSeconds,

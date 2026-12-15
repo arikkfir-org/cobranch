@@ -282,7 +282,7 @@ flowchart LR
   L --> C{"Does the release differ?<br/>missing, not deployed, another<br/>revision, chart or values,<br/>objects changed by hand"}
   C -- no --> N["Nothing: no new revision"]
   C -- yes --> U["Helm's upgrade --install,<br/>through the cluster route,<br/>as the environment's identity"]
-  U --> R["Reports the revision, the digests<br/>of its chart and values, its objects"]
+  U --> R["Reports the revision, its chart<br/>and notes, the digests of its<br/>chart and values, its objects"]
   N --> R
   R --> K["The controller records the release<br/>and follows its objects' health"]
 ```
@@ -358,6 +358,13 @@ delivery:
   them; `helm test` isn't run.
 - **A file that declares targets** keeps working: each of its Helm roots is a release of its own, the root named by its
   place in the list, one after another, and its other roots render together after them, as one root.
+- **The Console shows the release** ([ENG-430](https://linear.app/arikkfir/issue/ENG-430)): a Helm root on its
+  delivery's page, and each release on its environment's card, with its name and namespace, revision, Helm's status,
+  the chart and version it was made from, and the notes Helm rendered from the chart's `NOTES.txt`, or what a dry run
+  would change. The pod reports them with the revision, the notes cut to 64 KiB, and the environment keeps them with
+  the release. Notes are kept as Helm rendered them and read by whoever may read the environment's deliveries, members
+  but never visitors, as `helm status` shows them to whoever may read the release: a chart whose notes print a secret
+  its values hold shows it to them.
 
 ## A delivery's life
 
@@ -629,6 +636,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | --- | --- | --- |
 | `GET /environments`, `GET /environments/{id}` | `Repository.environments`, `Branch.environments` | `repo.read` |
 | `GET /environments/{id}/objects`, `/deliveries` | `Environment.objects`, `Environment.deliveries` | `repo.read` |
+| `GET /environments/{id}/releases` | `Environment.releases` | `repo.read`; a visitor reads none |
 | `GET /archived-branches/{id}/deliveries` | `Repository.archivedBranchDeliveries` | `repo.read` |
 | `GET /targets` | `Repository.deliveryTargets` | `repo.read` |
 | `GET /deliveries/{n}`, `/manifests` | `Repository.delivery`, `Delivery.manifests` | `repo.read` |
@@ -648,8 +656,9 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   declares them, their variables unexpanded, and `/deliveries?kind=deliver&kind=teardown` leaves the resyncs out. A
   delivery carries its commit's subject, which the Console lists it by.
 - **An environment's card** is the same on its page and on its branch's Environment tab: its health and how it stands,
-  what its newest delivery says and its URL; its cluster, namespace, renders and when it is torn down; its objects
-  with their health, readiness and age; its deliveries of commits and teardowns, each with its commit's subject, and
+  what its newest delivery says and its URL; its cluster, namespace, renders and when it is torn down; its Helm
+  releases, each with its namespace, chart and version, revision and status, and Notes, which opens the chart's notes,
+  for members; its objects with their health, readiness and age; its deliveries of commits and teardowns, each with its commit's subject, and
   Start on a waiting one; and Open, Sync now (a redelivery), or Resume while it is paused, with Pause in its menu. Its
   badge says its state, Synced, Drift, Error or Paused, and its line when a failed delivery is tried again. A render's
   manifests stay in the APIs. An environment in dry mode says Dry run beside its state and in its facts, and so does
@@ -658,7 +667,9 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 - **A delivery's page** opens from its number: its target, number and state, Dry run when it applied nothing, its
   branch, commit and what queued it, and a banner that says why it failed, and when its environment tries again, or
   what a dry run found. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
-  one selected, numbered, with Raw to open it as text; the root that failed is the one shown. A root's log is read
+  one selected, numbered, with Raw to open it as text; the root that failed is the one shown. A Helm root shows its
+  release above its log: its status and revision, name, namespace and chart, and the chart's notes, or what a dry run
+  would change, or, while Helm is at work and when it ended without a report, why there is nothing yet. A root's log is read
   from its pod while it runs and from the object store once it ended, and drawn as a run's log is: its colours and
   emphasis as its escape sequences say, which Raw keeps as written.
   Members read roots and logs; a visitor reads neither.

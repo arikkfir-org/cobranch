@@ -53,6 +53,7 @@ type Code interface {
 	Environments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.Environment, error)
 	Environment(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Environment, error)
 	EnvironmentObjects(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentObject, error)
+	EnvironmentReleases(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error)
 	DeliveryTargets(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.DeliveryTarget, error)
 	Deliveries(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID, kinds []code.DeliveryKind, before int64,
 		limit int) (code.DeliveryPage, error)

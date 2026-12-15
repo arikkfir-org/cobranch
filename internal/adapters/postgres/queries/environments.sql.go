@@ -336,25 +336,31 @@ func (q *Queries) DeliveryForUpdate(ctx context.Context, repoID uuid.UUID, numbe
 }
 
 const deliveryRootsByNumber = `-- name: DeliveryRootsByNumber :many
-SELECT r.id, r.org_id, r.name, r.kind, r.depends_on, r.state, r.reason, r.started_at, r.ended_at
+SELECT r.id, r.org_id, r.name, r.kind, r.depends_on, r.state, r.reason, r.started_at, r.ended_at, r.release_name, r.release_namespace,
+    r.dropped, (r.report - 'objects')::jsonb AS report
 FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
 WHERE d.repo_id = $1 AND d.number = $2
 ORDER BY r.position
 `
 
 type DeliveryRootsByNumberRow struct {
-	ID        uuid.UUID
-	OrgID     uuid.UUID
-	Name      string
-	Kind      string
-	DependsOn []string
-	State     string
-	Reason    string
-	StartedAt *time.Time
-	EndedAt   *time.Time
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	Name             string
+	Kind             string
+	DependsOn        []string
+	State            string
+	Reason           string
+	StartedAt        *time.Time
+	EndedAt          *time.Time
+	ReleaseName      *string
+	ReleaseNamespace *string
+	Dropped          bool
+	Report           []byte
 }
 
-// DeliveryRootsByNumber lists the roots of a repository's delivery, in the order it planned them.
+// DeliveryRootsByNumber lists the roots of a repository's delivery, in the order it planned them, each Helm root with
+// its release and what its pod reported of it, but the objects.
 func (q *Queries) DeliveryRootsByNumber(ctx context.Context, repoID uuid.UUID, number int64) ([]DeliveryRootsByNumberRow, error) {
 	rows, err := q.db.Query(ctx, deliveryRootsByNumber, repoID, number)
 	if err != nil {
@@ -374,6 +380,10 @@ func (q *Queries) DeliveryRootsByNumber(ctx context.Context, repoID uuid.UUID, n
 			&i.Reason,
 			&i.StartedAt,
 			&i.EndedAt,
+			&i.ReleaseName,
+			&i.ReleaseNamespace,
+			&i.Dropped,
+			&i.Report,
 		); err != nil {
 			return nil, err
 		}
@@ -1069,6 +1079,57 @@ func (q *Queries) NextDeliveryNumber(ctx context.Context, repoID uuid.UUID) (int
 	var last int64
 	err := row.Scan(&last)
 	return last, err
+}
+
+const releasesOf = `-- name: ReleasesOf :many
+SELECT e.name, e.namespace, e.root, e.revision, e.status, e.chart, e.chart_version, e.notes, d.number AS delivery_number
+FROM environment_releases e LEFT JOIN deliveries d ON d.id = e.delivery_id
+WHERE e.environment_id = $1
+ORDER BY e.namespace, e.name
+`
+
+type ReleasesOfRow struct {
+	Name           string
+	Namespace      string
+	Root           string
+	Revision       int32
+	Status         string
+	Chart          string
+	ChartVersion   string
+	Notes          string
+	DeliveryNumber *int64
+}
+
+// ReleasesOf lists the Helm releases an environment holds, each with the number of the delivery that last installed
+// or upgraded it.
+func (q *Queries) ReleasesOf(ctx context.Context, environmentID uuid.UUID) ([]ReleasesOfRow, error) {
+	rows, err := q.db.Query(ctx, releasesOf, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReleasesOfRow
+	for rows.Next() {
+		var i ReleasesOfRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Namespace,
+			&i.Root,
+			&i.Revision,
+			&i.Status,
+			&i.Chart,
+			&i.ChartVersion,
+			&i.Notes,
+			&i.DeliveryNumber,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setDriftIntervals = `-- name: SetDriftIntervals :exec

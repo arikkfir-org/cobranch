@@ -56,6 +56,8 @@ type Store struct {
 	Objects  map[uuid.UUID][]code.EnvironmentObject
 	Targets  map[uuid.UUID][]code.Target
 	Clusters []code.ClusterSecret
+	// Releases holds the Helm releases each environment holds.
+	Releases map[uuid.UUID][]code.EnvironmentRelease
 	// Renders holds the renders kept, by delivery ID.
 	Renders map[uuid.UUID][]byte
 	// RootNames holds the names of the roots each delivery runs, and RootRenders their renders kept, by delivery ID
@@ -116,6 +118,7 @@ func NewStore() *Store {
 		RootList:           map[uuid.UUID][]code.DeliveryRoot{},
 		TerraformReports:   map[uuid.UUID][]code.TerraformRootReport{},
 		TerraformRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
+		Releases:       map[uuid.UUID][]code.EnvironmentRelease{},
 		ReleaseReports: map[uuid.UUID][]code.ReleaseReport{}, HelmRootNames: map[uuid.UUID][]string{},
 		Targets: map[uuid.UUID][]code.Target{},
 		Defined: map[uuid.UUID]map[string][]jobs.Job{}, ActivityList: map[uuid.UUID][]code.Activity{}, Viewed: map[string][]code.ViewedFile{},

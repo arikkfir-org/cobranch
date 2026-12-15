@@ -11,15 +11,17 @@ import (
 )
 
 // Release is a Helm release: its name and namespace, the root that delivers it, and, for one an environment holds,
-// the revision a delivery last made or found deployed, the digests of the chart and the merged values it was made
-// with, and how long Helm waits for it
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases").
+// the revision a delivery last made or found deployed, Helm's status of it, the name and version of its chart and the
+// notes Helm rendered from it, the digests of the chart and the merged values it was made with, and how long Helm
+// waits for it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases").
 type Release struct {
-	Root                      string
-	Name, Namespace           string
-	Revision                  int
-	ChartDigest, ValuesDigest string
-	Timeout                   time.Duration
+	Root                       string
+	Name, Namespace            string
+	Revision                   int
+	Status                     string
+	Chart, ChartVersion, Notes string
+	ChartDigest, ValuesDigest  string
+	Timeout                    time.Duration
 }
 
 // String names the release as Helm's commands do, its name in its namespace.
@@ -31,14 +33,16 @@ func (r Release) same(other Release) bool {
 }
 
 // ReleaseReport is what a Helm root's pod reports of its release: the revision it is at, 0 when there is none, its
-// status, the digests of its chart and merged values, what a dry run would change, empty when nothing, and the
-// objects its manifest holds, or for an uninstall those it let go.
+// status, the name and version of its chart and the notes Helm rendered from it, the digests of its chart and merged
+// values, what a dry run would change, empty when nothing, and the objects its manifest holds, or for an uninstall
+// those it let go.
 type ReleaseReport struct {
-	Revision                  int
-	Status                    string
-	ChartDigest, ValuesDigest string
-	Changes                   []string
-	Objects                   []Object
+	Revision                   int
+	Status                     string
+	Chart, ChartVersion, Notes string
+	ChartDigest, ValuesDigest  string
+	Changes                    []string
+	Objects                    []Object
 }
 
 // The variables of a Helm root's pod, which config.Release reads, beside the token and the checkout's.
@@ -197,7 +201,8 @@ func (s *Service) recordRelease(ctx context.Context, d Delivery, root *Root) (st
 		}
 	}
 	r := root.Release
-	r.Revision, r.ChartDigest, r.ValuesDigest = root.Report.Revision, root.Report.ChartDigest, root.Report.ValuesDigest
+	r.Revision, r.Status, r.ChartDigest, r.ValuesDigest = root.Report.Revision, root.Report.Status, root.Report.ChartDigest, root.Report.ValuesDigest
+	r.Chart, r.ChartVersion, r.Notes = root.Report.Chart, root.Report.ChartVersion, root.Report.Notes
 	if err := s.store.RecordRelease(ctx, root.ID, env, r, held, left); err != nil {
 		return "", fmt.Errorf("recording delivery %s's release %s: %w", d.ID, root.Release, err)
 	}

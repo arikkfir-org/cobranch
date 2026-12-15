@@ -129,6 +129,14 @@ func (s *Store) EnvironmentObjects(ctx context.Context, repoID, environmentID uu
 	return s.Objects[environmentID], nil
 }
 
+// EnvironmentReleases lists the Helm releases an environment holds, as code.Store does.
+func (s *Store) EnvironmentReleases(ctx context.Context, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error) {
+	if _, err := s.Environment(ctx, repoID, environmentID); err != nil {
+		return nil, err
+	}
+	return s.Releases[environmentID], nil
+}
+
 // DeliveryTargets lists the repository's default branch's targets, as code.Store does.
 func (s *Store) DeliveryTargets(_ context.Context, repoID uuid.UUID) ([]code.Target, error) {
 	if s.Fail != nil {

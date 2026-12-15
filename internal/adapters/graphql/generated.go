@@ -527,8 +527,21 @@ type ComplexityRoot struct {
 		Kind      func(childComplexity int) int
 		Name      func(childComplexity int) int
 		Reason    func(childComplexity int) int
+		Release   func(childComplexity int) int
 		StartedAt func(childComplexity int) int
 		State     func(childComplexity int) int
+	}
+
+	DeliveryRootRelease struct {
+		Changes      func(childComplexity int) int
+		Chart        func(childComplexity int) int
+		ChartVersion func(childComplexity int) int
+		Name         func(childComplexity int) int
+		Namespace    func(childComplexity int) int
+		Notes        func(childComplexity int) int
+		Revision     func(childComplexity int) int
+		Status       func(childComplexity int) int
+		Uninstalled  func(childComplexity int) int
 	}
 
 	DeliveryTarget struct {
@@ -592,6 +605,7 @@ type ComplexityRoot struct {
 		Objects         func(childComplexity int) int
 		ObservedAt      func(childComplexity int) int
 		Paused          func(childComplexity int) int
+		Releases        func(childComplexity int) int
 		Renders         func(childComplexity int) int
 		RetryAt         func(childComplexity int) int
 		Revision        func(childComplexity int) int
@@ -614,6 +628,18 @@ type ComplexityRoot struct {
 		Namespace func(childComplexity int) int
 		Readiness func(childComplexity int) int
 		Version   func(childComplexity int) int
+	}
+
+	EnvironmentRelease struct {
+		Chart        func(childComplexity int) int
+		ChartVersion func(childComplexity int) int
+		Delivery     func(childComplexity int) int
+		Name         func(childComplexity int) int
+		Namespace    func(childComplexity int) int
+		Notes        func(childComplexity int) int
+		Revision     func(childComplexity int) int
+		Root         func(childComplexity int) int
+		Status       func(childComplexity int) int
 	}
 
 	File struct {
@@ -1886,6 +1912,7 @@ type BranchResolver interface {
 }
 type EnvironmentResolver interface {
 	Objects(ctx context.Context, obj *Environment) ([]*EnvironmentObject, error)
+	Releases(ctx context.Context, obj *Environment) ([]*EnvironmentRelease, error)
 
 	Deliveries(ctx context.Context, obj *Environment, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error)
 }
@@ -4214,6 +4241,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryRoot.Reason(childComplexity), true
+	case "DeliveryRoot.release":
+		if e.ComplexityRoot.DeliveryRoot.Release == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.Release(childComplexity), true
 	case "DeliveryRoot.startedAt":
 		if e.ComplexityRoot.DeliveryRoot.StartedAt == nil {
 			break
@@ -4226,6 +4259,61 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryRoot.State(childComplexity), true
+
+	case "DeliveryRootRelease.changes":
+		if e.ComplexityRoot.DeliveryRootRelease.Changes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Changes(childComplexity), true
+	case "DeliveryRootRelease.chart":
+		if e.ComplexityRoot.DeliveryRootRelease.Chart == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Chart(childComplexity), true
+	case "DeliveryRootRelease.chartVersion":
+		if e.ComplexityRoot.DeliveryRootRelease.ChartVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.ChartVersion(childComplexity), true
+	case "DeliveryRootRelease.name":
+		if e.ComplexityRoot.DeliveryRootRelease.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Name(childComplexity), true
+	case "DeliveryRootRelease.namespace":
+		if e.ComplexityRoot.DeliveryRootRelease.Namespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Namespace(childComplexity), true
+	case "DeliveryRootRelease.notes":
+		if e.ComplexityRoot.DeliveryRootRelease.Notes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Notes(childComplexity), true
+	case "DeliveryRootRelease.revision":
+		if e.ComplexityRoot.DeliveryRootRelease.Revision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Revision(childComplexity), true
+	case "DeliveryRootRelease.status":
+		if e.ComplexityRoot.DeliveryRootRelease.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Status(childComplexity), true
+	case "DeliveryRootRelease.uninstalled":
+		if e.ComplexityRoot.DeliveryRootRelease.Uninstalled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootRelease.Uninstalled(childComplexity), true
 
 	case "DeliveryTarget.branches":
 		if e.ComplexityRoot.DeliveryTarget.Branches == nil {
@@ -4490,6 +4578,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Environment.Paused(childComplexity), true
+	case "Environment.releases":
+		if e.ComplexityRoot.Environment.Releases == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.Releases(childComplexity), true
 	case "Environment.renders":
 		if e.ComplexityRoot.Environment.Renders == nil {
 			break
@@ -4605,6 +4699,61 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.EnvironmentObject.Version(childComplexity), true
+
+	case "EnvironmentRelease.chart":
+		if e.ComplexityRoot.EnvironmentRelease.Chart == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Chart(childComplexity), true
+	case "EnvironmentRelease.chartVersion":
+		if e.ComplexityRoot.EnvironmentRelease.ChartVersion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.ChartVersion(childComplexity), true
+	case "EnvironmentRelease.delivery":
+		if e.ComplexityRoot.EnvironmentRelease.Delivery == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Delivery(childComplexity), true
+	case "EnvironmentRelease.name":
+		if e.ComplexityRoot.EnvironmentRelease.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Name(childComplexity), true
+	case "EnvironmentRelease.namespace":
+		if e.ComplexityRoot.EnvironmentRelease.Namespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Namespace(childComplexity), true
+	case "EnvironmentRelease.notes":
+		if e.ComplexityRoot.EnvironmentRelease.Notes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Notes(childComplexity), true
+	case "EnvironmentRelease.revision":
+		if e.ComplexityRoot.EnvironmentRelease.Revision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Revision(childComplexity), true
+	case "EnvironmentRelease.root":
+		if e.ComplexityRoot.EnvironmentRelease.Root == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Root(childComplexity), true
+	case "EnvironmentRelease.status":
+		if e.ComplexityRoot.EnvironmentRelease.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentRelease.Status(childComplexity), true
 
 	case "File.binary":
 		if e.ComplexityRoot.File.Binary == nil {
@@ -13315,6 +13464,8 @@ type Environment {
   renders: [Render!]!
   "What it holds, in the order its last apply applied it, each with its health as last read."
   objects: [EnvironmentObject!]! @visitor
+  "The Helm releases it holds, by namespace and name, each as the delivery that last installed or upgraded it recorded it; empty to a visitor, since a chart's notes may print what its values hold."
+  releases: [EnvironmentRelease!]! @visitor
   "The commit of its last successful delivery; null before one."
   revision: String
   "When a delivery last succeeded; null before one."
@@ -13376,6 +13527,27 @@ type EnvironmentObject {
   "When its cluster created it; null before a health read found it."
   createdAt: Time
   "The number of the delivery whose apply recorded it; null once that delivery is gone."
+  delivery: Int
+}
+
+"A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it."
+type EnvironmentRelease {
+  name: String!
+  "The namespace Helm keeps it in."
+  namespace: String!
+  "The root of /cobranch.yaml that delivers it."
+  root: String!
+  "The revision the delivery made or found deployed."
+  revision: Int!
+  "Helm's status of that revision, such as deployed; empty for a release recorded before deliveries reported it."
+  status: String!
+  "The name of the chart that revision was made from; null for a release recorded before deliveries reported it."
+  chart: String
+  "The version of that chart."
+  chartVersion: String
+  "What Helm rendered from that chart's NOTES.txt for the revision; null when empty."
+  notes: String
+  "The number of the delivery that recorded it; null once that delivery is gone."
   delivery: Int
 }
 
@@ -13475,6 +13647,29 @@ type DeliveryRoot {
   reason: String!
   startedAt: Time
   endedAt: Time
+  "A Helm root's release; null for another root."
+  release: DeliveryRootRelease
+}
+
+"The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled."
+type DeliveryRootRelease {
+  name: String!
+  "The namespace Helm keeps it in."
+  namespace: String!
+  "Whether the delivery uninstalls it, as its commit no longer declares the root."
+  uninstalled: Boolean!
+  "The revision Helm reached, or for an uninstall or a dry run the one it was at; null when there is none."
+  revision: Int
+  "Helm's status of that revision, such as deployed, failed or uninstalled."
+  status: String
+  "The name of the chart that revision was made from."
+  chart: String
+  "The version of that chart."
+  chartVersion: String
+  "What Helm rendered from that chart's NOTES.txt for the revision, as Helm stores it with the revision; null when empty."
+  notes: String
+  "What a dry run found an install, upgrade or uninstall would change; empty when nothing."
+  changes: [String!]!
 }
 
 "What runs a root."
@@ -16654,8 +16849,34 @@ func (ec *executionContext) childFields_DeliveryRoot(ctx context.Context, field 
 		return ec.fieldContext_DeliveryRoot_startedAt(ctx, field)
 	case "endedAt":
 		return ec.fieldContext_DeliveryRoot_endedAt(ctx, field)
+	case "release":
+		return ec.fieldContext_DeliveryRoot_release(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeliveryRoot", field.Name)
+}
+
+func (ec *executionContext) childFields_DeliveryRootRelease(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_DeliveryRootRelease_name(ctx, field)
+	case "namespace":
+		return ec.fieldContext_DeliveryRootRelease_namespace(ctx, field)
+	case "uninstalled":
+		return ec.fieldContext_DeliveryRootRelease_uninstalled(ctx, field)
+	case "revision":
+		return ec.fieldContext_DeliveryRootRelease_revision(ctx, field)
+	case "status":
+		return ec.fieldContext_DeliveryRootRelease_status(ctx, field)
+	case "chart":
+		return ec.fieldContext_DeliveryRootRelease_chart(ctx, field)
+	case "chartVersion":
+		return ec.fieldContext_DeliveryRootRelease_chartVersion(ctx, field)
+	case "notes":
+		return ec.fieldContext_DeliveryRootRelease_notes(ctx, field)
+	case "changes":
+		return ec.fieldContext_DeliveryRootRelease_changes(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeliveryRootRelease", field.Name)
 }
 
 func (ec *executionContext) childFields_DeliveryTarget(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -16770,6 +16991,8 @@ func (ec *executionContext) childFields_Environment(ctx context.Context, field g
 		return ec.fieldContext_Environment_renders(ctx, field)
 	case "objects":
 		return ec.fieldContext_Environment_objects(ctx, field)
+	case "releases":
+		return ec.fieldContext_Environment_releases(ctx, field)
 	case "revision":
 		return ec.fieldContext_Environment_revision(ctx, field)
 	case "syncedAt":
@@ -16826,6 +17049,30 @@ func (ec *executionContext) childFields_EnvironmentObject(ctx context.Context, f
 		return ec.fieldContext_EnvironmentObject_delivery(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type EnvironmentObject", field.Name)
+}
+
+func (ec *executionContext) childFields_EnvironmentRelease(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_EnvironmentRelease_name(ctx, field)
+	case "namespace":
+		return ec.fieldContext_EnvironmentRelease_namespace(ctx, field)
+	case "root":
+		return ec.fieldContext_EnvironmentRelease_root(ctx, field)
+	case "revision":
+		return ec.fieldContext_EnvironmentRelease_revision(ctx, field)
+	case "status":
+		return ec.fieldContext_EnvironmentRelease_status(ctx, field)
+	case "chart":
+		return ec.fieldContext_EnvironmentRelease_chart(ctx, field)
+	case "chartVersion":
+		return ec.fieldContext_EnvironmentRelease_chartVersion(ctx, field)
+	case "notes":
+		return ec.fieldContext_EnvironmentRelease_notes(ctx, field)
+	case "delivery":
+		return ec.fieldContext_EnvironmentRelease_delivery(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type EnvironmentRelease", field.Name)
 }
 
 func (ec *executionContext) childFields_File(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -32910,6 +33157,245 @@ func (ec *executionContext) fieldContext_DeliveryRoot_endedAt(_ context.Context,
 	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "Time")
 }
 
+func (ec *executionContext) _DeliveryRoot_release(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_release(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Release, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeliveryRootRelease) graphql.Marshaler {
+			return ec.marshalODeliveryRootRelease2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootRelease(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_release(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryRoot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryRootRelease(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryRootRelease_name(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_namespace(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_namespace(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Namespace, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_namespace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_uninstalled(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_uninstalled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Uninstalled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_uninstalled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_revision(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_revision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Revision, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_revision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "Int")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_status(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_chart(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_chart(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Chart, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_chart(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_chartVersion(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_chartVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ChartVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_chartVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_notes(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_notes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Notes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_notes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootRelease_changes(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootRelease_changes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Changes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootRelease_changes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootRelease", field, false, false, "String")
+}
+
 func (ec *executionContext) _DeliveryTarget_name(ctx context.Context, field graphql.CollectedField, obj *DeliveryTarget) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -33806,6 +34292,38 @@ func (ec *executionContext) fieldContext_Environment_objects(_ context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _Environment_releases(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_releases(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Environment().Releases(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*EnvironmentRelease) graphql.Marshaler {
+			return ec.marshalNEnvironmentRelease2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentReleaseᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_releases(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Environment",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_EnvironmentRelease(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Environment_revision(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -34386,6 +34904,213 @@ func (ec *executionContext) _EnvironmentObject_delivery(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_EnvironmentObject_delivery(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("EnvironmentObject", field, false, false, "Int")
+}
+
+func (ec *executionContext) _EnvironmentRelease_name(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _EnvironmentRelease_namespace(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_namespace(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Namespace, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_namespace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _EnvironmentRelease_root(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_root(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Root, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_root(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _EnvironmentRelease_revision(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_revision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Revision, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_revision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "Int")
+}
+
+func (ec *executionContext) _EnvironmentRelease_status(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _EnvironmentRelease_chart(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_chart(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Chart, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_chart(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _EnvironmentRelease_chartVersion(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_chartVersion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ChartVersion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_chartVersion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _EnvironmentRelease_notes(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_notes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Notes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_notes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "String")
+}
+
+func (ec *executionContext) _EnvironmentRelease_delivery(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentRelease_delivery(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Delivery, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentRelease_delivery(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentRelease", field, false, false, "Int")
 }
 
 func (ec *executionContext) _File_commitSHA(ctx context.Context, field graphql.CollectedField, obj *File) (ret graphql.Marshaler) {
@@ -67535,6 +68260,84 @@ func (ec *executionContext) _DeliveryRoot(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "release":
+			out.Values[i] = ec._DeliveryRoot_release(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var deliveryRootReleaseImplementors = []string{"DeliveryRootRelease"}
+
+func (ec *executionContext) _DeliveryRootRelease(ctx context.Context, sel ast.SelectionSet, obj *DeliveryRootRelease) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deliveryRootReleaseImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeliveryRootRelease")
+		case "name":
+			out.Values[i] = ec._DeliveryRootRelease_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "namespace":
+			out.Values[i] = ec._DeliveryRootRelease_namespace(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "uninstalled":
+			out.Values[i] = ec._DeliveryRootRelease_uninstalled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "revision":
+			out.Values[i] = ec._DeliveryRootRelease_revision(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._DeliveryRootRelease_status(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "chart":
+			out.Values[i] = ec._DeliveryRootRelease_chart(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "chartVersion":
+			out.Values[i] = ec._DeliveryRootRelease_chartVersion(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "notes":
+			out.Values[i] = ec._DeliveryRootRelease_notes(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "changes":
+			out.Values[i] = ec._DeliveryRootRelease_changes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -67917,6 +68720,12 @@ func (ec *executionContext) _Environment(ctx context.Context, sel ast.SelectionS
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Environment_objects(ctx, field, obj)
 				})
+		case "releases":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Environment_releases(ctx, field, obj)
+				})
 		case "revision":
 			out.Values[i] = ec._Environment_revision(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -68063,6 +68872,79 @@ func (ec *executionContext) _EnvironmentObject(ctx context.Context, sel ast.Sele
 			}
 		case "delivery":
 			out.Values[i] = ec._EnvironmentObject_delivery(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var environmentReleaseImplementors = []string{"EnvironmentRelease"}
+
+func (ec *executionContext) _EnvironmentRelease(ctx context.Context, sel ast.SelectionSet, obj *EnvironmentRelease) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, environmentReleaseImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("EnvironmentRelease")
+		case "name":
+			out.Values[i] = ec._EnvironmentRelease_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "namespace":
+			out.Values[i] = ec._EnvironmentRelease_namespace(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "root":
+			out.Values[i] = ec._EnvironmentRelease_root(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "revision":
+			out.Values[i] = ec._EnvironmentRelease_revision(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._EnvironmentRelease_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "chart":
+			out.Values[i] = ec._EnvironmentRelease_chart(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "chartVersion":
+			out.Values[i] = ec._EnvironmentRelease_chartVersion(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "notes":
+			out.Values[i] = ec._EnvironmentRelease_notes(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "delivery":
+			out.Values[i] = ec._EnvironmentRelease_delivery(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -77526,6 +78408,30 @@ func (ec *executionContext) marshalNEnvironmentObject2ᚖcobranchᚗdevᚋintern
 	return ec._EnvironmentObject(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNEnvironmentRelease2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentReleaseᚄ(ctx context.Context, sel ast.SelectionSet, v []*EnvironmentRelease) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNEnvironmentRelease2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentRelease(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNEnvironmentRelease2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentRelease(ctx context.Context, sel ast.SelectionSet, v *EnvironmentRelease) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "EnvironmentRelease!")
+		return graphql.Null
+	}
+	return ec._EnvironmentRelease(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNEnvironmentState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentState(ctx context.Context, v any) (EnvironmentState, error) {
 	var res EnvironmentState
 	err := res.UnmarshalGQL(v)
@@ -80488,6 +81394,13 @@ func (ec *executionContext) marshalODeliveryRoot2ᚕᚖcobranchᚗdevᚋinternal
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalODeliveryRootRelease2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootRelease(ctx context.Context, sel ast.SelectionSet, v *DeliveryRootRelease) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._DeliveryRootRelease(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalODiff2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiff(ctx context.Context, sel ast.SelectionSet, v *Diff) graphql.Marshaler {

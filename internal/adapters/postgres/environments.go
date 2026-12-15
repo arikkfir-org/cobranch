@@ -229,8 +229,13 @@ func (s *CodeStore) DeliveryRoots(ctx context.Context, repoID uuid.UUID, number 
 	}
 	roots := make([]code.DeliveryRoot, 0, len(rows))
 	for _, r := range rows {
+		release, err := deliveryRelease(r.ReleaseName, r.ReleaseNamespace, r.Dropped, r.Report)
+		if err != nil {
+			return nil, fmt.Errorf("reading delivery #%d's root %s: %w", number, r.Name, err)
+		}
 		roots = append(roots, code.DeliveryRoot{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: code.DeliveryRootKind(r.Kind),
-			DependsOn: r.DependsOn, State: code.DeliveryRootState(r.State), Reason: r.Reason, StartedAt: r.StartedAt, EndedAt: r.EndedAt})
+			DependsOn: r.DependsOn, State: code.DeliveryRootState(r.State), Reason: r.Reason, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+			Release: release})
 	}
 	return roots, nil
 }

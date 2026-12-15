@@ -53,6 +53,8 @@ type Environment {
   renders: [Render!]!
   "What it holds, in the order its last apply applied it, each with its health as last read."
   objects: [EnvironmentObject!]! @visitor
+  "The Helm releases it holds, by namespace and name, each as the delivery that last installed or upgraded it recorded it; empty to a visitor, since a chart's notes may print what its values hold."
+  releases: [EnvironmentRelease!]! @visitor
   "The commit of its last successful delivery; null before one."
   revision: String
   "When a delivery last succeeded; null before one."
@@ -114,6 +116,27 @@ type EnvironmentObject {
   "When its cluster created it; null before a health read found it."
   createdAt: Time
   "The number of the delivery whose apply recorded it; null once that delivery is gone."
+  delivery: Int
+}
+
+"A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it."
+type EnvironmentRelease {
+  name: String!
+  "The namespace Helm keeps it in."
+  namespace: String!
+  "The root of /cobranch.yaml that delivers it."
+  root: String!
+  "The revision the delivery made or found deployed."
+  revision: Int!
+  "Helm's status of that revision, such as deployed; empty for a release recorded before deliveries reported it."
+  status: String!
+  "The name of the chart that revision was made from; null for a release recorded before deliveries reported it."
+  chart: String
+  "The version of that chart."
+  chartVersion: String
+  "What Helm rendered from that chart's NOTES.txt for the revision; null when empty."
+  notes: String
+  "The number of the delivery that recorded it; null once that delivery is gone."
   delivery: Int
 }
 
@@ -213,6 +236,29 @@ type DeliveryRoot {
   reason: String!
   startedAt: Time
   endedAt: Time
+  "A Helm root's release; null for another root."
+  release: DeliveryRootRelease
+}
+
+"The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled."
+type DeliveryRootRelease {
+  name: String!
+  "The namespace Helm keeps it in."
+  namespace: String!
+  "Whether the delivery uninstalls it, as its commit no longer declares the root."
+  uninstalled: Boolean!
+  "The revision Helm reached, or for an uninstall or a dry run the one it was at; null when there is none."
+  revision: Int
+  "Helm's status of that revision, such as deployed, failed or uninstalled."
+  status: String
+  "The name of the chart that revision was made from."
+  chart: String
+  "The version of that chart."
+  chartVersion: String
+  "What Helm rendered from that chart's NOTES.txt for the revision, as Helm stores it with the revision; null when empty."
+  notes: String
+  "What a dry run found an install, upgrade or uninstall would change; empty when nothing."
+  changes: [String!]!
 }
 
 "What runs a root."

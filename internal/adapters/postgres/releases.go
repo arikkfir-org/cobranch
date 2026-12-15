@@ -3,21 +3,27 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/repos"
 )
 
 // storedReleaseReport is what a Helm root's pod reported of its release, as delivery_roots.report holds it.
 type storedReleaseReport struct {
 	Revision     int                   `json:"revision"`
 	Status       string                `json:"status"`
+	Chart        string                `json:"chart,omitempty"`
+	ChartVersion string                `json:"chartVersion,omitempty"`
+	Notes        string                `json:"notes,omitempty"`
 	ChartDigest  string                `json:"chartDigest"`
 	ValuesDigest string                `json:"valuesDigest"`
 	Changes      []string              `json:"changes,omitempty"`
@@ -35,8 +41,8 @@ type storedReleaseObject struct {
 
 // storedReport is r as delivery_roots.report holds it.
 func storedReport(r code.ReleaseReport) storedReleaseReport {
-	out := storedReleaseReport{Revision: r.Revision, Status: r.Status, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
-		Changes: r.Changes}
+	out := storedReleaseReport{Revision: r.Revision, Status: r.Status, Chart: r.Chart, ChartVersion: r.ChartVersion, Notes: r.Notes,
+		ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest, Changes: r.Changes}
 	for _, o := range r.Objects {
 		out.Objects = append(out.Objects, storedReleaseObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
 	}
@@ -52,8 +58,8 @@ func reportOf(encoded []byte) (*deliverer.ReleaseReport, error) {
 	if err := json.Unmarshal(encoded, &stored); err != nil {
 		return nil, fmt.Errorf("reading a release's report: %w", err)
 	}
-	r := &deliverer.ReleaseReport{Revision: stored.Revision, Status: stored.Status, ChartDigest: stored.ChartDigest,
-		ValuesDigest: stored.ValuesDigest, Changes: stored.Changes}
+	r := &deliverer.ReleaseReport{Revision: stored.Revision, Status: stored.Status, Chart: stored.Chart, ChartVersion: stored.ChartVersion,
+		Notes: stored.Notes, ChartDigest: stored.ChartDigest, ValuesDigest: stored.ValuesDigest, Changes: stored.Changes}
 	for _, o := range stored.Objects {
 		r.Objects = append(r.Objects, deliverer.Object{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
 	}
@@ -97,6 +103,49 @@ func releaseChanges(ctx context.Context, q *queries.Queries, deliveryID uuid.UUI
 	return changes, nil
 }
 
+// deliveryRelease is a Helm root's release as the Console and the APIs show it: its name and namespace, whether the
+// delivery uninstalls it, and what its pod reported, but the objects, as report holds it; nil for another root.
+func deliveryRelease(name, namespace *string, dropped bool, report []byte) (*code.DeliveryRelease, error) {
+	if name == nil || namespace == nil {
+		return nil, nil
+	}
+	r := &code.DeliveryRelease{Name: *name, Namespace: *namespace, Uninstalled: dropped}
+	if report == nil {
+		return r, nil
+	}
+	var stored storedReleaseReport
+	if err := json.Unmarshal(report, &stored); err != nil {
+		return nil, fmt.Errorf("reading release %s's report: %w", *name, err)
+	}
+	r.Revision, r.Status, r.Chart, r.ChartVersion, r.Notes, r.Changes = stored.Revision, stored.Status, stored.Chart, stored.ChartVersion,
+		stored.Notes, stored.Changes
+	return r, nil
+}
+
+// EnvironmentReleases lists the Helm releases a live environment holds, by namespace and name, or repos.ErrNotFound
+// (code.EnvironmentStore).
+func (s *CodeStore) EnvironmentReleases(ctx context.Context, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error) {
+	if _, err := s.db.Of(Repositories, repoID).EnvironmentByID(ctx, repoID, environmentID); errors.Is(err, pgx.ErrNoRows) {
+		return nil, repos.ErrNotFound
+	} else if err != nil {
+		return nil, fmt.Errorf("finding environment %s: %w", environmentID, err)
+	}
+	rows, err := s.db.Of(Repositories, repoID).ReleasesOf(ctx, environmentID)
+	if err != nil {
+		return nil, fmt.Errorf("listing environment %s's releases: %w", environmentID, err)
+	}
+	out := make([]code.EnvironmentRelease, 0, len(rows))
+	for _, r := range rows {
+		release := code.EnvironmentRelease{Name: r.Name, Namespace: r.Namespace, Root: r.Root, Revision: int(r.Revision), Status: r.Status,
+			Chart: r.Chart, ChartVersion: r.ChartVersion, Notes: r.Notes}
+		if r.DeliveryNumber != nil {
+			release.DeliveryNumber = *r.DeliveryNumber
+		}
+		out = append(out, release)
+	}
+	return out, nil
+}
+
 // releasesOf lists the Helm releases an environment holds.
 func releasesOf(ctx context.Context, q *queries.Queries, environmentID uuid.UUID) ([]deliverer.Release, error) {
 	rows, err := q.EnvironmentReleases(ctx, environmentID)
@@ -105,8 +154,9 @@ func releasesOf(ctx context.Context, q *queries.Queries, environmentID uuid.UUID
 	}
 	out := make([]deliverer.Release, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, deliverer.Release{Root: r.Root, Name: r.Name, Namespace: r.Namespace, Revision: int(r.Revision),
-			ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest, Timeout: time.Duration(r.TimeoutSeconds) * time.Second})
+		out = append(out, deliverer.Release{Root: r.Root, Name: r.Name, Namespace: r.Namespace, Revision: int(r.Revision), Status: r.Status,
+			Chart: r.Chart, ChartVersion: r.ChartVersion, Notes: r.Notes, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
+			Timeout: time.Duration(r.TimeoutSeconds) * time.Second})
 	}
 	return out, nil
 }
@@ -127,8 +177,9 @@ func (s *DeliveryStore) RecordRelease(ctx context.Context, rootID uuid.UUID, env
 			return err
 		}
 		if err := q.UpsertEnvironmentRelease(ctx, queries.UpsertEnvironmentReleaseParams{EnvironmentID: env.ID, OrgID: env.OrgID,
-			Namespace: r.Namespace, Name: r.Name, Root: r.Root, Revision: int32(r.Revision), ChartDigest: r.ChartDigest, //nolint:gosec // Helm keeps far fewer revisions than 2^31
-			ValuesDigest: r.ValuesDigest, TimeoutSeconds: seconds(r.Timeout), DeliveryID: &deliveryID}); err != nil {
+			Namespace: r.Namespace, Name: r.Name, Root: r.Root, Revision: int32(r.Revision), Status: r.Status, Chart: r.Chart, //nolint:gosec // Helm keeps far fewer revisions than 2^31
+			ChartVersion: r.ChartVersion, Notes: r.Notes, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
+			TimeoutSeconds: seconds(r.Timeout), DeliveryID: &deliveryID}); err != nil {
 			return fmt.Errorf("recording environment %s's release %s: %w", env.ID, r, err)
 		}
 		return wrapIf(q.EndDeliveryRoot(ctx, string(deliverer.RootSucceeded), "", rootID), "ending root "+rootID.String())

@@ -96,7 +96,36 @@ func deliveryRoot(r code.DeliveryRoot) *DeliveryRoot {
 		dependsOn = []string{}
 	}
 	return &DeliveryRoot{Name: r.Name, Kind: DeliveryRootKind(strings.ToUpper(string(r.Kind))), DependsOn: dependsOn,
-		State: DeliveryRootState(strings.ToUpper(string(r.State))), Reason: r.Reason, StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt)}
+		State: DeliveryRootState(strings.ToUpper(string(r.State))), Reason: r.Reason, StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt),
+		Release: deliveryRootRelease(r.Release)}
+}
+
+// deliveryRootRelease is a Helm root's release as the API shows it, nil for another root's.
+func deliveryRootRelease(r *code.DeliveryRelease) *DeliveryRootRelease {
+	if r == nil {
+		return nil
+	}
+	changes := r.Changes
+	if changes == nil {
+		changes = []string{}
+	}
+	out := &DeliveryRootRelease{Name: r.Name, Namespace: r.Namespace, Uninstalled: r.Uninstalled, Status: nonEmpty(r.Status),
+		Chart: nonEmpty(r.Chart), ChartVersion: nonEmpty(r.ChartVersion), Notes: nonEmpty(r.Notes), Changes: changes}
+	if r.Revision > 0 {
+		out.Revision = &r.Revision
+	}
+	return out
+}
+
+// environmentRelease is a release an environment holds as the API shows it.
+func environmentRelease(r code.EnvironmentRelease) *EnvironmentRelease {
+	out := &EnvironmentRelease{Name: r.Name, Namespace: r.Namespace, Root: r.Root, Revision: r.Revision, Status: r.Status,
+		Chart: nonEmpty(r.Chart), ChartVersion: nonEmpty(r.ChartVersion), Notes: nonEmpty(r.Notes)}
+	if r.DeliveryNumber != 0 {
+		number := int(r.DeliveryNumber)
+		out.Delivery = &number
+	}
+	return out
 }
 
 // deliveryLog is the log of one container of a delivery's root as the API shows it, as UTF-8 text.

@@ -130,10 +130,12 @@ SELECT * FROM environment_releases WHERE environment_id = $1 ORDER BY namespace,
 
 -- UpsertEnvironmentRelease records a release an environment holds as a delivery installed or upgraded it.
 -- name: UpsertEnvironmentRelease :exec
-INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds,
-    delivery_id)
-VALUES (@environment_id, @org_id, @namespace, @name, @root, @revision, @chart_digest, @values_digest, @timeout_seconds, @delivery_id)
+INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, status, chart, chart_version, notes,
+    chart_digest, values_digest, timeout_seconds, delivery_id)
+VALUES (@environment_id, @org_id, @namespace, @name, @root, @revision, @status, @chart, @chart_version, @notes, @chart_digest,
+    @values_digest, @timeout_seconds, @delivery_id)
 ON CONFLICT (environment_id, namespace, name) DO UPDATE SET root = excluded.root, revision = excluded.revision,
+    status = excluded.status, chart = excluded.chart, chart_version = excluded.chart_version, notes = excluded.notes,
     chart_digest = excluded.chart_digest, values_digest = excluded.values_digest, timeout_seconds = excluded.timeout_seconds,
     delivery_id = excluded.delivery_id;
 

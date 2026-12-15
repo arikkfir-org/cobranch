@@ -105,7 +105,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `run_job`, `start_run` | Starts a job that has a manual trigger, at a branch's head; starts a run that waits for a member |
 | `rerun_run`, `cancel_run` | Runs an ended run again; cancels a run that hasn't ended |
 | `post_event` | Posts an event, which runs the jobs that follow its name |
-| `list_environments`, `get_environment`, `list_environment_objects` | A repository's environments; one; what it holds |
+| `list_environments`, `get_environment`, `list_environment_objects`, `list_environment_releases` | A repository's environments; one; what it holds; its Helm releases |
 | `list_delivery_targets` | The targets main's `/cobranch.yaml` declares |
 | `list_deliveries`, `get_delivery`, `list_archived_branch_deliveries` | An environment's deliveries; one; an archived branch's |
 | `list_delivery_roots`, `list_delivery_terraform_roots` | A delivery's roots, with how each ended; what its Terraform roots change |

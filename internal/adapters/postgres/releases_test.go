@@ -12,6 +12,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/repos"
 )
 
 // helmFile delivers main to production in namespace shop: manifests app, and chart web as release site after them.
@@ -80,6 +81,9 @@ const legacyHelmFile = `delivery:
       helm: {release: extra}
 `
 
+// siteNotes is what Helm rendered from chart web's NOTES.txt for release site.
+const siteNotes = "Visit http://site.shop\n"
+
 // siteRelease is release site in namespace shop as a delivery of helmFile installed it, at revision.
 func siteRelease(revision int) deliverer.Release {
 	return deliverer.Release{Root: "web", Name: "site", Namespace: "shop", Revision: revision, ChartDigest: "chart-1", ValuesDigest: "values-1",
@@ -124,10 +128,16 @@ func (f *deliveryFixture) installRelease(t *testing.T) deliverer.Release {
 		t.Fatalf("held root web = %+v, want Helm root web, release site in shop, unreported", web)
 	}
 	f.reportRelease(t, d)
-	if read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number); err != nil || len(read) != 2 || read[1].Name != "web" || read[1].Kind != code.RootHelm {
-		t.Errorf("DeliveryRoots() = %+v, %v, want root web read as a Helm root", read, err)
+	read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number)
+	if err != nil || len(read) != 2 || read[0].Release != nil || read[1].Name != "web" || read[1].Kind != code.RootHelm {
+		t.Fatalf("DeliveryRoots() = %+v, %v, want root web read as a Helm root", read, err)
+	}
+	if r := read[1].Release; r == nil || r.Name != "site" || r.Namespace != "shop" || r.Uninstalled || r.Revision != 1 || r.Status != "deployed" ||
+		r.Chart != "web" || r.ChartVersion != "0.1.0" || r.Notes != siteNotes {
+		t.Errorf("root web's release = %+v, want release site as its pod reported it", r)
 	}
 	installed := siteRelease(1)
+	installed.Status, installed.Chart, installed.ChartVersion, installed.Notes = "deployed", "web", "0.1.0", siteNotes
 	held := inventory(code.Healthy, "site")
 	held[0].Root = "web"
 	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, held, inventory(code.Healthy, "rendered")); err != nil {
@@ -135,6 +145,14 @@ func (f *deliveryFixture) installRelease(t *testing.T) deliverer.Release {
 	}
 	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || !slices.Equal(releases, []deliverer.Release{installed}) {
 		t.Fatalf("Releases() = %+v, %v, want release site at revision 1", releases, err)
+	}
+	want := []code.EnvironmentRelease{{Name: "site", Namespace: "shop", Root: "web", Revision: 1, Status: "deployed", Chart: "web", ChartVersion: "0.1.0",
+		Notes: siteNotes, DeliveryNumber: d.Number}}
+	if releases, err := f.c.EnvironmentReleases(ctx, f.website.ID, d.EnvironmentID); err != nil || !slices.Equal(releases, want) {
+		t.Errorf("EnvironmentReleases() = %+v, %v, want %+v", releases, err, want)
+	}
+	if _, err := f.c.EnvironmentReleases(ctx, f.website.ID, uuid.New()); !errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("EnvironmentReleases() of no environment = %v, want %v", err, repos.ErrNotFound)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1 AND name = 'site'", d.EnvironmentID); n != 1 {
 		t.Errorf("the environment holds %d of the release's objects, want 1", n)
@@ -154,8 +172,8 @@ func (f *deliveryFixture) reportRelease(t *testing.T, d deliverer.Delivery) {
 	t.Helper()
 	ctx := context.Background()
 	first := code.ReleaseReport{Root: "web", Revision: 1, Status: "deployed", ChartDigest: "chart-1", ValuesDigest: "values-0"}
-	second := code.ReleaseReport{Root: "web", Revision: 1, Status: "deployed", ChartDigest: "chart-1", ValuesDigest: "values-1",
-		Objects: []code.ReleaseObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site"}}}
+	second := code.ReleaseReport{Root: "web", Revision: 1, Status: "deployed", Chart: "web", ChartVersion: "0.1.0", Notes: siteNotes,
+		ChartDigest: "chart-1", ValuesDigest: "values-1", Objects: []code.ReleaseObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site"}}}
 	if err := errors.Join(f.c.ReportRelease(ctx, d.ID, first), f.c.ReportRelease(ctx, d.ID, second)); err != nil {
 		t.Fatalf("ReportRelease() = %v", err)
 	}
@@ -165,9 +183,10 @@ func (f *deliveryFixture) reportRelease(t *testing.T, d deliverer.Delivery) {
 		}
 	}
 	got := f.hold(t, d.ID)["web"].Report
-	want := &deliverer.ReleaseReport{Revision: 1, Status: "deployed", ChartDigest: "chart-1", ValuesDigest: "values-1",
-		Objects: []deliverer.Object{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site"}}}
-	if got == nil || got.Revision != want.Revision || got.Status != want.Status || got.ValuesDigest != want.ValuesDigest || !slices.Equal(got.Objects, want.Objects) {
+	want := &deliverer.ReleaseReport{Revision: 1, Status: "deployed", Chart: "web", ChartVersion: "0.1.0", Notes: siteNotes, ChartDigest: "chart-1",
+		ValuesDigest: "values-1", Objects: []deliverer.Object{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site"}}}
+	if got == nil || got.Revision != want.Revision || got.Status != want.Status || got.Chart != want.Chart || got.ChartVersion != want.ChartVersion ||
+		got.Notes != want.Notes || got.ValuesDigest != want.ValuesDigest || !slices.Equal(got.Objects, want.Objects) {
 		t.Errorf("root web's report = %+v, want the second, %+v", got, want)
 	}
 }
@@ -190,6 +209,14 @@ func (f *deliveryFixture) dropRelease(t *testing.T, installed deliverer.Release,
 	web := f.hold(t, d.ID)[dropped]
 	if !web.Helm || !web.Dropped || web.Release.Name != "site" || web.Release.Namespace != "shop" || web.Release.Timeout != installed.Timeout {
 		t.Fatalf("held root %s = %+v, want the uninstall of release site in shop", dropped, web)
+	}
+	roots, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number)
+	if err != nil || len(roots) != len(planned) {
+		t.Fatalf("DeliveryRoots() = %+v, %v, want %d roots", roots, err, len(planned))
+	}
+	if r := roots[len(roots)-1]; r.Name != dropped || r.Release == nil || r.Release.Name != "site" || r.Release.Namespace != "shop" ||
+		!r.Release.Uninstalled || r.Release.Revision != 0 || r.Release.Status != "" || r.Release.Chart != "" {
+		t.Errorf("root %s = %+v, want the uninstall of release site in shop, unreported", r.Name, r.Release)
 	}
 	exec(ctx, t, f.pool, `INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, root)
 		VALUES ($1, 99, '', 'v1', 'ConfigMap', 'shop', 'taken', 'uid-taken', 'api')`, d.EnvironmentID)

@@ -44,6 +44,23 @@ func (r *environmentResolver) Objects(ctx context.Context, obj *Environment) ([]
 	return mapAll(list, environmentObject), nil
 }
 
+// Releases is the resolver for the releases field.
+func (r *environmentResolver) Releases(ctx context.Context, obj *Environment) ([]*EnvironmentRelease, error) {
+	v, repoID, err := codeRepo(ctx, obj.RepositoryID)
+	if err != nil {
+		return nil, err
+	}
+	environmentID, err := parseID(ctx, obj.ID, "environment")
+	if err != nil {
+		return nil, err
+	}
+	list, err := r.Code.EnvironmentReleases(ctx, v, repoID, environmentID)
+	if err != nil {
+		return nil, fail(ctx, err, "environment", "listing the environment's releases")
+	}
+	return mapAll(list, environmentRelease), nil
+}
+
 // Deliveries is the resolver for the deliveries field.
 func (r *environmentResolver) Deliveries(ctx context.Context, obj *Environment, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error) {
 	v, repoID, err := codeRepo(ctx, obj.RepositoryID)

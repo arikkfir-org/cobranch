@@ -176,6 +176,7 @@ models:
     fields:
       deliveries: { resolver: true }
       objects: { resolver: true }
+      releases: { resolver: true }
     extraFields:
       RepositoryID:
         description: The ID of the environment's repository, which its deliveries read.

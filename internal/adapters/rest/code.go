@@ -91,6 +91,8 @@ type Code interface {
 	FollowEnvironment(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (<-chan code.Environment, error)
 	EnvironmentObjects(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentObject, error)
 	FollowEnvironmentObjects(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (<-chan []code.EnvironmentObject, error)
+	EnvironmentReleases(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) ([]code.EnvironmentRelease, error)
+	FollowEnvironmentReleases(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (<-chan []code.EnvironmentRelease, error)
 	DeliveryTargets(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.DeliveryTarget, error)
 	FollowDeliveryTargets(ctx context.Context, v code.Viewer, repoID uuid.UUID) (<-chan []code.DeliveryTarget, error)
 	Deliveries(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID, kinds []code.DeliveryKind, before int64,

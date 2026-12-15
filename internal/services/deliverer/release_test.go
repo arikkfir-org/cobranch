@@ -116,13 +116,13 @@ func checkReleasePod(t *testing.T, w *world, d deliverer.Delivery, root delivere
 	}
 }
 
-// TestSettleReleases records a Helm root's release as its pod reported it once the pod succeeded: the objects its
-// first install took from the environment are the release's, what the root's render held that the release doesn't is
-// pruned; a dry delivery's root only succeeds; an uninstall forgets the release; a pod that didn't report fails its
-// root.
+// TestSettleReleases records a Helm root's release as its pod reported it, with its status, chart and notes, once the
+// pod succeeded: the objects its first install took from the environment are the release's, what the root's render
+// held that the release doesn't is pruned; a dry delivery's root only succeeds; an uninstall forgets the release; a pod
+// that didn't report fails its root.
 func TestSettleReleases(t *testing.T) {
-	report := &deliverer.ReleaseReport{Revision: 2, Status: "deployed", ChartDigest: "c1", ValuesDigest: "v1",
-		Objects: []deliverer.Object{object("site")}}
+	report := &deliverer.ReleaseReport{Revision: 2, Status: "deployed", Chart: "web", ChartVersion: "0.1.0", Notes: "Visit web.\n", ChartDigest: "c1",
+		ValuesDigest: "v1", Objects: []deliverer.Object{object("site")}}
 	dropped := web()
 	dropped.Name, dropped.Dropped = "web (dropped)", true
 	tests := []settleCase{
@@ -133,13 +133,13 @@ func TestSettleReleases(t *testing.T) {
 				w.objects[d.EnvironmentID] = []deliverer.Object{site, old}
 			},
 			want: []string{`disowned ["ConfigMap/site:unknown@web"] in website-x`, "pruned 1 against 1",
-				`recorded release web in namespace website-x at revision 2 of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of ["ConfigMap/old:unknown@web"]`,
+				`recorded release web in namespace website-x at revision 2 (deployed, chart web 0.1.0, notes "Visit web.\n") of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of ["ConfigMap/old:unknown@web"]`,
 				"kept checkout log", "kept render log", "removed render pod"}},
 		{name: "an upgrade of a recorded release changes no object's owner", root: web(), report: report,
 			world: func(w *world, d deliverer.Delivery) {
 				w.releases[d.EnvironmentID] = []deliverer.Release{{Root: "web", Name: "web", Namespace: "website-x", Revision: 1}}
 			},
-			want: []string{`recorded release web in namespace website-x at revision 2 of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
+			want: []string{`recorded release web in namespace website-x at revision 2 (deployed, chart web 0.1.0, notes "Visit web.\n") of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
 				"kept checkout log", "kept render log", "removed render pod"}},
 		{name: "a release of a new name leaves the old one's objects to its dropped root", root: web(), report: report,
 			world: func(w *world, d deliverer.Delivery) {
@@ -149,7 +149,7 @@ func TestSettleReleases(t *testing.T) {
 				w.objects[d.EnvironmentID] = []deliverer.Object{old}
 			},
 			want: []string{`disowned ["ConfigMap/site:unknown@web"] in website-x`, "pruned 0 against 1",
-				`recorded release web in namespace website-x at revision 2 of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
+				`recorded release web in namespace website-x at revision 2 (deployed, chart web 0.1.0, notes "Visit web.\n") of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
 				"kept checkout log", "kept render log", "removed render pod"}},
 		{name: "a dry delivery's root records nothing", root: web(), report: report, dry: true,
 			want: []string{"kept checkout log", "kept render log", "root web succeeded: ", "removed render pod"}},

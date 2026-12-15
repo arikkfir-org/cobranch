@@ -798,6 +798,29 @@ type DeliveryRoot struct {
 	Reason    string     `json:"reason"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 	EndedAt   *time.Time `json:"endedAt,omitempty"`
+	// A Helm root's release; null for another root.
+	Release *DeliveryRootRelease `json:"release,omitempty"`
+}
+
+// The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled.
+type DeliveryRootRelease struct {
+	Name string `json:"name"`
+	// The namespace Helm keeps it in.
+	Namespace string `json:"namespace"`
+	// Whether the delivery uninstalls it, as its commit no longer declares the root.
+	Uninstalled bool `json:"uninstalled"`
+	// The revision Helm reached, or for an uninstall or a dry run the one it was at; null when there is none.
+	Revision *int `json:"revision,omitempty"`
+	// Helm's status of that revision, such as deployed, failed or uninstalled.
+	Status *string `json:"status,omitempty"`
+	// The name of the chart that revision was made from.
+	Chart *string `json:"chart,omitempty"`
+	// The version of that chart.
+	ChartVersion *string `json:"chartVersion,omitempty"`
+	// What Helm rendered from that chart's NOTES.txt for the revision, as Helm stores it with the revision; null when empty.
+	Notes *string `json:"notes,omitempty"`
+	// What a dry run found an install, upgrade or uninstall would change; empty when nothing.
+	Changes []string `json:"changes"`
 }
 
 // A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables.
@@ -890,6 +913,8 @@ type Environment struct {
 	Renders []*Render `json:"renders"`
 	// What it holds, in the order its last apply applied it, each with its health as last read.
 	Objects []*EnvironmentObject `json:"objects"`
+	// The Helm releases it holds, by namespace and name, each as the delivery that last installed or upgraded it recorded it; empty to a visitor, since a chart's notes may print what its values hold.
+	Releases []*EnvironmentRelease `json:"releases"`
 	// The commit of its last successful delivery; null before one.
 	Revision *string `json:"revision,omitempty"`
 	// When a delivery last succeeded; null before one.
@@ -936,6 +961,27 @@ type EnvironmentObject struct {
 	// When its cluster created it; null before a health read found it.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 	// The number of the delivery whose apply recorded it; null once that delivery is gone.
+	Delivery *int `json:"delivery,omitempty"`
+}
+
+// A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it.
+type EnvironmentRelease struct {
+	Name string `json:"name"`
+	// The namespace Helm keeps it in.
+	Namespace string `json:"namespace"`
+	// The root of /cobranch.yaml that delivers it.
+	Root string `json:"root"`
+	// The revision the delivery made or found deployed.
+	Revision int `json:"revision"`
+	// Helm's status of that revision, such as deployed; empty for a release recorded before deliveries reported it.
+	Status string `json:"status"`
+	// The name of the chart that revision was made from; null for a release recorded before deliveries reported it.
+	Chart *string `json:"chart,omitempty"`
+	// The version of that chart.
+	ChartVersion *string `json:"chartVersion,omitempty"`
+	// What Helm rendered from that chart's NOTES.txt for the revision; null when empty.
+	Notes *string `json:"notes,omitempty"`
+	// The number of the delivery that recorded it; null once that delivery is gone.
 	Delivery *int `json:"delivery,omitempty"`
 }
 
