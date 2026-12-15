@@ -121,12 +121,16 @@ type Apply struct {
 	// to succeed. Rendered is false when a resync finds none.
 	Manifests []byte
 	Rendered  bool
-	// Inventory is what the environment holds: its last inventory.
+	// Inventory is what the environment holds: its last inventory. Releases are the Helm releases it holds, whose
+	// objects the apply keeps in it and never prunes.
 	Inventory []Object
+	Releases  []Release
 	// DryRun is whether the delivery is dry: its render is compared with the cluster and nothing is applied.
-	// PlannedTerraformRoots then names its Terraform roots whose plans hold changes.
+	// PlannedTerraformRoots then names its Terraform roots whose plans hold changes, and ReleaseChanges says what
+	// its Helm roots' dry runs would change.
 	DryRun                bool
 	PlannedTerraformRoots []string
+	ReleaseChanges        []string
 }
 
 // environment is the environment a applies to.
@@ -149,6 +153,8 @@ type Teardown struct {
 	// the slugs name what those pods check out.
 	Terraform                 *Terraform
 	Branch, OrgSlug, RepoSlug string
+	// Releases are the Helm releases the environment holds, which its pods uninstall.
+	Releases []Release
 }
 
 // Outcome is how an apply ended: the environment's new inventory, its health, and how the delivery ended, with the
@@ -185,6 +191,8 @@ type Observation struct {
 	Environment Environment
 	Revision    string
 	Manifests   []byte
+	// Releases are the Helm releases it holds, each compared with the cluster too.
+	Releases []Release
 	// DryRun is whether the environment is in dry mode: one that matches its render again is recorded so.
 	DryRun bool
 }
@@ -229,6 +237,13 @@ type Root struct {
 	// Rendered is whether its pod uploaded its render, and StartedAt when its pod started.
 	Rendered  bool
 	StartedAt time.Time
+	// Helm is whether it is a Helm release, which its pod installs, upgrades or uninstalls with Helm; Release names
+	// the release, and Dropped is whether the commit no longer declares it, so that the delivery uninstalls it.
+	Helm    bool
+	Release Release
+	Dropped bool
+	// Report is what its pod reported of its release; nil until it reports.
+	Report *ReleaseReport
 }
 
 // Held is a rendering delivery a controller holds while it runs its roots: the delivery, and its roots in the order
@@ -317,8 +332,9 @@ type Store interface {
 	// revision and is neither paused nor in error. It answers how many deliveries it queued.
 	Schedule(ctx context.Context, every time.Duration) (int, []Observation, error)
 	// Drifted queues the resync of an environment whose cluster differs from its render, saying how, and turns it Out
-	// of sync; false when a delivery of it works or waits by now, it is paused, or it holds another revision.
-	Drifted(ctx context.Context, o Observation, differences string) (bool, error)
+	// of sync; false when a delivery of it works or waits by now, it is paused, or it holds another revision. When a
+	// release drifted, it queues a delivery of the environment's revision instead, whose Helm roots' pods upgrade.
+	Drifted(ctx context.Context, o Observation, differences string, releasesDrifted bool) (bool, error)
 	// Matched records that the cluster of an environment in dry mode holds its render: in sync again, unless its
 	// Terraform roots' plans hold changes. It records nothing when a delivery of it works or waits by now, it is
 	// paused, or it holds another revision.
@@ -338,18 +354,28 @@ type Store interface {
 	Progressing(ctx context.Context) ([]Environment, error)
 	// Objects lists what an environment holds, in order.
 	Objects(ctx context.Context, environmentID uuid.UUID) ([]Object, error)
+	// Releases lists the Helm releases an environment holds.
+	Releases(ctx context.Context, environmentID uuid.UUID) ([]Release, error)
+	// RecordRelease ends a Helm root's turn Succeeded, in one transaction that holds its environment: its
+	// environment's inventory holds the objects its release holds now, held, in place of left, what it held before
+	// that the release no longer does, and the environment holds the release as installed.
+	RecordRelease(ctx context.Context, rootID uuid.UUID, env Environment, r Release, held, left []Object) error
+	// ForgetRelease ends a Helm root's turn Succeeded once its release is uninstalled, in one transaction that holds
+	// its environment: the environment no longer holds the release, nor left, what the uninstall let go.
+	ForgetRelease(ctx context.Context, rootID uuid.UUID, env Environment, r Release, left []Object) error
 	// SetHealth records the health of an environment's objects and its own, and, when its own changed, sets the
 	// annotation of its revision's delivery to report.
 	SetHealth(ctx context.Context, environmentID uuid.UUID, objects []Object, health code.Health, report code.AnnotationInput) error
 }
 
-// Render is one of a delivery's pods, as its organization's job namespace starts it, its commit checked out first:
-// its Terraform part, or without one `cobranch render` with Args. ID is its key: the ID of the root it runs, or of
-// the teardown whose Terraform roots it destroys.
+// Render is one of a delivery's pods, as its organization's job namespace starts it, its commit checked out first
+// when Checkout says so: its Terraform part, or without one Cobranch's own command with Args. ID is its key: the ID of
+// the root it runs, or of the teardown whose Terraform roots it destroys.
 type Render struct {
 	ID, OrgID uuid.UUID
-	// Args are `cobranch render`'s flags.
-	Args []string
+	// Args are Cobranch's command line, its subcommand first: `render` or `release`.
+	Args     []string
+	Checkout bool
 	// Env is what the pod's containers get: the token among them. The cluster keeps it in the pod's Secret.
 	Env map[string]string
 	// MaskedValues are the values its logs never show: the token, and the secrets its Terraform roots' environments
@@ -385,7 +411,8 @@ var ErrRefused = errors.New("refused")
 // Target is a cluster, as deliveries apply to it and teardowns delete from it: this installation's own, as a listed
 // repository delivers into it, or another, which Clusters opens.
 type Target interface {
-	// Capabilities are the cluster's Kubernetes version and the API versions it serves, which a render renders for.
+	// Capabilities are the cluster's Kubernetes version and the API versions it serves, which a root reads to know the
+	// cluster answers before its pod runs.
 	Capabilities(ctx context.Context) (string, []string, error)
 	// Prepare makes the environment's namespace when it is missing and the delivery's credentials may, labelled, and
 	// refuses one that is another environment's (ErrRefused).
@@ -409,6 +436,13 @@ type Target interface {
 	// API is the cluster's API server, which a Helm root's pod reaches through the cluster route: its address, and a
 	// transport that adds the target's credentials, or its impersonation, to each request that carries none.
 	API() (*url.URL, http.RoundTripper)
+	// ReleaseDrift lists how the cluster differs from release r as the environment delivered it: a release that is
+	// gone, at another revision, not deployed, or of other digests, and each object of its newest revision that
+	// Helm applying it again would change. It changes nothing.
+	ReleaseDrift(ctx context.Context, r Release) ([]string, error)
+	// Disown makes those of objects that carry the environment's label no longer its, keeping all else of them: what
+	// a release took over from the environment's earlier renders.
+	Disown(ctx context.Context, env Environment, objects []Object) error
 }
 
 // OwnCluster is this installation's own cluster, which takes only the repositories its operator listed: the in-cluster
@@ -447,8 +481,10 @@ type Settings struct {
 	// Timeout is how long a root's render may take, and TerraformTimeout how long one Terraform root may, in its
 	// pod: to plan and apply for a delivery, or to be destroyed for a teardown.
 	Timeout, TerraformTimeout time.Duration
-	// RESTURL is the REST API's URL, as render pods reach it; GitURL the Git server's.
-	RESTURL, GitURL string
+	// RESTURL is the REST API's URL, as render pods reach it; GitURL the Git server's; ClusterRouteURL the cluster
+	// route's, through which a Helm root's pod reaches its environment's cluster, empty where the installation serves
+	// none.
+	RESTURL, GitURL, ClusterRouteURL string
 	// LogLimit is the most of each render container's log the archive keeps, in bytes.
 	LogLimit int64
 	// VanishGrace is how long a rendering delivery may show no pod before it fails.

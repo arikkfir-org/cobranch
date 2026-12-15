@@ -135,13 +135,13 @@ func TestDeliveryStoreObserves(t *testing.T) {
 		t.Errorf("deliveries = %q, want none queued by an observation", got)
 	}
 	const differences = "drift: ConfigMap/site in namespace shop differs"
-	if drifted, err := f.d.Drifted(ctx, o, differences); !drifted || err != nil {
+	if drifted, err := f.d.Drifted(ctx, o, differences, false); !drifted || err != nil {
 		t.Fatalf("Drifted() = %t, %v", drifted, err)
 	}
 	if e := f.wantState(t, production.ID, code.Drift, "after drift"); e.Sync != code.OutOfSync {
 		t.Errorf("production after drift = %s, want out of sync", e.Sync)
 	}
-	if drifted, err := f.d.Drifted(ctx, o, differences); drifted || err != nil {
+	if drifted, err := f.d.Drifted(ctx, o, differences, false); drifted || err != nil {
 		t.Errorf("Drifted() again = %t, %v, want false: the resync is queued", drifted, err)
 	}
 	f.scheduleNothing(t, time.Nanosecond, "the resync is queued")
@@ -194,7 +194,7 @@ func TestDeliveryStoreDriftedTooLate(t *testing.T) {
 				t.Fatalf("Schedule() = %+v, want production", observations)
 			}
 			tt.overtake(t, f, production)
-			if drifted, err := f.d.Drifted(context.Background(), observations[0], "drift: ConfigMap/site differs"); drifted || err != nil {
+			if drifted, err := f.d.Drifted(context.Background(), observations[0], "drift: ConfigMap/site differs", false); drifted || err != nil {
 				t.Errorf("Drifted() = %t, %v, want false", drifted, err)
 			}
 			if got := f.history(t, f.website.ID); strings.Contains(strings.Join(got, "\n"), "resync") {
@@ -334,7 +334,7 @@ func TestDeliveryStoreKeepsItsRetry(t *testing.T) {
 		t.Fatalf("production after c failed = %+v, want it at a, waiting to try c again", e)
 	}
 	f.scheduleNothing(t, time.Nanosecond, "production waits to try c again")
-	if drifted, err := f.d.Drifted(ctx, observations[0], "drift: ConfigMap/site in namespace shop differs"); drifted || err != nil {
+	if drifted, err := f.d.Drifted(ctx, observations[0], "drift: ConfigMap/site in namespace shop differs", false); drifted || err != nil {
 		t.Errorf("Drifted() = %t, %v, want false: production waits to try c again", drifted, err)
 	}
 	if e := f.wantState(t, production.ID, code.Drift, "after the schedule"); e.RetryAt == nil {

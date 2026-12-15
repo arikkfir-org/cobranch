@@ -1,0 +1,295 @@
+package helmrelease_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	chart "helm.sh/helm/v4/pkg/chart/v2"
+	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"cobranch.dev/internal/adapters/helmrelease"
+	"cobranch.dev/internal/services/code"
+)
+
+// assetsEnv names the variable that holds the directory with the etcd and kube-apiserver binaries the tests start a
+// throwaway API server from. CI sets it; without it, the tests that need one are skipped, except in CI, where they
+// fail.
+const assetsEnv = "COBRANCH_TEST_KUBE_ASSETS"
+
+// server is the throwaway API server's client configuration, nil without assetsEnv.
+var server *rest.Config
+
+var (
+	configMaps = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
+	namespaces = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
+	secrets    = schema.GroupVersionResource{Version: "v1", Resource: "secrets"}
+	crds       = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+// run starts the throwaway API server when assetsEnv names its binaries, and runs the tests.
+func run(m *testing.M) int {
+	assets := os.Getenv(assetsEnv)
+	if assets == "" {
+		return m.Run()
+	}
+	env := &envtest.Environment{BinaryAssetsDirectory: assets}
+	cfg, err := env.Start()
+	if err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "starting the API server:", err) // stderr is gone; nothing to tell
+		return 1
+	}
+	defer func() {
+		if err := env.Stop(); err != nil {
+			_, _ = fmt.Fprintln(os.Stderr, "stopping the API server:", err) // the run is over; nothing to tell
+		}
+	}()
+	server = cfg
+	return m.Run()
+}
+
+// fixture is the throwaway API server with a namespace of the test's own, and a chart.
+type fixture struct {
+	client helmrelease.Client
+	dyn    dynamic.Interface
+	ns     string
+	chart  *chart.Chart
+}
+
+// newFixture is a fixture, or skips the test without an API server, except in CI.
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	if server == nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal(assetsEnv + " is not set, and CI must run the tests that need an API server")
+		}
+		t.Skip(assetsEnv + " is not set")
+	}
+	dyn, err := dynamic.NewForConfig(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{client: helmrelease.Client{Config: server}, dyn: dyn, ns: "release-" + uuid.NewString()[:8], chart: loadChart(t)}
+	ns := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "Namespace", "metadata": map[string]any{"name": f.ns}}}
+	if _, err := dyn.Resource(namespaces).Create(context.Background(), ns, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// loadChart is a chart with a CRD, a hook, a ConfigMap that holds its greeting and NOTES.txt.
+func loadChart(t *testing.T) *chart.Chart {
+	t.Helper()
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"Chart.yaml":          "apiVersion: v2\nname: web\nversion: 0.1.0\n",
+		"values.yaml":         "greeting: hello\n",
+		"templates/cm.yaml":   "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-settings\ndata:\n  greeting: {{ .Values.greeting | quote }}\n",
+		"templates/hook.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Release.Name }}-hook\n  annotations:\n    helm.sh/hook: pre-install,pre-upgrade\n    helm.sh/hook-delete-policy: before-hook-creation\n",
+		"templates/NOTES.txt": "Installed {{ .Release.Name }}.\n",
+		"crds/widget.yaml": `apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: widgets.example.com
+spec:
+  group: example.com
+  names: {kind: Widget, plural: widgets, singular: widget, listKind: WidgetList}
+  scope: Namespaced
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema: {type: object}
+`,
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chrt, err := loader.LoadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return chrt
+}
+
+// greeting is what the release's ConfigMap holds, or "" when it is gone.
+func (f *fixture) greeting(t *testing.T) string {
+	t.Helper()
+	cm, err := f.dyn.Resource(configMaps).Namespace(f.ns).Get(context.Background(), "web-settings", metav1.GetOptions{})
+	if err != nil {
+		return ""
+	}
+	greeting, _, _ := unstructured.NestedString(cm.Object, "data", "greeting")
+	return greeting
+}
+
+// revisions counts the revisions Helm keeps of release web.
+func (f *fixture) revisions(t *testing.T) int {
+	t.Helper()
+	list, err := f.dyn.Resource(secrets).Namespace(f.ns).List(context.Background(), metav1.ListOptions{LabelSelector: "owner=helm,name=web"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(list.Items)
+}
+
+// releaseStep is one delivery of release web in a scenario, and what it should report and leave.
+type releaseStep struct {
+	name                       string
+	values                     map[string]any
+	revision                   int
+	dryRun, uninstall          bool
+	before                     func(t *testing.T, f *fixture)
+	wantRevision               int
+	wantStatus                 string
+	wantChanges                []string
+	wantGreeting               string
+	wantRevisions, wantObjects int
+}
+
+// TestDeliver installs a release, leaves it as it is while nothing differs, upgrades it when its values change or the
+// cluster drifts from it, says what it would do in a dry run, and uninstalls it, leaving its CRD.
+func TestDeliver(t *testing.T) {
+	f := newFixture(t)
+	hello, hi := map[string]any{"greeting": "hello"}, map[string]any{"greeting": "hi"}
+	steps := []releaseStep{
+		{name: "the first install", values: hello, wantRevision: 1, wantStatus: "deployed", wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
+		{name: "nothing differs", values: hello, revision: 1, wantRevision: 1, wantStatus: "deployed", wantGreeting: "hello", wantRevisions: 1, wantObjects: 2},
+		{name: "a dry run of new values", values: hi, revision: 1, dryRun: true, wantRevision: 1, wantStatus: "deployed",
+			wantChanges: []string{"would be upgraded from revision 1, as its values changed"}, wantGreeting: "hello", wantRevisions: 1},
+		{name: "new values", values: hi, revision: 1, wantRevision: 2, wantStatus: "deployed", wantGreeting: "hi", wantRevisions: 2, wantObjects: 2},
+		{name: "a hand edit of an object", values: hi, revision: 2, before: handEdit, wantRevision: 3, wantStatus: "deployed", wantGreeting: "hi",
+			wantRevisions: 3, wantObjects: 2},
+		{name: "a dry uninstall", uninstall: true, dryRun: true, wantRevision: 3, wantStatus: "deployed",
+			wantChanges: []string{"would be uninstalled, with what Helm owns of the 2 objects it holds"}, wantGreeting: "hi", wantRevisions: 3},
+		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantObjects: 2},
+		{name: "an uninstall of nothing", uninstall: true},
+	}
+	for _, s := range steps {
+		if !t.Run(s.name, func(t *testing.T) { f.step(t, s) }) {
+			return
+		}
+	}
+	if _, err := f.dyn.Resource(crds).Get(context.Background(), "widgets.example.com", metav1.GetOptions{}); err != nil {
+		t.Errorf("the chart's CRD after the uninstall: %v, want it left", err)
+	}
+}
+
+// handEdit changes the release's ConfigMap as a person would, with kubectl.
+func handEdit(t *testing.T, f *fixture) {
+	t.Helper()
+	cm := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap",
+		"metadata": map[string]any{"name": "web-settings", "namespace": f.ns}, "data": map[string]any{"greeting": "edited"}}}
+	force := true
+	if _, err := f.dyn.Resource(configMaps).Namespace(f.ns).Apply(context.Background(), "web-settings", cm,
+		metav1.ApplyOptions{FieldManager: "kubectl", Force: force}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// step runs one step and checks what it reported and left.
+func (f *fixture) step(t *testing.T, s releaseStep) {
+	if s.before != nil {
+		s.before(t, f)
+	}
+	req := helmrelease.Request{Name: "web", Namespace: f.ns, Timeout: time.Minute, Revision: s.revision, DryRun: s.dryRun}
+	var (
+		report code.ReleaseReport
+		err    error
+	)
+	if s.uninstall {
+		report, err = f.client.Uninstall(context.Background(), req)
+	} else {
+		report, err = f.client.Deliver(context.Background(), req, f.chart, s.values)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Revision != s.wantRevision || report.Status != s.wantStatus || !slices.Equal(report.Changes, s.wantChanges) ||
+		len(report.Objects) != s.wantObjects {
+		t.Errorf("report = %+v, want revision %d, %q, changes %q and %d objects", report, s.wantRevision, s.wantStatus, s.wantChanges, s.wantObjects)
+	}
+	if !s.uninstall && (report.ChartDigest != helmrelease.ChartDigest(f.chart) || report.ValuesDigest != helmrelease.ValuesDigest(s.values)) {
+		t.Errorf("report's digests = %s and %s, want the chart's and the values'", report.ChartDigest, report.ValuesDigest)
+	}
+	if got := f.greeting(t); got != s.wantGreeting {
+		t.Errorf("greeting = %q, want %q", got, s.wantGreeting)
+	}
+	if got := f.revisions(t); got != s.wantRevisions {
+		t.Errorf("Helm keeps %d revisions, want %d", got, s.wantRevisions)
+	}
+}
+
+// TestDeliverAdopts installs a release over an object that exists without it only when the request adopts.
+func TestDeliverAdopts(t *testing.T) {
+	f := newFixture(t)
+	cm := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap",
+		"metadata": map[string]any{"name": "web-settings", "namespace": f.ns}, "data": map[string]any{"greeting": "rendered"}}}
+	if _, err := f.dyn.Resource(configMaps).Namespace(f.ns).Apply(context.Background(), "web-settings", cm, metav1.ApplyOptions{FieldManager: "cobranch"}); err != nil {
+		t.Fatal(err)
+	}
+	req := helmrelease.Request{Name: "web", Namespace: f.ns, Timeout: time.Minute}
+	if _, err := f.client.Deliver(context.Background(), req, f.chart, nil); err == nil || !strings.Contains(err.Error(), "exists and cannot be imported") {
+		t.Fatalf("Deliver() without adopting = %v, want Helm's refusal of the object that exists", err)
+	}
+	req.Adopt = true
+	report, err := f.client.Deliver(context.Background(), req, f.chart, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Status != "deployed" || f.greeting(t) != "hello" {
+		t.Errorf("report = %+v, greeting %q, want the release deployed over the object, saying hello", report, f.greeting(t))
+	}
+}
+
+// TestUninstallLeavesTakenObjects uninstalls a release one of whose objects another release took: Helm leaves that
+// object to the other release, and the report leaves it out, so the environment keeps it as the other's.
+func TestUninstallLeavesTakenObjects(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	req := helmrelease.Request{Name: "web", Namespace: f.ns, Timeout: time.Minute}
+	if _, err := f.client.Deliver(ctx, req, f.chart, nil); err != nil {
+		t.Fatal(err)
+	}
+	taken := &unstructured.Unstructured{Object: map[string]any{"apiVersion": "v1", "kind": "ConfigMap", "metadata": map[string]any{
+		"name": "web-settings", "namespace": f.ns, "annotations": map[string]any{"meta.helm.sh/release-name": "site"}}}}
+	if _, err := f.dyn.Resource(configMaps).Namespace(f.ns).Apply(ctx, "web-settings", taken, metav1.ApplyOptions{FieldManager: "site", Force: true}); err != nil {
+		t.Fatal(err)
+	}
+	report, err := f.client.Uninstall(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, o := range report.Objects {
+		names = append(names, o.Kind+"/"+o.Name)
+	}
+	if want := []string{"CustomResourceDefinition/widgets.example.com"}; report.Status != "uninstalled" || !slices.Equal(names, want) {
+		t.Errorf("report = %s, objects %v, want uninstalled, letting go of %v alone", report.Status, names, want)
+	}
+	if got := f.greeting(t); got != "hello" {
+		t.Errorf("greeting after the uninstall = %q, want release site's ConfigMap left, saying hello", got)
+	}
+}

@@ -23,7 +23,7 @@ const rootStates = {
   failed: { word: "Failed", icon: "circle-x", tone: "danger" },
   skipped: { word: "Skipped", icon: "circle-dashed", quiet: true },
 };
-const rootKinds = { terraform: "Terraform", kubernetes: "Kubernetes" };
+const rootKinds = { terraform: "Terraform", kubernetes: "Kubernetes", helm: "Helm" };
 // rootName is a root's name as the page says it: a delivery to a target that lists no roots has one, named *.
 const rootName = (r) => (r.name === "*" ? "All roots" : r.name);
 // The containers every root's pod runs before its own, whose logs the page shows only when the root's own has none.

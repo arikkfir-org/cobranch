@@ -89,7 +89,9 @@ func (f *deliveryFixture) runningRoot(t *testing.T, kind, setUp string) (deliver
 	if err := f.d.StartRoot(ctx, root.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.pool.Exec(ctx, "UPDATE delivery_roots SET kind = $2 WHERE id = $1", root.ID, kind); err != nil {
+	if _, err := f.pool.Exec(ctx, `UPDATE delivery_roots SET kind = $2, release_name = CASE WHEN $2 = 'helm' THEN 'site' END,
+		release_namespace = CASE WHEN $2 = 'helm' THEN 'shop' END, timeout_seconds = CASE WHEN $2 = 'helm' THEN 300 END WHERE id = $1`,
+		root.ID, kind); err != nil {
 		t.Fatal(err)
 	}
 	if setUp == "" {

@@ -73,7 +73,8 @@ func (s *Service) outcome(ctx context.Context, a Apply) (Outcome, error) {
 
 // observed is the outcome of a dry delivery, which applies nothing: it compares a's render with its environment's
 // cluster, as the schedule does, and succeeds saying what an apply would change, with the Terraform roots whose plans
-// hold changes; the environment then keeps what it held. A cluster it can't open or compare with fails it.
+// hold changes and what its Helm roots' dry runs would change; the environment then keeps what it held. A cluster it
+// can't open or compare with fails it.
 func (s *Service) observed(ctx context.Context, a Apply) (Outcome, error) {
 	differences := make([]string, 0, len(a.PlannedTerraformRoots))
 	for _, name := range a.PlannedTerraformRoots {
@@ -94,8 +95,9 @@ func (s *Service) observed(ctx context.Context, a Apply) (Outcome, error) {
 		if err != nil {
 			return failure(a, a.Inventory, "comparing the render with the cluster failed: "+err.Error()), nil
 		}
-		o.KubernetesDrifted = len(found) > 0
+		o.KubernetesDrifted = len(found) > 0 || len(a.ReleaseChanges) > 0
 		differences = append(differences, found...)
+		differences = append(differences, a.ReleaseChanges...)
 	}
 	if len(differences) > 0 {
 		o.Reason = "dry run: " + strings.TrimPrefix(driftReason(differences), "drift: ")
@@ -105,11 +107,13 @@ func (s *Service) observed(ctx context.Context, a Apply) (Outcome, error) {
 }
 
 // deliver applies a's render to its environment's namespace, which it prepares first, prunes what the render stopped
-// holding, and reads the health of what it applied. An apply that fails partway adds what it applied to the
+// holding, and reads the health of what it applied and of what the environment's Helm releases hold, which it keeps
+// and never prunes: Helm deletes what a release stops holding. An apply that fails partway adds what it applied to the
 // environment's inventory and prunes nothing, and a prune that fails keeps what it didn't delete there, so nothing
 // applied is ever forgotten.
 func (s *Service) deliver(ctx context.Context, target Target, a Apply) Outcome {
 	env := a.environment()
+	released, previous := releaseObjects(a.Inventory, a.Releases)
 	if err := target.Prepare(ctx, env); err != nil {
 		return failure(a, a.Inventory, "preparing namespace "+a.Namespace+" failed: "+unrefused(err))
 	}
@@ -120,12 +124,13 @@ func (s *Service) deliver(ctx context.Context, target Target, a Apply) Outcome {
 	case err != nil:
 		return failure(a, Merge(a.Inventory, appliedObjects), "applying failed: "+err.Error())
 	}
-	if err := target.Prune(ctx, env, a.Inventory, appliedObjects); err != nil {
+	if err := target.Prune(ctx, env, previous, appliedObjects); err != nil {
 		return failure(a, Merge(appliedObjects, a.Inventory), "applied, but deleting what the render no longer holds failed: "+err.Error())
 	}
-	liveObjects, health, err := target.Health(ctx, appliedObjects)
+	held := Merge(appliedObjects, released)
+	liveObjects, health, err := target.Health(ctx, held)
 	if err != nil {
-		liveObjects, health = appliedObjects, code.Unknown
+		liveObjects, health = held, code.Unknown
 	}
 	return Outcome{Apply: a, Inventory: liveObjects, Health: health, State: code.DeliverySucceeded, Report: report(health, liveObjects)}
 }

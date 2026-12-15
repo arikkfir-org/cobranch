@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/delivery"
@@ -91,8 +92,9 @@ var planForTests = []struct {
 		{Path: "deploy/overlays/${target}", Kustomize: &code.KustomizeRoot{}},
 		{Path: "./deploy/extras", Substitute: true},
 	}, want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{
-		{Name: "1", Path: "deploy/chart", Kind: delivery.Helm, Release: "chart", ValuesFiles: []string{"deploy/chart/values-previews.yaml", "deploy/shared.yaml"},
-			Values: map[string]any{"image": map[string]any{"tag": "3b7d0c4"}, "hosts": []any{"feature-login.example.com"}, "replicas": 2}},
+		{Name: "1", Path: "deploy/chart", Kind: delivery.Helm, Release: "chart", ReleaseNamespace: "shop-feature-login", Timeout: code.DefaultHelmTimeout,
+			ValuesFiles: []string{"deploy/chart/values-previews.yaml", "deploy/shared.yaml"},
+			Values:      map[string]any{"image": map[string]any{"tag": "3b7d0c4"}, "hosts": []any{"feature-login.example.com"}, "replicas": 2}},
 		{Name: "2", Path: "deploy/overlays/previews", Kind: delivery.Kustomize},
 		{Name: "3", Path: "deploy/extras", Kind: delivery.Manifests, Substitute: true},
 	}}},
@@ -104,7 +106,22 @@ var planForTests = []struct {
 		"commit": planContext.Commit, "commit.short": "3b7d0c4", "repository": "shop", "organization": "acme", "namespace": "shop"},
 		Roots: []delivery.PlannedRoot{{Name: "2", Path: "b", Kind: delivery.Manifests}, {Name: "3", Path: "c", Kind: delivery.Manifests}}}},
 	{name: "a named release", target: previews, planContext: planContext, roots: []code.Root{{Path: "chart", Helm: &code.HelmRoot{Release: "shop-${branch.slug}"}}},
-		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{{Name: "1", Path: "chart", Kind: delivery.Helm, Release: "shop-feature-login"}}}},
+		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{{Name: "1", Path: "chart", Kind: delivery.Helm,
+			Release: "shop-feature-login", ReleaseNamespace: "shop-feature-login", Timeout: code.DefaultHelmTimeout}}}},
+	{name: "a release of its own namespace", target: previews, planContext: planContext, roots: []code.Root{{Path: "chart", Helm: &code.HelmRoot{
+		Namespace: "ingress-${branch.slug}", CreateNamespace: true, Timeout: 10 * time.Minute}}},
+		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{{Name: "1", Path: "chart", Kind: delivery.Helm,
+			Release: "chart", ReleaseNamespace: "ingress-feature-login", CreateNamespace: true, Timeout: 10 * time.Minute}}}},
+	{name: "two roots of one release", target: previews, planContext: planContext, roots: []code.Root{
+		{Path: "services/a/chart", Helm: &code.HelmRoot{}}, {Path: "deploy"}, {Path: "services/b/chart", Helm: &code.HelmRoot{}}},
+		wantErr: "invalid delivery: root 3: its release chart in namespace shop-feature-login is root 1's too"},
+	{name: "one release name in two namespaces", target: previews, planContext: planContext, roots: []code.Root{
+		{Path: "a/chart", Helm: &code.HelmRoot{}}, {Path: "b/chart", Helm: &code.HelmRoot{Namespace: "ingress"}}},
+		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{
+			{Name: "1", Path: "a/chart", Kind: delivery.Helm, Release: "chart", ReleaseNamespace: "shop-feature-login", Timeout: code.DefaultHelmTimeout},
+			{Name: "2", Path: "b/chart", Kind: delivery.Helm, Release: "chart", ReleaseNamespace: "ingress", Timeout: code.DefaultHelmTimeout}}}},
+	{name: "a release namespace that isn't a DNS label", target: previews, planContext: planContext, roots: []code.Root{{Path: "chart",
+		Helm: &code.HelmRoot{Namespace: "Ingress"}}}, wantErr: `invalid delivery: root 1: namespace "Ingress" is not a DNS label`},
 	{name: "a short commit", target: code.Target{Name: "t", Namespace: "n-${commit.short}"}, planContext: delivery.Context{Branch: "main", Commit: "abc"},
 		want: delivery.Plan{Namespace: "n-abc", Variables: map[string]string{"environment": "t", "target": "t", "branch": "main", "branch.slug": "main", "commit": "abc", "commit.short": "abc", "namespace": "n-abc"}}},
 	{name: "a namespace naming what has no value", target: code.Target{Name: "t", Namespace: "${organization}-x"}, planContext: delivery.Context{Branch: "main"},

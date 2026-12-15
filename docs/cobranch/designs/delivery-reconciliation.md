@@ -31,7 +31,7 @@ around it.
 | Drift | Never seen: hand edits are put back silently | **A difference is drift**, shown with what differs, then applied |
 | Failures | A failed delivery fails; the next resync tries again, for ever | **Exponential backoff**, then **error**, which gives up until Sync now |
 | Controls | Redeliver, Pause, Resume, Start | **Sync now** (Redeliver renamed, also leaves error), **Pause**, Resume, Start |
-| Kubernetes | Helm, Kustomize, plain manifests | The same three, each observed by dry-run |
+| Kubernetes | Helm, Kustomize, plain manifests | The same three, each observed by dry-run; a Helm root a real Helm release since [ENG-428](https://linear.app/arikkfir/issue/ENG-428) ([Helm releases](delivery.md#helm-releases)) |
 | Terraform | None | Plan: changes are drift, none is sync; drift applies; a failed apply is error until Sync now; a **workspace per environment** |
 
 ## `/cobranch.yaml`
@@ -269,8 +269,10 @@ delivery apply.
 Fields another manager owns, such as an autoscaler’s replicas, are not differences: a forced apply would not touch
 fields the render doesn’t set.
 
-- **Kustomize, Helm and plain manifests,** rendered in the sandboxed pod as today
-  ([render](delivery.md#roots-and-rendering)).
+- **Kustomize and plain manifests,** rendered in the sandboxed pod as today
+  ([render](delivery.md#roots-and-rendering)). A Helm root is a Helm release, which Helm installs and upgrades in its
+  pod, and which the controller observes by its revision, status, the digests of its chart and values and a dry run of
+  its manifest ([Helm releases](delivery.md#helm-releases)).
 - **Observing renders again** at the environment's commit and dry-runs each object as a forced server-side apply, field
   manager `cobranch`. A difference in a field the render sets, an object missing, or an object the inventory holds that
   the render dropped, is drift.
@@ -411,7 +413,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 
 | Question | The owner's answer |
 | --- | --- |
-| Helm | Kept, as a fourth kind of root |
+| Helm | Kept, as a fourth kind of root; since [ENG-428](https://linear.app/arikkfir/issue/ENG-428) a real Helm release, installed by Helm ([Helm releases](delivery.md#helm-releases)) |
 | A new commit while in error | It resets the environment to drift and triggers a reconcile |
 | Deleting a branch | Destroys its environment: its roots in the reverse of the order they deliver in, a Kubernetes root's objects deleted and a Terraform root destroyed with its workspace, the namespace with the last Kubernetes root. `main`'s environments are never destroyed; destroying one on a member's confirmation comes later |
 | A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
@@ -421,10 +423,9 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 
 ## Open questions
 
-1. **Is a Helm root templated or installed?** Recommended: templated, as today. The chart renders to YAML in the
-   sandboxed pod and goes through the same dry-run and apply as Kustomize, so drift means a rendered object differs from
-   the live one, which also catches a hand edit in the cluster. Installing would compare only values and chart version,
-   miss hand edits, keep release state in the cluster, and run chart hooks (repository code) with the cluster's
-   credentials.
+1. **Is a Helm root templated or installed?** Settled: installed, as a real Helm release
+   ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)). Helm runs in the root's sandboxed pod and reaches the cluster
+   only through the controller's route; drift still catches a hand edit, by a dry run of the release's manifest against
+   the live objects, beside its revision, status, chart and values ([Helm releases](delivery.md#helm-releases)).
 
 Cobranch is a Kfirs project, created by Arik Kfir.

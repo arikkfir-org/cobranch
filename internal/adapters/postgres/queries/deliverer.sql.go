@@ -239,6 +239,16 @@ func (q *Queries) DeleteEnvironmentObjects(ctx context.Context, environmentID uu
 	return err
 }
 
+const deleteEnvironmentRelease = `-- name: DeleteEnvironmentRelease :exec
+DELETE FROM environment_releases WHERE environment_id = $1 AND namespace = $2 AND name = $3
+`
+
+// DeleteEnvironmentRelease forgets a release an environment no longer holds.
+func (q *Queries) DeleteEnvironmentRelease(ctx context.Context, environmentID uuid.UUID, namespace string, name string) error {
+	_, err := q.db.Exec(ctx, deleteEnvironmentRelease, environmentID, namespace, name)
+	return err
+}
+
 const deleteOldRenders = `-- name: DeleteOldRenders :execrows
 DELETE FROM delivery_renders r
 USING (
@@ -294,6 +304,59 @@ func (q *Queries) DeliveriesStanding(ctx context.Context, ids []uuid.UUID) ([]De
 	return items, nil
 }
 
+const deliveryOfRoot = `-- name: DeliveryOfRoot :one
+SELECT delivery_id FROM delivery_roots WHERE id = $1
+`
+
+// DeliveryOfRoot answers the delivery a delivery root is of.
+func (q *Queries) DeliveryOfRoot(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deliveryOfRoot, id)
+	var delivery_id uuid.UUID
+	err := row.Scan(&delivery_id)
+	return delivery_id, err
+}
+
+const deliveryReleaseReports = `-- name: DeliveryReleaseReports :many
+SELECT name, release_name, release_namespace, dropped, report FROM delivery_roots
+WHERE delivery_id = $1 AND kind = 'helm' AND report IS NOT NULL ORDER BY position
+`
+
+type DeliveryReleaseReportsRow struct {
+	Name             string
+	ReleaseName      *string
+	ReleaseNamespace *string
+	Dropped          bool
+	Report           []byte
+}
+
+// DeliveryReleaseReports lists what a delivery's Helm roots' pods reported of their releases, in the order it planned
+// them.
+func (q *Queries) DeliveryReleaseReports(ctx context.Context, deliveryID uuid.UUID) ([]DeliveryReleaseReportsRow, error) {
+	rows, err := q.db.Query(ctx, deliveryReleaseReports, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeliveryReleaseReportsRow
+	for rows.Next() {
+		var i DeliveryReleaseReportsRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.ReleaseName,
+			&i.ReleaseNamespace,
+			&i.Dropped,
+			&i.Report,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deliveryRender = `-- name: DeliveryRender :one
 SELECT manifests FROM delivery_renders WHERE delivery_id = $1
 `
@@ -307,22 +370,28 @@ func (q *Queries) DeliveryRender(ctx context.Context, deliveryID uuid.UUID) ([]b
 
 const deliveryRoots = `-- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
-    coalesce(started_at, now())::timestamptz AS started_at
+    coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position
 `
 
 type DeliveryRootsRow struct {
-	ID        uuid.UUID
-	Name      string
-	Kind      string
-	DependsOn []string
-	State     string
-	Reason    string
-	Rendered  bool
-	StartedAt time.Time
+	ID               uuid.UUID
+	Name             string
+	Kind             string
+	DependsOn        []string
+	State            string
+	Reason           string
+	Rendered         bool
+	StartedAt        time.Time
+	ReleaseName      *string
+	ReleaseNamespace *string
+	TimeoutSeconds   *int32
+	Dropped          bool
+	Report           []byte
 }
 
-// DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in.
+// DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in and, for
+// a Helm root, its release and what its pod reported of it.
 func (q *Queries) DeliveryRoots(ctx context.Context, deliveryID uuid.UUID) ([]DeliveryRootsRow, error) {
 	rows, err := q.db.Query(ctx, deliveryRoots, deliveryID)
 	if err != nil {
@@ -341,6 +410,11 @@ func (q *Queries) DeliveryRoots(ctx context.Context, deliveryID uuid.UUID) ([]De
 			&i.Reason,
 			&i.Rendered,
 			&i.StartedAt,
+			&i.ReleaseName,
+			&i.ReleaseNamespace,
+			&i.TimeoutSeconds,
+			&i.Dropped,
+			&i.Report,
 		); err != nil {
 			return nil, err
 		}
@@ -567,6 +641,42 @@ func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUI
 	return items, nil
 }
 
+const environmentReleases = `-- name: EnvironmentReleases :many
+SELECT environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds, delivery_id FROM environment_releases WHERE environment_id = $1 ORDER BY namespace, name
+`
+
+// EnvironmentReleases lists the Helm releases an environment holds.
+func (q *Queries) EnvironmentReleases(ctx context.Context, environmentID uuid.UUID) ([]EnvironmentRelease, error) {
+	rows, err := q.db.Query(ctx, environmentReleases, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EnvironmentRelease
+	for rows.Next() {
+		var i EnvironmentRelease
+		if err := rows.Scan(
+			&i.EnvironmentID,
+			&i.OrgID,
+			&i.Namespace,
+			&i.Name,
+			&i.Root,
+			&i.Revision,
+			&i.ChartDigest,
+			&i.ValuesDigest,
+			&i.TimeoutSeconds,
+			&i.DeliveryID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const finishDelivery = `-- name: FinishDelivery :one
 UPDATE deliveries d SET state = $1::text, reason = CASE WHEN $2::text = '' AND d.kind = 'resync' THEN d.reason ELSE $2::text END,
     ended_at = now(), lease_until = NULL
@@ -677,20 +787,28 @@ func (q *Queries) InsertDeliveryRender(ctx context.Context, manifests []byte, de
 }
 
 const insertDeliveryRoot = `-- name: InsertDeliveryRoot :exec
-INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, depends_on)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, depends_on, release_name, release_namespace, timeout_seconds,
+    dropped)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11)
 `
 
 type InsertDeliveryRootParams struct {
-	ID         uuid.UUID
-	DeliveryID uuid.UUID
-	OrgID      uuid.UUID
-	Name       string
-	Kind       string
-	Position   int32
-	DependsOn  []string
+	ID               uuid.UUID
+	DeliveryID       uuid.UUID
+	OrgID            uuid.UUID
+	Name             string
+	Kind             string
+	Position         int32
+	DependsOn        []string
+	ReleaseName      *string
+	ReleaseNamespace *string
+	TimeoutSeconds   *int32
+	Dropped          bool
 }
 
+// InsertDeliveryRoot records one root a claim planned; a Helm root with its release, the release's namespace, how
+// long Helm waits for it, and whether the commit dropped it, so that the delivery uninstalls it.
 func (q *Queries) InsertDeliveryRoot(ctx context.Context, arg InsertDeliveryRootParams) error {
 	_, err := q.db.Exec(ctx, insertDeliveryRoot,
 		arg.ID,
@@ -700,6 +818,10 @@ func (q *Queries) InsertDeliveryRoot(ctx context.Context, arg InsertDeliveryRoot
 		arg.Kind,
 		arg.Position,
 		arg.DependsOn,
+		arg.ReleaseName,
+		arg.ReleaseNamespace,
+		arg.TimeoutSeconds,
+		arg.Dropped,
 	)
 	return err
 }
@@ -810,7 +932,7 @@ func (q *Queries) KeepRootRender(ctx context.Context, manifests []byte, delivery
 
 const kubernetesRootDependencies = `-- name: KubernetesRootDependencies :many
 SELECT r.name, r.depends_on FROM delivery_roots r
-WHERE r.kind = 'kubernetes' AND r.delivery_id = (SELECT d.id FROM deliveries d
+WHERE r.kind IN ('kubernetes', 'helm') AND NOT r.dropped AND r.delivery_id = (SELECT d.id FROM deliveries d
     WHERE d.environment_id = $1 AND d.kind = 'deliver' AND d.roots_planned ORDER BY d.number DESC LIMIT 1)
 `
 
@@ -819,8 +941,8 @@ type KubernetesRootDependenciesRow struct {
 	DependsOn []string
 }
 
-// KubernetesRootDependencies lists what each Kubernetes root of an environment depends on, as the newest delivery
-// of a commit to it that planned its roots has them.
+// KubernetesRootDependencies lists what each Kubernetes or Helm root of an environment depends on, as the newest
+// delivery of a commit to it that planned its roots has them.
 func (q *Queries) KubernetesRootDependencies(ctx context.Context, environmentID uuid.UUID) ([]KubernetesRootDependenciesRow, error) {
 	rows, err := q.db.Query(ctx, kubernetesRootDependencies, environmentID)
 	if err != nil {
@@ -1010,6 +1132,24 @@ UPDATE deliveries SET lease_until = NULL WHERE id = $1 AND state = 'rendering'
 func (q *Queries) ReleaseDeliveryRoots(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, releaseDeliveryRoots, id)
 	return err
+}
+
+const reportDeliveryRelease = `-- name: ReportDeliveryRelease :execrows
+UPDATE delivery_roots r SET report = $1::jsonb
+FROM deliveries d
+WHERE r.delivery_id = $2 AND r.name = $3 AND r.kind = 'helm' AND r.state IN ('waiting', 'running')
+  AND d.id = r.delivery_id AND d.state IN ('queued', 'rendering', 'deleting')
+`
+
+// ReportDeliveryRelease keeps what a Helm root's pod reported of its release, over what it reported before, while the
+// root runs and its delivery renders or its teardown deletes: no row otherwise. A root still waiting runs too, as its
+// pod may report before the controller marks it running.
+func (q *Queries) ReportDeliveryRelease(ctx context.Context, report []byte, deliveryID uuid.UUID, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, reportDeliveryRelease, report, deliveryID, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const rootRendersLength = `-- name: RootRendersLength :one
@@ -1450,6 +1590,45 @@ UPDATE delivery_tokens SET last_used_at = $1::timestamptz WHERE delivery_id = $2
 
 func (q *Queries) TouchDeliveryToken(ctx context.Context, usedAt time.Time, deliveryID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, touchDeliveryToken, usedAt, deliveryID)
+	return err
+}
+
+const upsertEnvironmentRelease = `-- name: UpsertEnvironmentRelease :exec
+INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds,
+    delivery_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+ON CONFLICT (environment_id, namespace, name) DO UPDATE SET root = excluded.root, revision = excluded.revision,
+    chart_digest = excluded.chart_digest, values_digest = excluded.values_digest, timeout_seconds = excluded.timeout_seconds,
+    delivery_id = excluded.delivery_id
+`
+
+type UpsertEnvironmentReleaseParams struct {
+	EnvironmentID  uuid.UUID
+	OrgID          uuid.UUID
+	Namespace      string
+	Name           string
+	Root           string
+	Revision       int32
+	ChartDigest    string
+	ValuesDigest   string
+	TimeoutSeconds int32
+	DeliveryID     *uuid.UUID
+}
+
+// UpsertEnvironmentRelease records a release an environment holds as a delivery installed or upgraded it.
+func (q *Queries) UpsertEnvironmentRelease(ctx context.Context, arg UpsertEnvironmentReleaseParams) error {
+	_, err := q.db.Exec(ctx, upsertEnvironmentRelease,
+		arg.EnvironmentID,
+		arg.OrgID,
+		arg.Namespace,
+		arg.Name,
+		arg.Root,
+		arg.Revision,
+		arg.ChartDigest,
+		arg.ValuesDigest,
+		arg.TimeoutSeconds,
+		arg.DeliveryID,
+	)
 	return err
 }
 

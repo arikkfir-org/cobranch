@@ -1,0 +1,289 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/git"
+)
+
+// helmFile delivers main to production in namespace shop: manifests app, and chart web as release site after them.
+const helmFile = `delivery:
+  roots:
+    manifests:
+      app:
+        path: deploy
+    helm:
+      web:
+        path: chart
+        release: site
+        timeout: 2m
+        dependsOn: [app]
+  environments:
+    production:
+      branches: [main]
+      kubernetes:
+        namespace: shop
+`
+
+// renamedFile is helmFile with chart web's release renamed to shop.
+const renamedFile = `delivery:
+  roots:
+    manifests:
+      app:
+        path: deploy
+    helm:
+      web:
+        path: chart
+        release: shop
+        timeout: 2m
+        dependsOn: [app]
+  environments:
+    production:
+      branches: [main]
+      kubernetes:
+        namespace: shop
+`
+
+// manifestsFile is helmFile without its chart.
+const manifestsFile = `delivery:
+  roots:
+    manifests:
+      app:
+        path: deploy
+  environments:
+    production:
+      branches: [main]
+      kubernetes:
+        namespace: shop
+`
+
+// legacyHelmFile delivers main to production in namespace shop from a file that declares targets: two charts, the
+// second its own release in namespace shop, around manifests.
+const legacyHelmFile = `delivery:
+  targets:
+    production:
+      branches: [main]
+      namespace: shop
+  roots:
+    - path: chart
+      helm:
+    - path: deploy
+    - path: other
+      helm: {release: extra}
+`
+
+// siteRelease is release site in namespace shop as a delivery of helmFile installed it, at revision.
+func siteRelease(revision int) deliverer.Release {
+	return deliverer.Release{Root: "web", Name: "site", Namespace: "shop", Revision: revision, ChartDigest: "chart-1", ValuesDigest: "values-1",
+		Timeout: 2 * time.Minute}
+}
+
+// TestDeliveryStoreRunsReleases plans a Helm root as its release, keeps what its pod reports while it runs, records
+// the release the environment then holds, and plans the uninstall of a release the next commit drops, after the
+// roots it keeps.
+func TestDeliveryStoreRunsReleases(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	installed := f.installRelease(t)
+	f.dropRelease(t, installed, manifestsFile, []string{"app", "web after app"}, "web")
+}
+
+// TestDeliveryStoreForgetsRenamedRelease plans the uninstall of a root's release whose name the next commit changes
+// under a name of its own, after every other root, and forgets the objects the root held under its name.
+func TestDeliveryStoreForgetsRenamedRelease(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	installed := f.installRelease(t)
+	f.dropRelease(t, installed, renamedFile, []string{"app", "web after app", "web (dropped) after app, web"}, "web (dropped)")
+}
+
+// installRelease pushes helmFile and takes its delivery through installing chart web as release site, which it
+// answers, recorded with its object, ConfigMap site, under root web.
+func (f *deliveryFixture) installRelease(t *testing.T) deliverer.Release {
+	t.Helper()
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", helmFile))
+	d := f.claim(t)
+	if planned := f.plannedRoots(t, d.ID); !slices.Equal(planned, []string{"app", "web after app"}) {
+		t.Fatalf("Claim() planned roots %v, want app, then web", planned)
+	}
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	web := f.hold(t, d.ID)["web"]
+	if !web.Helm || web.Dropped || web.Release != (deliverer.Release{Root: "web", Name: "site", Namespace: "shop", Timeout: 2 * time.Minute}) || web.Report != nil {
+		t.Fatalf("held root web = %+v, want Helm root web, release site in shop, unreported", web)
+	}
+	f.reportRelease(t, d)
+	if read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number); err != nil || len(read) != 2 || read[1].Name != "web" || read[1].Kind != code.RootHelm {
+		t.Errorf("DeliveryRoots() = %+v, %v, want root web read as a Helm root", read, err)
+	}
+	installed := siteRelease(1)
+	held := inventory(code.Healthy, "site")
+	held[0].Root = "web"
+	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, held, inventory(code.Healthy, "rendered")); err != nil {
+		t.Fatalf("RecordRelease() = %v", err)
+	}
+	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || !slices.Equal(releases, []deliverer.Release{installed}) {
+		t.Fatalf("Releases() = %+v, %v, want release site at revision 1", releases, err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1 AND name = 'site'", d.EnvironmentID); n != 1 {
+		t.Errorf("the environment holds %d of the release's objects, want 1", n)
+	}
+	if state := f.rootState(t, web.ID); state != string(deliverer.RootSucceeded) {
+		t.Errorf("root web is %s once its release is recorded, want succeeded", state)
+	}
+	if finished, err := f.d.Finish(ctx, d.ID, code.DeliverySucceeded, ""); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	return installed
+}
+
+// reportRelease has rendering delivery d's pod of Helm root web report its release twice, the second report kept
+// over the first, and checks that a report of a root d doesn't run is refused.
+func (f *deliveryFixture) reportRelease(t *testing.T, d deliverer.Delivery) {
+	t.Helper()
+	ctx := context.Background()
+	first := code.ReleaseReport{Root: "web", Revision: 1, Status: "deployed", ChartDigest: "chart-1", ValuesDigest: "values-0"}
+	second := code.ReleaseReport{Root: "web", Revision: 1, Status: "deployed", ChartDigest: "chart-1", ValuesDigest: "values-1",
+		Objects: []code.ReleaseObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site"}}}
+	if err := errors.Join(f.c.ReportRelease(ctx, d.ID, first), f.c.ReportRelease(ctx, d.ID, second)); err != nil {
+		t.Fatalf("ReportRelease() = %v", err)
+	}
+	for name, report := range map[string]code.ReleaseReport{"of manifests": {Root: "app", Revision: 1}, "of no root": {Root: "api", Revision: 1}} {
+		if err := f.c.ReportRelease(ctx, d.ID, report); !errors.Is(err, code.ErrNotRunningRelease) {
+			t.Errorf("ReportRelease() %s = %v, want %v", name, err, code.ErrNotRunningRelease)
+		}
+	}
+	got := f.hold(t, d.ID)["web"].Report
+	want := &deliverer.ReleaseReport{Revision: 1, Status: "deployed", ChartDigest: "chart-1", ValuesDigest: "values-1",
+		Objects: []deliverer.Object{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site"}}}
+	if got == nil || got.Revision != want.Revision || got.Status != want.Status || got.ValuesDigest != want.ValuesDigest || !slices.Equal(got.Objects, want.Objects) {
+		t.Errorf("root web's report = %+v, want the second, %+v", got, want)
+	}
+}
+
+// dropRelease pushes file, which drops release site, and takes the delivery of it, which plans the roots planned,
+// root dropped the uninstall of installed, through it: the environment then holds neither the release nor its
+// objects, but one another root's release took, and a report of the ended root is refused.
+func (f *deliveryFixture) dropRelease(t *testing.T, installed deliverer.Release, file string, planned []string, dropped string) {
+	t.Helper()
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.max, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+		commit(shaB, person("Max", "max@example.com"), shaA)), tip(t, "main", "blob-2", file))
+	d := f.claim(t)
+	if got := f.plannedRoots(t, d.ID); !slices.Equal(got, planned) {
+		t.Fatalf("Claim() planned roots %v, want %v", got, planned)
+	}
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	web := f.hold(t, d.ID)[dropped]
+	if !web.Helm || !web.Dropped || web.Release.Name != "site" || web.Release.Namespace != "shop" || web.Release.Timeout != installed.Timeout {
+		t.Fatalf("held root %s = %+v, want the uninstall of release site in shop", dropped, web)
+	}
+	exec(ctx, t, f.pool, `INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, root)
+		VALUES ($1, 99, '', 'v1', 'ConfigMap', 'shop', 'taken', 'uid-taken', 'api')`, d.EnvironmentID)
+	if err := f.d.ForgetRelease(ctx, web.ID, deliveredEnvironment(d), web.Release, inventory(code.Healthy, "site", "taken")); err != nil {
+		t.Fatalf("ForgetRelease() = %v", err)
+	}
+	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || len(releases) != 0 {
+		t.Errorf("Releases() = %+v, %v, want none", releases, err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1 AND name = 'site'", d.EnvironmentID); n != 0 {
+		t.Errorf("the environment holds %d of the uninstalled release's objects, want none", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1 AND name = 'taken' AND root = 'api'", d.EnvironmentID); n != 1 {
+		t.Errorf("the environment holds %d of the objects root api's release took from it, want 1", n)
+	}
+	if err := f.c.ReportRelease(ctx, d.ID, code.ReleaseReport{Root: dropped, Status: "uninstalled"}); !errors.Is(err, code.ErrNotRunningRelease) {
+		t.Errorf("ReportRelease() of an ended root = %v, want %v", err, code.ErrNotRunningRelease)
+	}
+}
+
+// deliveredEnvironment is the environment delivery d delivers to.
+func deliveredEnvironment(d deliverer.Delivery) deliverer.Environment {
+	return deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID, TargetID: d.TargetID, Target: d.Target, Namespace: d.Namespace}
+}
+
+// rootState reads the state a delivery root is in.
+func (f *deliveryFixture) rootState(t *testing.T, rootID uuid.UUID) string {
+	t.Helper()
+	var state string
+	if err := f.pool.QueryRow(context.Background(), "SELECT state FROM delivery_roots WHERE id = $1", rootID).Scan(&state); err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+// TestDeliveryStorePlansLegacyReleases plans each chart of a file that declares targets as a release of its own,
+// named by its place in the file, and the rest rendered together after them, and a dropped release's uninstall under
+// a name no planned root has.
+func TestDeliveryStorePlansLegacyReleases(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", legacyHelmFile))
+	var environmentID, orgID uuid.UUID
+	if err := f.pool.QueryRow(ctx, "SELECT id, org_id FROM environments WHERE repo_id = $1", f.website.ID).Scan(&environmentID, &orgID); err != nil {
+		t.Fatal(err)
+	}
+	exec(ctx, t, f.pool, `INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest,
+		timeout_seconds) VALUES ($1, $2, 'shop', 'gone', '1', 4, 'c', 'v', 60)`, environmentID, orgID)
+	d := f.claim(t)
+	want := []string{"1", "3 after 1", "* after 1, 3", "1 (dropped) after 1, 3, *"}
+	if planned := f.plannedRoots(t, d.ID); !slices.Equal(planned, want) {
+		t.Fatalf("Claim() planned roots %v, want %v", planned, want)
+	}
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	roots := f.hold(t, d.ID)
+	for name, release := range map[string]deliverer.Release{
+		"1":           {Root: "1", Name: "chart", Namespace: "shop", Timeout: code.DefaultHelmTimeout},
+		"3":           {Root: "3", Name: "extra", Namespace: "shop", Timeout: code.DefaultHelmTimeout},
+		"1 (dropped)": {Root: "1 (dropped)", Name: "gone", Namespace: "shop", Timeout: time.Minute},
+	} {
+		if r := roots[name]; !r.Helm || r.Release != release || r.Dropped != (name == "1 (dropped)") {
+			t.Errorf("held root %s = %+v, want release %+v", name, r, release)
+		}
+	}
+	if r := roots[deliverer.EveryRoot]; r.Helm || r.Terraform {
+		t.Errorf("held root * = %+v, want the manifests rendered together", r)
+	}
+}
+
+// TestDeliveryStoreObservesReleases has an observation of production carry the releases it holds, and a drift of one
+// of them queue a delivery of production's commit, whose Helm roots put their releases back, rather than a resync.
+func TestDeliveryStoreObservesReleases(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	production, _ := f.pushTwoDeliveries(t)
+	f.deliverOnce(t, code.DeliverySucceeded)
+	exec(ctx, t, f.pool, `INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest,
+		timeout_seconds) SELECT id, org_id, 'shop', 'site', 'web', 1, 'chart-1', 'values-1', 120 FROM environments WHERE id = $1`, production.ID)
+	_, observations := f.schedule(t, time.Nanosecond)
+	if len(observations) != 1 || !slices.Equal(observations[0].Releases, []deliverer.Release{siteRelease(1)}) {
+		t.Fatalf("Schedule() = %+v, want production's observation with release site", observations)
+	}
+	const differences = "drift: release site in namespace shop is at revision 2, not 1"
+	if drifted, err := f.d.Drifted(ctx, observations[0], differences, true); !drifted || err != nil {
+		t.Fatalf("Drifted() = %t, %v", drifted, err)
+	}
+	want := []string{"#1 production main@a succeeded", "#2 previews feature/login@b waiting: waits for a member to start it",
+		"#3 production main@a queued: " + differences}
+	if got := f.history(t, f.website.ID); !slices.Equal(got, want) {
+		t.Errorf("deliveries = %q, want %q", got, want)
+	}
+}

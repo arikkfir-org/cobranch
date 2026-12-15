@@ -101,6 +101,7 @@ type Store interface {
 	RunStore
 	EnvironmentStore
 	TerraformStore
+	ReleaseStore
 	ViewedStore
 	DescriptionStore
 	AutoMergeStore

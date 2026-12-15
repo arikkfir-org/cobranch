@@ -235,13 +235,13 @@ func checkDependencies(node *yaml.Node, roots []Root) error {
 }
 
 // parseNamedRoot reads one root of kind, named name: its path, the roots it depends on, whether its files take
-// variables and, for a chart, its release, values files and values.
+// variables and, for a chart, its release, namespace, values files, values and timeout.
 func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	r := Root{Name: name}
 	keys := []string{"path", "dependsOn", "substitute", "adopt"}
 	switch kind {
 	case "helm":
-		keys = append(keys, "release", "valuesFiles", "values")
+		keys = append(keys, "release", "namespace", "createNamespace", "valuesFiles", "values", "timeout")
 	case "terraform":
 		keys = []string{"path", "dependsOn", "env", "vars"}
 	}

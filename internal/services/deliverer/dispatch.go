@@ -3,8 +3,8 @@ package deliverer
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -108,13 +108,21 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 }
 
 // rootPod makes the pod of one of d's roots, with a token of its own: a Terraform root's, which plans and applies
-// it, or only plans it for a look; or a Kubernetes root's, which renders it for what the environment's cluster
-// serves by now and uploads the render as that root's. It answers why it can't when the root should fail for it.
+// it, or only plans it for a look; a Helm root's, which installs, upgrades or uninstalls its release through the
+// cluster route; or a Kubernetes root's, which renders it for what the environment's cluster serves by now and
+// uploads the render as that root's. It answers why it can't when the root should fail for it.
 func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, string, error) {
-	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root)}
+	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root), Checkout: true}
 	sha := d.SHA
 	deliveryURL := s.deliveryURL(d.OrgSlug, d.RepoSlug, d.Number)
-	if root.Terraform {
+	switch {
+	case root.Helm:
+		args, checkout, why, err := s.helmArgs(ctx, d, root)
+		if err != nil || why != "" {
+			return Render{}, why, err
+		}
+		r.Args, r.Checkout = args, checkout
+	case root.Terraform:
 		planned, ok := terraformRoot(d.Terraform, root.Name)
 		if !ok {
 			return Render{}, "the delivery planned no Terraform root of that name", nil
@@ -131,7 +139,7 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 			return Render{}, why, err
 		}
 		r.Terraform, r.MaskedValues = pod, masked
-	} else {
+	default:
 		args, why, err := s.renderArgs(ctx, d, root)
 		if err != nil || why != "" {
 			return Render{}, why, err
@@ -143,7 +151,10 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 		return Render{}, "", err
 	}
 	r.Env = map[string]string{"COBRANCH_TOKEN": token, "COBRANCH_SHA": sha, "COBRANCH_GIT_URL": s.gitURL(d.OrgSlug, d.RepoSlug)}
-	if !root.Terraform {
+	switch {
+	case root.Helm:
+		maps.Copy(r.Env, s.helmEnv(deliveryURL))
+	case !root.Terraform:
 		r.Env["COBRANCH_UPLOAD_URL"] = deliveryURL + "/manifests?root=" + url.QueryEscape(root.Name)
 	}
 	r.MaskedValues = append(r.MaskedValues, token)
@@ -175,10 +186,14 @@ func (s *Service) token(ctx context.Context, deliveryID, rootID uuid.UUID, timeo
 	return token, nil
 }
 
-// rootTimeout is how long a root's pod may run: TerraformTimeout for a Terraform root, Timeout for one that renders.
+// rootTimeout is how long a root's pod may run: TerraformTimeout for a Terraform root, Timeout for one that renders,
+// and Timeout and as long again as Helm waits for its release for a Helm root.
 func (s *Service) rootTimeout(root Root) time.Duration {
-	if root.Terraform {
+	switch {
+	case root.Terraform:
 		return s.settings.TerraformTimeout
+	case root.Helm:
+		return s.settings.Timeout + root.Release.Timeout
 	}
 	return s.settings.Timeout
 }
@@ -197,26 +212,23 @@ func (s *Service) timeout(terraform, renders bool) time.Duration {
 }
 
 // renderArgs are `cobranch render`'s flags for one of d's Kubernetes roots, which main's /cobranch.yaml grants its
-// target, at its commit, with what its environment's cluster serves. It answers why it can't when the root should
-// fail for it: a cluster it can't open, or another's that doesn't answer, which is the target's to fix, not the
-// controller's to wait for.
+// target, at its commit. The cluster must answer first, since the controller applies the render there. It answers why
+// it can't when the root should fail for it: a cluster it can't open, or another's that doesn't answer, which is the
+// target's to fix, not the controller's to wait for.
 func (s *Service) renderArgs(ctx context.Context, d Delivery, root Root) ([]string, string, error) {
 	target, why, err := s.open(ctx, d.environment())
 	if err != nil || why != "" {
 		return nil, why, err
 	}
-	version, apis, err := target.Capabilities(ctx)
+	_, _, err = target.Capabilities(ctx)
 	switch {
 	case err != nil && d.Cluster != nil:
 		return nil, "reaching the cluster failed: " + err.Error(), nil
 	case err != nil:
 		return nil, "", fmt.Errorf("reading what the cluster serves for delivery %s: %w", d.ID, err)
 	}
-	args := []string{"--target", d.Target, "--namespace", d.Namespace, "--branch", d.Branch, "--commit", d.SHA,
-		"--repository", d.RepoSlug, "--organization", d.OrgSlug, "--kube-version", version}
-	if len(apis) > 0 {
-		args = append(args, "--api-versions", strings.Join(apis, ","))
-	}
+	args := []string{"render", "--target", d.Target, "--namespace", d.Namespace, "--branch", d.Branch, "--commit", d.SHA,
+		"--repository", d.RepoSlug, "--organization", d.OrgSlug}
 	if root.Name != EveryRoot {
 		args = append(args, "--root", root.Name)
 	}

@@ -22,14 +22,18 @@ import (
 const (
 	rootKindTerraform  = "terraform"
 	rootKindKubernetes = "kubernetes"
+	rootKindHelm       = "helm"
 )
 
-// plannedRoot is a root a claim plans for its delivery: its name, whether Terraform runs it, and the names of the
-// roots it depends on.
+// plannedRoot is a root a claim plans for its delivery: its name, whether Terraform runs it, the names of the roots
+// it depends on, and for a Helm root its release and whether the commit dropped it, so that the delivery uninstalls
+// it.
 type plannedRoot struct {
 	name      string
 	terraform bool
 	dependsOn []string
+	release   *deliverer.Release
+	dropped   bool
 }
 
 // Claim claims the queued delivery that waited longest, that no controller holds and whose environment isn't applying
@@ -170,37 +174,29 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 	if err != nil {
 		return nil, err
 	}
-	target, _ := delivery.Target(main.Delivery, d.Target) // a target that is gone delivers as one that isn't an environment
-	if !target.EveryRoot {
-		if d.Namespace == "" {
-			return nil, nil
-		}
+	target, err := delivery.Target(main.Delivery, d.Target)
+	if (err != nil || !target.EveryRoot) && d.Namespace == "" {
+		return nil, nil
+	}
+	if err != nil {
+		// A target that is gone delivers what the commit declares for it, rendered together, until its teardown.
 		return []plannedRoot{{name: deliverer.EveryRoot}}, nil
 	}
-	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
-	switch {
-	case err != nil:
+	plan, ok, err := planTip(ctx, q, d, target)
+	if err != nil || !ok {
 		return nil, err
-	case tip.head != d.SHA:
-		d.Problem = "branch " + d.Branch + " no longer holds this commit"
-		return nil, nil
-	case tip.settingsProblem != "":
-		d.Problem = "/cobranch.yaml: " + tip.settingsProblem
-		return nil, nil
 	}
-	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
+	var roots []plannedRoot
+	if target.EveryRoot {
+		roots = environmentRoots(plan)
+	} else {
+		roots = targetRoots(plan)
+	}
+	dropped, err := droppedReleases(ctx, q, d.EnvironmentID, roots)
 	if err != nil {
-		d.Problem = err.Error()
-		return nil, nil //nolint:nilerr // the plan's error is the commit's, which fails its delivery
+		return nil, err
 	}
-	roots := make([]plannedRoot, 0, len(plan.Terraform)+len(plan.Roots))
-	for _, r := range plan.Terraform {
-		roots = append(roots, plannedRoot{name: r.Name, terraform: true, dependsOn: r.DependsOn})
-	}
-	for _, r := range plan.Roots {
-		roots = append(roots, plannedRoot{name: r.Name, dependsOn: r.DependsOn})
-	}
-	roots = inDependencyOrder(roots)
+	roots = inDependencyOrder(append(roots, dropped...))
 	if len(plan.Terraform) > 0 {
 		// The Terraform roots are kept in the order they run, which is the order their reports are listed in.
 		place := func(name string) int {
@@ -212,6 +208,96 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 		}
 	}
 	return roots, nil
+}
+
+// planTip plans claimed delivery d of a commit for target from its branch's tip, which must be d's commit, and answers
+// false, with d's Problem set, when the branch no longer holds the commit or its file or roots don't plan.
+func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, target code.Target) (delivery.Plan, bool, error) {
+	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
+	switch {
+	case err != nil:
+		return delivery.Plan{}, false, err
+	case tip.head != d.SHA:
+		d.Problem = "branch " + d.Branch + " no longer holds this commit"
+		return delivery.Plan{}, false, nil
+	case tip.settingsProblem != "":
+		d.Problem = "/cobranch.yaml: " + tip.settingsProblem
+		return delivery.Plan{}, false, nil
+	}
+	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
+	if err != nil {
+		d.Problem = err.Error()
+		return delivery.Plan{}, false, nil
+	}
+	return plan, true, nil
+}
+
+// environmentRoots are the roots of an environment's plan: every root the commit declares, each depending on the
+// roots the file says it does.
+func environmentRoots(plan delivery.Plan) []plannedRoot {
+	roots := make([]plannedRoot, 0, len(plan.Terraform)+len(plan.Roots))
+	for _, r := range plan.Terraform {
+		roots = append(roots, plannedRoot{name: r.Name, terraform: true, dependsOn: r.DependsOn})
+	}
+	for _, r := range plan.Roots {
+		roots = append(roots, plannedRoot{name: r.Name, dependsOn: r.DependsOn, release: releaseOf(r)})
+	}
+	return roots
+}
+
+// targetRoots are the roots of the plan of a target that isn't an environment: each Helm root, named by its place in
+// the file, a root of its own after the Helm roots before it, and the rest rendered together as one root after them
+// all, as they were before charts were releases.
+func targetRoots(plan delivery.Plan) []plannedRoot {
+	var roots []plannedRoot
+	var helm []string
+	for _, r := range plan.Roots {
+		if r.Kind == delivery.Helm {
+			roots = append(roots, plannedRoot{name: r.Name, dependsOn: slices.Clone(helm), release: releaseOf(r)})
+			helm = append(helm, r.Name)
+		}
+	}
+	if len(roots) == len(plan.Roots) && len(roots) > 0 {
+		return roots
+	}
+	return append(roots, plannedRoot{name: deliverer.EveryRoot, dependsOn: helm})
+}
+
+// releaseOf is the release a planned Helm root delivers, nil for a root of another kind.
+func releaseOf(r delivery.PlannedRoot) *deliverer.Release {
+	if r.Kind != delivery.Helm {
+		return nil
+	}
+	return &deliverer.Release{Root: r.Name, Name: r.Release, Namespace: r.ReleaseNamespace, Timeout: r.Timeout}
+}
+
+// droppedReleases plans the uninstall of each Helm release environment environmentID holds that no root of roots
+// delivers any more: a root named as the root that delivered it, or with " (dropped)" after the name when one of
+// roots has it, depending on every root of roots, so that it runs after them.
+func droppedReleases(ctx context.Context, q *queries.Queries, environmentID uuid.UUID, roots []plannedRoot) ([]plannedRoot, error) {
+	releases, err := releasesOf(ctx, q, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(roots))
+	for _, r := range roots {
+		names = append(names, r.name)
+	}
+	var dropped []plannedRoot
+	for _, r := range releases {
+		if slices.ContainsFunc(roots, func(p plannedRoot) bool {
+			return p.release != nil && p.release.Name == r.Name && p.release.Namespace == r.Namespace
+		}) {
+			continue
+		}
+		name := r.Root
+		for slices.Contains(names, name) || slices.ContainsFunc(dropped, func(p plannedRoot) bool { return p.name == name }) {
+			name += " (dropped)"
+		}
+		r.Root = name
+		dropped = append(dropped, plannedRoot{name: name, dependsOn: names, release: &r, dropped: true})
+	}
+	return dropped, nil
 }
 
 // inDependencyOrder is roots with each after the roots it depends on, and otherwise in the order they came, so
@@ -234,8 +320,12 @@ func planTeardown(ctx context.Context, q *queries.Queries, t deliverer.Teardown)
 		dependsOn[r.Name] = r.DependsOn
 	}
 	var roots []plannedRoot
-	for _, r := range deliverer.TeardownRoots(t.Inventory, t.Terraform, t.Environment.Namespace, dependsOn) {
-		roots = append(roots, plannedRoot{name: r.Name, terraform: r.Terraform})
+	for _, r := range deliverer.TeardownRoots(t.Inventory, t.Terraform, t.Releases, t.Environment.Namespace, dependsOn) {
+		p := plannedRoot{name: r.Name, terraform: r.Terraform}
+		if r.Helm {
+			p.release = &r.Release
+		}
+		roots = append(roots, p)
 	}
 	return keepRoots(ctx, q, deliverer.Delivery{ID: t.ID, OrgID: t.OrgID}, roots)
 }
@@ -248,8 +338,19 @@ func rootsOf(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]d
 	}
 	roots := make([]deliverer.Root, 0, len(rows))
 	for _, r := range rows {
-		roots = append(roots, deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, DependsOn: r.DependsOn,
-			State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt})
+		root := deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, DependsOn: r.DependsOn,
+			State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt}
+		if r.Kind == rootKindHelm {
+			root.Helm, root.Dropped = true, r.Dropped
+			root.Release = deliverer.Release{Root: r.Name, Name: derefString(r.ReleaseName), Namespace: derefString(r.ReleaseNamespace)}
+			if r.TimeoutSeconds != nil {
+				root.Release.Timeout = time.Duration(*r.TimeoutSeconds) * time.Second
+			}
+			if root.Report, err = reportOf(r.Report); err != nil {
+				return nil, fmt.Errorf("reading delivery %s's root %s: %w", deliveryID, r.Name, err)
+			}
+		}
+		roots = append(roots, root)
 	}
 	return roots, nil
 }
@@ -291,16 +392,20 @@ func keepRoots(ctx context.Context, q *queries.Queries, d deliverer.Delivery, ro
 		if err != nil {
 			return fmt.Errorf("making an ID: %w", err)
 		}
-		kind := rootKindKubernetes
-		if r.terraform {
-			kind = rootKindTerraform
-		}
 		dependsOn := r.dependsOn
 		if dependsOn == nil {
 			dependsOn = []string{}
 		}
-		if err := q.InsertDeliveryRoot(ctx, queries.InsertDeliveryRootParams{ID: id, DeliveryID: d.ID, OrgID: d.OrgID, Name: r.name, Kind: kind,
-			Position: int32(position), DependsOn: dependsOn}); err != nil { //nolint:gosec // a file declares far fewer roots than an int32 counts
+		p := queries.InsertDeliveryRootParams{ID: id, DeliveryID: d.ID, OrgID: d.OrgID, Name: r.name, Kind: rootKindKubernetes,
+			Position: int32(position), DependsOn: dependsOn, Dropped: r.dropped} //nolint:gosec // a file declares far fewer roots than an int32 counts
+		switch {
+		case r.terraform:
+			p.Kind = rootKindTerraform
+		case r.release != nil:
+			timeout := seconds(r.release.Timeout)
+			p.Kind, p.ReleaseName, p.ReleaseNamespace, p.TimeoutSeconds = rootKindHelm, &r.release.Name, &r.release.Namespace, &timeout
+		}
+		if err := q.InsertDeliveryRoot(ctx, p); err != nil {
 			return fmt.Errorf("keeping delivery %s's root %s: %w", d.ID, r.name, err)
 		}
 	}

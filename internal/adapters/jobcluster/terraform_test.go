@@ -52,7 +52,7 @@ func TestTerraformPods(t *testing.T) {
 			cfg := config()
 			cfg.TerraformResources = corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("3Gi")}}
 			c := New(client, cfg)
-			render := deliverer.Render{ID: delivery, OrgID: org,
+			render := deliverer.Render{ID: delivery, OrgID: org, Checkout: true,
 				Env: map[string]string{"COBRANCH_TOKEN": "cbd_token"}, MaskedValues: []string{"cbd_token", "s3cret"}, Timeout: time.Hour,
 				Terraform: &deliverer.TerraformPod{Image: "registry.example.com/tools:1",
 					Env: map[string]string{"COBRANCH_TERRAFORM": `{"roots":[{"env":{"KEY":"s3cret"}}]}`, "COBRANCH_TERRAFORM_REPORT_URL": "http://rest/v1/…"}}}

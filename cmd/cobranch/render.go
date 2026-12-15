@@ -24,7 +24,7 @@ import (
 )
 
 // renderUsage is what `cobranch render` takes: its input, as flags, since it is a one-off command.
-const renderUsage = "usage: cobranch render --target <target> --branch <branch> --commit <sha> [--namespace <namespace>] [--dir <checkout>] [--repository <slug>] [--organization <slug>] [--kube-version <v1.33.0>] [--api-versions <group/version,...>]"
+const renderUsage = "usage: cobranch render --target <target> --branch <branch> --commit <sha> [--namespace <namespace>] [--root <name>] [--dir <checkout>] [--repository <slug>] [--organization <slug>]"
 
 // errUsage is a command line `cobranch render` doesn't take.
 var errUsage = errors.New(renderUsage)
@@ -50,7 +50,7 @@ func runRender(ctx context.Context, args []string, stdout, stderr io.Writer) int
 
 // renderFlags are `cobranch render`'s flags.
 type renderFlags struct {
-	dir, target, namespace, root, branch, commit, repository, organization, kubeVersion, apiVersions string
+	dir, target, namespace, root, branch, commit, repository, organization string
 }
 
 // parseRenderFlags reads args, or errUsage.
@@ -66,8 +66,6 @@ func parseRenderFlags(args []string) (renderFlags, error) {
 	set.StringVar(&f.commit, "commit", "", "the commit delivered")
 	set.StringVar(&f.repository, "repository", "", "the repository's slug")
 	set.StringVar(&f.organization, "organization", "", "the organization's slug")
-	set.StringVar(&f.kubeVersion, "kube-version", "", "the target cluster's Kubernetes version")
-	set.StringVar(&f.apiVersions, "api-versions", "", "API versions the target cluster serves, comma-separated")
 	if err := set.Parse(args); err != nil || set.NArg() > 0 || f.target == "" || f.branch == "" || f.commit == "" {
 		return f, errUsage
 	}
@@ -100,11 +98,10 @@ func renderCheckout(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return fmt.Errorf("planning: %w", err)
 	}
-	opts := render.Options{KubeVersion: f.kubeVersion}
-	if f.apiVersions != "" {
-		opts.APIVersions = strings.Split(f.apiVersions, ",")
+	if f.root != "" && plan.Roots[0].Kind == delivery.Helm {
+		return fmt.Errorf("planning: root %s is a Helm root, which installs as a release and renders nothing", f.root)
 	}
-	out, err := render.Render(ctx, f.dir, plan, opts)
+	out, err := render.Render(ctx, f.dir, plan)
 	if err != nil {
 		return fmt.Errorf("rendering: %w", err)
 	}

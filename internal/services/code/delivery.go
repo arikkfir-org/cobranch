@@ -82,13 +82,26 @@ type Root struct {
 	Adopt      bool           `json:"adopt,omitempty"`
 }
 
-// HelmRoot renders a chart: its release's name (the root directory's own name when empty), the values files it reads
-// in order, relative to the chart, and the values set last.
+// HelmRoot installs a chart as a Helm release: its release's name (the root directory's own name when empty), the
+// values files it reads in order, relative to the chart, and the values set last. In a file that declares
+// environments it also takes the release's namespace (the environment's when empty), which may name Variables but
+// the commit's, whether Helm makes that namespace, and how long Helm waits for the release (DefaultHelmTimeout when
+// zero).
 type HelmRoot struct {
-	Release     string         `json:"release,omitempty"`
-	ValuesFiles []string       `json:"valuesFiles,omitempty"`
-	Values      map[string]any `json:"values,omitempty"`
+	Release         string         `json:"release,omitempty"`
+	ValuesFiles     []string       `json:"valuesFiles,omitempty"`
+	Values          map[string]any `json:"values,omitempty"`
+	Namespace       string         `json:"namespace,omitempty"`
+	CreateNamespace bool           `json:"createNamespace,omitempty"`
+	Timeout         time.Duration  `json:"timeout,omitempty"`
 }
+
+// DefaultHelmTimeout is how long Helm waits for a release's objects and hooks when its root sets no timeout, as
+// Helm's own --timeout does; MaxHelmTimeout is the longest a root may set.
+const (
+	DefaultHelmTimeout = 5 * time.Minute
+	MaxHelmTimeout     = time.Hour
+)
 
 // KustomizeRoot builds a kustomization; it takes no settings yet.
 type KustomizeRoot struct{}
@@ -408,14 +421,13 @@ func parseHelm(node *yaml.Node) (*HelmRoot, error) {
 	return h, helmSettings(node, h)
 }
 
-// helmSettings reads a chart's release, values files and values from node, the mapping that holds them, into h.
+// helmSettings reads a chart's release, values files and values from node, the mapping that holds them, into h, and
+// its namespace, whether Helm makes it, and its timeout, which only a file that declares environments takes.
 func helmSettings(node *yaml.Node, h *HelmRoot) error {
-	var err error
-	if n := valueOf(node, "release"); n != nil && !isNull(n) {
-		if h.Release, err = templated(n, "release", nil); err != nil {
-			return err
-		}
+	if err := releaseSettings(node, h); err != nil {
+		return err
 	}
+	var err error
 	if n := valueOf(node, "valuesFiles"); n != nil && !isNull(n) {
 		if h.ValuesFiles, err = valuesFiles(n); err != nil {
 			return err
@@ -427,6 +439,45 @@ func helmSettings(node *yaml.Node, h *HelmRoot) error {
 		}
 	}
 	return nil
+}
+
+// releaseSettings reads a chart's release, its namespace, whether Helm makes it, and its timeout from node into h.
+func releaseSettings(node *yaml.Node, h *HelmRoot) error {
+	var err error
+	if n := valueOf(node, "release"); n != nil && !isNull(n) {
+		if h.Release, err = templated(n, "release", nil); err != nil {
+			return err
+		}
+	}
+	if n := valueOf(node, "namespace"); n != nil && !isNull(n) {
+		// A release stays in one namespace whatever commit it delivers.
+		if h.Namespace, err = templated(n, "namespace", []string{"commit", "commit.short"}); err != nil {
+			return err
+		}
+	}
+	if h.CreateNamespace, err = flag(valueOf(node, "createNamespace"), "createNamespace"); err != nil {
+		return err
+	}
+	if n := valueOf(node, "timeout"); n != nil && !isNull(n) {
+		if h.Timeout, err = helmTimeout(n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// helmTimeout reads how long Helm waits for a release: a duration such as 5m, at most MaxHelmTimeout.
+func helmTimeout(node *yaml.Node) (time.Duration, error) {
+	const message = "timeout must be a duration such as 5m or 10m30s, at most 1h"
+	s, err := stringOf(node, message)
+	if err != nil {
+		return 0, err
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 || d > MaxHelmTimeout {
+		return 0, &SettingsError{Line: node.Line, Message: message}
+	}
+	return d, nil
 }
 
 // valuesFiles reads a chart's values files: a list of paths, which may name Variables.

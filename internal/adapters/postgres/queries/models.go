@@ -259,6 +259,19 @@ type EnvironmentObject struct {
 	Root          string
 }
 
+type EnvironmentRelease struct {
+	EnvironmentID  uuid.UUID
+	OrgID          uuid.UUID
+	Namespace      string
+	Name           string
+	Root           string
+	Revision       int32
+	ChartDigest    string
+	ValuesDigest   string
+	TimeoutSeconds int32
+	DeliveryID     *uuid.UUID
+}
+
 type IDTokenKey struct {
 	ID         uuid.UUID
 	PublicJwk  []byte

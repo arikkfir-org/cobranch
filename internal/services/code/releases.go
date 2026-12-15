@@ -1,0 +1,110 @@
+package code
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+
+	"cobranch.dev/internal/services/orgs"
+)
+
+// The most a report of a Helm release holds: objects in its manifest, and differences a dry run found. A release
+// with more is refused, as a render of more objects would be.
+const (
+	MaxReleaseObjects  = 5000
+	MaxReleaseChanges  = 500
+	maxReleaseText     = 1024
+	maxReleaseStatus   = 32
+	maxReleaseDigest   = 128
+	maxReleaseRevision = 1 << 30
+)
+
+// ReleaseObject is an object a Helm release's manifest holds.
+type ReleaseObject struct {
+	Group     string
+	Version   string
+	Kind      string
+	Namespace string
+	Name      string
+}
+
+// ReleaseReport is what a Helm root's pod reports of its release once Helm is done: the revision it reached and
+// Helm's status of it, the digests of the chart and the merged values it installed, which the controller compares
+// with the next commit's without rendering, the objects its manifest holds, which the delivery's health and
+// inventory follow, and, from a dry run, the differences an upgrade would make.
+type ReleaseReport struct {
+	Root         string
+	Revision     int
+	Status       string
+	ChartDigest  string
+	ValuesDigest string
+	Changes      []string
+	Objects      []ReleaseObject
+}
+
+// ErrNotRunningRelease is a report of a Helm root for a delivery that runs none now, or not that root.
+var ErrNotRunningRelease = errors.New("the delivery runs no such Helm root now")
+
+// ReleaseStore keeps what deliveries' pods report of their Helm releases.
+type ReleaseStore interface {
+	// ReportRelease keeps what a delivery's pod reported of one of its Helm roots' releases, over what it reported
+	// before: ErrNotRunningRelease when the delivery has ended or runs no Helm root of that name now.
+	ReportRelease(ctx context.Context, deliveryID uuid.UUID, report ReleaseReport) error
+}
+
+// ReportRelease keeps what the pod of one of the repository's deliveries reports of one of its Helm roots' releases,
+// with the delivery's own token: ErrForbidden under any other credential, ErrNotRunningRelease when the delivery runs
+// no such root now, and an orgs.ValidationError for a report that holds too much. The controller records the release
+// from it once the pod ends.
+func (s *Service) ReportRelease(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, report ReleaseReport) error {
+	ctx, span := tracer.Start(ctx, "code.Service.ReportRelease")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number),
+		attribute.String("cobranch.delivery.root", report.Root), attribute.Int("cobranch.release.revision", report.Revision))
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return recordFailure(span, "reporting the release", err)
+	}
+	d, err := s.store.Delivery(ctx, repoID, number)
+	if err != nil {
+		return recordFailure(span, "reporting the release", err)
+	}
+	if err := s.authz.Renders(ctx, d.ID); err != nil {
+		return recordFailure(span, "reporting the release", err)
+	}
+	if err := checkReleaseReport(report); err != nil {
+		return recordFailure(span, "reporting the release", err)
+	}
+	if err := s.store.ReportRelease(ctx, d.ID, report); err != nil {
+		return recordFailure(span, "reporting the release", err)
+	}
+	return nil
+}
+
+// checkReleaseReport refuses a report the store would not keep as it is: one that names no root, a revision out of
+// range, or more objects, differences or text than a report holds.
+func checkReleaseReport(r ReleaseReport) error {
+	switch {
+	case r.Root == "" || len(r.Root) > maxReleaseText:
+		return &orgs.ValidationError{Field: "root", Code: "root.invalid", Message: "A report names its Helm root."}
+	case r.Revision < 0 || r.Revision > maxReleaseRevision:
+		return &orgs.ValidationError{Field: "revision", Code: "revision.invalid", Message: "A release's revision is a positive number."}
+	case len(r.Status) > maxReleaseStatus || len(r.ChartDigest) > maxReleaseDigest || len(r.ValuesDigest) > maxReleaseDigest:
+		return &orgs.ValidationError{Field: "status", Code: "status.invalid", Message: "A release's status and digests are short."}
+	case len(r.Objects) > MaxReleaseObjects:
+		return &orgs.ValidationError{Field: "objects", Code: "objects.invalid", Message: fmt.Sprintf("A release holds at most %d objects.", MaxReleaseObjects)}
+	case len(r.Changes) > MaxReleaseChanges:
+		return &orgs.ValidationError{Field: "changes", Code: "changes.invalid", Message: fmt.Sprintf("A report names at most %d differences.", MaxReleaseChanges)}
+	case slices.ContainsFunc(r.Changes, func(c string) bool { return len(c) > maxReleaseText }):
+		return &orgs.ValidationError{Field: "changes", Code: "changes.invalid", Message: "A difference is at most 1024 bytes."}
+	}
+	for _, o := range r.Objects {
+		if o.Version == "" || o.Kind == "" || o.Name == "" || len(o.Group)+len(o.Version)+len(o.Kind)+len(o.Namespace)+len(o.Name) > maxReleaseText {
+			return &orgs.ValidationError{Field: "objects", Code: "objects.invalid", Message: "An object names its version, kind and name, in at most 1024 bytes."}
+		}
+	}
+	return nil
+}

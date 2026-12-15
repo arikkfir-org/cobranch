@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
@@ -80,19 +81,24 @@ func Workspace(branch string) string {
 	return Slug(branch)
 }
 
-// PlannedRoot is a root ready to render: its name, or its place in the file's list for one without, the names of the
-// roots it depends on, a clean path relative to the repository, how it renders, and, for a chart, its release, its
-// values files relative to the repository and its values.
+// PlannedRoot is a root ready to deliver: its name, or its place in the file's list for one without, the names of the
+// roots it depends on, a clean path relative to the repository, its kind, and, for a chart, its release, the
+// release's namespace, its values files relative to the repository, its values, whether Helm makes the namespace and
+// how long Helm waits for the release.
 type PlannedRoot struct {
-	Name        string
-	DependsOn   []string
-	Path        string
-	Kind        Kind
-	Release     string
-	ValuesFiles []string
-	Values      map[string]any
-	Substitute  bool
-	// Adopt is whether the root takes objects that already exist in the cluster and aren't any environment's.
+	Name             string
+	DependsOn        []string
+	Path             string
+	Kind             Kind
+	Release          string
+	ReleaseNamespace string
+	ValuesFiles      []string
+	Values           map[string]any
+	CreateNamespace  bool
+	Timeout          time.Duration
+	Substitute       bool
+	// Adopt is whether the root takes objects that already exist in the cluster: for a chart, Helm's take-ownership
+	// on the release's first install; otherwise objects that aren't any environment's.
 	Adopt bool
 }
 
@@ -226,9 +232,19 @@ func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[str
 	if err != nil {
 		return err
 	}
+	if i := slices.IndexFunc(p.Roots, planned.sameRelease); i >= 0 {
+		return fmt.Errorf("its release %s in namespace %s is root %s's too: give one of them a release of its own",
+			planned.Release, planned.ReleaseNamespace, p.Roots[i].Name)
+	}
 	planned.Name, planned.DependsOn = r.label, r.DependsOn
 	p.Roots = append(p.Roots, planned)
 	return nil
+}
+
+// sameRelease reports whether r and other are Helm roots of one release: the same name in the same namespace, which
+// Helm holds one revision history for.
+func (r PlannedRoot) sameRelease(other PlannedRoot) bool {
+	return r.Kind == Helm && other.Kind == Helm && r.Release == other.Release && r.ReleaseNamespace == other.ReleaseNamespace
 }
 
 // planTerraform expands one Terraform root's variables, in its path, its vars and the values of its env, and checks
@@ -330,8 +346,14 @@ func planRoot(r code.Root, vars map[string]string) (PlannedRoot, error) {
 	case r.Kustomize != nil:
 		p.Kind = Kustomize
 	case r.Helm != nil:
-		p.Kind = Helm
+		p.Kind, p.CreateNamespace, p.Timeout = Helm, r.Helm.CreateNamespace, r.Helm.Timeout
+		if p.Timeout == 0 {
+			p.Timeout = code.DefaultHelmTimeout
+		}
 		if p.Release, err = release(r.Helm.Release, dir, vars); err != nil {
+			return PlannedRoot{}, err
+		}
+		if p.ReleaseNamespace, err = releaseNamespace(r.Helm.Namespace, vars); err != nil {
 			return PlannedRoot{}, err
 		}
 		for _, f := range r.Helm.ValuesFiles {
@@ -380,6 +402,22 @@ func release(name, dir string, vars map[string]string) (string, error) {
 		return "", fmt.Errorf("release %q: at most 53 lowercase letters, digits, '-' and '.'", name)
 	}
 	return name, nil
+}
+
+// releaseNamespace is a chart's release's namespace: name with its variables expanded, or the environment's without
+// one.
+func releaseNamespace(name string, vars map[string]string) (string, error) {
+	if name == "" {
+		return vars["namespace"], nil
+	}
+	namespace, err := code.Expand(name, vars)
+	if err != nil {
+		return "", fmt.Errorf("namespace: %w", err)
+	}
+	if !dnsLabelPattern.MatchString(namespace) {
+		return "", fmt.Errorf("namespace %q is not a DNS label: 1 to 63 lowercase letters, digits and '-'", namespace)
+	}
+	return namespace, nil
 }
 
 // expandValues expands the variables in every string under v, a value a YAML mapping decoded to; at names v in an
