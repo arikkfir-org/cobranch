@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 125 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 134 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -357,7 +357,7 @@ only cue.
 
 ## Screens
 
-One hundred and twenty-seven screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and thirty-four screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -431,9 +431,11 @@ Researcher waits for a task.
 | [Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=68-2926) | Tabs Agents, Activity and Quotas; each agent's model, status and cap |
 | [Agents · New agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-119895) | Making an agent, in a dialog: its name, its username (the name shaped to fit until one is typed, checked as it is typed), what it is for, its instructions and its first roles; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120048) mode beside it |
 | [Agents · Activity](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5230) | What the organization's agents did, newest first |
-| [Agents · Quotas](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5627) | Spend this month, by agent against its cap and by model |
+| [Agents · Quotas](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5627) | Spend this month, by agent against its cap and by model, with the tokens read from and written to the providers' caches |
+| [Agents · Quotas · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-123443) | The same in dark |
 | [Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=64-2654) | Working on, Queue and History of its tasks, its settings, and your private chat with it |
-| [Agent · Task](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=81-4443) | One task: its transcript of turns and tool calls, what it came from, and its spend against the cap |
+| [Agent · Task](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=81-4443) | One task: its transcript of turns and tool calls, what it came from, and its spend against the cap, with the tokens read from and written to its provider's cache |
+| [Agent · Task · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-123281) | The same in dark |
 | [Agent · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-5663) | An agent with no tasks yet |
 | [Agent · Repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40209) | An agent a repository's main `/cobranch.yaml` declares: where, Open /cobranch.yaml instead of Edit, and its repository, image and permissions |
 | [Agent · Retired](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40706) | A repository's agent its file no longer declares: Retired, no Assign a task, its History alone and no model |
@@ -485,8 +487,12 @@ Researcher waits for a task.
 | [Settings · Reviewers · Add reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108113) | Adding a reviewer, in a dialog: the agent, Required, the repositories, branches and paths it reviews (a pattern a line), its instructions, the files of main it reads as instructions and the most diff lines it reads; [Change reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108548) is the same, filled, and [Delete reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108942) asks first; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108300) mode beside it |
 | [Settings · Usage](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9789) | What the organization uses against the installation's limits, and each repository's Git data |
 | [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, its username beside its name, then its repositories' agents, read-only |
-| [Settings · Models](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=71-3605) | Providers (a secret and the models it serves) and models with their prices, the agents on each and the default; no cap, which is each agent's |
-| [Settings · Models · Add model](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=92-4735) | Adding a model, in a dialog |
+| [Settings · Agents · Pick a model](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-122036) | The model picker: the catalog's models by provider, with their input and output prices |
+| [Settings · Agents · Model not in the catalog](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=519-121683) | An agent on a model the installation's catalog lacks: tagged in the list, and its picker in error until another is picked |
+| [Settings · Agents · Model not in the catalog · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-122732) | The same in dark |
+| [Settings · Models](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=71-3605) | Providers (a secret and the models the installation's catalog brings for it) and those models, read-only, under a filter: their prices per million tokens, the agents on each and the default, with a tag on one the catalog no longer lists or its provider retires; no cap, which is each agent's |
+| [Settings · Models · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=518-121344) | The same in dark |
+| [Settings · Models · Make default](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=518-121490) | A model's menu, which makes it the default |
 | [Settings · Models · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=92-4960) | Models before any provider is added |
 | [Account · Change username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117382) | Account's Profile names the username, whose button changes it in a dialog that checks the name as it is typed: [Taken](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117687) says so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117536) mode beside each |
 | [Person](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-119914) | A person's page at `/@username`: Avatar 40, their name and @username, and a Profile card with the username and the organizations the viewer shares with them; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120719) one too |
@@ -583,8 +589,6 @@ Error states are drawn beside the screen they belong to.
 ### Settings · Models
 
 ![Settings, Models tab](design-system/settings-models.png)
-
-![Settings, Models tab, adding a model](design-system/settings-models-add.png)
 
 ![Settings, Models tab, before any provider](design-system/settings-models-empty.png)
 
