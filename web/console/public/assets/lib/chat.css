@@ -10,6 +10,11 @@
 .message .body pre, .chat-message-body pre { padding: var(--space-8) var(--space-12); overflow-x: auto; border-radius: var(--radius-md); background: var(--color-bg-sunken); font: var(--text-code-medium); }
 .message .body code, .chat-message-body code { font: var(--text-code-medium); }
 .message .body img, .chat-message-body img { max-width: 100%; }
+/* A message's headings fit its text, not the page's: h1 a Heading/Small, the rest Body/Medium Strong. */
+.message .body :is(h1, h2, h3, h4, h5, h6), .chat-message-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 0 0 var(--space-4); color: inherit; font: var(--text-body-medium-strong); letter-spacing: var(--text-body-medium-strong-tracking); text-transform: none;
+}
+.message .body h1, .chat-message-body h1 { font: var(--text-heading-small); letter-spacing: var(--text-heading-small-tracking); }
 /* A message's Mermaid diagram, in its own frame (messageBody). */
 .message .body iframe.markdown, .chat-message-body iframe.markdown { margin: 0 0 var(--space-8); }
 .message .body table, .chat-message-body table { border-collapse: collapse; display: block; overflow-x: auto; }
