@@ -270,7 +270,8 @@ client secrets and the organizations' and repositories' secrets. */}}
 
 {{/* Where the model catalog syncs from, which maintenance and the Admin server read: none when the URL is empty. */}}
 {{- define "cobranch.modelCatalogEnv" -}}
-{{- with .Values.models.catalog.url -}}
+{{- /* An upgrade with --reuse-values keeps an older version's values, which have no models: it syncs nothing. */ -}}
+{{- with ((.Values.models | default dict).catalog | default dict).url -}}
 - name: COBRANCH_MODEL_CATALOG_URL
   value: {{ . | quote }}
 {{- end -}}

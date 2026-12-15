@@ -20,9 +20,11 @@ CREATE TABLE model_catalog (
     max_output_tokens bigint CHECK (max_output_tokens > 0),
     deprecation_date date,
     listed boolean NOT NULL DEFAULT true,
+    version bigint NOT NULL DEFAULT 1,
     updated_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (provider, model)
 );
+CREATE TRIGGER bump_version BEFORE UPDATE ON model_catalog FOR EACH ROW EXECUTE FUNCTION bump_version();
 SELECT close_to_visitors('model_catalog');
 
 -- Where the catalog last came from and when: one row. source is the URL it synced from, or 'bundled' for the release's
@@ -36,9 +38,11 @@ CREATE TABLE model_catalog_sync (
     synced_at timestamptz,
     failed_at timestamptz,
     failure text,
+    version bigint NOT NULL DEFAULT 1,
     CHECK ((source IS NULL) = (synced_at IS NULL)),
     CHECK ((failed_at IS NULL) = (failure IS NULL))
 );
+CREATE TRIGGER bump_version BEFORE UPDATE ON model_catalog_sync FOR EACH ROW EXECUTE FUNCTION bump_version();
 INSERT INTO model_catalog_sync DEFAULT VALUES;
 SELECT close_to_visitors('model_catalog_sync');
 
