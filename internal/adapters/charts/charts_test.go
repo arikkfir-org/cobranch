@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,6 +72,8 @@ func repositoryCases() []fetchCase {
 			wantErr: "the repository's index lists no chart shop at version 2.0.0"},
 		{name: "an archive of another chart", serve: serveShop("cart", "1.0.0", "1.0.0", "shop-1.0.0.tgz", true), ref: shop,
 			wantErr: "its archive holds chart cart 1.0.0, not shop 1.0.0"},
+		{name: "an archive of another version", serve: serveShop("shop", "1.1.0", "1.0.0", "shop-1.0.0.tgz", true), ref: shop,
+			wantErr: "its archive holds chart shop 1.1.0, not shop 1.0.0"},
 		{name: "a repository without an index", serve: func(*testing.T, *chartstest.Server) string { return "" }, ref: shop,
 			wantErr: "answered 404"},
 		{name: "a repository over plain http", serve: serveShop("shop", "1.0.0", "1.0.0", "shop-1.0.0.tgz", true),
@@ -83,6 +86,28 @@ func repositoryCases() []fetchCase {
 			ref: func(s *chartstest.Server) charts.Ref {
 				return charts.Ref{Chart: "shop", Repository: strings.Replace(s.URL, "https://", "https://u:p@", 1) + "/charts", Version: "1.0.0"}
 			}, wantRefused: true},
+	}
+}
+
+// redirectCases fetch a chart repository's archive that its address redirects: followed over TLS, refused otherwise.
+func redirectCases() []fetchCase {
+	moved := func(location func(s *chartstest.Server) string) func(t *testing.T, s *chartstest.Server) string {
+		return func(t *testing.T, s *chartstest.Server) string {
+			archive := chartstest.Archive(t, "shop", "1.0.0", nil)
+			s.Put("/charts/index.yaml", index("shop", "1.0.0", "moved/shop-1.0.0.tgz", chartstest.Digest(archive)))
+			s.Put("/charts/shop-1.0.0.tgz", archive)
+			s.Redirect("/charts/moved/shop-1.0.0.tgz", location(s))
+			return chartstest.Digest(archive)
+		}
+	}
+	shop := func(s *chartstest.Server) charts.Ref {
+		return charts.Ref{Chart: "shop", Repository: s.URL + "/charts", Version: "1.0.0"}
+	}
+	return []fetchCase{
+		{name: "an archive redirected over TLS", serve: moved(func(s *chartstest.Server) string { return s.URL + "/charts/shop-1.0.0.tgz" }),
+			ref: shop, wantURL: func(s *chartstest.Server) string { return s.URL + "/charts/moved/shop-1.0.0.tgz" }, wantVersion: "1.0.0"},
+		{name: "an archive redirected to plain http", serve: moved(func(s *chartstest.Server) string { return "http://" + s.Host() + "/charts/shop-1.0.0.tgz" }),
+			ref: shop, wantRefused: true},
 	}
 }
 
@@ -115,9 +140,10 @@ func registryCases() []fetchCase {
 }
 
 // TestFetch fetches a chart of a chart repository as Helm does, its archive the one the index lists, and a chart of
-// an OCI registry as Helm's registry client pulls it, each the chart asked for, at its version, over TLS alone.
+// an OCI registry as Helm's registry client pulls it, each the chart asked for, at its version, over TLS alone, its
+// redirects included.
 func TestFetch(t *testing.T) {
-	for _, tt := range append(repositoryCases(), registryCases()...) {
+	for _, tt := range slices.Concat(repositoryCases(), redirectCases(), registryCases()) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := chartstest.NewServer(t)
@@ -149,12 +175,30 @@ func TestFetch(t *testing.T) {
 	}
 }
 
-// TestFetchLimits refuses an index or an archive past what Cobranch reads.
+// TestFetchLimits refuses an index or an archive past what Cobranch reads: one read up to its limit when its length
+// isn't given, and one refused unread when it is.
 func TestFetchLimits(t *testing.T) {
-	s := chartstest.NewServer(t)
-	s.Put("/charts/index.yaml", make([]byte, charts.MaxIndexSize+1))
-	_, err := charts.Source{Client: s.Client()}.Fetch(context.Background(), charts.Ref{Chart: "shop", Repository: s.URL + "/charts", Version: "1.0.0"})
-	if err == nil || !strings.Contains(err.Error(), "holds more than the 64 MiB Cobranch reads") {
-		t.Fatalf("Fetch() = %v, want an index too large", err)
+	tests := []struct {
+		name    string
+		serve   func(s *chartstest.Server)
+		wantErr string
+	}{
+		{name: "an index too large", serve: func(s *chartstest.Server) { s.Put("/charts/index.yaml", make([]byte, charts.MaxIndexSize+1)) },
+			wantErr: "/charts/index.yaml holds more than the 64 MiB Cobranch reads"},
+		{name: "an archive too large", serve: func(s *chartstest.Server) {
+			s.Put("/charts/index.yaml", index("shop", "1.0.0", "shop-1.0.0.tgz", ""))
+			s.PutZeros("/charts/shop-1.0.0.tgz", charts.MaxArchiveSize+1)
+		}, wantErr: "/charts/shop-1.0.0.tgz holds more than the 100 MiB Cobranch reads"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := chartstest.NewServer(t)
+			tt.serve(s)
+			_, err := charts.Source{Client: s.Client()}.Fetch(context.Background(), charts.Ref{Chart: "shop", Repository: s.URL + "/charts", Version: "1.0.0"})
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Fetch() = %v, want an error containing %q", err, tt.wantErr)
+			}
+		})
 	}
 }

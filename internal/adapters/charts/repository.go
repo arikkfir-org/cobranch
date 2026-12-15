@@ -82,7 +82,8 @@ func find(index repo.IndexFile, ref Ref) (*repo.ChartVersion, error) {
 	return found, nil
 }
 
-// get reads what address answers, at most limit bytes of it.
+// get reads what address answers, at most limit bytes of it, refusing a longer answer before reading it when its
+// length is given.
 func (s Source) get(ctx context.Context, address string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -96,6 +97,9 @@ func (s Source) get(ctx context.Context, address string, limit int64) ([]byte, e
 	defer func() { _ = resp.Body.Close() }() // a body read in full or given up on; closing it tells nothing more
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("%s answered %s", address, resp.Status)
+	}
+	if resp.ContentLength > limit {
+		return nil, fmt.Errorf("%s holds more than the %d MiB Cobranch reads", address, limit>>20)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	switch {

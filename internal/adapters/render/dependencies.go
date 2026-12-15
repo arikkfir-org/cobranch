@@ -24,8 +24,9 @@ import (
 // repository or a registry as fetch fetches it, at its locked version, and each of a file:// path from that
 // directory, which must be the commit's. Each is among the chart's files as charts/ would hold it, an archive as its
 // source serves it or a directory as the commit holds it, so that the chart's digest is the same as with it vendored
-// that way. A chart without a Chart.lock, or whose charts/ directory holds every dependency, stays as it is, as Helm
-// installs it; a Chart.lock that doesn't lock what Chart.yaml lists is refused, as Helm refuses it.
+// that way. A chart without a Chart.lock, or whose charts/ directory holds every dependency, stays as it is, whatever
+// its Chart.lock says, as `helm install` installs it. A Chart.lock it builds from must lock what Chart.yaml lists, as
+// `helm dependency build` refuses one that doesn't, and Chart.yaml must name no repository by an alias.
 func dependencies(ctx context.Context, repo, chartPath string, chrt *chart.Chart, fetch Fetcher) error {
 	if chrt.Lock == nil || chrt.Metadata == nil {
 		return nil

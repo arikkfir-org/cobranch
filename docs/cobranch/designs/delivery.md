@@ -414,10 +414,11 @@ flowchart LR
   build` would: each at the version the lock holds, never from Chart.yaml's ranges, from its `https://` repository or
   `oci://` registry under the rules above, or from its `file://` directory, which must be the commit's. The fetched
   archives and directories are among the chart's files as `charts/` would hold them, so its digest is the same as with
-  them there. A lock that doesn't lock what Chart.yaml lists fails, as Helm does (`helm dependency update` fixes it),
-  and so does a repository named by an alias (`@name` or `alias:name`), which only a person's `helm repo add` gives an
-  address. A chart without a `Chart.lock` holds its dependencies in `charts/`, as Helm needs it to; one there is used
-  as it is.
+  them there. A lock to build from that doesn't lock what Chart.yaml lists fails, as `helm dependency build` does
+  (`helm dependency update` fixes it), and so does a repository named by an alias (`@name` or `alias:name`), which
+  only a person's `helm repo add` gives an address. A chart without a `Chart.lock` holds its dependencies in
+  `charts/`, as Helm needs it to, and a chart whose `charts/` holds every dependency installs as it is, whatever its
+  lock says, as `helm install` installs it.
 
 ## A delivery's life
 

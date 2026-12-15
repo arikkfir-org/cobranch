@@ -74,7 +74,8 @@ type Fetched struct {
 	Digest  string
 }
 
-// Source fetches charts with Client, Cobranch's own when nil, and says what it fetched on Out, when set.
+// Source fetches charts with Client, Go's default when nil, following redirects over TLS alone either way, and says
+// what it fetched on Out, when set.
 type Source struct {
 	Client *http.Client
 	Out    io.Writer
@@ -131,13 +132,18 @@ func digest(archive []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// client is the client s reaches repositories with: Client, or one that gives each request requestTimeout and
-// follows redirects over TLS alone.
+// client is the client s reaches repositories with: a copy of Client, or of Go's default, that follows redirects
+// over TLS alone and gives each request requestTimeout unless Client sets its own.
 func (s Source) client() *http.Client {
+	var c http.Client
 	if s.Client != nil {
-		return s.Client
+		c = *s.Client
 	}
-	return &http.Client{Timeout: requestTimeout, CheckRedirect: tlsOnly}
+	if c.Timeout == 0 {
+		c.Timeout = requestTimeout
+	}
+	c.CheckRedirect = tlsOnly
+	return &c
 }
 
 // tlsOnly follows a redirect to an https address, as Go's client does, and refuses any other.

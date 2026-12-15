@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -64,13 +65,16 @@ func Digest(data []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// Server is a chart repository and an OCI registry over TLS, which its Client trusts: it answers each path Files
-// holds with its content, as a repository serves its index.yaml and archives, and serves what Push pushed as a
-// registry does, anonymously. Requests lists the paths it was asked for.
+// Server is a chart repository and an OCI registry over TLS, which its Client trusts: it answers each path Put put
+// with its content, as a repository serves its index.yaml and archives, each path PutZeros put with that many zero
+// bytes, each path Redirect named with a redirect, and serves what Push pushed as a registry does, anonymously.
+// Requests lists the paths it was asked for.
 type Server struct {
 	*httptest.Server
 	mu        sync.Mutex
 	files     map[string][]byte
+	sizes     map[string]int64
+	redirects map[string]string
 	manifests map[string][]byte
 	blobs     map[string][]byte
 	requests  []string
@@ -79,7 +83,8 @@ type Server struct {
 // NewServer starts a Server, which the test closes as it ends.
 func NewServer(t testing.TB) *Server {
 	t.Helper()
-	s := &Server{files: map[string][]byte{}, manifests: map[string][]byte{}, blobs: map[string][]byte{}}
+	s := &Server{files: map[string][]byte{}, sizes: map[string]int64{}, redirects: map[string]string{}, manifests: map[string][]byte{},
+		blobs: map[string][]byte{}}
 	s.Server = httptest.NewTLSServer(http.HandlerFunc(s.serve))
 	t.Cleanup(s.Close)
 	return s
@@ -93,6 +98,20 @@ func (s *Server) Put(p string, body []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.files[p] = body
+}
+
+// PutZeros serves size zero bytes at p, with their length, without holding them: an answer too large to keep.
+func (s *Server) PutZeros(p string, size int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sizes[p] = size
+}
+
+// Redirect answers p with a redirect to location.
+func (s *Server) Redirect(p, location string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.redirects[p] = location
 }
 
 // Requests are the paths the server was asked for, in order.
@@ -130,6 +149,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.requests = append(s.requests, r.URL.Path)
+	if location, ok := s.redirects[r.URL.Path]; ok {
+		http.Redirect(w, r, location, http.StatusFound)
+		return
+	}
+	if size, ok := s.sizes[r.URL.Path]; ok {
+		w.Header().Set("Content-Length", fmt.Sprint(size))
+		_, _ = io.CopyN(w, zeros{}, size) // a test's client that went away fails its own test
+		return
+	}
 	if body, ok := s.files[r.URL.Path]; ok {
 		_, _ = w.Write(body) // a test's client that went away fails its own test
 		return
@@ -165,4 +193,13 @@ func (s *Server) write(w http.ResponseWriter, r *http.Request, body []byte, medi
 		return
 	}
 	_, _ = w.Write(body) // a test's client that went away fails its own test
+}
+
+// zeros reads as endless zero bytes.
+type zeros struct{}
+
+// Read fills p with zeros.
+func (zeros) Read(p []byte) (int, error) {
+	clear(p)
+	return len(p), nil
 }

@@ -131,6 +131,38 @@ func TestLoadChartDependencies(t *testing.T) {
 	}
 }
 
+// TestLoadChartVendoredDependencies installs a chart whose charts/ directory holds every dependency as it is, whatever
+// its Chart.lock says, as `helm install` does: it fetches nothing and checks no lock.
+func TestLoadChartVendoredDependencies(t *testing.T) {
+	archives := dependencyArchives(t)
+	vendored := with(shop, map[string]string{
+		"charts/shop/charts/redis-1.0.0.tgz":               string(archives[redisRef]),
+		"charts/shop/charts/metrics-1.0.0.tgz":             string(archives[metricsRef]),
+		"charts/shop/charts/common/Chart.yaml":             shop["charts/common/Chart.yaml"],
+		"charts/shop/charts/common/templates/_helpers.tpl": shop["charts/common/templates/_helpers.tpl"],
+	})
+	tests := []struct {
+		name  string
+		files map[string]string
+	}{
+		{name: "a Chart.lock out of sync", files: with(vendored, map[string]string{
+			"charts/shop/Chart.yaml": strings.Replace(shop["charts/shop/Chart.yaml"], ">=1.0.0 <2.0.0", "1.0.0", 1)})},
+		{name: "a repository's alias", files: with(vendored, map[string]string{
+			"charts/shop/Chart.yaml": strings.Replace(shop["charts/shop/Chart.yaml"], "https://localhost:8443/charts", `"@bitnami"`, 1)})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			files(t, dir, tt.files)
+			fetch := &fetcher{}
+			chrt, _, err := render.LoadChart(context.Background(), dir, delivery.PlannedRoot{Path: "charts/shop", Kind: delivery.Helm, Release: "shop"}, vars, fetch)
+			if err != nil || len(chrt.Dependencies()) != 3 || len(fetch.asked) != 0 {
+				t.Fatalf("LoadChart() = %v, fetching %v, want the chart with its three vendored dependencies, fetching nothing", err, fetch.asked)
+			}
+		})
+	}
+}
+
 // TestLoadChartDependenciesRefuses refuses a chart whose Chart.lock doesn't lock what its Chart.yaml lists, or whose
 // locked dependency names a repository by an alias or none, can't be fetched, or names a directory that isn't the
 // commit's or doesn't hold the locked chart.
