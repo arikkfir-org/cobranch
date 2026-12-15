@@ -249,7 +249,7 @@ function patterns() {
       ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger"],
       ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned", ".cell-issue .cell-person .cell-unassigned"],
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
-      ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .reviewer-row-name .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
+      ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
       ["Run/Step row", ".step-row .step-row-name .step-row-time .step-row-quiet"], ["Log/Line", ".log .log-line .log-time .log-text .log-note"],
       ["Pattern/Inline code", ".inline-code .code-marks-box .code-marks .code-marks-span"]],
     h("ul", { class: "list" },
@@ -337,7 +337,7 @@ function patterns() {
     h("ul", { class: "list" }, [["circle-x", "danger", "dana", true, "Hasn’t reviewed 9f3c2e1", null],
       ["circle-alert", "warning", "Security", true, "Changes requested on 9f3c2e1 · task #14", "Review again"], ["loader-circle", "info", "Migrations", false, "Reviewing 9f3c2e1 · task #16", null],
       ["circle-pause", "neutral", "Reviewer", false, "Waiting for a member to start it · task #15", "Start review"]].map(([glyph, tone, name, required, detail, action]) =>
-      h("li", { class: "reviewer-row" }, toned(icon(glyph), tone), h("span", { class: "reviewer-row-name" }, name), required ? h("span", { class: "tag" }, "Required") : null,
+      h("li", { class: "reviewer-row" }, toned(icon(glyph), tone), principal({ id: name, displayName: name, username: name.toLowerCase() }, { agent: name !== "dana" }), required ? h("span", { class: "tag" }, "Required") : null,
         h("span", { class: "reviewer-row-detail" }, detail), action ? h("button", { class: "btn btn-ghost btn-sm", type: "button" }, action) : null))),
     h("section", { class: "card" }, h("ol", { class: "activity-list" },
       h("li", { class: "activity-item" }, h("span", { class: "avatar" }, icon("user")), h("span", {}, "Noa Levi approved 3c9d0e2 on fix/sign-in-redirect"), h("time", {}, "4 min")),

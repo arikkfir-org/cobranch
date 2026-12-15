@@ -122,7 +122,7 @@ function reviewersCard({ org, path, can, fail }, b) {
     const s = reviewerStanding(item, b.commit.reviews, sha);
     const label = !item.agent || !item.username ? null : s.waiting ? "Start review" : s.open ? null : "Review again";
     return h("li", { class: "reviewer-row" }, h("span", { class: "tone-" + s.tone }, icon(s.icon)),
-      h("span", { class: "reviewer-row-name" }, item.reviewer.displayName), required.has(item.reviewer.id) ? h("span", { class: "tag" }, "Required") : null,
+      principal({ ...item.reviewer, username: item.username }, { agent: item.agent, org }), required.has(item.reviewer.id) ? h("span", { class: "tag" }, "Required") : null,
       h("span", { class: "reviewer-row-detail" }, s.words, item.task ? [" · ", reviewTaskLink(org, item.task)] : null),
       label && can("repo.push") ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: (e) => ask(item.username, e.currentTarget) }, label) : null);
   };
