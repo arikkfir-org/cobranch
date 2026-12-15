@@ -12,6 +12,7 @@ import (
 
 	"k8s.io/client-go/rest"
 
+	"cobranch.dev/internal/adapters/charts"
 	"cobranch.dev/internal/adapters/helmrelease"
 	"cobranch.dev/internal/adapters/render"
 	"cobranch.dev/internal/services/code"
@@ -109,7 +110,7 @@ func release(ctx context.Context, args []string, stdout io.Writer) error {
 			err = fmt.Errorf("running Helm: %w", err)
 		}
 	} else {
-		report, err = deliverRelease(ctx, f, client)
+		report, err = deliverRelease(ctx, f, client, charts.Source{Out: stdout})
 	}
 	if err != nil {
 		return err
@@ -126,8 +127,9 @@ func release(ctx context.Context, args []string, stdout io.Writer) error {
 	return nil
 }
 
-// deliverRelease installs or upgrades the release of the Helm root f names, as the checkout declares it.
-func deliverRelease(ctx context.Context, f releaseFlags, client helmrelease.Client) (code.ReleaseReport, error) {
+// deliverRelease installs or upgrades the release of the Helm root f names, as the checkout declares it, with its
+// chart fetched from source when it isn't the commit's.
+func deliverRelease(ctx context.Context, f releaseFlags, client helmrelease.Client, source render.Fetcher) (code.ReleaseReport, error) {
 	d, err := checkoutDelivery(f.dir)
 	if err != nil {
 		return code.ReleaseReport{}, err
@@ -140,7 +142,7 @@ func deliverRelease(ctx context.Context, f releaseFlags, client helmrelease.Clie
 	if root.Kind != delivery.Helm {
 		return code.ReleaseReport{}, fmt.Errorf("planning: root %s is not a Helm root", f.root)
 	}
-	chrt, values, err := render.LoadChart(ctx, f.dir, root, plan.Variables)
+	chrt, values, err := render.LoadChart(ctx, f.dir, root, plan.Variables, source)
 	if err != nil {
 		return code.ReleaseReport{}, fmt.Errorf("loading: %w", err)
 	}

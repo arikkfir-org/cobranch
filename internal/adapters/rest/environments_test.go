@@ -279,7 +279,8 @@ func withPlans(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][0]
-		e.ClusterSecretID, e.URL, e.Renders = &clusterID, "https://shop.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}}
+		e.ClusterSecretID, e.URL, e.Renders = &clusterID, "https://shop.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"},
+			{Kind: "helm", Chart: &code.RenderChart{Name: "oci://ghcr.io/example/charts/metrics", Version: "1.0.0"}}}
 		f.codeStore.Clusters = []code.ClusterSecret{{ID: clusterID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "prod-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
 			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Healthy, Ready: "2/2", CreatedAt: &created, DeliveryNumber: 1},
@@ -298,9 +299,12 @@ func TestEnvironmentPlansAPI(t *testing.T) {
 		{name: "its URL, renders and, to an Owner, its cluster's name", viewer: withPlans(olivia), method: http.MethodGet, path: fixed(productionPath),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				e := decode[Environment](t, body)
-				if e.Url == nil || *e.Url != "https://shop.example.com" || len(e.Renders) != 1 || e.Renders[0] != (Render{Kind: "helm", Path: "deploy/chart"}) ||
+				if e.Url == nil || *e.Url != "https://shop.example.com" || len(e.Renders) != 2 || e.Renders[0] != (Render{Kind: "helm", Path: "deploy/chart"}) ||
 					e.ClusterSecretID == nil || *e.ClusterSecretID != clusterID || e.ClusterName == nil || *e.ClusterName != "prod-gke" {
 					t.Errorf("environment = %s", body)
+				}
+				if !strings.Contains(string(body), `{"chart":{"name":"oci://ghcr.io/example/charts/metrics","version":"1.0.0"},"kind":"helm","path":""}`) {
+					t.Errorf("environment = %s, want its registry's chart without a repository", body)
 				}
 			}},
 		{name: "a Reader sees no cluster's name", viewer: withPlans(maxReading), method: http.MethodGet, path: fixed(productionPath), wantStatus: 200,

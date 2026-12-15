@@ -2202,8 +2202,20 @@ type RefUpdate struct {
 // A root a delivery renders.
 type Render struct {
 	Kind RenderKind `json:"kind"`
-	// The directory, relative to the repository, with its variables expanded.
+	// The directory, relative to the repository, with its variables expanded. Empty for a Helm root whose chart isn't the commit's.
 	Path string `json:"path"`
+	// The chart a Helm root installs when it isn't the commit's, but a chart repository's or an OCI registry's.
+	Chart *RenderChart `json:"chart,omitempty"`
+}
+
+// A chart of a chart repository or an OCI registry that a Helm root installs.
+type RenderChart struct {
+	// The chart's name in its chart repository, or its oci:// address in a registry.
+	Name string `json:"name"`
+	// The chart repository's https:// address. Null for a registry's chart, whose address names its registry.
+	Repository *string `json:"repository,omitempty"`
+	// The chart's exact version.
+	Version string `json:"version"`
 }
 
 // One of an organization's Git repositories: a slug for its URLs, unique in the organization, a name and a description. Every repository opens on main, its default branch, which nobody changes.

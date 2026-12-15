@@ -83,8 +83,20 @@ type Environment {
 "A root a delivery renders."
 type Render {
   kind: RenderKind!
-  "The directory, relative to the repository, with its variables expanded."
+  "The directory, relative to the repository, with its variables expanded. Empty for a Helm root whose chart isn't the commit's."
   path: String!
+  "The chart a Helm root installs when it isn't the commit's, but a chart repository's or an OCI registry's."
+  chart: RenderChart
+}
+
+"A chart of a chart repository or an OCI registry that a Helm root installs."
+type RenderChart {
+  "The chart's name in its chart repository, or its oci:// address in a registry."
+  name: String!
+  "The chart repository's https:// address. Null for a registry's chart, whose address names its registry."
+  repository: String
+  "The chart's exact version."
+  version: String!
 }
 
 "How a root renders."
