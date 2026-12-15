@@ -141,9 +141,8 @@ async function viewedMarks(url) {
   };
 }
 
-// filesCard is the card that lists a diff's files (Files), each with Copy path, what it adds and removes, and a link
-// down to its change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a
-// check.
+// filesCard is the card that lists a diff's files (Files), each with Copy path, what it adds and removes, and a link down to its
+// change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a check.
 function filesCard(d, cards, marks) {
   const down = (i) => (e) => {
     e.preventDefault();
@@ -210,9 +209,9 @@ function foldButton(f, card, folds) {
 // copyPath is a file's Copy path button, beside its path: it copies the path the file has in the diff's head.
 const copyPath = (f) => copyIcon(f.path, "Copy path " + f.path);
 
-// diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, Copy path, what it adds and removes,
-// Full file with ex, Viewed with marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows
-// none; threads draws the threads on its lines under them. With ex (expansion), each hunk's header row, and a row after the
+// diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, Copy path, what it adds and removes, Full file
+// with ex, Viewed with marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows none;
+// threads draws the threads on its lines under them. With ex (expansion), each hunk's header row, and a row after the
 // last hunk while the file goes on, show more of the unchanged lines around the changes, and Full file shows them all,
 // or the changes alone again. With preview (a Markdown file's rendered change and its viewer's chosen view), its header
 // has Source and Preview, and Preview shows the document in place of the lines, the old beside the new when layout is
