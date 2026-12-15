@@ -188,7 +188,7 @@ func (s *SecretStore) Access(ctx context.Context, id uuid.UUID) ([]secrets.Princ
 	}
 	out := make([]secrets.Principal, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, secrets.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName})
+		out = append(out, secrets.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName, Username: orEmpty(r.Username)})
 	}
 	return out, nil
 }
@@ -212,7 +212,7 @@ func (s *SecretStore) Principal(ctx context.Context, orgID, principalID uuid.UUI
 	if err != nil {
 		return secrets.Principal{}, wrapSecret("finding the principal", err)
 	}
-	return secrets.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName}, nil
+	return secrets.Principal{ID: r.ID, Kind: auth.Kind(r.Kind), DisplayName: r.DisplayName, Username: orEmpty(r.Username)}, nil
 }
 
 // Grant gives the principal Secret reader on the secret and records it.

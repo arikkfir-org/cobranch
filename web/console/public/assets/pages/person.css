@@ -1,0 +1,3 @@
+/* A person's page (pages/person.js): its header sets their 40px avatar beside their name and @username, as an
+   agent's page does. */
+.person-header { align-items: center; gap: var(--space-12); }

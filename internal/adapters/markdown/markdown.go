@@ -37,12 +37,14 @@ var dataImage = regexp.MustCompile(`^data:image/(png|jpeg|gif|webp);base64,`)
 
 // Renderer renders Markdown with goldmark and GitHub's extensions, keeps its raw HTML, points its relative links at
 // the Console's pages and its relative images at the REST API's raw bytes, keeps images from elsewhere at their URLs,
-// then sanitizes what is left with an allow-list in the spirit of GitHub's.
+// then sanitizes what is left with an allow-list in the spirit of GitHub's. With mentions, a text someone wrote in
+// Cobranch then mentions the people and agents of its organization that its @usernames name.
 type Renderer struct {
-	console string
-	rest    string
-	md      goldmark.Markdown
-	policy  *bluemonday.Policy
+	console  string
+	rest     string
+	md       goldmark.Markdown
+	policy   *bluemonday.Policy
+	mentions code.Mentions
 }
 
 // New returns a Renderer whose links reach the Console at console and whose images reach the REST API at rest, each
@@ -87,7 +89,7 @@ func policy() *bluemonday.Policy {
 
 // Render renders src, the Markdown of the file doc names, as HTML (code.Renderer).
 func (r *Renderer) Render(ctx context.Context, src []byte, doc code.Document) (string, error) {
-	_, span := tracer.Start(ctx, "markdown.Renderer.Render")
+	ctx, span := tracer.Start(ctx, "markdown.Renderer.Render")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.path", doc.Path), attribute.String("cobranch.commit", doc.Commit),
 		attribute.Int("cobranch.markdown.size", len(src)))
@@ -103,7 +105,13 @@ func (r *Renderer) Render(ctx context.Context, src []byte, doc code.Document) (s
 		span.RecordError(err)
 		return "", err
 	}
-	return r.policy.Sanitize(rewritten), nil
+	mentioned, err := r.mention(ctx, r.policy.Sanitize(rewritten), doc)
+	if err != nil {
+		span.SetStatus(codes.Error, err.Error())
+		span.RecordError(err)
+		return "", err
+	}
+	return mentioned, nil
 }
 
 // rewrite points the links and images of rendered, the HTML of doc's Markdown, where the Console reads them, prefixes

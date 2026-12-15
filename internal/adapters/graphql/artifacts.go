@@ -35,7 +35,7 @@ func artifactPrincipal(p artifacts.Principal) *ArtifactPrincipal {
 	if p.ID == uuid.Nil {
 		return nil
 	}
-	return &ArtifactPrincipal{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &ArtifactPrincipal{ID: p.ID.String(), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // taskNumber is a task's number, nil for none.
@@ -82,7 +82,7 @@ func artifactVersion(ver artifacts.Version) *ArtifactVersion {
 
 func artifactGrant(g artifacts.Grant) *ArtifactGrant {
 	return &ArtifactGrant{PrincipalID: g.Principal.ID.String(), Kind: string(g.Principal.Kind), DisplayName: g.Principal.DisplayName,
-		Role: ArtifactRole(strings.ToUpper(string(g.Role)))}
+		Username: optional(g.Principal.Username), Role: ArtifactRole(strings.ToUpper(string(g.Role)))}
 }
 
 func reach(r artifacts.Reach) ArtifactReach {

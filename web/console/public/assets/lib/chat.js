@@ -4,10 +4,12 @@ import { markCode } from "./codemarks.js";
 import { ask } from "./dialog.js";
 import { diagramSource } from "./diagrams.js";
 import { h } from "./dom.js";
-import { ago, shortSHA, whenExactly } from "./format.js";
+import { ago, separated, shortSHA, whenExactly } from "./format.js";
 import { avatar, icon, machineAvatar } from "./icons.js";
 import { renderedFrame } from "./markdown.js";
 import { popover } from "./menu.js";
+import { mentionMenu } from "./mentionmenu.js";
+import { mention, principal, principalParts } from "./principal.js";
 import { agents, base, me } from "./state.js";
 
 // lineLabel names lines of a file a thread is on: its path, then its line or its first and last.
@@ -32,14 +34,15 @@ function diagramFrame(source) {
 }
 
 // messageBody is a chat message's rendered HTML as the page's elements: links to the Console's pages stay in the
-// Console, other links open in a new tab, and only web addresses are followed or shown. A mermaid block draws as its
-// diagram, in a frame of its own.
+// Console, other links open in a new tab, and only web addresses are followed or shown. A mention draws as the person
+// or agent it names, and a mermaid block as its diagram, in a frame of its own.
 export function messageBody(html) {
   const copy = (node) => {
     if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.data);
     if (node.nodeType !== Node.ELEMENT_NODE) return null;
     const source = diagramSource(node);
     if (source !== null) return diagramFrame(source);
+    if (node.tagName === "A" && node.classList.contains("mention")) return mention(node);
     const children = [...node.childNodes].map(copy);
     if (!messageTags.has(node.tagName)) return children;
     const el = document.createElement(node.tagName);
@@ -211,9 +214,9 @@ export async function conversation(s, signal) {
     return card;
   };
 
-  // asker picks the agent a message asks, beside its text: Ask opens the organization's agents in a menu above form,
-  // as typing @ at the start of a word does, which then writes the agent's name after it. The agent picked shows as
-  // its tag at the start of form, in Ask's place, whose × asks nobody again, and the text's placeholder asks it.
+  // asker picks the agent a message asks, beside its text: Ask opens the agents that work here in a menu above form,
+  // and picking one of them in the @ menu asks it too (askMentioned). The agent picked shows as its tag at the start
+  // of form, in Ask's place, whose × asks nobody again, and the text's placeholder asks it.
   const asker = (form, text) => {
     const placeholder = text.placeholder;
     let picked = null;
@@ -227,23 +230,22 @@ export async function conversation(s, signal) {
       tag.replaceChildren(...(a ? [icon("sparkles"), h("span", {}, a.name), h("button", { type: "button", "aria-label": "Ask nobody", title: "Ask nobody",
         onclick: () => { pick(null); text.focus(); } }, icon("x"))] : []));
     };
-    const menu = (list, mention) => (close) => [h("div", { class: "app-ask-menu-heading", "aria-hidden": "true" }, "Ask an agent"),
+    const menu = (list) => (close) => [h("div", { class: "app-ask-menu-heading", "aria-hidden": "true" }, "Ask an agent"),
       list.length ? list.map((a) => h("button", { class: "menu-item app-ask-menu-item", type: "button", role: "menuitem", onclick: () => {
         close();
-        if (mention) text.setRangeText(a.name + " ", text.selectionStart, text.selectionEnd, "end");
         pick(a);
         text.focus();
       } }, avatar(a.name, true, 24), h("span", { class: "app-ask-menu-text" }, h("strong", {}, a.name), a.description ? h("span", {}, a.description) : null)))
         : h("p", { class: "app-ask-menu-none" }, "The organization has no agents yet.")];
-    const open = (mention) => agentsToAsk().then((list) => {
-      const el = popover(form, "above", menu(list, mention), "app-ask-menu");
+    ask.addEventListener("click", () => agentsToAsk().then((list) => {
+      const el = popover(form, "above", menu(list), "app-ask-menu");
       if (el) el.style.width = form.offsetWidth + "px";
-    }).catch(fail);
-    ask.addEventListener("click", () => open(false));
-    text.addEventListener("input", (e) => {
-      if (e.inputType === "insertText" && e.data === "@" && /(^|\s)@$/.test(text.value.slice(0, text.selectionStart))) open(true);
-    });
-    return { tag, ask, agent: () => picked, clear: () => pick(null) };
+    }).catch(fail));
+    // askMentioned asks the agent a choice of the @ menu names, when it works here.
+    const askMentioned = (c) => {
+      if (c.kind === "agent") agentsToAsk().then((list) => { const a = list.find((x) => x.id === c.id); if (a) pick(a); }).catch(fail);
+    };
+    return { tag, ask, askMentioned, agent: () => picked, clear: () => pick(null) };
   };
   // asking is what a message's input adds for the agent it asks, if any.
   const asking = (picker) => (picker && picker.agent() ? { askedAgentID: picker.agent().id } : {});
@@ -269,12 +271,12 @@ export async function conversation(s, signal) {
       h("p", { class: "chat-message-body" }, body)));
   // ending is why the task a message asked for ended without its agent answering in the thread, or null.
   const ending = (t) => {
-    const who = t.agent ? t.agent.displayName : "The agent";
+    const who = t.agent ? principal(t.agent, { agent: true }) : "The agent";
     // A person's cancel records "Cancelled" as its reason, which says nothing the sentence doesn't.
     const why = t.reason && t.reason.toLowerCase() !== t.state ? ": " + t.reason.replace(/\.?$/, ".") : ".";
-    if (t.state === "failed") return who + " couldn't answer: task #" + t.number + " failed" + why;
-    if (t.state === "cancelled") return who + " won't answer: task #" + t.number + " was cancelled" + (t.cancelledBy ? " by " + t.cancelledBy.displayName : "") + why;
-    if (t.state === "succeeded") return who + " ended task #" + t.number + " without answering here.";
+    if (t.state === "failed") return [who, " couldn't answer: task #" + t.number + " failed" + why];
+    if (t.state === "cancelled") return [who, " won't answer: task #" + t.number + " was cancelled", t.cancelledBy ? [" by ", principal(t.cancelledBy)] : null, why];
+    if (t.state === "succeeded") return [who, " ended task #" + t.number + " without answering here."];
     return null;
   };
   // nobody is why a message the viewer wrote in their private conversation, asking no agent, gets no answer: they may
@@ -328,12 +330,12 @@ export async function conversation(s, signal) {
     const mine = !!(me && m.author && m.author.id === me.id); // a signed-out visitor wrote nothing
     const agent = !!m.taskNumber || (m.author && agents.has(m.author.id));
     const target = chat + "/threads/" + v.t.id + "/messages/" + m.id;
-    const content = m.deletedAt ? h("p", { class: "muted" }, "Deleted" + (m.deletedBy ? " by " + m.deletedBy.displayName : "") + ", " + whenExactly(m.deletedAt) + ".")
+    const content = m.deletedAt ? h("p", { class: "muted" }, "Deleted", m.deletedBy ? [" by ", principal(m.deletedBy)] : null, ", " + whenExactly(m.deletedAt) + ".")
       : m.html ? h("div", { class: "chat-message-body" }, messageBody(m.html)) : h("p", { class: "chat-message-body chat-message-text" }, m.body);
     const edit = () => {
       const entry = v.messages.get(m.id);
       entry.editing = true;
-      const text = h("textarea", { class: "textarea", required: true, maxlength: 20000, "aria-label": "Message" });
+      const text = mentionMenu(h("textarea", { class: "textarea", required: true, maxlength: 20000, "aria-label": "Message" }));
       text.value = m.body;
       const save = h("button", { class: "btn btn-primary btn-sm", type: "submit" }, "Save");
       const done = (latest) => {
@@ -365,12 +367,12 @@ export async function conversation(s, signal) {
     };
     const actions = m.deletedAt ? [] : [act("copy", "Copy", copy), mine && post ? act("pencil", "Edit", edit) : null,
       (mine && post) || moderate ? act("x", "Delete", remove) : null].filter(Boolean);
-    const name = m.author ? m.author.displayName : "Someone since gone";
+    const who = m.author ? principalParts(m.author, { agent, size: 32 }) : { avatar: avatar("Someone since gone", agent, 32), name: h("strong", {}, "Someone since gone") };
     const tag = !agent ? null : m.taskNumber ? h("a", { class: "tag tone-ai", href: taskAt(m.author, m.taskNumber), "data-nav": "",
       title: "An agent posted it, working task #" + m.taskNumber + "." }, icon("sparkles"), "Agent") : h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent");
     // A message that asked an agent names it, links the task it asked for, and shows the task's state as it changes.
     const state = h("span", { class: "badge-quiet tone-neutral" });
-    const askedNote = m.askedTaskNumber ? h("p", { class: "chat-message-asked" }, icon("sparkles"), h("span", {}, "Asked " + (m.askedAgent ? m.askedAgent.displayName : "an agent since gone")),
+    const askedNote = m.askedTaskNumber ? h("p", { class: "chat-message-asked" }, icon("sparkles"), h("span", {}, "Asked ", m.askedAgent ? principal(m.askedAgent, { agent: true }) : "an agent since gone"),
       "·", h("a", { href: taskAt(m.askedAgent, m.askedTaskNumber), "data-nav": "" }, "#" + m.askedTaskNumber),
       h("span", { class: "chat-message-asked-state", hidden: true }, "·", state)) : null;
     if (askedNote && !m.deletedAt) {
@@ -378,9 +380,9 @@ export async function conversation(s, signal) {
       e.badges.add(state);
       if (e.task) taskState(state, e.task);
     }
-    return h("div", { class: "chat-message", id: "message-" + m.id }, avatar(name, agent, 32),
+    return h("div", { class: "chat-message", id: "message-" + m.id }, who.avatar,
       h("div", { class: "chat-message-text-column" },
-        h("div", { class: "chat-message-header" }, h("strong", {}, name), tag,
+        h("div", { class: "chat-message-header" }, who.name, tag,
           h("time", { datetime: m.createdAt, title: whenExactly(m.createdAt) }, ago(m.createdAt)),
           m.editedAt ? h("span", { title: "Edited " + whenExactly(m.editedAt) }, "edited") : null,
           actions.length ? h("span", { class: "chat-message-actions" }, actions) : null),
@@ -405,7 +407,7 @@ export async function conversation(s, signal) {
     const t = v.t;
     const show = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-expanded": String(!!v.open), onclick: () => { v.open = !v.open; fold(v); } }, v.open ? "Hide" : "Show");
     return h("div", { class: "app-thread-resolved" }, icon("circle-check"),
-      h("span", {}, ["Resolved" + (t.resolvedBy ? " by " + t.resolvedBy.displayName : ""), ago(t.resolvedAt), v.messages.size === 1 ? "1 message" : v.messages.size + " messages"].join(" · ")), show);
+      h("span", {}, separated([["Resolved", t.resolvedBy ? [" by ", principal(t.resolvedBy)] : null], ago(t.resolvedAt), v.messages.size === 1 ? "1 message" : v.messages.size + " messages"])), show);
   };
   // fold shows a resolved thread as its row until the viewer opens it, and an open thread whole.
   const fold = (v) => {
@@ -453,6 +455,7 @@ export async function conversation(s, signal) {
     const grow = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 200) + "px"; };
     const form = h("form", { class: "app-pane-composer" });
     const picker = ask ? asker(form, text) : null;
+    mentionMenu(text, { anchor: form, picked: picker && picker.askMentioned });
     const send = picker || !button ? null : h("button", { class: "btn btn-primary btn-sm", type: "submit", title: button + " (Enter), in Markdown; Shift+Enter starts a new line" }, button);
     let busy = false;
     text.addEventListener("input", grow);

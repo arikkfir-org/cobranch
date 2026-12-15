@@ -135,7 +135,7 @@ A branch's chat is its review comments and discussion, and an issue's chat is it
 | `…_repository_conversation_…`, `…_organization_conversation_…`, `…_agent_conversation_…` | The same for the caller's own conversations; a thread with an agent asks it |
 | `list_reviews`, `get_review` | The reviews of a commit, such as a branch's head; one review |
 | `submit_review` | Reviews a commit: approved, changes_requested or neutral, with comments on lines that open threads on the branch's chat |
-| `request_review` | Asks the organization's AI reviewer to review a branch's head again |
+| `request_review` | Asks one of the agents reviewing a branch's head, by username or the only one, to review it again |
 | `get_viewed_files`, `update_viewed_files` | The files of a branch the caller marked Viewed; marks files or, with `null`, takes their marks off |
 
 A message that names `askedAgentID` asks one of the organization's agents, whose task answers in the thread. Resolving a thread and editing or deleting a message take `ifMatch`: its `version`, as a list of threads shows it, or its `etag`. Reading a branch's chat takes `repo.read` and writing in it `messages.post`, and resolving another's thread or deleting another's message `messages.moderate`; an issue's takes `issues.read`, `issues.write` and `issues.manage`; submitting a review takes `reviews.submit`.
@@ -155,6 +155,8 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `request_to_join`, `list_join_requests`, `approve_join_request`, `decline_join_request`, `list_my_join_requests` | Asks to join; the requests that wait; approves or declines one; the caller's own |
 | `list_api_keys`, `create_api_key`, `delete_api_key` | An organization's API keys with their roles and secrets; makes one, answering its secret once; deletes one |
 | `grant_api_key_role`, `revoke_api_key_role`, `rotate_api_key`, `revoke_api_key_secret` | Gives or takes a key's role; gives it a new secret beside the old; revokes a secret |
+| `update_me`, `check_username` | Changes the caller's username, freeing their old one at once; whether a person or an agent holds a username, without saying who |
+| `get_principal` | Who holds a username, such as one an @mention names, with the organizations it belongs to that the caller reads |
 | `get_my_preferences`, `update_my_preferences`, `get_my_usage` | The caller's preferences, such as the Console's theme; changes them; what the caller takes of their own limits |
 | `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens and SSH keys; ends a session; revokes a token |
 | `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |
@@ -184,12 +186,12 @@ A secret's value goes in and never comes out: no tool answers it. Reading a repo
 
 | Tool | What it does |
 | --- | --- |
-| `list_agents`, `create_agent`, `get_agent`, `update_agent`, `delete_agent` | An organization's agents; makes one with its instructions and grants; one of them; changes its name, instructions or spending cap; deletes it |
+| `list_agents`, `create_agent`, `get_agent`, `update_agent`, `delete_agent` | An organization's agents; makes one with its instructions and grants; one of them; changes its name, username, instructions or spending cap; deletes it |
 | `set_agent_image`, `set_agent_model`, `set_agent_secrets` | The image an agent's tasks run in; the model it runs on; the secrets its tasks receive |
 | `list_tasks`, `assign_task`, `get_task`, `cancel_task` | An organization's tasks, by agent, repository, branch or state; assigns an agent a task, perhaps in a branch's chat thread; one of them; cancels it |
 | `list_task_transcript`, `get_task_transcript_entry` | What a task's agent did, entry by entry |
 | `list_model_providers`, `get_model_provider`, `set_model_provider`, `remove_model_provider` | The model providers an organization added and those it may add; adds one with the secret that holds its API key, or names another; removes it |
-| `list_models`, `get_model`, `set_model`, `remove_model` | The models an organization's agents may run on, with their prices; adds or reprices one; removes it |
+| `list_models`, `get_model`, `set_model` | The models an organization's agents may run on, which the installation's catalog lists, with their prices; makes one the default |
 | `list_organization_artifacts`, `list_repository_artifacts`, `create_organization_artifact`, `create_repository_artifact` | An organization's or a repository's documents, diagrams, reports and pages; writes one |
 | `get_artifact`, `update_artifact`, `delete_artifact` | One artifact; changes its title, summary or who reaches it; deletes it |
 | `get_artifact_access`, `share_artifact`, `unshare_artifact`, `list_my_artifact_access` | Who reaches an artifact; gives a member, API key or agent a role on it; takes it back; whom the caller let reach all of theirs |
@@ -209,6 +211,16 @@ Making an agent takes `agents.create`, and changing one `org.principals.manage`;
 
 Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one, or reading its deliveries, also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`.
 
+### Reviewers
+
+| Tool | What it does |
+| --- | --- |
+| `list_reviewers`, `get_reviewer` | An organization's reviewers: agents of its own, each with the repositories, branches and paths it reviews and its instructions; one of them |
+| `create_reviewer`, `update_reviewer`, `delete_reviewer` | Adds a reviewer of one of the organization's agents, by username; changes one, keeping what it leaves out; removes one, keeping its agent |
+| `list_repository_reviewers` | Every reviewer of a repository's pushes: the organization's whose repositories take it, then those its main `/cobranch.yaml` declares under `reviewers` |
+
+Reading an organization's reviewers takes `org.read`, and changing them `org.manage`, which Owner gives; a repository's reviewers take `repo.read` there. A repository's own reviewers change in its main `/cobranch.yaml` alone ([review agents](../designs/review-agents.md#in-a-repository)).
+
 ### The Back-office
 
 Where the installation runs the Back-office (`urls.admin` in the chart's values), the Back-office's tools run the installation through the Admin API, for its administrators alone: the Admin API refuses everyone else.
@@ -222,10 +234,11 @@ Where the installation runs the Back-office (`urls.admin` in the chart's values)
 | `admin_get_settings`, `admin_change_settings`, `admin_remove_github_app` | The installation's settings, those the chart's values lock among them; changes the others; forgets the GitHub App |
 | `admin_list_identity_providers`, `admin_add_identity_provider`, `admin_get_identity_provider`, `admin_change_identity_provider`, `admin_remove_identity_provider` | The identity providers people sign in with; adds, changes or removes one administrators added |
 | `admin_list_id_token_keys`, `admin_replace_id_token_keys` | The keys that sign jobs' ID tokens; replaces them all with a new one, for a key that leaked |
+| `admin_get_model_catalog`, `admin_sync_model_catalog` | The installation's model catalog, where it came from and how many models each provider has; syncs it from its URL now |
 
 ## Changing what was read, and waiting for a change
 
-An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`.
+An answer that the REST API tags with an ETag carries it as `etag`, quoted, as the `ETag` header gives it. A tool takes its operation's `If-Match` and `If-None-Match` headers as the arguments `ifMatch` and `ifNoneMatch`, which take that `etag`, or a bare value such as an object's `version` or a commit's name, which the tool quotes, or `*`. A parameter or body property the REST API marks deprecated is no argument of a tool: `set_model` takes no `ifNoneMatch` and no prices.
 
 | To | Pass | And the tool |
 | --- | --- | --- |

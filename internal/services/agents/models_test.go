@@ -146,12 +146,17 @@ func TestSetModel(t *testing.T) {
 	}
 	scout := f.agent(t, f.mel, "Scout")
 	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "a-model"})
+	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "anthropic", Name: "b-model"})
+	f.store.Unlist("anthropic", "b-model")
+	f.store.AddModel(agents.Model{OrgID: f.org, Provider: "openai", Name: "gpt-model"})
 	long := fmt.Sprintf("%0201d", 0)
 	tests := []struct {
-		name                    string
-		viewer                  agents.Viewer
-		provider, model         string
-		version                 int64
+		name            string
+		viewer          agents.Viewer
+		provider, model string
+		version         int64
+		// unlist is a model the catalog no longer lists, once it is set.
+		unlist                  string
 		want                    error
 		wantProvider, wantModel string
 	}{
@@ -160,12 +165,21 @@ func TestSetModel(t *testing.T) {
 		{name: "a provider the organization hasn't added", viewer: f.stu, provider: "openai", model: "a-model", version: 1, want: invalid("agent.provider_invalid")},
 		{name: "a model without a provider", viewer: f.stu, model: "a-model", version: 1, want: invalid("agent.model_invalid")},
 		{name: "a model's name too long", viewer: f.stu, provider: "anthropic", model: long, version: 1, want: invalid("agent.model_invalid")},
-		{name: "a model the organization hasn't added", viewer: f.stu, provider: "anthropic", model: "c-model", version: 1, want: invalid("agent.model_invalid")},
+		{name: "a model the catalog lacks", viewer: f.stu, provider: "anthropic", model: "c-model", version: 1, want: invalid("agent.model_unknown")},
+		{name: "a model the catalog no longer lists", viewer: f.stu, provider: "anthropic", model: "b-model", version: 1,
+			want: invalid("agent.model_unknown")},
+		{name: "a model of a provider the organization hasn't added", viewer: f.stu, provider: "openai", model: "gpt-model", version: 1,
+			want: invalid("agent.provider_invalid")},
 		{name: "as a steward", viewer: f.stu, provider: " anthropic ", model: " a-model ", version: 1, wantProvider: "anthropic", wantModel: "a-model"},
-		{name: "from a stale version", viewer: f.stu, provider: "anthropic", model: "b-model", version: 1, want: agents.ErrChanged},
+		{name: "from a stale version", viewer: f.stu, provider: "anthropic", model: "a-model", version: 1, want: agents.ErrChanged},
+		{name: "the one it runs on, since unlisted", viewer: f.stu, provider: "anthropic", model: "a-model", version: agents.AnyVersion,
+			unlist: "a-model", wantProvider: "anthropic", wantModel: "a-model"},
 		{name: "none", viewer: f.olive, version: agents.AnyVersion},
 	}
 	for _, tt := range tests {
+		if tt.unlist != "" {
+			f.store.Unlist("anthropic", tt.unlist)
+		}
 		a, err := f.service.SetModel(ctx, tt.viewer, f.org, scout.ID, tt.provider, tt.model, tt.version)
 		if !is(err, tt.want) {
 			t.Fatalf("%s: SetModel() = %v, want %v", tt.name, err, tt.want)

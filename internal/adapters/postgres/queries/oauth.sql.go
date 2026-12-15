@@ -252,7 +252,7 @@ func (q *Queries) OAuthRequest(ctx context.Context, requestHash []byte) (OauthAu
 }
 
 const oAuthToken = `-- name: OAuthToken :one
-SELECT oauth_tokens.token_hash, oauth_tokens.grant_id, oauth_tokens.kind, oauth_tokens.expires_at, oauth_tokens.used_at, oauth_grants.id, oauth_grants.principal_id, oauth_grants.client_id, oauth_grants.client_name, oauth_grants.redirect_uri, oauth_grants.access, oauth_grants.org_ids, oauth_grants.resource, oauth_grants.created_at, oauth_grants.last_used_at, principals.id, principals.kind, principals.display_name, principals.suspended, principals.created_at, principals.org_id, principals.created_by
+SELECT oauth_tokens.token_hash, oauth_tokens.grant_id, oauth_tokens.kind, oauth_tokens.expires_at, oauth_tokens.used_at, oauth_grants.id, oauth_grants.principal_id, oauth_grants.client_id, oauth_grants.client_name, oauth_grants.redirect_uri, oauth_grants.access, oauth_grants.org_ids, oauth_grants.resource, oauth_grants.created_at, oauth_grants.last_used_at, principals.id, principals.kind, principals.display_name, principals.suspended, principals.created_at, principals.org_id, principals.created_by, principals.username, principals.version
 FROM oauth_tokens
 JOIN oauth_grants ON oauth_grants.id = oauth_tokens.grant_id
 JOIN principals ON principals.id = oauth_grants.principal_id
@@ -292,6 +292,8 @@ func (q *Queries) OAuthToken(ctx context.Context, tokenHash []byte) (OAuthTokenR
 		&i.Principal.CreatedAt,
 		&i.Principal.OrgID,
 		&i.Principal.CreatedBy,
+		&i.Principal.Username,
+		&i.Principal.Version,
 	)
 	return i, err
 }

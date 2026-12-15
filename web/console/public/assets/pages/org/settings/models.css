@@ -1,6 +1,16 @@
-/* Settings · Models: the agents on a model, and a model's two prices side by side in its dialog. */
+/* Settings · Models: the remove button in a provider's dialog, and the models' table: a model's name beside its tag,
+   the agents on it, the columns' widths, the rows' height and the note under it. */
 .settings-models-agents { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
-.table td a.settings-models-agent { display: inline-flex; align-items: center; gap: var(--space-8); }
-.settings-models-prices { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-16); }
 .settings-models-remove { margin-top: var(--space-4); }
-.settings-models td { padding-block: var(--space-12); }
+.settings-models-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
+.settings-models-name > code { overflow-wrap: anywhere; }
+.settings-models td { height: calc(var(--size-row) + var(--space-12) + 1px); padding-block: var(--space-8); }
+.settings-models tbody tr:last-child td { height: calc(var(--size-row) + var(--space-12)); }
+/* The columns take the screen's share of its 1134 wide table, so a narrower one wraps a model's name rather than
+   overflow. */
+.settings-models th:nth-child(2) { width: calc(100% * 126 / 1134); }
+.settings-models th:is(:nth-child(3), :nth-child(4), :nth-child(5)) { width: calc(100% * 96 / 1134); }
+.settings-models th:nth-child(6) { width: calc(100% * 196 / 1134); }
+.settings-models th:nth-child(7) { width: calc(100% * 106 / 1134); }
+.settings-models th:nth-child(8) { width: calc(100% * 72 / 1134); }
+.settings-models-note { margin: 0; color: var(--color-fg-muted); font: var(--text-body-small); }

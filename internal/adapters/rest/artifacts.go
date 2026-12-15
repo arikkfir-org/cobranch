@@ -53,7 +53,7 @@ func artifactPrincipal(p artifacts.Principal) *Principal {
 	if p.ID == uuid.Nil {
 		return nil
 	}
-	return &Principal{Id: p.ID, DisplayName: p.DisplayName}
+	return &Principal{Id: p.ID, DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // taskNumber is a task's number, nil for none.
@@ -102,7 +102,7 @@ func artifactVersion(ver artifacts.Version) ArtifactVersion {
 
 func artifactGrant(g artifacts.Grant) ArtifactGrant {
 	return ArtifactGrant{PrincipalID: g.Principal.ID, Kind: ArtifactGrantKind(g.Principal.Kind), DisplayName: g.Principal.DisplayName,
-		Role: ArtifactRole(g.Role)}
+		Username: optional(g.Principal.Username), Role: ArtifactRole(g.Role)}
 }
 
 // artifactTag is a's ETag: its version, quoted.

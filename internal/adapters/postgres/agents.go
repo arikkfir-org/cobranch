@@ -1,10 +1,12 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,13 +41,14 @@ func notFound(err error) error {
 	return err
 }
 
-// nameTaken is agents.ErrNameTaken for a name another of the organization's agents has, and err otherwise.
+// nameTaken is agents.ErrNameTaken for a name another of the organization's agents has, auth.ErrUsernameTaken for a
+// username another principal holds, and err otherwise.
 func nameTaken(err error) error {
 	var conflict *ConflictError
 	if errors.As(err, &conflict) && conflict.Constraint == "agents_name" {
 		return agents.ErrNameTaken
 	}
-	return err
+	return usernameTaken(err)
 }
 
 // Roles lists the roles the organization grants at a scope, the organization or its repositories, the built-in ones
@@ -76,15 +79,15 @@ func (s *AgentStore) Repository(ctx context.Context, orgID, repoID uuid.UUID) (s
 }
 
 // agent is the domain's view of an agents row, with its creator's name and its repository's slug.
-func agent(a queries.Agent, creator, repoSlug *string) (agents.Agent, error) {
-	out := agents.Agent{ID: a.PrincipalID, OrgID: a.OrgID, Name: a.Name, Description: a.Description, Instructions: a.Instructions,
-		BuiltIn: a.BuiltIn, Purpose: orEmpty(a.Purpose), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, Version: a.Version,
+func agent(a queries.Agent, username, creator, creatorUsername, repoSlug *string) (agents.Agent, error) {
+	out := agents.Agent{ID: a.PrincipalID, OrgID: a.OrgID, Name: a.Name, Username: orEmpty(username), Description: a.Description, Instructions: a.Instructions,
+		BuiltIn: a.BuiltIn, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, Version: a.Version,
 		Image: a.Image, Secrets: map[string]uuid.UUID{}, Cap: usd(a.Cap), RetiredAt: a.RetiredAt}
 	if a.RepoID != nil {
 		out.RepoID, out.RepoSlug, out.Permissions, out.Line = *a.RepoID, orEmpty(repoSlug), a.Permissions, int(a.DeclarationLine)
 	}
 	if a.CreatedBy != nil && creator != nil {
-		out.CreatedBy = &agents.Principal{ID: *a.CreatedBy, DisplayName: *creator}
+		out.CreatedBy = &agents.Principal{ID: *a.CreatedBy, DisplayName: *creator, Username: orEmpty(creatorUsername)}
 	}
 	if a.Provider != nil && a.Model != nil {
 		out.Provider, out.Model = *a.Provider, *a.Model
@@ -125,7 +128,7 @@ func (s *AgentStore) Agents(ctx context.Context, orgID uuid.UUID) ([]agents.Agen
 	}
 	out := make([]agents.Agent, 0, len(rows))
 	for _, r := range rows {
-		a, err := agent(r.Agent, r.CreatorName, r.RepoSlug)
+		a, err := agent(r.Agent, r.Username, r.CreatorName, r.CreatorUsername, r.RepoSlug)
 		if err != nil {
 			return nil, err
 		}
@@ -145,7 +148,7 @@ func findAgent(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID) (ag
 	if err != nil {
 		return agents.Agent{}, fmt.Errorf("finding agent %s: %w", id, notFound(err))
 	}
-	a, err := agent(row.Agent, row.CreatorName, row.RepoSlug)
+	a, err := agent(row.Agent, row.Username, row.CreatorName, row.CreatorUsername, row.RepoSlug)
 	if err != nil {
 		return agents.Agent{}, err
 	}
@@ -157,12 +160,25 @@ func findAgent(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID) (ag
 }
 
 // CreateAgent records the agent, its principal and its grants for actor, under its organization's lock, as every
-// grant is; agents.ErrNameTaken for a name taken (agents.Store).
+// grant is, and works out again the status of the organization's branches, whose requirements may name it, then that
+// of other organizations' branches that require its username; agents.ErrNameTaken for a name taken (agents.Store).
 func (s *AgentStore) CreateAgent(ctx context.Context, actor uuid.UUID, a agents.Agent) error {
+	var username string
 	err := s.db.In(a.OrgID).Transact(ctx, "recording the agent", actor, func(ctx context.Context, q *queries.Queries) error {
-		return insertAgent(ctx, q, actor, a)
+		if err := insertAgent(ctx, q, actor, a); err != nil {
+			return err
+		}
+		p, err := q.Principal(ctx, a.ID)
+		if err != nil {
+			return fmt.Errorf("reading the agent's principal: %w", err)
+		}
+		username = derefString(p.Username)
+		return restatusOrg(ctx, q, a.OrgID)
 	})
-	return nameTaken(err)
+	if err != nil {
+		return nameTaken(err)
+	}
+	return restatusNamingApart(ctx, s.db, actor, username)
 }
 
 // insertAgent records the agent, its principal and its grants for actor in q's transaction, under its organization's
@@ -176,12 +192,25 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 	if _, err := q.LockOrganization(ctx, a.OrgID); err != nil {
 		return fmt.Errorf("locking the organization: %w", notFound(err))
 	}
-	if err := q.InsertAgentPrincipal(ctx, queries.InsertAgentPrincipalParams{ID: a.ID, Name: a.Name, OrgID: &a.OrgID, CreatedBy: creator}); err != nil {
+	username, err := agentUsername(ctx, q, a)
+	if err != nil {
+		return err
+	}
+	if err := q.InsertAgentPrincipal(ctx, queries.InsertAgentPrincipalParams{ID: a.ID, Name: a.Name, Username: &username, OrgID: &a.OrgID,
+		CreatedBy: creator}); err != nil {
 		return fmt.Errorf("inserting the agent's principal: %w", err)
 	}
 	if err := q.InsertAgent(ctx, queries.InsertAgentParams{ID: a.ID, OrgID: a.OrgID, Name: a.Name, Description: a.Description,
-		Instructions: a.Instructions, BuiltIn: a.BuiltIn, Purpose: optional(a.Purpose), CreatedBy: creator}); err != nil {
+		Instructions: a.Instructions, BuiltIn: a.BuiltIn, CreatedBy: creator}); err != nil {
 		return fmt.Errorf("inserting the agent: %w", err)
+	}
+	// The organization's lock holds its default; these hold the default's provider against removal and its model
+	// against a sync, as a pick does (pickModel).
+	if err := q.ShareDefaultModelProvider(ctx, a.OrgID); err != nil {
+		return fmt.Errorf("holding the provider of the organization's default model: %w", err)
+	}
+	if err := q.ShareModelCatalog(ctx); err != nil {
+		return fmt.Errorf("holding the model catalog: %w", err)
 	}
 	if err := q.StartOnDefaultModel(ctx, a.ID); err != nil {
 		return fmt.Errorf("putting the agent on the organization's default model: %w", err)
@@ -198,13 +227,41 @@ func insertAgent(ctx context.Context, q *queries.Queries, actor uuid.UUID, a age
 		}
 		grants = append(grants, map[string]any{"role": g.RoleID, "scope": scope, "scopeId": scopeID})
 	}
-	return orgEvent(ctx, q, &a.OrgID, actor, "agent.created", a.ID, map[string]any{"name": a.Name, "grants": grants})
+	return orgEvent(ctx, q, &a.OrgID, actor, "agent.created", a.ID, map[string]any{"name": a.Name, "username": username, "grants": grants})
+}
+
+// agentUsername is the username the new agent a takes: the one it names, or else its name shaped to fit, or that
+// name after its organization's slug when taken, numbered when that is taken too
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/usernames.md, "A username").
+func agentUsername(ctx context.Context, q *queries.Queries, a agents.Agent) (string, error) {
+	if a.Username != "" {
+		return a.Username, nil
+	}
+	base := cmp.Or(auth.SuggestUsername(a.Name, auth.MaxUsernameLength), "agent")
+	if !slices.Contains(auth.ReservedUsernames, base) {
+		taken, err := q.UsernameTaken(ctx, base)
+		if err != nil {
+			return "", fmt.Errorf("finding whether %s is taken: %w", base, err)
+		}
+		if !taken {
+			return base, nil
+		}
+	}
+	org, err := q.OrganizationByID(ctx, a.OrgID)
+	if err != nil {
+		return "", fmt.Errorf("reading the agent's organization: %w", notFound(err))
+	}
+	return freeUsername(ctx, q, cmp.Or(auth.SuggestUsername(org.Organization.Slug+"-"+a.Name, auth.MaxUsernameLength), org.Organization.Slug))
 }
 
 // UpdateAgent changes one of the organization's agents for actor, at version or at any version for
-// agents.AnyVersion, and answers it; agents.ErrChanged, or agents.ErrNameTaken for a name taken (agents.Store).
+// agents.AnyVersion, and answers it; agents.ErrChanged, agents.ErrNameTaken for a name taken, or
+// auth.ErrUsernameTaken for a username another principal holds (agents.Store). A new name works out the organization's
+// branches' statuses again, since main's files require agents by name, and a new username then other organizations'
+// branches that require the old one or the new one.
 func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64, c agents.Change) (agents.Agent, error) {
 	var out agents.Agent
+	var moved []string
 	err := s.db.In(orgID).Transact(ctx, "changing the agent", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockAgent(ctx, id, orgID); err != nil {
 			return fmt.Errorf("locking agent %s: %w", id, notFound(err))
@@ -220,25 +277,55 @@ func (s *AgentStore) UpdateAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		if err != nil {
 			return fmt.Errorf("changing agent %s: %w", id, err)
 		}
-		if c.Name != nil {
-			if err := q.RenameAgentPrincipal(ctx, *c.Name, id); err != nil {
-				return fmt.Errorf("renaming agent %s's principal: %w", id, err)
-			}
+		if moved, err = changeAgentPrincipal(ctx, q, orgID, id, c); err != nil {
+			return err
 		}
-		if err := orgEvent(ctx, q, &orgID, actor, "agent.updated", id, map[string]any{"name": c.Name != nil, "description": c.Description != nil,
-			"instructions": c.Instructions != nil, "cap": c.Cap != nil}); err != nil {
+		if err := orgEvent(ctx, q, &orgID, actor, "agent.updated", id, map[string]any{"name": c.Name != nil, "username": c.Username != nil,
+			"description": c.Description != nil, "instructions": c.Instructions != nil, "cap": c.Cap != nil}); err != nil {
 			return err
 		}
 		out, err = findAgent(ctx, q, orgID, id)
 		return err
 	})
-	return out, nameTaken(err)
+	if err != nil {
+		return out, nameTaken(err)
+	}
+	return out, restatusNamingApart(ctx, s.db, actor, moved...)
 }
 
-// DeleteAgent deletes one of the organization's agents for actor, with its principal, grants and tasks, at version or
-// at any version for agents.AnyVersion; agents.ErrChanged (agents.Store).
+// changeAgentPrincipal gives the principal of the organization's agent id the name and username c changes, works out
+// the organization's branches' statuses again for a new name or username, and returns the usernames the agent left and
+// took.
+func changeAgentPrincipal(ctx context.Context, q *queries.Queries, orgID, id uuid.UUID, c agents.Change) ([]string, error) {
+	if c.Name != nil {
+		if err := q.RenameAgentPrincipal(ctx, *c.Name, id); err != nil {
+			return nil, fmt.Errorf("renaming agent %s's principal: %w", id, err)
+		}
+	}
+	var moved []string
+	if c.Username != nil {
+		before, err := q.Principal(ctx, id)
+		if err != nil {
+			return nil, fmt.Errorf("reading agent %s's principal: %w", id, err)
+		}
+		if _, err := q.SetUsername(ctx, c.Username, id, auth.AnyVersion); err != nil {
+			return nil, fmt.Errorf("changing agent %s's username: %w", id, err)
+		}
+		moved = []string{derefString(before.Username), *c.Username}
+	}
+	if c.Name == nil && c.Username == nil {
+		return nil, nil
+	}
+	return moved, restatusOrg(ctx, q, orgID)
+}
+
+// DeleteAgent deletes one of the organization's agents for actor, with its principal, grants, tasks and reviewers, at
+// version or at any version for agents.AnyVersion, and works out the organization's branches' statuses again, which
+// its review tasks or its approval may have held, then other organizations' branches that require the username it
+// frees; agents.ErrChanged (agents.Store).
 func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID, version int64) error {
-	return s.db.In(orgID).Transact(ctx, "deleting the agent", actor, func(ctx context.Context, q *queries.Queries) error {
+	var username string
+	err := s.db.In(orgID).Transact(ctx, "deleting the agent", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockOrganization(ctx, orgID); err != nil {
 			return fmt.Errorf("locking the organization: %w", notFound(err))
 		}
@@ -249,11 +336,23 @@ func (s *AgentStore) DeleteAgent(ctx context.Context, actor, orgID, id uuid.UUID
 		if version >= 0 && version != at {
 			return agents.ErrChanged
 		}
+		p, err := q.Principal(ctx, id)
+		if err != nil {
+			return fmt.Errorf("reading agent %s's principal: %w", id, err)
+		}
+		username = derefString(p.Username)
 		if _, err := q.DeleteAgentPrincipal(ctx, id, orgID); err != nil {
 			return fmt.Errorf("deleting agent %s: %w", id, err)
 		}
+		if err := restatusOrg(ctx, q, orgID); err != nil {
+			return err
+		}
 		return orgEvent(ctx, q, &orgID, actor, "agent.deleted", id, nil)
 	})
+	if err != nil {
+		return err
+	}
+	return restatusNamingApart(ctx, s.db, actor, username)
 }
 
 // Branch finds one of the repository's live branches, by ID or else by name, and answers both (agents.Store).
@@ -304,18 +403,22 @@ type taskRow struct {
 	t                                   queries.AgentTask
 	agent                               string
 	assigner, canceller, repo, branchOf *string
-	spent, input, output, cap           int64
-	run                                 *int64
+	// agentUsername, assignerUsername and cancellerUsername are the usernames of the agent, the assigner and the
+	// canceller.
+	agentUsername, assignerUsername, cancellerUsername *string
+	spent, input, output, cacheRead, cacheWrite, cap   int64
+	run                                                *int64
 }
 
 // task is the domain's view of a task's row.
 func task(r taskRow) agents.Task {
 	t := r.t
-	out := agents.Task{ID: t.ID, OrgID: t.OrgID, Number: t.Number, Agent: agents.Principal{ID: t.AgentID, DisplayName: r.agent}, Kind: t.Kind,
+	agent := agents.Principal{ID: t.AgentID, DisplayName: r.agent, Username: orEmpty(r.agentUsername)}
+	out := agents.Task{ID: t.ID, OrgID: t.OrgID, Number: t.Number, Agent: agent, Kind: t.Kind,
 		Title: t.Title, Instructions: t.Instructions, Private: t.Private, State: agents.TaskState(t.State), Reason: t.Reason, Summary: t.Summary,
 		CreatedAt: t.CreatedAt, StartedAt: zero(t.StartedAt), EndedAt: zero(t.EndedAt), Version: t.Version}
-	out.AssignedBy = taskPrincipal(t.AssignedBy, r.assigner)
-	out.CancelledBy = taskPrincipal(t.CancelledBy, r.canceller)
+	out.AssignedBy = taskPrincipal(t.AssignedBy, r.assigner, r.assignerUsername)
+	out.CancelledBy = taskPrincipal(t.CancelledBy, r.canceller, r.cancellerUsername)
 	if t.RepoID != nil && r.repo != nil {
 		out.RepoID, out.RepoSlug = *t.RepoID, *r.repo
 	}
@@ -333,15 +436,16 @@ func task(r taskRow) agents.Task {
 		out.RunID, out.RunNumber = *t.RunID, *r.run
 	}
 	out.Spent, out.InputTokens, out.OutputTokens, out.Cap = agents.USD(r.spent), r.input, r.output, agents.USD(r.cap)
+	out.CacheReadTokens, out.CacheWriteTokens = r.cacheRead, r.cacheWrite
 	return out
 }
 
-// taskPrincipal is the principal of id and name, or nil without either.
-func taskPrincipal(id *uuid.UUID, name *string) *agents.Principal {
+// taskPrincipal is the principal of id, name and username, or nil without an id or a name.
+func taskPrincipal(id *uuid.UUID, name, username *string) *agents.Principal {
 	if id == nil || name == nil {
 		return nil
 	}
-	return &agents.Principal{ID: *id, DisplayName: *name}
+	return &agents.Principal{ID: *id, DisplayName: *name, Username: orEmpty(username)}
 }
 
 // zero is *at, or the zero time for nil.
@@ -383,8 +487,10 @@ func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFi
 	}
 	out := make([]agents.Task, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, task(taskRow{r.AgentTask, r.AgentName, r.AssignerName, r.CancellerName, r.RepoSlug, r.BranchName, r.Spent, r.InputTokens,
-			r.OutputTokens, r.Cap, r.RunNumber}))
+		out = append(out, task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
+			branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
+			spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
+			cap: r.Cap, run: r.RunNumber}))
 	}
 	return out, nil
 }
@@ -400,8 +506,10 @@ func findTask(ctx context.Context, q *queries.Queries, orgID uuid.UUID, number i
 	if err != nil {
 		return agents.Task{}, fmt.Errorf("finding task %d: %w", number, notFound(err))
 	}
-	return task(taskRow{r.AgentTask, r.AgentName, r.AssignerName, r.CancellerName, r.RepoSlug, r.BranchName, r.Spent, r.InputTokens, r.OutputTokens,
-		r.Cap, r.RunNumber}), nil
+	return task(taskRow{t: r.AgentTask, agent: r.AgentName, assigner: r.AssignerName, canceller: r.CancellerName, repo: r.RepoSlug,
+		branchOf: r.BranchName, agentUsername: r.AgentUsername, assignerUsername: r.AssignerUsername, cancellerUsername: r.CancellerUsername,
+		spent: r.Spent, input: r.InputTokens, output: r.OutputTokens, cacheRead: r.CacheReadTokens, cacheWrite: r.CacheWriteTokens,
+		cap: r.Cap, run: r.RunNumber}), nil
 }
 
 // Assign numbers the task in its organization and records it for actor, Queued, and answers it; orgs.ErrNotFound

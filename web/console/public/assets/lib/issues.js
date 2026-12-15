@@ -5,6 +5,7 @@ import { since, whenExactly } from "./format.js";
 import { avatar, icon } from "./icons.js";
 import { followLists, readTagged } from "./live.js";
 import { popover } from "./menu.js";
+import { principal } from "./principal.js";
 import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
@@ -69,11 +70,8 @@ export async function issueChoices(org) {
 export const labelTones = { gray: "neutral", blue: "info", green: "success", yellow: "warning", red: "danger" };
 // labelTag is a label as a Tag in its colour's tone.
 export const labelTag = (l) => h("span", { class: "tag tone-" + labelTones[l.color], title: l.description || l.name }, l.name);
-// person is a principal as a Person cell or fact shows them: their avatar, an agent's its own, and their name, an
-// agent's linking to its page in org.
-const person = (p, agentIDs, org) => agentIDs.has(p.id)
-  ? h("a", { class: "cell-person", href: base + org.slug + "/agents/" + p.id, "data-nav": "" }, avatar(p.displayName, true), p.displayName)
-  : h("span", { class: "cell-person" }, avatar(p.displayName, false), p.displayName);
+// person is a principal as a Person cell or fact shows them (Principal), an agent's linking to its page in org.
+const person = (p, agentIDs, org) => principal(p, { agent: agentIDs.has(p.id), org });
 // item is a Menu item that checks one choice of several (radio) or toggles one (checkbox), and runs pick; its word
 // may be a node, such as a label's Tag.
 export const item = (word, checked, pick, lead, role = "menuitemradio") => h("button", { class: "menu-item", type: "button", role, "aria-checked": String(checked), onclick: pick },

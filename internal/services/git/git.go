@@ -127,10 +127,9 @@ type Push struct {
 	// Requirements replace the repository's merge requirements when the push moves the default branch: those of
 	// SettingsFile at its new tip, none without one or when the push deletes the branch.
 	Requirements []Requirements
-	// ReviewSettings replace the repository's AI review settings when the push moves the default branch: those of
-	// ReviewSettingsFile at its new tip, the defaults without one or when the push deletes the branch; nil when it
-	// doesn't move it.
-	ReviewSettings *ReviewSettings
+	// Changes are the changes of the branches but the default that the push moves to a commit, against the default
+	// branch once the push applies; nil when it moves none.
+	Changes []Change
 	// Facts are every live branch's but the default's once the push applies, when it moves a branch; nil when it moves
 	// none.
 	Facts []Facts
@@ -253,34 +252,6 @@ func (p Push) MovesDefault() bool {
 // "Merge requirements").
 const SettingsFile = "cobranch.yaml"
 
-// ReviewSettingsFile is the path of the AI reviewer's settings for a repository in its default branch
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "/cobranch-review.yaml").
-const ReviewSettingsFile = "cobranch-review.yaml"
-
-// ReviewSettings are what a ReviewSettingsFile says: whether the AI reviewer reviews the repository's pushes, of which
-// branches, the paths it leaves out of the diff it reads, the instructions it adds to its own and the files of the
-// default branch it reads as more, and the largest diff it reviews.
-type ReviewSettings struct {
-	Enabled bool
-	// Branches are the patterns of the branches whose pushes it reviews, never the default branch.
-	Branches []string
-	// Ignore are the patterns of the paths it leaves out of the diff it reads.
-	Ignore       []string
-	Instructions string
-	// Include are the paths, or their patterns, of the default branch's files it reads as instructions.
-	Include      []string
-	MaxDiffLines int
-}
-
-// DefaultMaxDiffLines is the largest diff the AI reviewer reviews when a ReviewSettingsFile names none.
-const DefaultMaxDiffLines = 5000
-
-// DefaultReviewSettings are a repository's without a ReviewSettingsFile: every branch, nothing ignored, no
-// instructions of its own.
-func DefaultReviewSettings() ReviewSettings {
-	return ReviewSettings{Enabled: true, Branches: []string{"**"}, Ignore: []string{}, Include: []string{}, MaxDiffLines: DefaultMaxDiffLines}
-}
-
 // Requirements are what a merge into a branch needs, as SettingsFile names them under branches: the annotations the
 // incoming head must carry, Successful, whether history stays linear, and the reviews of the incoming head it needs,
 // nil when it requires none. A branch named there has requirements even when they list nothing.
@@ -291,16 +262,31 @@ type Requirements struct {
 	Reviews       *ReviewRequirements
 }
 
-// ReviewRequirements are the reviews a merge into a branch needs of the incoming head: no reviewer's latest review of
-// it requesting changes, at least Approvals latest reviews approving it, people's besides its author's and its
-// pusher's, and the AI reviewer's, and, when AI is true, the AI reviewer's latest review approving it.
+// ReviewRequirements are the reviews a merge into a branch needs of the incoming head: at least Approvals latest
+// reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review
+// of each person or agent Reviewers names approving it, which counts toward Approvals too. Reviewers are usernames as
+// main's /cobranch.yaml writes them, of people or agents.
 type ReviewRequirements struct {
 	Approvals int
-	AI        bool
+	Reviewers []string
 }
+
+// Change is the paths a branch's change against the default branch touches at its tip, from their merge base, which
+// the reviewers that take the tip read by. Paths is nil when the change touches more than MaxChangedPaths, or when
+// there is no default branch to diff against: a change whose files every reviewer reads.
+type Change struct {
+	Branch string
+	Paths  []string
+}
+
+// MaxChangedPaths is the most paths a Change lists.
+const MaxChangedPaths = 1000
 
 // MaxApprovals is the most approvals a branch's requirements name.
 const MaxApprovals = 10
+
+// MaxRequiredReviewers is the most people and agents a branch's requirements name under reviewers.
+const MaxRequiredReviewers = 20
 
 // Facts are what Git's objects say of a live branch against the default branch: how many commits it has that the
 // default branch lacks (Ahead), how many the default branch has that it lacks (Behind), and how many of those it has

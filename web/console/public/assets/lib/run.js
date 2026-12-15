@@ -7,6 +7,7 @@ import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
 import { logText } from "./logtext.js";
+import { principal } from "./principal.js";
 import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
 import { duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
@@ -99,11 +100,11 @@ function metaLine(at, r, commit, first) {
   else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason ? "; " + r.reason : "")));
   else {
     // A member who started a run that waited is named, unless they are who pushed it.
-    const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorID ? " by " + r.startedBy.displayName : "";
-    parts.push(h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + starter), duration(r));
+    const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorID ? [" by ", principal(r.startedBy)] : "";
+    parts.push([h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt)), starter], duration(r));
   }
   if (r.rerunOf) {
-    parts.push("attempt " + r.attempt, ["re-run of ", h("a", { href: at.run(r.rerunOf), "data-nav": "" }, "#" + r.rerunOf), r.startedBy ? " by " + r.startedBy.displayName : null]);
+    parts.push("attempt " + r.attempt, ["re-run of ", h("a", { href: at.run(r.rerunOf), "data-nav": "" }, "#" + r.rerunOf), r.startedBy ? [" by ", principal(r.startedBy)] : null]);
   }
   if (r.idTokensIssued) {
     // The audiences are the members' to see: a visitor reads the count alone.
@@ -122,16 +123,16 @@ function metaLine(at, r, commit, first) {
 // member started that one, which hides who pushed.
 function cause(r, first) {
   const t = r.trigger;
-  const actor = first && first.causedBy && first.causedBy.id === t.actorID ? first.causedBy.displayName : null;
-  const by = actor ? " by " + actor : "";
+  const actor = first && first.causedBy && first.causedBy.id === t.actorID ? first.causedBy : null;
+  const by = actor ? [" by ", principal(actor)] : "";
   return ({
-    push: "pushed" + by,
-    tag: "tagged" + by,
+    push: ["pushed", by],
+    tag: ["tagged", by],
     annotation: "after annotation " + t.name + (t.state ? " " + t.state : ""),
-    review: "after a review" + (t.state ? " (" + t.state + ")" : "") + by,
-    event: "event " + t.name + " posted" + by,
+    review: ["after a review" + (t.state ? " (" + t.state + ")" : ""), by],
+    event: ["event " + t.name + " posted", by],
     schedule: "on its schedule",
-    manual: "run by hand" + by,
+    manual: ["run by hand", by],
   })[t.kind] || t.kind;
 }
 

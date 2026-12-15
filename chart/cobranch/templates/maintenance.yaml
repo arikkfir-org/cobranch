@@ -77,6 +77,9 @@ spec:
                 - name: COBRANCH_JOBS_LOGS_RETENTION
                   value: {{ .Values.jobs.logs.retention | quote }}
                 {{- end }}
+                {{- with include "cobranch.modelCatalogEnv" . | trim }}
+                {{- . | nindent 16 }}
+                {{- end }}
               {{- if $needsStore }}
               {{- with .Values.blob.envFromSecret }}
               envFrom:

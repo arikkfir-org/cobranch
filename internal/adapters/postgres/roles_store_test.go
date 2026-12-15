@@ -94,7 +94,7 @@ func testGrantsAndDeletion(t *testing.T, f *orgFixture, release orgs.Role) {
 	if err := f.s.DeleteRole(ctx, f.olivia, f.acme.ID, auth.RoleGuest, now); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("DeleteRole(Guest) error = %v, want not found", err)
 	}
-	want := []string{"role.created", "org.created", "member.joined", "agent.created", "role.created", "role.updated", "role.granted", "role.revoked", "invitation.made",
+	want := []string{"role.created", "org.created", "member.joined", "role.created", "role.updated", "role.granted", "role.revoked", "invitation.made",
 		"invitation.cancelled", "role.deleted"}
 	if got := eventKinds(t, f.pool); len(got) < len(want) || !slices.Equal(got[len(got)-len(want):], want) {
 		t.Errorf("events = %v, want them to end with %v", got, want)

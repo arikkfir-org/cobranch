@@ -4,12 +4,13 @@
 // assigner and for a viewer holding org.principals.manage.
 
 import { api } from "./api.js";
-import { activeTask, agentPage, card, dollars, emptyState, fact, micros, quiet, since, stateBadge, whoAvatar } from "./agent.js";
+import { activeTask, agentPage, card, dollars, emptyState, fact, micros, quiet, since, stateBadge } from "./agent.js";
 import { ask } from "./dialog.js";
 import { h } from "./dom.js";
-import { capitalized, plural, whenExactly } from "./format.js";
+import { capitalized, plural, separated, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
-import { avatar, icon } from "./icons.js";
+import { icon } from "./icons.js";
+import { principal } from "./principal.js";
 import { repoLinks } from "./repository.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
@@ -23,13 +24,15 @@ const kindOf = (t) => t.private ? "Private conversation" : { assigned: "Assigned
 const origins = { chat: "from a chat", issue_chat: "from an issue's chat" };
 // originOf is where t came from, as the page's header says it: a conversation, or the run of a job, which assigned it.
 const originOf = (t) => t.private ? "from a private conversation"
-  : t.kind === "job" && t.run ? "for run #" + t.run + (t.assignedBy ? " of " + t.assignedBy.displayName : "") : origins[t.kind];
+  : t.kind === "job" && t.run ? ["for run #" + t.run, t.assignedBy ? [" of ", assigner(t)] : null] : origins[t.kind];
+// assigner is who assigned t (Principal): a person, an agent, or for a job's run its job.
+const assigner = (t) => principal(t.assignedBy, { machine: t.kind === "job" });
 // runOf is the address of the run whose task t is, or nothing for a task no run started.
 const runOf = (org, t) => t.kind === "job" && t.run && t.repositorySlug ? repoLinks(org, { slug: t.repositorySlug }).run(t.run) : null;
 // ends are what the header says a task that ended did.
 const ends = { succeeded: "finished", failed: "failed", cancelled: "cancelled" };
 // whenOf is when t started, or was queued, and by whom, then when it ended.
-const whenOf = (t) => [(t.startedAt ? "started " + since(t.startedAt) : "queued " + since(t.createdAt)) + (t.assignedBy ? " by " + t.assignedBy.displayName : ""),
+const whenOf = (t) => [[t.startedAt ? "started " + since(t.startedAt) : "queued " + since(t.createdAt), t.assignedBy ? [" by ", assigner(t)] : null],
   t.endedAt ? (ends[t.state] || "ended") + " " + since(t.endedAt) : ""];
 // badge is t's state (Badge/Quiet); a task's page says a task that succeeded finished.
 const badge = (t) => t.state === "succeeded" ? quiet("Finished", "success") : stateBadge(t.state);
@@ -104,8 +107,7 @@ function named(org, id, name, title) {
 function taskHeader(org, t, can, turns, cancel) {
   const at = t.kind === "job" && t.sha ? " at " + t.sha.slice(0, 7) : "";
   const where = t.repositorySlug && "on " + (at ? t.repositorySlug + at : [t.repositorySlug, t.branch].filter(Boolean).join(" "));
-  const facts = [t.agent.displayName, originOf(t), where, ...whenOf(t), t.startedAt ? turnsOf(t, turns) : ""]
-    .filter(Boolean).join(" · ");
+  const facts = separated([principal(t.agent, { agent: true, org }), originOf(t), where, ...whenOf(t), t.startedAt ? turnsOf(t, turns) : ""]);
   const run = runOf(org, t);
   const branch = run ? h("a", { class: "btn", href: run, "data-nav": "" }, icon("bot"), "Open run")
     : t.repositorySlug && t.branch
@@ -125,7 +127,7 @@ function outcome(t) {
   if (t.state === "failed") return banner("danger", "Failed", t.reason && capitalized(t.reason));
   // The Console's Cancel task gives no reason of its own, which the API records as "Cancelled".
   const why = t.reason && t.reason.toLowerCase() !== "cancelled" ? capitalized(t.reason) : "";
-  if (t.state === "cancelled") return banner("info", "Cancelled" + (t.cancelledBy ? " by " + t.cancelledBy.displayName : ""), why);
+  if (t.state === "cancelled") return banner("info", ["Cancelled", t.cancelledBy ? [" by ", principal(t.cancelledBy)] : null], why);
   if (t.state === "waiting") return banner("warning", "Waiting for an answer", "It asked in its thread and carries on once someone answers.");
   return "";
 }
@@ -134,21 +136,20 @@ function outcome(t) {
 // repository when it works on neither, who assigned it, and when it started, or was queued.
 function factsCard(org, t) {
   const moment = (at) => h("span", { title: whenExactly(at) }, since(at));
-  const who = (p, agent) => h("span", { class: "task-fact-who" }, agent ? avatar(p.displayName, true) : whoAvatar(p), p.displayName);
   const links = t.repositorySlug ? repoLinks(org, { slug: t.repositorySlug }) : null;
-  const rows = [fact("Agent", h("a", { href: agentPage(org, t.agent.id), "data-nav": "" }, who(t.agent, true))), fact("Kind", kindOf(t))];
+  const rows = [fact("Agent", principal(t.agent, { agent: true, org })), fact("Kind", kindOf(t))];
   const run = runOf(org, t);
   if (run) rows.push(fact("Run", h("a", { href: run, "data-nav": "" }, (t.assignedBy ? t.assignedBy.displayName + " " : "") + "#" + t.run), true));
   else if (links && t.branch) rows.push(fact("Branch", h("a", { href: links.branchPage(t.branch), "data-nav": "", title: t.repositorySlug + " " + t.branch }, t.branch), true));
   else if (links) rows.push(fact("Repository", h("a", { href: base + org.slug + "/" + t.repositorySlug, "data-nav": "" }, t.repositorySlug), true));
-  rows.push(fact("Assigned by", t.assignedBy ? who(t.assignedBy) : "Someone since gone"));
+  rows.push(fact("Assigned by", t.assignedBy ? assigner(t) : "Someone since gone"));
   rows.push(t.startedAt ? fact("Started", moment(t.startedAt)) : fact("Queued", moment(t.createdAt)));
   return card("Task", "", h("div", { class: "agent-facts" }, rows));
 }
 
 // spendCard is what t spent (Spend): against its agent's cap on a Meter, warning from 80% of it and danger once
-// reached, which fails the task; then the tokens its model read and wrote, and the tools it called and the turns it took,
-// which only its transcript's readers know.
+// reached, which fails the task; then the tokens its model read, those of them it read from and wrote to its provider's
+// cache, and those it wrote, and the tools it called and the turns it took, which only its transcript's readers know.
 function spendCard(t, turns, calls) {
   const spentMicros = micros(t.spentUSD);
   const cap = t.cap ? micros(t.cap) : 0;
@@ -160,7 +161,8 @@ function spendCard(t, turns, calls) {
     h("div", { class: "task-spend meter" + tone }, h("div", { class: "meter-head" }, h("span", { class: "meter-label" }, "Spend"),
       h("span", { class: "meter-value" }, cap ? dollars(t.spentUSD) + " of " + dollars(t.cap) : dollars(t.spentUSD) + " · no cap")),
     cap ? h("span", { class: "meter-track", title: Math.round(share * 100) + "% of its cap" }, h("span", { class: "meter-bar", style: "width: " + Math.min(100, share * 100).toFixed(1) + "%" })) : ""),
-    h("dl", { class: "task-spend-facts" }, row("Input tokens", count(t.inputTokens)), row("Output tokens", count(t.outputTokens)),
+    h("dl", { class: "task-spend-facts" }, row("Input tokens", count(t.inputTokens)), row("Read from the cache", count(t.cacheReadTokens)),
+      row("Written to the cache", count(t.cacheWriteTokens)), row("Output tokens", count(t.outputTokens)),
       row("Tool calls", count(calls)), row("Turns", count(turns))));
 }
 
@@ -280,10 +282,10 @@ const stateWords = { running: ["clock", "neutral", "Started"], waiting: ["circle
 // stepParts are what step s shows: its icon and the icon's tone, its name and note, and its text, in code type when code.
 function stepParts(s, t) {
   const b = s.body;
-  if (s.kind === "say") return ["sparkles", "ai", t.agent.displayName, "", s.text];
+  if (s.kind === "say") return ["sparkles", "ai", principal(t.agent, { agent: true }), "", s.text];
   if (s.kind === "call") return ["command", "neutral", String(s.call.name || "?"), callNote(s, t), firstText(s.call.arguments), true];
   if (s.kind === "input" && b.by === "harness") return ["info", "neutral", "Cobranch", "told it", b.text];
-  if (s.kind === "input") return s.first ? ["user", "neutral", t.assignedBy ? t.assignedBy.displayName : "Its assigner", "assigned", b.text] : ["message-square", "neutral", "Its thread", "answered", b.text];
+  if (s.kind === "input") return s.first ? ["user", "neutral", t.assignedBy ? assigner(t) : "Its assigner", "assigned", b.text] : ["message-square", "neutral", "Its thread", "answered", b.text];
   if (s.kind === "state") {
     const [glyph, tone, word] = stateWords[b.state] || ["info", "neutral", capitalized(String(b.state))];
     const at = t.kind === "job" && t.sha ? t.repositorySlug + " at " + t.sha.slice(0, 7) : [t.repositorySlug, t.branch].filter(Boolean).join(" · ");

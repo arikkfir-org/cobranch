@@ -6,6 +6,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -59,6 +60,8 @@ type Store struct {
 	Slugs       map[string]uuid.UUID
 	Memberships map[uuid.UUID][]uuid.UUID // org → users
 	Names       map[uuid.UUID]string      // user → display name
+	Usernames   map[uuid.UUID]string      // user or agent → username
+	AgentOrgs   map[uuid.UUID]uuid.UUID   // agent → its organization
 	Emails      map[uuid.UUID][]string    // user → verified emails
 	Grants      []Grant
 	Invites     map[uuid.UUID]orgs.Invitation
@@ -126,7 +129,7 @@ type Entry struct {
 func NewStore() *Store {
 	return &Store{
 		Orgs: map[uuid.UUID]orgs.Organization{}, Slugs: map[string]uuid.UUID{}, Memberships: map[uuid.UUID][]uuid.UUID{},
-		Names: map[uuid.UUID]string{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
+		Names: map[uuid.UUID]string{}, Usernames: map[uuid.UUID]string{}, AgentOrgs: map[uuid.UUID]uuid.UUID{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
 		Reqs: map[uuid.UUID]orgs.JoinRequest{}, RoleList: []orgs.Role{Owner, Member, Guest, Manager},
 		installation: []orgs.Role{installationAdmin, installationUser}, anonymous: []orgs.Role{Visitor, PublicReader}, RepositoryRoles: []orgs.Role{Reader, Developer, Maintainer, Automation, SecretReader,
 			ArtifactViewer, ArtifactEditor, ArtifactOwner, ArtifactLister},
@@ -138,9 +141,37 @@ func NewStore() *Store {
 	}
 }
 
-// AddUser registers a user's display name and verified emails.
+// AddUser registers a user's display name and verified emails, with the username sign-up suggests from the first
+// email, if any.
 func (s *Store) AddUser(id uuid.UUID, name string, emails ...string) {
 	s.Names[id], s.Emails[id] = name, emails
+	if len(emails) > 0 {
+		local, _, _ := strings.Cut(emails[0], "@")
+		s.Usernames[id] = auth.SuggestUsername(local, auth.MaxUsernameLength)
+	}
+}
+
+// AddAgent registers an agent of organization orgID, with its display name and username.
+func (s *Store) AddAgent(id, orgID uuid.UUID, name, username string) {
+	s.Names[id], s.Usernames[id], s.AgentOrgs[id] = name, username, orgID
+}
+
+// PrincipalNamed finds the user or the agent that holds username, or orgs.ErrNotFound.
+func (s *Store) PrincipalNamed(_ context.Context, username string) (auth.Principal, error) {
+	if s.Fail != nil {
+		return auth.Principal{}, s.Fail
+	}
+	for id, held := range s.Usernames {
+		if held != username {
+			continue
+		}
+		kind := auth.KindUser
+		if _, isAgent := s.AgentOrgs[id]; isAgent {
+			kind = auth.KindAgent
+		}
+		return auth.Principal{ID: id, Kind: kind, DisplayName: s.Names[id], Username: held}, nil
+	}
+	return auth.Principal{}, orgs.ErrNotFound
 }
 
 // Grant gives principal role at scope.
@@ -467,7 +498,7 @@ func (s *Store) Update(_ context.Context, _ uuid.UUID, org orgs.Organization, ve
 	return org.Version, nil
 }
 
-// OrganizationsOf lists a principal's organizations: a user's memberships, and an API key's own.
+// OrganizationsOf lists a principal's organizations: a user's memberships, and an API key's or an agent's own.
 func (s *Store) OrganizationsOf(_ context.Context, principal uuid.UUID) ([]orgs.Organization, error) {
 	var out []orgs.Organization
 	for id, users := range s.Memberships {
@@ -477,6 +508,9 @@ func (s *Store) OrganizationsOf(_ context.Context, principal uuid.UUID) ([]orgs.
 	}
 	if key, found := s.Keys[principal]; found {
 		out = append(out, s.shown(s.Orgs[key.OrgID]))
+	}
+	if orgID, found := s.AgentOrgs[principal]; found {
+		out = append(out, s.shown(s.Orgs[orgID]))
 	}
 	slices.SortFunc(out, func(a, b orgs.Organization) int { return cmpStrings(a.Name, b.Name) })
 	return out, nil
@@ -507,7 +541,7 @@ func (s *Store) Member(_ context.Context, org, user uuid.UUID) (orgs.Member, err
 	if !slices.Contains(s.Memberships[org], user) {
 		return orgs.Member{}, orgs.ErrNotFound
 	}
-	m := orgs.Member{UserID: user, DisplayName: s.Names[user]}
+	m := orgs.Member{UserID: user, DisplayName: s.Names[user], Username: s.Usernames[user]}
 	if emails := s.Emails[user]; len(emails) > 0 {
 		m.Email = emails[0]
 	}

@@ -50,8 +50,14 @@ type Store interface {
 	// for a commit's author or committer, or ErrNotFound.
 	LoginlessHolder(ctx context.Context, email string) (uuid.UUID, error)
 	// SignUp creates the user, its identity, its email if verified, its grants, and their events; with Adopt, it gives
-	// the login-less user the identity and verifies the email instead of creating them.
+	// the login-less user the identity and verifies the email instead of creating them. Either way the user takes the
+	// first of their principal's username, numbered (NumberedUsername), that nobody holds and isn't reserved.
 	SignUp(ctx context.Context, s SignUp) error
+	// SetUsername gives user userID username, from version or from any version for AnyVersion, and answers them;
+	// ErrUsernameTaken when another principal holds it, ErrChanged when they changed since version.
+	SetUsername(ctx context.Context, userID uuid.UUID, version int64, username string) (User, error)
+	// UsernameTaken reports whether a principal holds username.
+	UsernameTaken(ctx context.Context, username string) (bool, error)
 	// SignIn records the identity's latest claims and sign-in, sets Installation admin from the installation's list
 	// (adding or taking back only the grant that list gave), creates the session and its event.
 	SignIn(ctx context.Context, identity Identity, admin bool, session Session) error
@@ -257,8 +263,14 @@ type SignInResult struct {
 	ReturnPath   string
 }
 
+// WelcomePath is the Console's welcome page, where a sign-up that would return to the Console's home returns instead:
+// the first page a new person sees asks them to keep the username sign-up gave them or pick another, and to create or
+// join an organization.
+const WelcomePath = "/new"
+
 // Complete finishes the sign-in whose provider sent code and state back to a browser carrying browserToken: it takes
-// the flow once, exchanges the code, finds the identity or signs it up under the policy, and makes a session.
+// the flow once, exchanges the code, finds the identity or signs it up under the policy, and makes a session. A
+// sign-up returns to WelcomePath rather than the Console's home.
 func (s *Service) Complete(ctx context.Context, code, state, browserToken string, client Client) (SignInResult, error) {
 	flow, err := s.store.TakeFlow(ctx, Hash(state))
 	if errors.Is(err, ErrNotFound) {
@@ -280,17 +292,27 @@ func (s *Service) Complete(ctx context.Context, code, state, browserToken string
 		return SignInResult{}, fmt.Errorf("%w: %w", ErrProvider, err)
 	}
 	claims.Email = strings.ToLower(claims.Email)
+	returnPath := flow.ReturnPath
 	identity, err := s.store.Identity(ctx, claims.Issuer, claims.Subject)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		if identity, err = s.signUp(ctx, claims, now); err != nil {
 			return SignInResult{}, err
 		}
+		if isHome(returnPath) {
+			returnPath = WelcomePath
+		}
 	case err != nil:
 		return SignInResult{}, fmt.Errorf("finding the identity: %w", err)
 	}
 	identity.Email, identity.EmailVerified, identity.Name, identity.LastSignInAt = claims.Email, claims.EmailVerified, claims.Name, now
-	return s.signIn(ctx, identity, client, now, flow.ReturnPath)
+	return s.signIn(ctx, identity, client, now, returnPath)
+}
+
+// isHome reports whether returnPath, a path of the Console's, is its home, whatever query or fragment follows it.
+func isHome(returnPath string) bool {
+	u, err := url.Parse(returnPath)
+	return err == nil && u.Scheme == "" && u.Host == "" && u.Path == "/"
 }
 
 // signUp admits a new identity under the policy and creates its user, or refuses it.
@@ -329,7 +351,7 @@ func (s *Service) signUp(ctx context.Context, c Claims, now time.Time) (Identity
 		}
 	}
 	identity := Identity{Issuer: c.Issuer, Subject: c.Subject, UserID: id, Email: c.Email, EmailVerified: c.EmailVerified, Name: c.Name, LastSignInAt: now}
-	up := SignUp{Principal: Principal{ID: id, Kind: KindUser, DisplayName: displayName(c)}, Identity: identity, Adopt: adopt}
+	up := SignUp{Principal: Principal{ID: id, Kind: KindUser, DisplayName: displayName(c), Username: suggestedUsername(c)}, Identity: identity, Adopt: adopt}
 	if settings.SelfServe {
 		up.Grants = append(up.Grants, Grant{RoleID: RoleInstallationUser, Source: SourceSelfServe})
 	}
@@ -512,6 +534,18 @@ func displayName(c Claims) string {
 		return local
 	}
 	return "Someone"
+}
+
+// suggestedUsername is the username a new user starts with, numbered when taken: the name of their email, or of their
+// display name, shaped to fit (SuggestUsername), or user. They change it from their profile.
+func suggestedUsername(c Claims) string {
+	local, _, _ := strings.Cut(c.Email, "@")
+	for _, text := range []string{local, c.Name} {
+		if name := SuggestUsername(text, MaxUsernameLength); name != "" {
+			return name
+		}
+	}
+	return "user"
 }
 
 // randomText is 32 random bytes as URL-safe text: a state, a nonce, a PKCE verifier or a browser token.

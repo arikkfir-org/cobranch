@@ -200,7 +200,7 @@ var settings = taskrunner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomR
 
 func task(change func(*taskrunner.Task)) taskrunner.Task {
 	t := taskrunner.Task{ID: id("aaaa"), OrgID: id("0001"), AgentID: id("a9e0"), Number: 7, OrgSlug: "acme", Provider: "anthropic",
-		Model: "test-model", KeyID: id("6e70"), Secrets: map[string]uuid.UUID{"API_TOKEN": id("5ec1")}}
+		Model: "test-model", Cataloged: true, KeyID: id("6e70"), Secrets: map[string]uuid.UUID{"API_TOKEN": id("5ec1")}}
 	if change != nil {
 		change(&t)
 	}
@@ -228,6 +228,8 @@ func TestDispatch(t *testing.T) {
 			wantOK: true, wantEvents: []string{claimed, "failed: this installation runs no pods"}},
 		{name: "an agent without a model", queued: []taskrunner.Task{task(func(t *taskrunner.Task) { t.Provider, t.Model = "", "" })}, wantOK: true,
 			wantEvents: []string{claimed, "failed: its agent has no model: an admin picks one"}},
+		{name: "a model the catalog lacks", queued: []taskrunner.Task{task(func(t *taskrunner.Task) { t.Cataloged = false })}, wantOK: true,
+			wantEvents: []string{claimed, "failed: its model isn't in this installation's catalog: an admin picks another"}},
 		{name: "a provider without its key", queued: []taskrunner.Task{task(func(t *taskrunner.Task) { t.KeyID = uuid.Nil })}, wantOK: true,
 			wantEvents: []string{claimed, "failed: the organization's anthropic provider has no secret with its key"}},
 		{name: "a secret its agent may not read", queued: []taskrunner.Task{task(nil)}, vault: vault{refused: id("5ec1"), label: secrets.Label{Name: "github-token"}}, wantOK: true,

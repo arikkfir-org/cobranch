@@ -5,10 +5,12 @@ import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
 import { failure, field, input, textarea } from "./forms.js";
-import { authorAvatar, icon, principalAvatar } from "./icons.js";
+import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { renderedFrame } from "./markdown.js";
+import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
+import { author, authorFace, authorParts, principal } from "./principal.js";
 import { go } from "./router.js";
 import { base, config } from "./state.js";
 
@@ -261,9 +263,6 @@ function unreadable(err, repo, ref, path, isFile) {
     : empty("circle-x", "Can't read this directory", [repo.slug, path].filter(Boolean).join("/") + " couldn't be read from the repository just now. Try again, or clone the repository and read it there.", again);
 }
 
-// by is who made a commit, as a sentence names them: the user behind its author, or the name it gives.
-const by = (person) => (person.principal ? person.principal.displayName : person.name);
-
 // repositoryTree lists the directory at dir of ref: the latest commit that changed it, with how many did, which
 // links to their history; then its entries, directories first, each beside the commit that last changed it; then
 // its README. A file's path goes to its file's page; a directory that can't be read says why in the listing's card.
@@ -298,10 +297,11 @@ function latestCommit(at, ref, dir, commit, last, commits) {
   const c = last && last.latestSHA ? commits.get(last.latestSHA) : undefined;
   const historyLink = h("a", { class: "last-commit-history", href: at.history(ref, false, dir), "data-nav": "" }, icon("clock"),
     last ? plural(last.count, "commit") : "History");
+  const who = c ? authorParts(c.author, { size: 24 }) : null;
   const text = c ? h("div", { class: "last-commit-text" }, h("a", { class: "last-commit-title", href: at.commit(c.sha), "data-nav": "" }, subject(c.message)),
-    h("span", { class: "last-commit-meta", title: whenExactly(c.author.at) }, by(c.author) + " committed " + fromNow(c.author.at)))
+    h("span", { class: "last-commit-meta" }, who.name, h("span", { title: whenExactly(c.author.at) }, " committed " + fromNow(c.author.at))))
     : h("div", { class: "last-commit-text" }, h("span", { class: "last-commit-meta" }, "At commit ", h("a", { href: at.commit(commit), "data-nav": "" }, shortSHA(commit))));
-  return h("section", { class: "card last-commit" }, h("div", { class: "last-commit-row" }, c ? authorAvatar(c.author, 24) : null, text,
+  return h("section", { class: "card last-commit" }, h("div", { class: "last-commit-row" }, c ? who.avatar : null, text,
     c ? h("a", { class: "last-commit-sha", href: at.commit(c.sha), "data-nav": "" }, shortSHA(c.sha)) : null, historyLink));
 }
 
@@ -454,7 +454,7 @@ function annotate(code, blame, at) {
 // the subject; on the rest, nothing. A commit no push recorded shows the run's short SHA alone.
 function blameCells(at, run, c, i) {
   if (!c) return i ? [] : [h("a", { class: "blame-title", href: at.commit(run.sha), "data-nav": "" }, shortSHA(run.sha))];
-  if (i === 0) return [authorAvatar(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
+  if (i === 0) return [authorFace(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
     c.branch && run.lines === 1 ? broughtByLink(at, c.branch, false) : null, h("span", { class: "blame-when", title: whenExactly(c.author.at) }, fromNow(c.author.at))];
   return i === 1 && c.branch ? [h("span", { class: "blame-indent" }), broughtByLink(at, c.branch)] : [];
 }
@@ -563,7 +563,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
     h("span", { class: "file-thread-title" }, firstWords(t)),
     t.anchor.sha !== f.commitSHA ? h("span", { class: "badge-quiet tone-neutral" }, "at " + shortSHA(t.anchor.sha)) : null,
     t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : null,
-    t.startedBy ? h("span", { class: "file-thread-by" }, principalAvatar(t.startedBy), t.startedBy.displayName) : null,
+    t.startedBy ? principal(t.startedBy) : null,
     h("span", { class: "file-thread-when", title: whenExactly(t.createdAt) }, fromNow(t.createdAt)));
   let form = null;
   if (can("messages.post")) {
@@ -577,7 +577,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
         .catch((err) => { button.disabled = false; fail(err); });
     };
     form = h("form", { class: "file-thread-form", onsubmit: startThread }, field("From line", start), field("To line", end),
-      field("Message", markCode(body), "Everyone who can see the branch reads it; @mention an agent to bring it in."), h("div", { class: "file-thread-form-footer" }, button));
+      field("Message", markCode(mentionMenu(body)), "Everyone who can see the branch reads it; @mention an agent to bring it in."), h("div", { class: "file-thread-form-footer" }, button));
   }
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Threads on this file"),
     h("span", { class: "card-meta" }, threads.length ? threads.length + " on this branch" : "Shift-click two lines to pick a range")), error,

@@ -61,7 +61,7 @@ func (s *OrgStore) AllUsers(ctx context.Context, page admin.Page) ([]admin.User,
 	}
 	out := make([]admin.User, 0, len(rows))
 	for _, r := range rows {
-		u := admin.User{ID: r.ID, DisplayName: r.DisplayName, Issuers: r.Issuers, Roles: r.Roles, OrganizationCount: int(r.Organizations),
+		u := admin.User{ID: r.ID, DisplayName: r.DisplayName, Username: orEmpty(r.Username), Issuers: r.Issuers, Roles: r.Roles, OrganizationCount: int(r.Organizations),
 			Suspended: r.Suspended, CreatedAt: r.CreatedAt, LastSignInAt: r.LastSignInAt}
 		for i, e := range r.Emails {
 			u.Emails = append(u.Emails, auth.Email{Email: e, Verified: i < len(r.Verified) && r.Verified[i]})

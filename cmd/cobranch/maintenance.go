@@ -6,17 +6,21 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	gocloudblob "gocloud.dev/blob"
 
 	"cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/adapters/gitserver"
+	"cobranch.dev/internal/adapters/litellm"
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/modelcatalog"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/system/buildinfo"
@@ -26,7 +30,7 @@ import (
 
 // runMaintenance deletes what expired, sign-in flows, sessions, invitations and join requests, purges the deleted
 // organizations and repositories whose environments are torn down, archives the branches the repositories' policies name, starts the
-// publication checks public mirrors wait for that nothing started, and, given a
+// publication checks public mirrors wait for that nothing started, syncs the model catalog from its URL, given one, and, given a
 // number of packs to compact at, deletes the packs nobody lists any more and compacts the repositories that have too
 // many, and, while objects move between stores, copies the old store over, and, given a retention, deletes the runs'
 // logs kept past it and those of repositories that are gone, once, and exits. The chart runs it as an hourly CronJob.
@@ -47,7 +51,7 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 	}
 	defer pool.Close()
 	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), purgeRepositories(ctx, pool), archiveBranches(ctx, pool),
-		checkPublicMirrors(ctx, pool))
+		checkPublicMirrors(ctx, pool), syncModelCatalog(ctx, cfg.ModelCatalogURL, pool))
 	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 {
 		return expireErr
 	}
@@ -102,6 +106,43 @@ func checkPublicMirrors(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	return nil
 }
+
+// syncModelCatalog replaces the model catalog with LiteLLM's file at catalogURL, given one, unless the file is what the
+// catalog holds already. A file that doesn't arrive, or isn't a catalog, leaves the catalog as it was: its state records
+// why, for the Back-office to show, and the run goes on.
+func syncModelCatalog(ctx context.Context, catalogURL config.URL, pool *pgxpool.Pool) error {
+	if catalogURL.URL == nil {
+		return nil
+	}
+	state, err := modelCatalogService(catalogURL, pool).Sync(ctx)
+	var failed *modelcatalog.SyncError
+	if errors.As(err, &failed) {
+		slog.WarnContext(ctx, "Couldn't sync the model catalog; it stays as it was", "url", catalogURL.String(), "failure", failed.Failure)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("syncing the model catalog: %w", err)
+	}
+	listedCount, unlistedCount := 0, 0
+	for _, p := range state.Providers {
+		listedCount, unlistedCount = listedCount+p.ListedCount, unlistedCount+p.UnlistedCount
+	}
+	slog.InfoContext(ctx, "Synced the model catalog", "url", catalogURL.String(), "etag", state.ETag, "listedCount", listedCount, "unlistedCount", unlistedCount)
+	return nil
+}
+
+// modelCatalogService is the model catalog's service over pool, syncing from LiteLLM's file at catalogURL, if any.
+func modelCatalogService(catalogURL config.URL, pool *pgxpool.Pool) *modelcatalog.Service {
+	service := modelcatalog.NewService(postgres.NewModelCatalogStore(pool))
+	if catalogURL.URL != nil {
+		client := &http.Client{Timeout: modelCatalogTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)}
+		service.WithSource(litellm.NewSource(catalogURL.String(), client))
+	}
+	return service
+}
+
+// modelCatalogTimeout bounds how long fetching LiteLLM's file may take.
+const modelCatalogTimeout = 2 * time.Minute
 
 // deleteExpired deletes the sign-in flows, sessions, task tokens, apps' requests and tokens, invitations and join
 // requests that expired.

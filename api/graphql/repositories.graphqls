@@ -86,6 +86,8 @@ type RepositoryAccess {
   "user, api_key, job or agent."
   kind: String!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   "The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach."
   roles: [Role!]!
   "Every role that reaches the repository, how and since when; its grants on the repository first, then its roles at the organization."

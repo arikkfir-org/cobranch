@@ -18,6 +18,9 @@
   anyone, wherever it runs.
 - Cobranch is a Kfirs project, created by Arik Kfir. The credit may appear anywhere (the README, the product's footer,
   the chart's metadata, a license); keep it wherever it already does.
+- An agent is just another actor. No feature treats agents and people differently: whatever a person can do, hold,
+  review or be required for, an agent can, and the reverse (the owner, 2026-12-14, after required reviewers could name
+  agents but not people). A design or slice that gives one something the other lacks says so and asks first.
 - Kubernetes-native and cloud-agnostic: blob storage only through Go Cloud (`gocloud.dev/blob`), PostgreSQL deployed by
   the chart or supplied externally, and the domain, ingress and autoscaling left to the operator.
 - The designs are cross-linked pages, diagram-first: sequence, flow, component and boundary diagrams carry each design,

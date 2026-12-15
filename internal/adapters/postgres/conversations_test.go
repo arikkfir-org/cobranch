@@ -11,7 +11,7 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// conversationFixture is chatFixture with Acme's built-in reviewer agent.
+// conversationFixture is chatFixture with an agent of Acme's.
 type conversationFixture struct {
 	*chatFixture
 	agent uuid.UUID
@@ -20,13 +20,13 @@ type conversationFixture struct {
 func newConversationFixture(t *testing.T) *conversationFixture {
 	t.Helper()
 	f := &conversationFixture{chatFixture: newChatFixture(t)}
-	if err := f.pool.QueryRow(context.Background(), "SELECT principal_id FROM agents WHERE org_id = $1 AND purpose = 'review'", f.acme.ID).Scan(&f.agent); err != nil {
-		t.Fatal(err)
-	}
+	f.agent = v7()
+	exec(context.Background(), t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', 'Critic', $2)", f.agent, f.acme.ID)
+	exec(context.Background(), t, f.pool, "INSERT INTO agents (principal_id, org_id, name) VALUES ($1, $2, 'Critic')", f.agent, f.acme.ID)
 	return f
 }
 
-// conversation finds owner's conversation about Acme, about website or with the reviewer, by kind.
+// conversation finds owner's conversation about Acme, about website or with the agent, by kind.
 func (f *conversationFixture) conversation(t *testing.T, owner uuid.UUID, kind chats.Kind) chats.Subject {
 	t.Helper()
 	repo, agent := uuid.Nil, uuid.Nil

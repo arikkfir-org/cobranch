@@ -25,4 +25,5 @@ var Go = []*goose.Migration{
 	goose.NewGoMigration(9, &goose.GoFunc{RunTx: labels}, nil),
 	goose.NewGoMigration(10, &goose.GoFunc{RunTx: issueComments}, nil),
 	goose.NewGoMigration(12, &goose.GoFunc{RunTx: reviewers}, nil),
+	goose.NewGoMigration(13, &goose.GoFunc{RunTx: usernames}, nil),
 }

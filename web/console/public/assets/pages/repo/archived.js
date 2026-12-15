@@ -10,7 +10,7 @@ import { h } from "../../lib/dom.js";
 import { archivedDeliveries } from "../../lib/environments.js";
 import { banner, field, input } from "../../lib/forms.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
-import { authorAvatar, icon, principalAvatar } from "../../lib/icons.js";
+import { icon } from "../../lib/icons.js";
 import { nameCrumb } from "../../lib/layout.js";
 import { readTagged } from "../../lib/live.js";
 import { visiting } from "../../lib/organization.js";
@@ -21,6 +21,7 @@ import { branchJobs } from "../../lib/runs.js";
 import { base } from "../../lib/state.js";
 import { countTabs } from "../../lib/tabs.js";
 import { branchTabs, tabShown } from "./branches.js";
+import { author as authorPrincipal, principal } from "../../lib/principal.js";
 
 // archived/<id> shows an archived branch's page, as the Branch · Archived screens draw it. Its ID names it, since its
 // name is free for another branch; the page lights the repository's Branches tab, as a live branch's does.
@@ -160,9 +161,9 @@ function archivedHeader({ org, orgCan }, b) {
   const merger = b.merge && b.merge.by;
   const holder = autoMergedFor(b);
   let what;
-  if (holder) what = ["Merged", ...into, " automatically, for " + holder.displayName];
-  else if (b.merged) what = [merger ? [principalAvatar(merger), h("strong", {}, merger.displayName), " merged it"] : "Merged", ...into];
-  else what = [author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name), " wanted to merge "] : "Wanted to merge ", commits, ...into];
+  if (holder) what = ["Merged", ...into, " automatically, for ", principal(holder)];
+  else if (b.merged) what = [merger ? [principal(merger), " merged it"] : "Merged", ...into];
+  else what = [author ? [authorPrincipal(author), " wanted to merge "] : "Wanted to merge ", commits, ...into];
   const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
     title: b.issue.title }, b.issue.identifier)] : null;
   return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title,
@@ -174,11 +175,11 @@ function archivedHeader({ org, orgCan }, b) {
 // visitor, who reads only the code a live branch reaches, that its changes aren't there for them; with Restore, for a
 // viewer who may push to the repository.
 function archivedBanner({ org, path, at, can }, b) {
-  const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
+  const by = b.archivedBy ? [" by ", principal(b.archivedBy)] : "";
   const reached = b.merged || b.aheadCount === 0;
   const lost = reached ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
   const kept = codeShown(org, b) ? "its conversation, changes, jobs and deliveries" : "its conversation, jobs and deliveries";
-  return banner(b.merged ? "info" : "warning", "Archived" + by + " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging"),
+  return banner(b.merged ? "info" : "warning", ["Archived", by, " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging")],
     "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; " + kept + " stay here.",
     can("repo.push") ? restoreButton(path, at, b) : null);
 }

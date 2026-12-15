@@ -4,8 +4,10 @@ import { autoMergedFor } from "../../lib/automerge.js";
 import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
-import { authorAvatar, icon } from "../../lib/icons.js";
+import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
+import { author as authorPrincipal, authorFace, principal } from "../../lib/principal.js";
+import { reviewsWords } from "../../lib/reviewerdata.js";
 import { render } from "../../lib/router.js";
 import { config, me } from "../../lib/state.js";
 
@@ -98,12 +100,13 @@ function branchFilters(rows, none, states) {
 // drawn without it.
 function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
-  const meta = branchMeta(b);
+  const meta = h("span", { class: "row-meta" }, branchMeta(b));
+  meta.title = meta.textContent;
   const label = "Archive " + b.name;
   return h("li", { class: "branch-row" }, icon("git-branch"),
-    h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name), h("span", { class: "row-meta", title: meta }, meta)),
+    h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name), meta),
     b.autoMerge ? h("span", { class: "badge-quiet tone-info", title: "Merges by itself once Ready, for " + b.autoMerge.holder.displayName }, "Auto-merge") : null,
-    b.status ? branchBadge(b.status) : null, author ? authorAvatar(author) : null,
+    b.status ? branchBadge(b.status) : null, author ? authorFace(author) : null,
     mayArchive(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
       onclick: () => archiveDialog({ org, path }, b, render) }, icon("archive")) : null);
 }
@@ -112,29 +115,28 @@ function branchRow({ org, path, at, can }, b) {
 // and by whose head, and what holds it back or how it stands.
 function branchMeta(b) {
   const author = b.commit && b.commit.author;
-  const by = author ? " by " + (author.principal ? author.principal.displayName : author.name) : "";
-  if (!b.status) return "Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt) + by;
+  const by = author ? [" by ", authorPrincipal(author)] : "";
+  if (!b.status) return ["Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt), by];
   if (b.status === "merged") {
     const holder = autoMergedFor(b);
-    return "Merged" + (holder ? " automatically, for " + holder.displayName : b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") + " " +
-      fromNow(b.merge ? b.merge.at : b.updatedAt) + " · archive it to tear down its environments";
+    return ["Merged", holder ? [" automatically, for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " " +
+      fromNow(b.merge ? b.merge.at : b.updatedAt) + " · archive it to tear down its environments"];
   }
-  if (b.ahead === undefined) return "Pushed " + fromNow(b.updatedAt) + by + " · working out what it would merge";
+  if (b.ahead === undefined) return ["Pushed " + fromNow(b.updatedAt), by, " · working out what it would merge"];
   if (!b.ahead) return "No commits ahead of " + b.base + " · created " + fromNow(b.createdAt);
   const notes = { blocked: () => { const c = b.checks.find((c) => !c.met); return c ? checkShort(b, c) : null; }, processing: () => processingWhat(b),
     ready: () => { const a = b.checks.find((c) => c.kind === "approvals"); return a && a.count ? plural(a.count, "approval") : null; } };
   const note = notes[b.status] && notes[b.status]();
-  return plural(b.ahead, "commit") + " · updated " + fromNow(b.updatedAt) + by + (note ? " · " + note : "");
+  return [plural(b.ahead, "commit") + " · updated " + fromNow(b.updatedAt), by, note ? " · " + note : ""];
 }
 
 // mergeCard is what a merge into main needs (Fact rows, until the Patterns page draws them): the annotations main's
-// /cobranch.yaml requires on a branch's head and the AI reviewer's approval, the reviews, linear history, and where to
-// clone the repository from.
+// /cobranch.yaml requires on a branch's head, the reviews, linear history, and where to clone the repository from.
 export function mergeCard({ org, repo }, main) {
   const r = main.requirements;
-  const requires = r && (r.annotations.length || (r.reviews && r.reviews.requiresAIReview)) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
-    r.reviews && r.reviews.requiresAIReview ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "AI review") : null) : "Nothing besides being up to date";
-  const reviews = !r || !r.reviews ? "Not required" : (r.reviews.approvals ? plural(r.reviews.approvals, "approval") + ", no" : "No") + " open change requests";
+  const requires = r && r.annotations.length ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)))
+    : "Nothing besides being up to date";
+  const reviews = reviewsWords(r && r.reviews);
   const url = config.gitURL ? config.gitURL + "/" + org.slug + "/" + repo.slug + ".git" : config.gitSSHURL ? config.gitSSHURL + "/" + org.slug + "/" + repo.slug + ".git" : null;
   return h("section", { class: "card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Merge into main")),

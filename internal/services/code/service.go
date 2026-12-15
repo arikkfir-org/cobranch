@@ -83,13 +83,15 @@ type Store interface {
 	// SubmitReview records actor's review in of one of the repository's commits, works out again the status of the
 	// branches at it, and answers the review: repos.ErrNotFound when the repository holds no such commit.
 	SubmitReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, sha string, in ReviewInput) (Review, error)
-	// RequestReview has the repository's organization's AI reviewer review the branch's head again for actor,
-	// superseding its open review task, and answers the new one.
-	RequestReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, branch string) (AIReview, error)
+	// RequestReview has the agent of the name, the repository's own or else its organization's, review the branch's head
+	// again for actor, or without a name the only agent reviewing the head, superseding its open review task of the
+	// branch, and answers the new one: ErrNoReviewAgent without the agent, ErrReviewOff when none of its reviewers takes
+	// the head, and ErrSeveralReviewAgents without a name for a head that more than one agent reviews.
+	RequestReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, branch, agent string) (ReviewTask, error)
 	// Tags lists the repository's tags by name.
 	Tags(ctx context.Context, repoID uuid.UUID) ([]Tag, error)
-	// Slugs finds the repository's slug and its organization's, or repos.ErrNotFound.
-	Slugs(ctx context.Context, repoID uuid.UUID) (org, repo string, err error)
+	// Slugs finds the repository's slug and its organization's, with its organization's ID, or repos.ErrNotFound.
+	Slugs(ctx context.Context, repoID uuid.UUID) (RepoSlugs, error)
 	// OpenBranches lists, latest moved first, at most limit of the live branches of the repositories of repoIDs that
 	// stand Blocked, Ready or Processing as requests to merge, each with its head commit and its repository.
 	OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit int) ([]RepoBranch, error)

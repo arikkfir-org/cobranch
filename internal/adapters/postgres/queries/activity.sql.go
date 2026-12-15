@@ -13,7 +13,7 @@ import (
 )
 
 const organizationActivity = `-- name: OrganizationActivity :many
-SELECT a.id, a.at::timestamptz AS at, a.kind::text AS kind, a.actor_id, coalesce(p.display_name, '')::text AS actor_name,
+SELECT a.id, a.at::timestamptz AS at, a.kind::text AS kind, a.actor_id, coalesce(p.display_name, '')::text AS actor_name, p.username AS actor_username,
     coalesce(p.kind, '')::text AS actor_kind, r.id AS repo_id, r.slug AS repo_slug,
     coalesce(pu.ref_updates, '[]'::jsonb) AS ref_updates, coalesce(pu.merged_heads, '[]'::jsonb) AS merged, a.commits::int AS commits,
     coalesce(a.sha, '')::text AS sha, a.review_state::text AS review_state, coalesce(rb.name, a.deleted_branch, '')::text AS branch,
@@ -71,6 +71,7 @@ type OrganizationActivityRow struct {
 	Kind                  string
 	ActorID               uuid.UUID
 	ActorName             string
+	ActorUsername         *string
 	ActorKind             string
 	RepoID                uuid.UUID
 	RepoSlug              string
@@ -121,6 +122,7 @@ func (q *Queries) OrganizationActivity(ctx context.Context, arg OrganizationActi
 			&i.Kind,
 			&i.ActorID,
 			&i.ActorName,
+			&i.ActorUsername,
 			&i.ActorKind,
 			&i.RepoID,
 			&i.RepoSlug,

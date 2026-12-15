@@ -182,7 +182,7 @@ FOR UPDATE OF e;
 -- LatestDeliveries finds the newest delivery of each of some environments, with its environment's target and branch,
 -- the name of who started it and its commit's subject.
 -- name: LatestDeliveries :many
-SELECT DISTINCT ON (d.environment_id) sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT DISTINCT ON (d.environment_id) sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -192,7 +192,7 @@ ORDER BY d.environment_id, d.number DESC;
 -- DeliveriesOf lists a page of an environment's deliveries, newest first, from before a number (0 for the newest), of
 -- the kinds named, or of every kind when none is, each with its commit's subject.
 -- name: DeliveriesOf :many
-SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -221,7 +221,7 @@ WHERE r.id = @repo_id AND s.id = ANY (@ids::uuid[]);
 -- environments, torn down since or not, queued since its creation and before another branch took the name, so the
 -- teardown its archiving queued is among them.
 -- name: ArchivedBranchDeliveries :many
-SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM branches b JOIN environments e ON e.repo_id = b.repo_id AND e.branch = b.name
     JOIN deliveries d ON d.environment_id = e.id JOIN delivery_targets t ON t.principal_id = e.target_id
@@ -235,7 +235,7 @@ ORDER BY d.number DESC
 LIMIT @lim;
 
 -- name: DeliveryByNumber :one
-SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
+SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha

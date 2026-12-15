@@ -12,8 +12,10 @@ import { branchHref, issueChoices, issueList, issuePath, issueStates, item, labe
 import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
+import { mentionMenu } from "../../lib/mentionmenu.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
 import { visiting } from "../../lib/organization.js";
+import { principal } from "../../lib/principal.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
@@ -136,7 +138,7 @@ async function showNewIssue(org, main, can) {
   h("div", { class: "card-body" },
     field("Repository", selectBox(repository), "Optional. With a repository, its branch opens there; without one, the issue is the organization's."),
     field("Title", title),
-    field("Description", markCode(description), "Markdown. Evidence and \"Done when\" help an agent act on it."),
+    field("Description", markCode(mentionMenu(description)), "Markdown. Evidence and \"Done when\" help an agent act on it."),
     field("Assignee", selectBox(assignee), assign ? "Nobody yet, a member, or an agent, which starts on it." : "Nobody yet, or a member."),
     field("Labels", labelsInput, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
   h("footer", { class: "card-footer" }, h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Cancel"), create)));
@@ -224,7 +226,7 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
     const title = input({ name: "title", required: true, maxlength: 200, value: issue.title });
     const description = textarea({ name: "description", rows: 10, maxlength: 65536 });
     description.value = issue.description;
-    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Title", title), field("Description", markCode(description), "Markdown.")],
+    openDialog({ title: "Edit " + issue.identifier, action: "Save", body: [field("Title", title), field("Description", markCode(mentionMenu(description)), "Markdown.")],
       submit: () => save({ title: title.value, description: description.value }) });
   };
   return h("header", { class: "issue-header" },
@@ -250,7 +252,7 @@ function branchesCard(org, issue, branches) {
 const issueActivity = (issue, events) => h("section", { class: "issue-activity" },
   h("div", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Activity"))),
   h("ol", { class: "issue-events" }, [...events].reverse().map((e) => h("li", { class: "event-row" },
-    h("span", {}, (e.actor ? e.actor.displayName : "Someone since gone") + " " + eventWords(issue, e)),
+    h("span", {}, e.actor ? principal(e.actor) : "Someone since gone", " " + eventWords(issue, e)),
     h("time", { datetime: e.at, title: whenExactly(e.at) }, capitalized(ago(e.at)))))));
 
 // eventWords says what an event did to issue, a change each field it changed, joined by dots.
@@ -318,7 +320,7 @@ function issueFacts({ org, issue, can, choices, save }) {
     menu("Repository", issue.repository ? issue.repository.slug : "No repository", (choose) => [
       item("No repository", !issue.repository, () => choose("No repository", { repositoryID: null })),
       repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryID: r.id }), icon("folder-git-2")))]),
-    fact("Created", h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt) + " by " + (issue.createdBy ? issue.createdBy.displayName : "someone since gone"))),
+    fact("Created", [h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt)), " by ", issue.createdBy ? principal(issue.createdBy, { org }) : "someone since gone"]),
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
 }

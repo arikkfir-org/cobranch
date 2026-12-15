@@ -12,7 +12,7 @@ import (
 	"github.com/99designs/gqlgen/graphql"
 )
 
-// The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's.
+// Deprecated with Branch.aiReview, which is always null: the built-in reviewer's task for a branch's head.
 type AIReview struct {
 	// The task's number among its organization's tasks.
 	TaskNumber int           `json:"taskNumber"`
@@ -116,6 +116,8 @@ type ActivityPage struct {
 type Actor struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 	// The principal's kind, such as user, agent, job, api_key or target; empty once it is gone.
 	Kind string `json:"kind"`
 }
@@ -123,9 +125,11 @@ type Actor struct {
 // One of an organization's agents, a principal it owns that takes tasks, with the roles it holds.
 type Agent struct {
 	// Its principal's ID.
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// The username that names it installation-wide, a repository's agent's being its name in main's /cobranch.yaml; null for a repository's agent whose name another person or agent held first, which doesn't resolve until the file renames it, and for a retired one.
+	Username    *string `json:"username,omitempty"`
+	Description string  `json:"description"`
 	// The standing instructions, in Markdown, that every task of it starts from.
 	Instructions string `json:"instructions"`
 	// Whether Cobranch made it for the organization; it is never deleted.
@@ -183,6 +187,8 @@ type AgentGrantInput struct {
 type AgentInput struct {
 	// 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
 	Name string `json:"name"`
+	// 1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower case, which no other person or agent holds (CONFLICT, username.taken) and isn't reserved. Left out, it is the name shaped to fit, or that after the organization's slug when taken, numbered when that is taken too.
+	Username *string `json:"username,omitempty"`
 	// At most 1000 characters.
 	Description *string `json:"description,omitempty"`
 	// At most 20000 characters of Markdown.
@@ -193,7 +199,9 @@ type AgentInput struct {
 
 // What changes about an agent; a field left out keeps its value.
 type AgentPatch struct {
-	Name         *string `json:"name,omitempty"`
+	Name *string `json:"name,omitempty"`
+	// As a new agent's, which no other person or agent holds (CONFLICT, username.taken); the old one is free at once.
+	Username     *string `json:"username,omitempty"`
 	Description  *string `json:"description,omitempty"`
 	Instructions *string `json:"instructions,omitempty"`
 	// The most a task of it may spend, in US dollars such as 2.00, at most 1000000 (BAD_USER_INPUT, agent.cap_invalid); null for none.
@@ -342,9 +350,11 @@ type ArtifactAccess struct {
 type ArtifactGrant struct {
 	PrincipalID string `json:"principalID"`
 	// user, api_key or agent.
-	Kind        string       `json:"kind"`
-	DisplayName string       `json:"displayName"`
-	Role        ArtifactRole `json:"role"`
+	Kind        string `json:"kind"`
+	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string      `json:"username,omitempty"`
+	Role     ArtifactRole `json:"role"`
 }
 
 // The fields of an artifact a change sets; those it leaves out stay as they are.
@@ -361,6 +371,8 @@ type ArtifactPatch struct {
 type ArtifactPrincipal struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The repository an artifact is attached to.
@@ -449,17 +461,25 @@ type BlameRange struct {
 // One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
 	Kind BranchCheckKind `json:"kind"`
-	// The required annotation's name, for ANNOTATION; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
+	// The required annotation's name, for ANNOTATION; the username, as required, for REVIEWER; the reviewer's display name, for CHANGES_REQUESTED; null otherwise.
 	Name *string `json:"name,omitempty"`
+	// For REVIEWER, the person or agent who holds the username; null when nobody does, when an agent of another organization does, and otherwise.
+	PrincipalID *string `json:"principalID,omitempty"`
+	// For REVIEWER, the kind of principalID: user for a person, agent for an agent; null with it.
+	ReviewerKind *string `json:"reviewerKind,omitempty"`
+	// For REVIEWER, principalID again when it is an agent's; null for a person, and otherwise.
+	AgentID *string `json:"agentID,omitempty"`
 	// The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION.
 	Status *AnnotationStatus `json:"status,omitempty"`
 	// For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise.
 	Count *int `json:"count,omitempty"`
 	// For APPROVALS, how many the base requires; null otherwise.
 	Required *int `json:"required,omitempty"`
-	// For AI, how the AI reviewer's approval stands; for APPROVALS that fall short, its open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
+	// For REVIEWER, how the person's or agent's approval stands; for APPROVALS that fall short, the state of an open review task of the head (WAITING, QUEUED or RUNNING), which keeps the branch Processing; null otherwise.
+	ReviewerState *ReviewerState `json:"reviewerState,omitempty"`
+	// Always null.
 	AiState *AICheckState `json:"aiState,omitempty"`
-	// For AI, why its review task for the head failed or was cancelled; null otherwise.
+	// For REVIEWER, why they can't approve the head (CANNOT_APPROVE), or why the agent's review task for the head failed or was cancelled; null otherwise.
 	Reason *string `json:"reason,omitempty"`
 	Met    bool    `json:"met"`
 }
@@ -946,6 +966,8 @@ type Grantee struct {
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The installation's home as a viewer sees it. Each group is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug.
@@ -1194,6 +1216,8 @@ type IssuePatch struct {
 type IssuePrincipal struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 }
 
 // The repository an issue is about.
@@ -1241,15 +1265,17 @@ type Job struct {
 
 // A user's request to join an organization, waiting for one of its member managers.
 type JoinRequest struct {
-	ID               string    `json:"id"`
-	OrganizationID   string    `json:"organizationID"`
-	OrganizationSlug string    `json:"organizationSlug"`
-	OrganizationName string    `json:"organizationName"`
-	UserID           string    `json:"userID"`
-	UserName         string    `json:"userName"`
-	Note             string    `json:"note"`
-	CreatedAt        time.Time `json:"createdAt"`
-	ExpiresAt        time.Time `json:"expiresAt"`
+	ID               string `json:"id"`
+	OrganizationID   string `json:"organizationID"`
+	OrganizationSlug string `json:"organizationSlug"`
+	OrganizationName string `json:"organizationName"`
+	UserID           string `json:"userID"`
+	UserName         string `json:"userName"`
+	// The requester's username; null for one who holds none.
+	UserUsername *string   `json:"userUsername,omitempty"`
+	Note         string    `json:"note"`
+	CreatedAt    time.Time `json:"createdAt"`
+	ExpiresAt    time.Time `json:"expiresAt"`
 }
 
 // One of an organization's labels, which its issues carry.
@@ -1346,10 +1372,12 @@ type MarkdownDiff struct {
 
 // A user who belongs to an organization, with the roles they hold there.
 type Member struct {
-	UserID      string    `json:"userID"`
-	DisplayName string    `json:"displayName"`
-	JoinedAt    time.Time `json:"joinedAt"`
-	Roles       []*Role   `json:"roles"`
+	UserID      string `json:"userID"`
+	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string   `json:"username,omitempty"`
+	JoinedAt time.Time `json:"joinedAt"`
+	Roles    []*Role   `json:"roles"`
 }
 
 // How to merge a branch into its base.
@@ -1518,33 +1546,43 @@ type MirrorSyncPage struct {
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
-// One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
+// One of an organization's models: a model the installation's catalog lists, of a provider the organization added, which its agents may run on, with what the catalog says a million tokens of each kind cost, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
 type Model struct {
 	Provider string `json:"provider"`
-	// The model's name, as its provider gives it.
+	// The model's name, as its provider's API takes it.
 	Name string `json:"name"`
-	// What a million tokens it reads cost, such as 3.00.
+	// What a million fresh tokens it reads cost, such as 3.00.
 	InputPrice string `json:"inputPrice"`
+	// What a million tokens it reads from its provider's cache cost, such as 0.30; fresh input's where the catalog names none.
+	CacheReadPrice string `json:"cacheReadPrice"`
+	// What a million tokens it writes to its provider's cache, for its default few minutes, cost, such as 3.75; fresh input's where the catalog names none.
+	CacheWritePrice string `json:"cacheWritePrice"`
 	// What a million tokens it writes cost, such as 15.00.
 	OutputPrice string `json:"outputPrice"`
-	// Whether a new agent starts on it; the organization has at most one.
+	// The most tokens a call of it reads; null when the catalog doesn't say.
+	MaxInputTokens *int64 `json:"maxInputTokens,omitempty"`
+	// The most tokens a call of it writes; null when the catalog doesn't say.
+	MaxOutputTokens *int64 `json:"maxOutputTokens,omitempty"`
+	// The day its provider retires it, such as 2026-06-30; null when the catalog names none.
+	DeprecationDate *string `json:"deprecationDate,omitempty"`
+	// Whether the catalog's source still lists it. One it no longer does shows while the organization's agents run on it, at its last prices, and no agent newly picks it.
+	Listed bool `json:"listed"`
+	// Whether a new agent starts on it; the organization has at most one, which the catalog lists.
 	Default bool `json:"default"`
-	// The agents that run on it, by name.
-	Agents []*PrincipalRef `json:"agents"`
-	// Who added it; null for one Cobranch added for the agents already on it, and once its adder is gone.
-	CreatedBy *PrincipalRef `json:"createdBy,omitempty"`
-	CreatedAt time.Time     `json:"createdAt"`
-	UpdatedAt time.Time     `json:"updatedAt"`
-	// Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile.
+	// The organization's agents that run on it, by name.
+	Agents    []*PrincipalRef `json:"agents"`
+	CreatedBy *PrincipalRef   `json:"createdBy,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
+	// When the catalog last changed it.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Counts the changes of the catalog's row from 1: a change names it as expectedVersion to refuse one made from another version of it.
 	Version int `json:"version"`
 }
 
-// What a model costs and whether it is the default; it replaces what the model had.
+// Whether a model is the organization's default; the installation's catalog sets the rest.
 type ModelInput struct {
-	// What a million tokens it reads cost, 0 to 10000, such as 3.00.
-	InputPrice string `json:"inputPrice"`
-	// What a million tokens it writes cost, 0 to 10000, such as 15.00.
-	OutputPrice string `json:"outputPrice"`
+	InputPrice  *string `json:"inputPrice,omitempty"`
+	OutputPrice *string `json:"outputPrice,omitempty"`
 	// Whether a new agent starts on it; null for not.
 	Default *bool `json:"default,omitempty"`
 }
@@ -1569,12 +1607,17 @@ type ModelProvider struct {
 
 // What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote.
 type ModelSpend struct {
-	Provider     string `json:"provider"`
-	Model        string `json:"model"`
-	Tasks        int    `json:"tasks"`
-	InputTokens  int64  `json:"inputTokens"`
-	OutputTokens int64  `json:"outputTokens"`
-	SpentUsd     string `json:"spentUSD"`
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Tasks    int    `json:"tasks"`
+	// The tokens it read, those read from or written to its provider's cache included.
+	InputTokens int64 `json:"inputTokens"`
+	// Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64  `json:"cacheWriteTokens"`
+	OutputTokens     int64  `json:"outputTokens"`
+	SpentUsd         string `json:"spentUSD"`
 }
 
 type Mutation struct {
@@ -1659,6 +1702,26 @@ type NewMirror struct {
 	OnDrift *MirrorOnDrift `json:"onDrift,omitempty"`
 }
 
+// What makes one of the organization's reviewers; a list left out takes everything, and include left out is none.
+type NewReviewer struct {
+	// One of the organization's own agents, by its username in any case.
+	Agent string `json:"agent"`
+	// False without one.
+	Required *bool `json:"required,omitempty"`
+	// At most 100 distinct patterns.
+	Repositories []string `json:"repositories,omitempty"`
+	// At most 100 distinct patterns.
+	Branches []string `json:"branches,omitempty"`
+	// At most 100 distinct patterns.
+	Paths []string `json:"paths,omitempty"`
+	// At most 20000 characters.
+	Instructions *string `json:"instructions,omitempty"`
+	// At most 20 distinct paths or patterns, 256 KiB in all.
+	Include []string `json:"include,omitempty"`
+	// 1 to 20000; 5000 without one.
+	MaxDiffLines *int `json:"maxDiffLines,omitempty"`
+}
+
 // What makes a secret.
 type NewSecret struct {
 	// At most 100 characters, unique where the secret lives.
@@ -1719,7 +1782,7 @@ type Organization struct {
 	ModelProviders []*ModelProvider `json:"modelProviders"`
 	// The model providers the installation knows, by name: those the organization may add.
 	AvailableModelProviders []string `json:"availableModelProviders"`
-	// The organization's models, by provider and name, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read.
+	// The organization's models, by provider and name: those the installation's catalog lists of the providers it added, and those its agents still run on that the catalog no longer lists, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read.
 	Models []*Model `json:"models"`
 	// What the organization's agents spent in month, such as 2026-11, this month when absent, in zone, an IANA time zone, UTC when absent: each agent's tasks queued then and what its calls then cost, with the costliest of those tasks that the viewer sees, and what each model's calls then read, wrote and cost. Takes org.read. The counts and amounts count every task of the organization, those on repositories the viewer doesn't read too. A month or zone that isn't one is refused (BAD_USER_INPUT, spend.month_invalid or spend.zone_invalid).
 	Spend *OrganizationSpend `json:"spend"`
@@ -1749,6 +1812,8 @@ type Organization struct {
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
 	Repository *Repository `json:"repository,omitempty"`
+	// The organization's reviewers, oldest first; takes org.read of the viewer's own.
+	Reviewers []*Reviewer `json:"reviewers"`
 	// The organization's own secrets, which its repositories' jobs share, by name and never with their values; takes secrets.manage at the organization.
 	Secrets []*Secret `json:"secrets"`
 	// What the organization takes of what its limits cap, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too.
@@ -1812,7 +1877,7 @@ type OrganizationSpend struct {
 	Until time.Time `json:"until"`
 	// Every agent of the organization, by name.
 	Agents []*AgentSpend `json:"agents"`
-	// Every model of the organization, and every other model its tasks' calls asked in the month, by provider and name.
+	// Every model the organization's agents run on, and every other model its tasks' calls asked in the month, by provider and name.
 	Models []*ModelSpend `json:"models"`
 }
 
@@ -1933,6 +1998,27 @@ type PreferencesPatch struct {
 type PrincipalRef struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
+}
+
+// A person or an agent as a username's address shows them (Query.principal).
+type Profile struct {
+	ID string `json:"id"`
+	// USER for a person, AGENT for an agent.
+	Kind ProfileKind `json:"kind"`
+	// The username, in lower case.
+	Username    string `json:"username"`
+	DisplayName string `json:"displayName"`
+	// The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the one an agent works for. Empty only for the viewer's own address, when they belong to none.
+	Organizations []*ProfileOrganization `json:"organizations"`
+}
+
+// An organization a profile's person or agent belongs to.
+type ProfileOrganization struct {
+	ID   string `json:"id"`
+	Slug string `json:"slug"`
+	Name string `json:"name"`
 }
 
 // A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret.
@@ -2188,6 +2274,8 @@ type Repository struct {
 	PublicationCheck *PublicationCheck `json:"publicationCheck,omitempty"`
 	// A page of what Cobranch found that looks like a secret in the logs kept of the repository's runs while it is public, or with runNumber of that run's, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100.
 	LogFindings *LogFindingPage `json:"logFindings"`
+	// Every reviewer of the repository's pushes, read-only here: the organization's whose repositories take it, oldest first, then those its main /cobranch.yaml declares under reviewers, in the file's order. Takes repo.read of the viewer's own.
+	Reviewers []*RepositoryReviewer `json:"reviewers"`
 	// The repository's own secrets, by name and never with their values; takes secrets.manage on the repository.
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
@@ -2202,6 +2290,8 @@ type RepositoryAccess struct {
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none.
+	Username *string `json:"username,omitempty"`
 	// The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach.
 	Roles []*Role `json:"roles"`
 	// Every role that reaches the repository, how and since when; its grants on the repository first, then its roles at the organization.
@@ -2224,6 +2314,28 @@ type RepositoryInput struct {
 	// The slug when null or empty.
 	Name        *string `json:"name,omitempty"`
 	Description *string `json:"description,omitempty"`
+}
+
+// A reviewer of a repository's pushes, of either level.
+type RepositoryReviewer struct {
+	Level ReviewerLevel `json:"level"`
+	// The agent's username as the reviewer names it.
+	AgentName string `json:"agentName"`
+	// The organization's or the repository's own agent that holds the username; null when none does, a person's username included.
+	Agent *PrincipalRef `json:"agent,omitempty"`
+	// Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
+	Required bool `json:"required"`
+	// An organization's reviewer's ID, where it changes; null for a repository's.
+	ReviewerID *string `json:"reviewerID,omitempty"`
+	// A repository's reviewer's line in main's /cobranch.yaml; null for an organization's.
+	Line *int `json:"line,omitempty"`
+	// An organization's reviewer's patterns of repositories' slugs; null for a repository's.
+	Repositories []string `json:"repositories,omitempty"`
+	Branches     []string `json:"branches"`
+	Paths        []string `json:"paths"`
+	Instructions string   `json:"instructions"`
+	Include      []string `json:"include"`
+	MaxDiffLines int      `json:"maxDiffLines"`
 }
 
 // A repository summed up for its organization's list, which alone answers it.
@@ -2256,9 +2368,11 @@ type Review struct {
 	HTML string `json:"html"`
 	// Who submitted it; null once they are gone, when it counts no more.
 	Reviewer *PrincipalRef `json:"reviewer,omitempty"`
-	// Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't.
-	ByPerson    bool      `json:"byPerson"`
-	SubmittedAt time.Time `json:"submittedAt"`
+	// Whether its reviewer is a person.
+	ByPerson bool `json:"byPerson"`
+	// Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people, agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's; jobs' don't.
+	ReviewerKind string    `json:"reviewerKind"`
+	SubmittedAt  time.Time `json:"submittedAt"`
 }
 
 // A review's comment on lines of a file at a commit the repository holds: the reviewed commit's side of its diff, or its base's.
@@ -2279,12 +2393,66 @@ type ReviewInput struct {
 	Comments []*ReviewCommentInput `json:"comments"`
 }
 
-// The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals latest reviews approving it, people's besides its author's and its pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+// The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 type ReviewRequirements struct {
 	// 0 to 10.
 	Approvals int `json:"approvals"`
-	// Whether the AI reviewer's approval is required.
+	// The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20.
+	Reviewers []string `json:"reviewers"`
+	// Always false.
 	RequiresAIReview bool `json:"requiresAIReview"`
+}
+
+// An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among the head's.
+type ReviewTask struct {
+	Agent *PrincipalRef `json:"agent"`
+	// The task's number among its organization's tasks.
+	TaskNumber int             `json:"taskNumber"`
+	State      ReviewTaskState `json:"state"`
+	// Why it waits, failed or was cancelled; null otherwise.
+	Reason *string `json:"reason,omitempty"`
+}
+
+// One of the organization's reviewers: an agent of its own, whether its approval is required wherever it reviews, the pushes it reviews and its instructions for them. Its patterns read as jobs' branches do: * within a segment, ** across them, ? one character, and a pattern that starts with ! excludes; a list of exclusions alone starts from every name.
+type Reviewer struct {
+	ID    string        `json:"id"`
+	Agent *PrincipalRef `json:"agent"`
+	// Whether its agent's approval is required on every branch it reviews.
+	Required bool `json:"required"`
+	// Patterns of the repositories' slugs it reviews.
+	Repositories []string `json:"repositories"`
+	// Patterns of the branches' names it reviews the pushes of; main too.
+	Branches []string `json:"branches"`
+	// Patterns of the paths it reads; it reviews a push whose branch's change against main touches one.
+	Paths []string `json:"paths"`
+	// What it adds to its agent's own instructions for these reviews.
+	Instructions string `json:"instructions"`
+	// Main's files it reads as instructions, by path or pattern.
+	Include []string `json:"include"`
+	// The most changed lines a review reads.
+	MaxDiffLines int `json:"maxDiffLines"`
+	// The slugs of the organization's live repositories its repositories take today, among those the viewer reads.
+	Takes []string `json:"takes"`
+	// Counts its changes from 1.
+	Version int `json:"version"`
+	// Who added it; null once they are gone.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	// Who last changed it; null once they are gone.
+	UpdatedByID *string   `json:"updatedByID,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// What changes about one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none).
+type ReviewerPatch struct {
+	Agent        *string                     `json:"agent,omitempty"`
+	Required     *bool                       `json:"required,omitempty"`
+	Repositories graphql.Omittable[[]string] `json:"repositories,omitempty"`
+	Branches     graphql.Omittable[[]string] `json:"branches,omitempty"`
+	Paths        graphql.Omittable[[]string] `json:"paths,omitempty"`
+	Instructions *string                     `json:"instructions,omitempty"`
+	Include      graphql.Omittable[[]string] `json:"include,omitempty"`
+	MaxDiffLines *int                        `json:"maxDiffLines,omitempty"`
 }
 
 // A role granted at an organization: built in, or the organization's own.
@@ -2489,10 +2657,14 @@ type Task struct {
 	EndedAt *time.Time `json:"endedAt,omitempty"`
 	// Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
-	// What it spent so far, at its organization's prices, in US dollars such as 0.42.
+	// What it spent so far, at the catalog's prices, in US dollars such as 0.42.
 	SpentUsd string `json:"spentUSD"`
-	// The tokens its model read so far.
+	// The tokens its model read so far, those read from or written to its provider's cache included.
 	InputTokens int64 `json:"inputTokens"`
+	// Those of its input tokens its model read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens its model wrote to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
 	// The tokens its model wrote so far.
 	OutputTokens int64 `json:"outputTokens"`
 	// The most it may spend, its agent's cap, in US dollars; null for none. It fails once it reaches it.
@@ -2531,10 +2703,14 @@ type TaskPage struct {
 
 // What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
 type TaskSpend struct {
-	// In US dollars, at its organization's prices, such as 0.42.
-	SpentUsd     string `json:"spentUSD"`
-	InputTokens  int64  `json:"inputTokens"`
-	OutputTokens int64  `json:"outputTokens"`
+	// In US dollars, at the catalog's prices, such as 0.42.
+	SpentUsd    string `json:"spentUSD"`
+	InputTokens int64  `json:"inputTokens"`
+	// Those of its input tokens read from its provider's cache.
+	CacheReadTokens int64 `json:"cacheReadTokens"`
+	// Those of its input tokens written to its provider's cache.
+	CacheWriteTokens int64 `json:"cacheWriteTokens"`
+	OutputTokens     int64 `json:"outputTokens"`
 	// The most it may spend, in US dollars; null for none.
 	Cap *string `json:"cap,omitempty"`
 	// Whether it has ended; its token then acts no more.
@@ -2547,10 +2723,20 @@ type TaskUsageInput struct {
 	ID string `json:"id"`
 	// The model the call asked, as its provider names it.
 	Model string `json:"model"`
-	// The tokens the model read, 0 to 100000000.
+	// The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included.
 	InputTokens int `json:"inputTokens"`
-	// The tokens the model wrote, 0 to 100000000.
+	// Those of its input tokens the model read from its provider's cache; 0 when absent.
+	CacheReadTokens *int `json:"cacheReadTokens,omitempty"`
+	// Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent.
+	CacheWriteTokens *int `json:"cacheWriteTokens,omitempty"`
+	// Those of its cache writes kept for an hour, which some providers price apart; 0 when absent.
+	CacheWrite1hTokens *int `json:"cacheWrite1hTokens,omitempty"`
+	// The tokens the model wrote, 0 to 100000000, its reasoning included.
 	OutputTokens int `json:"outputTokens"`
+	// Those of its output tokens the model spent reasoning; 0 when absent.
+	ReasoningTokens *int `json:"reasoningTokens,omitempty"`
+	// What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices.
+	CostUsd *string `json:"costUSD,omitempty"`
 }
 
 // A step of a task's transcript, numbered from 1 in its task; entries never change.
@@ -2623,6 +2809,10 @@ type Usage struct {
 type User struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
+	// The username that names them installation-wide, a person's or an agent's; null for any other credential.
+	Username *string `json:"username,omitempty"`
+	// Counts the user's changes from 1.
+	Version int `json:"version"`
 	// The emails the user holds; the sign-up's verified one today, several later.
 	Emails []*Email `json:"emails"`
 	// The user's live sessions, newest first.
@@ -2645,6 +2835,14 @@ type User struct {
 	JoinRequests []*JoinRequest `json:"joinRequests"`
 	// What the viewer takes of what the limits cap; the viewer's own, so it takes no permission.
 	Usage *ViewerUsage `json:"usage"`
+}
+
+// Whether a username is taken.
+type UsernameCheck struct {
+	// The username as it compares, in lower case.
+	Username string `json:"username"`
+	// Whether a person or an agent holds it, the caller included.
+	Taken bool `json:"taken"`
 }
 
 // A file of a branch marked Viewed.
@@ -2752,7 +2950,7 @@ type WebhookHeaderInput struct {
 	Value *string `json:"value,omitempty"`
 }
 
-// How the AI reviewer's approval of a branch's head stands.
+// Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood.
 type AICheckState string
 
 const (
@@ -2843,7 +3041,7 @@ func (e AICheckState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Where the AI reviewer's task for a branch's head stands.
+// Deprecated with Branch.aiReview: where the built-in reviewer's task for a branch's head stood.
 type AIReviewState string
 
 const (
@@ -3548,11 +3746,13 @@ const (
 	BranchCheckKindAnnotation BranchCheckKind = "ANNOTATION"
 	// No merge among its commits to merge.
 	BranchCheckKindLinearHistory BranchCheckKind = "LINEAR_HISTORY"
-	// Approvals of its head: people's, besides its author's and its pusher's, and the AI reviewer's.
+	// Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's.
 	BranchCheckKindApprovals BranchCheckKind = "APPROVALS"
-	// A reviewer whose latest review of its head requests changes; never met.
+	// A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head.
+	BranchCheckKindReviewer BranchCheckKind = "REVIEWER"
+	// A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again.
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
-	// The AI reviewer's approval of its head.
+	// The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again.
 	BranchCheckKindAi BranchCheckKind = "AI"
 	// Its base's tip in it.
 	BranchCheckKindUpToDate BranchCheckKind = "UP_TO_DATE"
@@ -3562,6 +3762,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 	BranchCheckKindAnnotation,
 	BranchCheckKindLinearHistory,
 	BranchCheckKindApprovals,
+	BranchCheckKindReviewer,
 	BranchCheckKindChangesRequested,
 	BranchCheckKindAi,
 	BranchCheckKindUpToDate,
@@ -3569,7 +3770,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 
 func (e BranchCheckKind) IsValid() bool {
 	switch e {
-	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
+	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindReviewer, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
 		return true
 	}
 	return false
@@ -5464,6 +5665,61 @@ func (e OrganizationVisibility) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+type ProfileKind string
+
+const (
+	ProfileKindUser  ProfileKind = "USER"
+	ProfileKindAgent ProfileKind = "AGENT"
+)
+
+var AllProfileKind = []ProfileKind{
+	ProfileKindUser,
+	ProfileKindAgent,
+}
+
+func (e ProfileKind) IsValid() bool {
+	switch e {
+	case ProfileKindUser, ProfileKindAgent:
+		return true
+	}
+	return false
+}
+
+func (e ProfileKind) String() string {
+	return string(e)
+}
+
+func (e *ProfileKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ProfileKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ProfileKind", str)
+	}
+	return nil
+}
+
+func (e ProfileKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ProfileKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ProfileKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Whether an installation allows public organizations and repositories.
 type PublicAccess string
 
@@ -6006,7 +6262,7 @@ func (e RepositoryVisibility) MarshalJSON() ([]byte, error) {
 type ReviewState string
 
 const (
-	// Approves it: a person's approval, or the AI reviewer's, counts towards a branch's required approvals.
+	// Approves it: a person's, an agent's or an API key's approval counts towards a branch's required approvals.
 	ReviewStateApproved ReviewState = "APPROVED"
 	// Asks for changes, which holds back a branch whose base requires reviews until its reviewer submits another.
 	ReviewStateChangesRequested ReviewState = "CHANGES_REQUESTED"
@@ -6058,6 +6314,220 @@ func (e *ReviewState) UnmarshalJSON(b []byte) error {
 }
 
 func (e ReviewState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where an agent's review task for a branch's head stands.
+type ReviewTaskState string
+
+const (
+	// Waits for a member to ask for it: the head was pushed from outside the organization.
+	ReviewTaskStateWaiting ReviewTaskState = "WAITING"
+	ReviewTaskStateQueued  ReviewTaskState = "QUEUED"
+	ReviewTaskStateRunning ReviewTaskState = "RUNNING"
+	// Ended with its review submitted.
+	ReviewTaskStateSucceeded ReviewTaskState = "SUCCEEDED"
+	// Ended without a review, for its reason, such as an agent without a model or without repo.read and reviews.submit on the repository.
+	ReviewTaskStateFailed ReviewTaskState = "FAILED"
+	// Superseded by a newer push, the branch's deletion or a request for another review.
+	ReviewTaskStateCancelled ReviewTaskState = "CANCELLED"
+)
+
+var AllReviewTaskState = []ReviewTaskState{
+	ReviewTaskStateWaiting,
+	ReviewTaskStateQueued,
+	ReviewTaskStateRunning,
+	ReviewTaskStateSucceeded,
+	ReviewTaskStateFailed,
+	ReviewTaskStateCancelled,
+}
+
+func (e ReviewTaskState) IsValid() bool {
+	switch e {
+	case ReviewTaskStateWaiting, ReviewTaskStateQueued, ReviewTaskStateRunning, ReviewTaskStateSucceeded, ReviewTaskStateFailed, ReviewTaskStateCancelled:
+		return true
+	}
+	return false
+}
+
+func (e ReviewTaskState) String() string {
+	return string(e)
+}
+
+func (e *ReviewTaskState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewTaskState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewTaskState", str)
+	}
+	return nil
+}
+
+func (e ReviewTaskState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewTaskState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewTaskState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a reviewer is defined.
+type ReviewerLevel string
+
+const (
+	// In the organization's settings.
+	ReviewerLevelOrganization ReviewerLevel = "ORGANIZATION"
+	// In the repository's main /cobranch.yaml.
+	ReviewerLevelRepository ReviewerLevel = "REPOSITORY"
+)
+
+var AllReviewerLevel = []ReviewerLevel{
+	ReviewerLevelOrganization,
+	ReviewerLevelRepository,
+}
+
+func (e ReviewerLevel) IsValid() bool {
+	switch e {
+	case ReviewerLevelOrganization, ReviewerLevelRepository:
+		return true
+	}
+	return false
+}
+
+func (e ReviewerLevel) String() string {
+	return string(e)
+}
+
+func (e *ReviewerLevel) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewerLevel(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewerLevel", str)
+	}
+	return nil
+}
+
+func (e ReviewerLevel) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewerLevel) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewerLevel) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a required person's or agent's approval of a branch's head stands.
+type ReviewerState string
+
+const (
+	// An agent's review task for the head waits for a member to start it; the branch is Processing.
+	ReviewerStateWaiting ReviewerState = "WAITING"
+	// An agent's review task for the head waits to run; the branch is Processing.
+	ReviewerStateQueued ReviewerState = "QUEUED"
+	// An agent reviews the head; the branch is Processing.
+	ReviewerStateRunning ReviewerState = "RUNNING"
+	// Their latest review of the head approves it: the one state that meets the check.
+	ReviewerStateApproved ReviewerState = "APPROVED"
+	// Their latest review of the head requests changes.
+	ReviewerStateChangesRequested ReviewerState = "CHANGES_REQUESTED"
+	// Their review of the head ended without approving it.
+	ReviewerStateNotApproved ReviewerState = "NOT_APPROVED"
+	// Neither a review task nor a review of the head; for a person, the branch is Blocked until they review it.
+	ReviewerStateUnreviewed ReviewerState = "UNREVIEWED"
+	// An agent's review task for the head failed, for the check's reason.
+	ReviewerStateFailed ReviewerState = "FAILED"
+	// An agent's review task for the head was cancelled, for the check's reason.
+	ReviewerStateCancelled ReviewerState = "CANCELLED"
+	// None of the agent's reviewers takes the branch's head.
+	ReviewerStateNotReviewing ReviewerState = "NOT_REVIEWING"
+	// Nobody holds the username.
+	ReviewerStateMissing ReviewerState = "MISSING"
+	// They can't approve the head, for the check's reason: they wrote or pushed it, are suspended, or lack reviews.submit on the repository.
+	ReviewerStateCannotApprove ReviewerState = "CANNOT_APPROVE"
+)
+
+var AllReviewerState = []ReviewerState{
+	ReviewerStateWaiting,
+	ReviewerStateQueued,
+	ReviewerStateRunning,
+	ReviewerStateApproved,
+	ReviewerStateChangesRequested,
+	ReviewerStateNotApproved,
+	ReviewerStateUnreviewed,
+	ReviewerStateFailed,
+	ReviewerStateCancelled,
+	ReviewerStateNotReviewing,
+	ReviewerStateMissing,
+	ReviewerStateCannotApprove,
+}
+
+func (e ReviewerState) IsValid() bool {
+	switch e {
+	case ReviewerStateWaiting, ReviewerStateQueued, ReviewerStateRunning, ReviewerStateApproved, ReviewerStateChangesRequested, ReviewerStateNotApproved, ReviewerStateUnreviewed, ReviewerStateFailed, ReviewerStateCancelled, ReviewerStateNotReviewing, ReviewerStateMissing, ReviewerStateCannotApprove:
+		return true
+	}
+	return false
+}
+
+func (e ReviewerState) String() string {
+	return string(e)
+}
+
+func (e *ReviewerState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ReviewerState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ReviewerState", str)
+	}
+	return nil
+}
+
+func (e ReviewerState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ReviewerState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ReviewerState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

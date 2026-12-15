@@ -50,7 +50,8 @@ func headerArgument(header string) string {
 
 // headerRequired says whether a tool must be given p, one of operation's header parameters: when the contract
 // requires it, and when it is If-Match and operation answers 428, which the REST API answers a change made without
-// one, unless operation also takes If-None-Match, which then stands in for it (* makes what isn't there yet).
+// one, unless operation also takes If-None-Match, not deprecated, which then stands in for it (* makes what isn't there
+// yet).
 func headerRequired(operation *openapi3.Operation, parameters openapi3.Parameters, p *openapi3.Parameter) bool {
 	if p.Required {
 		return true
@@ -59,7 +60,7 @@ func headerRequired(operation *openapi3.Operation, parameters openapi3.Parameter
 		return false
 	}
 	return !slices.ContainsFunc(parameters, func(other *openapi3.ParameterRef) bool {
-		return other.Value.In == openapi3.ParameterInHeader && other.Value.Name == "If-None-Match"
+		return other.Value.In == openapi3.ParameterInHeader && other.Value.Name == "If-None-Match" && !other.Value.Deprecated
 	})
 }
 

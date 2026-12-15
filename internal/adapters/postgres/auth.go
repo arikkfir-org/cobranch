@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -129,20 +130,25 @@ func (s *AuthStore) SignUp(ctx context.Context, up auth.SignUp) error {
 }
 
 // signUpUser creates the user and their verified email, or names the login-less user up adopts and verifies their
-// email.
+// email, under the first numbering of their username that is free, or of user when up names none, and works out again
+// the status of the branches that require that username.
 func signUpUser(ctx context.Context, q *queries.Queries, up auth.SignUp) error {
 	p, i := up.Principal, up.Identity
+	username, err := freeUsername(ctx, q, cmp.Or(p.Username, "user"))
+	if err != nil {
+		return err
+	}
 	if up.Adopt {
-		if adopted, err := q.AdoptPrincipal(ctx, p.ID, p.DisplayName); err != nil || adopted == 0 {
+		if adopted, err := q.AdoptPrincipal(ctx, p.DisplayName, &username, p.ID); err != nil || adopted == 0 {
 			return fmt.Errorf("naming the login-less user (%d named): %w", adopted, err)
 		}
 		if verified, err := q.VerifyEmail(ctx, i.Email, p.ID); err != nil || verified == 0 {
 			return fmt.Errorf("verifying the login-less user's email (%d verified): %w", verified, err)
 		}
-		return nil
+		return restatusNaming(ctx, q, username)
 	}
 	if err := q.InsertPrincipal(ctx, queries.InsertPrincipalParams{
-		ID: p.ID, Kind: string(p.Kind), DisplayName: p.DisplayName, CreatedAt: i.LastSignInAt,
+		ID: p.ID, Kind: string(p.Kind), DisplayName: p.DisplayName, Username: &username, CreatedAt: i.LastSignInAt,
 	}); err != nil {
 		return fmt.Errorf("inserting the user: %w", err)
 	}
@@ -151,7 +157,7 @@ func signUpUser(ctx context.Context, q *queries.Queries, up auth.SignUp) error {
 			return fmt.Errorf("inserting the email: %w", err)
 		}
 	}
-	return nil
+	return restatusNaming(ctx, q, username)
 }
 
 // SignIn records the identity's latest claims and sign-in, sets Installation admin from the installation's list,
@@ -275,12 +281,17 @@ func (s *AuthStore) Session(ctx context.Context, tokenHash []byte) (auth.Session
 	return sessionOf(row.Session), u, nil
 }
 
+// userOf is the domain's view of principal p, without its emails.
+func userOf(p queries.Principal) auth.User {
+	return auth.User{
+		Principal: auth.Principal{ID: p.ID, Kind: auth.Kind(p.Kind), DisplayName: p.DisplayName, Username: derefString(p.Username), Suspended: p.Suspended},
+		CreatedAt: p.CreatedAt, Version: p.Version,
+	}
+}
+
 // user is the domain's view of principal p, with the emails it holds: a user's, and none of an API key's.
 func (s *AuthStore) user(ctx context.Context, p queries.Principal) (auth.User, error) {
-	u := auth.User{
-		Principal: auth.Principal{ID: p.ID, Kind: auth.Kind(p.Kind), DisplayName: p.DisplayName, Suspended: p.Suspended},
-		CreatedAt: p.CreatedAt,
-	}
+	u := userOf(p)
 	emails, err := s.db.Everywhere(signingIn).Emails(ctx, u.ID)
 	if err != nil {
 		return auth.User{}, fmt.Errorf("listing the user's emails: %w", err)

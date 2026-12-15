@@ -124,7 +124,9 @@ own paths are the organization slugs no organization may take. A visitor, signed
 - **The Console's own pages are files too.** A module of `pages/` with a default export draws in the app shell at
   `/<part>`, as an organization's page does at `/acme/<part>`: Settings and Help so far. Only sign-in, welcome and authorize stay
   named in the router, since they draw outside the shell, and the home, since it has the root and no part of its own. Their paths are among the slugs no organization may take,
-  which a test holds.
+  which a test holds. A username's address, `/@username` ([ENG-413](https://linear.app/arikkfir/issue/ENG-413)), is named
+  there too: it draws a person's page in the shell (`pages/person.js`, without a default export) and claims no slug,
+  since none starts with `@`.
 - **Visitors reach an organization’s pages** ([ENG-342](https://linear.app/arikkfir/issue/ENG-342)). A viewer without `org.read` at an organization visits it, signed out or not: its Repositories are their home and the only place in the sidebar, nothing that writes draws, and signed out, Sign in replaces the avatar, returning to the page, and a static row the organization switcher. Signed out, every path that names an organization goes on to it, and the organization’s answer decides: a public one draws, and 401 or 404 shows sign-in. A visitor reads code only while a live branch reaches it, so an archived branch whose head none reaches shows its Files changed empty, saying its changes aren’t public, where the API answers its diff 404; a commit the visitor can't read shows as its SHA alone, unlinked, in that branch's Environment tab and on a run's page, and a link that reaches its page anyway, as the Jobs table's may, finds No public commit there rather than No commit.
 - **A page's tabs are files too.** A page whose views are tabs keeps them in a directory of its own name:
   `pages/org/settings/` holds Settings' General (`index.js`, at `/acme/settings`), Members, Roles, API keys,
@@ -303,7 +305,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 
 | Page | Follows | Woken by changes to |
 | --- | --- | --- |
-| Settings · Models | Model providers, models | `model_providers`, `models`, `agents`, `secrets` |
+| Settings · Models | Model providers, models | `model_providers`, the default model of `organizations`, `agents`, `secrets` |
 | Settings · Agents | Agents | `agents`, `grants` |
 | Settings · Members | Members; invitations and requests to join, for a viewer who manages members | `memberships`, `grants`, `invitations`, `join_requests` |
 | Settings · Roles | Roles, with how many hold each | `roles`, `grants` |

@@ -54,7 +54,7 @@ func (r *mutationResolver) UpdateAgent(ctx context.Context, organizationID strin
 	if err != nil {
 		return nil, err
 	}
-	c := agents.Change{Name: input.Name, Description: input.Description, Instructions: input.Instructions}
+	c := agents.Change{Name: input.Name, Username: input.Username, Description: input.Description, Instructions: input.Instructions}
 	if c.Cap, err = capOrClear(ctx, input.Cap); err != nil {
 		return nil, err
 	}
@@ -198,7 +198,7 @@ func (r *mutationResolver) SetModel(ctx context.Context, organizationID string, 
 	if err != nil {
 		return nil, err
 	}
-	version, err := providerVersion(ctx, expectedVersion)
+	version, err := agentVersion(ctx, expectedVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -206,13 +206,14 @@ func (r *mutationResolver) SetModel(ctx context.Context, organizationID string, 
 	if err != nil {
 		return nil, err
 	}
-	in, err := modelInput(ctx, input)
-	if err != nil {
-		return nil, err
+	if input.InputPrice != nil || input.OutputPrice != nil {
+		if err := catalogPrices(ctx, r.Agents, v.User, orgID, provider, model, input.InputPrice, input.OutputPrice); err != nil {
+			return nil, err
+		}
 	}
-	set, _, err := r.Agents.PutModel(ctx, v.User, orgID, provider, model, in, version)
+	set, err := r.Agents.SetDefaultModel(ctx, v.User, orgID, provider, model, input.Default != nil && *input.Default, agents.AtVersion(version))
 	if err != nil {
-		return nil, fail(ctx, err, "model", "setting the model")
+		return nil, fail(ctx, err, "model", "setting the default model")
 	}
 	return modelOf(set), nil
 }
@@ -227,14 +228,10 @@ func (r *mutationResolver) RemoveModel(ctx context.Context, organizationID strin
 	if err != nil {
 		return false, err
 	}
-	version, err := agentVersion(ctx, expectedVersion)
-	if err != nil {
-		return false, err
+	if _, err := r.Agents.ManagedModel(ctx, v.User, orgID, provider, model); err != nil {
+		return false, fail(ctx, err, "model", "reading the model")
 	}
-	if err := r.Agents.RemoveModel(ctx, v.User, orgID, provider, model, version); err != nil {
-		return false, fail(ctx, err, "model", "removing the model")
-	}
-	return true, nil
+	return false, refuse(ctx, conflict, "model.catalog_kept", "The installation's catalog keeps an organization's models: removing their provider removes them.")
 }
 
 // RecordTaskSpend is the resolver for the recordTaskSpend field.
@@ -251,7 +248,8 @@ func (r *mutationResolver) RecordTaskSpend(ctx context.Context, input TaskUsageI
 	if err != nil {
 		return nil, fail(ctx, err, "task", "recording the task's spend")
 	}
-	return &TaskSpend{SpentUsd: spend.Spent.String(), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
+	return &TaskSpend{SpentUsd: spend.Spent.String(), InputTokens: spend.InputTokens, CacheReadTokens: spend.CacheReadTokens,
+		CacheWriteTokens: spend.CacheWriteTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
 		Ended: spend.Ended}, nil
 }
 

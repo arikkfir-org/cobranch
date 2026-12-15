@@ -37,8 +37,9 @@ type Agents interface {
 	Transcript(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, after, limit int) ([]agents.Entry, error)
 	Append(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, e agents.Entry) (agents.Entry, bool, error)
 	Models(ctx context.Context, v agents.Viewer, orgID uuid.UUID) ([]agents.Model, error)
-	PutModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, in agents.ModelInput, version int64) (agents.Model, bool, error)
-	RemoveModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, version int64) error
+	Model(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string) (agents.Model, error)
+	ManagedModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string) (agents.Model, error)
+	SetDefaultModel(ctx context.Context, v agents.Viewer, orgID uuid.UUID, provider, name string, isDefault bool, match agents.ModelMatch) (agents.Model, error)
 	RecordSpend(ctx context.Context, v agents.Viewer, u agents.Usage) (agents.Spend, error)
 	Spend(ctx context.Context, v agents.Viewer, orgID uuid.UUID, since, until time.Time) (agents.Report, error)
 }
@@ -47,7 +48,7 @@ func agentPrincipal(p *agents.Principal) *PrincipalRef {
 	if p == nil {
 		return nil
 	}
-	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName, Username: optional(p.Username)}
 }
 
 // text is a pointer to s, or nil for empty.
@@ -67,7 +68,7 @@ func orEmpty(s *string) string {
 }
 
 func agent(a agents.Agent) *Agent {
-	out := &Agent{ID: a.ID.String(), OrganizationID: a.OrgID.String(), Name: a.Name, Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
+	out := &Agent{ID: a.ID.String(), OrganizationID: a.OrgID.String(), Name: a.Name, Username: text(a.Username), Description: a.Description, Instructions: a.Instructions, BuiltIn: a.BuiltIn,
 		CreatedBy: agentPrincipal(a.CreatedBy), CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(), Version: int(a.Version),
 		Grants: make([]*AgentGrant, 0, len(a.Grants))}
 	for _, g := range a.Grants {
@@ -138,7 +139,8 @@ func task(t agents.Task) *Task {
 		Title: t.Title, Instructions: t.Instructions, RepositoryID: idOf(t.RepoID), RepositorySlug: text(t.RepoSlug), BranchID: idOf(t.BranchID),
 		Branch: text(t.Branch), ThreadID: idOf(t.ThreadID), Sha: text(t.SHA), State: TaskState(strings.ToUpper(string(t.State))), Reason: t.Reason, Summary: t.Summary,
 		CancelledBy: agentPrincipal(t.CancelledBy), CreatedAt: t.CreatedAt.UTC(), Version: int(t.Version), SpentUsd: t.Spent.String(),
-		InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, Cap: optionalUSD(t.Cap), Private: t.Private}
+		InputTokens: t.InputTokens, CacheReadTokens: t.CacheReadTokens, CacheWriteTokens: t.CacheWriteTokens, OutputTokens: t.OutputTokens,
+		Cap: optionalUSD(t.Cap), Private: t.Private}
 	if t.RunNumber != 0 {
 		run := int(t.RunNumber)
 		out.Run = &run
@@ -180,7 +182,7 @@ func agentVersion(ctx context.Context, expectedVersion *int) (int64, error) {
 
 // agentInput is in as the domain takes it.
 func agentInput(ctx context.Context, in AgentInput) (agents.Input, error) {
-	out := agents.Input{Name: in.Name, Description: orEmpty(in.Description), Instructions: orEmpty(in.Instructions)}
+	out := agents.Input{Name: in.Name, Username: orEmpty(in.Username), Description: orEmpty(in.Description), Instructions: orEmpty(in.Instructions)}
 	for _, g := range in.Grants {
 		role, err := inputID(ctx, &g.RoleID, "role.invalid")
 		if err != nil {

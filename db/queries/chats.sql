@@ -83,7 +83,8 @@ ORDER BY seq LIMIT @lim;
 -- newest first, from the one before before names, or from the newest when it is null, with the display names of their
 -- starters and resolvers, and the commit each one's review reviewed.
 -- name: ChatThreads :many
-SELECT sqlc.embed(t), s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT sqlc.embed(t), s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = @org_id AND (t.branch_id = @subject_id::uuid OR t.issue_id = @subject_id::uuid OR t.conversation_id = @subject_id::uuid)
@@ -93,7 +94,8 @@ ORDER BY t.id DESC LIMIT @lim;
 -- ChatThreadsByID finds those of the chat threads of an organization's subject, a branch, an issue or a conversation,
 -- that ids name, with the display names of their starters and resolvers, and the commit each one's review reviewed.
 -- name: ChatThreadsByID :many
-SELECT sqlc.embed(t), s.display_name AS starter_name, rb.display_name AS resolver_name, rv.sha AS reviewed_sha
+SELECT sqlc.embed(t), s.display_name AS starter_name, s.username AS starter_username, rb.display_name AS resolver_name,
+    rb.username AS resolver_username, rv.sha AS reviewed_sha
 FROM chat_threads t LEFT JOIN principals s ON s.id = t.created_by LEFT JOIN principals rb ON rb.id = t.resolved_by
 LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = @org_id AND (t.branch_id = @subject_id::uuid OR t.issue_id = @subject_id::uuid OR t.conversation_id = @subject_id::uuid) AND t.id = ANY (@ids::uuid[]);
@@ -102,7 +104,8 @@ WHERE t.org_id = @org_id AND (t.branch_id = @subject_id::uuid OR t.issue_id = @s
 -- posted, with the display names of their authors and deleters, and the title and kind of the artifact each names.
 -- ChatTasks reads the tasks they came from and asked for, which visitors don't read.
 -- name: ChatMessagesOf :many
-SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT sqlc.embed(m), a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.thread_id = ANY (@thread_ids::uuid[])
@@ -111,7 +114,8 @@ ORDER BY m.thread_id, m.created_at, m.id;
 -- ChatMessagesByID finds the messages that ids name, with the display names of their authors and deleters, and the
 -- title and kind of the artifact each names, as ChatMessagesOf lists them.
 -- name: ChatMessagesByID :many
-SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT sqlc.embed(m), a.display_name AS author_name, a.username AS author_username, d.display_name AS deleter_name,
+    d.username AS deleter_username, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.id = ANY (@ids::uuid[]);
@@ -119,8 +123,8 @@ WHERE m.id = ANY (@ids::uuid[]);
 -- ChatTasks finds the tasks that ids name, as messages name those they came from and asked for: each one's number and
 -- agent, with the agent's name.
 -- name: ChatTasks :many
-SELECT t.id, t.number, t.agent_id, ag.name AS agent_name
-FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id
+SELECT t.id, t.number, t.agent_id, ag.name AS agent_name, agp.username AS agent_username
+FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id LEFT JOIN principals agp ON agp.id = t.agent_id
 WHERE t.id = ANY (@ids::uuid[]);
 
 -- InsertChatThread starts a thread of a branch's chat, in its repository, of an issue's or of a conversation, perhaps a

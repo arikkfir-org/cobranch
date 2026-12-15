@@ -12,7 +12,8 @@
   <meta name="color-scheme" content="light dark">
   <!-- The Back-office: where an installation's administrators run it, through the Admin API at the URL config.json
        names (docs/cobranch/designs/back-office). Its pages: the organizations (search, create one for a user, enter
-       one, set its own limits), the users and the installation's settings, its limits among them. Sign-in is the Auth server's, at the other URL config.json names, and returns here. The
+       one, set its own limits), the users, the identity providers, the ID token keys, the model catalog and the
+       installation's settings, its limits among them. Sign-in is the Auth server's, at the other URL config.json names, and returns here. The
        design system's tokens, typefaces and marks (docs/cobranch/designs/design-system), the Console's own files, which
        the image takes from it; their theme follows the system's. Caddy serves this page for every path, its root
        written in, and it routes on the path. -->
@@ -147,6 +148,9 @@
     .size { display: grid; grid-template-columns: 1fr auto; gap: var(--space-8); }
     .size select { width: auto; }
     tr.entering td { background: var(--color-bg-selected); }
+    table.facts th { width: 176px; }
+    table.counts th + th { width: 200px; }
+    .row .grow { flex: 1; }
   </style>
 </head>
 <body class="centered">
@@ -221,7 +225,7 @@
       render();
     }
     // route is the page's path under the Back-office's root: "" for its home, the organizations, "users", "providers",
-    // "id-tokens" or "settings".
+    // "id-tokens", "models" or "settings".
     const route = () => location.pathname.slice(base.length).replace(/\/$/, "");
     window.addEventListener("popstate", render);
     document.addEventListener("click", (e) => {
@@ -256,9 +260,9 @@
           h("div", { class: "buttons" }, h("a", { class: "button", href: config.consoleURL }, "Open the Console"), h("button", { class: "button", type: "button", onclick: signOut }, "Sign out")));
       }
       const page = route();
-      if (!["", "users", "providers", "id-tokens", "settings"].includes(page)) return go("/", true);
+      if (!["", "users", "providers", "id-tokens", "models", "settings"].includes(page)) return go("/", true);
       const pages = [["", "Organizations", "installation.manage"], ["users", "Users", "installation.users.manage"], ["providers", "Identity providers", "installation.manage"],
-        ["id-tokens", "ID tokens", "installation.manage"], ["settings", "Settings", "installation.manage"]].filter(([, , p]) => can(p));
+        ["id-tokens", "ID tokens", "installation.manage"], ["models", "Models", "installation.manage"], ["settings", "Settings", "installation.manage"]].filter(([, , p]) => can(p));
       if (!pages.some(([p]) => p === page)) return go("/" + pages[0][0], true);
       const bar = h("header", { class: "bar" }, h("a", { class: "brand", href: base, "data-nav": "" }, logo(), h("span", { class: "tag" }, "Back-office")),
         h("nav", {}, pages.map(([p, label]) => h("a", { href: base + p, "data-nav": "", class: p === page ? "current" : "" }, label))),
@@ -267,7 +271,7 @@
       const main = h("main", { class: "page" });
       document.body.className = "";
       app.replaceChildren(bar, main);
-      return ({ users: showUsers, providers: showProviders, "id-tokens": showIDTokenKeys, settings: showSettings }[page] || showOrganizations)(main);
+      return ({ users: showUsers, providers: showProviders, "id-tokens": showIDTokenKeys, models: showModels, settings: showSettings }[page] || showOrganizations)(main);
     }
 
     // showSignIn offers the installation's providers and, while seeding is on, its demo users; each returns here.
@@ -537,6 +541,63 @@
           h("p", {}, "Keys rotate by themselves. Rotate now only when a key may have leaked: it publishes a new key that signs at once and removes every other."),
           replaceAlert, start, confirm));
       api("GET", "/id-token-keys").then(({ data }) => show(data)).catch(fail(error));
+    }
+
+    // providerNames are the model providers' names as people write them, by Cobranch's name for each.
+    const providerNames = { anthropic: "Anthropic", deepseek: "DeepSeek", google: "Google", openai: "OpenAI", xai: "xAI" };
+
+    // showModels shows the installation's model catalog, read from LiteLLM's catalog file: where it syncs from, what
+    // it holds, its last failure and how many models of each provider it holds, and syncs it now.
+    function showModels(main) {
+      const notice = h("p", { class: "notice", hidden: true });
+      const error = h("p", { class: "alert", hidden: true });
+      const failure = h("p", { class: "alert", hidden: true });
+      const about = h("p", { class: "grow" });
+      const facts = h("tbody");
+      const body = h("tbody");
+      const total = (catalog) => catalog.providers.reduce((n, p) => n + p.listedCount + p.unlistedCount, 0);
+      const holds = (c) => !c.source ? "Nothing yet: the migrate Job seeds the catalog from its release's snapshot."
+        : c.source === "bundled" ? "This release's snapshot of LiteLLM's file, commit " + (c.liteLLMCommit || "").slice(0, 7) + ", as of " + whenExactly(c.syncedAt)
+        : c.source === c.url ? "LiteLLM's file as of " + whenExactly(c.syncedAt) : "The file at " + c.source + " as of " + whenExactly(c.syncedAt);
+      const fact = (key, value) => h("tr", {}, h("th", { scope: "row" }, key), h("td", {}, value));
+      const show = (c) => {
+        about.textContent = "Agents run on the models of this catalog, at what LiteLLM's catalog file says their tokens cost. " + (c.url
+          ? "Maintenance syncs it every hour; Sync now reads the file at once."
+          : "This installation syncs no catalog: its chart's models.catalog.url is empty, so the catalog stays on its release's snapshot.");
+        sync.hidden = !c.url;
+        facts.replaceChildren(...[c.url && fact("Syncs from", h("code", {}, c.url)), fact("Holds", holds(c))].filter(Boolean));
+        failure.textContent = c.failure ? "The last sync, on " + whenExactly(c.failedAt) + ", failed and changed nothing: " + c.failure : "";
+        failure.hidden = !c.failure;
+        body.replaceChildren(...(c.providers.length ? c.providers.map((p) => h("tr", {}, h("td", {}, providerNames[p.provider] || p.provider),
+          h("td", { class: "number" }, number(p.listedCount)), h("td", { class: "number" }, number(p.unlistedCount))))
+          : [h("tr", {}, h("td", { colspan: 3 }, h("p", {}, "The catalog holds no model yet.")))]));
+      };
+      const load = () => api("GET", "/model-catalog").then(({ data }) => show(data)).catch((err) => { error.textContent = err.message; error.hidden = false; });
+      const sync = h("button", { class: "button primary", type: "button", hidden: true, onclick: () => {
+        notice.hidden = true;
+        error.hidden = true;
+        sync.disabled = true;
+        sync.textContent = "Syncing…";
+        api("POST", "/model-catalog/sync").then(({ data }) => {
+          show(data);
+          notice.textContent = "Synced the catalog: it holds " + number(total(data)) + " models from LiteLLM's file as of " + whenExactly(data.syncedAt) + ".";
+          notice.hidden = false;
+        }).catch((err) => {
+          // A sync that failed recorded why, which the catalog's state shows.
+          if (err.code === "model_catalog.sync_failed") return load();
+          error.textContent = err.message;
+          error.hidden = false;
+        }).finally(() => {
+          sync.disabled = false;
+          sync.textContent = "Sync now";
+        });
+      } }, "Sync now");
+      main.append(h("h1", {}, "Models"),
+        h("section", { class: "panel" }, h("div", { class: "row" }, about, sync), notice, failure, error, h("table", { class: "facts" }, facts)),
+        h("section", { class: "panel" }, h("h3", {}, "Models by provider"),
+          h("table", { class: "counts" }, h("thead", {}, h("tr", {}, ["Provider", "Listed", "Dropped, kept for agents"].map((t) => h("th", {}, t)))), body),
+          h("p", { class: "muted" }, "A model LiteLLM's file drops stays, unlisted, while an agent runs on it, and goes once none does.")));
+      load();
     }
 
     // showSettings shows the installation's settings and changes those the chart's values leave to it, from the ones

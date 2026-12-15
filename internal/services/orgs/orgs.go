@@ -265,6 +265,8 @@ func ValidateAPIKey(in APIKeyInput) (APIKeyInput, error) {
 type Member struct {
 	UserID      uuid.UUID
 	DisplayName string
+	// Username is their username.
+	Username string
 	// Email is an email of theirs, a verified one first, for a viewer who manages the organization's members; empty
 	// for anyone else, and for a member who holds none.
 	Email    string
@@ -308,12 +310,13 @@ type JoinRequest struct {
 	// OrgSlug and OrgName name the organization, for the requester.
 	OrgSlug, OrgName string
 	UserID           uuid.UUID
-	// UserName is the requester's display name, for the managers.
-	UserName  string
-	Note      string
-	State     State
-	CreatedAt time.Time
-	ExpiresAt time.Time
+	// UserName is the requester's display name, and UserUsername their username, for the managers.
+	UserName     string
+	UserUsername string
+	Note         string
+	State        State
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
 }
 
 // The errors the domain answers; an adapter maps each to its status.

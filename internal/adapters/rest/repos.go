@@ -57,7 +57,7 @@ func summary(s repos.Summary) *RepositorySummary {
 
 func access(a repos.Access) RepositoryAccess {
 	return RepositoryAccess{PrincipalID: a.Principal.ID, Kind: RepositoryAccessKind(a.Principal.Kind), DisplayName: a.Principal.DisplayName,
-		Roles: mapAll(a.Roles, role), Grants: mapAll(a.Grants, repositoryGrant)}
+		Username: optional(a.Principal.Username), Roles: mapAll(a.Roles, role), Grants: mapAll(a.Grants, repositoryGrant)}
 }
 
 // repositoryGrant is a role that reaches a repository as the API answers it.

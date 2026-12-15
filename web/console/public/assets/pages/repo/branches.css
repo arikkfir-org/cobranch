@@ -23,7 +23,6 @@
 .branch-task { display: flex; align-items: center; gap: var(--space-12); }
 .branch-task-title { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-link); text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 a.branch-task-title:hover { text-decoration: underline; }
-.branch-task-agent { color: var(--color-fg-muted); white-space: nowrap; }
 .card-header a.card-meta { color: var(--color-fg-link); font: var(--text-body-small); text-decoration: none; }
 
 .fact-rows { margin: 0; padding: var(--space-4) 0; }
@@ -43,7 +42,6 @@ a.branch-task-title:hover { text-decoration: underline; }
 .branch-meta { color: var(--color-fg-muted); font: var(--text-body-small); }
 .branch-meta strong { color: var(--color-fg-default); font: var(--text-body-small-strong); }
 .branch-header .page-header-text { gap: var(--space-8); }
-.branch-meta .avatar { margin-right: var(--space-6); vertical-align: middle; }
 .branch-meta code { color: var(--color-fg-default); font: var(--text-code-small); }
 .branch-meta a { text-decoration: none; }
 .settings-error { margin: var(--space-4) 0 0; white-space: pre-wrap; font: var(--text-code-small); }
@@ -58,6 +56,12 @@ a.branch-task-title:hover { text-decoration: underline; }
 .check-row:last-child { border-bottom: 0; }
 .check-row-label { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); }
 .check-row-detail { color: var(--color-fg-muted); font: var(--text-body-small); text-align: right; }
+/* The people and agents reviewing a branch's head, its Reviewers card (Pattern/Reviewer row): the state icon in its
+   tone, the name, Required, how their review stands, muted, with the link to an agent's task, and an agent's button; a
+   row without a button stands as tall as one with it. */
+.reviewer-row { display: flex; align-items: center; gap: var(--space-12); min-height: calc(var(--size-control-sm) + 2 * var(--space-8)); padding: var(--space-8) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); }
+.reviewer-row:last-child { border-bottom: 0; }
+.reviewer-row-detail { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 .branch-menu { width: 240px; }
 .linked-issue { display: flex; align-items: center; gap: var(--space-8); color: var(--color-fg-default); font: var(--text-body-small); }
 .linked-issue > span:first-child { flex: 1; min-width: 0; }

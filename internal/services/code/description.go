@@ -136,11 +136,12 @@ func (s *Service) renderDescription(ctx context.Context, repoID uuid.UUID, d Bra
 	if s.markdown == nil || d.Markdown == "" {
 		return d, nil
 	}
-	org, repo, err := s.store.Slugs(ctx, repoID)
+	slugs, err := s.store.Slugs(ctx, repoID)
 	if err != nil {
 		return BranchDescription{}, fmt.Errorf("reading where the description is: %w", err)
 	}
-	if d.HTML, err = s.markdown.Render(ctx, []byte(d.Markdown), Document{Org: org, Repo: repo, Ref: ref, Commit: head}); err != nil {
+	doc := Document{Org: slugs.Org, Repo: slugs.Repo, Ref: ref, Commit: head, MentionOrgID: slugs.OrgID}
+	if d.HTML, err = s.markdown.Render(ctx, []byte(d.Markdown), doc); err != nil {
 		return BranchDescription{}, fmt.Errorf("rendering the description: %w", err)
 	}
 	return d, nil

@@ -179,14 +179,127 @@ paths:
     get:
       operationId: getMe
       summary: Who the request's credential signs in.
+      parameters:
+        - $ref: "#/components/parameters/ifNoneMatch"
       responses:
         "200":
           description: The user.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+        "304":
+          description: The user is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
         "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateMe
+      summary: >-
+        Changes the viewer's username, which frees their old one at once for anyone to take; 409 username.taken when
+        another person or an agent holds it. Only a person changes theirs here: an agent's changes with updateAgent,
+        and any other credential answers 403. The change names the user's ETag in If-Match, or * for whichever version
+        is there; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/ifMatchMe"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/UserPatch"
+      responses:
+        "200":
+          description: The user as they now are.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /usernames/{username}:
+    get:
+      operationId: checkUsername
+      summary: >-
+        Whether a person or an agent holds a username, without saying who, for a person picking one as they type it;
+        takes signing in. A username compares in lower case, so the answer names it in lower case; 400
+        username.invalid for one of the wrong shape, and username.reserved for one nobody is given.
+      parameters:
+        - name: username
+          in: path
+          required: true
+          description: The username to look for, in any case.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Whether it is taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UsernameCheck"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /principals/{username}:
+    get:
+      operationId: getPrincipal
+      summary: >-
+        Who holds a username, as its address in the Console shows them (/@username): a person or an agent, with the
+        organizations it belongs to that the viewer reads, by name; takes signing in. The viewer finds themselves, and
+        the people and agents of the organizations where they hold org.read; 404 principal.not_found for anyone else,
+        as for a username nobody holds, so nobody learns of a person or an agent outside their organizations.
+      parameters:
+        - name: username
+          in: path
+          required: true
+          description: The username, in any case.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: Who holds it.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "304":
+          description: Who holds it is still as If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -215,10 +328,10 @@ paths:
       summary: >-
         Records a call of the model of the task the request's task token works, as the model proxy of its pod reports
         it, and answers what the task spent so far; 403 for any other credential. Cobranch prices the call at the
-        organization's prices for that model of its agent's provider, or for its agent's model when the organization
-        has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its
-        cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended answers
-        409 task.ended.
+        installation's catalog's prices for that model of its agent's provider, or for its agent's model when the
+        catalog has none for that one, each kind of token at its own. A report that repeats a call's ID records
+        nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then
+        acts no more; a task that has ended answers 409 task.ended.
       requestBody:
         required: true
         content:
@@ -1819,6 +1932,165 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/reviewers:
+    get:
+      operationId: listReviewers
+      summary: The organization's reviewers, oldest first, each an agent of its own, the pushes it reviews and its instructions for them; takes org.read of the viewer's own, so a visitor gets 404. Each names the repositories it takes today among those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The reviewers.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewerList"
+        "304":
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createReviewer
+      summary: Adds a reviewer to the organization's settings, of one of its own agents, by its username in any case (400 reviewer.agent_invalid without one); takes org.manage. It reviews the pushes of every repository and branch its patterns take, touching a path its paths take, wherever it is, and a repository can't turn it off. Required, its agent's approval is required on every branch it reviews. The organization keeps any number, and one agent may be in any number of them.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewReviewer"
+      responses:
+        "201":
+          description: The reviewer.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The reviewer's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reviewer"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/reviewers/{reviewerID}:
+    get:
+      operationId: getReviewer
+      summary: One of the organization's reviewers; takes org.read of the viewer's own.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/reviewerID"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The reviewer.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reviewer"
+        "304":
+          description: The caller holds the reviewer as it is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateReviewer
+      summary: Changes one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none). Takes org.manage. The change names the reviewer's ETag in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/reviewerID"
+        - $ref: "#/components/parameters/ifMatchReviewer"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ReviewerPatch"
+      responses:
+        "200":
+          description: The reviewer as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reviewer"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteReviewer
+      summary: Removes one of the organization's reviewers; its agent stays. Takes org.manage. The deletion names the reviewer's ETag in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/reviewerID"
+        - $ref: "#/components/parameters/ifMatchReviewer"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/webhooks:
     get:
       operationId: listWebhooks
@@ -2866,10 +3138,12 @@ paths:
     get:
       operationId: listModels
       summary: >-
-        The organization's models, by provider and name, each with what it costs and the agents on it; each agent caps
-        its own tasks. Takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change
-        before it answers 304, so a client follows the models (one added, repriced, made the default or removed
-        elsewhere, or an agent put on one) by asking again with the answer's ETag.
+        The organization's models, by provider and name: the models of the installation's catalog of the providers it
+        connected, each with what its tokens cost and the agents on it, those the catalog no longer lists that its
+        agents run on included; each agent caps its own tasks. Takes org.read. With If-None-Match and wait, it waits
+        up to wait seconds for the list to change before it answers 304, so a client follows the models (a provider
+        connected, a default made, or an agent put on one elsewhere) by asking again with the answer's ETag; a sync of
+        the catalog shows within a minute.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"
@@ -2900,7 +3174,7 @@ paths:
   /orgs/{org}/models/{provider}/{model}:
     get:
       operationId: getModel
-      summary: One of the organization's models, with the agents on it; takes org.read.
+      summary: One of the organization's models, as listModels lists it, with the agents on it; takes org.read.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/provider"
@@ -2930,11 +3204,13 @@ paths:
     put:
       operationId: setModel
       summary: >-
-        Adds a model of a provider the organization added to its models, with what it costs, under If-None-Match: *;
-        or changes one of them, under If-Match. Takes org.manage. Making it the default, which a new agent starts on,
-        makes the one before it no longer so. A provider the organization hasn't added answers 400
-        model.provider_invalid, a price past $10000 per million tokens 400 model.price_invalid, and a request with
-        neither header 428.
+        Makes one of the organization's models its default, which a new agent starts on, in place of the one before
+        it, or leaves the organization with no default if it is the default and default is false or absent. Takes
+        org.manage. A model the catalog no longer lists, made the default, answers 400 model.unlisted, and one it lacks
+        404. The change names the model's ETag in If-Match; without it, the answer is 428. Adding a model and setting
+        its prices are deprecated, as the installation's catalog adds an organization's models with their prices: a
+        price in the body other than the catalog's answers 400 model.price_read_only, and an add (If-None-Match: *) 409
+        model.catalog_kept, or 412 for a model the organization has, each refusal announcing their end.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/provider"
@@ -2957,25 +3233,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Model"
-        "201":
-          description: The model, added.
-          headers:
-            ETag:
-              $ref: "#/components/headers/ETag"
-            Location:
-              $ref: "#/components/headers/Location"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Model"
         "400":
-          $ref: "#/components/responses/Problem"
+          description: The request is refused; a price other than the catalog's (model.price_read_only) announces the end of setting prices.
+          headers:
+            Deprecation:
+              description: When setting a model's prices or adding one was deprecated, as RFC 9745 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+            Sunset:
+              description: When they go, as RFC 8594 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "409":
+          description: The installation's catalog adds an organization's models (model.catalog_kept), with the end of adding them announced.
+          headers:
+            Deprecation:
+              description: When setting a model's prices or adding one was deprecated, as RFC 9745 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+            Sunset:
+              description: When they go, as RFC 8594 says; on model.price_read_only and model.catalog_kept.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "412":
           $ref: "#/components/responses/Problem"
         "428":
@@ -2984,17 +3277,17 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: removeModel
+      deprecated: true
       summary: >-
-        Removes one of the organization's models; takes org.manage. While agents run on it, the answer is 409
-        model.in_use. The removal names the model's ETag in If-Match; without it, the answer is 428.
+        Deprecated, as the installation's catalog, not the organization, keeps its models: it answers 409
+        model.catalog_kept, with the route's end announced. Removing a provider takes its models with it. Takes
+        org.manage.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/provider"
         - $ref: "#/components/parameters/modelName"
         - $ref: "#/components/parameters/ifMatchModel"
       responses:
-        "204":
-          description: Removed.
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -3002,11 +3295,20 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
-          $ref: "#/components/responses/Problem"
-        "412":
-          $ref: "#/components/responses/Problem"
-        "428":
-          $ref: "#/components/responses/Problem"
+          description: The catalog keeps the model, with the route's end announced.
+          headers:
+            Deprecation:
+              description: When the route was deprecated, as RFC 9745 says.
+              schema:
+                type: string
+            Sunset:
+              description: When the route goes, as RFC 8594 says.
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         default:
           $ref: "#/components/responses/Problem"
   /orgs/{org}/spend:
@@ -3095,7 +3397,8 @@ paths:
       summary: >-
         Makes an agent of the organization, a principal it owns, with its first grants; takes agents.create, and every
         permission of each grant where it applies. An agent makes no agents. A name another of the organization's own
-        agents has, in any case, answers 409 agent.name_taken; a repository's agent may share it.
+        agents has, in any case, answers 409 agent.name_taken; a repository's agent may share it. A username another
+        person or agent holds answers 409 username.taken.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -3160,9 +3463,10 @@ paths:
     patch:
       operationId: updateAgent
       summary: >-
-        Changes an agent's name, description, standing instructions or cap; takes being its creator, or
+        Changes an agent's name, username, description, standing instructions or cap; takes being its creator, or
         org.principals.manage, and changing its cap takes a person holding org.principals.manage (403 otherwise). A
-        repository's agent changes only in its main /cobranch.yaml: 409 agent.declared. The change names the agent's
+        repository's agent changes only in its main /cobranch.yaml: 409 agent.declared. A username another person or
+        agent holds answers 409 username.taken; the agent's old one is free at once. The change names the agent's
         ETag in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -3232,9 +3536,10 @@ paths:
     put:
       operationId: setAgentModel
       summary: >-
-        Puts an agent on a model of a provider the organization added, or on none with neither named; takes
-        org.principals.manage, and a person. A provider the organization hasn't added answers 400
-        agent.provider_invalid, and a repository's agent, which names its model in its main /cobranch.yaml, 409
+        Puts an agent on one of the organization's models, which the catalog lists, or on none with neither named; an
+        agent may stay on the model it runs on, listed or not. Takes org.principals.manage, and a person. A provider
+        the organization hasn't added answers 400 agent.provider_invalid, a model the catalog doesn't list 400
+        agent.model_unknown, and a repository's agent, which names its model in its main /cobranch.yaml, 409
         agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5638,6 +5943,40 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/reviewers:
+    get:
+      operationId: listRepositoryReviewers
+      summary: Every reviewer of the repository's pushes, of both levels, read-only here; takes repo.read of the viewer's own, so a visitor gets 403. First the organization's whose repositories take the repository, oldest first, each changed under /orgs/{org}/reviewers/{reviewerID}; then those its main /cobranch.yaml declares under reviewers, in the file's order, each naming its line there. A declared reviewer's agent is the organization's or the repository's own agent that holds the username it names; it is absent when none does, a person's username included. With If-None-Match and wait, it waits up to wait seconds for the organization's reviewers to change before it answers 304.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The repository's reviewers.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryReviewerList"
+        "304":
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/webhooks:
     get:
       operationId: listRepositoryWebhooks
@@ -6917,15 +7256,23 @@ paths:
     post:
       operationId: requestReview
       summary: >-
-        Asks the organization's AI reviewer for another review of the branch's head; takes repo.push. It cancels the
-        branch's open review task and queues a new one, which starts even for a head pushed from outside the
-        organization. Main's pushes are never reviewed, and a branch that main's /cobranch-review.yaml leaves out answers
-        409 review.off; a reviewer without a model answers 409 reviewer.no_model, and a suspended one 409
-        reviewer.suspended.
+        Asks one of the agents reviewing the branch's head, by its username in any case, for another review of it;
+        takes repo.push. It cancels that agent's open review task of the branch and queues a new one, which starts even
+        for a head pushed from outside the organization. A request without a body or a username asks the only agent
+        reviewing the head. A username no agent of the repository's or its organization's holds answers 404
+        agent.not_found, an agent none of whose reviewers takes the head, or a
+        request without a name for a head no agent reviews, 409 review.off, and a request without a name for a head that
+        more than one agent reviews 400 review.agent_required. Main's pushes are never reviewed.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewRequest"
       responses:
         "202":
           description: The review, queued; Location names its task.
@@ -6938,7 +7285,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AIReview"
+                $ref: "#/components/schemas/ReviewTask"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "403":
@@ -10630,6 +10979,12 @@ components:
       description: The ETag of the label the change was made from; a change made meanwhile is refused with 412.
       schema:
         type: string
+    ifMatchMe:
+      name: If-Match
+      in: header
+      description: The ETag of the user the change was made from, or their version alone, quoted, or * for whichever is there; a change made meanwhile is refused with 412.
+      schema:
+        type: string
     ifMatchPreferences:
       name: If-Match
       in: header
@@ -10668,6 +11023,14 @@ components:
       x-go-name: Name
       schema:
         type: string
+    reviewerID:
+      name: reviewerID
+      in: path
+      required: true
+      description: One of the organization's reviewers, by ID.
+      schema:
+        type: string
+        format: uuid
     webhookID:
       name: webhookID
       in: path
@@ -10758,6 +11121,12 @@ components:
       name: If-Match
       in: header
       description: The ETag of the secret the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+      schema:
+        type: string
+    ifMatchReviewer:
+      name: If-Match
+      in: header
+      description: The ETag of the reviewer the change was made from, which refuses with 412 one changed meanwhile; * names whichever is there.
       schema:
         type: string
     ifMatchWebhook:
@@ -10964,6 +11333,15 @@ components:
       description: The ETag of the provider the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
       schema:
         type: string
+    ifNoneMatchModel:
+      name: If-None-Match
+      in: header
+      deprecated: true
+      description: >-
+        *, to add a model, which the installation's catalog now does: deprecated, it answers 409 model.catalog_kept,
+        or 412 for one of the organization's models.
+      schema:
+        type: string
     ifNoneMatchModelProvider:
       name: If-None-Match
       in: header
@@ -10981,12 +11359,6 @@ components:
       name: If-Match
       in: header
       description: The ETag of the model the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
-      schema:
-        type: string
-    ifNoneMatchModel:
-      name: If-None-Match
-      in: header
-      description: "*, to add a model the organization hasn't added: one it has refuses with 412."
       schema:
         type: string
     ifMatchTask:
@@ -11039,7 +11411,7 @@ components:
         page:
           type: string
           description: The Console's page.
-          enum: [sign-in, home, welcome, authorize, settings, help, help.components, connect, organization, organization.members,
+          enum: [sign-in, home, welcome, authorize, settings, help, help.components, connect, person, organization, organization.members,
             organization.roles, organization.api-keys, organization.settings, organization.new-repository, organization.issues,
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
             organization.secrets, organization.webhooks, organization.publication, organization.usage, organization.artifacts, repository.code, repository.file,
@@ -11130,14 +11502,21 @@ components:
           description: The exponent, base64url.
     User:
       type: object
-      description: A person, a principal of kind user.
-      required: [id, displayName, emails, permissions]
+      description: A person, a principal of kind user, or whoever else the credential signs in as.
+      required: [id, displayName, emails, permissions, version]
       properties:
         id:
           type: string
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other credential.
+        version:
+          type: integer
+          format: int64
+          description: Counts the user's changes from 1. Their ETag is this number and a digest of how they read, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
         emails:
           type: array
           description: The emails the user holds; the sign-up's verified one today, several later.
@@ -11148,6 +11527,24 @@ components:
           description: The permissions the user holds at the installation, such as orgs.create.
           items:
             type: string
+    UserPatch:
+      type: object
+      description: What changes about the viewer; a field left out keeps its value.
+      properties:
+        username:
+          type: string
+          description: 1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower case, which no other person or agent holds and isn't reserved.
+    UsernameCheck:
+      type: object
+      description: Whether a username is taken.
+      required: [username, taken]
+      properties:
+        username:
+          type: string
+          description: The username as it compares, in lower case.
+        taken:
+          type: boolean
+          description: Whether a person or an agent holds it, the caller included.
     Theme:
       type: string
       description: The colours the Console draws in; system follows the operating system's.
@@ -11526,6 +11923,9 @@ components:
           enum: [user, api_key, job, agent]
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         roles:
           type: array
           description: The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach.
@@ -11746,6 +12146,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         kind:
           type: string
           description: The principal's kind, such as user, agent, job, api_key or target; empty once it is gone.
@@ -11865,6 +12268,13 @@ components:
           $ref: "#/components/schemas/ArchivePolicy"
         aiReview:
           $ref: "#/components/schemas/AIReview"
+        reviewTasks:
+          type: array
+          description: >-
+            The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, and
+            left out of main, whose pushes are never reviewed, and for a visitor, who reads no agent's work.
+          items:
+            $ref: "#/components/schemas/ReviewTask"
         manualJobs:
           type: array
           items:
@@ -11930,9 +12340,10 @@ components:
           description: The refusal, or why the holder could not merge; left out otherwise.
     AIReview:
       type: object
+      deprecated: true
       description: >-
-        The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has
-        none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
+        Deprecated, and always left out: Cobranch has no built-in reviewer, and a branch's reviewTasks list the review
+        task of each agent reviewing its head. Was the AI reviewer's latest task for a branch's head.
       required: [taskNumber, state]
       properties:
         taskNumber:
@@ -11949,6 +12360,38 @@ components:
         reason:
           type: string
           description: Why it waits, failed or was cancelled; left out otherwise.
+    ReviewTask:
+      type: object
+      description: >-
+        An agent's latest review task for a branch's head, an agent task of kind review, queued as a reviewer taking
+        the head names the agent, or as a member asked it for another review. Its review, once it submits one, is among
+        the head's.
+      required: [agent, taskNumber, state]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Principal"
+        taskNumber:
+          type: integer
+          format: int64
+          description: The task's number among its organization's tasks.
+        state:
+          type: string
+          description: >-
+            waiting, for a member to ask for it, when the head was pushed from outside the organization; queued;
+            running; succeeded, with its review submitted; failed, without one, for its reason, such as an agent
+            without a model or without repo.read and reviews.submit on the repository; cancelled, superseded by a newer
+            push, the branch's deletion or a request for another review.
+          enum: [waiting, queued, running, succeeded, failed, cancelled]
+        reason:
+          type: string
+          description: Why it waits, failed or was cancelled; left out otherwise.
+    ReviewRequest:
+      type: object
+      description: Which agent reviews a branch's head again.
+      properties:
+        agent:
+          type: string
+          description: The agent's username, in any case; left out, the only agent reviewing the head.
     BranchIssue:
       type: object
       description: >-
@@ -12196,10 +12639,10 @@ components:
       type: string
       description: >-
         Where a branch stands as a request to merge into its base, the first that holds: processing while the push
-        worker hasn't worked out its last push, a required annotation on its head is pending or in progress, or the AI
-        reviewer's task for its head is open where the base requires its approval or its approvals fall short;
-        blocked when it has commits to merge and a requirement holds them back; empty when it has none; merged when a
-        merge took its head into its base; ready otherwise.
+        worker hasn't worked out its last push, a required annotation on its head is pending or in progress, a required
+        agent's review task for its head is open, or any review task for its head is while its approvals fall short;
+        blocked when it has commits to merge and a requirement holds them back, a required person's approval among
+        them; empty when it has none; merged when a merge took its head into its base; ready otherwise.
       enum: [processing, blocked, empty, merged, ready]
     BranchCheck:
       type: object
@@ -12210,14 +12653,27 @@ components:
           type: string
           description: >-
             annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to
-            merge; approvals, approvals of its head, people's besides its author's and its pusher's, and the AI
-            reviewer's; changes_requested,
-            a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of
-            its head; up_to_date, its base's tip in it.
-          enum: [annotation, linear_history, approvals, changes_requested, ai, up_to_date]
+            merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its
+            pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names
+            their username under reviews.reviewers or as a required reviewer of the organization's takes the head;
+            up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them
+            only until its status is worked out again.
+          enum: [annotation, linear_history, approvals, reviewer, changes_requested, ai, up_to_date]
         name:
           type: string
-          description: The required annotation's name, for annotation; the reviewer's display name, for changes_requested.
+          description: The required annotation's name, for annotation; the username, as required, for reviewer.
+        principalID:
+          type: string
+          format: uuid
+          description: For reviewer, the person or agent who holds the username; left out when nobody does, or when an agent of another organization does.
+        reviewerKind:
+          type: string
+          description: For reviewer, whether principalID is a person (user) or an agent; left out with it.
+          enum: [user, agent]
+        agentID:
+          type: string
+          format: uuid
+          description: For reviewer, principalID again when it is an agent's; left out for a person.
         status:
           $ref: "#/components/schemas/AnnotationStatus"
         count:
@@ -12226,25 +12682,38 @@ components:
         required:
           type: integer
           description: For approvals, how many the base requires.
+        reviewerState:
+          $ref: "#/components/schemas/ReviewerCheckState"
+          description: >-
+            For reviewer, how the agent's approval stands; for approvals that fall short, the state of an open review
+            task of the head (waiting, queued or running), which keeps the branch Processing.
         aiState:
           $ref: "#/components/schemas/AICheckState"
-          description: >-
-            For ai, how the AI reviewer's approval stands; for approvals that fall short, its open review task of the
-            head (waiting, queued or running), which keeps the branch Processing.
+          deprecated: true
+          description: Deprecated, and always left out, as kind ai is.
         reason:
           type: string
-          description: For ai, why the AI reviewer's task for the head failed or was cancelled.
+          description: >-
+            For reviewer, why they can't approve the head (cannot_approve): they wrote or pushed this head, are
+            suspended, or lack reviews.submit on the repository; or why the agent's task for the head failed or was
+            cancelled.
         met:
           type: boolean
-    AICheckState:
+    ReviewerCheckState:
       type: string
       description: >-
-        For ai, how the AI reviewer's approval of the head stands: waiting, queued or running, its review task for the
-        head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved,
-        its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its
-        task for the head, with the reason; no_model, suspended or off, the reviewer reviewing none of the branch's
-        pushes, for want of a model, suspended, or left out by main's /cobranch-review.yaml; missing, an organization
-        without its reviewer.
+        For reviewer, how a required person's or agent's approval of the head stands: waiting, queued or running, an
+        agent's review task for the head, which keeps the branch Processing; approved, the one that meets it;
+        changes_requested or not_approved, their latest review of the head; unreviewed, neither a task nor a review of
+        the head, which for a person blocks the branch until they review it; failed or cancelled, an agent's task for
+        the head, with the reason; not_reviewing, none of the agent's reviewers takes the branch's head; missing,
+        nobody holds the username; cannot_approve, they can't approve the head, with the reason.
+      enum: [waiting, queued, running, approved, changes_requested, not_approved, unreviewed, failed, cancelled, not_reviewing, missing, cannot_approve]
+    AICheckState:
+      type: string
+      deprecated: true
+      description: >-
+        Deprecated: how the built-in reviewer's approval stood for kind ai, which Cobranch works out no more.
       enum: [waiting, queued, running, approved, changes_requested, not_approved, unreviewed, failed, cancelled, no_model, suspended, off, missing]
     MergeRequirements:
       type: object
@@ -12264,18 +12733,25 @@ components:
     ReviewRequirements:
       type: object
       description: >-
-        The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review
-        requesting changes, at least approvals latest reviews approving it, people's besides its author's and its
-        pusher's, and the AI reviewer's, and, when requiresAIReview is true, the AI reviewer's latest review approving
-        it.
-      required: [approvals, requiresAIReview]
+        The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest
+        reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest
+        review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block
+        requires one approval, and reviewers alone none beyond theirs.
+      required: [approvals, reviewers, requiresAIReview]
       properties:
         approvals:
           type: integer
           minimum: 0
           maximum: 10
+        reviewers:
+          type: array
+          description: The people and agents whose own approval is required, by their usernames as main's /cobranch.yaml writes them; at most 20.
+          items:
+            type: string
         requiresAIReview:
           type: boolean
+          deprecated: true
+          description: "Deprecated, and always false: Cobranch has no built-in reviewer."
     Commit:
       type: object
       description: A commit a push brought, as the push recorded it. A branch's commit leaves it out while the branch's head is no commit a push recorded.
@@ -12653,13 +13129,52 @@ components:
           type: string
     Principal:
       type: object
-      description: Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+      description: Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
       required: [id, displayName]
       properties:
         id:
           type: string
           format: uuid
         displayName:
+          type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
+    Profile:
+      type: object
+      description: A person or an agent as a username's address shows them (getPrincipal).
+      required: [id, kind, username, displayName, organizations]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [user, agent]
+          description: A person (user) or an agent.
+        username:
+          type: string
+          description: The username, in lower case.
+        displayName:
+          type: string
+        organizations:
+          type: array
+          description: >-
+            The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the
+            one an agent works for. Empty only for the viewer's own address, when they belong to none.
+          items:
+            $ref: "#/components/schemas/ProfileOrganization"
+    ProfileOrganization:
+      type: object
+      description: An organization a profile's person or agent belongs to.
+      required: [id, slug, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
           type: string
     Push:
       type: object
@@ -13654,7 +14169,7 @@ components:
     Review:
       type: object
       description: A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
-      required: [id, sha, state, body, html, byPerson, submittedAt]
+      required: [id, sha, state, body, html, byPerson, reviewerKind, submittedAt]
       properties:
         id:
           type: string
@@ -13676,7 +14191,13 @@ components:
           $ref: "#/components/schemas/Principal"
         byPerson:
           type: boolean
-          description: Whether its reviewer is a person, whose approvals count towards a branch's required approvals; of agents', only the AI reviewer's do, and API keys' don't.
+          description: Whether its reviewer is a person.
+        reviewerKind:
+          type: string
+          description: >-
+            Its reviewer's kind, such as user, agent, api_key or job; empty once they are gone. Approvals by people,
+            agents and API keys count towards a branch's required approvals, besides its head's author's and pusher's;
+            jobs' don't.
         submittedAt:
           type: string
           format: date-time
@@ -13777,6 +14298,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         email:
           type: string
           description: An email of theirs, a verified one first; only to a viewer with org.members.manage, and absent for anyone else.
@@ -14668,6 +15192,208 @@ components:
         as the text, which a receiver that starts an agent with a text, such as a Claude scheduled task's API trigger,
         takes as it is.
       enum: [event, text]
+    Reviewer:
+      type: object
+      description: >-
+        One of the organization's reviewers: an agent of its own, whether that agent's approval is required wherever it
+        reviews, the pushes it reviews and its instructions for them. Its patterns are read as jobs' branches are: * within
+        a segment, ** across them, ? one character, and a pattern that starts with ! excludes what the rest of it
+        matches; a list of exclusions alone starts from every name.
+      required: [id, agent, required, repositories, branches, paths, instructions, include, maxDiffLines, takes, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        agent:
+          $ref: "#/components/schemas/Principal"
+        required:
+          type: boolean
+          description: Whether its agent's approval is required on every branch it reviews, as if each of those repositories named the agent under requires.reviews.reviewers.
+        repositories:
+          type: array
+          description: The repositories it reviews, by patterns of their slugs.
+          items:
+            type: string
+        branches:
+          type: array
+          description: The branches it reviews the pushes of, by patterns of their names; main too.
+          items:
+            type: string
+        paths:
+          type: array
+          description: The files it reads, by patterns of their paths from the root; it reviews a push whose branch's change against main touches one.
+          items:
+            type: string
+        instructions:
+          type: string
+          description: What it adds to its agent's own instructions for these reviews.
+        include:
+          type: array
+          description: Main's files it reads as instructions, by their paths from the root or their patterns.
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+          description: The most changed lines a review reads; a larger change gets a Neutral review that says so.
+        takes:
+          type: array
+          description: The slugs of the organization's live repositories its repositories take today, among those the viewer reads.
+          items:
+            type: string
+        version:
+          type: integer
+          format: int64
+          description: Its version, which every change bumps and its ETag carries.
+        createdByID:
+          type: string
+          format: uuid
+          description: Who added it; absent once they are gone.
+        createdAt:
+          type: string
+          format: date-time
+        updatedByID:
+          type: string
+          format: uuid
+          description: Who last changed it; absent once they are gone.
+        updatedAt:
+          type: string
+          format: date-time
+    ReviewerList:
+      type: object
+      required: [reviewers]
+      properties:
+        reviewers:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reviewer"
+    NewReviewer:
+      type: object
+      description: What makes one of the organization's reviewers; a list left out takes everything, and include left out is none.
+      required: [agent]
+      properties:
+        agent:
+          type: string
+          description: One of the organization's own agents, by its username in any case.
+        required:
+          type: boolean
+          description: Whether its agent's approval is required wherever it reviews; false when left out.
+        repositories:
+          type: array
+          description: At most 100 distinct patterns of repositories' slugs.
+          items:
+            type: string
+        branches:
+          type: array
+          description: At most 100 distinct patterns of branches' names.
+          items:
+            type: string
+        paths:
+          type: array
+          description: At most 100 distinct patterns of paths from the root.
+          items:
+            type: string
+        instructions:
+          type: string
+          description: At most 20000 characters.
+        include:
+          type: array
+          description: At most 20 distinct paths of main's files, or their patterns, read as instructions, at most 256 KiB in all.
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+          description: 1 to 20000; 5000 when left out.
+    ReviewerPatch:
+      type: object
+      description: What changes about one of the organization's reviewers; a field left out keeps its value.
+      properties:
+        agent:
+          type: string
+          description: One of the organization's own agents, by its username in any case.
+        required:
+          type: boolean
+          description: Whether its agent's approval is required wherever it reviews.
+        repositories:
+          type: [array, "null"]
+          description: At most 100 distinct patterns of repositories' slugs; null for every repository.
+          items:
+            type: string
+        branches:
+          type: [array, "null"]
+          description: At most 100 distinct patterns of branches' names; null for every branch.
+          items:
+            type: string
+        paths:
+          type: [array, "null"]
+          description: At most 100 distinct patterns of paths from the root; null for every path.
+          items:
+            type: string
+        instructions:
+          type: string
+          description: At most 20000 characters.
+        include:
+          type: [array, "null"]
+          description: At most 20 distinct paths of main's files, or their patterns; null for none.
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+          description: 1 to 20000.
+    ReviewerLevel:
+      type: string
+      description: Where a reviewer is defined; organization, in the organization's settings; repository, in the repository's main /cobranch.yaml.
+      enum: [organization, repository]
+    RepositoryReviewer:
+      type: object
+      description: A reviewer of a repository's pushes, of either level.
+      required: [level, agentName, required, branches, paths, instructions, include, maxDiffLines]
+      properties:
+        level:
+          $ref: "#/components/schemas/ReviewerLevel"
+        agentName:
+          type: string
+          description: The agent's username as the reviewer names it.
+        agent:
+          $ref: "#/components/schemas/Principal"
+        required:
+          type: boolean
+          description: Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone.
+        reviewerID:
+          type: string
+          format: uuid
+          description: An organization's reviewer's ID, where it changes.
+        line:
+          type: integer
+          description: The line of a repository's reviewer in main's /cobranch.yaml.
+        repositories:
+          type: array
+          description: An organization's reviewer's patterns of repositories' slugs.
+          items:
+            type: string
+        branches:
+          type: array
+          items:
+            type: string
+        paths:
+          type: array
+          items:
+            type: string
+        instructions:
+          type: string
+        include:
+          type: array
+          items:
+            type: string
+        maxDiffLines:
+          type: integer
+    RepositoryReviewerList:
+      type: object
+      required: [reviewers]
+      properties:
+        reviewers:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryReviewer"
     Webhook:
       type: object
       description: >-
@@ -15092,6 +15818,9 @@ components:
           enum: [user, api_key, job, agent, target, mirror]
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
     ArtifactKind:
       type: string
       description: What an artifact is for, which picks its icon and its filter, never its format.
@@ -15341,6 +16070,9 @@ components:
           enum: [user, api_key, job, agent]
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide, a person's or an agent's; absent for any other principal and for one that holds none.
         role:
           $ref: "#/components/schemas/ArtifactRole"
     ArtifactShare:
@@ -15405,6 +16137,9 @@ components:
           format: uuid
         userName:
           type: string
+        userUsername:
+          type: string
+          description: The requester's username; absent for one who holds none.
         note:
           type: string
         createdAt:
@@ -15847,6 +16582,12 @@ components:
           description: Its principal's ID.
         name:
           type: string
+        username:
+          type: string
+          description: >-
+            The username that names it installation-wide, a repository's agent's being its name in main's
+            /cobranch.yaml; absent for a repository's agent whose name another person or agent held first, which
+            doesn't resolve until the file renames it, and for a retired one.
         description:
           type: string
         instructions:
@@ -15944,6 +16685,12 @@ components:
         name:
           type: string
           description: 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
+        username:
+          type: string
+          description: >-
+            1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower
+            case, which no other person or agent holds and isn't reserved. Left out, it is the name shaped to fit, or
+            that after the organization's slug when taken, numbered when that is taken too.
         description:
           type: string
           description: At most 1000 characters.
@@ -15962,6 +16709,9 @@ components:
         name:
           type: string
           description: 1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it.
+        username:
+          type: string
+          description: As a new agent's, which no other person or agent holds.
         description:
           type: string
           description: At most 1000 characters.
@@ -16022,43 +16772,78 @@ components:
     Model:
       type: object
       description: >-
-        One of an organization's models, of a provider it added, which its agents may run on: what the organization
-        pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend
-        is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as
-        3.00.
-      required: [provider, name, inputPrice, outputPrice, default, agents, createdAt, updatedAt, version]
+        One of an organization's models: a model of the installation's catalog, of a provider the organization
+        connected, which its agents may run on while the catalog lists it. Its prices, which the catalog keeps from
+        LiteLLM's, are what a million tokens of each kind cost in a call short of its long-call tiers, outside its
+        provider's off-peak hours; Cobranch prices each call of it by kind of token, those tiers and hours included.
+        What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after
+        the point, such as 3.00.
+      required: [provider, name, inputPrice, cacheReadPrice, cacheWritePrice, outputPrice, listed, default, agents, createdAt, updatedAt, version]
       properties:
         provider:
           type: string
         name:
           type: string
-          description: The model's name, as its provider gives it.
+          description: The model's name, as its provider's API takes it.
         inputPrice:
           type: string
-          description: What a million tokens it reads cost, such as 3.00.
+          description: What a million fresh tokens it reads cost, such as 3.00.
+        cacheReadPrice:
+          type: string
+          description: What a million tokens it reads from its provider's cache cost, such as 0.30; fresh input's where the catalog names none.
+        cacheWritePrice:
+          type: string
+          description: >-
+            What a million tokens it writes to its provider's cache, for its default few minutes, cost, such as 3.75;
+            fresh input's where the catalog names none.
         outputPrice:
           type: string
           description: What a million tokens it writes cost, such as 15.00.
+        maxInputTokens:
+          type: integer
+          format: int64
+          description: The most tokens a call of it reads; absent when the catalog doesn't say.
+        maxOutputTokens:
+          type: integer
+          format: int64
+          description: The most tokens a call of it writes; absent when the catalog doesn't say.
+        deprecationDate:
+          type: string
+          format: date
+          description: The day its provider retires it; absent when the catalog names none.
+        listed:
+          type: boolean
+          description: >-
+            Whether the catalog's source still lists it. One it no longer does shows while the organization's agents
+            run on it, at its last prices, and no agent newly picks it.
         default:
           type: boolean
-          description: Whether a new agent starts on it; the organization has at most one.
+          description: Whether a new agent starts on it; the organization has at most one, which the catalog lists.
         agents:
           type: array
-          description: The agents that run on it, by name.
+          description: The organization's agents that run on it, by name.
           items:
             $ref: "#/components/schemas/Principal"
         createdBy:
           $ref: "#/components/schemas/Principal"
+          deprecated: true
+          description: Deprecated, and always left out, as the catalog, not a person, adds a model.
         createdAt:
           type: string
           format: date-time
+          deprecated: true
+          description: Deprecated, and the same as updatedAt, as the catalog, not a person, adds a model.
         updatedAt:
           type: string
           format: date-time
+          description: When the catalog last changed it.
         version:
           type: integer
           format: int64
-          description: Counts its changes from 1. Its ETag is this number and a digest of how it reads, which its agents' names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
+          description: >-
+            Counts the changes of the catalog's row from 1. Its ETag is this number and a digest of how it reads, which
+            the organization's default and its agents' names shape too, in quotes; If-Match names it, or this number
+            alone in quotes, to refuse a change made from another version of the catalog's row.
     ModelList:
       type: object
       required: [models]
@@ -16070,18 +16855,23 @@ components:
             $ref: "#/components/schemas/Model"
     ModelInput:
       type: object
-      description: What a model costs and whether it is the default; it replaces what the model had.
-      required: [inputPrice, outputPrice]
+      description: Whether a model is the organization's default; it replaces what the model had.
       properties:
-        inputPrice:
-          type: string
-          description: What a million tokens it reads cost, $0 to $10000, such as 3.00.
-        outputPrice:
-          type: string
-          description: What a million tokens it writes cost, $0 to $10000, such as 15.00.
         default:
           type: boolean
           description: Whether a new agent starts on it; absent for not.
+        inputPrice:
+          type: string
+          deprecated: true
+          description: >-
+            Deprecated: the installation's catalog sets a model's prices. Accepted while it is the catalog's input
+            price, refused otherwise, 400 model.price_read_only.
+        outputPrice:
+          type: string
+          deprecated: true
+          description: >-
+            Deprecated: the installation's catalog sets a model's prices. Accepted while it is the catalog's output
+            price, refused otherwise, 400 model.price_read_only.
     ModelProviderInput:
       type: object
       description: The secret a provider's API key is in.
@@ -16131,7 +16921,7 @@ components:
     Task:
       type: object
       description: A task of one of the organization's agents, which the organization numbers.
-      required: [id, number, agent, kind, title, instructions, state, reason, summary, spentUSD, inputTokens, outputTokens, createdAt, version]
+      required: [id, number, agent, kind, title, instructions, state, reason, summary, spentUSD, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, createdAt, version]
       properties:
         id:
           type: string
@@ -16206,11 +16996,19 @@ components:
           format: date-time
         spentUSD:
           type: string
-          description: What it spent so far, at its organization's prices, in US dollars such as 0.42.
+          description: What it spent so far, at the catalog's prices, in US dollars such as 0.42.
         inputTokens:
           type: integer
           format: int64
-          description: The tokens its model read so far.
+          description: The tokens its model read so far, those read from or written to its provider's cache included.
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens its model read from its provider's cache.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens its model wrote to its provider's cache.
         outputTokens:
           type: integer
           format: int64
@@ -16282,22 +17080,53 @@ components:
         inputTokens:
           type: integer
           format: int64
-          description: The tokens the model read, 0 to 100000000.
+          description: The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included.
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens the model read from its provider's cache; 0 when absent.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: >-
+            Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens;
+            0 when absent.
+        cacheWrite1hTokens:
+          type: integer
+          format: int64
+          description: Those of its cache writes kept for an hour, which some providers price apart; 0 when absent.
         outputTokens:
           type: integer
           format: int64
-          description: The tokens the model wrote, 0 to 100000000.
+          description: The tokens the model wrote, 0 to 100000000, its reasoning included.
+        reasoningTokens:
+          type: integer
+          format: int64
+          description: Those of its output tokens the model spent reasoning; 0 when absent.
+        costUSD:
+          type: string
+          description: >-
+            What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs
+            that rather than its tokens at their prices.
     TaskSpend:
       type: object
       description: What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
-      required: [spentUSD, inputTokens, outputTokens, ended]
+      required: [spentUSD, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, ended]
       properties:
         spentUSD:
           type: string
-          description: In US dollars, at its organization's prices, such as 0.42.
+          description: In US dollars, at the catalog's prices, such as 0.42.
         inputTokens:
           type: integer
           format: int64
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens read from its provider's cache.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens written to its provider's cache.
         outputTokens:
           type: integer
           format: int64
@@ -16333,7 +17162,7 @@ components:
             $ref: "#/components/schemas/AgentSpend"
         models:
           type: array
-          description: Every model of the organization, and every other model its tasks' calls asked in the month, by provider and name.
+          description: Every model the organization's agents run on, and every other model its tasks' calls asked in the month, by provider and name.
           items:
             $ref: "#/components/schemas/ModelSpend"
     AgentSpend:
@@ -16385,7 +17214,7 @@ components:
     ModelSpend:
       type: object
       description: What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote.
-      required: [provider, model, tasks, inputTokens, outputTokens, spentUSD]
+      required: [provider, model, tasks, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, spentUSD]
       properties:
         provider:
           type: string
@@ -16397,6 +17226,15 @@ components:
         inputTokens:
           type: integer
           format: int64
+          description: The tokens it read, those read from or written to its provider's cache included.
+        cacheReadTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens read from its provider's cache.
+        cacheWriteTokens:
+          type: integer
+          format: int64
+          description: Those of its input tokens written to its provider's cache.
         outputTokens:
           type: integer
           format: int64

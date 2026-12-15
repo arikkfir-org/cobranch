@@ -1,0 +1,114 @@
+# The reviewers of an organization and of its repositories: agents that review pushes, each picking them by repository,
+# branch and path patterns and anti-patterns, with instructions of its own
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/review-agents.md).
+
+extend type Organization {
+  "The organization's reviewers, oldest first; takes org.read of the viewer's own."
+  reviewers: [Reviewer!]!
+}
+
+extend type Repository {
+  "Every reviewer of the repository's pushes, read-only here: the organization's whose repositories take it, oldest first, then those its main /cobranch.yaml declares under reviewers, in the file's order. Takes repo.read of the viewer's own."
+  reviewers: [RepositoryReviewer!]!
+}
+
+extend type Mutation {
+  "Adds a reviewer to the organization's settings, of one of its own agents by its username in any case (BAD_USER_INPUT, reviewer.agent_invalid without one); takes org.manage. It reviews wherever its patterns say, and a repository can't turn it off."
+  createReviewer(organizationID: ID!, input: NewReviewer!): Reviewer!
+  "Changes one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none). Takes org.manage. With expectedVersion, a reviewer at another version is refused (CONFLICT, precondition.failed)."
+  updateReviewer(organizationID: ID!, id: ID!, input: ReviewerPatch!, expectedVersion: Int): Reviewer!
+  "Removes one of the organization's reviewers, and answers true; its agent stays. Takes org.manage. With expectedVersion, a reviewer at another version is refused (CONFLICT, precondition.failed)."
+  deleteReviewer(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
+}
+
+"One of the organization's reviewers: an agent of its own, whether its approval is required wherever it reviews, the pushes it reviews and its instructions for them. Its patterns read as jobs' branches do: * within a segment, ** across them, ? one character, and a pattern that starts with ! excludes; a list of exclusions alone starts from every name."
+type Reviewer {
+  id: ID!
+  agent: PrincipalRef!
+  "Whether its agent's approval is required on every branch it reviews."
+  required: Boolean!
+  "Patterns of the repositories' slugs it reviews."
+  repositories: [String!]!
+  "Patterns of the branches' names it reviews the pushes of; main too."
+  branches: [String!]!
+  "Patterns of the paths it reads; it reviews a push whose branch's change against main touches one."
+  paths: [String!]!
+  "What it adds to its agent's own instructions for these reviews."
+  instructions: String!
+  "Main's files it reads as instructions, by path or pattern."
+  include: [String!]!
+  "The most changed lines a review reads."
+  maxDiffLines: Int!
+  "The slugs of the organization's live repositories its repositories take today, among those the viewer reads."
+  takes: [String!]!
+  "Counts its changes from 1."
+  version: Int!
+  "Who added it; null once they are gone."
+  createdByID: ID
+  createdAt: Time!
+  "Who last changed it; null once they are gone."
+  updatedByID: ID
+  updatedAt: Time!
+}
+
+"Where a reviewer is defined."
+enum ReviewerLevel {
+  "In the organization's settings."
+  ORGANIZATION
+  "In the repository's main /cobranch.yaml."
+  REPOSITORY
+}
+
+"A reviewer of a repository's pushes, of either level."
+type RepositoryReviewer {
+  level: ReviewerLevel!
+  "The agent's username as the reviewer names it."
+  agentName: String!
+  "The organization's or the repository's own agent that holds the username; null when none does, a person's username included."
+  agent: PrincipalRef
+  "Whether its agent's approval is required on the branches it reviews; an organization's reviewer's alone."
+  required: Boolean!
+  "An organization's reviewer's ID, where it changes; null for a repository's."
+  reviewerID: ID
+  "A repository's reviewer's line in main's /cobranch.yaml; null for an organization's."
+  line: Int
+  "An organization's reviewer's patterns of repositories' slugs; null for a repository's."
+  repositories: [String!]
+  branches: [String!]!
+  paths: [String!]!
+  instructions: String!
+  include: [String!]!
+  maxDiffLines: Int!
+}
+
+"What makes one of the organization's reviewers; a list left out takes everything, and include left out is none."
+input NewReviewer {
+  "One of the organization's own agents, by its username in any case."
+  agent: String!
+  "False without one."
+  required: Boolean
+  "At most 100 distinct patterns."
+  repositories: [String!]
+  "At most 100 distinct patterns."
+  branches: [String!]
+  "At most 100 distinct patterns."
+  paths: [String!]
+  "At most 20000 characters."
+  instructions: String
+  "At most 20 distinct paths or patterns, 256 KiB in all."
+  include: [String!]
+  "1 to 20000; 5000 without one."
+  maxDiffLines: Int
+}
+
+"What changes about one of the organization's reviewers; a field left out keeps its value, and a list set to null takes everything again (include, none)."
+input ReviewerPatch {
+  agent: String
+  required: Boolean
+  repositories: [String!]
+  branches: [String!]
+  paths: [String!]
+  instructions: String
+  include: [String!]
+  maxDiffLines: Int
+}

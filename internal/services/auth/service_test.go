@@ -194,6 +194,49 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+// TestCompleteWelcomes sends a new person who signed in from the Console's home to its welcome page, which asks for
+// their username, and anyone else back where they came from.
+func TestCompleteWelcomes(t *testing.T) {
+	known := &auth.SignUp{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: "Alice"},
+		Identity: auth.Identity{Issuer: alice.Issuer, Subject: alice.Subject}}
+	tests := []struct {
+		name       string
+		existing   *auth.SignUp
+		returnPath string
+		want       string
+	}{
+		{name: "a sign-up from the home", returnPath: "/", want: auth.WelcomePath},
+		{name: "a sign-up from the home with a query", returnPath: "/?tab=open", want: auth.WelcomePath},
+		{name: "a sign-up from the home with a fragment", returnPath: "/#top", want: auth.WelcomePath},
+		{name: "a sign-up from a page", returnPath: "/orgs/acme", want: "/orgs/acme"},
+		{name: "a sign-up from another site", returnPath: "https://elsewhere.example.com/", want: auth.WelcomePath},
+		{name: "a known person from the home", existing: known, returnPath: "/", want: "/"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s, store, _ := newService(auth.Settings{SignUp: auth.PolicyAnyone}, alice)
+			if tt.existing != nil {
+				signUp := *tt.existing
+				signUp.Identity.UserID = signUp.Principal.ID
+				if err := store.SignUp(context.Background(), signUp); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b, err := s.Begin(context.Background(), "google", tt.returnPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.Complete(context.Background(), "good", stateOf(t, b.RedirectURL), b.BrowserToken, auth.Client{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.ReturnPath != tt.want {
+				t.Errorf("Complete() returns to %q, want %q", got.ReturnPath, tt.want)
+			}
+		})
+	}
+}
+
 // TestCompleteAdopts signs Alice up as the login-less user a push made for her commits' email, once her provider
 // verifies it, so those commits are hers at once; an unverified email gets a new user and leaves the login-less one.
 func TestCompleteAdopts(t *testing.T) {

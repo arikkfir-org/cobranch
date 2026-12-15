@@ -317,7 +317,8 @@ func (s *Service) rendered(ctx context.Context, issue Issue) (Issue, error) {
 	if s.markdown == nil || issue.Description == "" {
 		return issue, nil
 	}
-	html, err := s.markdown.Render(ctx, []byte(issue.Description), code.Document{Org: issue.OrgSlug, Path: "issues/" + issue.Identifier()})
+	html, err := s.markdown.Render(ctx, []byte(issue.Description), code.Document{Org: issue.OrgSlug, Path: "issues/" + issue.Identifier(),
+		MentionOrgID: issue.OrgID})
 	if err != nil {
 		return Issue{}, fmt.Errorf("rendering the description of %s: %w", issue.Identifier(), err)
 	}

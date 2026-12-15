@@ -20,6 +20,7 @@ import (
 	genai "go.opentelemetry.io/otel/semconv/v1.41.0"
 	"go.opentelemetry.io/otel/trace"
 
+	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/harness"
 )
 
@@ -118,9 +119,20 @@ type adapter interface {
 // answerMeta is what a provider's answer says beside the turn: the model that answered, the tokens it took in and gave
 // out, and why the provider stopped the turn for its content, when it did.
 type answerMeta struct {
-	model         string
-	input, output int
-	blockReason   string
+	model       string
+	tokens      agents.Usage
+	blockReason string
+}
+
+// clamped is u with each kind of token at most the tokens it is part of and none below 0, as a provider's answer that
+// counts them otherwise still holds.
+func clamped(u agents.Usage) agents.Usage {
+	u.InputTokens, u.OutputTokens = max(u.InputTokens, 0), max(u.OutputTokens, 0)
+	u.CacheReadTokens = min(max(u.CacheReadTokens, 0), u.InputTokens)
+	u.CacheWriteTokens = min(max(u.CacheWriteTokens, 0), u.InputTokens-u.CacheReadTokens)
+	u.CacheWrite1hTokens = min(max(u.CacheWrite1hTokens, 0), u.CacheWriteTokens)
+	u.ReasoningTokens = min(max(u.ReasoningTokens, 0), u.OutputTokens)
+	return u
 }
 
 // genAIProviders are the providers as OpenTelemetry's GenAI conventions name them.
@@ -147,7 +159,7 @@ func (m model) Next(ctx context.Context, r harness.Request) (harness.Turn, error
 		genai.GenAIRequestMaxTokens(m.settings.MaxTokens)))
 	defer span.End()
 	t, meta, err := m.chat(ctx, r)
-	span.SetAttributes(genai.GenAIUsageInputTokens(meta.input), genai.GenAIUsageOutputTokens(meta.output))
+	span.SetAttributes(genai.GenAIUsageInputTokens(int(meta.tokens.InputTokens)), genai.GenAIUsageOutputTokens(int(meta.tokens.OutputTokens)))
 	if meta.model != "" {
 		span.SetAttributes(genai.GenAIResponseModel(meta.model))
 	}

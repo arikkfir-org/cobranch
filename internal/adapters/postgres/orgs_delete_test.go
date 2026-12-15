@@ -408,7 +408,7 @@ func (f *deliveryFixture) checkNothingStarts(t *testing.T, preview code.Environm
 	}{
 		{"Redeliver", func() error { _, err := f.c.Redeliver(ctx, f.max, repo, preview.ID); return err }},
 		{"RerunRun", func() error { _, err := f.c.RerunRun(ctx, f.max, repo, main); return err }},
-		{"RequestReview", func() error { _, err := f.c.RequestReview(ctx, f.max, repo, "feature/login"); return err }},
+		{"RequestReview", func() error { _, err := f.c.RequestReview(ctx, f.max, repo, "feature/login", "Critic"); return err }},
 	} {
 		if err := c.start(); !errors.Is(err, repos.ErrNotFound) {
 			t.Errorf("%s() = %v, want %v", c.name, err, repos.ErrNotFound)

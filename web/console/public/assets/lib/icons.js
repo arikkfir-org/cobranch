@@ -61,6 +61,7 @@ const iconPaths = {
   "server": '<rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>',
   "sparkles": '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/>',
   "user": '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+  "at-sign": '<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/>',
   "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   "globe": '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
   "info": '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
@@ -103,13 +104,10 @@ export function badgeOf(table, value) {
   return h("span", { class: "badge tone-" + s.tone }, icon(s.icon), s.word);
 }
 
-// initials are up to two letters of a person's name, as their avatar shows them.
-const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-
-// avatar is a principal's avatar (B's Avatar): a person's initials in a circle, or an agent's sparkles in a violet
-// square; size is 20 (the default), 24, 32 or 40. Its name shows on hover.
+// avatar is a principal's avatar (B's Avatar): a person's glyph in a circle, or an agent's bot in a violet square,
+// until people have pictures and agents images; size is 20 (the default), 24, 32 or 40. Its name shows on hover.
 export const avatar = (name, agent, size = 20) => h("span", { class: "avatar" + (agent ? " avatar-agent" : "") + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: name },
-  agent ? icon("sparkles") : initials(name));
+  icon(agent ? "bot" : "user"));
 // machineAvatar is a machine's avatar, the ink square with a cog: a principal Cobranch can't tell for a person or an
 // agent, such as the CI system an annotation came from, or a job; glyph swaps the cog, as key-round does for an API key.
 export const machineAvatar = (name, size = 20, glyph = "cog") => h("span", { class: "avatar avatar-machine" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: name }, icon(glyph));
@@ -117,15 +115,7 @@ export const machineAvatar = (name, size = 20, glyph = "cog") => h("span", { cla
 // a person's otherwise, or machine's when it is neither, as a key's.
 export const principalAvatar = (p, size = 20, machine = false) => agents.has(p.id) ? avatar(p.displayName, true, size)
   : machine ? machineAvatar(p.displayName, size) : avatar(p.displayName, false, size);
-// actorAvatar is the avatar of whoever did something, by its kind: a person's initials, an agent's mark, or a machine's
-// glyph (a job's cog, an API key's key, any other's server).
-export function actorAvatar(actor) {
-  if (actor.kind === "agent") return avatar(actor.displayName, true);
-  if (actor.kind === "user" || !actor.kind) return avatar(actor.displayName || "?");
-  return h("span", { class: "avatar avatar-machine", "aria-hidden": "true", title: actor.displayName },
-    icon({ job: "cog", api_key: "key-round" }[actor.kind] || "server"));
-}
 // authorAvatar is a commit author's or committer's avatar: their user's, or the dashed one of an author no account
 // holds.
 export const authorAvatar = (person, size = 20) => person.principal ? principalAvatar(person.principal, size)
-  : h("span", { class: "avatar avatar-unclaimed" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: person.name }, initials(person.name));
+  : h("span", { class: "avatar avatar-unclaimed" + (size !== 20 ? " avatar-" + size : ""), "aria-hidden": "true", title: person.name }, icon("user"));

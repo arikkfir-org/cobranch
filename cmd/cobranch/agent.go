@@ -26,7 +26,7 @@ import (
 const restTimeout = time.Minute
 
 // runAgent works the task its token names until the task ends: the harness in the task's pod, which the controller
-// starts, fitted to the AI reviewer's review tasks. It exits cleanly once the task ends or Cobranch refuses its token, and fails on what a restart may get past,
+// starts, fitted to review tasks. It exits cleanly once the task ends or Cobranch refuses its token, and fails on what a restart may get past,
 // for the controller to start the pod again.
 func runAgent(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "agent", buildinfo.Version())

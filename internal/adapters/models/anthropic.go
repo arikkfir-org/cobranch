@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/harness"
 )
 
@@ -58,10 +59,26 @@ type anthropicResponse struct {
 	Model      string           `json:"model"`
 	Content    []anthropicBlock `json:"content"`
 	StopReason string           `json:"stop_reason"`
-	Usage      struct {
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
-	} `json:"usage"`
+	Usage      anthropicUsage   `json:"usage"`
+}
+
+// anthropicUsage is what an answer of the Messages API says its turn read and wrote: the input it read fresh, from the
+// cache and to it apart, with the writes that stay an hour among those to the cache.
+type anthropicUsage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	CacheCreation            struct {
+		Ephemeral1hInputTokens int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
+	OutputTokens int64 `json:"output_tokens"`
+}
+
+// tokens are the turn's tokens by kind, all the input it read counted together, its thinking among its output.
+func (u anthropicUsage) tokens() agents.Usage {
+	return clamped(agents.Usage{InputTokens: u.InputTokens + u.CacheCreationInputTokens + u.CacheReadInputTokens,
+		CacheReadTokens: u.CacheReadInputTokens, CacheWriteTokens: u.CacheCreationInputTokens,
+		CacheWrite1hTokens: u.CacheCreation.Ephemeral1hInputTokens, OutputTokens: u.OutputTokens})
 }
 
 // chat asks the model for its next turn (adapter).
@@ -79,7 +96,7 @@ func (a anthropic) chat(ctx context.Context, r harness.Request) (harness.Turn, a
 	if err := a.post(ctx, a.url+"/v1/messages", headers, req, &resp); err != nil {
 		return harness.Turn{}, answerMeta{}, err
 	}
-	meta := answerMeta{model: resp.Model, input: resp.Usage.InputTokens, output: resp.Usage.OutputTokens}
+	meta := answerMeta{model: resp.Model, tokens: resp.Usage.tokens()}
 	if resp.StopReason == "refusal" {
 		meta.blockReason = resp.StopReason
 	}

@@ -331,12 +331,12 @@ func (s *Store) signsIn(id uuid.UUID) bool {
 	return false
 }
 
-// SignUp records a new user, or gives a login-less one the identity and verifies their email.
+// SignUp records a new user at version 1, or gives a login-less one the identity and verifies their email.
 func (s *Store) SignUp(_ context.Context, up auth.SignUp) error {
 	if s.Fail != nil {
 		return s.Fail
 	}
-	u := auth.User{Principal: up.Principal, CreatedAt: up.Identity.LastSignInAt}
+	u := auth.User{Principal: up.Principal, CreatedAt: up.Identity.LastSignInAt, Version: 1}
 	if up.Adopt {
 		u.CreatedAt = s.Users[up.Principal.ID].CreatedAt
 	}
@@ -347,6 +347,51 @@ func (s *Store) SignUp(_ context.Context, up auth.SignUp) error {
 	s.Identities[up.Identity.Issuer+"|"+up.Identity.Subject] = up.Identity
 	s.Grants[up.Principal.ID] = up.Grants
 	return nil
+}
+
+// SetUsername gives user userID username, as the real store does: auth.ErrUsernameTaken when another user or principal
+// holds it, auth.ErrChanged when version is neither auth.AnyVersion nor theirs.
+func (s *Store) SetUsername(_ context.Context, userID uuid.UUID, version int64, username string) (auth.User, error) {
+	if s.Fail != nil {
+		return auth.User{}, s.Fail
+	}
+	u, ok := s.Users[userID]
+	if !ok {
+		return auth.User{}, auth.ErrNotFound
+	}
+	if version != auth.AnyVersion && version != u.Version {
+		return auth.User{}, auth.ErrChanged
+	}
+	if holderID := s.holder(username); holderID != uuid.Nil && holderID != userID {
+		return auth.User{}, auth.ErrUsernameTaken
+	}
+	u.Username = username
+	u.Version++
+	s.Users[userID] = u
+	return u, nil
+}
+
+// UsernameTaken reports whether a user or principal holds username.
+func (s *Store) UsernameTaken(_ context.Context, username string) (bool, error) {
+	if s.Fail != nil {
+		return false, s.Fail
+	}
+	return s.holder(username) != uuid.Nil, nil
+}
+
+// holder is the user or principal holding username, or uuid.Nil.
+func (s *Store) holder(username string) uuid.UUID {
+	for id, u := range s.Users {
+		if u.Username == username {
+			return id
+		}
+	}
+	for id, p := range s.Principals {
+		if p.Username == username {
+			return id
+		}
+	}
+	return uuid.Nil
 }
 
 // SignIn records a sign-in, as the real store does: the admin grant from the list comes or goes.

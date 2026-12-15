@@ -25,12 +25,12 @@ func TestSubmitReviewMutation(t *testing.T) {
 	submit := func(sha, input string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
 			return `mutation { submitReview(repositoryID: "` + f.website.ID.String() + `", sha: "` + sha + `", input: ` + input +
-				`) { sha state body reviewer { displayName } byPerson } }`
+				`) { sha state body reviewer { displayName } byPerson reviewerKind } }`
 		}
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a Developer approves", viewer: maxHolding(auth.RoleDeveloper), document: submit(shaOf("c"), `{state: APPROVED, body: "Looks good"}`),
-			want: []string{`"submitReview":{"sha":"` + shaOf("c") + `","state":"APPROVED","body":"Looks good","reviewer":{"displayName":"Max"},"byPerson":true}`}},
+			want: []string{`"submitReview":{"sha":"` + shaOf("c") + `","state":"APPROVED","body":"Looks good","reviewer":{"displayName":"Max"},"byPerson":true,"reviewerKind":"user"}`}},
 		{name: "an approval with its state alone", viewer: maxHolding(auth.RoleDeveloper), document: submit(shaOf("c"), `{state: APPROVED}`),
 			want: []string{`"state":"APPROVED","body":""`}},
 		{name: "a comment that says nothing", viewer: maxHolding(auth.RoleDeveloper), document: submit(shaOf("c"), `{state: NEUTRAL}`),

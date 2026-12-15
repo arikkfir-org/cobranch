@@ -23,8 +23,8 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
-| Components | 60 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 115 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
+| Screens | 138 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -34,7 +34,7 @@ Seven rules decide every screen; when a design breaks one, the design changes, n
    the primary action is blue. Other colour is reserved for meaning, so it stands out when it appears.
 2. **Status is an icon, a word and a colour.** Never colour alone: a badge reads correctly in grayscale, to colour-blind
    users and in a screen reader.
-3. **Violet means AI.** Agents, AI reviews and agent work use violet and the sparkles icon, and nothing else does. A
+3. **Violet means AI.** Agents, their reviews and agent work use violet and the sparkles icon, and nothing else does. A
    person can always tell what a machine did.
 4. **Shape tells who acted.** People are circles; agents, jobs, keys and apps are rounded squares; a commit author not
    yet linked to a user is a dashed circle.
@@ -233,6 +233,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 | Approved | `badge-check` |
 | Changes requested | `circle-alert` |
 | Agent, AI | `sparkles` |
+| A person's, an agent's avatar | `user`, `bot` |
 | Job, key, app | `cog`, `key-round` |
 | Chat | `message-square` |
 | Delivery, environment | `globe` |
@@ -241,7 +242,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 
 ## Components
 
-The Components page holds 60 components built only from the tokens above; screens are assembled from their instances,
+The Components page holds 63 components built only from the tokens above; screens are assembled from their instances,
 so a fix to a component reaches every screen. In the Console each maps to one class named after it (`Badge/Quiet` is
 `.badge-quiet`), in `components.css`, and a page composes those classes and styles no component of its own; the app
 shell's components (App/\*, Nav item, Nav/Sub item, Chat message and Brand/Credit) are drawn around every page by
@@ -268,7 +269,9 @@ plan.
 | Badge/Review | Approved, Changes requested, Neutral | None | `.badge` with a `.tone-*` class |
 | Badge/Quiet | Tone: Neutral, Info, Success, Warning, Danger, AI | Label: a dot and a word, for lists | `.badge-quiet` with a `.tone-*` class |
 | Tag | Tone: Neutral, Info, Success, Warning, Danger, AI | Label, icon | `.tag` with a `.tone-*` class |
-| Avatar | Kind: User, Unclaimed, Agent, Machine × Size: 20, 24, 32, 40 | Initials (people), glyph (machines) | `.avatar`, `.avatar-unclaimed`, `.avatar-agent`, `.avatar-machine`, `.avatar-24`, `.avatar-32`, `.avatar-40` |
+| Avatar | Kind: User, Unclaimed, Agent, Machine × Size: 20, 24, 32, 40 | None: the person glyph (people, unclaimed authors), the bot glyph (agents), until profile pictures and agent images exist; a glyph (machines) | `.avatar`, `.avatar-unclaimed`, `.avatar-agent`, `.avatar-machine`, `.avatar-24`, `.avatar-32`, `.avatar-40` |
+| Principal | Kind: Person, Agent × State: Default, Hover | A person or an agent wherever one is shown: Avatar 20 and the name in Body/Small Strong, underlined on hover, the whole a link to its page (an agent's, or a person's at their username's address, `/@username`) that opens its Principal card on hover or focus. A mention in text is the same Principal, drawn where `@username` was written. Inside a sentence it stands for the name; where a layout shows only an avatar (blame, run and annotation rows, a branch row's author), that avatar opens the card | `.principal`, `.principal-name` (`principal()`, `principalParts()` and `principalFace()` in `lib/principal.js`) |
+| Principal card | Kind: Person, Agent | A popover 8px below the Principal, 280 wide: Avatar 40, the name in Body/Medium Strong over the @username, what it is (Person; Agent of the organization or of a repository) and an agent's description | `.principal-card` on an `.app-popover` |
 | Card, Page header | Card: Tone Default, Success, Danger | Title, meta, action (a button, or a link such as View all), body; description, actions | `.card` (`.card-success`, `.card-danger`), `.page-header` |
 | Dialog | None | Title, body, secondary action | `.dialog` on a `dialog` |
 | Banner | Tone: Info, Success, Warning, Danger | Title, message, action, dismiss | `.banner` with `.banner-info`, `.banner-success`, `.banner-warning` or `.banner-danger` |
@@ -290,6 +293,7 @@ plan.
 | Activity/Event | None | Who did what, and when | `.event-row` |
 | Activity/Item | None | Whoever did it as Avatar 20 of any kind, the sentence, which wraps, and how long ago | `.activity-item` in an `.activity-list` |
 | Pattern/Agent row | Status: Working (Info), Watching (AI), Idle (Neutral) | Name, what it does now, which wraps; Avatar Agent 24 and the status Tag nested | `.agent-row` in a `.list` |
+| Pattern/Reviewer row | Show action | A person or an agent reviewing a branch's head: its state icon in its tone (circle-pause Neutral waiting for a member to start an agent's task, clock Neutral queued, loader-circle Info reviewing, circle-check Success approved, circle-alert Warning changes requested, message-square Neutral commented, circle-x Danger failed or cancelled, a required agent with no task of the head yet or a required person who hasn't reviewed it, or one who can't approve it, with why), the person or agent as a Principal (a required person's username for their name), a Neutral Tag Required for one whose approval the branch's base requires, their state or verdict on the head in muted Body/Small with the link to an agent's task, and, for an agent only, a Small Ghost Review again (Start review while it waits, or before it has a task) for a member who may push; at least as tall as a row with its button | `.reviewer-row` in a `.list` (`.principal`, `.reviewer-row-detail`) |
 | Run/Step row, Log/Line | Step row: Status Successful, Failed, Running, Not started, Unknown (a step of a run kept before runs kept their steps' states), Definition; State Default, Selected | A step's status icon, name and how long it ran; a log line's time since its step started, and its text, coloured and emphasised as its ANSI codes say in status colours | `.step-row` (`.step-row-name`, `.step-row-time`, `.step-row-quiet`) in a `.card`; `.log` of `.log-line` (`.log-time`, `.log-text`), `.log-note` |
 | Swatch | State: Default, Chosen | A label's colour as the Tag it gives, padded inside 1px of transparent border; Chosen ringed 2px in border/focus, its Tag with the check | `.swatches` of `.swatch` (a radio and its `.tag`), `.is-chosen` |
 | Meter | Kind Full, Share; Tone Default, Warning (from 80%), Danger (at the cap) | Label, value | `.meter` (`.meter-head`, `.meter-label`, `.meter-value`, `.meter-track`), `.meter-share`, `.meter-bar`; `.meter-warning`, `.meter-danger` |
@@ -322,14 +326,15 @@ by default, and the quiet variant, a dot and a word, in lists.
 | Review | Changes requested | `circle-alert` | warning |
 | Review | Neutral | `message-square` | neutral |
 
-Merged is ink rather than a colour: it is final, not a state anyone has to act on. A review that requests changes blocks
-its branch, so the branch reads Blocked (danger) while the review itself reads Changes requested (warning). A blocked
+Merged is ink rather than a colour: it is final, not a state anyone has to act on. A required reviewer's review that
+requests changes blocks its branch, so the branch reads Blocked (danger) while the review itself reads Changes requested
+(warning); anyone else's is advice, which the branch view lists without blocking. A blocked
 branch always says why in the first line of its view, then lists each merge requirement with its own icon, so nobody
 has to open the annotations to find the cause.
 
-**A review that requests changes blocks its branch, and the branch says why**
+**A required reviewer's request for changes blocks its branch, and the branch says why**
 
-![A review that requests changes blocks its branch, and the branch says why](design-system/blocked.svg)
+![A required reviewer's request for changes blocks its branch, and the branch says why](design-system/blocked.svg)
 
 How a branch's status is computed is the [product design's](product.md#branches).
 
@@ -339,24 +344,27 @@ Every actor in Cobranch is a principal, and its avatar's shape and colour say wh
 
 | Kind | Shape | Fill | Content | Example |
 | --- | --- | --- | --- | --- |
-| User | Circle | `avatar/user` (light gray) | Initials | Arik Kfir, AK |
-| Unclaimed | Dashed circle | None, `fg/subtle` outline | Initials from the commit | A commit author whose email no user has claimed |
-| Agent | Rounded square (`radius/lg`) | `avatar/agent` (violet) | `sparkles` | Builder, Reviewer |
+| User | Circle | `avatar/user` (light gray) | `user`, until people have profile pictures | Arik Kfir |
+| Unclaimed | Dashed circle | None, `fg/subtle` outline | `user` | A commit author whose email no user has claimed |
+| Agent | Rounded square (`radius/lg`) | `avatar/agent` (violet) | `bot`, until agents have images | Builder, Reviewer |
 | Machine | Rounded square | `avatar/machine` (dark gray) | `cog`, or `key-round` for a key | Jobs, deploy keys, apps |
 
 Sizes are 20 (inline in text and properties), 24 (reviews, participants), 32 (chat, members) and 40 (cover, profile).
+
+Every person and agent the Console shows is a Principal: its avatar and its name, the whole a link to its page, and hovering or focusing it opens its Principal card with its username and what it is. A machine (a job, an API key) shows the same way without a link or a card.
 Agents also carry an AI tag ("Agent", with `sparkles`) next to their name in chat and reviews, so the shape is never the
 only cue.
 
 ## Screens
 
-One hundred and fifteen screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and thirty-eight screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
 | Screen | Shows |
 | --- | --- |
 | [Sign in](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=12-2) | Google, GitHub and SSO, or email; a link to sign up |
+| [Sign up: username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120683) | Step 1 of 2: keep the username sign-up made of the email, or pick another, checked as it is typed; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120745) mode beside it |
 | [Sign up: organization](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=12-79) | Step 2 of 2: create an organization or ask to join one |
 | [Authorize](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93429) | The consent page an app, such as Claude, sends a person to: the app, where it is from and sends them back to, who it acts as, what it may do and where; Deny or Allow |
 | [Authorize · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94319) | The same in the dark theme |
@@ -391,6 +399,11 @@ Researcher waits for a task.
 | [Branch · Empty · Auto-merge on](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=460-106420) | An Empty branch whose auto-merge is still on: the Nothing to merge card keeps the auto-merge row, with Turn off; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=460-106763) mode beside it |
 | [Branch · Merged automatically](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-99290) | A branch its auto-merge merged: "Merged into main automatically, for" its holder under its name, and the Merged card saying so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=446-100794) mode beside it |
 | [Branch · Archived · Merged automatically](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=452-107513) | An archived branch its auto-merge merged: "Merged into main automatically, for" its holder under its name, in place of who merged it; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=452-107783) mode beside it |
+| [Branch · Review agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=469-109716) | The Reviewers card after Annotations: a Reviewer row for each agent's latest review task of the head, how it stands with its task, Required for one the base requires, and Review again; the merge card names the approvals and each required reviewer's approval, and shows a non-required reviewer's Changes requested as advice (message-square, "Advice: not a required reviewer"); Blocked here by a required reviewer's Changes requested; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=469-110600) mode beside it |
+| [Branch · Review agents · Not reviewing](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=469-111456) | A required reviewer none of whose reviewers takes the branch's push: its row in the merge card says it doesn't review this branch, and the branch stays Blocked |
+| [Branch · Waits for a required reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=454-104665) | A Processing branch whose required reviewer is reviewing its head: "Processing: security reviewing", its approval's row with its task, and the Reviewers card with one agent queued and one waiting for a member, with Start review; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=454-105326) mode beside it |
+| [Branch · Waits for a required person](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=482-111545) | A Blocked branch whose base requires a person by username who hasn't reviewed its head: "Blocked: dana hasn’t reviewed it", their row in the merge card, and their Reviewer row in the Reviewers card, Required and with no button, beside the agents'; required reviewers named by their usernames; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=482-112211) mode beside it |
+| [Branch · Chat · Mentions](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=504-119343) | Mentions in the branch's chat as Principals, and the @ menu typing `@` opens above the composer: Agents, then People, each its avatar, name and @username, the first marked; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120494) one too |
 | [Branch · Files changed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-14230) | Its files listed, then each file's change with the chat's threads under their lines; a thread with replies, a reply open, a resolved thread and a file marked Viewed, folded and checked off, beside it |
 | [Branch · Jobs](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-14769) | Its pushes, newest first, each a card of its jobs' runs as Annotation rows, each job's name linking to its run, the head's with Re-run all, and a link that opens the earlier pushes |
 | [Branch · Environment](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-14602) | Each environment it delivers to, a card: its health, how it stands and its URL; its cluster, namespace, renders and when it is torn down; its objects with their health, readiness and age; its deliveries of commits and teardowns; Open, Sync now or Resume and Pause. Its error, drift (retrying), waiting, paused, tearing-down, degraded and no-environment states beside it |
@@ -408,6 +421,7 @@ Researcher waits for a task.
 | [Issues · No closed issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=168-21055) | The Closed tab before any issue closes |
 | [Issues · No issue matches](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=168-21330) | Filters that match nothing, said back, with Clear filters |
 | [Issues · 1024](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-22273) | Below 1100 wide the Branch column goes |
+| [Issues · Principal card · Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-119790) | Hovering an agent assignee opens its Principal card: its username, whose agent it is and what it does; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-120095) one too |
 | [Issues · Phone](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-22902) | At 390: filters wrap, the table keeps Issue and Assignee |
 | [Issues · Labels](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=164-19483) | The organization's labels: each as its tag, what it is for, how many issues carry it |
 | [Issues · Labels · New label](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=164-20183) | Making a label, in a dialog: its name, its colour picked from swatches of its tag, its description |
@@ -419,10 +433,13 @@ Researcher waits for a task.
 | [Issue · 1024](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-22671) | Below 1100 wide the properties go under the activity |
 | [Issue · Phone](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=169-23300) | At 390, stacked the same way |
 | [Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=68-2926) | Tabs Agents, Activity and Quotas; each agent's model, status and cap |
+| [Agents · New agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-119895) | Making an agent, in a dialog: its name, its username (the name shaped to fit until one is typed, checked as it is typed), what it is for, its instructions and its first roles; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-120048) mode beside it |
 | [Agents · Activity](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5230) | What the organization's agents did, newest first |
-| [Agents · Quotas](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5627) | Spend this month, by agent against its cap and by model |
-| [Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=64-2654) | Working on, Queue and History of its tasks, its settings, and your private chat with it |
-| [Agent · Task](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=81-4443) | One task: its transcript of turns and tool calls, what it came from, and its spend against the cap |
+| [Agents · Quotas](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=94-5627) | Spend this month, by agent against its cap and by model, with the tokens read from and written to the providers' caches |
+| [Agents · Quotas · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-123443) | The same in dark |
+| [Agent](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=64-2654) | Working on, Queue and History of its tasks, its settings, its Activity with each event cut to three lines, and your private chat with it |
+| [Agent · Task](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=81-4443) | One task: its transcript of turns and tool calls, what it came from, and its spend against the cap, with the tokens read from and written to its provider's cache |
+| [Agent · Task · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-123281) | The same in dark |
 | [Agent · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-5663) | An agent with no tasks yet |
 | [Agent · Repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40209) | An agent a repository's main `/cobranch.yaml` declares: where, Open /cobranch.yaml instead of Edit, and its repository, image and permissions |
 | [Agent · Retired](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=263-40706) | A repository's agent its file no longer declares: Retired, no Assign a task, its History alone and no model |
@@ -438,6 +455,8 @@ Researcher waits for a task.
 | [Repository · Settings · Mirrors · History](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=293-45489) | A mirror's syncs: what made each due, how it ended, what it did and what it found that someone else wrote; a dialog with Close alone |
 | [Repository · Settings · Webhooks](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93810) | The repository's own webhooks, which post its events beside the organization's: each receiver, how it posts, the events it wants and its last delivery |
 | [Repository · Settings · Webhooks · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94962) | The same in dark |
+| [Repository · Settings · Reviewers](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-109195) | Every reviewer of the repository's pushes, read-only: the organization's whose repositories take it, then main's `/cobranch.yaml` entries in the file's order; each agent with Required and the first line of its instructions, the pushes it reviews, and where it is defined, linked (the organization's Settings › Reviewers, or the file's line); an entry naming no agent tagged "No such agent"; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-109637) mode beside it |
+| [Repository · Settings · Reviewers · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-109718) | A repository no reviewer reviews: where reviewers are defined |
 | [Repository · Settings · Loading next page](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86295) | Access while the next page loads: it stays as it is, and the page-progress line grows from the left along the top of the window |
 | [Repository · Settings · Loading next page · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=415-86363) | The same in dark |
 | [Repository · Issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-16506) | The organization's issues about the repository, under tabs Open, Closed and All, filtered by assignee and label |
@@ -448,6 +467,7 @@ Researcher waits for a task.
 | [Settings · General · Delete organization](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=251-39366) | Deleting the organization, in a dialog that says what goes and waits for its name |
 | [Settings · General · Delete organization · Typed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=251-39767) | The same dialog once the name is typed, its button enabled |
 | [Settings · Members](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=13-554) | A request to join, members with roles, invited people |
+| [Settings · Members · Principal card](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-119441) | Hovering a member opens their Principal card: their username and Person; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=490-119754) one too |
 | [Settings · Roles](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=107-8281) | Built-in and custom roles, each a set of permissions |
 | [Settings · API keys](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-8694) | The organization's keys with their roles and secrets, made, rotated and revoked, their roles changed from the Role column as a member's are |
 | [Settings · API keys · Roles menu](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=278-42044) | A key's roles menu open, two roles checked and not yet saved |
@@ -466,11 +486,21 @@ Researcher waits for a task.
 | [Settings · Webhooks · Deliveries](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93043) | A webhook's newest deliveries, in a dialog: when each event was queued, its kind, how it stands and what answered its tries |
 | [Settings · Webhooks · Deliveries · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94775) | The same in dark |
 | [Settings · Webhooks · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-93534) | An organization with no webhook yet |
+| [Settings · Reviewers](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-107700) | The organization's reviewers: each agent with Required and the first line of its instructions, the pushes it reviews (every push, or its repositories, branches and paths, `!` leaving out), the repositories it takes today, and Change and Delete for an admin; Add reviewer in the heading; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108219) mode beside it |
+| [Settings · Reviewers · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-109322) | An organization with no reviewer: nothing reviews its pushes until it names one, with Add reviewer; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108406) mode beside it |
+| [Settings · Reviewers · Add reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108113) | Adding a reviewer, in a dialog: the agent, Required, the repositories, branches and paths it reviews (a pattern a line), its instructions, the files of main it reads as instructions and the most diff lines it reads; [Change reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108548) is the same, filled, and [Delete reviewer](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=466-108942) asks first; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=467-108300) mode beside it |
 | [Settings · Usage](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=109-9789) | What the organization uses against the installation's limits, and each repository's Git data |
-| [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, then its repositories' agents, read-only |
-| [Settings · Models](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=71-3605) | Providers (a secret and the models it serves) and models with their prices, the agents on each and the default; no cap, which is each agent's |
-| [Settings · Models · Add model](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=92-4735) | Adding a model, in a dialog |
+| [Settings · Agents](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=95-6091) | The organization's agents and their settings, its username beside its name, then its repositories' agents, read-only |
+| [Settings · Agents · Pick a model](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-122036) | The model picker: the catalog's models by provider, with their input and output prices |
+| [Settings · Agents · Model not in the catalog](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=519-121683) | An agent on a model the installation's catalog lacks: tagged in the list, and its picker in error until another is picked |
+| [Settings · Agents · Model not in the catalog · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=521-122732) | The same in dark |
+| [Settings · Models](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=71-3605) | Providers (a secret and the models the installation's catalog brings for it) and those models, read-only, under a filter: their prices per million tokens, the agents on each and the default, with a tag on one the catalog no longer lists or its provider retires; no cap, which is each agent's |
+| [Settings · Models · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=518-121344) | The same in dark |
+| [Settings · Models · Make default](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=518-121490) | A model's menu, which makes it the default |
 | [Settings · Models · Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=92-4960) | Models before any provider is added |
+| [Account · Change username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117382) | Account's Profile names the username, whose button changes it in a dialog that checks the name as it is typed: [Taken](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117687) says so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117536) mode beside each |
+| [Person](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-119914) | A person's page at `/@username`: Avatar 40, their name and @username, and a Profile card with the username and the organizations the viewer shares with them; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120719) one too |
+| [Person · Not found](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120254) | A username no one holds, or one the viewer shares no organization with: an Empty state, "No one goes by @nobody here"; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120741) one too |
 
 Error states are drawn beside the screen they belong to.
 
@@ -567,8 +597,6 @@ Error states are drawn beside the screen they belong to.
 ### Settings · Models
 
 ![Settings, Models tab](design-system/settings-models.png)
-
-![Settings, Models tab, adding a model](design-system/settings-models-add.png)
 
 ![Settings, Models tab, before any provider](design-system/settings-models-empty.png)
 

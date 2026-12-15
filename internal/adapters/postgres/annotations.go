@@ -72,7 +72,7 @@ func (s *CodeStore) SetAnnotation(ctx context.Context, actor uuid.UUID, repoID u
 		if err != nil {
 			return fmt.Errorf("changing annotation %s: %w", in.Name, err)
 		}
-		out = annotationOf(updatedAnnotation, &row.Principal.DisplayName)
+		out = annotationOf(updatedAnnotation, &row.Principal.DisplayName, &row.Principal.Username)
 		if err := annotationEvent(ctx, q, orgID, actor, "set", repoID, out); err != nil {
 			return err
 		}
@@ -118,7 +118,7 @@ func lockAnnotation(ctx context.Context, q *queries.Queries, actor, orgID, repoI
 	if err != nil {
 		return code.Annotation{}, false, fmt.Errorf("finding annotation %s: %w", in.Name, err)
 	}
-	a := annotationOf(row.Annotation, row.PrincipalDisplayName)
+	a := annotationOf(row.Annotation, row.PrincipalDisplayName, row.PrincipalUsername)
 	if !created {
 		return a, false, nil
 	}
@@ -141,7 +141,7 @@ func (s *CodeStore) DeleteAnnotation(ctx context.Context, actor uuid.UUID, repoI
 		if err != nil {
 			return fmt.Errorf("finding annotation %s: %w", name, err)
 		}
-		a := annotationOf(row.Annotation, row.PrincipalDisplayName)
+		a := annotationOf(row.Annotation, row.PrincipalDisplayName, row.PrincipalUsername)
 		if !anyone && (a.Principal == nil || a.Principal.ID != actor) {
 			return &code.TakenError{Name: name, By: a.Principal}
 		}
@@ -182,10 +182,11 @@ func annotationEvent(ctx context.Context, q *queries.Queries, orgID, actor uuid.
 	return orgEvent(ctx, q, &orgID, actor, "annotation.changed", a.ID, details)
 }
 
-// annotationOf is the domain's view of an annotations row, with the display name of the principal who set it.
-func annotationOf(a queries.Annotation, displayName *string) code.Annotation {
+// annotationOf is the domain's view of an annotations row, with the display name and username of the principal who set
+// it.
+func annotationOf(a queries.Annotation, displayName, username *string) code.Annotation {
 	return code.Annotation{ID: a.ID, Name: a.Name, Status: code.AnnotationStatus(a.Status), Summary: a.Summary, Link: a.Link,
-		Principal: principalOf(a.CreatedBy, displayName), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, StartedAt: a.StartedAt,
+		Principal: principalOf(a.CreatedBy, displayName, username), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, StartedAt: a.StartedAt,
 		CompletedAt: a.CompletedAt, Version: a.Version}
 }
 

@@ -12,6 +12,10 @@ type Query {
   version: String!
   "Who the request's credential signs in, or null for Anonymous."
   viewer: User
+  "Whether a person or an agent holds a username, without saying who, for a person picking one as they type it; takes signing in. A username compares in lower case: one of the wrong shape is refused (BAD_USER_INPUT, username.invalid), and so is one nobody is given (BAD_USER_INPUT, username.reserved)."
+  usernameCheck(username: String!): UsernameCheck!
+  "Who holds a username, as its address in the Console shows them (/@username), with the organizations it belongs to that the viewer reads; takes signing in. The viewer finds themselves, and the people and agents of the organizations where they hold org.read; anyone else is NOT_FOUND, as a username nobody holds is, so nobody learns of a person or an agent outside their organizations."
+  principal(username: String!): Profile!
 }
 
 type Mutation {
@@ -27,12 +31,50 @@ type Mutation {
   deleteSSHKey(id: ID!): Boolean!
   "Changes the viewer's preferences input names and answers them as they now are; only a person has them, never an agent, a job or an API key (FORBIDDEN, preferences.people_only). With expectedVersion, 0 before the first change, preferences at another version are refused (CONFLICT, precondition.failed)."
   updatePreferences(input: PreferencesPatch!, expectedVersion: Int): Preferences!
+  "Changes the viewer's username, which frees their old one at once for anyone to take; only a person changes theirs here, an agent's with updateAgent (FORBIDDEN otherwise). One another person or agent holds is refused (CONFLICT, username.taken); with expectedVersion, so is a viewer at another version (CONFLICT, precondition.failed)."
+  changeUsername(username: String!, expectedVersion: Int): User!
+}
+
+"A person or an agent as a username's address shows them (Query.principal)."
+type Profile {
+  id: ID!
+  "USER for a person, AGENT for an agent."
+  kind: ProfileKind!
+  "The username, in lower case."
+  username: String!
+  displayName: String!
+  "The organizations it belongs to where the viewer holds org.read, by name: a person's memberships, and the one an agent works for. Empty only for the viewer's own address, when they belong to none."
+  organizations: [ProfileOrganization!]!
+}
+
+enum ProfileKind {
+  USER
+  AGENT
+}
+
+"An organization a profile's person or agent belongs to."
+type ProfileOrganization {
+  id: ID!
+  slug: String!
+  name: String!
+}
+
+"Whether a username is taken."
+type UsernameCheck {
+  "The username as it compares, in lower case."
+  username: String!
+  "Whether a person or an agent holds it, the caller included."
+  taken: Boolean!
 }
 
 "A person: a principal of kind user."
 type User {
   id: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other credential."
+  username: String
+  "Counts the user's changes from 1."
+  version: Int!
   "The emails the user holds; the sign-up's verified one today, several later."
   emails: [Email!]!
   "The user's live sessions, newest first."
@@ -349,6 +391,8 @@ input RoleInput {
 type Member {
   userID: ID!
   displayName: String!
+  "The username that names them installation-wide, a person's or an agent's; null for any other principal and for one that holds none."
+  username: String
   joinedAt: Time!
   roles: [Role!]!
 }
@@ -375,6 +419,8 @@ type JoinRequest {
   organizationName: String!
   userID: ID!
   userName: String!
+  "The requester's username; null for one who holds none."
+  userUsername: String
   note: String!
   createdAt: Time!
   expiresAt: Time!

@@ -466,7 +466,7 @@ func (q *Queries) RepositoriesLeft(ctx context.Context, ids []uuid.UUID) ([]uuid
 
 const runTokenByHash = `-- name: RunTokenByHash :one
 SELECT t.run_id, t.hint, t.created_at, t.expires_at, t.last_used_at, r.org_id, r.repo_id,
-       coalesce(r.definition -> 'permissions', '[]'::jsonb)::jsonb AS permissions, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by
+       coalesce(r.definition -> 'permissions', '[]'::jsonb)::jsonb AS permissions, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by, p.username, p.version
 FROM run_tokens t JOIN job_runs r ON r.id = t.run_id JOIN principals p ON p.id = r.job_id
 WHERE t.token_hash = $1 AND r.state IN ('queued', 'running')
 `
@@ -505,6 +505,8 @@ func (q *Queries) RunTokenByHash(ctx context.Context, tokenHash []byte) (RunToke
 		&i.Principal.CreatedAt,
 		&i.Principal.OrgID,
 		&i.Principal.CreatedBy,
+		&i.Principal.Username,
+		&i.Principal.Version,
 	)
 	return i, err
 }

@@ -308,10 +308,8 @@ func TestReviewsHoldBranches(t *testing.T) {
 			want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{approvals(0), upToDate}}},
 		{name: "another person approves", by: gwen, state: code.ReviewApproved,
 			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(1), upToDate}}},
-		{name: "a third requests changes", by: nia, state: code.ReviewChangesRequested,
-			want: statusRow{Status: "blocked", Ahead: 1, Checks: []map[string]any{approvals(1),
-				{"kind": "changes_requested", "name": "Nia Newcomer", "met": false}, upToDate}},
-			refusal: "main requires feature to be Ready: Nia Newcomer requested changes on " + head[:7]},
+		{name: "a third requests changes, which hold nothing back from anyone but a required agent", by: nia, state: code.ReviewChangesRequested,
+			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(1), upToDate}}},
 		{name: "and then approves", by: nia, state: code.ReviewApproved,
 			want: statusRow{Status: "ready", Ahead: 1, Checks: []map[string]any{approvals(2), upToDate}}},
 	}

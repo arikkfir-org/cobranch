@@ -40,6 +40,8 @@ type Task struct {
 	OrgSlug            string
 	// Provider and Model are its agent's model; empty until an admin picks one.
 	Provider, Model string
+	// Cataloged is whether the installation's model catalog holds that model, which the task's calls are priced from.
+	Cataloged bool
 	// Image is its agent's container image; empty for the installation's.
 	Image string
 	// KeyID is the organization secret that holds the provider's key; uuid.Nil when the organization has no such

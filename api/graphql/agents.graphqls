@@ -15,7 +15,7 @@ extend type Organization {
   modelProviders: [ModelProvider!]!
   "The model providers the installation knows, by name: those the organization may add."
   availableModelProviders: [String!]!
-  "The organization's models, by provider and name, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read."
+  "The organization's models, by provider and name: those the installation's catalog lists of the providers it added, and those its agents still run on that the catalog no longer lists, each with what it costs and the agents on it; each agent caps its own tasks. Takes org.read."
   models: [Model!]!
   "What the organization's agents spent in month, such as 2026-11, this month when absent, in zone, an IANA time zone, UTC when absent: each agent's tasks queued then and what its calls then cost, with the costliest of those tasks that the viewer sees, and what each model's calls then read, wrote and cost. Takes org.read. The counts and amounts count every task of the organization, those on repositories the viewer doesn't read too. A month or zone that isn't one is refused (BAD_USER_INPUT, spend.month_invalid or spend.zone_invalid)."
   spend(month: String, zone: String): OrganizationSpend!
@@ -31,7 +31,7 @@ type OrganizationSpend {
   until: Time!
   "Every agent of the organization, by name."
   agents: [AgentSpend!]!
-  "Every model of the organization, and every other model its tasks' calls asked in the month, by provider and name."
+  "Every model the organization's agents run on, and every other model its tasks' calls asked in the month, by provider and name."
   models: [ModelSpend!]!
 }
 
@@ -68,7 +68,12 @@ type ModelSpend {
   provider: String!
   model: String!
   tasks: Int!
+  "The tokens it read, those read from or written to its provider's cache included."
   inputTokens: Int64!
+  "Those of its input tokens read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens written to its provider's cache."
+  cacheWriteTokens: Int64!
   outputTokens: Int64!
   spentUSD: String!
 }
@@ -91,24 +96,36 @@ type ModelProvider {
   version: Int!
 }
 
-"One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00."
+"One of an organization's models: a model the installation's catalog lists, of a provider the organization added, which its agents may run on, with what the catalog says a million tokens of each kind cost, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00."
 type Model {
   provider: String!
-  "The model's name, as its provider gives it."
+  "The model's name, as its provider's API takes it."
   name: String!
-  "What a million tokens it reads cost, such as 3.00."
+  "What a million fresh tokens it reads cost, such as 3.00."
   inputPrice: String!
+  "What a million tokens it reads from its provider's cache cost, such as 0.30; fresh input's where the catalog names none."
+  cacheReadPrice: String!
+  "What a million tokens it writes to its provider's cache, for its default few minutes, cost, such as 3.75; fresh input's where the catalog names none."
+  cacheWritePrice: String!
   "What a million tokens it writes cost, such as 15.00."
   outputPrice: String!
-  "Whether a new agent starts on it; the organization has at most one."
+  "The most tokens a call of it reads; null when the catalog doesn't say."
+  maxInputTokens: Int64
+  "The most tokens a call of it writes; null when the catalog doesn't say."
+  maxOutputTokens: Int64
+  "The day its provider retires it, such as 2026-06-30; null when the catalog names none."
+  deprecationDate: String
+  "Whether the catalog's source still lists it. One it no longer does shows while the organization's agents run on it, at its last prices, and no agent newly picks it."
+  listed: Boolean!
+  "Whether a new agent starts on it; the organization has at most one, which the catalog lists."
   default: Boolean!
-  "The agents that run on it, by name."
+  "The organization's agents that run on it, by name."
   agents: [PrincipalRef!]!
-  "Who added it; null for one Cobranch added for the agents already on it, and once its adder is gone."
-  createdBy: PrincipalRef
-  createdAt: Time!
+  createdBy: PrincipalRef @deprecated(reason: "Always null: the catalog, not a person, adds a model. Removed after 2027-03-15.")
+  createdAt: Time! @deprecated(reason: "The same as updatedAt: the catalog, not a person, adds a model. Removed after 2027-03-15.")
+  "When the catalog last changed it."
   updatedAt: Time!
-  "Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile."
+  "Counts the changes of the catalog's row from 1: a change names it as expectedVersion to refuse one made from another version of it."
   version: Int!
 }
 
@@ -123,6 +140,8 @@ type Agent {
   "Its principal's ID."
   id: ID!
   name: String!
+  "The username that names it installation-wide, a repository's agent's being its name in main's /cobranch.yaml; null for a repository's agent whose name another person or agent held first, which doesn't resolve until the file renames it, and for a retired one."
+  username: String
   description: String!
   "The standing instructions, in Markdown, that every task of it starts from."
   instructions: String!
@@ -226,10 +245,14 @@ type Task {
   endedAt: Time
   "Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile."
   version: Int!
-  "What it spent so far, at its organization's prices, in US dollars such as 0.42."
+  "What it spent so far, at the catalog's prices, in US dollars such as 0.42."
   spentUSD: String!
-  "The tokens its model read so far."
+  "The tokens its model read so far, those read from or written to its provider's cache included."
   inputTokens: Int64!
+  "Those of its input tokens its model read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens its model wrote to its provider's cache."
+  cacheWriteTokens: Int64!
   "The tokens its model wrote so far."
   outputTokens: Int64!
   "The most it may spend, its agent's cap, in US dollars; null for none. It fails once it reaches it."
@@ -299,6 +322,8 @@ input AgentGrantInput {
 input AgentInput {
   "1 to 100 characters, unique in any case among the organization's own agents; a repository's agent may share it."
   name: String!
+  "1 to 39 letters, digits and single hyphens, starting and ending with a letter or digit, compared in lower case, which no other person or agent holds (CONFLICT, username.taken) and isn't reserved. Left out, it is the name shaped to fit, or that after the organization's slug when taken, numbered when that is taken too."
+  username: String
   "At most 1000 characters."
   description: String
   "At most 20000 characters of Markdown."
@@ -310,18 +335,18 @@ input AgentInput {
 "What changes about an agent; a field left out keeps its value."
 input AgentPatch {
   name: String
+  "As a new agent's, which no other person or agent holds (CONFLICT, username.taken); the old one is free at once."
+  username: String
   description: String
   instructions: String
   "The most a task of it may spend, in US dollars such as 2.00, at most 1000000 (BAD_USER_INPUT, agent.cap_invalid); null for none."
   cap: String
 }
 
-"What a model costs and whether it is the default; it replaces what the model had."
+"Whether a model is the organization's default; the installation's catalog sets the rest."
 input ModelInput {
-  "What a million tokens it reads cost, 0 to 10000, such as 3.00."
-  inputPrice: String!
-  "What a million tokens it writes cost, 0 to 10000, such as 15.00."
-  outputPrice: String!
+  inputPrice: String @deprecated(reason: "The installation's catalog sets a model's prices: one other than the catalog's is refused (BAD_USER_INPUT, model.price_read_only). Removed after 2027-03-15.")
+  outputPrice: String @deprecated(reason: "The installation's catalog sets a model's prices: one other than the catalog's is refused (BAD_USER_INPUT, model.price_read_only). Removed after 2027-03-15.")
   "Whether a new agent starts on it; null for not."
   default: Boolean
 }
@@ -332,17 +357,31 @@ input TaskUsageInput {
   id: ID!
   "The model the call asked, as its provider names it."
   model: String!
-  "The tokens the model read, 0 to 100000000."
+  "The tokens the model read, 0 to 100000000, those read from or written to its provider's cache included."
   inputTokens: Int!
-  "The tokens the model wrote, 0 to 100000000."
+  "Those of its input tokens the model read from its provider's cache; 0 when absent."
+  cacheReadTokens: Int
+  "Those of its input tokens the model wrote to its provider's cache, at most inputTokens less cacheReadTokens; 0 when absent."
+  cacheWriteTokens: Int
+  "Those of its cache writes kept for an hour, which some providers price apart; 0 when absent."
+  cacheWrite1hTokens: Int
+  "The tokens the model wrote, 0 to 100000000, its reasoning included."
   outputTokens: Int!
+  "Those of its output tokens the model spent reasoning; 0 when absent."
+  reasoningTokens: Int
+  "What the provider said the call cost, in US dollars such as 0.0042, when its answer says; the call then costs that rather than its tokens at their prices."
+  costUSD: String
 }
 
 "What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that."
 type TaskSpend {
-  "In US dollars, at its organization's prices, such as 0.42."
+  "In US dollars, at the catalog's prices, such as 0.42."
   spentUSD: String!
   inputTokens: Int64!
+  "Those of its input tokens read from its provider's cache."
+  cacheReadTokens: Int64!
+  "Those of its input tokens written to its provider's cache."
+  cacheWriteTokens: Int64!
   outputTokens: Int64!
   "The most it may spend, in US dollars; null for none."
   cap: String
@@ -373,11 +412,11 @@ input TaskInput {
 extend type Mutation {
   "Makes an agent of the organization, a principal it owns, with its first grants; takes agents.create, and every permission of each grant where it applies. An agent makes no agents. A name another of the organization's own agents has, in any case, is refused (CONFLICT, agent.name_taken); a repository's agent may share it."
   createAgent(organizationID: ID!, input: AgentInput!): Agent!
-  "Changes an agent's name, description, standing instructions or cap; takes being its creator, or org.principals.manage, and changing its cap takes a person holding org.principals.manage (FORBIDDEN otherwise). A repository's agent changes only in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Changes an agent's name, username, description, standing instructions or cap; takes being its creator, or org.principals.manage, and changing its cap takes a person holding org.principals.manage (FORBIDDEN otherwise). A repository's agent changes only in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   updateAgent(organizationID: ID!, id: ID!, input: AgentPatch!, expectedVersion: Int): Agent!
   "Deletes an agent with its grants and tasks, and answers true; takes org.principals.manage and every permission of the roles it holds where they apply. A built-in agent is refused (CONFLICT, agent.built_in), and so is a repository's, which its main /cobranch.yaml retires (CONFLICT, agent.declared); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
   deleteAgent(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
-  "Puts an agent on one of the organization's models, or on none with neither given; takes org.principals.manage, and a person. A provider the organization hasn't added is refused (BAD_USER_INPUT, agent.provider_invalid), and so is a model it hasn't (BAD_USER_INPUT, agent.model_invalid), and a repository's agent, which names its model in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
+  "Puts an agent on one of the organization's models, which the catalog lists, or on none with neither given; an agent may stay on the model it runs on, listed or not. Takes org.principals.manage, and a person. A provider the organization hasn't added is refused (BAD_USER_INPUT, agent.provider_invalid), and so is a model the catalog doesn't list (BAD_USER_INPUT, agent.model_unknown), and a repository's agent, which names its model in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
   setAgentModel(organizationID: ID!, id: ID!, provider: String, model: String, expectedVersion: Int): Agent!
   "Names the secrets an agent's tasks receive, at most 50, in place of those it named; takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A repository's agent names its secrets in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, an agent at another version is refused (CONFLICT, precondition.failed)."
   setAgentSecrets(organizationID: ID!, id: ID!, secrets: [AgentSecretInput!]!, expectedVersion: Int): Agent!
@@ -387,11 +426,10 @@ extend type Mutation {
   setModelProvider(organizationID: ID!, provider: String!, secretID: ID!, expectedVersion: Int): ModelProvider!
   "Removes a provider from the organization, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model_provider.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
   removeModelProvider(organizationID: ID!, provider: String!, expectedVersion: Int): Boolean!
-  "Adds a model of a provider the organization added to its models, with what it costs, or changes one of them, and answers it; takes org.manage. Making it the default, which a new agent starts on, makes the one before it no longer so. A provider the organization hasn't added is refused (BAD_USER_INPUT, model.provider_invalid), and a price past 10000 (BAD_USER_INPUT, model.price_invalid). expectedVersion 0 only adds it, and another only changes it at that version (CONFLICT, precondition.failed)."
+  "Makes one of the organization's models its default, which a new agent starts on, or stops it being so, and answers it; takes org.manage. Making it the default makes the one before it no longer so. A model that isn't one of the organization's is refused (NOT_FOUND, model.not_found), and making one the catalog no longer lists the default (BAD_USER_INPUT, model.unlisted); with expectedVersion, so is a model at another version (CONFLICT, precondition.failed)."
   setModel(organizationID: ID!, provider: String!, model: String!, input: ModelInput!, expectedVersion: Int): Model!
-  "Removes one of the organization's models, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  removeModel(organizationID: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean!
-  "Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; any other credential is refused (FORBIDDEN). Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended is refused (CONFLICT, task.ended)."
+  removeModel(organizationID: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean! @deprecated(reason: "The installation's catalog keeps an organization's models, so it is refused (CONFLICT, model.catalog_kept): removing their provider removes them. Removed after 2027-03-15.")
+  "Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; any other credential is refused (FORBIDDEN). Cobranch prices the call at the installation's catalog's prices for that model of its agent's provider, or for its agent's model when the catalog has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended is refused (CONFLICT, task.ended)."
   recordTaskSpend(input: TaskUsageInput!): TaskSpend!
   "Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (BAD_USER_INPUT, agent.elsewhere), and a retired one takes none (BAD_USER_INPUT, agent.retired)."
   assignTask(organizationID: ID!, input: TaskInput!): Task!

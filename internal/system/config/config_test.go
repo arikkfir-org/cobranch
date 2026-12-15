@@ -22,7 +22,7 @@ var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_UR
 	"JOBS_IMAGE_PULL_SECRETS", "REST_URL", "GIT_URL", "TOKEN", "SHA", "WORKSPACE", "TOKEN_FILE", "MODEL_PROVIDER", "MODEL", "MODEL_KEY_FILE", "MODEL_URL",
 	"MODEL_MAX_TOKENS", "MAX_TURNS", "SHELL_TIMEOUT", "AGENTS_IMAGE", "AGENTS_RESOURCES", "AGENTS_TIMEOUT", "AGENTS_IDLE_TIMEOUT", "AGENTS_MAX_TURNS",
 	"AGENTS_SHELL_TIMEOUT", "AGENTS_MODEL_MAX_TOKENS", "AGENTS_PROVIDER_URLS", "VISITORS_REQUESTS_PER_MINUTE", "VISITORS_COSTLY_READS_PER_MINUTE",
-	"VISITORS_TRUSTED_PROXY_COUNT"}
+	"VISITORS_TRUSTED_PROXY_COUNT", "MODEL_CATALOG_URL"}
 
 // clean unsets every variable, then sets env.
 func clean(t *testing.T, env map[string]string) {
@@ -109,6 +109,33 @@ func TestLoadServer(t *testing.T) {
 			}
 			if want := tt.want; err == nil && !reflect.DeepEqual(got, want(t)) {
 				t.Errorf("LoadServer() = %+v, want %+v", got, want(t))
+			}
+		})
+	}
+}
+
+func TestLoadServerModelCatalog(t *testing.T) {
+	catalogURL := "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    func(t *testing.T) URL
+		wantErr bool
+	}{
+		{name: "unset", env: map[string]string{}, want: func(*testing.T) URL { return URL{} }},
+		{name: "a URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": catalogURL},
+			want: func(t *testing.T) URL { return mustURL(t, catalogURL) }},
+		{name: "not a URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": "litellm.json"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadServer()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
+			}
+			if err == nil && !reflect.DeepEqual(got.ModelCatalogURL, tt.want(t)) {
+				t.Errorf("LoadServer().ModelCatalogURL = %v, want %v", got.ModelCatalogURL, tt.want(t))
 			}
 		})
 	}
@@ -346,6 +373,7 @@ func TestLoadMigrate(t *testing.T) {
 }
 
 func TestLoadMaintenance(t *testing.T) {
+	catalogURL := "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 	tests := []struct {
 		name    string
 		env     map[string]string
@@ -365,12 +393,15 @@ func TestLoadMaintenance(t *testing.T) {
 		{name: "a retention below 0", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "-1h"}, wantErr: true},
 		{name: "a threshold that compacts nothing", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "1"}, wantErr: true},
 		{name: "a threshold that isn't a number", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "eight"}, wantErr: true},
+		{name: "the model catalog's URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": catalogURL},
+			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", ModelCatalogURL: mustURL(t, catalogURL)}},
+		{name: "a model catalog that isn't a URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": "ftp://example.com/litellm.json"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clean(t, tt.env)
 			got, err := LoadMaintenance()
-			if (err != nil) != tt.wantErr || got != tt.want {
+			if (err != nil) != tt.wantErr || !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadMaintenance() = %+v, %v, want %+v", got, err, tt.want)
 			}
 		})

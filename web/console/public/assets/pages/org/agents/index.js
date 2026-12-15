@@ -4,6 +4,7 @@ import { h } from "../../../lib/dom.js";
 import { plural } from "../../../lib/format.js";
 import { avatar, icon } from "../../../lib/icons.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
+import { opensCard } from "../../../lib/principal.js";
 import { recount } from "../../../lib/tabs.js";
 
 export const tab = { label: "Agents", order: 0 };
@@ -31,8 +32,8 @@ async function showAgents(org, main) {
   const row = (a) => {
     const t = on.get(a.id);
     return h("tr", { "data-filter": (a.name + " " + a.description).toLowerCase() },
-      h("td", {}, h("a", { class: "agents-agent", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 32),
-        h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : ""))),
+      h("td", {}, opensCard(h("a", { class: "agents-agent", href: agentPage(org, a.id), "data-nav": "" }, avatar(a.name, true, 32),
+        h("span", { class: "cell-two-lines" }, h("span", {}, a.name), a.description ? h("span", {}, a.description) : "")), a, { agent: true, org })),
       h("td", { class: a.model ? "cell-mono" : "cell-muted" }, a.model || "Not set"),
       h("td", {}, statusBadge(!!t)),
       h("td", {}, t ? taskLink(org, t, "", "#" + t.number + " " + taskTitle(t)) : h("span", { class: "cell-muted" }, "—")),

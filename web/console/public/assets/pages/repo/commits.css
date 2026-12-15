@@ -39,9 +39,9 @@
 .commit-body { margin: 0; color: var(--color-fg-muted); font: var(--text-body-medium); white-space: pre-wrap; overflow-wrap: anywhere; }
 .commit-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); margin: 0; color: var(--color-fg-muted); font: var(--text-body-medium); }
 .commit-meta-part { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
-.commit-meta strong { color: var(--color-fg-default); font: var(--text-body-medium-strong); }
-.commit-meta a { color: var(--color-fg-link); text-decoration: none; }
-.commit-meta a:hover { text-decoration: underline; }
+.commit-meta :is(strong, .principal) { color: var(--color-fg-default); font: var(--text-body-medium-strong); }
+.commit-meta a:not(.principal) { color: var(--color-fg-link); text-decoration: none; }
+.commit-meta a:not(.principal):hover { text-decoration: underline; }
 .commit-meta > .commit-meta-part > .icon { color: var(--color-fg-link); }
 .commit-meta-shas { font: var(--text-code-small); }
 .commit-jobs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-height: 18px; }

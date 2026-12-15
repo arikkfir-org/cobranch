@@ -2,9 +2,12 @@ package code_test
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
+	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 )
@@ -64,8 +67,10 @@ func TestParseReviewRequirements(t *testing.T) {
 	}{
 		{name: "two approvals", settings: "branches:\n  main:\n    requires:\n      reviews:\n        approvals: 2\n",
 			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 2}}}},
-		{name: "reviews with no approvals", settings: "branches:\n  main:\n    requires:\n      reviews: {}\n",
+		{name: "no approvals", settings: "branches:\n  main:\n    requires:\n      reviews: {approvals: 0}\n",
 			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{}}}},
+		{name: "reviews of nothing named", settings: "branches:\n  main:\n    requires:\n      reviews: {}\n",
+			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}}},
 		{name: "reviews of null", settings: "branches:\n  main:\n    requires:\n      reviews:\n",
 			want: []git.Requirements{{Branch: "main"}}},
 		{name: "reviews as a number", settings: "branches:\n  main:\n    requires:\n      reviews: 2\n", wantErr: "/cobranch.yaml: line 4: reviews must be a mapping"},
@@ -77,22 +82,72 @@ func TestParseReviewRequirements(t *testing.T) {
 			wantErr: "/cobranch.yaml: line 4: approvals must be a whole number from 0 to 10"},
 		{name: "approvals as a string", settings: "branches:\n  main:\n    requires:\n      reviews: {approvals: \"2\"}\n",
 			wantErr: "/cobranch.yaml: line 4: approvals must be a whole number from 0 to 10"},
-		{name: "the AI reviewer's approval", settings: "branches:\n  main:\n    requires:\n      reviews:\n        ai: true\n",
-			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{AI: true}}}},
-		{name: "the AI reviewer's approval beside people's", settings: "branches:\n  main:\n    requires:\n      reviews: {approvals: 1, ai: true}\n",
-			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1, AI: true}}}},
-		{name: "ai turned off", settings: "branches:\n  main:\n    requires:\n      reviews: {ai: false}\n",
-			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{}}}},
-		{name: "ai of null", settings: "branches:\n  main:\n    requires:\n      reviews: {ai: null}\n",
-			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{}}}},
-		{name: "ai as a string", settings: "branches:\n  main:\n    requires:\n      reviews: {ai: \"yes\"}\n",
-			wantErr: "/cobranch.yaml: line 4: ai must be true or false"},
-		{name: "ai as a list", settings: "branches:\n  main:\n    requires:\n      reviews:\n        ai: [true]\n",
-			wantErr: "/cobranch.yaml: line 5: ai must be true or false"},
+		{name: "reviewers alone", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers: [Security, docs critic]\n",
+			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Reviewers: []string{"Security", "docs critic"}}}}},
+		{name: "reviewers and approvals", settings: "branches:\n  main:\n    requires:\n      reviews: {approvals: 2, reviewers: [Security]}\n",
+			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 2, Reviewers: []string{"Security"}}}}},
+		{name: "reviewers of null", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: null}\n",
+			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}}},
+		{name: "reviewers of none", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: []}\n",
+			wantErr: "/cobranch.yaml: line 4: reviewers must be a list of usernames, of people or agents"},
+		{name: "a reviewer as a name", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: Security}\n",
+			wantErr: "/cobranch.yaml: line 4: reviewers must be a list of usernames, of people or agents"},
+		{name: "a reviewer of spaces", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers: [\"  \"]\n",
+			wantErr: "/cobranch.yaml: line 5: reviewers must be a list of usernames, of people or agents"},
+		{name: "a reviewer's name too long", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers: [" + strings.Repeat("x", agents.MaxName+1) + "]\n",
+			wantErr: "/cobranch.yaml: line 5: reviewers must be a list of usernames, of people or agents"},
+		{name: "a reviewer twice", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers:\n          - Security\n          - Security\n",
+			wantErr: `/cobranch.yaml: line 7: reviewers names "Security" twice`},
+		{name: "too many reviewers", settings: "branches:\n  main:\n    requires:\n      reviews:\n        reviewers: [" + manyNames(git.MaxRequiredReviewers+1) + "]\n",
+			wantErr: "/cobranch.yaml: line 5: reviewers names at most 20 people and agents"},
+		{name: "the retired ai, taken and ignored", settings: "branches:\n  main:\n    requires:\n      reviews: {approvals: 1, ai: true}\n",
+			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}}},
+		{name: "the retired ai of any value", settings: "branches:\n  main:\n    requires:\n      reviews:\n        ai: [true]\n",
+			want: []git.Requirements{{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkSettings(t, tt.settings, tt.want, tt.wantErr) })
 	}
+}
+
+func TestSettingsMainRefusal(t *testing.T) {
+	tests := []struct {
+		name     string
+		settings string
+		want     string
+	}{
+		{name: "no reviews", settings: "branches:\n  main:\n"},
+		{name: "reviewers", settings: "branches:\n  main:\n    requires:\n      reviews: {reviewers: [Security]}\n"},
+		{name: "ai", settings: "branches:\n  feature:\n  main:\n    requires:\n      reviews:\n        approvals: 1\n        ai: false\n",
+			want: "/cobranch.yaml: line 7: reviews takes no ai any more: Cobranch has no built-in reviewer. Name the people and agents whose approval a merge needs under reviews.reviewers, by their usernames"},
+		{name: "ai on the second branch", settings: "branches:\n  main:\n    requires: {reviews: {}}\n  release:\n    requires: {reviews: {ai: true}}\n",
+			want: "/cobranch.yaml: line 5: reviews takes no ai any more: Cobranch has no built-in reviewer. Name the people and agents whose approval a merge needs under reviews.reviewers, by their usernames"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			settings, err := code.ParseSettings([]byte(tt.settings))
+			if err != nil {
+				t.Fatal(err)
+			}
+			refusal := settings.MainRefusal()
+			got := ""
+			if refusal != nil {
+				got = refusal.Error()
+			}
+			if got != tt.want {
+				t.Errorf("MainRefusal() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// manyNames is count distinct usernames, a YAML flow list's items.
+func manyNames(count int) string {
+	names := make([]string, count)
+	for i := range names {
+		names[i] = fmt.Sprintf("agent-%d", i)
+	}
+	return strings.Join(names, ", ")
 }
 
 // checkSettings checks that ParseSettings reads settings as want, or refuses them with a *SettingsError saying wantErr.

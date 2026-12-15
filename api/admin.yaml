@@ -599,6 +599,56 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /model-catalog:
+    get:
+      operationId: getModelCatalog
+      summary: >-
+        The installation's model catalog, read from LiteLLM's catalog file: where its content came from and when, the
+        last sync's failure, and how many models it holds of each provider. Takes installation.manage.
+      responses:
+        "200":
+          description: The catalog's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelCatalog"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /model-catalog/sync:
+    post:
+      operationId: syncModelCatalog
+      summary: >-
+        Syncs the catalog from the installation's URL now, as maintenance does every hour: replaces it with the file's
+        models, unless the file is what the catalog holds already. Takes installation.manage. 409
+        model_catalog.sync_off for an installation that syncs none. 502 model_catalog.sync_failed for a file that
+        didn't arrive or isn't a catalog: the catalog stays as it was, and its state records why.
+      responses:
+        "201":
+          description: The catalog's state after the sync.
+          headers:
+            Location:
+              description: The catalog's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelCatalog"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "502":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     q:
@@ -650,6 +700,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide; absent for one who holds none.
         emails:
           type: array
           items:
@@ -732,6 +785,9 @@ components:
           format: uuid
         displayName:
           type: string
+        username:
+          type: string
+          description: The username that names them installation-wide; absent for one who holds none.
         emails:
           type: array
           items:
@@ -1105,6 +1161,54 @@ components:
         signing:
           description: Whether tokens are signed with it now.
           type: boolean
+    ModelCatalog:
+      type: object
+      required: [url, providers]
+      properties:
+        url:
+          description: >-
+            Where the installation syncs the catalog from, as the chart's models.catalog.url names it; empty when it
+            syncs none and stays on its release's snapshot.
+          type: string
+        source:
+          description: >-
+            Where the catalog's content came from: the URL it last synced from, or "bundled" for the snapshot its
+            release carries. Absent before the catalog was first seeded.
+          type: string
+        liteLLMCommit:
+          description: The commit of LiteLLM's repository the bundled snapshot was read from; absent for a synced one.
+          type: string
+        syncedAt:
+          description: >-
+            When the catalog's content was read from LiteLLM: when the last sync that found it current or replaced it
+            started, or when the bundled snapshot was taken.
+          type: string
+          format: date-time
+        failedAt:
+          description: When the last sync failed, until one succeeds.
+          type: string
+          format: date-time
+        failure:
+          description: Why the last sync failed, until one succeeds.
+          type: string
+        providers:
+          description: How many models the catalog holds of each provider, by provider.
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelCatalogProvider"
+    ModelCatalogProvider:
+      type: object
+      required: [provider, listedCount, unlistedCount]
+      properties:
+        provider:
+          description: Cobranch's name for the provider, such as anthropic or google.
+          type: string
+        listedCount:
+          description: Its models LiteLLM's file lists.
+          type: integer
+        unlistedCount:
+          description: Its models LiteLLM's file dropped that agents still run on, which stay until none does.
+          type: integer
     Problem:
       type: object
       description: Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.

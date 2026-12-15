@@ -16,18 +16,17 @@ func withKeys(document string) func(*orgFixture) string {
 	}
 }
 
-// onProvider is a document with anthropic added to Acme first, its key in providerKey, and its a-model to Acme's models,
-// at $3 and $15 a million tokens, with Scout on it, under a cap of $8 a task, when onModel.
+// onProvider is a document with anthropic added to Acme first, its key in providerKey, with the catalog listing its
+// a-model at $3 a million fresh tokens read, $0.30 read from the cache, $3.75 written to it and $15 written, with Scout
+// on it, under a cap of $8 a task, when onModel.
 func onProvider(onModel bool, document func(*orgFixture) string) func(*orgFixture) string {
 	return func(f *orgFixture) string {
 		ctx := context.Background()
 		if _, _, err := f.agents.SetModelProvider(ctx, f.olivia.User, f.acme.ID, "anthropic", f.providerKey, agents.NoVersion); err != nil {
 			panic(err)
 		}
-		in := agents.ModelInput{InputPrice: 3_000_000, OutputPrice: 15_000_000}
-		if _, _, err := f.agents.PutModel(ctx, f.olivia.User, f.acme.ID, "anthropic", "a-model", in, agents.NoVersion); err != nil {
-			panic(err)
-		}
+		f.agentStore.AddModel(agents.Model{Provider: "anthropic", Name: "a-model",
+			Prices: agents.ListPrices{Input: 3_000_000, CacheRead: 300_000, CacheWrite: 3_750_000, Output: 15_000_000}, MaxInputTokens: 200_000})
 		if onModel {
 			if _, err := f.agents.SetModel(ctx, f.olivia.User, f.acme.ID, f.scout.ID, "anthropic", "a-model", agents.AnyVersion); err != nil {
 				panic(err)

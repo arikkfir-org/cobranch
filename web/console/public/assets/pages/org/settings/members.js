@@ -7,6 +7,7 @@ import { avatar, icon } from "../../../lib/icons.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
 import { changeRoles, roleSelect, rolesMenu } from "../../../lib/organization.js";
+import { principalParts } from "../../../lib/principal.js";
 import { base, me, roles } from "../../../lib/state.js";
 import { recount } from "../../../lib/tabs.js";
 
@@ -61,11 +62,14 @@ async function showMembers(org, main, can, actions, failureMessage = null) {
     return button;
   };
   const text = (title, meta) => h("div", { class: "row-text" }, h("span", { class: "row-title" }, title), meta ? h("span", { class: "row-meta" }, meta) : null);
-  const memberRow = (m) => h("li", { class: "member-row", "data-filter": (m.displayName + " " + (m.email || "")).toLowerCase() },
-    avatar(m.displayName, false, 32), text(m.displayName, [m.email, m.userID === me.id ? "You" : null].filter(Boolean).join(" · ") || null), h("span", { class: "row-aside" }, joinedLabel(m.joinedAt)), rolesButton(m),
-    more("More for " + m.displayName, m.userID === me.id
-      ? [["Leave " + org.name, "log-out", () => leave(org), true]]
-      : manage ? [["Remove from " + org.name, "trash-2", () => remove(org, m, refresh), true]] : []));
+  const memberRow = (m) => {
+    const who = principalParts(m, { size: 32 }, "row-title"), meta = [m.email, m.userID === me.id ? "You" : null].filter(Boolean).join(" · ");
+    return h("li", { class: "member-row", "data-filter": (m.displayName + " " + (m.email || "")).toLowerCase() },
+      who.avatar, h("div", { class: "row-text" }, who.name, meta ? h("span", { class: "row-meta" }, meta) : null), h("span", { class: "row-aside" }, joinedLabel(m.joinedAt)), rolesButton(m),
+      more("More for " + m.displayName, m.userID === me.id
+        ? [["Leave " + org.name, "log-out", () => leave(org), true]]
+        : manage ? [["Remove from " + org.name, "trash-2", () => remove(org, m, refresh), true]] : []));
+  };
   const inviteLink = (inv) => location.origin + base + "invitations#" + inv.id;
   const invitationRow = (inv) => h("li", { class: "member-row", "data-filter": inv.email.toLowerCase() },
     avatar(inv.email, false, 32), text(inv.email, "Invited " + ago(inv.createdAt) + " · until " + when(inv.expiresAt)), h("span", { class: "row-aside" }, "Invited · pending"),

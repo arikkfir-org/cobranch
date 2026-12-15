@@ -3,7 +3,9 @@ import { messageBody } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, whenExactly } from "./format.js";
-import { icon, principalAvatar } from "./icons.js";
+import { icon } from "./icons.js";
+import { mentionMenu } from "./mentionmenu.js";
+import { principal } from "./principal.js";
 import { render } from "./router.js";
 import { agents } from "./state.js";
 
@@ -78,16 +80,22 @@ export function commitReviews(path, c, can, fail, drafting) {
   return card;
 }
 
-// reviewItem is a review (Review): its reviewer, Agent for an agent and Not a person for a key, the commit and when,
-// its state, and its body beneath.
+// notPersonTitles say whether the approvals of a reviewer that is not a person count, by its kind.
+const notPersonTitles = {
+  api_key: "An API key's approval counts towards required approvals, as a person's does",
+  job: "A job's approval doesn't count towards required approvals",
+};
+
+// reviewItem is a review (Review): its reviewer, Agent for an agent and Not a person for a key or a job, the commit and
+// when, its state, and its body beneath.
 function reviewItem(c, r, older) {
   const reviewer = r.reviewer;
   const agent = reviewer && agents.has(reviewer.id);
   const kind = agent ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent")
-    : r.byPerson ? null : h("span", { class: "tag", title: "Only people's and the AI reviewer's approvals count towards required approvals" }, "Not a person");
+    : r.byPerson ? null : h("span", { class: "tag", title: notPersonTitles[r.reviewerKind] || notPersonTitles.job }, "Not a person");
   return h("li", { class: "review" + (older ? " earlier" : "") },
-    h("div", { class: "review-header" }, reviewer ? principalAvatar(reviewer, 24, !agent && !r.byPerson) : null,
-      h("strong", { class: "review-who" }, reviewer ? reviewer.displayName : "A principal since gone"), kind,
+    h("div", { class: "review-header" }, reviewer ? principal(reviewer, { size: 24, agent, machine: !r.byPerson })
+      : h("strong", { class: "review-who" }, "A principal since gone"), kind,
       h("span", { class: "review-when", title: whenExactly(r.submittedAt) }, "on " + shortSHA(c.sha) + " · " + fromNow(r.submittedAt)), reviewBadge(r.state)),
     r.html ? h("div", { class: "review-body chat-message-body" }, messageBody(r.html)) : r.body ? h("pre", { class: "review-body" }, r.body) : null);
 }
@@ -120,7 +128,7 @@ function reviewForm(path, c, fail, drafting) {
       .catch((err) => { button.disabled = false; fail(err); });
   };
   return h("form", { class: "card-body review-form", onsubmit: submit },
-    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSHA(c.sha)), markCode(body)),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSHA(c.sha)), markCode(mentionMenu(body))),
     h("div", { class: "review-form-actions" }, h("div", { class: "review-states", role: "radiogroup", "aria-label": "Verdict" },
       states.map(([value, label], i) => h("label", { class: "radio" }, h("input", { type: "radio", name: "state", value, checked: i === 2, required: true }), label))),
     drafted, button));

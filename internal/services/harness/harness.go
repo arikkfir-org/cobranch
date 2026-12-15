@@ -309,8 +309,8 @@ type Tool interface {
 	Run(ctx context.Context, c Call) (string, error)
 }
 
-// Kind fits the harness to one kind of task, such as the AI reviewer's reviews: what its tasks get beside the agent's
-// own tools and instructions, and what one must have done before it succeeds.
+// Kind fits the harness to one kind of task, such as the reviews of the agents that reviewers name: what its tasks get
+// beside the agent's own tools and instructions, and what one must have done before it succeeds.
 type Kind interface {
 	// Prepare readies the task w, as each pod starts it, and answers the kit it works with; or, through Kit.End, how it
 	// ends without asking the model at all. An error is one a restart may get past.
@@ -321,6 +321,9 @@ type Kind interface {
 type Kit struct {
 	// Tools are offered beside the agent's own.
 	Tools []Tool
+	// Lead precedes the agent's own instructions in the system prompt: what the kind asks of every task of it, which the
+	// agent's own refine.
+	Lead string
 	// Instructions follow the agent's own in the system prompt.
 	Instructions string
 	// End, when set, ends the task as it says before the model is asked: its kind did the task itself.
