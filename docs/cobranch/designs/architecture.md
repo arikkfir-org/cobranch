@@ -46,7 +46,7 @@ Seven constraints from the [product design](product.md#principles) decide most o
 
 ## Components
 
-Eleven workloads, plus the job and agent pods the controller creates and a migration Job per upgrade. Only the Git server
+Eleven workloads, a twelfth with `backup.url` (the backup CronJob), plus the job and agent pods the controller creates and a migration Job per upgrade. Only the Git server
 reads Git objects or moves refs, and only the controller makes and polls pods; the REST and GraphQL servers' one
 Kubernetes call reads a running job's logs.
 
@@ -554,7 +554,7 @@ code is generated from them.
 ```
 go.mod                        one module: cobranch.dev
 cmd/cobranch/                 the binary: auth-server, graphql-server, rest-server, admin-server, git-server,
-                              push-worker, mirror-worker, controller, mcp-server, maintenance, migrate, agent
+                              push-worker, mirror-worker, controller, mcp-server, maintenance, backup, migrate, agent
 internal/services/            domain logic: organizations, repositories, branches, annotations, events
 internal/adapters/            postgres, blob, git, kube, rest, graphql, oidc
 internal/system/              configuration, telemetry, build information
