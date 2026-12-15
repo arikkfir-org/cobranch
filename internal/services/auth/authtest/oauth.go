@@ -2,6 +2,7 @@ package authtest
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -145,6 +146,23 @@ func (s *Store) RefreshOAuthGrant(_ context.Context, tokenHash []byte, grantID u
 	o.Tokens[string(tokenHash)] = row
 	s.addOAuthTokens(grantID, tokens)
 	return nil
+}
+
+// AddOAuthGrant records grant as given, as a test sets one up.
+func (s *Store) AddOAuthGrant(grant auth.OAuthGrant) {
+	s.oauth().Grants[grant.ID] = grant
+}
+
+// OAuthGrants lists principalID's grants, newest first.
+func (s *Store) OAuthGrants(_ context.Context, principalID uuid.UUID) ([]auth.OAuthGrant, error) {
+	var grants []auth.OAuthGrant
+	for _, g := range s.oauth().Grants {
+		if g.PrincipalID == principalID {
+			grants = append(grants, g)
+		}
+	}
+	slices.SortFunc(grants, func(a, b auth.OAuthGrant) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return grants, nil
 }
 
 // EndOAuthGrant deletes grant id of principalID and its tokens.

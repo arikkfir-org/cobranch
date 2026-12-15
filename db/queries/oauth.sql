@@ -61,3 +61,17 @@ DELETE FROM oauth_tokens WHERE expires_at < @now;
 -- DeleteOAuthGrantsWithoutTokens ends the grants whose last token expired: their app can't act or refresh any more.
 -- name: DeleteOAuthGrantsWithoutTokens :execrows
 DELETE FROM oauth_grants g WHERE NOT EXISTS (SELECT FROM oauth_tokens t WHERE t.grant_id = g.id);
+
+-- OAuthGrantsOf lists the grants a person gave apps, newest first.
+-- name: OAuthGrantsOf :many
+SELECT * FROM oauth_grants WHERE principal_id = @principal_id ORDER BY created_at DESC, id DESC;
+
+-- OrganizationOAuthGrants lists the grants that let apps act in an organization, newest first, each with its person: a
+-- member's grants that reach every organization of theirs or name it.
+-- name: OrganizationOAuthGrants :many
+SELECT sqlc.embed(g), p.display_name, p.kind, p.username
+FROM oauth_grants g
+JOIN memberships m ON m.user_id = g.principal_id AND m.org_id = @org_id
+JOIN principals p ON p.id = g.principal_id
+WHERE g.org_ids IS NULL OR @org_id = ANY (g.org_ids)
+ORDER BY g.created_at DESC, g.id DESC;

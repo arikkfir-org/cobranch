@@ -96,6 +96,8 @@ type Store interface {
 	RevokeRole(ctx context.Context, actor uuid.UUID, orgID, userID, roleID uuid.UUID) error
 	// APIKeys lists the organization's API keys with their roles and secrets, by name.
 	APIKeys(ctx context.Context, orgID uuid.UUID) ([]APIKey, error)
+	// ConnectedApps lists the apps that act in the organization as its members, newest first.
+	ConnectedApps(ctx context.Context, orgID uuid.UUID) ([]ConnectedApp, error)
 	// APIKey finds one of the organization's API keys with its roles and secrets, or ErrNotFound.
 	APIKey(ctx context.Context, orgID, id uuid.UUID) (APIKey, error)
 	// CreateAPIKey makes the key's principal, grants it key.Roles at the organization, records its first secret
@@ -878,6 +880,19 @@ func (s *Service) APIKeys(ctx context.Context, v Viewer, orgID uuid.UUID) ([]API
 		return nil, fmt.Errorf("listing the API keys: %w", err)
 	}
 	return keys, nil
+}
+
+// ConnectedApps lists the apps that act in the organization as its members, who let them, newest first; it takes
+// org.principals.manage, as its API keys do. Only the member who let an app in ends its access, from their account.
+func (s *Service) ConnectedApps(ctx context.Context, v Viewer, orgID uuid.UUID) ([]ConnectedApp, error) {
+	if _, _, err := s.require(ctx, v, orgID, PermPrincipalsManage); err != nil {
+		return nil, err
+	}
+	apps, err := s.store.ConnectedApps(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the connected apps: %w", err)
+	}
+	return apps, nil
 }
 
 // apiKeyRoles finds the roles a key will hold, each an organization role the viewer, holding held, may grant: the

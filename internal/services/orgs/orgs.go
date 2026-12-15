@@ -188,6 +188,13 @@ type APIKey struct {
 	Secrets   []Secret
 }
 
+// ConnectedApp is an app that acts in the organization as one of its members, who let it: their grant, whose OrgIDs
+// name the organization alone when they picked organizations, and the member.
+type ConnectedApp struct {
+	Grant  auth.OAuthGrant
+	Person auth.Principal
+}
+
 // LiveSecrets counts the key's secrets that act at now.
 func (k APIKey) LiveSecrets(now time.Time) int {
 	n := 0

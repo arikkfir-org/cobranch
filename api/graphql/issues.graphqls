@@ -237,6 +237,8 @@ type IssueEvent {
   kind: String!
   "Who did it; null once they are gone."
   actor: IssuePrincipal
+  "The app the actor did it through, if they let one act as them; null for none."
+  app: App
   at: Time!
   "The fields an issue.changed changed."
   changes: [IssueChange!]!

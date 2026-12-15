@@ -391,7 +391,7 @@ func (a api) ListIssueActivity(ctx context.Context, req ListIssueActivityRequest
 }
 
 func issueEvent(e issues.Event) IssueEvent {
-	out := IssueEvent{Id: e.ID, Kind: e.Kind, At: e.At.UTC(), Changes: mapAll(e.Changes, issueChange)}
+	out := IssueEvent{Id: e.ID, Kind: e.Kind, At: e.At.UTC(), Changes: mapAll(e.Changes, issueChange), App: appOf(e.App)}
 	if e.Actor != nil {
 		out.Actor = &Principal{Id: e.Actor.ID, DisplayName: e.Actor.DisplayName, Username: optional(e.Actor.Username)}
 	}
