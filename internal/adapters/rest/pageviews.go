@@ -40,6 +40,10 @@ type options struct {
 	webhooks  Webhooks
 	reviewers Reviewers
 	gitURL    *url.URL
+	// consoleURL and gitSSHURL are where the installation's Console and its Git server over SSH answer, which
+	// getInstallation names; nil and empty name none.
+	consoleURL *url.URL
+	gitSSHURL  string
 }
 
 // WithMeterProvider records the handler's metrics with mp instead of the process's meter provider.

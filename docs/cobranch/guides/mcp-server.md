@@ -169,7 +169,7 @@ A message that names `askedAgentID` asks one of the organization's agents, whose
 | `get_principal` | Who holds a username, such as one an @mention names, with the organizations it belongs to that the caller reads |
 | `get_my_preferences`, `update_my_preferences`, `get_my_usage` | The caller's preferences, such as the Console's theme; changes them; what the caller takes of their own limits |
 | `list_my_sessions`, `revoke_my_session`, `list_my_tokens`, `revoke_my_token`, `list_my_connected_apps`, `end_my_connected_app`, `list_my_ssh_keys` | The caller's sign-in sessions, personal tokens, connected apps and SSH keys; ends a session; revokes a token; ends an app's access |
-| `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access; Cobranch's version |
+| `get_home`, `get_installation`, `get_version` | The repositories the caller reads and the public ones; what the installation allows of public access, and where its Console and Git server answer; Cobranch's version |
 
 Each takes the permission its operation takes in the REST API, or in the Admin API for the Back-office's tools, such as `org.manage` to change an organization and `org.principals.manage` for its API keys. Only a person makes an API key or changes its roles, so a tool connected with a key is refused there; adding or deleting an SSH key and making a personal token take a session in the Console.
 

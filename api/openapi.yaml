@@ -39,7 +39,9 @@ paths:
   /installation:
     get:
       operationId: getInstallation
-      summary: What the installation allows of public organizations and repositories, which its administrator sets in the Back-office; takes a signed-in caller.
+      summary: >-
+        What the installation allows of public organizations and repositories, which its administrator sets in the
+        Back-office, and where its Console and Git server answer; takes a signed-in caller.
       parameters:
         - $ref: "#/components/parameters/ifNoneMatch"
       responses:
@@ -12158,7 +12160,7 @@ components:
           description: When its last push was recorded; null before its first.
     Installation:
       type: object
-      description: What the installation allows.
+      description: What the installation allows, and where its people reach it.
       required: [publicAccess]
       properties:
         publicAccess:
@@ -12168,6 +12170,21 @@ components:
           description: >-
             Whether organizations and repositories may turn public. While forbidden, none turns public, and those that
             are public stay so, counting for nothing: nobody reads them who couldn't without.
+        consoleURL:
+          type: string
+          description: >-
+            Where the Console serves, whose pages are under it: an organization's at its slug, a repository's at the
+            organization's slug and its own. Absent when the installation names none.
+        gitURL:
+          type: string
+          description: >-
+            Where Git clients clone, fetch and push over HTTPS: a repository's Git URL is this, the organization's
+            slug, and the repository's slug with .git. Absent without a Git server.
+        gitSSHURL:
+          type: string
+          description: >-
+            Where Git clients clone, fetch and push over SSH, such as ssh://git@git.cobranch.example.com, under which a
+            repository's path is as under gitURL. Absent without a Git server, or one that doesn't serve SSH.
     Repository:
       type: object
       description: One of an organization's Git repositories, with what the viewer may do there. Every repository opens on main, its default branch, which nobody changes.

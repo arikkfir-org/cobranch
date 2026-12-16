@@ -1,11 +1,16 @@
 {{- include "cobranch.checkDatabase" . }}
 {{- /* It reads runs' logs: ended runs' from the object store, running runs' from their pods, as the servers'
 ServiceAccount, whose token it mounts where runs execute pods. */}}
-{{- /* With a Git server, it answers each Git credential with its repository's Git URL there. */}}
+{{- /* With a Git server, it answers each Git credential with its repository's Git URL there, and names the Git
+server's addresses, over HTTPS and SSH, as the installation's. */}}
 {{- $gitURL := "" }}
 {{- with .Values.urls.git }}
 {{- $gitURL = printf "- name: COBRANCH_GIT_URL\n  value: %s" (quote .) }}
 {{- end }}
-{{- $env := list (include "cobranch.gitInternalEnv" . | trim) $gitURL (include "cobranch.runLogsEnv" . | trim) | compact | join "\n" }}
+{{- $gitSSHURL := "" }}
+{{- if and .Values.urls.git .Values.urls.gitSSH }}
+{{- $gitSSHURL = printf "- name: COBRANCH_GIT_SSH_URL\n  value: %s" (quote .Values.urls.gitSSH) }}
+{{- end }}
+{{- $env := list (include "cobranch.gitInternalEnv" . | trim) $gitURL $gitSSHURL (include "cobranch.runLogsEnv" . | trim) | compact | join "\n" }}
 {{- $account := ternary (include "cobranch.serviceAccount" .) "" .Values.jobs.podsEnabled }}
 {{- include "cobranch.server" (dict "root" . "component" "rest-server" "values" .Values.restServer "readsBlobs" true "serviceAccount" $account "env" $env) }}

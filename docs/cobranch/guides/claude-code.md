@@ -1,6 +1,6 @@
 # Cobranch in Claude Code
 
-Cobranch's plugin for Claude Code brings two things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`, and skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how. Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.md) says why it is built this way.
+Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and a line above the prompt and a pane that show your branch and what waits for you ([the band and the pane](#the-band-and-the-pane)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.md) says why it is built this way.
 
 ```mermaid
 flowchart LR
@@ -80,6 +80,29 @@ Each person still signs in with `/mcp`, as themselves. An organization on anothe
 Run one yourself with `/cobranch:<skill>`, such as `/cobranch:review-a-branch`. A repository's own `CLAUDE.md` comes first: the skills tell Claude to read it after cloning.
 
 The skills are written for the Cobranch of the plugin's commit: today, Cobranch built from `main` at a48cd3a or later. Each calls `get_version` first, and tells you when your installation is older than a step needs.
+
+## The band and the pane
+
+In a terminal, the desktop app's Code tab or VS Code, the plugin also shows what Cobranch knows of your work, without anyone asking:
+
+```text
+ website · fix-footer · runs 3/4 ✗ lint · changes requested · 2 threads · not delivered
+```
+
+- **A line above the prompt**, while the session's folder is a clone of a repository on your installation: the repository, the branch, linked to its page in the Console, its head's runs, where its review stands, its open threads and whether its head is delivered. Anywhere else it draws nothing.
+- **A pane, opened with `/cobranch`**, with three tabs: **Branch**, the same facts with a row for each run, thread and environment; **Attention**, the branches that wait for you in each of your organizations; **Issues**, the open issues assigned to you. `1`, `2` and `3` switch tabs, each row opens its page in the Console, and Esc closes the pane. In the desktop app a minimized pane shows the line alone.
+
+```mermaid
+flowchart LR
+  folder["The session's folder<br/>git: branch, remotes"] --> mod["The plugin's mod"]
+  mod -->|read tools, as you,<br/>through the plugin's connection| mcp["Your installation's<br/>MCP server"]
+  mod --> line["The line above the prompt"]
+  mod --> pane["The /cobranch pane"]
+```
+
+It reads, and changes nothing: it calls the MCP server's read tools through the plugin's own connection, or a claude.ai connector named `cobranch` when that isn't connected, so it sees what you may see, and runs `git` only to learn the folder's branch and remotes. A clone counts when one of its remotes is under the installation's Git address, over HTTPS or SSH, which `get_installation` answers: an installation too old to answer `gitURL` draws no line. The line reads once a minute, the open pane every fifteen seconds, each read carrying the last answer's ETag, so that an unchanged branch costs a few small requests.
+
+To see it, open a session in the desktop app's Code tab on a folder that clones one of your installation's repositories, on a branch you pushed: the line appears above the prompt within seconds. Type `/cobranch` for the pane. Nothing draws in `claude -p`, in most cloud sessions or in a project's threads; the skills and tools work there as everywhere.
 
 ## Waking a Claude project's threads
 
@@ -166,4 +189,6 @@ Limits:
 | A skill says the installation is older than it needs | The plugin follows Cobranch's newest code, and your installation runs an older version: upgrade it, or work with the tools it has |
 | No Cobranch tools in a cloud session or a project's thread | No Cobranch connector is connected on your claude.ai account: connect the plugin's, as [On claude.ai](#on-claudeai) says |
 | "You already have a connector with this URL" | A connector at `https://cobranch.app/mcp` is already on your account: remove it first, or cancel and keep it, as [On claude.ai](#on-claudeai) says |
+| No line above the prompt | The folder isn't a clone of a repository on your installation, or its remote isn't the installation's Git address; or neither the plugin's server nor a connector named `cobranch` is connected, which `/cobranch` says; or the installation is too old for `get_installation` to answer `gitURL` |
+| The line says `not on Cobranch` | You haven't pushed the branch yet |
 | A thread isn't woken by an event | Its row is missing from `cobranch-watchers`, the webhook doesn't list that kind, or the task hit its hourly limit: `list_webhook_deliveries` shows how each post ended |

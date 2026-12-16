@@ -101,6 +101,10 @@ type Server struct {
 	// credential with its repository's Git URL under it, and empty, as in an installation without a Git server, makes
 	// none (503).
 	GitURL URL `envconfig:"GIT_URL"`
+	// GitSSHURL is the Git server's SSH address, such as ssh://git@git.cobranch.example.com, which the REST server
+	// answers as where Git clients reach it over SSH; empty, as in an installation whose Git server serves no SSH,
+	// answers none.
+	GitSSHURL string `envconfig:"GIT_SSH_URL"`
 	// Limits are the organizations, repositories and Git data the values allow.
 	Limits
 	// RunLogs are where the REST and GraphQL servers read runs' logs.
@@ -193,10 +197,26 @@ func LoadServer() (Server, error) {
 	if err := c.Limits.check(); err != nil {
 		return Server{}, err
 	}
+	if err := checkSSHURL(c.GitSSHURL); err != nil {
+		return Server{}, err
+	}
 	if err := c.Visitors.check(); err != nil {
 		return Server{}, err
 	}
 	return c, nil
+}
+
+// checkSSHURL refuses COBRANCH_GIT_SSH_URL unless it is empty or an ssh URL of a host, such as
+// ssh://git@git.cobranch.example.com:2222.
+func checkSSHURL(value string) error {
+	if value == "" {
+		return nil
+	}
+	parsedURL, err := url.Parse(value)
+	if err != nil || parsedURL.Scheme != "ssh" || parsedURL.Host == "" {
+		return fmt.Errorf("COBRANCH_GIT_SSH_URL %q is not an ssh URL of a host", value)
+	}
+	return nil
 }
 
 // Provider is an identity provider, as the chart's values describe it in COBRANCH_AUTH_PROVIDERS. Its client secret

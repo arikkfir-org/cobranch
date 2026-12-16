@@ -185,7 +185,7 @@ check.
 
 | Where | What changes |
 | --- | --- |
-| REST | Operations marked `visitor` admit Anonymous; `GET /orgs/{org}` and a repository carry `visibility` (`private`, `internal`, `public`); `PUT …/visibility`; `POST`, `GET …/publication-checks`; `GET /installation` says whether public access is allowed |
+| REST | Operations marked `visitor` admit Anonymous; `GET /orgs/{org}` and a repository carry `visibility` (`private`, `internal`, `public`); `PUT …/visibility`; `POST`, `GET …/publication-checks`; `GET /installation` says whether public access is allowed, and where the installation's Console and Git server answer |
 | GraphQL | `organization`, `repository` and the fields under them resolve for a visitor; `viewer` is null without a credential; subscriptions on public subjects open for visitors |
 | Live updates | The long polls and subscriptions a member's page uses, for the same subjects, limited per address |
 | Rate limits | Each REST and GraphQL server replica answers one visitor's address 300 requests a minute, 30 of them costly reads (a diff, a Markdown file's rendered change, blame, a tree's last commits, a run's logs), a minute's worth at once and then at that rate; past either it answers `429` (`rate.limited`) with `Retry-After`, or `RATE_LIMITED` with `retryAfterSeconds`. A GraphQL operation counts once, and each costly field in it once more; an IPv6 address counts by its /64. Members and previews aren't limited. The chart's `visitors` values change both, and name how many proxies in front of the servers append to `X-Forwarded-For` (D15). Git's clones and fetches aren't counted yet |

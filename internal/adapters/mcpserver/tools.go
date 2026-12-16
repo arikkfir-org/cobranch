@@ -355,7 +355,7 @@ var organizationTools = []Tool{
 	// The installation.
 	{Name: "get_home", Operation: "getHome",
 		Description: "The installation's home as the caller sees it: the repositories they read through a grant of their own, and public ones, each group latest pushed first."},
-	{Name: "get_installation", Operation: "getInstallation", Description: "What the installation allows of public organizations and repositories."},
+	{Name: "get_installation", Operation: "getInstallation", Description: "What the installation allows of public organizations and repositories, and where its Console and Git server answer."},
 	{Name: "get_version", Operation: "getVersion", Description: "The version of Cobranch that serves the installation."},
 }
 
