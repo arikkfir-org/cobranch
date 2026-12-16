@@ -228,8 +228,9 @@ a.tag:hover { text-decoration: underline; }
 .checkbox > input:disabled:checked, .radio > input:disabled:checked { background: var(--color-fg-disabled); }
 
 /* Tab: one view of an object, in a .tab-bar over a bottom border; the selected tab is ink with a 2px underline, and a
-   count says how many wait behind it. */
-.tab-bar { display: flex; gap: var(--space-20); border-bottom: 1px solid var(--color-border-default); overflow-x: auto; }
+   count says how many wait behind it. The bar scrolls sideways when its tabs don't fit, and never up or down: the
+   underline reaches a pixel below it, which would let the bar take the wheel from the page under the pointer. */
+.tab-bar { display: flex; gap: var(--space-20); border-bottom: 1px solid var(--color-border-default); overflow-x: auto; overflow-y: hidden; }
 /* A bar whose counts were never read yet (lib/tabs.js) keeps its place hidden, so it draws once, with them. */
 .tab-bar[aria-busy="true"] { visibility: hidden; }
 .tab {
