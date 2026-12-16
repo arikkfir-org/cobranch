@@ -19,6 +19,7 @@ import { renderedFrame } from "./markdown.js";
 import { chosenView, commentsNote, draftsOn, hasFolds, markStyle, previewable, previewURL, sidesOf, sideStyle, splitSides } from "./mdview.js";
 import { mentionMenu } from "./mentionmenu.js";
 import { popover } from "./menu.js";
+import { foldReadingOn } from "./readon.js";
 import { chosenWhitespace, whitespaceURL } from "./whitespace.js";
 
 // layoutKey is where this browser keeps how its viewer last read a diff, split or unified, on every page.
@@ -195,17 +196,21 @@ function filesCard(d, cards, marks) {
 }
 
 // viewedBox is a file's Viewed checkbox in its card's header, which folds card while the viewer has f marked Viewed in
-// marks, and marks it, or takes the mark off, when they check it; a mark that doesn't change unfolds it again.
-function viewedBox(f, card, marks) {
+// marks, and marks it, or takes the mark off, when they check it; a mark that doesn't change unfolds it again. Checked
+// while header is pinned over the file's lines, it brings the next file to the top, to read on from its first line,
+// and a mark that then doesn't change returns its viewer to where they were.
+function viewedBox(f, card, header, marks) {
   const fold = (on) => card.classList.toggle("diff-card-viewed", on);
   const box = h("input", { type: "checkbox", checked: marks.has(f), "aria-label": "Viewed " + f.path, onchange: () => {
     const on = box.checked;
     box.disabled = true;
-    fold(on);
+    // undo takes back what checking it, or clearing it, showed: its viewer folds the file and reads on, or unfolds it.
+    const undo = on ? foldReadingOn(card, header, () => fold(true), () => fold(false)) : () => fold(true);
+    if (!on) fold(false);
     marks.set(f, on).then(() => { box.disabled = false; }, (err) => {
       box.disabled = false;
       box.checked = !on;
-      fold(!on);
+      undo();
       marks.fail(err);
     });
   } });
@@ -266,7 +271,7 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
   const card = h("section", { class: "card diff-card", id: "file-" + (i + 1), "aria-label": f.path }, header, notes.map((n) => h("p", { class: "diff-note" }, n)),
     source || [problem, body]);
   if (folds) header.prepend(foldButton(f, card, folds));
-  if (marks) header.append(viewedBox(f, card, marks));
+  if (marks) header.append(viewedBox(f, card, header, marks));
   if (preview) header.append(...viewSwitch(f, d, preview, card, [source, fullButton], { threads, drafting }, layout));
   if (fullButton) header.append(fullButton);
   header.append(more);
