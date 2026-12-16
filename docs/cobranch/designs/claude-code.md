@@ -158,14 +158,15 @@ project because its runs are threads of that project: they wake only its threads
   issue, to its threads. A thread adds itself when it starts work on one. An event for a branch or issue nobody watches
   is dropped.
 - **A resolved thread stays listed, so a regression finds it.** A reopened issue, a new message on the branch or issue,
-  or a failed delivery of its merge reaches the thread that did the work, which reopens itself before it acts. A
-  thread's entries go once its branch is archived and its issue has stayed closed for 30 days.
+  or a failed delivery of its merge reaches the thread that did the work, which reopens itself before it acts. A thread
+  writes its branch's merge commit on its entry, so a delivery of that merge is matched too, and marks the entry when
+  its work ends. An entry goes 30 days after that.
 - **The list lives in the project, not in Cobranch.** A thread id is Claude's, and the product names no client. A
   commit's annotations don't fit: they are its checks, and they stay behind at every push.
 - **Within a turn a thread waits with the tools.** A read holds up to 50 seconds and answers when the branch changes.
   Between turns the webhook wakes it.
 - **Limits:** a task takes 30 events an hour, and each event costs a run. The webhook lists only the kinds threads act
-  on.
+  on, so not pushes or a branch's status changes, and a busy organization uses a webhook per repository.
 
 ## Slices
 
