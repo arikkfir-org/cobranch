@@ -40,10 +40,28 @@ type Position struct {
 }
 
 // EventCursor is where an events read starts: after Position, which was the read's horizon at ReadAt, or which a read
-// from a cursor of that time reached.
+// from a cursor of that time reached, and, while Unsettled isn't nil, only at the events of its transactions.
 type EventCursor struct {
 	Position
-	ReadAt time.Time
+	Unsettled *Unsettled
+	ReadAt    time.Time
+}
+
+// Unsettled is the transactions that hadn't settled when a read without a cursor answered one at now: IDs, those
+// running then, in order, and every transaction from NextID on, which hadn't begun. Every other transaction below
+// NextID had committed or gone by then, so its events came before that cursor, and the reads from it skip them.
+type Unsettled struct {
+	IDs    []int64
+	NextID int64
+}
+
+// TransactionSnapshot is the database's transactions at a moment: the oldest running one's ID, OldestRunningID, or
+// NextID when none is running, below which every event recorded is settled; the running ones' IDs, RunningIDs, in
+// order; and the ID the next transaction to begin takes, NextID.
+type TransactionSnapshot struct {
+	OldestRunningID int64
+	RunningIDs      []int64
+	NextID          int64
 }
 
 // EventQuery is what an events read asks for: the events of Kinds, those of the branch by the name Branch alone when
@@ -57,14 +75,15 @@ type EventQuery struct {
 
 // RecentQuery is what a store reads of an organization's events: those of Kinds, of the repository RepoID alone when
 // it isn't uuid.Nil and of the branch by the name Branch alone when it isn't empty, recorded after After and below
-// Horizon, in the order they were recorded, at most Limit of them.
+// Horizon, by Unsettled's transactions alone when it isn't nil, in the order they were recorded, at most Limit of them.
 type RecentQuery struct {
-	RepoID  uuid.UUID
-	Branch  string
-	Kinds   []Kind
-	After   Position
-	Horizon int64
-	Limit   int
+	RepoID    uuid.UUID
+	Branch    string
+	Kinds     []Kind
+	After     Position
+	Horizon   int64
+	Unsettled *Unsettled
+	Limit     int
 }
 
 // RecordedEvent is an event as recorded, as a webhook's post carries it, without its URLs, and where it was recorded.
@@ -88,7 +107,9 @@ type EventPage struct {
 // them by reading again and again from the cursor each read answers. A read without a cursor answers none and a
 // cursor at now; one from a cursor older than KeepEvents answers none, a cursor at now and Truncated. Events are read
 // in their transactions' order and only below the oldest transaction still running, so that one that commits late
-// never lands behind a cursor already past it. It takes what a webhook of q's kinds takes there, of v's own: a
+// never lands behind a cursor already past it; a cursor at now names the transactions running then, so that the reads
+// from it take their events, which come after it, but not those of the transactions settled before. It takes what a
+// webhook of q's kinds takes there, of v's own: a
 // visitor reads none. ErrNotFound without org.read at the organization or repo.read on the repository;
 // ErrEventsUnreadable without repo.read where it reads or issues.read there for issues' events.
 func (s *Service) Events(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, q EventQuery) (_ EventPage, err error) {
@@ -103,24 +124,25 @@ func (s *Service) Events(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err := s.readsEvents(ctx, v, orgID, repoID, q.Kinds); err != nil {
 		return EventPage{}, err
 	}
-	horizon, err := s.store.EventHorizon(ctx, orgID)
+	snapshot, err := s.store.TransactionSnapshot(ctx, orgID)
 	if err != nil {
-		return EventPage{}, fmt.Errorf("reading the events' horizon: %w", err)
+		return EventPage{}, fmt.Errorf("reading the running transactions: %w", err)
 	}
-	now := EventCursor{Position: Position{TransactionID: horizon}, ReadAt: s.now()}
+	horizon, readAt := snapshot.OldestRunningID, s.now()
 	switch {
 	case q.Cursor == EventCursor{}:
-		return EventPage{Events: []json.RawMessage{}, Cursor: now}, nil
-	case now.ReadAt.Sub(q.Cursor.ReadAt) > KeepEvents || q.Cursor.TransactionID > horizon:
+		return EventPage{Events: []json.RawMessage{}, Cursor: cursorAt(snapshot, readAt)}, nil
+	case readAt.Sub(q.Cursor.ReadAt) > KeepEvents || q.Cursor.TransactionID > horizon:
 		// A cursor past the horizon comes from before the database was restored, so it is as lost as an old one.
-		return EventPage{Events: []json.RawMessage{}, Cursor: now, Truncated: true}, nil
+		return EventPage{Events: []json.RawMessage{}, Cursor: cursorAt(snapshot, readAt), Truncated: true}, nil
 	}
 	recorded, err := s.store.RecentEvents(ctx, orgID, RecentQuery{RepoID: repoID, Branch: q.Branch, Kinds: q.Kinds, After: q.Cursor.Position,
-		Horizon: horizon, Limit: limit})
+		Horizon: horizon, Unsettled: q.Cursor.Unsettled, Limit: limit})
 	if err != nil {
 		return EventPage{}, fmt.Errorf("reading the events: %w", err)
 	}
-	page := EventPage{Events: make([]json.RawMessage, 0, len(recorded)), Cursor: now, Full: len(recorded) == limit}
+	page := EventPage{Events: make([]json.RawMessage, 0, len(recorded)), Cursor: cursorAfter(Position{TransactionID: horizon}, q.Cursor.Unsettled, readAt),
+		Full: len(recorded) == limit}
 	for _, e := range recorded {
 		event, err := WithURLs(e.Event, s.restURL)
 		if err != nil {
@@ -130,10 +152,33 @@ func (s *Service) Events(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	}
 	if page.Full {
 		// The events after the last are as old as those after q's cursor, so the next cursor keeps its time.
-		page.Cursor = EventCursor{Position: recorded[len(recorded)-1].Position, ReadAt: q.Cursor.ReadAt}
+		page.Cursor = cursorAfter(recorded[len(recorded)-1].Position, q.Cursor.Unsettled, q.Cursor.ReadAt)
 	}
 	span.SetAttributes(attribute.Int("cobranch.webhook.events.count", len(page.Events)), attribute.Bool("cobranch.webhook.events.truncated", page.Truncated))
 	return page, nil
+}
+
+// cursorAt is the cursor at now of a read at readAt that found the database's transactions as snapshot: before the
+// events of the transactions running then, and of those that hadn't begun, which the reads from it take alone.
+func cursorAt(snapshot TransactionSnapshot, readAt time.Time) EventCursor {
+	return cursorAfter(Position{TransactionID: snapshot.OldestRunningID}, &Unsettled{IDs: snapshot.RunningIDs, NextID: snapshot.NextID}, readAt)
+}
+
+// cursorAfter is the cursor after p, of readAt, with what of unsettled a read after p still takes: the transactions
+// from p's on, while p is below NextID. Once none of them is left, the cursor moves on to NextID and takes every
+// transaction again, since every event below NextID but theirs came before unsettled's cursor.
+func cursorAfter(p Position, unsettled *Unsettled, readAt time.Time) EventCursor {
+	cursor := EventCursor{Position: p, ReadAt: readAt}
+	if unsettled == nil || p.TransactionID >= unsettled.NextID {
+		return cursor
+	}
+	ahead := slices.DeleteFunc(slices.Clone(unsettled.IDs), func(id int64) bool { return id < p.TransactionID })
+	if len(ahead) == 0 {
+		cursor.Position = Position{TransactionID: unsettled.NextID}
+		return cursor
+	}
+	cursor.Unsettled = &Unsettled{IDs: ahead, NextID: unsettled.NextID}
+	return cursor
 }
 
 // validEventQuery checks q and sorts its kinds, once each, and answers how many events the read takes at most: one

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,7 @@ import (
 )
 
 // withRecentEvents records three settled events of Acme's, a push to website's main, a run on its feature and an
-// issue changed, below the horizon 20, and answers a cursor before them, read an hour ago.
+// issue changed, below the horizon 20, with 20 and 24 running, and answers a cursor before them, read an hour ago.
 func (f *orgFixture) withRecentEvents() string {
 	event := func(transactionID int64, kind webhooks.Kind, branch string) webhookstest.Recent {
 		body := `{"id":"` + uuid.NewString() + `","kind":"` + string(kind) + `","organization":{"slug":"acme"},"repository":{"slug":"website"}}`
@@ -24,7 +25,7 @@ func (f *orgFixture) withRecentEvents() string {
 	}
 	f.webhookStore.Recent = []webhookstest.Recent{event(10, webhooks.KindPush, "main"), event(11, webhooks.KindRunEnded, "feature"),
 		event(12, webhooks.KindIssueChanged, "")}
-	f.webhookStore.Horizon = 20
+	f.webhookStore.Snapshot = webhooks.TransactionSnapshot{OldestRunningID: 20, RunningIDs: []int64{20, 24}, NextID: 25}
 	return url.QueryEscape(webhookEventCursorString(webhooks.EventCursor{Position: webhooks.Position{TransactionID: 5}, ReadAt: time.Now().Add(-time.Hour)}))
 }
 
@@ -57,7 +58,8 @@ func TestWebhookEventsAPI(t *testing.T) {
 		{name: "the organization's from now", viewer: olivia, method: "GET", path: eventsPath("webhook-events", "kind=push"), wantStatus: 200,
 			checkAnswer: func(t *testing.T, _ *orgFixture, rec *httptest.ResponseRecorder) {
 				got := decode[WebhookEventPage](t, rec.Body.Bytes())
-				if len(got.Events) != 0 || got.Truncated || !strings.HasPrefix(got.Cursor, "20."+uuid.Nil.String()+".") || rec.Header().Get("Link") != "" {
+				if len(got.Events) != 0 || got.Truncated || !strings.HasPrefix(got.Cursor, "20."+uuid.Nil.String()+".") || !strings.HasSuffix(got.Cursor, ".25.20-24") ||
+					rec.Header().Get("Link") != "" {
 					t.Errorf("page = %s, Link %q", rec.Body, rec.Header().Get("Link"))
 				}
 			}},
@@ -103,4 +105,38 @@ func TestWebhookEventsAPI(t *testing.T) {
 		{name: "issues' events as a Member who reads no repository", viewer: maxim, method: "GET", path: eventsPath("webhook-events", "kind=issue.changed"),
 			wantStatus: 403, wantCode: "event.forbidden"},
 	})
+}
+
+func TestWebhookEventCursor(t *testing.T) {
+	t.Parallel()
+	readAt := time.UnixMicro(1_700_000_000_000_000)
+	eventID := uuid.MustParse("01890a5d-ac96-774b-bcce-b302099a8057")
+	tests := []struct {
+		name   string
+		cursor webhooks.EventCursor
+		text   string
+	}{
+		{name: "after an event", cursor: webhooks.EventCursor{Position: webhooks.Position{TransactionID: 12, EventID: eventID}, ReadAt: readAt},
+			text: "12." + eventID.String() + ".1700000000000000"},
+		{name: "at now, with transactions running", cursor: webhooks.EventCursor{Position: webhooks.Position{TransactionID: 20},
+			Unsettled: &webhooks.Unsettled{IDs: []int64{20, 24}, NextID: 25}, ReadAt: readAt},
+			text: "20." + uuid.Nil.String() + ".1700000000000000.25.20-24"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			text := webhookEventCursorString(tt.cursor)
+			got, err := webhookEventCursor(text)
+			if text != tt.text || err != nil || !reflect.DeepEqual(got, tt.cursor) {
+				t.Errorf("%+v as text = %q, read back as %+v, %v; want %q and the same cursor", tt.cursor, text, got, err, tt.text)
+			}
+		})
+	}
+	nilID := uuid.Nil.String()
+	for _, text := range []string{"5.x.1", "5." + nilID, "5." + nilID + ".0", "-1." + nilID + ".1", "5." + nilID + ".1.9",
+		"5." + nilID + ".1.5.5", "5." + nilID + ".1.9.4", "5." + nilID + ".1.9.9", "5." + nilID + ".1.9.7-6", "5." + nilID + ".1.9.6-6", "5." + nilID + ".1.9."} {
+		if got, err := webhookEventCursor(text); err == nil {
+			t.Errorf("webhookEventCursor(%q) = %+v, want cursor.invalid", text, got)
+		}
+	}
 }

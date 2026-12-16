@@ -348,9 +348,9 @@ type Store interface {
 	// Deliveries reads a page of the webhook's deliveries, newest first, after before (from the newest when zero), of
 	// at most limit, and where the next page starts.
 	Deliveries(ctx context.Context, webhookID uuid.UUID, before Cursor, limit int) (DeliveryPage, error)
-	// EventHorizon reads the ID of the oldest transaction still running, or of the next one when none is: every event
-	// recorded below it is settled, committed or gone, and every event recorded later is at it or above.
-	EventHorizon(ctx context.Context, orgID uuid.UUID) (int64, error)
+	// TransactionSnapshot reads the database's transactions now: below the oldest running one, or the next one when none
+	// is, every event recorded is settled, committed or gone, and every event recorded later is at it or above.
+	TransactionSnapshot(ctx context.Context, orgID uuid.UUID) (TransactionSnapshot, error)
 	// RecentEvents reads the organization's events that q names, in the order they were recorded.
 	RecentEvents(ctx context.Context, orgID uuid.UUID, q RecentQuery) ([]RecordedEvent, error)
 }

@@ -218,6 +218,9 @@ func TestPollEventsRefused(t *testing.T) {
 			if !errors.As(err, &wire) || wire.Code != tt.wantCode || !strings.Contains(wire.Message, tt.wantText) {
 				t.Errorf("events/poll = %v, want error %d saying %q", err, tt.wantCode, tt.wantText)
 			}
+			if wire != nil && wire.Code == codeNotFound && (tt.answer == nil) != (string(wire.Data) == `{"kind":"event"}`) {
+				t.Errorf("NotFound's data = %s, want kind event for an event alone, none for a place", wire.Data)
+			}
 			if calls := fake.calls(); (tt.answer == nil) != (len(calls) == 0) {
 				t.Errorf("the REST API received %+v; want a call only where it answers", calls)
 			}

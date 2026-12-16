@@ -2425,7 +2425,8 @@ paths:
         read answers what happened since. Events are kept for a day: a cursor older than that answers truncated, with no
         events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the
         organization and issues.read there for issue.changed and message.posted, checked on every read; 403
-        event.forbidden otherwise.
+        event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every
+        read, one that finds no events too, so no answer is ever the one the caller already holds.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/webhookEventKinds"
@@ -6283,7 +6284,8 @@ paths:
         The repository's events of the kinds asked for, or only those of one of its branches, that happened after a
         cursor, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a
         repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed
-        and message.posted, checked on every read; 403 event.forbidden otherwise.
+        and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, as
+        listOrganizationWebhookEvents.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"

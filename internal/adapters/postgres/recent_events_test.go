@@ -18,11 +18,11 @@ import (
 func recentKinds(t *testing.T, store *WebhookStore, orgID uuid.UUID, q webhooks.RecentQuery) ([]webhooks.Kind, webhooks.Position) {
 	t.Helper()
 	ctx := context.Background()
-	horizon, err := store.EventHorizon(ctx, orgID)
+	snapshot, err := store.TransactionSnapshot(ctx, orgID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	q.Horizon, q.Limit = horizon, webhooks.MaxPageSize
+	q.Horizon, q.Limit = snapshot.OldestRunningID, webhooks.MaxPageSize
 	if q.Kinds == nil {
 		q.Kinds = allKinds
 	}
@@ -46,8 +46,9 @@ func recentKinds(t *testing.T, store *WebhookStore, orgID uuid.UUID, q webhooks.
 }
 
 // TestRecentEvents records a repository's pushes, runs, branches, reviews and issues with no webhook to want them, and
-// reads them back in the order they were recorded: the organization's, a branch's and some kinds', and none of a
-// transaction still running until it commits; then forgets them.
+// reads them back in the order they were recorded: the organization's, a branch's and some kinds', none of a
+// transaction still running until it commits, and from a snapshot, only those of the transactions it found unsettled;
+// then forgets them.
 func TestRecentEvents(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)
@@ -83,8 +84,39 @@ func TestRecentEvents(t *testing.T) {
 		}
 	}
 	assertRunningEventWaits(t, f, store, last)
-	if forgotten, err := store.ForgetEvents(ctx, time.Now().Add(time.Hour)); err != nil || forgotten != int64(len(all))+2 {
-		t.Errorf("ForgetEvents() = %d, %v; want every one of the %d", forgotten, err, len(all)+2)
+	assertSnapshotSkipsSettled(t, f, store)
+	if forgotten, err := store.ForgetEvents(ctx, time.Now().Add(time.Hour)); err != nil || forgotten != int64(len(all))+5 {
+		t.Errorf("ForgetEvents() = %d, %v; want every one of the %d", forgotten, err, len(all)+5)
+	}
+}
+
+// assertSnapshotSkipsSettled fails t unless a read from a snapshot takes the events of the transactions running then
+// and of those that began later, but none of a transaction that had committed before it.
+func assertSnapshotSkipsSettled(t *testing.T, f *jobsFixture, store *WebhookStore) {
+	t.Helper()
+	ctx := context.Background()
+	running, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = running.Rollback(ctx) }() // a committed transaction refuses it, as it should
+	if _, err := running.Exec(ctx, "INSERT INTO events (actor_id, kind, subject_id, details, org_id) VALUES ($1, 'issue.deleted', $2, $3::jsonb, $4)",
+		f.max, f.acme.ID, `{"issue": "`+uuid.NewString()+`", "number": 8, "title": "Fix that", "repo": "`+f.website.ID.String()+`"}`, f.acme.ID); err != nil {
+		t.Fatal(err)
+	}
+	exec(ctx, t, f.pool, "UPDATE branches SET status = 'ready' WHERE repo_id = $1 AND name = 'feature'", f.website.ID)
+	snapshot, err := store.TransactionSnapshot(ctx, f.acme.ID)
+	if err != nil || len(snapshot.RunningIDs) == 0 || snapshot.OldestRunningID > snapshot.RunningIDs[0] || snapshot.NextID <= snapshot.RunningIDs[0] {
+		t.Fatalf("TransactionSnapshot() = %+v, %v; want the running transaction in it", snapshot, err)
+	}
+	exec(ctx, t, f.pool, "UPDATE branches SET status = 'blocked' WHERE repo_id = $1 AND name = 'feature'", f.website.ID)
+	if err := running.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := recentKinds(t, store, f.acme.ID, webhooks.RecentQuery{After: webhooks.Position{TransactionID: snapshot.OldestRunningID},
+		Unsettled: &webhooks.Unsettled{IDs: snapshot.RunningIDs, NextID: snapshot.NextID}})
+	if want := []webhooks.Kind{webhooks.KindIssueChanged, webhooks.KindBranchStatusChanged}; !slices.Equal(got, want) {
+		t.Errorf("events from the snapshot = %v, want %v: the running transaction's and the later one's alone", got, want)
 	}
 }
 

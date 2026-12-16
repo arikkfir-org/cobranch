@@ -288,7 +288,8 @@ func pollRefusal(a answer) error {
 	case a.status == http.StatusForbidden:
 		return &jsonrpc.Error{Code: codeForbidden, Message: message}
 	case a.status == http.StatusNotFound:
-		return &jsonrpc.Error{Code: codeNotFound, Message: message, Data: json.RawMessage(`{"kind":"place"}`)}
+		// The extension's NotFound names a missing event or subscription by its data; a missing place gets none.
+		return &jsonrpc.Error{Code: codeNotFound, Message: message}
 	case a.status >= 400 && a.status < 500:
 		return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: message}
 	}

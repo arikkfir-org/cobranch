@@ -11,14 +11,14 @@ import (
 	"cobranch.dev/internal/services/webhooks"
 )
 
-// EventHorizon reads the ID of the oldest transaction still running, or of the next one when none is: every event
-// recorded below it is settled (db/migrations/00129_recent_events.sql).
-func (s *WebhookStore) EventHorizon(ctx context.Context, orgID uuid.UUID) (int64, error) {
-	horizon, err := s.db.In(orgID).EventHorizon(ctx)
+// TransactionSnapshot reads the database's transactions now: below the oldest running one, or the next one when none
+// is, every event recorded is settled (db/migrations/00129_recent_events.sql).
+func (s *WebhookStore) TransactionSnapshot(ctx context.Context, orgID uuid.UUID) (webhooks.TransactionSnapshot, error) {
+	row, err := s.db.In(orgID).TransactionSnapshot(ctx)
 	if err != nil {
-		return 0, fmt.Errorf("reading the oldest running transaction: %w", err)
+		return webhooks.TransactionSnapshot{}, fmt.Errorf("reading the running transactions: %w", err)
 	}
-	return horizon, nil
+	return webhooks.TransactionSnapshot{OldestRunningID: row.OldestRunningID, RunningIDs: row.RunningIDs, NextID: row.NextID}, nil
 }
 
 // RecentEvents reads the organization's recent events that q names, in the order they were recorded.
@@ -30,6 +30,9 @@ func (s *WebhookStore) RecentEvents(ctx context.Context, orgID uuid.UUID, q webh
 	}
 	if q.Branch != "" {
 		params.Branch = &q.Branch
+	}
+	if q.Unsettled != nil {
+		params.UnsettledNextID, params.UnsettledIDs = &q.Unsettled.NextID, q.Unsettled.IDs
 	}
 	rows, err := s.db.In(orgID).RecentEvents(ctx, params)
 	if err != nil {

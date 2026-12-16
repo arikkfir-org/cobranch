@@ -114,17 +114,26 @@ func webhookEventsFail(err error, kind string) error {
 	return fail(err, kind)
 }
 
-// webhookEventCursorString is c as a read's cursor carries it: its transaction's ID, its event's ID and when it was
-// read, in microseconds since the epoch, joined by dots.
+// webhookEventCursorString is c as a read's cursor carries it, joined by dots: its transaction's ID, its event's ID and
+// when it was read, in microseconds since the epoch, then, while it names unsettled transactions, the next
+// transaction's ID and theirs, joined by dashes.
 func webhookEventCursorString(c webhooks.EventCursor) string {
-	return strconv.FormatInt(c.TransactionID, 10) + "." + c.EventID.String() + "." + strconv.FormatInt(c.ReadAt.UnixMicro(), 10)
+	s := strconv.FormatInt(c.TransactionID, 10) + "." + c.EventID.String() + "." + strconv.FormatInt(c.ReadAt.UnixMicro(), 10)
+	if c.Unsettled == nil {
+		return s
+	}
+	ids := make([]string, 0, len(c.Unsettled.IDs))
+	for _, id := range c.Unsettled.IDs {
+		ids = append(ids, strconv.FormatInt(id, 10))
+	}
+	return s + "." + strconv.FormatInt(c.Unsettled.NextID, 10) + "." + strings.Join(ids, "-")
 }
 
 // webhookEventCursor is the cursor s carries (webhookEventCursorString); 400 cursor.invalid for one no read answered.
 func webhookEventCursor(s string) (webhooks.EventCursor, error) {
 	invalid := refuse(http.StatusBadRequest, "cursor.invalid", "Start from the cursor the previous read answered.")
 	parts := strings.Split(s, ".")
-	if len(parts) != 3 {
+	if len(parts) != 3 && len(parts) != 5 {
 		return webhooks.EventCursor{}, invalid
 	}
 	transactionID, err := strconv.ParseInt(parts[0], 10, 64)
@@ -139,5 +148,29 @@ func webhookEventCursor(s string) (webhooks.EventCursor, error) {
 	if err != nil || micros < 1 {
 		return webhooks.EventCursor{}, invalid
 	}
-	return webhooks.EventCursor{Position: webhooks.Position{TransactionID: transactionID, EventID: eventID}, ReadAt: time.UnixMicro(micros)}, nil
+	cursor := webhooks.EventCursor{Position: webhooks.Position{TransactionID: transactionID, EventID: eventID}, ReadAt: time.UnixMicro(micros)}
+	if len(parts) == 5 {
+		if cursor.Unsettled, err = unsettledTransactions(transactionID, parts[3], parts[4]); err != nil {
+			return webhooks.EventCursor{}, invalid
+		}
+	}
+	return cursor, nil
+}
+
+// unsettledTransactions is the unsettled transactions a cursor at transactionID names: the next transaction's ID,
+// above it, and theirs, joined by dashes, ascending, from it and below the next one's. An error for any other.
+func unsettledTransactions(transactionID int64, next, joined string) (*webhooks.Unsettled, error) {
+	nextID, err := strconv.ParseInt(next, 10, 64)
+	if err != nil || nextID <= transactionID {
+		return nil, errors.New("the next transaction is not past the cursor's")
+	}
+	unsettled := &webhooks.Unsettled{NextID: nextID}
+	for _, part := range strings.Split(joined, "-") {
+		id, err := strconv.ParseInt(part, 10, 64)
+		if err != nil || id < transactionID || id >= nextID || len(unsettled.IDs) > 0 && id <= unsettled.IDs[len(unsettled.IDs)-1] {
+			return nil, errors.New("a transaction is out of order or out of range")
+		}
+		unsettled.IDs = append(unsettled.IDs, id)
+	}
+	return unsettled, nil
 }

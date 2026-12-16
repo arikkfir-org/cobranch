@@ -367,10 +367,11 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   kinds, each narrowed by an organization, a repository and a branch; `events/poll` answers one's events after a
   cursor. The MCP server stays stateless: each poll is a read of the REST API's events, after the cursor, with the
   client's own credential, so whether the client may read them is decided on every poll, as for a webhook's deliveries.
-- **A day of events is kept** for those reads, in the order their transactions committed: every event is recorded,
-  whether a webhook wants it or not, and a read stops below the oldest transaction still running, so a later commit
-  never slips behind a cursor. A cursor older than a day answers no events and says they were cut short, with a cursor
-  at now; backups leave the events out.
+- **A day of events is kept** for those reads, in the order of their transactions' IDs: every event is recorded,
+  whether a webhook wants it or not, and a read stops below the oldest transaction still running, so a late commit
+  never slips behind a cursor. A cursor at now names the transactions running then, so the reads from it take their
+  events, and those of transactions that began later, but none of a transaction that had already committed. A cursor
+  older than a day answers no events and says they were cut short, with a cursor at now; backups leave the events out.
 
 ## Deployment
 

@@ -24,18 +24,6 @@ func (q *Queries) DeleteRecentEventsBefore(ctx context.Context, before time.Time
 	return result.RowsAffected(), nil
 }
 
-const eventHorizon = `-- name: EventHorizon :one
-SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS horizon
-`
-
-// The oldest transaction still running's ID: every event recorded below it is settled, committed or gone.
-func (q *Queries) EventHorizon(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, eventHorizon)
-	var horizon int64
-	err := row.Scan(&horizon)
-	return horizon, err
-}
-
 const recentEvents = `-- name: RecentEvents :many
 SELECT e.id, e.event, e.transaction_id
 FROM recent_events e
@@ -45,8 +33,10 @@ WHERE e.org_id = $1
   AND ($4::text IS NULL OR event_names_branch(e.event, $4::text))
   AND (e.transaction_id, e.id) > ($5::bigint, $6::uuid)
   AND e.transaction_id < $7::bigint
+  AND ($8::bigint IS NULL OR e.transaction_id >= $8::bigint
+       OR e.transaction_id = ANY ($9::bigint[]))
 ORDER BY e.transaction_id, e.id
-LIMIT $8
+LIMIT $10
 `
 
 type RecentEventsParams struct {
@@ -57,6 +47,8 @@ type RecentEventsParams struct {
 	AfterTransactionID int64
 	AfterID            uuid.UUID
 	Horizon            int64
+	UnsettledNextID    *int64
+	UnsettledIDs       []int64
 	LimitCount         int32
 }
 
@@ -67,7 +59,8 @@ type RecentEventsRow struct {
 }
 
 // The organization's events of kinds, of a repository and one of its branches when they're named, recorded after the
-// position (after_transaction_id, after_id) and below horizon, in the order they were recorded.
+// position (after_transaction_id, after_id) and below horizon, in the order they were recorded; when
+// unsettled_next_id is set, only those of the transactions unsettled_ids and from unsettled_next_id on.
 func (q *Queries) RecentEvents(ctx context.Context, arg RecentEventsParams) ([]RecentEventsRow, error) {
 	rows, err := q.db.Query(ctx, recentEvents,
 		arg.OrgID,
@@ -77,6 +70,8 @@ func (q *Queries) RecentEvents(ctx context.Context, arg RecentEventsParams) ([]R
 		arg.AfterTransactionID,
 		arg.AfterID,
 		arg.Horizon,
+		arg.UnsettledNextID,
+		arg.UnsettledIDs,
 		arg.LimitCount,
 	)
 	if err != nil {
@@ -95,4 +90,26 @@ func (q *Queries) RecentEvents(ctx context.Context, arg RecentEventsParams) ([]R
 		return nil, err
 	}
 	return items, nil
+}
+
+const transactionSnapshot = `-- name: TransactionSnapshot :one
+SELECT pg_snapshot_xmin(s.snapshot)::text::bigint AS oldest_running_id,
+       ARRAY(SELECT x::text::bigint FROM pg_snapshot_xip(s.snapshot) AS x ORDER BY 1)::bigint[] AS running_ids,
+       pg_snapshot_xmax(s.snapshot)::text::bigint AS next_id
+FROM (SELECT pg_current_snapshot() AS snapshot) AS s
+`
+
+type TransactionSnapshotRow struct {
+	OldestRunningID int64
+	RunningIDs      []int64
+	NextID          int64
+}
+
+// The transactions running now: the oldest one's ID, below which every event recorded is settled, committed or gone,
+// or the next one's when none is running; their IDs, in order; and the ID the next transaction to begin takes.
+func (q *Queries) TransactionSnapshot(ctx context.Context) (TransactionSnapshotRow, error) {
+	row := q.db.QueryRow(ctx, transactionSnapshot)
+	var i TransactionSnapshotRow
+	err := row.Scan(&i.OldestRunningID, &i.RunningIDs, &i.NextID)
+	return i, err
 }

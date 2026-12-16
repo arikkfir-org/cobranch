@@ -24,11 +24,11 @@ type Store struct {
 	// DeliveriesByWebhook holds each webhook's deliveries, newest first.
 	DeliveriesByWebhook map[uuid.UUID][]webhooks.Delivery
 	Events              []string
-	// Recent holds the recent events, in the order they were recorded, and Horizon is the oldest transaction still
-	// running's ID, below which a read takes them.
-	Recent  []Recent
-	Horizon int64
-	Fail    error
+	// Recent holds the recent events, in the order they were recorded, and Snapshot the database's transactions now,
+	// below the oldest running one of which a read takes them.
+	Recent   []Recent
+	Snapshot webhooks.TransactionSnapshot
+	Fail     error
 	// Now is the time the store writes.
 	Now time.Time
 }
@@ -180,9 +180,9 @@ func (s *Store) Deliveries(_ context.Context, webhookID uuid.UUID, before webhoo
 	return page, nil
 }
 
-// EventHorizon answers Horizon.
-func (s *Store) EventHorizon(context.Context, uuid.UUID) (int64, error) {
-	return s.Horizon, nil
+// TransactionSnapshot answers Snapshot.
+func (s *Store) TransactionSnapshot(context.Context, uuid.UUID) (webhooks.TransactionSnapshot, error) {
+	return s.Snapshot, nil
 }
 
 // RecentEvents reads the organization's recent events that q names, in the order they were recorded.
@@ -190,9 +190,10 @@ func (s *Store) RecentEvents(_ context.Context, orgID uuid.UUID, q webhooks.Rece
 	var out []webhooks.RecordedEvent
 	for _, e := range s.Recent {
 		after := e.TransactionID > q.After.TransactionID || e.TransactionID == q.After.TransactionID && bytes.Compare(e.EventID[:], q.After.EventID[:]) > 0
+		settled := q.Unsettled != nil && e.TransactionID < q.Unsettled.NextID && !slices.Contains(q.Unsettled.IDs, e.TransactionID)
 		switch {
 		case e.OrgID != orgID, !slices.Contains(q.Kinds, e.Kind), q.RepoID != uuid.Nil && e.RepoID != q.RepoID, q.Branch != "" && e.Branch != q.Branch,
-			!after, e.TransactionID >= q.Horizon:
+			!after, e.TransactionID >= q.Horizon, settled:
 			continue
 		}
 		if out = append(out, e.RecordedEvent); len(out) == q.Limit {

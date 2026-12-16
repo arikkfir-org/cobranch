@@ -3,6 +3,8 @@ package webhooks_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +26,8 @@ type recent struct {
 	push, issue, run, elsewhere, running webhookstest.Recent
 }
 
-// withRecent records recent's events in the fixture's store, below and above eventsHorizon.
+// withRecent records recent's events in the fixture's store, below and above eventsHorizon, with the transaction at
+// eventsHorizon and the running push's running.
 func (f *fixture) withRecent() recent {
 	event := func(transactionID int64, orgID uuid.UUID, kind webhooks.Kind, branch string) webhookstest.Recent {
 		id := uuid.New()
@@ -36,7 +39,8 @@ func (f *fixture) withRecent() recent {
 	r := recent{push: event(10, f.acme, webhooks.KindPush, "main"), issue: event(11, f.acme, webhooks.KindIssueChanged, ""),
 		run: event(12, f.acme, webhooks.KindRunEnded, "feature"), elsewhere: event(12, uuid.New(), webhooks.KindPush, "main"),
 		running: event(eventsHorizon+5, f.acme, webhooks.KindPush, "main")}
-	f.store.Recent, f.store.Horizon = []webhookstest.Recent{r.push, r.issue, r.run, r.elsewhere, r.running}, eventsHorizon
+	f.store.Recent = []webhookstest.Recent{r.push, r.issue, r.run, r.elsewhere, r.running}
+	f.store.Snapshot = webhooks.TransactionSnapshot{OldestRunningID: eventsHorizon, RunningIDs: []int64{eventsHorizon, eventsHorizon + 5}, NextID: eventsHorizon + 10}
 	return r
 }
 
@@ -118,6 +122,49 @@ func TestReadEvents(t *testing.T) {
 			page, err := f.service.Events(ctx, f.gwen, f.acme, f.website, webhooks.EventQuery{Kinds: []webhooks.Kind{webhooks.KindPush, webhooks.KindRunEnded},
 				Branch: "feature", Cursor: anHourAgo()})
 			if err == nil && !sameIDs(eventIDs(t, page.Events), r.run) {
+				t.Errorf("page = %+v", page)
+			}
+			return passed(err)
+		}},
+	})
+}
+
+func TestReadEventsFromNow(t *testing.T) {
+	runManageCases(t, []manageCase{
+		{name: "the transactions running then, not those settled before", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			event := func(transactionID int64) webhookstest.Recent {
+				id := uuid.New()
+				return webhookstest.Recent{OrgID: f.acme, RepoID: f.website, Kind: webhooks.KindPush, Branch: "main", RecordedEvent: webhooks.RecordedEvent{
+					Position: webhooks.Position{TransactionID: transactionID, EventID: id}, Event: json.RawMessage(`{"id":"` + id.String() + `","kind":"push"}`)}}
+			}
+			read := func(c webhooks.EventCursor, snapshot webhooks.TransactionSnapshot) (webhooks.EventPage, error) {
+				f.store.Snapshot = snapshot
+				return f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds, Cursor: c})
+			}
+			// At the first read, 20 and 23 are running, 21 and 22 have committed, and 26 hasn't begun.
+			settled, runningThen, later := event(21), event(23), event(27)
+			f.store.Recent = []webhookstest.Recent{settled, runningThen, later}
+			start, err := read(webhooks.EventCursor{}, webhooks.TransactionSnapshot{OldestRunningID: 20, RunningIDs: []int64{20, 23}, NextID: 26})
+			if err != nil || start.Cursor.TransactionID != 20 || start.Cursor.Unsettled == nil || len(start.Events) != 0 {
+				return fmt.Errorf("from now = %+v, %w", start, err)
+			}
+			waiting, err := read(start.Cursor, webhooks.TransactionSnapshot{OldestRunningID: 23, RunningIDs: []int64{23}, NextID: 28})
+			if err != nil || len(waiting.Events) != 0 || waiting.Cursor.TransactionID != 23 || waiting.Cursor.Unsettled == nil ||
+				!slices.Equal(waiting.Cursor.Unsettled.IDs, []int64{23}) {
+				return fmt.Errorf("while 23 runs = %+v, %w", waiting, err)
+			}
+			settledSince, err := read(waiting.Cursor, webhooks.TransactionSnapshot{OldestRunningID: 30, NextID: 30})
+			if err != nil || !sameIDs(eventIDs(t, settledSince.Events), runningThen, later) || settledSince.Cursor.Position != (webhooks.Position{TransactionID: 30}) ||
+				settledSince.Cursor.Unsettled != nil {
+				return fmt.Errorf("once 23 settled = %+v, %w", settledSince, err)
+			}
+			return nil
+		}},
+		{name: "none running: from the next transaction on", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			f.withRecent()
+			f.store.Snapshot = webhooks.TransactionSnapshot{OldestRunningID: 40, NextID: 40}
+			page, err := f.service.Events(ctx, f.olivia, f.acme, uuid.Nil, webhooks.EventQuery{Kinds: allKinds})
+			if err == nil && (page.Cursor.Position != webhooks.Position{TransactionID: 40} || page.Cursor.Unsettled != nil) {
 				t.Errorf("page = %+v", page)
 			}
 			return passed(err)
