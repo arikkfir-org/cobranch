@@ -620,7 +620,7 @@ Error states are drawn beside the screen they belong to.
 
 ### Settings · Models
 
-![Settings, Models tab](design-system/settings-models.png)
+[![Settings, Models tab](design-system/settings-models.png)](design-system/settings-models.png)
 
 ![Settings, Models tab, before any provider](design-system/settings-models-empty.png)
 

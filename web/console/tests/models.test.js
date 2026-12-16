@@ -6,7 +6,7 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { dollars, inCatalog, modelGroups, modelKey, providerName, retires } = await import("../public/assets/lib/modeldata.js");
+const { byProviderName, dollars, inCatalog, modelGroups, modelKey, providerLists, providerName, retires } = await import("../public/assets/lib/modeldata.js");
 
 const model = (provider, name, listed = true) => ({ provider, name, listed, inputPrice: "5.00", outputPrice: "25.00" });
 const opus = model("anthropic", "claude-opus-5-5");
@@ -23,6 +23,35 @@ test("dollars", () => {
 test("providerName", () => {
   for (const [name, want] of [["openai", "OpenAI"], ["xai", "xAI"], ["deepseek", "DeepSeek"], ["anthropic", "Anthropic"]]) {
     assert.equal(providerName(name), want, name);
+  }
+});
+
+test("byProviderName", () => {
+  for (const [names, want] of [
+    [["deepseek", "anthropic", "google", "openai", "xai"], ["anthropic", "deepseek", "google", "openai", "xai"]],
+    [["xai", "openai", "ollama"], ["ollama", "openai", "xai"]],
+    [["openai", "anthropic"], ["anthropic", "openai"]],
+    [[], []],
+  ]) {
+    assert.deepEqual([...names].sort(byProviderName), want, names.join(","));
+  }
+});
+
+test("providerLists", () => {
+  const connected = (name) => ({ name, version: 1 });
+  for (const [label, providers, available, wantAll, wantUnconnected] of [
+    ["connected ones among the rest", [connected("deepseek")], ["anthropic", "deepseek", "google", "openai", "xai"],
+      ["anthropic", "deepseek*", "google", "openai", "xai"], ["anthropic", "google", "openai", "xai"]],
+    ["unconnected ones out of order", [connected("openai"), connected("anthropic")], ["xai", "ollama", "openai", "anthropic"],
+      ["anthropic*", "ollama", "openai*", "xai"], ["ollama", "xai"]],
+    ["all connected", [connected("xai"), connected("deepseek")], ["deepseek", "xai"], ["deepseek*", "xai*"], []],
+    ["none connected", [], ["xai", "anthropic"], ["anthropic", "xai"], ["anthropic", "xai"]],
+    ["a connected one the installation no longer knows", [connected("google")], ["anthropic"], ["anthropic", "google*"], ["anthropic"]],
+    ["none at all", [], [], [], []],
+  ]) {
+    const { all, unconnected } = providerLists(providers, available);
+    assert.deepEqual(all.map((e) => e.name + (e.provider ? "*" : "")), wantAll, label);
+    assert.deepEqual(unconnected, wantUnconnected, label);
   }
 });
 
