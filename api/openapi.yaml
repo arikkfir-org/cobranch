@@ -6016,6 +6016,46 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/git-credentials:
+    post:
+      operationId: createGitCredential
+      summary: Makes a Git credential for the repository, a password for its Git over HTTPS alone, and shows it once. It acts as the caller, through the credential they called with, and ends an hour after it was made, sooner when that credential does, and the moment that credential is revoked or ends; no other API, the MCP server's included, takes it. Any caller may ask, with a session, a personal token, an API key, an app's access token or a task's, as long as they hold, of their own and as their credential lets them use it, repo.read on the repository for read access, or repo.push for write access, which pushes as they would; an app with read-only access gets read access alone, and a Git credential gets none (403). A caller holds at most 20 Git credentials for a repository that haven't ended (429 git_credential.limited); an installation without a Git server answers 503 git.unavailable.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitCredentialInput"
+      responses:
+        "201":
+          description: The Git credential, which is shown here and never again.
+          headers:
+            Cache-Control:
+              description: no-store, so that nothing between the caller and Cobranch keeps the credential.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitCredential"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/secrets:
     get:
       operationId: listRepositorySecrets
@@ -14914,6 +14954,33 @@ components:
         secret:
           type: string
           description: The token, to give a Git client as its password or a script as its bearer token.
+    GitCredentialInput:
+      type: object
+      description: What a Git credential lets its holder do on its repository.
+      properties:
+        access:
+          type: string
+          enum: [read, write]
+          default: read
+          description: read clones and fetches; write pushes too.
+    GitCredential:
+      type: object
+      description: A Git credential, a password for one repository's Git over HTTPS that acts as whoever asked for it, shown here and never again.
+      required: [username, password, expiresAt, url]
+      properties:
+        username:
+          type: string
+          description: The username to give Git, the caller's; Cobranch takes any.
+        password:
+          type: string
+          description: The credential, to give Git as its password.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When it stops working, an hour after it was made at most; ask for another then.
+        url:
+          type: string
+          description: The repository's Git URL, to clone, fetch and push with the username and password.
     SSHKey:
       type: object
       description: An SSH key, as its user sees it.

@@ -24,8 +24,7 @@ involved.
 
 ![Claude calls tools on the MCP server, which calls Cobranch’s APIs with Claude’s key](mcp-server/sits.svg)
 
-One key reaches both: tools through the MCP server, code through Git. Neither path gives the key more than its roles
-allow.
+One key reaches both: tools through the MCP server, code through Git with a credential a tool makes from it. Neither path gives the key more than its roles allow.
 
 - **A client of Cobranch's APIs, with no privileges of its own,** as [the product design](product.md#phase-2) set for
   it. Every tool call becomes REST requests made with the caller's credential, or Admin API requests for the
@@ -120,11 +119,18 @@ Any MCP client connects either way; nothing here is Claude's alone.
 
 ### Git for Git
 
-- **The server tells every client,** in the instructions it sends when a client connects: write code with Git, by
-  cloning, committing and pushing to the repository's clone URL; these tools read code and run operations, and none of
-  them changes a file. The instructions give the Git server's address, under which a repository is `<org>/<repo>.git`.
-- **Git needs a credential of its own.** A client keeps its OAuth token to itself, so Git on the same machine uses an
-  API key, a personal token or an SSH key. A connection made with an API key can use that same key for both.
+- **The server tells every client,** in the instructions it sends when a client connects: write code with Git, by cloning, committing and pushing to the repository's clone URL; these tools read code and run operations, and none of them changes a file. The instructions give the Git server's address, and say to call `create_git_credential` for a repository and use the `url`, `username` and `password` it answers, asking again once Git refuses them.
+- **Git needs a credential of its own, and a tool makes one.** A client keeps its OAuth token to itself, and an API key or a personal token is more than Git needs for an hour's work. `create_git_credential` answers a [Git credential](principals-and-permissions.md#git-credentials): a password for one repository's Git over HTTPS, acting as the caller through the credential they connected with, for an hour at most, to read, or to push too. An API key, a personal token or an SSH key still works with Git directly. ([ENG-434](https://linear.app/arikkfir/issue/ENG-434))
+
+**Claude asks a tool for a Git credential, and Git takes it for an hour**
+
+![Claude asks a tool for a Git credential, and Git takes it for an hour](mcp-server/gitcredential.svg)
+
+The password is Git’s alone: the MCP server, the REST API and GraphQL refuse it, and it opens no other repository.
+
+- **A model reads the answer and keeps it in its conversation,** so the credential is short, one repository's and Git's alone. The MCP server, the REST API and GraphQL refuse it, and the Git server refuses it at any other repository, public ones included.
+- **Connecting gives no Git access by itself.** A client that never asks gets nothing new, and each call checks the caller's permission on the repository as the REST API checks any other.
+- **One caller holds at most 20** live credentials for a repository; the 21st is refused with `429 git_credential.limited` until one ends.
 
 ## A tool call
 
@@ -207,6 +213,7 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | `list_organizations` | The caller's organizations, each with what the caller may do there: a person's memberships, a key's own | `org.read` |
 | `list_repositories`, `get_repository` | The organization's repositories; one, with what the caller may do there | `org.view`, `repo.read` |
 | `create_repository` | Creates an empty repository | `repos.create` |
+| `create_git_credential` | A password for one repository's Git, for an hour at most ([Git for Git](#git-for-git)) | `repo.read`; `repo.push` to push |
 | `list_files` | A directory at a branch, tag or commit | `repo.read` |
 | `find_files` | The files whose path matches | `repo.read` |
 | `read_file` | A file's text, up to 1 MiB | `repo.read` |
@@ -393,6 +400,7 @@ Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can 
 | 7. The rest of the API | The tools of [the rest](#the-rest-of-the-api), the Back-office's included | The coverage test passes with only the named exemptions |
 | 8. Webhooks for events | Webhooks in the data model, the REST and GraphQL APIs, the Console and the controller; their tools | A review on a branch starts a Claude task, which answers it through the tools |
 | 9. Skills and mods | A Claude Code integration that bundles the connection with skills for Cobranch's workflows and mods ([ENG-231](https://linear.app/arikkfir/issue/ENG-231)) | Designed when its turn comes |
+| Git credentials | REST's `createGitCredential` and its tool, the Git server taking what they make, and the instructions naming the tool ([ENG-434](https://linear.app/arikkfir/issue/ENG-434)) | Claude clones and pushes with a credential the tool made; the REST API refuses it; it stops once its hour passes or its parent is revoked |
 
 - **Each slice is deployable alone.** Slices 2 to 8 need only slice 1.
 - **Screens are drawn in Figma first:** the consent page and Connected apps for slice 2, the webhooks settings for
@@ -414,7 +422,8 @@ Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can 
   and an OAuth grant can be read only.
 - **A webhook sends data out of the installation.** Its payload is thin, its URL obeys the rules webhook jobs obey, and
   creating one takes its own permission.
-- **A leaked key or token** is revoked in the Console and stops at once, at the MCP server as everywhere else.
+- **A leaked key or token** is revoked in the Console and stops at once, at the MCP server as everywhere else, and so does every Git credential made through it.
+- **A Git credential sits in a model's conversation.** It opens one repository's Git, for an hour at most, as far as its caller may go there; it never reaches the tools.
 
 ## Decisions
 
@@ -438,5 +447,6 @@ Slices 2 to 8 don’t depend on each other, only on slice 1, so their order can 
 | Any client may ask a person for consent | The person's consent decides, and an Owner sees which clients act in the organization | Agreed 2026-12-14 |
 | OAuth is slice 2, straight after connecting with a key | Both ways in from the start | Agreed 2026-12-14 |
 | The Back-office's tools come wherever the installation runs the Admin server, with no value to turn them on | The Admin API admits only the installation's administrators, whichever URL its calls come through; an opt-in value guarded only an installation that keeps its Admin server on a gateway its operators alone reach | Decided 2026-12-14 |
+| Clients get Git access from a tool, as short-lived Git credentials for one repository each | Retires the API keys kept by hand for Git, and their storage; you asked for it | Decided 2026-12-16 |
 
 Cobranch is a Kfirs project, created by Arik Kfir.

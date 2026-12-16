@@ -115,7 +115,8 @@ func instructions(gitURL *url.URL) string {
 		"A refused call answers the API's problem, whose code names what went wrong. " +
 		"Write code with Git, not with these tools: no tool changes a file or makes a commit. Clone the repository, commit, and push a branch."
 	if gitURL != nil {
-		text += fmt.Sprintf(" A repository's Git URL is %s/<org>/<repo>.git, over HTTPS, with an API key or a personal token as the password and any username.", gitURL)
+		text += fmt.Sprintf(" To clone, fetch or push, call create_git_credential for the repository, with access write to push: it answers the repository's Git URL, under %s, "+
+			"with a username and a password for Git over HTTPS that work for an hour at most. Ask for another once Git refuses it.", gitURL)
 	}
 	return text
 }

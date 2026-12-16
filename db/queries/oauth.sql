@@ -42,6 +42,12 @@ JOIN oauth_grants ON oauth_grants.id = oauth_tokens.grant_id
 JOIN principals ON principals.id = oauth_grants.principal_id
 WHERE oauth_tokens.token_hash = @token_hash;
 
+-- OAuthGrantByID finds an app's grant, with its person, while it lasts.
+-- name: OAuthGrantByID :one
+SELECT sqlc.embed(oauth_grants), sqlc.embed(principals)
+FROM oauth_grants JOIN principals ON principals.id = oauth_grants.principal_id
+WHERE oauth_grants.id = @id;
+
 -- UseOAuthRefreshToken marks a refresh token used, once: one used already changes nothing.
 -- name: UseOAuthRefreshToken :execrows
 UPDATE oauth_tokens SET used_at = @used_at WHERE token_hash = @token_hash AND kind = 'refresh' AND used_at IS NULL;

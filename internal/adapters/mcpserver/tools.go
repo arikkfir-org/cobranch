@@ -20,6 +20,8 @@ var codeTools = []Tool{
 		Description: "A repository by its slug, with what the caller may do there. Every repository's default branch is main."},
 	{Name: "create_repository", Operation: "createRepository",
 		Description: "Creates an empty repository in an organization, with the caller its Maintainer; takes repos.create. Push its first commit with Git."},
+	{Name: "create_git_credential", Operation: "createGitCredential",
+		Description: "A Git credential for a repository: a password for its Git over HTTPS alone, acting as the caller, which works for an hour at most and for nothing else, these tools included. Clone, fetch and push its url with its username and password, and ask for another once Git refuses it. access is read (clone and fetch; the default, which takes repo.read) or write (push too, which takes repo.push)."},
 	{Name: "list_files", Operation: "getTree",
 		Description: "The directory at a path of a commit, its directories first and then its files, with its README; the root when path is left out. ref is a branch, a tag or a commit's full name; main when left out."},
 	{Name: "find_files", Operation: "getPaths",

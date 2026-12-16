@@ -276,6 +276,21 @@ type EnvironmentRelease struct {
 	Notes          string
 }
 
+type GitCredential struct {
+	ID           uuid.UUID
+	OrgID        uuid.UUID
+	RepoID       uuid.UUID
+	PrincipalID  uuid.UUID
+	Access       string
+	TokenHash    []byte
+	Hint         string
+	ParentKind   string
+	ParentHash   []byte
+	OAuthGrantID *uuid.UUID
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
 type IDTokenKey struct {
 	ID         uuid.UUID
 	PublicJwk  []byte

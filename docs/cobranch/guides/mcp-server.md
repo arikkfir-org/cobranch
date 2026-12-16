@@ -12,7 +12,9 @@ sequenceDiagram
   MCP->>API: the same call, with the same key
   API-->>MCP: the answer, or the problem
   MCP-->>Claude: the same answer
-  Claude->>Git: git clone, git push (the key as the password)
+  Claude->>MCP: create_git_credential for a repository
+  MCP-->>Claude: its Git URL, a username and a password cbg_..., for an hour
+  Claude->>Git: git clone, git push, with that username and password
 ```
 
 ## What you need
@@ -48,7 +50,7 @@ In Claude's apps, add a custom connector with the MCP server's URL and no creden
 | What it may do | Read only: it reads what you may read, and changes nothing. Read and write: it does what you may do, but never runs the installation. Read, write and run the installation, which only administrators are offered: it also runs the installation through the Back-office's tools. Whichever you pick, it never manages your tokens, keys, sessions or apps |
 | Where | All your organizations, including those you join later, or only the ones you pick. An app that runs the installation acts in all of them |
 
-Claude then acts as you, and what it does is recorded as yours, with the app's name beside yours in the activity. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own: Claude keeps its token to itself, so Git on the same machine uses a personal token, an API key or an SSH key.
+Claude then acts as you, and what it does is recorded as yours, with the app's name beside yours in the activity. It renews its hourly access token with its refresh token; a refresh token unused for 30 days, or used twice, ends the grant. Git still needs a credential of its own, since Claude keeps its token to itself: Claude asks `create_git_credential` for one ([Writing code](#writing-code)).
 
 Your account lists the apps that act as you under Connected apps: where each comes from, what it may do and where, when you approved it and when it last acted. End access stops one at once: its tokens stop working, and it has to ask you again. An organization's Owners see, under its settings, Connected apps, which apps act in it and for whom.
 
@@ -69,7 +71,9 @@ Any other MCP client connects the same way: Streamable HTTP at the server's URL,
 
 ## Writing code
 
-Code is written with Git, never through a tool: the server tells every client so when it connects, with the Git server's address. Clone `<Git URL>/<org>/<repo>.git` over HTTPS with the same API key as the password and any username, commit, and push a branch.
+Code is written with Git, never through a tool: the server tells every client so when it connects, with the Git server's address. For Git's password, call `create_git_credential` for the repository, with `access` `write` to push: it answers the repository's Git URL, `<Git URL>/<org>/<repo>.git`, a username and a password `cbg_…`. Clone over HTTPS with them, commit, and push a branch.
+
+That password acts as you, or as the key you connected with, through that credential: it works for an hour at most, and stops sooner once that credential ends. It opens that repository's Git alone, never another repository or a tool, and pushes as far as you may push there. Ask for another once Git refuses it; you may hold 20 at once for a repository. An API key, a personal token or an SSH key still works with Git directly, if you'd rather give Git one of its own.
 
 ## The tools
 
@@ -81,6 +85,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_organizations` | The caller's organizations: a person's memberships, an API key's own |
 | `list_repositories`, `get_repository` | An organization's repositories; one of them |
 | `create_repository` | Creates an empty repository |
+| `create_git_credential` | A password for one repository's Git over HTTPS, acting as the caller, for an hour at most: `read` (the default) to clone and fetch, `write` to push too |
 | `list_files` | A directory at a branch, a tag or a commit |
 | `find_files` | The path of every file at a branch, a tag or a commit |
 | `read_file` | A file's text, up to 1 MiB |
@@ -275,6 +280,6 @@ The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `r
 | `app.forbidden` signed in with OAuth | The app asked to end one of your sessions or tokens, which an app never does. |
 | `app.read_only` signed in with OAuth | You allowed read only, so the app changes nothing. Sign in again to allow read and write, or, an administrator, read, write and run the installation. |
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
-| A tool's error with a `code` | The API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server. |
+| A tool's error with a `code` | The API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server, `git_credential.limited` when the caller already holds 20 Git credentials for the repository. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
 | A tool's error with `precondition.failed` | The object changed since the read whose `etag` the call passed as `ifMatch`: read it again, and decide again. |

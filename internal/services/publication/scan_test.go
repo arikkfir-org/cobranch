@@ -36,6 +36,7 @@ func TestRules(t *testing.T) {
 		{rule: "cobranch-token", found: "key: " + valid, missing: "key: " + forged},
 		{rule: "cobranch-token", found: "access: " + auth.NewSecret(auth.PrefixOAuthAccess), missing: "access: " + auth.PrefixOAuthAccess + repeat("a", 49)},
 		{rule: "cobranch-token", found: "refresh: " + auth.NewSecret(auth.PrefixOAuthRefresh), missing: "refresh: " + auth.PrefixOAuthRefresh + repeat("a", 49)},
+		{rule: "cobranch-token", found: "git password: " + auth.NewSecret(auth.PrefixGitCredential), missing: "git password: " + auth.PrefixGitCredential + repeat("a", 49)},
 		{rule: "private-key", found: "-----BEGIN RSA " + "PRIVATE KEY-----\nMIIE", missing: "-----BEGIN PUBLIC KEY-----"},
 		{rule: "private-key", found: "-----BEGIN OPENSSH " + "PRIVATE KEY-----", missing: "a PRIVATE KEY, in words"},
 		{rule: "aws-access-key-id", found: "id=" + "AKIA" + repeat("Z7", 8), missing: "id=" + "AKIA" + repeat("Z", 8)},

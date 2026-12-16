@@ -18,7 +18,7 @@ type Rule struct {
 
 // cobranchPrefixes are the prefixes of Cobranch's own secrets, which carry a checksum (auth.NewSecret).
 var cobranchPrefixes = []string{auth.PrefixSession, auth.PrefixAPIKey, auth.PrefixPersonalToken, auth.PrefixRunToken, auth.PrefixTaskToken,
-	auth.PrefixDeliveryToken, auth.PrefixOAuthAccess, auth.PrefixOAuthRefresh, auth.PrefixWebhookSecret}
+	auth.PrefixDeliveryToken, auth.PrefixOAuthAccess, auth.PrefixOAuthRefresh, auth.PrefixWebhookSecret, auth.PrefixGitCredential}
 
 // validCobranchSecret reports whether match is one of Cobranch's own secrets, its checksum included.
 func validCobranchSecret(match string) bool {
@@ -33,7 +33,7 @@ func validCobranchSecret(match string) bool {
 // Rules are the credential patterns every check searches for: those that rarely match anything else, so that a person
 // reads few findings that are no secret. The organization's own stored secrets are searched for by value besides.
 var Rules = []Rule{
-	{Name: "cobranch-token", Keywords: cobranchPrefixes, Pattern: regexp.MustCompile(`\bcb[skpradofw]_[0-9A-Za-z]{49}\b`), Valid: validCobranchSecret},
+	{Name: "cobranch-token", Keywords: cobranchPrefixes, Pattern: regexp.MustCompile(`\bcb[skpradofwg]_[0-9A-Za-z]{49}\b`), Valid: validCobranchSecret},
 	{Name: "private-key", Keywords: []string{"PRIVATE KEY"}, Pattern: regexp.MustCompile(`-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----`)},
 	{Name: "aws-access-key-id", Keywords: []string{"AKIA", "ASIA", "ABIA", "ACCA"}, Pattern: regexp.MustCompile(`\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z0-9]{16}\b`)},
 	{Name: "github-token", Keywords: []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"}, Pattern: regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{36,255}\b`)},

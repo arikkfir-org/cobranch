@@ -195,9 +195,7 @@ it as a bearer token too.
 
 ## Git over HTTPS
 
-- **Basic or bearer.** A token as the password, with any user name, or as `Authorization: Bearer`. A personal token acts
-  as its user, an API key's secret as the key. The Git server never reads the session cookie, so no page can push for
-  its visitor.
+- **Basic or bearer.** A token as the password, with any user name, or as `Authorization: Bearer`. A personal token acts as its user, an API key's secret as the key, and a [Git credential](principals-and-permissions.md#git-credentials), `cbg_…`, as whoever asked for it, on its own repository alone. The Git server never reads the session cookie, so no page can push for its visitor.
 - **401, 404, 403.** A request without a credential gets `401` and a Basic challenge, so Git asks for one and nobody
   learns what exists, but for a fetch of a public repository, which needs none ([public
   access](public-access.md#api-console-and-git)); a credential that can't see the repository gets `404`; one that reads
@@ -394,7 +392,7 @@ A user adds SSH keys in the Console; a key acts as its user, as a session would.
 
 | Value | What it does |
 | --- | --- |
-| `urls.git` | Where Git clients reach the Git server, a host or a path prefix; the Console shows clone URLs under it |
+| `urls.git` | Where Git clients reach the Git server, a host or a path prefix; the Console shows clone URLs under it, and the REST API answers Git credentials with them |
 | `mirrorWorker.*` | The mirror worker's replicas, cache, disk, push timeout and allowed ranges ([remote mirrors](remote-mirrors.md#api-and-console)) |
 | `gitServer.replicas`, `pushWorker.replicas` | Two each; `pushWorker.replicas` null leaves the push worker's count to an autoscaler, which may scale it to zero while no push waits |
 | `blob.url`, `blob.moveFromURL` | Where packs live: empty for the database, the default, or a cloud's bucket or a directory; and the store they are moving from ([Git object storage](git-object-storage.md#configuration)) |
@@ -468,6 +466,7 @@ Nothing of an installation is in the product: an operator routes the Git server 
 | A repository's permissions are its grants' and the repository permissions of the viewer's organization roles, read in one query | A grant reaches everything inside its scope; Owners reach every repository | Agreed |
 | Repository slugs keep old ones as redirects, in Git's URLs too, and avoid the Console's organization pages | Renames break no clone; one URL space for the Console | Agreed |
 | Personal tokens `cbp_` list permissions, expire within a year, and are made only from a session | HTTPS needs a password; a token holds no more than it must | Agreed |
+| Git over HTTPS takes a Git credential for its own repository, an hour at most | Clients connected through the API reach Git without a long-lived secret ([ENG-434](https://linear.app/arikkfir/issue/ENG-434)) | Decided 2026-12-16 |
 | Git over HTTPS takes a token as a Basic password or a bearer, never the cookie; `401` without a credential, but for a public repository's fetch, `404` without read | Git asks for credentials; no page pushes for its visitor; nobody learns what exists | Changed |
 | The pre-receive hook posts to its own Git server process on loopback, which builds the manifest and records the push | One process holds the credentials, the configuration and the trace | Agreed |
 | Throwaway repositories hard-link the snapshot's packs from the cache instead of using alternates | The cache evicts any time without counting readers | Changed |

@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -38,6 +39,7 @@ type options struct {
 	idTokens  IDTokens
 	webhooks  Webhooks
 	reviewers Reviewers
+	gitURL    *url.URL
 }
 
 // WithMeterProvider records the handler's metrics with mp instead of the process's meter provider.

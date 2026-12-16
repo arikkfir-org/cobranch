@@ -70,8 +70,9 @@ func NewAuthorizer(grants Grants) *Authorizer {
 // Anonymous's give everyone there (public). Of its own, under a personal token of theirs, only those the token lists
 // too; under a run's or a delivery's token of theirs, also what the run or the delivery may do there; under a task
 // token of theirs, only those the task's assigner holds there too, and none that a task at a commit withholds; under an
-// app's token of theirs, only what they let the app do, and only in the organizations they let it act in. What is
-// public it holds whatever its credential.
+// app's token of theirs, only what they let the app do, and only in the organizations they let it act in; under a Git
+// credential of theirs, what the credential that made it holds, only on its repository and only what its access lists.
+// What is public it holds whatever its credential.
 func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
 	permissions, err := a.Own(ctx, principalID, scope, scopeID)
 	if err != nil {
@@ -110,7 +111,7 @@ func (a *Authorizer) Own(ctx context.Context, principalID uuid.UUID, scope Scope
 	if atCommit(ctx, principalID) {
 		permissions = slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return slices.Contains(commitWithholds, p) })
 	}
-	return permissions, nil
+	return gitNarrowed(ctx, principalID, scope, scopeID, permissions), nil
 }
 
 // public lists what Anonymous's grants give everyone at the scope, clamped: of whatever Anonymous holds, only the
@@ -199,9 +200,13 @@ func oauthGrant(ctx context.Context, principalID uuid.UUID) (OAuthGrant, bool) {
 }
 
 // ActsIn reports whether the request may act as principalID in organization orgID: always, but under an app's token of
-// principalID's whose person let it act in other organizations alone. The Authorizer asks it of every permission, and
-// services ask it where a person acts on an organization with no permission, such as answering its invitation.
+// principalID's whose person let it act in other organizations alone, and never under a Git credential of theirs,
+// which does nothing but Git on its repository. The Authorizer asks it of every permission, and services ask it where
+// a person acts on an organization with no permission, such as answering its invitation.
 func ActsIn(ctx context.Context, principalID, orgID uuid.UUID) bool {
+	if _, ok := gitGrant(ctx, principalID); ok {
+		return false
+	}
 	grant, ok := oauthGrant(ctx, principalID)
 	return !ok || grant.Reaches(orgID)
 }
@@ -298,7 +303,7 @@ func (a *Authorizer) Can(ctx context.Context, principalID uuid.UUID, permission 
 // it; none under a personal token of theirs that doesn't list it, its run's or its delivery's repository under a token
 // of one that may, and under a task token of theirs only those where the task's assigner holds it too, and none that
 // a task at a commit withholds; under an app's token of theirs, none its grant withholds, and none in an organization
-// it doesn't reach.
+// it doesn't reach; under a Git credential of theirs, none, since it lists nothing.
 func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	ids, err := a.OwnRepositories(ctx, principalID, orgID, permission)
 	if err != nil {
@@ -383,8 +388,9 @@ func (a *Authorizer) OwnRepositories(ctx context.Context, principalID, orgID uui
 // no object of that kind to everyone yet, nor for a request that reads as a visitor, as Own, and none under a personal
 // token of theirs that doesn't list it, nor under an app's token of theirs whose grant withholds it or doesn't reach the
 // organization,
-// and under a task token of theirs only those where the task's assigner holds it too. A run's or a delivery's token
-// widens nothing here. The services list objects that are scopes of their own, such as artifacts, with it.
+// and under a task token of theirs only those where the task's assigner holds it too, and none under a Git credential
+// of theirs. A run's or a delivery's token widens nothing here. The services list objects that are scopes of their
+// own, such as artifacts, with it.
 func (a *Authorizer) Among(ctx context.Context, principalID, orgID uuid.UUID, permission string, list func(ctx context.Context, principalID uuid.UUID) ([]uuid.UUID, error)) ([]uuid.UUID, error) {
 	if principalID == AnonymousID || Visiting(ctx) || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
 		!ActsIn(ctx, principalID, orgID) {

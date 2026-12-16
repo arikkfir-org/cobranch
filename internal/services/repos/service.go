@@ -110,6 +110,8 @@ type Service struct {
 	notifier live.Notifier
 	// checks says whether a publication check clears turning a repository public; nil lets nothing turn public.
 	checks orgs.Checks
+	// gitCredentials makes Git credentials; nil makes none.
+	gitCredentials GitCredentials
 }
 
 // NewService returns a Service over store, checking permissions with authz.

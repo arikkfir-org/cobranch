@@ -33,6 +33,7 @@ type Repositories interface {
 	Roles(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]orgs.Role, error)
 	Grant(ctx context.Context, v repos.Viewer, repoID, principalID, roleID uuid.UUID) error
 	Revoke(ctx context.Context, v repos.Viewer, repoID, principalID, roleID uuid.UUID) error
+	CreateGitCredential(ctx context.Context, v repos.Viewer, repoID uuid.UUID, access auth.GitAccess) (auth.GitCredential, string, error)
 }
 
 // repository is r as the API shows it, with what the viewer holds there.

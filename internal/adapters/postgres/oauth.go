@@ -135,6 +135,19 @@ func (s *AuthStore) OAuthToken(ctx context.Context, tokenHash []byte) (auth.OAut
 	return token, u, nil
 }
 
+// OAuthGrant reads an app's grant while it lasts, with its person, or auth.ErrNotFound.
+func (s *AuthStore) OAuthGrant(ctx context.Context, id uuid.UUID) (auth.OAuthGrant, auth.User, error) {
+	row, err := s.db.Everywhere(authenticating).OAuthGrantByID(ctx, id)
+	if err != nil {
+		return auth.OAuthGrant{}, auth.User{}, wrap("reading the app's grant", err)
+	}
+	u, err := s.user(ctx, row.Principal)
+	if err != nil {
+		return auth.OAuthGrant{}, auth.User{}, err
+	}
+	return oauthGrant(row.OauthGrant), u, nil
+}
+
 // oauthGrant is the domain's view of an oauth_grants row.
 func oauthGrant(g queries.OauthGrant) auth.OAuthGrant {
 	return auth.OAuthGrant{ID: g.ID, PrincipalID: g.PrincipalID, Client: auth.OAuthClient{ID: g.ClientID, Name: g.ClientName},

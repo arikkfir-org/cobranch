@@ -188,13 +188,35 @@ func (s *Service) authenticateOAuth(ctx context.Context, tokenHash []byte) (Auth
 	if err != nil {
 		return Authentication{}, fmt.Errorf("finding the app's token: %w", err)
 	}
-	now := s.now()
-	if token.Kind != OAuthAccessToken || !now.Before(token.ExpiresAt) || user.Suspended || user.Kind != KindUser {
+	if token.Kind != OAuthAccessToken || !s.now().Before(token.ExpiresAt) {
 		return Authentication{}, ErrUnauthenticated
 	}
-	grant := token.Grant
+	return s.actingApp(ctx, token.Grant, user, token.ExpiresAt)
+}
+
+// authenticateOAuthGrant resolves an app's grant grantID to the person it acts as, held to it, while it lasts: what a
+// Git credential an app made acts through, whichever of the grant's access tokens the app made it with.
+func (s *Service) authenticateOAuthGrant(ctx context.Context, grantID uuid.UUID) (Authentication, error) {
+	grant, user, err := s.store.OAuthGrant(ctx, grantID)
+	if errors.Is(err, ErrNotFound) {
+		return Authentication{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return Authentication{}, fmt.Errorf("finding the app's grant: %w", err)
+	}
+	return s.actingApp(ctx, grant, user, time.Time{})
+}
+
+// actingApp is who an app acts as under grant: its person, held to the grant (Credential.OAuth), which the Authorizer
+// applies, until expiresAt, zero for no end of its own; ErrUnauthenticated for a person who is suspended. The grant is
+// marked used, at most once a minute.
+func (s *Service) actingApp(ctx context.Context, grant OAuthGrant, user User, expiresAt time.Time) (Authentication, error) {
+	if user.Suspended || user.Kind != KindUser {
+		return Authentication{}, ErrUnauthenticated
+	}
+	now := s.now()
 	credential := Credential{ID: grant.ID, Kind: CredentialOAuth, PrincipalID: user.ID, CreatedAt: grant.CreatedAt,
-		CreatedBy: user.ID, ExpiresAt: token.ExpiresAt, LastUsedAt: grant.LastUsedAt, Name: grant.Client.Name, OAuth: grant}
+		CreatedBy: user.ID, ExpiresAt: expiresAt, LastUsedAt: grant.LastUsedAt, Name: grant.Client.Name, OAuth: grant}
 	if now.Sub(credential.LastUsedAt) >= touchEvery {
 		if err := s.store.TouchCredential(ctx, credential.ID, credential.Kind, now); err != nil {
 			return Authentication{}, fmt.Errorf("marking the grant used: %w", err)

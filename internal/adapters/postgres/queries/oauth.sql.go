@@ -225,6 +225,45 @@ func (q *Queries) OAuthCodeGrant(ctx context.Context, codeHash []byte) (*uuid.UU
 	return grant_id, err
 }
 
+const oAuthGrantByID = `-- name: OAuthGrantByID :one
+SELECT oauth_grants.id, oauth_grants.principal_id, oauth_grants.client_id, oauth_grants.client_name, oauth_grants.redirect_uri, oauth_grants.access, oauth_grants.org_ids, oauth_grants.resource, oauth_grants.created_at, oauth_grants.last_used_at, principals.id, principals.kind, principals.display_name, principals.suspended, principals.created_at, principals.org_id, principals.created_by, principals.username, principals.version
+FROM oauth_grants JOIN principals ON principals.id = oauth_grants.principal_id
+WHERE oauth_grants.id = $1
+`
+
+type OAuthGrantByIDRow struct {
+	OauthGrant OauthGrant
+	Principal  Principal
+}
+
+// OAuthGrantByID finds an app's grant, with its person, while it lasts.
+func (q *Queries) OAuthGrantByID(ctx context.Context, id uuid.UUID) (OAuthGrantByIDRow, error) {
+	row := q.db.QueryRow(ctx, oAuthGrantByID, id)
+	var i OAuthGrantByIDRow
+	err := row.Scan(
+		&i.OauthGrant.ID,
+		&i.OauthGrant.PrincipalID,
+		&i.OauthGrant.ClientID,
+		&i.OauthGrant.ClientName,
+		&i.OauthGrant.RedirectURI,
+		&i.OauthGrant.Access,
+		&i.OauthGrant.OrgIDs,
+		&i.OauthGrant.Resource,
+		&i.OauthGrant.CreatedAt,
+		&i.OauthGrant.LastUsedAt,
+		&i.Principal.ID,
+		&i.Principal.Kind,
+		&i.Principal.DisplayName,
+		&i.Principal.Suspended,
+		&i.Principal.CreatedAt,
+		&i.Principal.OrgID,
+		&i.Principal.CreatedBy,
+		&i.Principal.Username,
+		&i.Principal.Version,
+	)
+	return i, err
+}
+
 const oAuthGrantsOf = `-- name: OAuthGrantsOf :many
 SELECT id, principal_id, client_id, client_name, redirect_uri, access, org_ids, resource, created_at, last_used_at FROM oauth_grants WHERE principal_id = $1 ORDER BY created_at DESC, id DESC
 `

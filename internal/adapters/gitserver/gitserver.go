@@ -31,9 +31,12 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// Authenticator resolves a personal token or an API key's secret, or an SSH key, to who it acts as: auth.Service.
+// Authenticator resolves a Git credential, a personal token or an API key's secret, or an SSH key, to who it acts as:
+// auth.Service. The internal port, which takes the REST and GraphQL servers' callers' tokens, never a Git
+// credential, resolves them with Authenticate.
 type Authenticator interface {
 	Authenticate(ctx context.Context, token string) (auth.Authentication, error)
+	AuthenticateGit(ctx context.Context, token string) (auth.Authentication, error)
 	AuthenticateSSHKey(ctx context.Context, wire []byte) (auth.Authentication, error)
 }
 
@@ -290,15 +293,19 @@ func fetches(r *http.Request) bool {
 // challenge answers 401 with a Basic challenge, so Git asks for a credential.
 func challenge(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", `Basic realm="Cobranch", charset="UTF-8"`)
-	http.Error(w, "Cobranch needs a personal token, or an API key's secret, as the password", http.StatusUnauthorized)
+	http.Error(w, "Cobranch needs a Git credential, a personal token or an API key's secret as the password", http.StatusUnauthorized)
 }
 
 // locate finds the repository at orgSlug/slug for viewer, with what viewer holds there and whether it visits it as an
-// outsider or not, or repos.ErrNotFound for one viewer doesn't read.
+// outsider or not, or repos.ErrNotFound for one viewer doesn't read, and, with a Git credential, for any repository
+// but its own, public ones included.
 func (s *Server) locate(ctx context.Context, viewer auth.Authentication, orgSlug, slug string) (request, error) {
 	repo, permissions, err := s.repos.Locate(ctx, viewer.User, orgSlug, slug)
 	if err != nil {
 		return request{}, fmt.Errorf("finding the repository: %w", err)
+	}
+	if viewer.Git.ID != uuid.Nil && repo.ID != viewer.Git.RepoID {
+		return request{}, fmt.Errorf("finding the repository: %w: a Git credential of another repository's", repos.ErrNotFound)
 	}
 	visiting, outsider, err := s.repos.Visiting(ctx, viewer.User, repo)
 	if err != nil {
@@ -308,7 +315,8 @@ func (s *Server) locate(ctx context.Context, viewer auth.Authentication, orgSlug
 }
 
 // authenticate resolves the request's credential: a token as the Basic password, with any user name, or as a bearer
-// token; errNoCredential without one. A session's token never works here, so no page can push for its visitor.
+// token, a Git credential's included; errNoCredential without one. A session's token never works here, so no page can
+// push for its visitor.
 func (s *Server) authenticate(r *http.Request) (auth.Authentication, error) {
 	token := ""
 	if _, password, ok := r.BasicAuth(); ok {
@@ -322,7 +330,7 @@ func (s *Server) authenticate(r *http.Request) (auth.Authentication, error) {
 	if token == "" || strings.HasPrefix(token, auth.PrefixSession) {
 		return auth.Authentication{}, auth.ErrUnauthenticated
 	}
-	a, err := s.auth.Authenticate(r.Context(), token)
+	a, err := s.auth.AuthenticateGit(r.Context(), token)
 	if err != nil {
 		return auth.Authentication{}, fmt.Errorf("authenticating: %w", err)
 	}

@@ -46,9 +46,9 @@ urls:
   # The Back-office, where the installation's administrators run it: such as https://admin.cobranch.example.com.
   backOffice: ""
   # The Git server, where Git clients clone, fetch and push over HTTPS: such as https://git.cobranch.example.com, or
-  # https://cobranch.example.com/git. With it, the chart runs the Git server and the push worker, and the Console shows
-  # clone URLs under it; without it, neither. Git clients carry no cookie, so it needn't share the others' parent
-  # domain.
+  # https://cobranch.example.com/git. With it, the chart runs the Git server and the push worker, the Console shows
+  # clone URLs under it and the REST API answers Git credentials with them; without it, none of these. Git clients
+  # carry no cookie, so it needn't share the others' parent domain.
   git: ""
   # The Git server's SSH address, where Git clients clone, fetch and push with an SSH key their user added: such as
   # ssh://git@git.cobranch.example.com, or ssh://git@cobranch.example.com:2222. With it and git, the Git server also

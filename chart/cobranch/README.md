@@ -71,7 +71,7 @@ Every value has a default: `values.yaml` lists them, and `values.schema.json` ch
   list the users and change the installation's settings and identity providers. Both may stay on a gateway only your
   operators reach ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/back-office.md)).
 - **Git.** Set `urls.git`, the Git server's public URL, to run the Git server and the push worker. Clients clone, fetch
-  and push at `urls.git` plus `/<organization>/<repository>.git`, with a personal token as the password. The Git
+  and push at `urls.git` plus `/<organization>/<repository>.git`, with a personal token as the password, or a Git credential `cbg_…` for one repository, which any caller of the REST API or the MCP server asks for and which works for an hour ([the design](https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/principals-and-permissions.md#git-credentials)). The Git
   server records each push before it answers, and the push worker does what follows, woken by the database: nobody
   calls it, so it has no Service. Keep `gitServer.storage.sizeLimit`, the Git server's disk, above
   `gitServer.cache.size` by a few `gitServer.maxPushSize`. Set `pushWorker.replicas` to null to leave its count to an
