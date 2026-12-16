@@ -1,0 +1,117 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/webhooks"
+)
+
+// recentKinds reads the kinds of the organization's settled events that q names after after, in the order they were
+// recorded, and the position of the last.
+func recentKinds(t *testing.T, store *WebhookStore, orgID uuid.UUID, q webhooks.RecentQuery) ([]webhooks.Kind, webhooks.Position) {
+	t.Helper()
+	ctx := context.Background()
+	horizon, err := store.EventHorizon(ctx, orgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Horizon, q.Limit = horizon, webhooks.MaxPageSize
+	if q.Kinds == nil {
+		q.Kinds = allKinds
+	}
+	recorded, err := store.RecentEvents(ctx, orgID, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []webhooks.Kind
+	last := q.After
+	for _, e := range recorded {
+		var event struct{ Kind webhooks.Kind }
+		if err := json.Unmarshal(e.Event, &event); err != nil {
+			t.Fatal(err)
+		}
+		if e.TransactionID < last.TransactionID {
+			t.Errorf("event %s of transaction %d came after transaction %d's", event.Kind, e.TransactionID, last.TransactionID)
+		}
+		kinds, last = append(kinds, event.Kind), e.Position
+	}
+	return kinds, last
+}
+
+// TestRecentEvents records a repository's pushes, runs, branches, reviews and issues with no webhook to want them, and
+// reads them back in the order they were recorded: the organization's, a branch's and some kinds', and none of a
+// transaction still running until it commits; then forgets them.
+func TestRecentEvents(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	store, ctx := NewWebhookStore(f.pool), context.Background()
+	f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+	f.push(t, pushOf(f.website.ID, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-1", jobsFile))
+	feature := pushFeature(t, f)
+	exec(ctx, t, f.pool, "UPDATE branches SET status = 'ready' WHERE id = $1", feature)
+	exec(ctx, t, f.pool, "INSERT INTO events (actor_id, kind, subject_id, details, org_id) VALUES ($1, 'review.submitted', $2, $3::jsonb, $4)",
+		f.max, uuid.New(), `{"repo": "`+f.website.ID.String()+`", "sha": "`+shaC+`", "state": "approved"}`, f.acme.ID)
+
+	all, last := recentKinds(t, store, f.acme.ID, webhooks.RecentQuery{})
+	want := []webhooks.Kind{webhooks.KindPush, webhooks.KindPush, webhooks.KindRunEnded, webhooks.KindPush, webhooks.KindBranchStatusChanged,
+		webhooks.KindReviewSubmitted}
+	if !slices.Equal(all, want) {
+		t.Fatalf("the organization's events = %v, want %v", all, want)
+	}
+	for _, c := range []struct {
+		name string
+		q    webhooks.RecentQuery
+		want []webhooks.Kind
+	}{
+		{"feature's", webhooks.RecentQuery{RepoID: f.website.ID, Branch: "feature"},
+			[]webhooks.Kind{webhooks.KindPush, webhooks.KindBranchStatusChanged, webhooks.KindReviewSubmitted}},
+		{"main's", webhooks.RecentQuery{RepoID: f.website.ID, Branch: "main"}, []webhooks.Kind{webhooks.KindPush, webhooks.KindPush, webhooks.KindRunEnded}},
+		{"another repository's", webhooks.RecentQuery{RepoID: f.secret.ID}, nil},
+		{"runs' alone", webhooks.RecentQuery{Kinds: []webhooks.Kind{webhooks.KindRunEnded}}, []webhooks.Kind{webhooks.KindRunEnded}},
+	} {
+		if got, _ := recentKinds(t, store, f.acme.ID, c.q); !slices.Equal(got, c.want) {
+			t.Errorf("%s = %v, want %v", c.name, got, c.want)
+		}
+	}
+	assertRunningEventWaits(t, f, store, last)
+	if forgotten, err := store.ForgetEvents(ctx, time.Now().Add(time.Hour)); err != nil || forgotten != int64(len(all))+2 {
+		t.Errorf("ForgetEvents() = %d, %v; want every one of the %d", forgotten, err, len(all)+2)
+	}
+}
+
+// assertRunningEventWaits fails t unless an event that a transaction still running records, after the position last,
+// is read only once the transaction commits, and after last.
+func assertRunningEventWaits(t *testing.T, f *jobsFixture, store *WebhookStore, last webhooks.Position) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // a committed transaction refuses it, as it should
+	if _, err := tx.Exec(ctx, "INSERT INTO events (actor_id, kind, subject_id, details, org_id) VALUES ($1, 'issue.deleted', $2, $3::jsonb, $4)",
+		f.max, f.acme.ID, `{"issue": "`+uuid.NewString()+`", "number": 7, "title": "Fix it", "repo": "`+f.website.ID.String()+`"}`, f.acme.ID); err != nil {
+		t.Fatal(err)
+	}
+	// A later transaction that commits first must not pass the running one by.
+	exec(ctx, t, f.pool, "UPDATE branches SET status = 'blocked' WHERE repo_id = $1 AND name = 'feature'", f.website.ID)
+	if got, _ := recentKinds(t, store, f.acme.ID, webhooks.RecentQuery{After: last}); len(got) != 0 {
+		t.Errorf("events while one runs = %v, want none past it", got)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []webhooks.Kind{webhooks.KindIssueChanged, webhooks.KindBranchStatusChanged}
+	if got, _ := recentKinds(t, store, f.acme.ID, webhooks.RecentQuery{After: last}); !slices.Equal(got, want) {
+		t.Errorf("events once it committed = %v, want %v", got, want)
+	}
+}

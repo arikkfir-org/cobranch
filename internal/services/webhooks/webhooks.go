@@ -198,10 +198,10 @@ var (
 	// ErrNoSecretsKey is a webhook to add or change on an installation that has no secrets key to seal its signing
 	// secret and its headers with.
 	ErrNoSecretsKey = errors.New("the installation has no secrets key")
-	// ErrEventsUnreadable is a webhook to add or change whose events carry what its manager may not read: an
-	// organization's webhook without repo.read at the organization, or issues' events without issues.read where it
-	// lives. It is an auth.ErrForbidden.
-	ErrEventsUnreadable = fmt.Errorf("%w: the webhook's events carry what the viewer may not read", auth.ErrForbidden)
+	// ErrEventsUnreadable is a webhook to add or change, or an events read, whose events carry what its viewer may not
+	// read: an organization's without repo.read at the organization, or issues' events without issues.read where it
+	// lives or reads. It is an auth.ErrForbidden.
+	ErrEventsUnreadable = fmt.Errorf("%w: the events carry what the viewer may not read", auth.ErrForbidden)
 )
 
 // HeadersAbout is what a webhook's headers are sealed for: its row alone, so sealed headers copied to another row
@@ -348,4 +348,9 @@ type Store interface {
 	// Deliveries reads a page of the webhook's deliveries, newest first, after before (from the newest when zero), of
 	// at most limit, and where the next page starts.
 	Deliveries(ctx context.Context, webhookID uuid.UUID, before Cursor, limit int) (DeliveryPage, error)
+	// EventHorizon reads the ID of the oldest transaction still running, or of the next one when none is: every event
+	// recorded below it is settled, committed or gone, and every event recorded later is at it or above.
+	EventHorizon(ctx context.Context, orgID uuid.UUID) (int64, error)
+	// RecentEvents reads the organization's events that q names, in the order they were recorded.
+	RecentEvents(ctx context.Context, orgID uuid.UUID, q RecentQuery) ([]RecordedEvent, error)
 }

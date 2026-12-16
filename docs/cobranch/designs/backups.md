@@ -46,7 +46,7 @@ flowchart LR
 
 | Key in the folder | Holds | When |
 | --- | --- | --- |
-| `database.dump` | `pg_dump --format=custom` of the whole database: every table and its rows, the schema's version, and the large objects, so every repository's packs while they live in the database (the default) | Always |
+| `database.dump` | `pg_dump --format=custom` of the whole database: every table and its rows, the schema's version, and the large objects, so every repository's packs while they live in the database (the default). The last day's events (`recent_events`) leave their rows out: ordered by their transactions' IDs, which mean nothing to the server a backup is restored into, they would reach clients as new, so a restored database starts with none and its clients' cursors are cut short | Always |
 | `objects/<key>` | Each object of the object store under its own key: packs, runs' logs, uploads | Only when `blob.url` names a bucket or a directory, or objects move from one (`blob.moveFromURL`) |
 | `backup.json` | The manifest: Cobranch's version, when the backup started and finished, the dump's size, and how many objects and bytes it copied | Last, once everything else is written |
 
