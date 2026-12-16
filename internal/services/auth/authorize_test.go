@@ -646,3 +646,48 @@ func TestAuthorizerUnderAnAppsToken(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthorizerUnderAGitCredential(t *testing.T) {
+	user, other, orgID, repo, elsewhere := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	g := grants{held: []string{"org.read", "repo.bypass", "repo.manage", "repo.merge", "repo.push", "repo.read"}, repos: []uuid.UUID{repo, elsewhere}}
+	gitCredential := func(access auth.GitAccess) auth.Authentication {
+		return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}}, Session: auth.Session{ID: uuid.New()},
+			Git: auth.GitGrant{ID: uuid.New(), OrgID: orgID, RepoID: repo, Access: access, ExpiresAt: now.Add(auth.GitCredentialLifetime)}}
+	}
+	tests := []struct {
+		name          string
+		viewer        auth.Authentication
+		principal     uuid.UUID
+		scope         auth.Scope
+		scopeID       uuid.UUID
+		wantOwn       []string
+		wantActs      bool
+		wantRepoCount int
+	}{
+		{name: "to write, on its repository", viewer: gitCredential(auth.GitWrite), principal: user, scope: auth.ScopeRepository, scopeID: repo,
+			wantOwn: []string{"repo.bypass", "repo.merge", "repo.push", "repo.read"}},
+		{name: "to read, on its repository", viewer: gitCredential(auth.GitRead), principal: user, scope: auth.ScopeRepository, scopeID: repo,
+			wantOwn: []string{"repo.read"}},
+		{name: "on another repository", viewer: gitCredential(auth.GitWrite), principal: user, scope: auth.ScopeRepository, scopeID: elsewhere},
+		{name: "at its organization", viewer: gitCredential(auth.GitWrite), principal: user, scope: auth.ScopeOrganization, scopeID: orgID},
+		{name: "never someone else", viewer: gitCredential(auth.GitRead), principal: other, scope: auth.ScopeRepository, scopeID: repo,
+			wantOwn: []string{"org.read", "repo.bypass", "repo.manage", "repo.merge", "repo.push", "repo.read"}, wantActs: true, wantRepoCount: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := auth.WithViewer(context.Background(), tt.viewer)
+			a := auth.NewAuthorizer(g)
+			own, err := a.Own(ctx, tt.principal, tt.scope, tt.scopeID)
+			if err != nil || !slices.Equal(own, tt.wantOwn) {
+				t.Errorf("Own() = %v, %v; want %v", own, err, tt.wantOwn)
+			}
+			if got := auth.ActsIn(ctx, tt.principal, orgID); got != tt.wantActs {
+				t.Errorf("ActsIn() = %t, want %t", got, tt.wantActs)
+			}
+			repos, err := a.Repositories(ctx, tt.principal, orgID, "repo.read")
+			if err != nil || len(repos) != tt.wantRepoCount {
+				t.Errorf("Repositories() = %v, %v; want %d", repos, err, tt.wantRepoCount)
+			}
+		})
+	}
+}

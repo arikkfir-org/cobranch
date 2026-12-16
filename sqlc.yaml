@@ -21,6 +21,7 @@ sql:
           org_ids: OrgIDs
           redirect_uri: RedirectURI
           principal_ids: PrincipalIDs
+          oauth_grant_id: OAuthGrantID
         overrides:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID

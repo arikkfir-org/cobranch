@@ -73,7 +73,8 @@ func (s *Service) Purge(ctx context.Context) (_ int, err error) {
 // record marks the span failed with err, unless it is one the domain answers.
 func record(span trace.Span, err error) {
 	switch {
-	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrTerraformEnvironments), errors.Is(err, auth.ErrForbidden):
+	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrTerraformEnvironments), errors.Is(err, auth.ErrForbidden),
+		errors.Is(err, auth.ErrGitCredentialLimit):
 		return
 	}
 	span.RecordError(err)

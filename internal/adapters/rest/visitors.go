@@ -106,7 +106,8 @@ func handlerName(operationID string) string {
 // what is public and changes nothing. A visitor's request draws on its address's allowances (drawVisitor), and answers
 // 429 past them. A caller who asks for a preview (server.PreviewHeader) reads as preview lets them or refuses them
 // (previewed). An app its person let only read gets 403 from every operation that changes anything
-// (auth.RefuseReadOnlyApps). Without the OpenAPI document every operation takes a credential.
+// (auth.RefuseReadOnlyApps), but asking for a Git credential, which it gets to read with alone. Without the OpenAPI
+// document every operation takes a credential.
 func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 	admissions, err := operationAdmissions()
 	if err != nil {
@@ -124,7 +125,7 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 				ctx, err = previewed(r.Context(), admissions[r.Pattern], scope, preview)
 			} else if ctx, err = a.admitted(r.Context(), r, admissions[r.Pattern]); err == nil && auth.Visiting(ctx) {
 				err = drawVisitor(ctx, costly[r.Pattern])
-			} else if err == nil && isChange(r) {
+			} else if err == nil && isChange(r) && r.Pattern != gitCredentialPattern {
 				err = auth.RefuseReadOnlyApps(ctx)
 			}
 			var limited *server.RateLimitedError

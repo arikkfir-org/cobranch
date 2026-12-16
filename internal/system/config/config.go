@@ -97,6 +97,10 @@ type Server struct {
 	// GitInternalURL is the Git server's internal port, where the REST and GraphQL servers read repositories' trees
 	// and files; empty, as in an installation without a Git server, those reads answer 503.
 	GitInternalURL URL `envconfig:"GIT_INTERNAL_URL"`
+	// GitURL is the Git server's public URL, where Git clients clone, fetch and push: the REST server answers each Git
+	// credential with its repository's Git URL under it, and empty, as in an installation without a Git server, makes
+	// none (503).
+	GitURL URL `envconfig:"GIT_URL"`
 	// Limits are the organizations, repositories and Git data the values allow.
 	Limits
 	// RunLogs are where the REST and GraphQL servers read runs' logs.

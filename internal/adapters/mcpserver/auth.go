@@ -58,7 +58,7 @@ func bearer(header string) (string, bool) {
 }
 
 // acceptable reports whether credential is, by its form, one the server takes: an API key's secret, a personal token or
-// an app's access token. A session's token, a run's, a task's and a delivery's are refused.
+// an app's access token. A session's token, a run's, a task's, a delivery's and a Git credential are refused.
 func acceptable(credential string) bool {
 	for _, prefix := range []string{auth.PrefixAPIKey, auth.PrefixPersonalToken, auth.PrefixOAuthAccess} {
 		if auth.ValidSecret(prefix, credential) {

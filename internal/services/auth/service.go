@@ -112,6 +112,18 @@ type Store interface {
 	// change), and answers them as written; ErrPreferencesChanged otherwise.
 	SavePreferences(ctx context.Context, userID uuid.UUID, p Preferences, version int64) (Preferences, error)
 	OAuthStore
+	GitCredentialStore
+}
+
+// GitCredentialStore keeps the Git credentials, their secrets hashed.
+type GitCredentialStore interface {
+	// CreateGitCredential records Git credential c, its secret hashed to hash, as its principal, unless that principal
+	// holds limit Git credentials for its repository that haven't expired at c.CreatedAt: ErrGitCredentialLimit.
+	CreateGitCredential(ctx context.Context, c GitCredential, hash []byte, limit int) error
+	// GitCredential finds a Git credential by its secret's hash, expired or not, or ErrNotFound.
+	GitCredential(ctx context.Context, tokenHash []byte) (GitCredential, error)
+	// DeleteExpiredGitCredentials deletes the Git credentials that expired before now, and returns how many.
+	DeleteExpiredGitCredentials(ctx context.Context, now time.Time) (int64, error)
 }
 
 // OAuthStore keeps OAuth's authorization requests, grants and tokens, the secrets hashed.
@@ -131,6 +143,8 @@ type OAuthStore interface {
 	TradeOAuthCode(ctx context.Context, codeHash []byte, grant OAuthGrant, tokens []IssuedOAuthToken) error
 	// OAuthToken reads an app's token by its hash, with its grant and the grant's person.
 	OAuthToken(ctx context.Context, tokenHash []byte) (OAuthToken, User, error)
+	// OAuthGrant reads an app's grant while it lasts, with its person, or ErrNotFound.
+	OAuthGrant(ctx context.Context, id uuid.UUID) (OAuthGrant, User, error)
 	// RefreshOAuthGrant marks refresh token tokenHash used at usedAt and gives grant grantID tokens: once, ErrTokenUsed
 	// after.
 	RefreshOAuthGrant(ctx context.Context, tokenHash []byte, grantID uuid.UUID, usedAt time.Time, tokens []IssuedOAuthToken) error
@@ -423,22 +437,25 @@ func (s *Service) SeededUsers(ctx context.Context) ([]SeedUser, error) {
 
 // Authentication is who a credential resolved to: a user and the session it came from if a cookie's, a user and their
 // personal token, an API key's principal and its secret, a job and its run's token, an agent and the task token it
-// works a task with, or a target and its delivery's token.
+// works a task with, or a target and its delivery's token. A Git credential resolves to the credential that made it,
+// with Git set, which holds it to Git on one repository.
 type Authentication struct {
 	User       User
 	Session    Session
 	Credential Credential
+	Git        GitGrant
 }
 
 // Authenticate resolves a token to who it acts as: a session token (the cookie's) to its user, a personal token to
 // its user, an API key's secret to the key, a run's token to the run's job, a task token to its task's agent, a
 // delivery's token to its target, an app's access token to the person who let the app in.
-// ErrUnauthenticated when it matches nothing, expired, was revoked or its principal is suspended. A live credential is
-// marked used, at most once a minute.
+// ErrUnauthenticated when it matches nothing, expired, was revoked or its principal is suspended, and for a Git
+// credential, which only the Git server resolves (AuthenticateGit). A live credential is marked used, at most once a
+// minute.
 func (s *Service) Authenticate(ctx context.Context, token string) (Authentication, error) {
 	switch {
 	case ValidSecret(PrefixSession, token):
-		return s.authenticateSession(ctx, token)
+		return s.authenticateSessionHash(ctx, Hash(token))
 	case ValidSecret(PrefixPersonalToken, token):
 		return s.authenticateCredential(ctx, Hash(token), CredentialPersonalToken)
 	case ValidSecret(PrefixAPIKey, token):
@@ -455,9 +472,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Authenticatio
 	return Authentication{}, ErrUnauthenticated
 }
 
-// authenticateSession resolves a session token to its user.
-func (s *Service) authenticateSession(ctx context.Context, token string) (Authentication, error) {
-	session, user, err := s.store.Session(ctx, Hash(token))
+// authenticateSessionHash resolves a session token whose secret hashes to hash to its user.
+func (s *Service) authenticateSessionHash(ctx context.Context, hash []byte) (Authentication, error) {
+	session, user, err := s.store.Session(ctx, hash)
 	if errors.Is(err, ErrNotFound) {
 		return Authentication{}, ErrUnauthenticated
 	}

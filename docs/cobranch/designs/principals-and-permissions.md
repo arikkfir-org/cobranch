@@ -173,6 +173,16 @@ personal token is a user's credential for Git over HTTPS and the command line: i
 may use, a subset of the user's, and must expire. Every Cobranch secret carries a fixed prefix so scanners spot a leaked
 one.
 
+### Git credentials
+
+A Git credential, `cbg_…`, is a password for one repository's Git over HTTPS that lasts an hour at most. Any caller of the REST API asks for one, `POST /v1/orgs/{org}/repos/{repo}/git-credentials`, with whatever they called with: a session, a personal token, an API key, an app's access token, or a run's, a task's or a delivery's token; clients connected to the [MCP server](mcp-server.md#git-for-git) ask through its tool. It is built for clients whose answers a model reads and keeps, which is why it is short, one repository's and Git's alone ([ENG-434](https://linear.app/arikkfir/issue/ENG-434)).
+
+- **It acts as its caller, through the credential that made it.** A push with it is the caller's push in events, the audit log, authorship and approvals, and every use checks again that the credential that made it acts: once that session signs out, that token or key is revoked or expires, or that app is disconnected, the Git credential stops too. An app's credential follows its grant, whose access tokens come and go while it lasts.
+- **Read or write.** Read takes `repo.read` on the repository, and clones and fetches. Write takes `repo.push`, and pushes as the caller would: it also carries `repo.merge` and `repo.bypass` as far as the caller holds them, since a push by someone without `repo.merge` turns a branch's auto-merge off. Both are held of the caller's own, never as a visitor, and as far as their credential lets them use them: an app that only reads gets read alone.
+- **One repository, Git alone.** The Git server refuses it at any other repository, public ones included; the REST API, GraphQL, the Admin API and the MCP server refuse it everywhere. It makes no other credential.
+- **An hour, never renewed:** it ends an hour after it was made, or when the credential that made it does if sooner; a client asks for another. One caller holds at most 20 that haven't ended for a repository, and gets `429` past them.
+- **Kept like the others:** shown once, stored as its hash, audited without it, closed to visitors, and deleted by the hourly maintenance job once it has ended. It is not a personal token: it isn't listed among the caller's tokens and has none of their limits.
+
 ### OAuth apps
 
 Cobranch is an OAuth authorization server. Decided on 2026-10-27: an app belongs to the
@@ -388,6 +398,7 @@ Decided on 2026-10-27: sensible defaults, each an installation setting. The hour
 | Personal token | 30 days by default, at most 1 year |
 | API key secret | 1 year by default, or none |
 | SSH key, signing key | None; its user removes it |
+| Git credential | 1 hour, or less when the credential that made it ends sooner; never renewed |
 
 ## Data model
 
@@ -432,6 +443,7 @@ and their consents add tables in their own slice.
 | Each organization chooses among the installation's identity providers, any OpenID Connect provider | Decided on 2026-10-27; an organization keeps its members on providers it trusts. Widened from Google only on 2026-10-30 ([sign-in and organizations](sign-in-and-organizations.md#identity-providers)) | Agreed |
 | An OAuth app belongs to the organization that registers it | Decided on 2026-10-27; an organization answers for every app that reaches its data | Agreed |
 | Credentials' lifetimes default as listed, each an installation setting | Decided on 2026-10-27; machines get short tokens, people longer sessions | Agreed |
+| Any caller gets a Git credential for one repository, for an hour, acting as them through the credential that made it, to write with `repo.merge` and `repo.bypass` as far as they hold them | 2026-12-16: clients connected through the MCP server use Git without an API key kept by hand; a push with it lands as the caller's own would | Decided |
 | Organizations provision their members from their identity provider (SCIM) | Review, 2026-10-27: yes, in phase 2 | Planned |
 | How phase 2's pinned job security meets the job ceiling | Belongs to phase 2's jobs design | Deferred |
 

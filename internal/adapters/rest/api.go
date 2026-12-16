@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 
 	"cobranch.dev/internal/adapters/server"
 )
@@ -49,6 +50,9 @@ type api struct {
 	webhooks Webhooks
 	// reviewers is the service of the organizations' and repositories' reviewers; nil serves none.
 	reviewers Reviewers
+	// gitURL is the Git server's public URL, which each Git credential's answer names its repository under; nil makes
+	// none.
+	gitURL *url.URL
 	// pages records the Console's page views.
 	pages pageMetrics
 }
@@ -73,7 +77,7 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 	}
 	a := api{version: version, sessions: sessions, orgs: organizations, repos: repositories, code: code, issues: issues, chats: chats, agents: agents,
 		secrets: secrets, mirrors: mirrors, publication: publication, artifacts: artifacts, overview: overview, idTokens: o.idTokens, webhooks: o.webhooks, reviewers: o.reviewers,
-		pages: newPageMetrics(o.meter)}
+		gitURL: o.gitURL, pages: newPageMetrics(o.meter)}
 	strict := NewStrictHandlerWithOptions(a, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
 		ResponseErrorHandlerFunc: internalError,

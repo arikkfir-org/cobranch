@@ -148,6 +148,18 @@ func (s *Store) RefreshOAuthGrant(_ context.Context, tokenHash []byte, grantID u
 	return nil
 }
 
+// OAuthGrant reads grant id while it lasts, with its person.
+func (s *Store) OAuthGrant(_ context.Context, id uuid.UUID) (auth.OAuthGrant, auth.User, error) {
+	if s.Fail != nil {
+		return auth.OAuthGrant{}, auth.User{}, s.Fail
+	}
+	grant, ok := s.oauth().Grants[id]
+	if !ok {
+		return auth.OAuthGrant{}, auth.User{}, auth.ErrNotFound
+	}
+	return grant, s.Users[grant.PrincipalID], nil
+}
+
 // AddOAuthGrant records grant as given, as a test sets one up.
 func (s *Store) AddOAuthGrant(grant auth.OAuthGrant) {
 	s.oauth().Grants[grant.ID] = grant

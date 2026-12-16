@@ -71,7 +71,9 @@ type Store struct {
 	Racing int
 	// OAuthRows are the apps' requests, codes, grants and tokens.
 	OAuthRows OAuth
-	Fail      error
+	// GitCredentials are the Git credentials by hash.
+	GitCredentials map[string]auth.GitCredential
+	Fail           error
 }
 
 // Task is an agent's task as task tokens see it: what it grants, its agent, and whether it ended.

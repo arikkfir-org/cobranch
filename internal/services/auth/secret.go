@@ -28,6 +28,8 @@ const (
 	PrefixOAuthRefresh = "cbf_"
 	// PrefixWebhookSecret starts a webhook's signing secret, which its receiver checks each post's signature with.
 	PrefixWebhookSecret = "cbw_"
+	// PrefixGitCredential starts a Git credential, a password for one repository's Git that ends within the hour.
+	PrefixGitCredential = "cbg_"
 )
 
 const (

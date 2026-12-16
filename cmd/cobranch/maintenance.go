@@ -28,7 +28,7 @@ import (
 	"cobranch.dev/internal/system/telemetry"
 )
 
-// runMaintenance deletes what expired, sign-in flows, sessions, invitations and join requests, purges the deleted
+// runMaintenance deletes what expired, sign-in flows, sessions, Git credentials, invitations and join requests, purges the deleted
 // organizations and repositories whose environments are torn down, archives the branches the repositories' policies name, starts the
 // publication checks public mirrors wait for that nothing started, syncs the model catalog from its URL, given one, and, given a
 // number of packs to compact at, deletes the packs nobody lists any more and compacts the repositories that have too
@@ -144,8 +144,8 @@ func modelCatalogService(catalogURL config.URL, pool *pgxpool.Pool) *modelcatalo
 // modelCatalogTimeout bounds how long fetching LiteLLM's file may take.
 const modelCatalogTimeout = 2 * time.Minute
 
-// deleteExpired deletes the sign-in flows, sessions, task tokens, apps' requests and tokens, invitations and join
-// requests that expired.
+// deleteExpired deletes the sign-in flows, sessions, task tokens, apps' requests and tokens, Git credentials,
+// invitations and join requests that expired.
 func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 	signIn := auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{})
 	flows, sessions, err := signIn.DeleteExpired(ctx)
@@ -160,12 +160,17 @@ func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 	if err != nil {
 		return fmt.Errorf("maintaining the database: %w", err)
 	}
+	gitCredentials, err := signIn.DeleteExpiredGitCredentials(ctx)
+	if err != nil {
+		return fmt.Errorf("maintaining the database: %w", err)
+	}
 	orgStore := postgres.NewOrgStore(pool)
 	invitations, requests, err := orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)).DeleteExpired(ctx)
 	if err != nil {
 		return fmt.Errorf("maintaining the database: %w", err)
 	}
-	slog.InfoContext(ctx, "Deleted what expired", "signInFlows", flows, "sessions", sessions, "taskTokens", taskTokens, "oauthRows", oauthRows, "invitations", invitations, "joinRequests", requests)
+	slog.InfoContext(ctx, "Deleted what expired", "signInFlows", flows, "sessions", sessions, "taskTokens", taskTokens, "oauthRows", oauthRows, "gitCredentials", gitCredentials,
+		"invitations", invitations, "joinRequests", requests)
 	return nil
 }
 

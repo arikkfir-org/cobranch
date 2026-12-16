@@ -160,6 +160,7 @@ func TestAuthenticate(t *testing.T) {
 		{name: "another scheme", authorization: "Basic " + key, want: http.StatusUnauthorized},
 		{name: "not a credential by its form", authorization: "Bearer cbk_nothing", want: http.StatusUnauthorized},
 		{name: "a session's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixSession), want: http.StatusUnauthorized},
+		{name: "a Git credential", authorization: "Bearer " + auth.NewSecret(auth.PrefixGitCredential), want: http.StatusUnauthorized},
 		{name: "a task's token", authorization: "Bearer " + auth.NewSecret(auth.PrefixTaskToken), want: http.StatusUnauthorized},
 		{name: "a revoked key", authorization: "Bearer " + key, meStatus: http.StatusUnauthorized, want: http.StatusUnauthorized, wantChecked: true},
 		{name: "a REST API that fails", authorization: "Bearer " + key, meStatus: http.StatusInternalServerError, want: http.StatusBadGateway, wantChecked: true},
@@ -205,8 +206,8 @@ func TestInstructionsSayToWriteCodeWithGit(t *testing.T) {
 		want   []string
 		absent string
 	}{
-		{name: "with a Git server", gitURL: "https://git.example.com", want: []string{"Write code with Git", "no tool changes a file", "https://git.example.com/<org>/<repo>.git"}},
-		{name: "without one", want: []string{"Write code with Git", "no tool changes a file"}, absent: ".git"},
+		{name: "with a Git server", gitURL: "https://git.example.com", want: []string{"Write code with Git", "no tool changes a file", "create_git_credential", "https://git.example.com"}},
+		{name: "without one", want: []string{"Write code with Git", "no tool changes a file"}, absent: "create_git_credential"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -346,9 +347,9 @@ func TestToolsTakeTheirOperationsArguments(t *testing.T) {
 		{tool: "whoami", wantRequired: []string{}, wantOptional: []string{"ifNoneMatch"}, wantReadOnly: true, wantAnswered: "displayName"},
 		{tool: "list_repositories", wantRequired: []string{"org"}, wantOptional: []string{"ifNoneMatch", "waitSeconds"}, wantReadOnly: true, wantAnswered: "repositories"},
 		{tool: "read_file", wantRequired: []string{"org", "path", "repo"}, wantOptional: []string{"ifNoneMatch", "ref"}, wantReadOnly: true, wantAnswered: "text"},
-		{tool: "list_commits", wantRequired: []string{"org", "repo"},
-			wantOptional: []string{"branch", "cursor", "ifNoneMatch", "limit", "parents", "path", "q", "ref", "waitSeconds"}, wantReadOnly: true, wantAnswered: "nextCursor"},
+		{tool: "list_commits", wantRequired: []string{"org", "repo"}, wantOptional: []string{"branch", "cursor", "ifNoneMatch", "limit", "parents", "path", "q", "ref", "waitSeconds"}, wantReadOnly: true, wantAnswered: "nextCursor"},
 		{tool: "create_repository", wantRequired: []string{"org", "slug"}, wantOptional: []string{"description", "name"}, wantAnswered: "viewerPermissions"},
+		{tool: "create_git_credential", wantRequired: []string{"org", "repo"}, wantOptional: []string{"access"}, wantAnswered: "password"},
 		{tool: "list_runs", wantRequired: []string{"org", "repo"},
 			wantOptional: []string{"branch", "branchID", "cursor", "ifNoneMatch", "job", "limit", "q", "sha", "state", "waitSeconds"},
 			wantReadOnly: true, wantAnswered: "nextCursor"},
@@ -431,6 +432,12 @@ func TestToolsCallTheRESTAPIAsTheCaller(t *testing.T) {
 		{name: "a creation with a body", tool: "create_repository", arguments: map[string]any{"org": "acme", "slug": "api", "name": "API"},
 			at: "POST /v1/orgs/acme/repos", answer: fakeAnswer{status: 201, body: `{"slug":"api"}`},
 			wantCall: &seen{method: "POST", target: "/v1/orgs/acme/repos", body: `{"name":"API","slug":"api"}`}, wantResult: `{"slug":"api"}`},
+		{name: "a Git credential with the access left out", tool: "create_git_credential", arguments: map[string]any{"org": "acme", "repo": "api"},
+			at: "POST /v1/orgs/acme/repos/api/git-credentials", answer: fakeAnswer{status: 201, body: `{"username":"alice"}`},
+			wantCall: &seen{method: "POST", target: "/v1/orgs/acme/repos/api/git-credentials", body: `{}`}, wantResult: `{"username":"alice"}`},
+		{name: "a Git credential to push with", tool: "create_git_credential", arguments: map[string]any{"org": "acme", "repo": "api", "access": "write"},
+			at: "POST /v1/orgs/acme/repos/api/git-credentials", answer: fakeAnswer{status: 201, body: `{"username":"alice"}`},
+			wantCall: &seen{method: "POST", target: "/v1/orgs/acme/repos/api/git-credentials", body: `{"access":"write"}`}, wantResult: `{"username":"alice"}`},
 		{name: "a path whose value needs escaping", tool: "get_repository", arguments: map[string]any{"org": "acme", "repo": "a/b"},
 			at: "GET /v1/orgs/acme/repos/a/b", answer: fakeAnswer{status: 404, body: problem},
 			wantCall: &seen{method: "GET", target: "/v1/orgs/acme/repos/a%2Fb"}, wantError: "repository.not_found"},
