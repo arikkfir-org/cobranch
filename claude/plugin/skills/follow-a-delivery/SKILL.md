@@ -1,0 +1,38 @@
+---
+name: follow-a-delivery
+description: Follow what Cobranch delivers - environments, their deliveries and roots, logs, and redelivering, pausing or resuming an environment. Use after a branch merges, or when an environment is failing, out of sync or unhealthy.
+---
+
+# Following a delivery
+
+A repository's `main` `/cobranch.yaml` maps branches to delivery targets, each a cluster and a namespace, and names the roots each branch renders: Helm charts, kustomizations, plain manifests and Terraform. A branch a target matches has an environment there, and every push to it queues a delivery of the pushed commit. The `working-in-cobranch` skill has the model and how the tools page and wait.
+
+## Before you start
+
+This skill is written for Cobranch built from `main` at commit a48cd3a or later; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
+
+## 1. Find the delivery
+
+1. `list_delivery_targets`: which branches deliver where. A branch no target matches delivers nothing.
+2. `list_environments`, for the branch: each environment's state, health and newest delivery.
+3. `list_deliveries` for an environment, newest first, and `get_delivery` for one: its commit, state and why it ended. After a merge, look for the delivery of the commit `main` moved to.
+
+Wait for a delivery to end by passing its `etag` as `ifNoneMatch` with `waitSeconds` 50, and ask again until it does.
+
+## 2. When it failed, find out why
+
+1. `list_delivery_roots`: each root, in the order it ran, with its state and why it ended. A root waits for the roots it depends on, so look at the first that failed.
+2. `read_delivery_logs` reads every root's logs, last lines first; `read_delivery_log` reads one root's container, `render` for a Kubernetes root's render and `terraform` for a Terraform root's command.
+3. `list_delivery_terraform_roots`: what each Terraform root planned to add, change and destroy.
+4. `get_environment`, `list_environment_objects` and `list_environment_releases`: what the environment holds now, each object's health and each Helm release's status.
+
+## 3. Act on it
+
+| Situation | What to do |
+| --- | --- |
+| The change itself is wrong | Fix it on a new branch and ship it with the `ship-a-branch` skill. A delivery is never fixed by hand in the cluster |
+| A failure outside the change, such as a timeout | `redeliver_environment` delivers the head of its branch again. Say why you did |
+| Deliveries must stop while someone fixes it | `pause_environment`, then `resume_environment` once fixed, which delivers again |
+| A delivery waits for a member, because its commit came from outside the organization | `start_delivery`, once you have read what it would apply |
+
+Redelivering, pausing, resuming and starting take `delivery.run`. Report what you found and did to whoever asked, with the delivery's number and its environment.
