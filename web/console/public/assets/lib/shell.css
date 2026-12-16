@@ -88,8 +88,9 @@ button.nav-sub-item { border: 0; background: none; cursor: pointer; text-align: 
 .app-avatar-button { display: inline-flex; flex: none; padding: 0; border: 0; border-radius: var(--radius-full); background: none; cursor: pointer; }
 .app-sidebar-toggle { display: none; }
 
-/* A menu the shell opens from a button (lib/menu.js), and App/User menu. */
-.app-popover { position: fixed; z-index: 20; }
+/* A menu the shell opens from a button (lib/menu.js), and App/User menu. It shows above every layer that can hold its
+   button: the organization switcher's opens from the sidebar, which lies over a scrim on a phone. */
+.app-popover { position: fixed; z-index: 35; }
 .app-user-menu { width: var(--size-sidebar); }
 .app-user-menu-who { display: grid; gap: var(--space-2); padding: var(--space-6) calc(var(--space-8) + var(--space-2)) var(--space-8); }
 .app-user-menu-who strong { color: var(--color-fg-default); font: var(--text-body-small-strong); }
