@@ -314,6 +314,11 @@ test("the mod reads every page of the head's runs, the branch's threads and your
   const pane = await s.pane();
   find(pane, (n) => n.props?.key === "tab-issues").props.onPress();
   assert.match(textOf(await s.pane()), /ACME-7 Fix the footer to do\nACME-8 Fix the header to do/);
+  const before = s.calls.length;
   await s.tick();
-  assert.equal(s.calls.findLast((c) => c.tool === "list_branch_chat_updates").args.updatesCursor, "c1", "it follows the threads from the first page's cursor");
+  const again = s.calls.slice(before);
+  assert.equal(again.find((c) => c.tool === "list_branch_chat_updates").args.updatesCursor, "c1", "it follows the threads from the first page's cursor");
+  for (const tool of ["list_runs", "list_issues"]) {
+    assert.deepEqual(again.filter((c) => c.tool === tool).map((c) => [c.args.cursor, c.args.ifNoneMatch]), [[undefined, undefined], [tool.replace("list_", "") + "-2", undefined]], tool + " is read in full again: its etag covers its first page alone");
+  }
 });

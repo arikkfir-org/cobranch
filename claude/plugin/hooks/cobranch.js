@@ -227,7 +227,7 @@ async function readRuns($, where, branch, b) {
   if (!head) return
   const call = (args) => $.mcp.call(state.server, 'list_runs', args)
   const answer = await readPages(call, { ...where, branch, sha: head, limit: 100 }, b.runs.etag, 'runs')
-  if (answer) b.runs = { sha: head, etag: answer.first.etag || '', list: latestRuns(answer.items) }
+  if (answer) b.runs = { sha: head, etag: answer.etag, list: latestRuns(answer.items) }
 }
 
 // readThreads reads the branch's threads once, then follows them by their updates from its cursor; a cursor the server
@@ -276,7 +276,7 @@ async function readWork($) {
     const issues = await readPages(call, { org, assignee: w.me.id, limit: 100 }, w.issuesETags.get(org), 'issues')
     if (issues) {
       w.issues.set(org, issues.items)
-      w.issuesETags.set(org, issues.first.etag || '')
+      w.issuesETags.set(org, issues.etag)
     }
   }
   for (const org of [...w.attention.keys()]) {
@@ -289,18 +289,20 @@ async function readWork($) {
 }
 
 // readPages reads a list from its first page, with etag, through its last: null when the first page is still what etag
-// names or a page fails, otherwise the first page's answer and the entries under key of every page. call calls the
-// list's tool with its arguments.
+// names or a page fails, otherwise the first page's answer, the entries under key of every page, and the etag to read
+// it from next time. That is the first page's only when it was the last: a list's etag covers its first page alone, so
+// a longer list is read in full each time. call calls the list's tool with its arguments.
 async function readPages(call, args, etag, key) {
   const first = answerOf(await call(withETag(args, etag)))
   if (!first.value) return null
   const items = [...(first.value[key] || [])]
   let cursor = first.value.nextCursor || ''
+  const next = cursor ? '' : first.value.etag || ''
   while (cursor) {
     const page = answerOf(await call({ ...args, cursor }))
     if (!page.value) return null
     items.push(...(page.value[key] || []))
     cursor = page.value.nextCursor || ''
   }
-  return { first: first.value, items }
+  return { first: first.value, items, etag: next }
 }
