@@ -1,0 +1,20 @@
+{
+  "name": "cobranch",
+  "displayName": "Cobranch",
+  "description": "Connects Claude Code to your Cobranch installation and teaches it how work goes there: Git for code, tools for branches, reviews, issues and deliveries.",
+  "author": {
+    "name": "Kfirs"
+  },
+  "homepage": "https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/guides/claude-code.md",
+  "repository": "https://github.com/arikkfir-org/cobranch",
+  "license": "MIT",
+  "keywords": ["cobranch", "git", "ci", "code-review", "issues", "delivery"],
+  "userConfig": {
+    "mcp_url": {
+      "type": "string",
+      "title": "Cobranch MCP server URL",
+      "description": "Your Cobranch installation's MCP server, such as https://cobranch.example.com/mcp. You sign in to it with OAuth through /mcp.",
+      "required": true
+    }
+  }
+}

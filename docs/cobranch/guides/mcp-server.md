@@ -269,6 +269,8 @@ A webhook posts an event to an HTTPS address when it happens, so Claude can star
 
 The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `review.submitted`, `message.posted`, `issue.changed`, `delivery.ended` and `auto_merge.changed`. A post that fails is tried again for a day, and `list_webhook_deliveries` shows how each ended.
 
+To wake the threads of a Claude project that work on a branch or an issue, rather than start a routine of its own, set up [Cobranch in Claude Code](claude-code.md#waking-a-claude-projects-threads).
+
 ## When it doesn't work
 
 | What you see | Why |

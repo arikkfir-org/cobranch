@@ -1,0 +1,15 @@
+{
+  "name": "cobranch",
+  "description": "Cobranch's plugin for Claude Code, published from Cobranch's own repository.",
+  "owner": {
+    "name": "Kfirs"
+  },
+  "plugins": [
+    {
+      "name": "cobranch",
+      "source": "./claude/plugin",
+      "description": "Connects Claude Code to your Cobranch installation and teaches it how work goes there: Git for code, tools for branches, reviews, issues and deliveries.",
+      "category": "development"
+    }
+  ]
+}

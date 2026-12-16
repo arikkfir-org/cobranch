@@ -1,0 +1,218 @@
+# Cobranch in Claude Code
+
+> **Snapshot.** This design lives in its [Claude Code page](https://claude.ai/artifact/A7DYNJfqo9x3JbLVKD52x9), linked
+> with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-16, and synced again
+> once Cobranch's shape settles.
+
+**Status**: Agreed 2026-12-16 · [ENG-231](https://linear.app/arikkfir/issue/ENG-231) · Builds on [the MCP
+server](mcp-server.md) · One plugin: the connection, skills and a mod · Updates itself from Cobranch’s repository ·
+Events over MCP, by polling · Three slices, in Linear project “Integration with external agents”
+
+One Claude Code plugin connects a person to their Cobranch installation, teaches Claude how work goes there, and shows
+the branch they are on. It is published from Cobranch’s own repository and updates by itself, and the MCP server learns
+to say what happened so a session need not ask.
+
+## Scope
+
+[The MCP server](mcp-server.md) gives Claude Cobranch's tools. This page designs what sits on Claude Code's side of it:
+one plugin, named `cobranch`, that brings the connection, the know-how and a view of the work, and events that tell a
+session what happened.
+
+**One plugin from Cobranch’s repository; everything it does goes through the installation’s MCP server**
+
+![One plugin from Cobranch’s repository; everything it does goes through the installation’s MCP server](claude-code/parts.svg)
+
+Claude Code installs and updates the plugin from the repository. The plugin holds no key and names no installation. The
+mod has no path to Cobranch but the connection the person signed in to.
+
+- **One plugin, three parts.** The connection to an installation's MCP server, skills that teach Claude how work goes in
+  Cobranch, and a mod that shows the branch you are on and what waits for you.
+- **Published from Cobranch's own public repository,** which is also a plugin marketplace. One source serves a terminal,
+  the desktop app, VS Code and a claude.ai account, and so sessions in the cloud ([Installing](#installing)).
+- **It updates by itself** once a person or their organization turns updates on for that marketplace
+  ([Updates](#updates)).
+- **No second credential.** The mod reads Cobranch through the session's own connection, as the person who signed in.
+- **Events over MCP,** so a session hears that a run ended or a review arrived ([Events](#events)).
+- **Claude Code only.** Other clients keep the MCP server's tools and webhooks; nothing here is built for them.
+
+## Installing
+
+| Where Claude Code runs | How the plugin gets there | The connection |
+| --- | --- | --- |
+| A terminal, the desktop app, VS Code | `/plugin marketplace add <cobranch's repository>`, then `/plugin install cobranch@cobranch` | The plugin asks for the installation's address once and signs in with OAuth |
+| `claude -p`, in a script | The same install, or the organization's managed settings | The same, or an API key in a header |
+| Sessions in the cloud, project threads, scheduled tasks | Added once to the claude.ai account: **Customize > Plugins > Add marketplace** | The Cobranch connector already on the account; the plugin's own entry stays unused |
+| A whole organization | Its managed settings name the marketplace and enable the plugin | As above, per person |
+
+- **The marketplace is the repository.** `.claude-plugin/marketplace.json` at its root lists one plugin, whose files are
+  in `claude/plugin/`. claude.ai adds a marketplace only from a Git repository on GitHub, GitLab or Bitbucket, never
+  from a URL an installation serves, which is why the plugin isn't served by the installation.
+- **One question at install:** the address of the installation's MCP server, such as `https://cobranch.example/mcp`. It
+  is the plugin's only setting (`userConfig`), kept in Claude Code's settings and placed in the plugin's server entry.
+  Nothing in the plugin names an installation.
+- **Signing in is OAuth's flow as it is today.** Claude Code finds the Auth server from the MCP server's answer and
+  opens the consent page; the plugin holds no key.
+- **Where the connector is already added,** in a claude.ai account, the plugin adds skills only. A person who has both
+  on a computer sees the installation's tools twice; the guide tells them to keep the plugin's.
+
+## Updates
+
+**A merge to Cobranch’s repository reaches every Claude Code that turned updates on**
+
+![A merge to Cobranch’s repository reaches every Claude Code that turned updates on](claude-code/update.svg)
+
+Nobody publishes a package: the repository is the marketplace, and the commit is the version.
+
+- **A change to the plugin is a change to the repository,** reviewed and merged like code. The plugin's version is left
+  out of its manifest, so its version is the repository's commit: Claude Code fetches it again whenever the repository
+  moved.
+- **Updates are off until someone turns them on** for a marketplace that isn't Anthropic's: each person in `/plugin`, or
+  an organization in its managed settings. A marketplace added from claude.ai syncs when the person turns on **Sync
+  automatically** there. The guide says so in its first step.
+- **It follows the product, not an installation.** An installation that runs an older Cobranch gets skills written for a
+  newer one. The API only grows within `/v1`, so a newer skill names tools an older server may lack; each skill says
+  which Cobranch version it needs and tells Claude to check `get_version` first.
+- **Rejected: skills served by the MCP server.** They would always match the installation, but Claude Code doesn't load
+  them in `claude -p`, scheduled tasks or project threads, and Team and Enterprise organizations must turn them on.
+
+## Skills
+
+A skill is a page of instructions Claude reads when a task matches it. These are the know-how a person learns in their
+first week on Cobranch.
+
+| Skill | When Claude reads it | What it teaches |
+| --- | --- | --- |
+| `working-in-cobranch` | Any task in a repository whose remote is a Cobranch installation | The model: organizations, repositories, branches that merge into main, no pull requests. Git for Git: ask for a Git credential, clone, commit, push. Tools for everything else |
+| `ship-a-branch` | Pushing work and getting it merged | Name and describe the branch, follow its runs, read failed logs by line range, request a review, answer and resolve threads, turn on auto-merge or merge |
+| `review-a-branch` | Asked to review someone's branch | Read the diff and its conversation, leave line comments, submit a review with its verdict |
+| `work-an-issue` | Starting from an issue | Read the issue and its thread, link the branch to it, report back on it |
+| `follow-a-delivery` | After a merge, or when an environment is wrong | Environments, deliveries and their roots, logs, redeliver, pause and resume |
+
+- **Skills name tools, and a test holds them to it.** Every tool a skill names must be a tool the MCP server offers; the
+  test reads the skills and the tool list from the same repository, so renaming a tool fails the build until the skill
+  follows.
+- **They say what to do, not what an installation is.** No organization, repository or address appears in one.
+- **A repository's own rules still win.** `working-in-cobranch` tells Claude to read the repository's `CLAUDE.md` after
+  cloning, because a thread without a GitHub repository starts before the clone.
+
+## The mod
+
+A mod is code that runs inside Claude Code and draws in it. Cobranch's shows the state of the work without anyone
+asking.
+
+```text
+ website · fix-footer · runs 3/4 ✗ lint · changes requested · 2 threads · not delivered
+```
+
+- **A band above the prompt,** one line, when the session's directory is a clone of a repository on the configured
+  installation: the branch, its runs, its review, open threads and its delivery. Elsewhere the band draws nothing.
+- **A pane, opened with `/cobranch`,** with three tabs: **Branch** (the same facts in full, each run and thread a row),
+  **Attention** (branches that wait for you, from `list_branches_needing_attention`) and **Issues** (open issues
+  assigned to you). Each row links to its page in the Console.
+- **It reads, and never acts.** The mod calls read tools only, through the session's connection (`$.mcp`), so it sees
+  what the person may see and needs no credential. A test lists the tools it may call. It approves no tool call,
+  rewrites no prompt and makes no network request of its own.
+- **It asks cheaply.** Every read carries the last answer's `etag`, so an unchanged branch costs one small request. The
+  band asks once a minute while a session is open, the pane every fifteen seconds while it is shown.
+- **Where it draws:** a terminal, the desktop app's Code tab and VS Code. In `claude -p` and in most sessions in the
+  cloud nothing draws, and the skills and tools work as before.
+- **What it may do is listed before install:** `claude plugin validate` prints a mod's events and calls, and the
+  repository's checks fail if that list grows beyond `mcp.call`, `process.run` (for `git`), `ui` and `store`.
+
+## Events
+
+**A session asks what happened since its cursor, and starts working when something did**
+
+![A session asks what happened since its cursor, and starts working when something did](claude-code/events.svg)
+
+The MCP server remembers nothing between polls; the cursor is the whole subscription.
+
+MCP has an extension for events: a server lists the kinds it has, and a client subscribes to one with arguments.
+Cobranch already knows its events, because [webhooks](mcp-server.md#events) send them.
+
+- **The same kinds as webhooks:** a push, a branch merged, a branch's status changed, a review submitted, a message
+  posted, an issue changed, a run ended, a delivery ended, auto-merge changed. A subscription narrows one to an
+  organization, a repository or a branch.
+- **By polling first.** The MCP server keeps no state, and polling needs none: the client asks again with the cursor it
+  was given. The stream and webhook modes of the extension come later, if a client needs them.
+- **A new read in the REST API feeds it:** the events a caller may see, after a cursor. The MCP server stays a client of
+  the API. Events are kept for a day; an older cursor is answered as cut short, so the client knows to read the state
+  again.
+- **A caller hears only what it may read,** checked when it subscribes and again on every answer, by the rule webhooks
+  follow. An event is thin: what happened and where, never content. Claude fetches the rest with tools, under its own
+  permissions.
+- **What Claude Code does with it today:** a session in a terminal, started with a flag, on a server the person added
+  themselves. Connectors from claude.ai, and so sessions in the cloud, can't subscribe yet. For those, a webhook into a
+  scheduled task stays the way to start Claude.
+
+### Waking threads until then
+
+Threads of a claude.ai project can't subscribe, so events reach them through one scheduled task per project, never one
+per branch. Each Cobranch organization the project works in has one webhook that points at it. The task belongs to the
+project because its runs are threads of that project: they wake only its threads and read only its memory.
+
+- **The task forwards and decides nothing.** Each of its runs is a new thread of the project. It reads the event's
+  branch, looks up the threads watching it and passes the event to each with a thread-to-thread message, which wakes
+  them. Tried on 2026-12-16: a run's message woke its thread 58 seconds after the task started.
+- **A branch can have several watching threads.** The project's memory holds one note that maps each branch, and each
+  issue, to its threads. A thread adds itself when it starts work on one. An event for a branch or issue nobody watches
+  is dropped.
+- **A resolved thread stays listed, so a regression finds it.** A reopened issue, a new message on the branch or issue,
+  or a failed delivery of its merge reaches the thread that did the work, which reopens itself before it acts. A thread
+  writes its branch's merge commit on its entry, so a delivery of that merge is matched too, and marks the entry when
+  its work ends. An entry goes 30 days after that.
+- **The list lives in the project, not in Cobranch.** A thread id is Claude's, and the product names no client. A
+  commit's annotations don't fit: they are its checks, and they stay behind at every push.
+- **Within a turn a thread waits with the tools.** A read holds up to 50 seconds and answers when the branch changes.
+  Between turns the webhook wakes it.
+- **Limits:** a task takes 30 events an hour, and each event costs a run. The webhook lists only the kinds threads act
+  on, so not pushes or a branch's status changes, and a busy organization uses a webhook per repository.
+
+## Slices
+
+**Three more slices; each ships alone**
+
+![Three more slices; each ships alone](claude-code/slices.svg)
+
+The order is a preference, not a dependency: slice 10 touches only the servers, and slice 11 only the plugin.
+
+| Slice | Ships | Done when |
+| --- | --- | --- |
+| 9. The plugin, its connection and skills | The marketplace file, the plugin with its server entry and five skills, the rule and the scheduled task's prompt that [wake threads](#waking-threads-until-then), the test that holds skills to tools, the guide | One install on a computer, and one add on claude.ai, give Claude the tools and the skills; Claude pushes a branch, follows it and merges it without being told how |
+| 10. Events over MCP | The REST read, the extension's `events/list` and `events/poll`, the guide | A terminal session subscribed to a run's end starts working when the run ends |
+| 11. The mod | The band, the pane, `/cobranch`, the checks on what it calls | In a clone of a Cobranch repository the band shows the branch's state, and the pane lists what waits for you |
+
+Each slice ships alone. Slice 9 is [ENG-231](https://linear.app/arikkfir/issue/ENG-231); slice 10 is
+[ENG-436](https://linear.app/arikkfir/issue/ENG-436) and slice 11 [ENG-437](https://linear.app/arikkfir/issue/ENG-437),
+in the same project.
+
+## Risks
+
+- **A mod is code with the person's permissions.** Ours is small, reads only, and its calls are checked in the
+  repository. A person who doesn't want it disables mods and keeps the skills.
+- **Skills can run ahead of an old installation.** Each names the version it needs and checks it; the guide says which
+  Cobranch versions a plugin release was written for.
+- **Updates are a switch people must turn on.** Until they do, they keep the version they installed. The guide's first
+  step is the switch.
+- **Claude Code's support moves.** Events are in beta behind a flag, and mods draw in some places only. Each part of the
+  plugin works without the others, so a part Claude Code doesn't load takes nothing else with it.
+- **The plugin lives in a repository on GitHub,** which a person who uses Cobranch alone may not expect. It is where the
+  product's source already is; a mirror on another host works for Claude Code on a computer, not for claude.ai.
+
+## Decisions
+
+| Decision | Why | When |
+| --- | --- | --- |
+| The plugin carries the skills; the MCP server serves none | Plugin skills load in `claude -p`, scheduled tasks and project threads, where skills over MCP don't, and need no organization switch | Decided 2026-12-16 |
+| Claude Code is the client this is built for | Its plugins, mods and events are what make the difference; other clients keep the tools and webhooks | Decided 2026-12-16 |
+| Published from Cobranch's public repository, not served by each installation | claude.ai adds a marketplace only from a Git repository, and sessions in the cloud load plugins only from the claude.ai account | Decided 2026-12-16 |
+| The mod reads through the session's connection and never acts | No second credential, and nothing a person didn't ask for happens in their name | Decided 2026-12-16 |
+| Events by polling first | The MCP server keeps no state | Decided 2026-12-16 |
+| Until Claude Code's threads take events, one scheduled task per project, fed by one webhook per organization, forwards each event to the threads watching its branch or issue, listed in the project's memory | No task per branch, several threads per branch, resolved threads reopened by a regression, and no Claude thread ids in Cobranch | Decided 2026-12-16 |
+
+## Left out
+
+- **No Console page shows how to add the plugin.** The guide covers it.
+- **The pane doesn't act.** It has no rerun and hands nothing to Claude; the mod reads.
+
+Cobranch is a Kfirs project, created by Arik Kfir.

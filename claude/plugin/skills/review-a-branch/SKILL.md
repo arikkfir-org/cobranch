@@ -1,0 +1,44 @@
+---
+name: review-a-branch
+description: Review someone's branch in a Cobranch repository - read its change, description, issue and conversation, comment on lines, and submit a review with its verdict. Use when asked to review a Cobranch branch or a commit.
+---
+
+# Reviewing a branch
+
+A branch in Cobranch is its own request to merge into `main`, and a review is of its head commit. The `working-in-cobranch` skill has the model and how the tools page and wait.
+
+## Before you start
+
+This skill is written for Cobranch built from `main` at commit a48cd3a or later; release v0.0.1 is older. Call `get_version` first. If the installation runs an older release, or a tool named here is missing from your tools, tell the person which version it runs and which step needs a newer one, and do what the tools you have allow.
+
+## 1. Read before you judge
+
+1. `get_branch`: its head, status, checks, description and issue. The head's full commit name is what you review.
+2. `get_issue`, when it works on one: what the change is for.
+3. `count_branch_changes` sizes the change; `get_branch_diff` reads it, all of it or the paths you name. `get_markdown_diff` shows a Markdown file's change rendered. `read_file` at the head reads a file whole, for context the diff leaves out.
+4. `list_branch_threads`: what was said already, and which threads are still open. Don't repeat a point someone made.
+5. `list_reviews` with the head: the verdicts already given, each reviewer's latest counting.
+
+Check the change against the repository's own rules, its `CLAUDE.md` and `/cobranch.yaml`, as well as for bugs.
+
+## 2. Comment where the problem is
+
+Put each finding on the lines it is about: a comment in the review's `comments`, each with an anchor of the head's commit, the file's path and its first and last line, and the branch's name as the review's `branch`. Every comment opens a thread in the branch's chat. One point per comment, with what to change and why.
+
+To ask something outside a review, `start_branch_thread` opens a thread, on lines with an anchor or on the branch as a whole.
+
+## 3. Submit the verdict
+
+`submit_review` with the head as the commit, a body that sums up, your comments, and a state:
+
+| State | When |
+| --- | --- |
+| approved | The change may merge as it is; nits may stay as comments |
+| changes_requested | Something must change first. It holds the branch back where `main` requires reviews, until you review again |
+| neutral | Comments only, or to take back an earlier verdict of yours |
+
+## 4. Review again after a push
+
+When the branch moves, review the new head: read what changed since your review with `get_branch_diff`, check each of your threads was answered or fixed, and submit a new review. Your latest review is the one that counts.
+
+Don't merge a branch you review unless you are asked to.
