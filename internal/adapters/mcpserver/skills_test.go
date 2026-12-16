@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -12,9 +13,14 @@ import (
 // instructions name the tools Claude calls.
 var skillsPattern = filepath.Join("..", "..", "..", "claude", "plugin", "skills", "*", "SKILL.md")
 
-// toolNamePattern finds a tool's name as a skill writes it: alone between backticks, in snake_case. Anything else
-// between backticks, such as `state: neutral`, a path or an argument in camelCase, names no tool.
-var toolNamePattern = regexp.MustCompile("`([a-z][a-z0-9]*(?:_[a-z0-9]+)+)`")
+// oneWordTools are the MCP server's tools whose names are a single word, which a skill's text can't tell from an
+// ordinary word between backticks, such as `main` or `etag`; TestOneWordTools keeps the list whole.
+var oneWordTools = []string{"whoami"}
+
+// toolNamePattern finds a tool's name as a skill writes it: alone between backticks, in snake_case or one of
+// oneWordTools. Anything else between backticks, such as `state: neutral`, a path or an argument in camelCase, names
+// no tool.
+var toolNamePattern = regexp.MustCompile("`([a-z][a-z0-9]*(?:_[a-z0-9]+)+|" + strings.Join(oneWordTools, "|") + ")`")
 
 // toolNames are the tools a skill's text names, in the order it first names them.
 func toolNames(skill string) []string {
@@ -37,7 +43,8 @@ func TestToolNames(t *testing.T) {
 		{name: "a tool alone between backticks", skill: "Call `get_version` first.", want: []string{"get_version"}},
 		{name: "each tool once, in order", skill: "`merge_branch`, then `get_branch`, then `merge_branch` again",
 			want: []string{"merge_branch", "get_branch"}},
-		{name: "a word without an underscore", skill: "Pass `ifMatch` `*` and `waitSeconds` 50 to `whoami`.", want: nil},
+		{name: "a word without an underscore", skill: "Pass `ifMatch` `*` and `waitSeconds` 50 on `main`.", want: nil},
+		{name: "a one-word tool", skill: "Call `whoami`, not `whoamI` or `whoami_x`.", want: []string{"whoami", "whoami_x"}},
 		{name: "more than a name between backticks", skill: "Set `state: changes_requested` in `/cobranch.yaml`.", want: nil},
 		{name: "a skill's name, an event's kind, a prefix", skill: "`ship-a-branch` on `auto_merge.changed`, `mcp__plugin_x__`",
 			want: nil},
@@ -86,5 +93,21 @@ func TestSkillsNameTheServersTools(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestOneWordTools holds oneWordTools to the tools whose names are one word, so that a skill naming any of them is
+// checked as it names them, and naming one the server dropped fails.
+func TestOneWordTools(t *testing.T) {
+	t.Parallel()
+	var offered []string
+	for _, tool := range Tools() {
+		if !strings.Contains(tool.Name, "_") {
+			offered = append(offered, tool.Name)
+		}
+	}
+	slices.Sort(offered)
+	if listed := slices.Sorted(slices.Values(oneWordTools)); !slices.Equal(listed, offered) {
+		t.Errorf("oneWordTools = %q; the MCP server's one-word tools are %q", listed, offered)
 	}
 }
