@@ -51,7 +51,7 @@ After cloning, read the repository's `CLAUDE.md`, if it has one, and its `/cobra
 
 - **Lists come in pages.** An answer with `nextCursor` has more: pass it back as `cursor`, alone.
 - **Change what you read, not what is there now.** A read answers an `etag`; pass it as `ifMatch` to a change, which is refused if the object changed meanwhile. Read again and decide again.
-- **Wait for a change instead of asking again and again.** Pass a read's `etag` as `ifNoneMatch` with `waitSeconds` up to 50: the tool answers when the object changes, or `unchanged` once the time is up.
+- **Wait for a change instead of asking again and again.** A read that takes `waitSeconds` can wait: pass its `etag` as `ifNoneMatch` with `waitSeconds` up to 50, and the tool answers when the object changes, or `unchanged` once the time is up. A read without it, such as `get_run` or `get_delivery`, answers at once: wait on the list or the object that holds it instead, `list_runs` or `get_environment`.
 - **Logs are read by lines.** A log tool answers the last 200 lines; `fromLine` and `lineCount` read others.
 
 ## Which skill next
@@ -72,7 +72,7 @@ The note's table has one row per thread and branch or issue:
 | Organization | Repository | Branch | Issue | Merge commit | Thread | Ended |
 | --- | --- | --- | --- | --- | --- | --- |
 
-- **List yourself when you start work** on a branch or an issue: a row with the organization's slug, the repository's slug and the branch's name, or the issue's number, and your thread's id. Several threads may watch one branch, each in a row of its own.
+- **List yourself when you start work** on a branch or an issue: a row with the organization's slug, the repository's slug and the branch's name, or the issue's number, and your thread's id. An issue that belongs to no repository leaves Repository empty. Several threads may watch one branch, each in a row of its own.
 - **When the branch merges,** write the commit `main` moved to in Merge commit: `merge_branch` answers it as `commitSHA`, and after an auto-merge `list_commits` on `main` shows it. A delivery of that commit then finds you.
 - **When your work on it ends,** write the date in Ended: the day the branch merged or was deleted, or the issue closed. Keep the row: a reopened issue, a new message or a failed delivery of the merge still reaches you, even resolved.
 - **Change only your own rows,** except one whose Ended is more than 30 days old, which anyone editing the note removes. Write the note back with the version you read; if it changed meanwhile, read it again and redo your change.

@@ -17,7 +17,7 @@ This skill is written for Cobranch built from `main` at commit a48cd3a or later;
 2. `list_environments`, for the branch: each environment's state, health and newest delivery.
 3. `list_deliveries` for an environment, newest first, and `get_delivery` for one: its commit, state and why it ended. After a merge, look for the delivery of the commit `main` moved to.
 
-Wait for a delivery to end by passing its `etag` as `ifNoneMatch` with `waitSeconds` 50, and ask again until it does.
+`get_delivery` answers at once and doesn't wait. To wait for the newest delivery to end, pass `get_environment`'s `etag` as `ifNoneMatch` with `waitSeconds` 50: it answers when the environment changes, its newest delivery included, and you ask again until that delivery has ended. `list_deliveries` waits the same way for the rest of the environment's deliveries.
 
 ## 2. When it failed, find out why
 
