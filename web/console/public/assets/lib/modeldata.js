@@ -11,6 +11,10 @@ export const dollars = (amount) => "$" + (amount || "0.00");
 const providerNames = { openai: "OpenAI", deepseek: "DeepSeek", xai: "xAI" };
 export const providerName = (name) => providerNames[name] || capitalized(name);
 
+// byProviderName orders providers by the names they show, alphabetically and whatever their case (xAI after OpenAI):
+// the order of every list of providers, connected or not.
+export const byProviderName = (a, b) => providerName(a).localeCompare(providerName(b), "en", { sensitivity: "base" });
+
 // retires is the day, as the catalog writes it (2027-02-01), that a model's provider retires it, as its tag says it on
 // today: Retires Feb 1, or Retired once the day is gone, with its year when that isn't today's.
 export function retires(date, today = new Date()) {

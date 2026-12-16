@@ -7,7 +7,7 @@ import { plural } from "../../../lib/format.js";
 import { icon } from "../../../lib/icons.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
-import { dollars, providerName, retires } from "../../../lib/modeldata.js";
+import { byProviderName, dollars, providerName, retires } from "../../../lib/modeldata.js";
 import { principal } from "../../../lib/principal.js";
 import { base } from "../../../lib/state.js";
 
@@ -43,15 +43,15 @@ async function showModels(org, main, can) {
     can("secrets.manage") ? api("GET", "/orgs/" + org.slug + "/secrets").then((d) => d.secrets) : []]);
   const { modelProviders: providers, availableProviders } = providerList.data;
   const models = modelList.data.models;
-  const unconnected = availableProviders.filter((name) => !providers.some((p) => p.name === name));
+  const unconnected = availableProviders.filter((name) => !providers.some((p) => p.name === name)).sort(byProviderName);
   const connect = (name) => connectProvider(org, keys, unconnected, name, null, refresh);
+  // Connected or not, the providers are one list, in alphabetical order.
+  const providerRows = [...providers.map((p) => [p.name, providerRow(org, p, models, keys, refresh)]), ...unconnected.map((name) => [name, unconnectedRow(name, connect)])]
+    .sort(([a], [b]) => byProviderName(a, b)).map(([, row]) => row);
   main.replaceChildren(error.el,
     sectionHeader("Providers", "A provider is reached with one of the organization's secrets. Connecting it brings its models from the installation's catalog, with their prices.",
       unconnected.length ? h("button", { class: "btn", type: "button", onclick: () => connect(unconnected[0]) }, icon("plus"), "Add provider") : ""),
-    providers.length || unconnected.length ? h("div", { class: "card" }, ...providers.map((p) => providerRow(org, p, models, keys, refresh)),
-      ...unconnected.map((name) => h("div", { class: "card-row" }, h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, providerName(name)),
-        h("span", { class: "card-row-meta" }, "Secret — · not configured")), h("span", { class: "badge-quiet tone-neutral" }, "Not configured"),
-      h("button", { class: "btn btn-sm", type: "button", onclick: () => connect(name) }, "Connect"))))
+    providerRows.length ? h("div", { class: "card" }, ...providerRows)
       : h("div", { class: "card" }, emptyState("key-round", "No providers", "This installation knows no model providers, so its agents run on none.")),
     sectionHeader("Models", "Agents run only on these: the installation's catalog lists them for the providers above, with LiteLLM's prices per million tokens. The default is the model each new agent starts on."),
     ...(models.length ? modelsTable(org, models, providers, refresh, error.fail)
@@ -71,6 +71,14 @@ function providerRow(org, p, models, keys, refresh) {
       h("span", { class: "card-row-meta" }, "Secret ", secret, " · " + plural(count, "model"))),
     p.broken ? h("span", { class: "badge-quiet tone-danger" }, "Its key is gone") : h("span", { class: "badge-quiet tone-success" }, "Connected"),
     h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => connectProvider(org, keys, [], p.name, p, refresh) }, "Manage"));
+}
+
+// unconnectedRow is a provider the installation knows that the organization hasn't connected, with Connect, which
+// connects it.
+function unconnectedRow(name, connect) {
+  return h("div", { class: "card-row" }, h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, providerName(name)),
+    h("span", { class: "card-row-meta" }, "Secret — · not configured")), h("span", { class: "badge-quiet tone-neutral" }, "Not configured"),
+    h("button", { class: "btn btn-sm", type: "button", onclick: () => connect(name) }, "Connect"));
 }
 
 // connectProvider asks for the secret that holds a provider's key: connecting one of left, the providers not yet
