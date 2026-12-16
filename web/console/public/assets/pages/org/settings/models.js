@@ -7,7 +7,7 @@ import { plural } from "../../../lib/format.js";
 import { icon } from "../../../lib/icons.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
 import { popover } from "../../../lib/menu.js";
-import { byProviderName, dollars, providerName, retires } from "../../../lib/modeldata.js";
+import { dollars, providerLists, providerName, retires } from "../../../lib/modeldata.js";
 import { principal } from "../../../lib/principal.js";
 import { base } from "../../../lib/state.js";
 
@@ -43,11 +43,9 @@ async function showModels(org, main, can) {
     can("secrets.manage") ? api("GET", "/orgs/" + org.slug + "/secrets").then((d) => d.secrets) : []]);
   const { modelProviders: providers, availableProviders } = providerList.data;
   const models = modelList.data.models;
-  const unconnected = availableProviders.filter((name) => !providers.some((p) => p.name === name)).sort(byProviderName);
+  const { all, unconnected } = providerLists(providers, availableProviders);
   const connect = (name) => connectProvider(org, keys, unconnected, name, null, refresh);
-  // Connected or not, the providers are one list, in alphabetical order.
-  const providerRows = [...providers.map((p) => [p.name, providerRow(org, p, models, keys, refresh)]), ...unconnected.map((name) => [name, unconnectedRow(name, connect)])]
-    .sort(([a], [b]) => byProviderName(a, b)).map(([, row]) => row);
+  const providerRows = all.map(({ name, provider }) => provider ? providerRow(org, provider, models, keys, refresh) : unconnectedRow(name, connect));
   main.replaceChildren(error.el,
     sectionHeader("Providers", "A provider is reached with one of the organization's secrets. Connecting it brings its models from the installation's catalog, with their prices.",
       unconnected.length ? h("button", { class: "btn", type: "button", onclick: () => connect(unconnected[0]) }, icon("plus"), "Add provider") : ""),
