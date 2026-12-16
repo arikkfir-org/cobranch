@@ -61,7 +61,8 @@ set postgresql.auth.existingSecret instead: such a render can't find the Secret 
 {{- if .Values.urls.git }}
 
 Git clients clone, fetch and push at {{ .Values.urls.git }}/<organization>/<repository>.git, with a personal token as
-the password, which each user makes in the Console's settings.
+the password, which each user makes in the Console's settings, or a Git credential for one repository, which any
+caller of the API asks for and which works for an hour.
 {{- with .Values.urls.gitSSH }}
 
 Over SSH, they do at {{ . }}/<organization>/<repository>.git, with an SSH key each
