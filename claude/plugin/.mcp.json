@@ -2,7 +2,7 @@
   "mcpServers": {
     "cobranch": {
       "type": "http",
-      "url": "${user_config.mcp_url}"
+      "url": "https://cobranch.app/mcp"
     }
   }
 }
