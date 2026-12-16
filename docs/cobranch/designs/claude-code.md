@@ -106,18 +106,22 @@ asking.
 
 - **A band above the prompt,** one line, when the session's directory is a clone of a repository on the configured
   installation: the branch, its runs, its review, open threads and its delivery. Elsewhere the band draws nothing.
+  The mod knows a clone, and where the Console is, from the installation's own addresses, which `get_installation`
+  answers.
 - **A pane, opened with `/cobranch`,** with three tabs: **Branch** (the same facts in full, each run and thread a row),
   **Attention** (branches that wait for you, from `list_branches_needing_attention`) and **Issues** (open issues
   assigned to you). Each row links to its page in the Console.
 - **It reads, and never acts.** The mod calls read tools only, through the session's connection (`$.mcp`), so it sees
   what the person may see and needs no credential. A test lists the tools it may call. It approves no tool call,
   rewrites no prompt and makes no network request of its own.
-- **It asks cheaply.** Every read carries the last answer's `etag`, so an unchanged branch costs one small request. The
-  band asks once a minute while a session is open, the pane every fifteen seconds while it is shown.
+- **It asks cheaply.** Every read carries the last answer's `etag`, and a branch's threads are followed from a cursor,
+  so an unchanged branch costs a few small requests. The band asks once a minute while a session is open, the pane
+  every fifteen seconds while it is shown.
 - **Where it draws:** a terminal, the desktop app's Code tab and VS Code. In `claude -p` and in most sessions in the
   cloud nothing draws, and the skills and tools work as before.
 - **What it may do is listed before install:** `claude plugin validate` prints a mod's events and calls, and the
-  repository's checks fail if that list grows beyond `mcp.call`, `process.run` (for `git`), `ui` and `store`.
+  repository's checks fail if that list grows beyond `mcp.connect` and `mcp.call`, `process.run` (for `git`),
+  `session.cwd`, `clock.every`, `command.register`, `ui` and `store`.
 
 ## Events
 
