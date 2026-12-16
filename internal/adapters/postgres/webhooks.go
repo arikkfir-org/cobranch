@@ -15,7 +15,8 @@ import (
 )
 
 // WebhookStore keeps the organizations' and repositories' webhooks and the deliveries of their events
-// (db/migrations/00111_webhooks.sql): webhooks.Store on PostgreSQL, and webhooks.Queue for the controller. It reads a
+// (db/migrations/00111_webhooks.sql), and the events of the last day (db/migrations/00129_recent_events.sql):
+// webhooks.Store on PostgreSQL, and webhooks.Queue for the controller. It reads a
 // webhook's sealed headers in SealedHeaders and Claim alone, and its sealed signing secret in Claim alone.
 type WebhookStore struct {
 	db *DB

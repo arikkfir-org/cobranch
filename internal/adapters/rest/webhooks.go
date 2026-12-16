@@ -25,6 +25,7 @@ type Webhooks interface {
 	Delete(ctx context.Context, v webhooks.Viewer, orgID, id uuid.UUID, version int64) error
 	Deliveries(ctx context.Context, v webhooks.Viewer, orgID, id uuid.UUID, before webhooks.Cursor, limit int) (webhooks.DeliveryPage, error)
 	FollowDeliveries(ctx context.Context, v webhooks.Viewer, orgID, id uuid.UUID, before webhooks.Cursor, limit int) (<-chan webhooks.DeliveryPage, error)
+	Events(ctx context.Context, v webhooks.Viewer, orgID, repoID uuid.UUID, q webhooks.EventQuery) (webhooks.EventPage, error)
 }
 
 // WithWebhooks serves the organizations' and repositories' webhooks from service. Without it the handler answers

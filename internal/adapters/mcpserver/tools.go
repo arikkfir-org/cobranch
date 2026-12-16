@@ -378,6 +378,10 @@ var webhookTools = []Tool{
 		Description: "Gives a webhook a new signing secret and answers it, this once; the old one stops signing at once. Takes webhooks.manage on it."},
 	{Name: "list_webhook_deliveries", Operation: "listWebhookDeliveries",
 		Description: "A page of a webhook's deliveries, newest first, kept 30 days: each event as its receiver got it, and how posting it went. A page with one after it answers nextCursor: pass it as cursor for the next. Takes webhooks.manage on it and reading what its events carry: repo.read where it lives, and issues.read there for issue.changed and message.posted."},
+	{Name: "list_organization_webhook_events", Operation: "listOrganizationWebhookEvents",
+		Description: "The events of the kinds asked for that happened in an organization, its repositories' included, after cursor, oldest first, each as a webhook's post carries it: what happened and where, never content; read the rest with the other tools. Answers cursor, to pass next time for what happened since: without one it answers no events and a cursor at now. Events are kept a day: an older cursor answers truncated, with none, so read the state again. A full answer has nextCursor too. Takes repo.read at the organization, and issues.read there for issue.changed and message.posted."},
+	{Name: "list_repository_webhook_events", Operation: "listRepositoryWebhookEvents",
+		Description: "The events of the kinds asked for that happened in a repository, or on one of its branches, after cursor; otherwise as list_organization_webhook_events. Takes repo.read on the repository, and issues.read there for issue.changed and message.posted."},
 }
 
 // reviewerTools manage an organization's reviewers, the agents that review its repositories' pushes, and read every

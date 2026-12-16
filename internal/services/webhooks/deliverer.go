@@ -55,6 +55,8 @@ type Queue interface {
 	End(ctx context.Context, id uuid.UUID, outcome Outcome) error
 	// Forget deletes the deliveries queued before before, and answers how many.
 	Forget(ctx context.Context, before time.Time) (int64, error)
+	// ForgetEvents deletes the events recorded before before, and answers how many.
+	ForgetEvents(ctx context.Context, before time.Time) (int64, error)
 }
 
 // Answer is a receiver's answer to a post: its status, and how long it asked to be left alone (Retry-After), 0 when
@@ -178,7 +180,8 @@ func (d *Deliverer) retry(c Claimed, statusCode int, reason string, retryAfter t
 // Follow follows nothing: a delivery ends with its post.
 func (d *Deliverer) Follow(context.Context) error { return nil }
 
-// Sweep deletes the deliveries queued more than KeepDeliveries ago, ended or not.
+// Sweep deletes the deliveries queued more than KeepDeliveries ago, ended or not, and the events recorded more than
+// ForgetEventsAfter ago.
 func (d *Deliverer) Sweep(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "webhooks.Deliverer.Sweep")
 	defer span.End()
@@ -187,7 +190,11 @@ func (d *Deliverer) Sweep(ctx context.Context) (err error) {
 	if err != nil {
 		return fmt.Errorf("deleting the old deliveries: %w", err)
 	}
-	span.SetAttributes(attribute.Int64("cobranch.webhook.deliveries.count", forgotten))
+	forgottenEvents, err := d.queue.ForgetEvents(ctx, d.now().Add(-ForgetEventsAfter))
+	if err != nil {
+		return fmt.Errorf("deleting the old events: %w", err)
+	}
+	span.SetAttributes(attribute.Int64("cobranch.webhook.deliveries.count", forgotten), attribute.Int64("cobranch.webhook.events.count", forgottenEvents))
 	return nil
 }
 

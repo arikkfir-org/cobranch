@@ -2417,6 +2417,47 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/webhook-events:
+    get:
+      operationId: listOrganizationWebhookEvents
+      summary: >-
+        The organization's events of the kinds asked for, its repositories' among them, that happened after a cursor,
+        oldest first, each as a webhook's post carries it: thin, with the IDs, names and URLs of what it happened to,
+        which the caller reads through the API. Without a cursor it answers none and a cursor at now, from which the next
+        read answers what happened since. Events are kept for a day: a cursor older than that answers truncated, with no
+        events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the
+        organization and issues.read there for issue.changed and message.posted, checked on every read; 403
+        event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every
+        read, one that finds no events too, so no answer is ever the one the caller already holds.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/webhookEventKinds"
+        - $ref: "#/components/parameters/webhookEventCursor"
+        - $ref: "#/components/parameters/webhookEventLimit"
+      responses:
+        "200":
+          description: The events after the cursor, oldest first, and the cursor the next read starts from.
+          headers:
+            Link:
+              description: >-
+                The next page, as rel="next" (RFC 8288), relative to this page's URL, when this one is full, so more may
+                follow at once; absent otherwise.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEventPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/artifacts:
     get:
       operationId: listOrganizationArtifacts
@@ -6235,6 +6276,55 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/webhook-events:
+    get:
+      operationId: listRepositoryWebhookEvents
+      summary: >-
+        The repository's events of the kinds asked for, or only those of one of its branches, that happened after a
+        cursor, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a
+        repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed
+        and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, as
+        listOrganizationWebhookEvents.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/webhookEventKinds"
+        - name: branch
+          in: query
+          description: >-
+            Only the events of the branch by this name: a push that moved it, its merge, its status, a review of its
+            head, a message in its chat, a run on it, a delivery of it and its auto-merge. An issue's events name no
+            branch, so none of them.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+        - $ref: "#/components/parameters/webhookEventCursor"
+        - $ref: "#/components/parameters/webhookEventLimit"
+      responses:
+        "200":
+          description: The events after the cursor, oldest first, and the cursor the next read starts from.
+          headers:
+            Link:
+              description: >-
+                The next page, as rel="next" (RFC 8288), relative to this page's URL, when this one is full, so more may
+                follow at once; absent otherwise.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEventPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -11648,6 +11738,36 @@ components:
       description: The ETag of the task the change was made from, which refuses with 412 one made meanwhile; * or none names whichever is there.
       schema:
         type: string
+    webhookEventKinds:
+      name: kind
+      in: query
+      required: true
+      description: The kinds of event to answer, as kind=push&kind=run.ended; at least one.
+      style: form
+      explode: true
+      schema:
+        type: array
+        minItems: 1
+        maxItems: 9
+        items:
+          $ref: "#/components/schemas/WebhookEventKind"
+    webhookEventCursor:
+      name: cursor
+      in: query
+      description: >-
+        Where the read starts, as the previous read's cursor names it, its events taken: it answers those that happened
+        after. Now when left out, which answers none. Opaque.
+      schema:
+        type: string
+    webhookEventLimit:
+      name: limit
+      in: query
+      description: How many events the read answers at most.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 30
   headers:
     ETag:
       description: A strong entity tag of the answer.
@@ -16302,6 +16422,25 @@ components:
                   type: string
             url:
               type: string
+    WebhookEventPage:
+      type: object
+      description: Events that happened after a cursor, oldest first, and the cursor after them.
+      required: [events, cursor, truncated]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/WebhookEvent"
+        cursor:
+          type: string
+          description: >-
+            Where the next read starts, after these events: past the last of them, or at now when the read reached it.
+            Opaque, and good for a day.
+        truncated:
+          type: boolean
+          description: >-
+            Whether events after the cursor the read started from were lost to it: the cursor was older than the day
+            events are kept, so the read answers none and starts again at now.
     WebhookEventPlace:
       type: object
       description: An organization or a repository an event happened in.
