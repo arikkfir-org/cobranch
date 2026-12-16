@@ -318,7 +318,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   itself, from the lines the API answers ([ENG-426](https://linear.app/arikkfir/issue/ENG-426)).
 - **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, Copy path, what it
   adds and removes, Viewed, Full file and its menu) stays at the top of the content, and when the file ends, the next
-  file's header takes its place.
+  file's header takes its place. Viewed checked there folds the file and brings the next one to the top, to read on from its first line ([ENG-440](https://linear.app/arikkfir/issue/ENG-440)).
 - **A Markdown file, rendered,** in every diff: its card has Source, its lines, and Preview, the document rendered
   with what the change added, removed and changed marked on it ([Markdown diffs](markdown-diffs.md)). Source shows
   first, and the browser keeps the last choice for every Markdown file. Comments stay on Source's lines: Preview
