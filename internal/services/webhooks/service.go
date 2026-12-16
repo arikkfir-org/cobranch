@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel"
@@ -36,12 +37,14 @@ type Service struct {
 	// notifier says when an organization's webhooks or deliveries may have changed, for those who follow them; nil,
 	// which never says, leaves them to read again once a minute.
 	notifier live.Notifier
+	// now tells the time an events read answers its cursor at.
+	now func() time.Time
 }
 
 // NewService returns a Service over store, checking permissions with authz and sealing with sealer: nil when the
 // installation has no secrets key, which leaves webhooks listed but none added or changed.
 func NewService(store Store, authz *auth.Authorizer, sealer auth.Sealer) *Service {
-	return &Service{store: store, authz: authz, sealer: sealer, newID: newID}
+	return &Service{store: store, authz: authz, sealer: sealer, newID: newID, now: time.Now}
 }
 
 // WithRESTURL has the deliveries Deliveries lists name what their events name under restURL, the REST API's public

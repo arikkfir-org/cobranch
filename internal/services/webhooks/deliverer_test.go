@@ -21,6 +21,8 @@ type fakeQueue struct {
 	ok        bool
 	outcome   Outcome
 	forgotten time.Time
+	// forgottenEvents is the time ForgetEvents deleted the events recorded before.
+	forgottenEvents time.Time
 }
 
 func (q *fakeQueue) Claim(context.Context, time.Time) (Claimed, bool, error) {
@@ -36,6 +38,11 @@ func (q *fakeQueue) End(_ context.Context, _ uuid.UUID, o Outcome) error {
 
 func (q *fakeQueue) Forget(_ context.Context, before time.Time) (int64, error) {
 	q.forgotten = before
+	return 1, nil
+}
+
+func (q *fakeQueue) ForgetEvents(_ context.Context, before time.Time) (int64, error) {
+	q.forgottenEvents = before
 	return 1, nil
 }
 
@@ -141,7 +148,7 @@ func TestDelivererWithoutDeliveries(t *testing.T) {
 	}
 	now := time.Now()
 	d.now = func() time.Time { return now }
-	if err := d.Sweep(t.Context()); err != nil || !queue.forgotten.Equal(now.Add(-KeepDeliveries)) {
-		t.Errorf("Sweep() = %v, forgot before %s", err, queue.forgotten)
+	if err := d.Sweep(t.Context()); err != nil || !queue.forgotten.Equal(now.Add(-KeepDeliveries)) || !queue.forgottenEvents.Equal(now.Add(-ForgetEventsAfter)) {
+		t.Errorf("Sweep() = %v, forgot deliveries before %s and events before %s", err, queue.forgotten, queue.forgottenEvents)
 	}
 }

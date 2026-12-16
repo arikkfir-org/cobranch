@@ -38,6 +38,7 @@ var icons = []mcp.Icon{{
 
 // NewHandler serves the Model Context Protocol over HTTP for a server built as version: every tool of Tools, each
 // calling the REST API at restURL through client with the request's own bearer credential, which it checks first,
+// and the events extension's methods, which poll its events read the same way (serveEvents),
 // and with adminURL, where the server reaches the Admin server, the Back-office's tools, which call the Admin API
 // with it; nil without one. gitURL is where Git clients reach the Git server, which the server's instructions name;
 // nil without one. With oauth, the server publishes its protected resource metadata and its 401 points there. The
@@ -48,9 +49,21 @@ func NewHandler(version string, restURL, adminURL, gitURL *url.URL, oauth OAuth,
 		return nil, err
 	}
 	api := caller{baseURL: restURL.JoinPath("v1"), client: client}
-	server := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Cobranch", Version: version, Icons: icons}, &mcp.ServerOptions{Instructions: instructions(gitURL)})
+	// The server sends no log messages, so beside the tools, which the SDK declares, it declares the events extension
+	// alone, not the logging the SDK declares by default, which the protocol has deprecated.
+	capabilities := &mcp.ServerCapabilities{}
+	capabilities.AddExtension(eventsExtension, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: name, Title: "Cobranch", Version: version, Icons: icons},
+		&mcp.ServerOptions{Instructions: instructions(gitURL), Capabilities: capabilities})
 	for _, bound := range tools {
 		server.AddTool(bound.describe(), bound.handler(api))
+	}
+	spec, err := contract()
+	if err != nil {
+		return nil, fmt.Errorf("reading the REST API's contract: %w", err)
+	}
+	if err := serveEvents(server, spec, api); err != nil {
+		return nil, err
 	}
 	if adminURL != nil {
 		admin, err := boundAdminTools()
@@ -67,7 +80,7 @@ func NewHandler(version string, restURL, adminURL, gitURL *url.URL, oauth OAuth,
 	if oauth.offered() {
 		mux.HandleFunc("GET "+metadataPath, oauth.serveMetadata)
 	}
-	mux.Handle("/", authenticate(api, oauth, served))
+	mux.Handle("/", authenticate(api, oauth, checkEventNames(served)))
 	return mux, nil
 }
 

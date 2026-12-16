@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"gocloud.dev/blob"
 	"gocloud.dev/blob/memblob"
@@ -24,6 +25,7 @@ import (
 	"cobranch.dev/internal/adapters/backup"
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/adapters/postgres/postgrestest"
+	"cobranch.dev/internal/services/auth"
 )
 
 // TestMain runs the package's tests through postgrestest.Main, which drops the template TestRestore copies.
@@ -168,6 +170,7 @@ func TestRestore(t *testing.T) {
 	checkPgTools(ctx, t, source)
 	objects := map[string]string{"git/r1/pack-1.pack": "PACK", "uploads/o1/u1": "png"}
 	putAll(t, postgres.Bucket(source), objects)
+	recordEvent(ctx, t, source)
 
 	target := memblob.OpenBucket(nil)
 	_, folder, err := backup.Backup{Target: target, Dumper: backup.PgDump{DatabaseURL: sourceURL}, Version: "abc1234"}.Run(ctx)
@@ -197,6 +200,12 @@ func TestRestore(t *testing.T) {
 	}
 	if got, want := schemaVersion(ctx, t, restored), schemaVersion(ctx, t, source); got != want {
 		t.Errorf("the restored database's schema is at %d, want %d", got, want)
+	}
+	if got := count(ctx, t, restored, "organizations"); got != 1 {
+		t.Errorf("the restored database holds %d organizations, want the one", got)
+	}
+	if got := count(ctx, t, restored, "recent_events"); got != 0 {
+		t.Errorf("the restored database holds %d recent events, want none: their transactions' IDs are the old server's", got)
 	}
 }
 
@@ -243,6 +252,30 @@ func checkPgTools(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 			skip("%s is of PostgreSQL %d, older than the server's %d", tool, major, serverVersion/10000)
 		}
 	}
+}
+
+// recordEvent writes an organization and an event of it into the database pool reaches, as Cobranch records them.
+func recordEvent(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	orgID := uuid.New()
+	for _, statement := range []string{
+		"INSERT INTO organizations (id, slug, name, membership_role_id) VALUES ($1, 'acme', 'Acme', '" + auth.RoleMember.String() + "')",
+		`INSERT INTO recent_events (id, org_id, kind, event) VALUES (uuidv7(), $1, 'push', '{"kind": "push"}')`,
+	} {
+		if _, err := pool.Exec(ctx, statement, orgID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// count counts the rows of table in the database pool reaches.
+func count(ctx context.Context, t *testing.T, pool *pgxpool.Pool, table string) int64 {
+	t.Helper()
+	var rows int64
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	return rows
 }
 
 func schemaVersion(ctx context.Context, t *testing.T, pool *pgxpool.Pool) int64 {

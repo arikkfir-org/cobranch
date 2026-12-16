@@ -212,7 +212,8 @@ func (c *counter) Write(p []byte) (int, error) {
 }
 
 // PgDump dumps the database with pg_dump, in its custom format: the whole database, its large objects included, from
-// one snapshot.
+// one snapshot, but for the rows of recent_events, whose transactions' IDs mean nothing to the server a backup is
+// restored into: a restored database starts with no recent events, as its clients' cursors are cut short.
 type PgDump struct {
 	// Path is pg_dump's; empty finds it on the PATH.
 	Path string
@@ -226,7 +227,7 @@ const stderrLimit = 4096
 
 // Dump runs pg_dump into w.
 func (d PgDump) Dump(ctx context.Context, w io.Writer) error {
-	args := []string{"--format=custom", "--no-password"}
+	args := []string{"--format=custom", "--no-password", "--exclude-table-data=recent_events"}
 	if d.DatabaseURL != "" {
 		args = append(args, "--dbname="+d.DatabaseURL)
 	}

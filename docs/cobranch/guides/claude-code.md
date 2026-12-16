@@ -83,7 +83,7 @@ The skills are written for the Cobranch of the plugin's commit: today, Cobranch 
 
 ## Waking a Claude project's threads
 
-A thread of a Claude project can't subscribe to Cobranch's events, so it doesn't hear that a run failed or a review arrived once its turn ended. One scheduled task in the project forwards them: a webhook of each organization the project works in posts every event to it, and each run of the task passes the event to the threads that watch its branch or issue, which wakes them, resolved ones included.
+A Claude Code session in a terminal can subscribe to Cobranch's events ([subscribing](mcp-server.md#subscribing-to-events)), but a thread of a Claude project can't, so it doesn't hear that a run failed or a review arrived once its turn ended. One scheduled task in the project forwards them: a webhook of each organization the project works in posts every event to it, and each run of the task passes the event to the threads that watch its branch or issue, which wakes them, resolved ones included.
 
 ```mermaid
 sequenceDiagram

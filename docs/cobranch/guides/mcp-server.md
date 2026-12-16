@@ -219,8 +219,9 @@ Making an agent takes `agents.create`, and changing one `org.principals.manage`;
 | `replace_webhook`, `delete_webhook` | Changes a webhook, keeping a header's value where the header is given without one; deletes it |
 | `replace_webhook_signing_secret` | Replaces a webhook's signing secret, and answers the new one, this once |
 | `list_webhook_deliveries` | A webhook's deliveries, newest first, with how each ended |
+| `list_organization_webhook_events`, `list_repository_webhook_events` | The events of the kinds asked for after a cursor, oldest first, those of a repository's branch when asked: a day of them, the same a webhook would post. Without a cursor, none and a cursor at now |
 
-Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one, or reading its deliveries, also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`.
+Managing an organization's webhooks takes `webhooks.manage` there, which Owner gives, and a repository's takes it there, which Maintainer gives too. Adding or changing one, or reading its deliveries, also takes reading what its events carry: `repo.read` where the webhook lives, and `issues.read` there for `issue.changed` and `message.posted`. Reading the events takes no webhook and no `webhooks.manage`, only reading what they carry, the same way, there.
 
 ### Reviewers
 
@@ -271,6 +272,36 @@ The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `r
 
 To wake the threads of a Claude project that work on a branch or an issue, rather than start a routine of its own, set up [Cobranch in Claude Code](claude-code.md#waking-a-claude-projects-threads).
 
+## Subscribing to events
+
+A client can hear the same events without a webhook: the MCP server serves the protocol's events extension, `io.modelcontextprotocol/events`, by polling, so Claude Code, running on a computer that no webhook reaches, starts work when something happens.
+
+```mermaid
+sequenceDiagram
+  participant Client as Claude Code
+  participant MCP as MCP server
+  participant API as REST API
+  Client->>MCP: events/list
+  MCP-->>Client: the nine kinds, each narrowed by org, repo and branch
+  Client->>MCP: events/poll run.ended {org, repo, branch}, cursor null
+  MCP->>API: GET .../webhook-events?kind=run.ended, with the client's credential
+  API-->>MCP: none yet, and a cursor at now
+  MCP-->>Client: the cursor; poll again in 10 seconds
+  Client->>MCP: events/poll run.ended, from the cursor
+  MCP->>API: the same read, after the cursor
+  API-->>MCP: the runs that ended since, those the credential may read
+  MCP-->>Client: the events, and the next cursor
+```
+
+- **The events** are the kinds webhooks post, each the same thin event: what happened and where, with IDs, names and URLs to read the rest through the tools. Each takes `org`, an organization's slug, and may take `repo`, one of its repositories, and `branch`, one of that repository's branches; `issue.changed` names no branch.
+- **A poll** answers at most 100 events, oldest first, or the `maxEvents` asked for, with the cursor to poll from next; `hasMore` asks for the next poll at once. A null cursor starts from now, with no events. The server asks for the next poll in 10 seconds.
+- **A day of events is kept.** A cursor older than a day answers no events and `truncated`, with a cursor at now: the events between were cut short, so read what changed through the tools.
+- **Each poll reads as the client's credential, there and then:** the client hears only events it may read, `repo.read` where they happened and `issues.read` there for `issue.changed` and `message.posted`, and stops hearing them once it may read them no more. The server keeps no subscription.
+
+In Claude Code, events need version 2.1.345 or later, in an interactive session in a terminal, with `CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS=1` in its environment, and the server added with `claude mcp add`, as above, or in a project's `.mcp.json`: a connector added in Claude's apps carries no events yet. Then ask Claude to subscribe, such as "when a run of acme/api's main ends, tell me how it ended".
+
+Any other client polls the same way, or reads the REST API's `GET /v1/orgs/{org}/webhook-events` and `GET /v1/orgs/{org}/repos/{repo}/webhook-events` directly, with the same cursor.
+
 ## When it doesn't work
 
 | What you see | Why |
@@ -284,4 +315,6 @@ To wake the threads of a Claude project that work on a branch or an issue, rathe
 | `403` when connecting | The request names an `Origin`: it comes from a page in a browser, which the MCP server answers none of. |
 | A tool's error with a `code` | The API refused the call, and the code says why: `auth.forbidden` when the key lacks the permission, `repository.not_found` when it may not see the repository, `git.unavailable` when the installation runs no Git server, `git_credential.limited` when the caller already holds 20 Git credentials for the repository. |
 | `list_organizations` answers none | The key holds no role that gives `org.read` at its organization. |
+| `events/poll` answers `truncated` | Its cursor is older than a day, or its events are older than the `maxAgeMs` asked for: they were cut short. Read what changed through the tools, and poll on from the cursor it answered. |
+| `events/poll` refused with `-32020` | The request's `Mcp-Name` header doesn't carry the event its `name` asks for, as the protocol's revision requires. |
 | A tool's error with `precondition.failed` | The object changed since the read whose `etag` the call passed as `ifMatch`: read it again, and decide again. |
