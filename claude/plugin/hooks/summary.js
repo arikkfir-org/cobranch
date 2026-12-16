@@ -52,13 +52,13 @@ export function cloneOf(installation, head, remotes, upstream) {
 }
 
 // repositoryOf is the organization and repository a Git remote's URL names on the installation, over HTTPS under its
-// gitURL or over SSH at its gitSSHURL's host (as an ssh:// URL, or as user@host:path without a port); null otherwise.
+// gitURL or over SSH at its gitSSHURL's host (as an ssh:// URL, or as user@host:path on port 22); null otherwise.
 export function repositoryOf(installation, remote) {
   const https = parse(installation.gitURL)
   const ssh = parse(installation.gitSSHURL)
   const scp = /^(?:[^@/]+@)?([^:/]+):(?!\/)(.+)$/.exec(remote)
   if (scp && !remote.includes('://')) {
-    return ssh && !ssh.port && scp[1].toLowerCase() === ssh.hostname.toLowerCase() ? pathOf(scp[2]) : null
+    return ssh && !sshPort(ssh) && scp[1].toLowerCase() === ssh.hostname.toLowerCase() ? pathOf(scp[2]) : null
   }
   const url = parse(remote)
   if (!url) return null
@@ -66,10 +66,16 @@ export function repositoryOf(installation, remote) {
     const prefix = https.pathname.replace(/\/+$/, '') + '/'
     return url.pathname.startsWith(prefix) ? pathOf(url.pathname.slice(prefix.length)) : null
   }
-  if (ssh && url.protocol === 'ssh:' && url.hostname.toLowerCase() === ssh.hostname.toLowerCase() && url.port === ssh.port) {
+  if (ssh && url.protocol === 'ssh:' && url.hostname.toLowerCase() === ssh.hostname.toLowerCase() && sshPort(url) === sshPort(ssh)) {
     return pathOf(url.pathname.replace(/^\//, ''))
   }
   return null
+}
+
+// sshPort is an ssh:// URL's port, empty for SSH's own, 22: URL keeps a port that ssh:// names, even 22, where it drops
+// https://'s 443.
+function sshPort(url) {
+  return url.port === '22' ? '' : url.port
 }
 
 // parse is text as a URL, or null when it is none.

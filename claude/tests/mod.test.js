@@ -46,7 +46,7 @@ function answers() {
 
 // session is a stand-in for Claude Code around the mod: it registers the mod's hooks, answers its calls on `$` from
 // replies, Git from git, and its connection from connect, and records what the mod asked.
-async function session({ replies = answers(), git = clone, connect = connected, panes = [] } = {}) {
+async function session({ replies = answers(), git = clone, connect = connected, panes = [], refuse = "" } = {}) {
   const { register } = await load();
   const hooks = [];
   const on = (event, matcher, hook) => {
@@ -58,7 +58,12 @@ async function session({ replies = answers(), git = clone, connect = connected, 
   const element = (type) => (props) => ({ type, props });
   const elements = { Box: element("Box"), Text: element("Text"), Button: element("Button"), Link: element("Link") };
   const $ = {
-    command: { register: async (command) => { s.registered.push(command); } },
+    command: {
+      register: async (command) => {
+        if (refuse) throw new Error(refuse);
+        s.registered.push(command);
+      },
+    },
     clock: { every: (ms, fn) => { s.timers.push({ ms, fn }); return { cancel: () => undefined }; } },
     mcp: {
       connect: async (name) => connect(name),
@@ -104,9 +109,10 @@ async function session({ replies = answers(), git = clone, connect = connected, 
 }
 
 // reply is a tool's result as an MCP server answers it: the answer as text and as structured content, unchanged
-// while ifNoneMatch names its etag, or a problem as the tool's error.
+// while ifNoneMatch names its etag, or a problem as the tool's error. A reply that is a function answers by the call's
+// arguments, as a list answers each of its pages.
 function reply(replies, tool, args) {
-  const body = replies[tool];
+  const body = typeof replies[tool] === "function" ? replies[tool](args) : replies[tool];
   if (body === undefined) throw new Error("no reply for " + tool);
   if (body.status >= 400) return { content: [{ type: "text", text: JSON.stringify(body) }], isError: true };
   const answer = args.ifNoneMatch && args.ifNoneMatch === body.etag ? { etag: body.etag, unchanged: true } : body;
@@ -284,4 +290,30 @@ test("a failed call drops the connection, which the next read makes again", asyn
   await s.command();
   assert.deepEqual(connects, ["cobranch", "cobranch"]);
   assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered");
+});
+
+test("a /cobranch another plugin holds leaves the band reading", async () => {
+  const s = await session({ refuse: '"/cobranch" refused: another plugin holds it' });
+  await s.start();
+  assert.deepEqual(s.registered, []);
+  assert.equal(s.timers.length, 1, "the clock still runs");
+  assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered");
+});
+
+test("the mod reads every page of the head's runs, the branch's threads and your issues", async () => {
+  const replies = answers();
+  const first = answers();
+  replies.list_runs = (args) => (args.cursor === "runs-2" ? { runs: [{ number: 3, attempt: 1, state: "failed", sha: "abc", definition: { name: "test" } }] } : { ...first.list_runs, nextCursor: "runs-2" });
+  replies.list_branch_threads = (args) => (args.cursor === "threads-2" ? { updatesCursor: "c2", threads: [{ id: "t4", startedBy: { displayName: "Cy" }, messages: [{ body: "And the header?" }] }] } : { ...first.list_branch_threads, nextCursor: "threads-2" });
+  replies.list_issues = (args) => (args.cursor === "issues-2" ? { issues: [{ identifier: "ACME-8", title: "Fix the header", state: "todo" }] } : { ...first.list_issues, nextCursor: "issues-2" });
+  const s = await session({ replies, panes: [{ id: "cobranch", isShown: true }] });
+  await s.start();
+  await s.command();
+  assert.deepEqual(s.calls.find((c) => c.args.cursor === "runs-2").args, { org: "acme", repo: "website", branch: "fix-footer", sha: "abc", limit: 100, cursor: "runs-2" });
+  assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/3 ✗ lint, test · changes requested · 3 threads · not delivered");
+  const pane = await s.pane();
+  find(pane, (n) => n.props?.key === "tab-issues").props.onPress();
+  assert.match(textOf(await s.pane()), /ACME-7 Fix the footer to do\nACME-8 Fix the header to do/);
+  await s.tick();
+  assert.equal(s.calls.findLast((c) => c.tool === "list_branch_chat_updates").args.updatesCursor, "c1", "it follows the threads from the first page's cursor");
 });

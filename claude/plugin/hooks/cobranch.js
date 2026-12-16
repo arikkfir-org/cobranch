@@ -47,11 +47,15 @@ function blankWork() {
 
 export function register(on) {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: PANE, description: 'Show your branch on Cobranch and what waits for you', immediate: true })
     // Without a surface (claude -p, the SDK) nothing draws, so nothing reads.
     if (e.surface) {
       $.clock.every(TICK_MS, () => tick($))
       read($, false)
+    }
+    try {
+      await $.command.register({ name: PANE, description: 'Show your branch on Cobranch and what waits for you', immediate: true })
+    } catch {
+      // Another plugin or a built-in holds the name: the band still shows, without the pane's command.
     }
     return next(e)
   })
@@ -221,8 +225,9 @@ async function readRuns($, where, branch, b) {
   const head = b.value?.head || ''
   if (b.runs.sha !== head) b.runs = { sha: head, etag: '', list: [] }
   if (!head) return
-  const answer = answerOf(await $.mcp.call(state.server, 'list_runs', withETag({ ...where, branch, sha: head, limit: 100 }, b.runs.etag)))
-  if (answer.value) b.runs = { sha: head, etag: answer.value.etag || '', list: latestRuns(answer.value.runs || []) }
+  const call = (args) => $.mcp.call(state.server, 'list_runs', args)
+  const answer = await readPages(call, { ...where, branch, sha: head, limit: 100 }, b.runs.etag, 'runs')
+  if (answer) b.runs = { sha: head, etag: answer.first.etag || '', list: latestRuns(answer.items) }
 }
 
 // readThreads reads the branch's threads once, then follows them by their updates from its cursor; a cursor the server
@@ -237,10 +242,12 @@ async function readThreads($, where, branch, b) {
     }
     b.updatesCursor = ''
   }
-  const answer = answerOf(await $.mcp.call(state.server, 'list_branch_threads', { ...where, branch, limit: 100 }))
-  if (answer.value) {
-    b.threads = openThreads(new Map(), (answer.value.threads || []).map((thread) => ({ thread })))
-    b.updatesCursor = answer.value.updatesCursor || ''
+  const call = (args) => $.mcp.call(state.server, 'list_branch_threads', args)
+  const answer = await readPages(call, { ...where, branch, limit: 100 }, '', 'threads')
+  if (answer) {
+    b.threads = openThreads(new Map(), answer.items.map((thread) => ({ thread })))
+    // The first page's cursor is the earliest: its updates hold whatever changed while the later pages were read.
+    b.updatesCursor = answer.first.updatesCursor || ''
   }
 }
 
@@ -265,10 +272,11 @@ async function readWork($) {
       w.attentionETags.set(org, attention.value.etag || '')
     }
     if (!w.me) continue
-    const issues = answerOf(await $.mcp.call(state.server, 'list_issues', withETag({ org, assignee: w.me.id, limit: 100 }, w.issuesETags.get(org))))
-    if (issues.value) {
-      w.issues.set(org, issues.value.issues || [])
-      w.issuesETags.set(org, issues.value.etag || '')
+    const call = (args) => $.mcp.call(state.server, 'list_issues', args)
+    const issues = await readPages(call, { org, assignee: w.me.id, limit: 100 }, w.issuesETags.get(org), 'issues')
+    if (issues) {
+      w.issues.set(org, issues.items)
+      w.issuesETags.set(org, issues.first.etag || '')
     }
   }
   for (const org of [...w.attention.keys()]) {
@@ -278,4 +286,21 @@ async function readWork($) {
     }
   }
   w.read = true
+}
+
+// readPages reads a list from its first page, with etag, through its last: null when the first page is still what etag
+// names or a page fails, otherwise the first page's answer and the entries under key of every page. call calls the
+// list's tool with its arguments.
+async function readPages(call, args, etag, key) {
+  const first = answerOf(await call(withETag(args, etag)))
+  if (!first.value) return null
+  const items = [...(first.value[key] || [])]
+  let cursor = first.value.nextCursor || ''
+  while (cursor) {
+    const page = answerOf(await call({ ...args, cursor }))
+    if (!page.value) return null
+    items.push(...(page.value[key] || []))
+    cursor = page.value.nextCursor || ''
+  }
+  return { first: first.value, items }
 }
