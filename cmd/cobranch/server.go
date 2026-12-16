@@ -86,6 +86,10 @@ type services struct {
 	// gitURL is the Git server's public URL, under which the REST API names each Git credential's repository; nil
 	// makes none.
 	gitURL *url.URL
+	// consoleURL and gitSSHURL are where the Console and the Git server over SSH answer, which the REST API names as
+	// the installation's; nil and empty name none.
+	consoleURL *url.URL
+	gitSSHURL  string
 }
 
 func console(u config.URLs) config.URL    { return u.Console }
@@ -96,7 +100,7 @@ var (
 	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
 		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication,
 			s.artifacts, s.overview, rest.WithIDTokens(s.idTokens), rest.WithWebhooks(s.webhooks),
-			rest.WithReviewers(s.reviewers), rest.WithGitURL(s.gitURL))
+			rest.WithReviewers(s.reviewers), rest.WithGitURL(s.gitURL), rest.WithConsoleURL(s.consoleURL), rest.WithGitSSHURL(s.gitSSHURL))
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
@@ -213,7 +217,8 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		publication: publicationService,
 		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
 		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub),
-		idTokens:    idTokens, administration: administration, gitURL: cfg.GitURL.URL}, closeLogs, nil
+		idTokens:    idTokens, administration: administration, gitURL: cfg.GitURL.URL,
+		consoleURL: cfg.Console.URL, gitSSHURL: cfg.GitSSHURL}, closeLogs, nil
 }
 
 // hubs are the hubs of the chats' followers, of the followers of people's organizations and of the followers of the

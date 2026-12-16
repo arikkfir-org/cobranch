@@ -22,7 +22,7 @@ var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_UR
 	"JOBS_IMAGE_PULL_SECRETS", "REST_URL", "GIT_URL", "TOKEN", "SHA", "WORKSPACE", "TOKEN_FILE", "MODEL_PROVIDER", "MODEL", "MODEL_KEY_FILE", "MODEL_URL",
 	"MODEL_MAX_TOKENS", "MAX_TURNS", "SHELL_TIMEOUT", "AGENTS_IMAGE", "AGENTS_RESOURCES", "AGENTS_TIMEOUT", "AGENTS_IDLE_TIMEOUT", "AGENTS_MAX_TURNS",
 	"AGENTS_SHELL_TIMEOUT", "AGENTS_MODEL_MAX_TOKENS", "AGENTS_PROVIDER_URLS", "VISITORS_REQUESTS_PER_MINUTE", "VISITORS_COSTLY_READS_PER_MINUTE",
-	"VISITORS_TRUSTED_PROXY_COUNT", "MODEL_CATALOG_URL"}
+	"VISITORS_TRUSTED_PROXY_COUNT", "MODEL_CATALOG_URL", "GIT_SSH_URL"}
 
 // clean unsets every variable, then sets env.
 func clean(t *testing.T, env map[string]string) {
@@ -136,6 +136,34 @@ func TestLoadServerModelCatalog(t *testing.T) {
 			}
 			if err == nil && !reflect.DeepEqual(got.ModelCatalogURL, tt.want(t)) {
 				t.Errorf("LoadServer().ModelCatalogURL = %v, want %v", got.ModelCatalogURL, tt.want(t))
+			}
+		})
+	}
+}
+
+func TestLoadServerGitSSHURL(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    string
+		wantErr bool
+	}{
+		{name: "unset", env: map[string]string{}},
+		{name: "an ssh URL", env: map[string]string{"COBRANCH_GIT_SSH_URL": "ssh://git@git.example.com"}, want: "ssh://git@git.example.com"},
+		{name: "with a port", env: map[string]string{"COBRANCH_GIT_SSH_URL": "ssh://git@example.com:2222"}, want: "ssh://git@example.com:2222"},
+		{name: "an https URL", env: map[string]string{"COBRANCH_GIT_SSH_URL": "https://git.example.com"}, wantErr: true},
+		{name: "scp's form", env: map[string]string{"COBRANCH_GIT_SSH_URL": "git@git.example.com"}, wantErr: true},
+		{name: "no host", env: map[string]string{"COBRANCH_GIT_SSH_URL": "ssh:///repos"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadServer()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
+			}
+			if err == nil && got.GitSSHURL != tt.want {
+				t.Errorf("LoadServer().GitSSHURL = %q, want %q", got.GitSSHURL, tt.want)
 			}
 		})
 	}

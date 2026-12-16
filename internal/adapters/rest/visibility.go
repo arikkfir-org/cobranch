@@ -4,13 +4,27 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
 
-// GetInstallation answers what the installation allows of public access, or 304 while it is what If-None-Match names.
+// WithConsoleURL answers getInstallation with consoleURL, the Console's public URL, as where the Console serves; nil
+// answers none.
+func WithConsoleURL(consoleURL *url.URL) Option {
+	return func(o *options) { o.consoleURL = consoleURL }
+}
+
+// WithGitSSHURL answers getInstallation with gitSSHURL, the Git server's SSH address, as where Git clients reach it
+// over SSH; empty answers none.
+func WithGitSSHURL(gitSSHURL string) Option {
+	return func(o *options) { o.gitSSHURL = gitSSHURL }
+}
+
+// GetInstallation answers what the installation allows of public access and where its Console and Git server answer,
+// or 304 while it is what If-None-Match names.
 func (a api) GetInstallation(ctx context.Context, req GetInstallationRequestObject) (GetInstallationResponseObject, error) {
 	if _, err := viewer(ctx); err != nil {
 		return nil, err
@@ -19,13 +33,26 @@ func (a api) GetInstallation(ctx context.Context, req GetInstallationRequestObje
 	if err != nil {
 		return nil, fmt.Errorf("reading what the installation allows: %w", err)
 	}
-	out := GetInstallation200JSONResponse{Body: Installation{PublicAccess: InstallationPublicAccess(installation.PublicAccess)}}
+	out := GetInstallation200JSONResponse{Body: Installation{PublicAccess: InstallationPublicAccess(installation.PublicAccess),
+		ConsoleURL: urlText(a.consoleURL), GitURL: urlText(a.gitURL)}}
+	if a.gitURL != nil && a.gitSSHURL != "" {
+		out.Body.GitSSHURL = &a.gitSSHURL
+	}
 	answer, _, err := listAnswer("installation", out.Body, req.Params.IfNoneMatch,
 		func(etag string) GetInstallationResponseObject { out.Headers.ETag = etag; return out },
 		func(etag string) GetInstallationResponseObject {
 			return GetInstallation304Response{Headers: GetInstallation304ResponseHeaders{ETag: etag}}
 		})
 	return answer, err
+}
+
+// urlText is u written out, or nil without u.
+func urlText(u *url.URL) *string {
+	if u == nil {
+		return nil
+	}
+	text := u.String()
+	return &text
 }
 
 // SetOrganizationVisibility turns the organization public or private, from the version If-Match names.

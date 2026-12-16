@@ -47,13 +47,13 @@ urls:
   backOffice: ""
   # The Git server, where Git clients clone, fetch and push over HTTPS: such as https://git.cobranch.example.com, or
   # https://cobranch.example.com/git. With it, the chart runs the Git server and the push worker, the Console shows
-  # clone URLs under it and the REST API answers Git credentials with them; without it, none of these. Git clients
-  # carry no cookie, so it needn't share the others' parent domain.
+  # clone URLs under it and the REST API answers Git credentials with them and names it as the installation's Git
+  # server; without it, none of these. Git clients carry no cookie, so it needn't share the others' parent domain.
   git: ""
   # The Git server's SSH address, where Git clients clone, fetch and push with an SSH key their user added: such as
   # ssh://git@git.cobranch.example.com, or ssh://git@cobranch.example.com:2222. With it and git, the Git server also
-  # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too. No route
-  # reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
+  # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too, as the
+  # REST API names it. No route reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
   gitSSH: ""
   # The MCP server, where Model Context Protocol clients such as Claude connect, signed in with OAuth at urls.auth or
   # with an API key or a personal token as their bearer token: such as https://mcp.cobranch.example.com, or
