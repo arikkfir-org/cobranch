@@ -4,32 +4,54 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { foldReadingOn } from "../public/assets/lib/readon.js";
 
-// element is as much of a DOM element as foldReadingOn reads, named name, at top on the screen, with a border of
-// border above its content; scrolling it into view writes what it asked to events.
-const element = (name, top, events, border = 0) => ({
-  clientTop: border,
-  getBoundingClientRect: () => ({ top }),
-  scrollIntoView: (options) => events.push("scroll " + name + " " + options.block),
-});
+// page is a card at card on the screen and its header at header, each card with a 1px border, in a list of cards
+// (cards) scrolled by content, scrolled down by scrollTop; with next, another card after it. Scrolling a card into view
+// writes what it asked to events and scrolls content to 5000, as the next card's top would.
+const page = ({ card, header, next, scrollTop }) => {
+  const events = [];
+  const content = { scrollTop, parentElement: null };
+  const cards = { scrollTop: 0, parentElement: content };
+  const element = (name, top, border = 0) => ({
+    clientTop: border,
+    parentElement: cards,
+    getBoundingClientRect: () => ({ top }),
+    scrollIntoView: (options) => {
+      events.push("scroll " + name + " " + options.block);
+      content.scrollTop = 5000;
+    },
+  });
+  const shown = element("card", card, 1);
+  shown.nextElementSibling = next ? element("next", 900, 1) : null;
+  return { events, content, card: shown, header: element("header", header) };
+};
 
 test("foldReadingOn", async (t) => {
-  // Each card has a 1px border; its header's top is 1px below the card's own unless it is pinned.
+  // A header's top is 1px below its card's own, under its border, unless it is pinned.
   const cases = [
-    { name: "a card whose top shows folds where it is", card: 100, header: 101, next: true, want: ["fold"] },
-    { name: "a card at the top folds where it is", card: 0, header: 1, next: true, want: ["fold"] },
-    { name: "a card whose border alone is above the screen folds where it is", card: -1, header: 0, next: true, want: ["fold"] },
-    { name: "a card scrolled past its top brings the next card to the top", card: -400, header: 0, next: true, want: ["fold", "scroll next start"] },
-    { name: "a card two pixels past its top brings the next card to the top", card: -2, header: 0, next: true, want: ["fold", "scroll next start"] },
-    { name: "the last card scrolled past its top comes to the top itself", card: -400, header: 0, next: false, want: ["fold", "scroll card start"] },
-    { name: "a header off its place by rounding alone isn't pinned", card: 10.3, header: 11.4, next: true, want: ["fold"] },
+    { name: "a card whose top shows folds where it is", page: { card: 100, header: 101, next: true, scrollTop: 300 },
+      want: ["fold"], back: ["unfold"], scrollTop: 300 },
+    { name: "a card at the top folds where it is", page: { card: 0, header: 1, next: true, scrollTop: 300 },
+      want: ["fold"], back: ["unfold"], scrollTop: 300 },
+    { name: "a card whose border alone is above the screen folds where it is", page: { card: -1, header: 0, next: true, scrollTop: 300 },
+      want: ["fold"], back: ["unfold"], scrollTop: 300 },
+    { name: "a header off its place by rounding alone isn't pinned", page: { card: 10.3, header: 11.4, next: true, scrollTop: 300 },
+      want: ["fold"], back: ["unfold"], scrollTop: 300 },
+    { name: "a card scrolled past its top brings the next card to the top", page: { card: -400, header: 0, next: true, scrollTop: 5610 },
+      want: ["fold", "scroll next start"], back: ["unfold"], scrollTop: 5610 },
+    { name: "a card two pixels past its top brings the next card to the top", page: { card: -2, header: 0, next: true, scrollTop: 300 },
+      want: ["fold", "scroll next start"], back: ["unfold"], scrollTop: 300 },
+    { name: "the last card scrolled past its top brings itself to the top", page: { card: -400, header: 0, next: false, scrollTop: 5610 },
+      want: ["fold", "scroll card start"], back: ["unfold"], scrollTop: 5610 },
   ];
   for (const c of cases) {
     await t.test(c.name, () => {
-      const events = [];
-      const card = element("card", c.card, events, 1);
-      card.nextElementSibling = c.next ? element("next", 5000, events, 1) : null;
-      foldReadingOn(card, element("header", c.header, events), () => events.push("fold"));
-      assert.deepEqual(events, c.want);
+      const p = page(c.page);
+      const back = foldReadingOn(p.card, p.header, () => p.events.push("fold"), () => p.events.push("unfold"));
+      assert.deepEqual(p.events, c.want, "folded");
+      p.events.length = 0;
+      back();
+      assert.deepEqual(p.events, c.back, "taken back");
+      assert.equal(p.content.scrollTop, c.scrollTop, "where its viewer reads once it is taken back");
     });
   }
 });

@@ -197,18 +197,20 @@ function filesCard(d, cards, marks) {
 
 // viewedBox is a file's Viewed checkbox in its card's header, which folds card while the viewer has f marked Viewed in
 // marks, and marks it, or takes the mark off, when they check it; a mark that doesn't change unfolds it again. Checked
-// while header is pinned over the file's lines, it brings the next file to the top, to read on from its first line.
+// while header is pinned over the file's lines, it brings the next file to the top, to read on from its first line,
+// and a mark that then doesn't change returns its viewer to where they were.
 function viewedBox(f, card, header, marks) {
   const fold = (on) => card.classList.toggle("diff-card-viewed", on);
   const box = h("input", { type: "checkbox", checked: marks.has(f), "aria-label": "Viewed " + f.path, onchange: () => {
     const on = box.checked;
     box.disabled = true;
-    if (on) foldReadingOn(card, header, () => fold(true));
-    else fold(false);
+    // undo takes back what checking it, or clearing it, showed: its viewer folds the file and reads on, or unfolds it.
+    const undo = on ? foldReadingOn(card, header, () => fold(true), () => fold(false)) : () => fold(true);
+    if (!on) fold(false);
     marks.set(f, on).then(() => { box.disabled = false; }, (err) => {
       box.disabled = false;
       box.checked = !on;
-      fold(!on);
+      undo();
       marks.fail(err);
     });
   } });
