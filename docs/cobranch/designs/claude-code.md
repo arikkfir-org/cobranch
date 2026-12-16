@@ -22,8 +22,9 @@ session what happened.
 
 ![One plugin from Cobranch’s repository; everything it does goes through the installation’s MCP server](claude-code/parts.svg)
 
-Claude Code installs and updates the plugin from the repository. The plugin holds no key and names no installation. The
-mod has no path to Cobranch but the connection the person signed in to.
+Claude Code installs and updates the plugin from the repository. The plugin holds no key; its connection is
+cobranch.app’s unless a person adds their own. The mod has no path to Cobranch but the connection the person signed in
+to.
 
 - **One plugin, three parts.** The connection to an installation's MCP server, skills that teach Claude how work goes in
   Cobranch, and a mod that shows the branch you are on and what waits for you.
@@ -39,21 +40,24 @@ mod has no path to Cobranch but the connection the person signed in to.
 
 | Where Claude Code runs | How the plugin gets there | The connection |
 | --- | --- | --- |
-| A terminal, the desktop app, VS Code | `/plugin marketplace add <cobranch's repository>`, then `/plugin install cobranch@cobranch` | The plugin asks for the installation's address once and signs in with OAuth |
+| A terminal, the desktop app, VS Code | `/plugin marketplace add <cobranch's repository>`, then `/plugin install cobranch@cobranch` | The plugin's connection to `https://cobranch.app/mcp`, signed in with OAuth; another installation's server added by hand, the plugin's turned off |
 | `claude -p`, in a script | The same install, or the organization's managed settings | The same, or an API key in a header |
-| Sessions in the cloud, project threads, scheduled tasks | Added once to the claude.ai account: **Customize > Plugins > Add marketplace** | The Cobranch connector already on the account; the plugin's own entry stays unused |
+| Sessions in the cloud, project threads, scheduled tasks | Added once to the claude.ai account: **Customize > Plugins > Add marketplace** | The plugin's connector, connected from its page on the account, or the account's own Cobranch connector |
 | A whole organization | Its managed settings name the marketplace and enable the plugin | As above, per person |
 
 - **The marketplace is the repository.** `.claude-plugin/marketplace.json` at its root lists one plugin, whose files are
   in `claude/plugin/`. claude.ai adds a marketplace only from a Git repository on GitHub, GitLab or Bitbucket, never
   from a URL an installation serves, which is why the plugin isn't served by the installation.
-- **One question at install:** the address of the installation's MCP server, such as `https://cobranch.example/mcp`. It
-  is the plugin's only setting (`userConfig`), kept in Claude Code's settings and placed in the plugin's server entry.
-  Nothing in the plugin names an installation.
+- **The connection is cobranch.app's.** The plugin's server entry is the literal address `https://cobranch.app/mcp`, the
+  owner's choice of default and the one place the product names an installation. Claude's chat, Cowork and the desktop
+  app read only that address: they ignore a plugin's settings, and put a setting's raw variable into the connector
+  dialog's Server URL. On another installation, a person adds its server as their own connector, or with
+  `claude mcp add`, and turns the plugin's off; the skills work with either.
 - **Signing in is OAuth's flow as it is today.** Claude Code finds the Auth server from the MCP server's answer and
   opens the consent page; the plugin holds no key.
-- **Where the connector is already added,** in a claude.ai account, the plugin adds skills only. A person who has both
-  on a computer sees the installation's tools twice; the guide tells them to keep the plugin's.
+- **A connector already at that address** makes Claude refuse the plugin's as a duplicate: the guide says to remove it
+  first, or cancel and keep it, which the skills use the same way. A person who has both on a computer sees the tools
+  twice; the guide tells them to keep the plugin's.
 
 ## Updates
 
@@ -105,9 +109,8 @@ asking.
 ```
 
 - **A band above the prompt,** one line, when the session's directory is a clone of a repository on the configured
-  installation: the branch, its runs, its review, open threads and its delivery. Elsewhere the band draws nothing.
-  The mod knows a clone, and where the Console is, from the installation's own addresses, which `get_installation`
-  answers.
+  installation: the branch, its runs, its review, open threads and its delivery. Elsewhere the band draws nothing. The
+  mod knows a clone, and where the Console is, from the installation's own addresses, which `get_installation` answers.
 - **A pane, opened with `/cobranch`,** with three tabs: **Branch** (the same facts in full, each run and thread a row),
   **Attention** (branches that wait for you, from `list_branches_needing_attention`) and **Issues** (open issues
   assigned to you). Each row links to its page in the Console.
@@ -115,8 +118,8 @@ asking.
   what the person may see and needs no credential. A test lists the tools it may call. It approves no tool call,
   rewrites no prompt and makes no network request of its own.
 - **It asks cheaply.** Every read carries the last answer's `etag`, and a branch's threads are followed from a cursor,
-  so an unchanged branch costs a few small requests. The band asks once a minute while a session is open, the pane
-  every fifteen seconds while it is shown.
+  so an unchanged branch costs a few small requests. The band asks once a minute while a session is open, the pane every
+  fifteen seconds while it is shown.
 - **Where it draws:** a terminal, the desktop app's Code tab and VS Code. In `claude -p` and in most sessions in the
   cloud nothing draws, and the skills and tools work as before.
 - **What it may do is listed before install:** `claude plugin validate` prints a mod's events and calls, and the
@@ -210,6 +213,7 @@ in the same project.
 | The plugin carries the skills; the MCP server serves none | Plugin skills load in `claude -p`, scheduled tasks and project threads, where skills over MCP don't, and need no organization switch | Decided 2026-12-16 |
 | Claude Code is the client this is built for | Its plugins, mods and events are what make the difference; other clients keep the tools and webhooks | Decided 2026-12-16 |
 | Published from Cobranch's public repository, not served by each installation | claude.ai adds a marketplace only from a Git repository, and sessions in the cloud load plugins only from the claude.ai account | Decided 2026-12-16 |
+| The plugin's connection is the literal `https://cobranch.app/mcp`, with no setting; it stays in the plugin | Claude's apps put the server entry's address as written into the connector dialog and ignore plugin settings; the owner chose cobranch.app as the default | Decided 2026-12-16 (owner) |
 | The mod reads through the session's connection and never acts | No second credential, and nothing a person didn't ask for happens in their name | Decided 2026-12-16 |
 | Events by polling first | The MCP server keeps no state | Decided 2026-12-16 |
 | Until Claude Code's threads take events, one scheduled task per project, fed by one webhook per organization, forwards each event to the threads watching its branch or issue, listed in the project's memory | No task per branch, several threads per branch, resolved threads reopened by a regression, and no Claude thread ids in Cobranch | Decided 2026-12-16 |

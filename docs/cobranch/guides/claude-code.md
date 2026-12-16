@@ -1,13 +1,15 @@
 # Cobranch in Claude Code
 
-Cobranch's plugin for Claude Code brings three things in one install: the connection to your installation's [MCP server](mcp-server.md); skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and a line above the prompt and a pane that show your branch and what waits for you ([the band and the pane](#the-band-and-the-pane)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.md) says why it is built this way.
+Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and a line above the prompt and a pane that show your branch and what waits for you ([the band and the pane](#the-band-and-the-pane)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.md) says why it is built this way.
 
 ```mermaid
 flowchart LR
   repo["Cobranch's repository<br/>.claude-plugin/marketplace.json<br/>claude/plugin/"] -->|install, update| code["Claude Code<br/>skills + connection"]
-  code -->|tools, signed in as you| mcp["Your installation's<br/>MCP server"]
-  code -->|clone, push with a<br/>Git credential| git["Your installation's<br/>Git server"]
+  code -->|tools, signed in as you| mcp["cobranch.app's MCP server,<br/>or your installation's"]
+  code -->|clone, push with a<br/>Git credential| git["Its Git server"]
 ```
+
+The plugin's connection is `https://cobranch.app/mcp`, written into the plugin as is: Claude's apps show a plugin's server address as written when you add its connector, and don't ask for one. On another Cobranch installation, add its MCP server as a connector of your own and leave the plugin's unconnected, as each place below says; the skills work with either.
 
 ## Turn updates on first
 
@@ -17,37 +19,39 @@ The plugin has no version of its own: it is the repository's commit, so every ch
 
 ## On a computer
 
-In a terminal, the desktop app's Code tab or VS Code, add the marketplace and install the plugin from your shell, with your MCP server's URL:
+In a terminal, the desktop app's Code tab or VS Code, add the marketplace and install the plugin from your shell:
 
 ```sh
 claude plugin marketplace add arikkfir-org/cobranch --sparse .claude-plugin claude/plugin
-claude plugin install cobranch@cobranch --config mcp_url=https://cobranch.example.com/mcp
+claude plugin install cobranch@cobranch
 ```
 
-`--sparse` keeps the clone to the plugin's files. In a session, `/plugin marketplace add arikkfir-org/cobranch` and `/plugin install cobranch@cobranch` do the same, and ask for the URL.
+`--sparse` keeps the clone to the plugin's files. In a session, `/plugin marketplace add arikkfir-org/cobranch` and `/plugin install cobranch@cobranch` do the same.
 
 Then, in a session:
 
 1. `/plugin`, tab **Marketplaces**, select `cobranch` and turn auto-update on.
 2. `/mcp`, select `plugin:cobranch:cobranch` and sign in. Your browser opens Cobranch's consent page; allow it to read and write ([signing in](mcp-server.md#signing-in-as-you-with-oauth)).
 
-To change the URL later, `/plugin configure cobranch@cobranch`. To connect with an API key instead of signing in, add the server yourself as [the MCP guide](mcp-server.md#with-an-api-key-in-claude-code-on-a-computer) says, and disable the plugin's in `/mcp`.
+On another installation, add its server yourself, such as `claude mcp add --transport http cobranch https://cobranch.example.com/mcp`, and sign in with `/mcp` ([the MCP guide](mcp-server.md#signing-in-as-you-with-oauth)), or connect with an API key as [the MCP guide](mcp-server.md#with-an-api-key-in-claude-code-on-a-computer) says. Then turn `plugin:cobranch:cobranch` off in `/mcp`. Do the same to use an API key with cobranch.app.
 
 If your claude.ai account also has a Cobranch connector, Claude Code shows the installation's tools twice. Keep the plugin's: disable the connector in `/mcp`.
 
 ## On claude.ai
 
-Sessions in the cloud, a Claude project's threads and scheduled tasks load plugins from your claude.ai account, and reach Cobranch through a connector there, not through the plugin's own server entry.
+The claude.ai website and the desktop app add plugins to your account, and sessions in the cloud, a Claude project's threads and scheduled tasks load them from it, with the account's connectors.
 
-1. Add the connector, if you haven't: **Customize > Connectors**, a custom connector with the MCP server's URL, then Connect ([the MCP guide](mcp-server.md#signing-in-as-you-with-oauth)).
-2. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it, so changes arrive by themselves.
-3. Add the plugin `cobranch` from it.
+1. **Customize > Plugins > Add > Add marketplace**, and enter `arikkfir-org/cobranch`. Turn on **Sync automatically** for it, so changes arrive by themselves.
+2. Add the plugin `cobranch` from it.
+3. Connect its connector: open the plugin, and under **Connectors** add the one it brings, or choose **Finish setup**. The dialog holds `https://cobranch.app/mcp`; add it, then Connect and allow it on Cobranch's consent page ([signing in](mcp-server.md#signing-in-as-you-with-oauth)).
+
+If you already have a connector at `https://cobranch.app/mcp`, Claude refuses a second one at the same address: remove yours under **Customize > Connectors** first and add the plugin's, or cancel the dialog and keep yours, which the skills use the same way. On another installation, cancel it, and add a custom connector with your installation's MCP server under **Customize > Connectors** ([the MCP guide](mcp-server.md#signing-in-as-you-with-oauth)).
 
 New sessions and threads load its skills, and Claude Code on your computers gets it too, as a synced plugin, the next time you start it signed in to that account.
 
 ## For an organization
 
-An organization's managed settings can add the marketplace with updates on, turn the plugin on for everyone, and give the URL:
+An organization's managed settings can add the marketplace with updates on and turn the plugin on for everyone:
 
 ```json
 {
@@ -57,12 +61,11 @@ An organization's managed settings can add the marketplace with updates on, turn
       "autoUpdate": true
     }
   },
-  "enabledPlugins": { "cobranch@cobranch": true },
-  "pluginConfigs": { "cobranch@cobranch": { "options": { "mcp_url": "https://cobranch.example.com/mcp" } } }
+  "enabledPlugins": { "cobranch@cobranch": true }
 }
 ```
 
-Each person still signs in with `/mcp`, as themselves.
+Each person still signs in with `/mcp`, as themselves. An organization on another installation also gives everyone its server, such as through [managed MCP configuration](https://code.claude.com/docs/en/managed-mcp), and each person turns the plugin's off in `/mcp`.
 
 ## What Claude learns
 
@@ -97,7 +100,7 @@ flowchart LR
   mod --> pane["The /cobranch pane"]
 ```
 
-It reads, and changes nothing: it calls the MCP server's read tools through the plugin's own connection, so it sees what you may see, and runs `git` only to learn the folder's branch and remotes. A clone counts when one of its remotes is under the installation's Git address, over HTTPS or SSH, which `get_installation` answers: an installation too old to answer `gitURL` draws no line. The line reads once a minute, the open pane every fifteen seconds, each read carrying the last answer's ETag, so that an unchanged branch costs a few small requests.
+It reads, and changes nothing: it calls the MCP server's read tools through the plugin's own connection, or a claude.ai connector named `cobranch` when that isn't connected, so it sees what you may see, and runs `git` only to learn the folder's branch and remotes. A clone counts when one of its remotes is under the installation's Git address, over HTTPS or SSH, which `get_installation` answers: an installation too old to answer `gitURL` draws no line. The line reads once a minute, the open pane every fifteen seconds, each read carrying the last answer's ETag, so that an unchanged branch costs a few small requests.
 
 To see it, open a session in the desktop app's Code tab on a folder that clones one of your installation's repositories, on a branch you pushed: the line appears above the prompt within seconds. Type `/cobranch` for the pane. Nothing draws in `claude -p`, in most cloud sessions or in a project's threads; the skills and tools work there as everywhere.
 
@@ -181,10 +184,11 @@ Limits:
 
 | What you see | Why |
 | --- | --- |
-| No Cobranch tools in a session on a computer | The plugin's server isn't signed in: `/mcp`, then `plugin:cobranch:cobranch`. Or its URL is wrong: `/plugin configure cobranch@cobranch` |
+| No Cobranch tools in a session on a computer | The plugin's server isn't signed in: `/mcp`, then `plugin:cobranch:cobranch`. On another installation, add its server yourself, as [On a computer](#on-a-computer) says |
 | The skills never change | Updates are off for the marketplace: turn them on as [above](#turn-updates-on-first), or run `/plugin marketplace update cobranch` |
 | A skill says the installation is older than it needs | The plugin follows Cobranch's newest code, and your installation runs an older version: upgrade it, or work with the tools it has |
-| No Cobranch tools in a cloud session or a project's thread | The connector is missing or signed out on your claude.ai account: the plugin's own server entry isn't used there |
-| No line above the prompt | The folder isn't a clone of a repository on your installation, or its remote isn't the installation's Git address; or the plugin's server isn't signed in, which `/cobranch` says; or the installation is too old for `get_installation` to answer `gitURL` |
+| No Cobranch tools in a cloud session or a project's thread | No Cobranch connector is connected on your claude.ai account: connect the plugin's, as [On claude.ai](#on-claudeai) says |
+| "You already have a connector with this URL" | A connector at `https://cobranch.app/mcp` is already on your account: remove it first, or cancel and keep it, as [On claude.ai](#on-claudeai) says |
+| No line above the prompt | The folder isn't a clone of a repository on your installation, or its remote isn't the installation's Git address; or neither the plugin's server nor a connector named `cobranch` is connected, which `/cobranch` says; or the installation is too old for `get_installation` to answer `gitURL` |
 | The line says `not on Cobranch` | You haven't pushed the branch yet |
 | A thread isn't woken by an event | Its row is missing from `cobranch-watchers`, the webhook doesn't list that kind, or the task hit its hourly limit: `list_webhook_deliveries` shows how each post ended |
