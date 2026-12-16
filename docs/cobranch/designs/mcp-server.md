@@ -362,9 +362,15 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   it with the token and `anthropic-version` as two of its headers, and body format `text`, which posts
   `{"text": "<the event's JSON>"}`. Claude treats that text as data, and its task's prompt says what to do with it.
 - **Claude can subscribe itself:** webhooks are part of the API, so they have tools.
-- **Not built now:** the protocol's own events extension, which would let a client subscribe through the MCP server, is
-  still a draft and Claude doesn't use it yet. When both change, the MCP server serves the same events that way, with no
-  change to the webhooks.
+- **Subscribing through the MCP server:** the protocol's events extension (`io.modelcontextprotocol/events`) serves the
+  same events by polling, for a client no webhook reaches, such as Claude Code on a computer. `events/list` lists the
+  kinds, each narrowed by an organization, a repository and a branch; `events/poll` answers one's events after a
+  cursor. The MCP server stays stateless: each poll is a read of the REST API's events, after the cursor, with the
+  client's own credential, so whether the client may read them is decided on every poll, as for a webhook's deliveries.
+- **A day of events is kept** for those reads, in the order their transactions committed: every event is recorded,
+  whether a webhook wants it or not, and a read stops below the oldest transaction still running, so a later commit
+  never slips behind a cursor. A cursor older than a day answers no events and says they were cut short, with a cursor
+  at now; backups leave the events out.
 
 ## Deployment
 
