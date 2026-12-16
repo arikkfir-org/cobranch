@@ -117,13 +117,15 @@ export function jobName(run) {
 }
 
 // runsPart is the band's word on a branch's runs, as spans: how many of its head's jobs succeeded of how many, then
-// each that failed; null without runs.
+// each that failed; null without runs. The count is green only when every job succeeded: a cancelled one leaves it
+// subtle.
 export function runsPart(runs) {
   if (!runs.length) return null
   const succeeded = runs.filter((run) => run.state === 'succeeded').length
   const failed = runs.filter((run) => run.state === 'failed')
   const pending = runs.some((run) => ['waiting', 'queued', 'running'].includes(run.state))
-  const count = { text: 'runs ' + succeeded + '/' + runs.length, color: failed.length ? 'error' : pending ? 'warning' : 'success' }
+  const color = failed.length ? 'error' : pending ? 'warning' : succeeded === runs.length ? 'success' : 'subtle'
+  const count = { text: 'runs ' + succeeded + '/' + runs.length, color }
   return failed.length ? [count, { text: ' ✗ ' + failed.map(jobName).join(', '), color: 'error' }] : [count]
 }
 
@@ -167,17 +169,20 @@ export function deliveryUnderWay(delivery) {
 }
 
 // openThreads applies a page of a branch's threads, or updates to them in order, to threads: each thread's ID to
-// whether it is open and what its first message says.
+// whether it is open, what its first message says, who started it and that message's ID. An update brings the
+// message it changed, the first one's edit or deletion too; a page brings each thread's messages.
 export function openThreads(threads, changed) {
   const next = new Map(threads)
   for (const { thread, message } of changed) {
     if (!thread?.id) continue
     const known = next.get(thread.id)
-    const first = thread.messages?.[0] || (!known?.text ? message : null)
+    const listed = thread.messages?.[0]
+    const first = listed || (message && (!known?.first || message.id === known.first) ? message : null)
     next.set(thread.id, {
       open: !thread.resolvedAt,
       text: first ? firstLine(first.body) : known?.text || '',
       by: thread.startedBy?.displayName || known?.by || '',
+      first: first ? first.id || '' : known?.first || '',
     })
   }
   return next
