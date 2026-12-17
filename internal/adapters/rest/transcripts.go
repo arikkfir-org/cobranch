@@ -158,9 +158,12 @@ func (a api) GetTranscriptStream(ctx context.Context, req GetTranscriptStreamReq
 	}
 	after := 0
 	if req.Params.LastEventID != nil && *req.Params.LastEventID != "" {
-		if after, err = strconv.Atoi(*req.Params.LastEventID); err != nil || after < 0 {
+		// An entry's number is a PostgreSQL integer, which holds 32 bits.
+		seq, err := strconv.ParseInt(*req.Params.LastEventID, 10, 32)
+		if err != nil || seq < 0 {
 			return nil, refuse(http.StatusBadRequest, "cursor.invalid", "Send the ID of the last entries event the stream sent.")
 		}
+		after = int(seq)
 	}
 	streamCtx, closeStream, err := openStream(ctx, "log_stream.limit")
 	if err != nil {

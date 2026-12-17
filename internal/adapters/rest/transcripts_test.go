@@ -192,6 +192,8 @@ func TestTranscriptStreamAPI(t *testing.T) {
 			wantStatus: 200, check: wantTranscriptStream([]int{1})},
 		{name: "after an ID the stream never sends", viewer: maxim, method: "GET", path: stream, header: http.Header{"Last-Event-Id": {"main:2"}},
 			wantStatus: 400, wantCode: "cursor.invalid"},
+		{name: "after a number past any entry's", viewer: maxim, method: "GET", path: stream, header: http.Header{"Last-Event-Id": {"2147483648"}},
+			wantStatus: 400, wantCode: "cursor.invalid"},
 		{name: "past the caller's limit of streams", viewer: maxim, method: "GET", path: stream,
 			before: func(f *orgFixture) { f.streamLimits = server.NewStreamLimits(0) }, wantStatus: 429, wantCode: "log_stream.limit"},
 		{name: "a task that isn't there", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/tasks/9/transcript-stream"), wantStatus: 404},
