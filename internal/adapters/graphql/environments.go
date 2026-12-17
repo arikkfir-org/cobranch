@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -135,4 +136,30 @@ func environmentRelease(r code.EnvironmentRelease) *EnvironmentRelease {
 // deliveryLog is the log of one container of a delivery's root as the API shows it, as UTF-8 text.
 func deliveryLog(l code.DeliveryLog) *DeliveryLog {
 	return &DeliveryLog{Root: l.Root, Container: l.Container, Text: strings.ToValidUTF8(string(l.Text), "\uFFFD"), Live: l.Live}
+}
+
+// deliveryLogEvent is one event of a delivery's stream as the API shows it.
+func deliveryLogEvent(e code.DeliveryLogEvent) (*DeliveryLogEvent, error) {
+	out := &DeliveryLogEvent{Kind: DeliveryLogEventKind(strings.ToUpper(string(e.Kind)))}
+	switch e.Kind {
+	case code.LogEventState, code.LogEventEnd:
+		out.Delivery = delivery(e.Delivery)
+	case code.LogEventRoots:
+		out.Roots = mapAll(e.Roots, deliveryRoot)
+	case code.LogEventLines:
+		cursor := e.Sent.String()
+		out.Lines, out.Cursor = deliveryLogLines(e.Lines), &cursor
+	default:
+		return nil, fmt.Errorf("a delivery's stream has no event %q", e.Kind)
+	}
+	return out, nil
+}
+
+// deliveryLogLines are a root's log's new lines as the API shows them, their text as UTF-8.
+func deliveryLogLines(l code.LogLines) *DeliveryLogLines {
+	out := &DeliveryLogLines{Root: l.Root, Container: l.Container, FromLine: l.FromLine, Lines: make([]string, 0, len(l.Lines))}
+	for _, line := range l.Lines {
+		out.Lines = append(out.Lines, strings.ToValidUTF8(line.Text, "\uFFFD"))
+	}
+	return out
 }

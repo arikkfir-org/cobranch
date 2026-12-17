@@ -131,7 +131,13 @@ notifications that the Console's live lists use.
 A visitor’s delivery stream carries the delivery’s state alone, as a visitor reads no roots and no logs today.
 
 - **`GET /v1/orgs/{org}/repos/{repo}/deliveries/{number}/log-stream`**, with `roots` events in place of `steps`. Each
-  `lines` event names its root and its container.
+  `lines` event names its root and its container. Its `id` names each log by root and container, such as
+  `network/terraform:120`.
+- **An ended root sends what was kept.** A root's pod is deleted once the root ends. So once a root has ended, the
+  stream sends the lines the controller kept of each of its logs, after the lines the client already has. For a log the
+  stream followed, these are the lines its follow did not send, as when the follow ended early. A root that ended before
+  the page opened shows its logs this way. The controller keeps a root's logs before it records that the root ended. So
+  a stream that sees a root ended always finds its logs kept.
 - **`delivery_roots` notifies.** A migration adds the `notify_changes` trigger to `delivery_roots`, naming its
   organization and repository. Today only `deliveries` notifies.
 - **Visitors** get `state` and `end` alone, since a visitor reads no roots and no logs today.
@@ -141,8 +147,8 @@ A visitor’s delivery stream carries the delivery’s state alone, as a visitor
 An agent's run has no log to follow. Its page shows the task's transcript, which the task runner records in PostgreSQL.
 The task's stream sends the task (`state`) when it opens and each time it changes. It sends each transcript entry as it
 is recorded (`entries`), and `end` once the task ended. An `entries` event's `id` is the number of its last entry. A
-migration adds the `notify_changes` trigger to `agent_task_entries`, which doesn't notify today, so a new entry wakes the
-stream. The run page of an agent run and the task page both use it, and their 5-second reads go away.
+migration adds the `notify_changes` trigger to `agent_task_entries`, which doesn't notify today, so a new entry wakes
+the stream. The run page of an agent run and the task page both use it, and their 5-second reads go away.
 
 - **Who gets what.** Whoever reads the task may open its stream. Only who reads its transcript gets its entries. The
   others get `state` and `end` alone, as a delivery's visitors do.

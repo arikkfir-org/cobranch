@@ -137,15 +137,16 @@ func TestSettleReleases(t *testing.T) {
 				site.Root, old.Root = "web", "web"
 				w.objects[d.EnvironmentID] = []deliverer.Object{site, old}
 			},
-			want: []string{`disowned ["ConfigMap/site:unknown@web"] in website-x`, "pruned 1 against 1",
+			want: []string{"kept checkout log", "kept render log", `disowned ["ConfigMap/site:unknown@web"] in website-x`, "pruned 1 against 1",
 				`recorded release web in namespace website-x at revision 2 (deployed, chart web 0.1.0, notes "Visit web.\n") of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of ["ConfigMap/old:unknown@web"]`,
-				"kept checkout log", "kept render log", "removed render pod"}},
+				"removed render pod"}},
 		{name: "an upgrade of a recorded release changes no object's owner", root: web(), report: report,
 			world: func(w *world, d deliverer.Delivery) {
 				w.releases[d.EnvironmentID] = []deliverer.Release{{Root: "web", Name: "web", Namespace: "website-x", Revision: 1}}
 			},
-			want: []string{`recorded release web in namespace website-x at revision 2 (deployed, chart web 0.1.0, notes "Visit web.\n") of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
-				"kept checkout log", "kept render log", "removed render pod"}},
+			want: []string{"kept checkout log", "kept render log",
+				`recorded release web in namespace website-x at revision 2 (deployed, chart web 0.1.0, notes "Visit web.\n") of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
+				"removed render pod"}},
 		{name: "a release of a new name leaves the old one's objects to its dropped root", root: web(), report: report,
 			world: func(w *world, d deliverer.Delivery) {
 				w.releases[d.EnvironmentID] = []deliverer.Release{{Root: "web", Name: "site", Namespace: "website-x", Revision: 4}}
@@ -153,13 +154,16 @@ func TestSettleReleases(t *testing.T) {
 				old.Root = "web"
 				w.objects[d.EnvironmentID] = []deliverer.Object{old}
 			},
-			want: []string{`disowned ["ConfigMap/site:unknown@web"] in website-x`, "pruned 0 against 1",
+			want: []string{"kept checkout log", "kept render log", `disowned ["ConfigMap/site:unknown@web"] in website-x`, "pruned 0 against 1",
 				`recorded release web in namespace website-x at revision 2 (deployed, chart web 0.1.0, notes "Visit web.\n") of c1 and v1, holding ["ConfigMap/site:unknown@web"], letting go of []`,
-				"kept checkout log", "kept render log", "removed render pod"}},
+				"removed render pod"}},
+		{name: "a release whose cluster can't be reached fails its root", root: web(), report: report, noCluster: true,
+			want: []string{"kept checkout log", "kept render log", "root web failed: this installation requires a clusterSecretID on every target",
+				"removed render pod"}},
 		{name: "a dry delivery's root records nothing", root: web(), report: report, dry: true,
 			want: []string{"kept checkout log", "kept render log", "root web succeeded: ", "removed render pod"}},
 		{name: "an uninstall forgets the release", root: dropped, report: &deliverer.ReleaseReport{Status: "uninstalled", Objects: []deliverer.Object{object("site")}},
-			want: []string{`forgot release web in namespace website-x, letting go of ["ConfigMap/site:unknown"]`, "kept checkout log", "kept render log",
+			want: []string{"kept checkout log", "kept render log", `forgot release web in namespace website-x, letting go of ["ConfigMap/site:unknown"]`,
 				"removed render pod"}},
 		{name: "a pod that didn't report fails its root", root: web(),
 			want: []string{"kept checkout log", "kept render log", "root web failed: its pod ended without reporting its release", "removed render pod"}},
@@ -176,8 +180,10 @@ type settleCase struct {
 	root   deliverer.Root
 	report *deliverer.ReleaseReport
 	dry    bool
-	world  func(w *world, d deliverer.Delivery)
-	want   []string
+	// noCluster is whether the installation's own cluster refuses the delivery's repository.
+	noCluster bool
+	world     func(w *world, d deliverer.Delivery)
+	want      []string
 }
 
 // check follows the delivery and checks its events.
@@ -192,7 +198,7 @@ func (tt settleCase) check(t *testing.T) {
 		tt.world(w, d)
 	}
 	hold(w, d, root)
-	if err := service(w, s, false).Follow(context.Background()); err != nil {
+	if err := service(w, s, tt.noCluster).Follow(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	got := trimmed(w.events)
@@ -232,5 +238,43 @@ func TestDryRunReleases(t *testing.T) {
 	}
 	if len(w.recorded) != 1 || w.recorded[0].Reason != "dry run: release web: would be upgraded from revision 2, as its values changed" {
 		t.Errorf("recorded %+v, want the dry run's outcome to name the release's change; events %q", w.recorded, w.events)
+	}
+}
+
+// TestUninstallReleases ends a teardown's Helm root as the pod that uninstalls its release stands: one that succeeded
+// keeps the pod's logs before it forgets the release, as a delivery's page reads an ended root's logs from the
+// archive; one that failed fails the root and the teardown; one that runs is looked at again.
+func TestUninstallReleases(t *testing.T) {
+	tests := []struct {
+		name string
+		pod  runner.Pod
+		want []string
+	}{
+		{name: "an uninstall that succeeded", pod: runner.Pod{Outcome: runner.Succeeded},
+			want: []string{"released namespace website-x: true", "kept checkout log", "kept render log",
+				"forgot release web in namespace website-x, letting go of []", "removed render pod", `teardown succeeded "", holding []`}},
+		{name: "an uninstall that failed", pod: runner.Pod{Outcome: runner.Failed, Reason: "container release exited 1"},
+			want: []string{"kept checkout log", "kept render log", "root web failed: rendering failed: container release exited 1", "removed render pod",
+				`teardown failed "root web: rendering failed: container release exited 1", holding []`}},
+		{name: "an uninstall that runs", want: []string{"looking again at 09:00:15"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w, _ := teardownWorld(nil, 0)
+			for id, teardown := range w.teardowns {
+				root := web()
+				root.State, root.StartedAt = deliverer.RootRunning, now
+				teardown.Inventory, teardown.Roots = nil, []deliverer.Root{root}
+				w.pods[teardown.OrgID] = map[uuid.UUID]runner.Pod{root.ID: tt.pod}
+				w.teardowns[id] = teardown
+			}
+			if _, err := service(w, settings, false).Dispatch(context.Background()); err != nil {
+				t.Fatalf("Dispatch() = %v", err)
+			}
+			want := slices.Concat([]string{"claimed #7 until 09:02:00", "deleting", "holding teardown #7 until 09:02:00"}, tt.want)
+			if got := trimmed(w.events); !slices.Equal(got, want) {
+				t.Errorf("events = %q, want %q", got, want)
+			}
+		})
 	}
 }

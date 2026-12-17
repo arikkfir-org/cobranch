@@ -15,10 +15,6 @@ import (
 	"cobranch.dev/internal/services/live"
 )
 
-// logStreamEndWait is how long a run's stream waits for its logs' last lines once the run ended. The page then reads
-// the logs the controller kept, so a line that comes later is not lost.
-const logStreamEndWait = 5 * time.Second
-
 // RunLogEvent is one event of a run's log stream (FollowRunLog).
 type RunLogEvent struct {
 	Kind LogEventKind
@@ -54,7 +50,7 @@ func (s *Service) FollowRunLog(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	}
 	out := make(chan RunLogEvent, 1)
 	stream := &runLogStream{service: s, viewer: v, run: r, sent: maps.Clone(after), following: map[string]bool{},
-		batches: make(chan LogLines), ended: make(chan struct{}), out: out}
+		follows: newLogFollows(), out: out}
 	if stream.sent == nil {
 		stream.sent = LineCounts{}
 	}
@@ -67,7 +63,7 @@ func (s *Service) FollowRunLog(ctx context.Context, v Viewer, repoID uuid.UUID, 
 }
 
 // runLogStream is one run's stream, as FollowRunLog sends it. Only its goroutine reads and changes it. The goroutines
-// that follow its logs reach it through batches and ended alone.
+// that follow its logs reach it through follows alone.
 type runLogStream struct {
 	service *Service
 	viewer  Viewer
@@ -83,11 +79,7 @@ type runLogStream struct {
 	maskedRead bool
 	// following names the containers whose logs the stream follows, or followed.
 	following map[string]bool
-	// followers counts the logs the stream still follows. Each sends its lines on batches, and receives on ended once
-	// its log ends.
-	followers int
-	batches   chan LogLines
-	ended     chan struct{}
+	follows   *logFollows
 	out       chan<- RunLogEvent
 }
 
@@ -115,10 +107,10 @@ func (st *runLogStream) stream(ctx context.Context, wake <-chan struct{}) {
 			ok = st.readRun(ctx)
 		case steps, open := <-st.steps:
 			ok = st.takeSteps(ctx, steps, open)
-		case lines := <-st.batches:
+		case lines := <-st.follows.batches:
 			ok = st.sendLines(ctx, lines)
-		case <-st.ended:
-			ok, st.followers = true, st.followers-1
+		case <-st.follows.ended:
+			ok, st.follows.count = true, st.follows.count-1
 		}
 		if !ok {
 			return
@@ -129,23 +121,9 @@ func (st *runLogStream) stream(ctx context.Context, wake <-chan struct{}) {
 
 // finish sends the lines the run's logs still send, for logStreamEndWait at most, and then the end event.
 func (st *runLogStream) finish(ctx context.Context) {
-	wait := time.NewTimer(logStreamEndWait)
-	defer wait.Stop()
-	for st.followers > 0 {
-		select {
-		case <-ctx.Done():
-			return
-		case <-wait.C:
-			st.followers = 0
-		case lines := <-st.batches:
-			if !st.sendLines(ctx, lines) {
-				return
-			}
-		case <-st.ended:
-			st.followers--
-		}
+	if st.follows.drain(ctx, func(lines LogLines) bool { return st.sendLines(ctx, lines) }) {
+		st.send(ctx, RunLogEvent{Kind: LogEventEnd, Run: st.run})
 	}
-	st.send(ctx, RunLogEvent{Kind: LogEventEnd, Run: st.run})
 }
 
 // send sends e, and reports whether it did before ctx ended.
@@ -229,55 +207,12 @@ func (st *runLogStream) followLog(ctx context.Context, container string) bool {
 		return false
 	}
 	st.following[container] = true
-	st.followers++
-	go st.gather(ctx, newLogBatch(container, skip+1), lines)
+	st.follows.follow(ctx, newLogBatch("", container, skip+1), lines)
 	return true
 }
 
-// gather gathers a log's lines into batches, and passes each to the stream. Its own goroutine runs it, until the log
-// ends or ctx ends.
-func (st *runLogStream) gather(ctx context.Context, batch *logBatch, lines <-chan jobs.LogLine) {
-	defer func() {
-		select {
-		case st.ended <- struct{}{}:
-		case <-ctx.Done():
-		}
-	}()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case line, open := <-lines:
-			if !open {
-				st.pass(ctx, batch)
-				return
-			}
-			if batch.add(line) && !st.pass(ctx, batch) {
-				return
-			}
-		case <-batch.due():
-			if !st.pass(ctx, batch) {
-				return
-			}
-		}
-	}
-}
-
-// pass passes the lines batch holds to the stream, if any, and reports whether it could before ctx ended.
-func (st *runLogStream) pass(ctx context.Context, batch *logBatch) bool {
-	if len(batch.lines.Lines) == 0 {
-		return true
-	}
-	select {
-	case st.batches <- batch.take():
-		return true
-	case <-ctx.Done():
-		return false
-	}
-}
-
-// sendLines counts lines as sent and sends them.
+// sendLines counts lines as sent and sends those it hadn't sent yet.
 func (st *runLogStream) sendLines(ctx context.Context, lines LogLines) bool {
-	st.sent[lines.Container] = lines.FromLine - 1 + len(lines.Lines)
-	return st.send(ctx, RunLogEvent{Kind: LogEventLines, Lines: lines, Sent: maps.Clone(st.sent)})
+	lines, fresh := st.sent.take(lines.Container, lines)
+	return !fresh || st.send(ctx, RunLogEvent{Kind: LogEventLines, Lines: lines, Sent: maps.Clone(st.sent)})
 }

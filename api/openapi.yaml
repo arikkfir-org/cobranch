@@ -10487,6 +10487,64 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/deliveries/{number}/log-stream:
+    get:
+      operationId: getDeliveryLogStream
+      x-visitor: true
+      summary: >-
+        Streams one of the repository's deliveries while it runs, as server-sent events; takes repo.read. Event `state`
+        holds the delivery as getDelivery answers it: the stream sends it at once, and again each time the delivery
+        changes. Event `roots` holds the delivery's roots as listDeliveryRoots answers them: at once, and again each
+        time a root changes. Event `lines` holds new lines of one log of one root, a DeliveryLogLines, at most every
+        tenth of a second for each log. The stream follows the pod of each root while the root runs or applies, several
+        at once. Once a root ended, it sends the lines the controller kept of each log it didn't follow. The ID of a
+        `lines` event counts the lines sent of each log, by root and container, such as
+        `network/cobranch-checkout:14,network/terraform:120`. Event `end` holds the delivery as it ended, and the stream
+        closes after it. A delivery that already ended answers `state` and `end` at once: read its logs with
+        getDeliveryLogs. A visitor gets `state` and `end` alone, as a visitor reads no roots and no logs. A comment every
+        15 seconds keeps the connection open. A stream lasts an hour at most, and ends at once when the server stops:
+        open it again with the last ID. A caller holds 10 streams open at most, past which it answers 429
+        (`log_stream.limit`).
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: >-
+            The ID of the last `lines` event the client received. The stream skips the lines it counts, and sends each
+            log's lines after them.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The delivery's events, until it ends.
+          headers:
+            Cache-Control:
+              description: no-store, so nothing keeps the stream.
+              required: true
+              schema:
+                type: string
+            X-Accel-Buffering:
+              description: no, so a proxy in front of the server passes each event on at once.
+              required: true
+              schema:
+                type: string
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/deliveries/{number}/start:
     post:
       operationId: startDelivery
@@ -14869,6 +14927,26 @@ components:
         live:
           type: boolean
           description: Whether it was read from the running pod, and grows until the root ends.
+    DeliveryLogLines:
+      type: object
+      description: New lines of one log of one of a delivery's roots, with the values the delivery masks hidden, as getDeliveryLogStream sends them.
+      required: [root, container, fromLine, lines]
+      properties:
+        root:
+          type: string
+          description: The root's name.
+        container:
+          type: string
+        fromLine:
+          type: integer
+          description: The number of the first of lines in the log, counted from 1.
+        lines:
+          type: array
+          description: >-
+            The new lines, each whole and without its newline, with the escape sequences a terminal reads as the command
+            wrote them, their bytes that aren't UTF-8 replaced.
+          items:
+            type: string
     AnnotationStatus:
       type: string
       description: Where an annotation stands, in any order its principal sets them.

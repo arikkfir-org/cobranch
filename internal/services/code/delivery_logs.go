@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -74,6 +75,16 @@ type LiveRootLogs interface {
 	// RenderLogs reads each of the containers' logs of the pod with key id so far, at most limit bytes each, the
 	// delivery's masked values hidden, by container; none once its pod is gone.
 	RenderLogs(ctx context.Context, orgID, id uuid.UUID, limit int64) (map[string][]byte, error)
+	// RenderMasked reads the values the logs of the pod with key id hide. It answers none once the pod is gone.
+	RenderMasked(ctx context.Context, orgID, id uuid.UUID) ([]string, error)
+	// FollowRenderLog sends the lines of one container of the pod with key id as the container writes them, each whole
+	// and without a time, after the first skip lines. It hides the values in masked, and reads at most limit bytes of
+	// the log. The channel closes once the container ends or ctx ends. A container that hasn't started, or whose pod is
+	// gone, sends none.
+	FollowRenderLog(ctx context.Context, orgID, id uuid.UUID, container string, masked []string, skip int, limit int64) (<-chan jobs.LogLine, error)
+	// WatchRenderPod sends the containers of the pod with key id as steps, at once and again each time one starts or
+	// ends. It sends none while the pod isn't there yet. The channel closes once the pod is deleted or ctx ends.
+	WatchRenderPod(ctx context.Context, orgID, id uuid.UUID) (<-chan []jobs.Step, error)
 }
 
 // WithRootLogs has the Service read running roots' logs from live, and answers it; ended roots' logs it reads where

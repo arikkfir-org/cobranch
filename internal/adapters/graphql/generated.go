@@ -516,6 +516,21 @@ type ComplexityRoot struct {
 		Text      func(childComplexity int) int
 	}
 
+	DeliveryLogEvent struct {
+		Cursor   func(childComplexity int) int
+		Delivery func(childComplexity int) int
+		Kind     func(childComplexity int) int
+		Lines    func(childComplexity int) int
+		Roots    func(childComplexity int) int
+	}
+
+	DeliveryLogLines struct {
+		Container func(childComplexity int) int
+		FromLine  func(childComplexity int) int
+		Lines     func(childComplexity int) int
+		Root      func(childComplexity int) int
+	}
+
 	DeliveryPage struct {
 		Deliveries func(childComplexity int) int
 		NextCursor func(childComplexity int) int
@@ -1731,6 +1746,7 @@ type ComplexityRoot struct {
 	Subscription struct {
 		ChatUpdates         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, updatesCursor string) int
 		ConversationUpdates func(childComplexity int, scope ConversationScope, updatesCursor string) int
+		DeliveryLog         func(childComplexity int, repositoryID string, number int, after *string) int
 		IssueChatUpdates    func(childComplexity int, organizationID string, number int, updatesCursor string) int
 		Organizations       func(childComplexity int) int
 		RunLog              func(childComplexity int, repositoryID string, number int, after *string) int
@@ -2194,6 +2210,7 @@ type SubscriptionResolver interface {
 	TaskTranscript(ctx context.Context, organizationID string, number int, after *int) (<-chan *TaskTranscriptEvent, error)
 	IssueChatUpdates(ctx context.Context, organizationID string, number int, updatesCursor string) (<-chan *ChatUpdate, error)
 	ConversationUpdates(ctx context.Context, scope ConversationScope, updatesCursor string) (<-chan *ChatUpdate, error)
+	DeliveryLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *DeliveryLogEvent, error)
 	RunLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *RunLogEvent, error)
 	Organizations(ctx context.Context) (<-chan []*Organization, error)
 }
@@ -4229,6 +4246,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryLog.Text(childComplexity), true
+
+	case "DeliveryLogEvent.cursor":
+		if e.ComplexityRoot.DeliveryLogEvent.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogEvent.Cursor(childComplexity), true
+	case "DeliveryLogEvent.delivery":
+		if e.ComplexityRoot.DeliveryLogEvent.Delivery == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogEvent.Delivery(childComplexity), true
+	case "DeliveryLogEvent.kind":
+		if e.ComplexityRoot.DeliveryLogEvent.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogEvent.Kind(childComplexity), true
+	case "DeliveryLogEvent.lines":
+		if e.ComplexityRoot.DeliveryLogEvent.Lines == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogEvent.Lines(childComplexity), true
+	case "DeliveryLogEvent.roots":
+		if e.ComplexityRoot.DeliveryLogEvent.Roots == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogEvent.Roots(childComplexity), true
+
+	case "DeliveryLogLines.container":
+		if e.ComplexityRoot.DeliveryLogLines.Container == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogLines.Container(childComplexity), true
+	case "DeliveryLogLines.fromLine":
+		if e.ComplexityRoot.DeliveryLogLines.FromLine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogLines.FromLine(childComplexity), true
+	case "DeliveryLogLines.lines":
+		if e.ComplexityRoot.DeliveryLogLines.Lines == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogLines.Lines(childComplexity), true
+	case "DeliveryLogLines.root":
+		if e.ComplexityRoot.DeliveryLogLines.Root == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryLogLines.Root(childComplexity), true
 
 	case "DeliveryPage.deliveries":
 		if e.ComplexityRoot.DeliveryPage.Deliveries == nil {
@@ -10643,6 +10716,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Subscription.ConversationUpdates(childComplexity, args["scope"].(ConversationScope), args["updatesCursor"].(string)), true
+	case "Subscription.deliveryLog":
+		if e.ComplexityRoot.Subscription.DeliveryLog == nil {
+			break
+		}
+
+		args, err := ec.field_Subscription_deliveryLog_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Subscription.DeliveryLog(childComplexity, args["repositoryID"].(string), args["number"].(int), args["after"].(*string)), true
 	case "Subscription.issueChatUpdates":
 		if e.ComplexityRoot.Subscription.IssueChatUpdates == nil {
 			break
@@ -13902,6 +13986,53 @@ type DeliveryLog {
   live: Boolean!
 }
 
+extend type Subscription {
+  """
+  Streams one of the repository's deliveries while it runs; takes repo.read. Event STATE holds the delivery: the
+  subscription sends it at once, and again each time the delivery changes. Event ROOTS holds the delivery's roots, as
+  Repository.deliveryRoots answers them: at once, and again each time a root changes. Event LINES holds new lines of
+  one log of one root, at most every tenth of a second for each log, with a cursor that counts the lines sent of each
+  log. A root that ended before the stream followed it sends the lines kept of its logs, past the cursor. Event END
+  holds the delivery as it ended, and the subscription ends after it. A delivery that already ended sends STATE and END
+  at once: read its logs with Repository.deliveryLogs. A visitor gets STATE and END alone. To carry on after an end
+  that came too soon, subscribe again after the last LINES event's cursor: the lines it counts are skipped. A caller
+  holds 10 streams open at most (RATE_LIMITED, log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  deliveryLog(repositoryID: ID!, number: Int!, after: String): DeliveryLogEvent! @visitor
+}
+
+"One event of a delivery's stream (Subscription.deliveryLog)."
+type DeliveryLogEvent {
+  kind: DeliveryLogEventKind!
+  "The delivery as it stands, in STATE, or as it ended, in END."
+  delivery: Delivery
+  "The delivery's roots, in ROOTS."
+  roots: [DeliveryRoot!]
+  "New lines of one log of one of the delivery's roots, in LINES."
+  lines: DeliveryLogLines
+  "In LINES: the lines sent of each log, this event's included, such as network/cobranch-checkout:14,network/terraform:120."
+  cursor: String
+}
+
+"What one event of a delivery's stream holds."
+enum DeliveryLogEventKind {
+  STATE
+  ROOTS
+  LINES
+  END
+}
+
+"New lines of one log of a delivery's root, with the values the delivery masks hidden."
+type DeliveryLogLines {
+  "The root's name."
+  root: String!
+  container: String!
+  "The number of the first of lines in the log, counted from 1."
+  fromLine: Int!
+  "The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced."
+  lines: [String!]!
+}
+
 "What a delivery does."
 enum DeliveryKind {
   "Render a commit and apply it."
@@ -17062,6 +17193,36 @@ func (ec *executionContext) childFields_DeliveryLog(ctx context.Context, field g
 		return ec.fieldContext_DeliveryLog_live(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeliveryLog", field.Name)
+}
+
+func (ec *executionContext) childFields_DeliveryLogEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_DeliveryLogEvent_kind(ctx, field)
+	case "delivery":
+		return ec.fieldContext_DeliveryLogEvent_delivery(ctx, field)
+	case "roots":
+		return ec.fieldContext_DeliveryLogEvent_roots(ctx, field)
+	case "lines":
+		return ec.fieldContext_DeliveryLogEvent_lines(ctx, field)
+	case "cursor":
+		return ec.fieldContext_DeliveryLogEvent_cursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeliveryLogEvent", field.Name)
+}
+
+func (ec *executionContext) childFields_DeliveryLogLines(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "root":
+		return ec.fieldContext_DeliveryLogLines_root(ctx, field)
+	case "container":
+		return ec.fieldContext_DeliveryLogLines_container(ctx, field)
+	case "fromLine":
+		return ec.fieldContext_DeliveryLogLines_fromLine(ctx, field)
+	case "lines":
+		return ec.fieldContext_DeliveryLogLines_lines(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeliveryLogLines", field.Name)
 }
 
 func (ec *executionContext) childFields_DeliveryPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -24941,6 +25102,36 @@ func (ec *executionContext) field_Subscription_conversationUpdates_args(ctx cont
 		return nil, err
 	}
 	args["updatesCursor"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Subscription_deliveryLog_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg2
 	return args, nil
 }
 
@@ -33296,6 +33487,240 @@ func (ec *executionContext) _DeliveryLog_live(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_DeliveryLog_live(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeliveryLog", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _DeliveryLogEvent_kind(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogEvent_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DeliveryLogEventKind) graphql.Marshaler {
+			return ec.marshalNDeliveryLogEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogEventKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogEvent_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLogEvent", field, false, false, "DeliveryLogEventKind")
+}
+
+func (ec *executionContext) _DeliveryLogEvent_delivery(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogEvent_delivery(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Delivery, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Delivery) graphql.Marshaler {
+			return ec.marshalODelivery2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDelivery(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogEvent_delivery(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryLogEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Delivery(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryLogEvent_roots(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogEvent_roots(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Roots, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DeliveryRoot) graphql.Marshaler {
+			return ec.marshalODeliveryRoot2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogEvent_roots(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryLogEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryRoot(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryLogEvent_lines(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogEvent_lines(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Lines, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeliveryLogLines) graphql.Marshaler {
+			return ec.marshalODeliveryLogLines2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogLines(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogEvent_lines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryLogEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryLogLines(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryLogEvent_cursor(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogEvent_cursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogEvent_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLogEvent", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryLogLines_root(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogLines_root(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Root, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogLines_root(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLogLines", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryLogLines_container(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogLines_container(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Container, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogLines_container(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLogLines", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryLogLines_fromLine(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogLines_fromLine(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FromLine, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogLines_fromLine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLogLines", field, false, false, "Int")
+}
+
+func (ec *executionContext) _DeliveryLogLines_lines(ctx context.Context, field graphql.CollectedField, obj *DeliveryLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryLogLines_lines(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Lines, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryLogLines_lines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryLogLines", field, false, false, "String")
 }
 
 func (ec *executionContext) _DeliveryPage_deliveries(ctx context.Context, field graphql.CollectedField, obj *DeliveryPage) (ret graphql.Marshaler) {
@@ -58990,6 +59415,50 @@ func (ec *executionContext) fieldContext_Subscription_conversationUpdates(ctx co
 	return fc, nil
 }
 
+func (ec *executionContext) _Subscription_deliveryLog(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+	return graphql.ResolveFieldStream(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Subscription_deliveryLog(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Subscription().DeliveryLog(ctx, fc.Args["repositoryID"].(string), fc.Args["number"].(int), fc.Args["after"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeliveryLogEvent) graphql.Marshaler {
+			return ec.marshalNDeliveryLogEvent2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogEvent(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Subscription_deliveryLog(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Subscription",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryLogEvent(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Subscription_deliveryLog_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Subscription_runLog(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
 	return graphql.ResolveFieldStream(
 		ctx,
@@ -69043,6 +69512,107 @@ func (ec *executionContext) _DeliveryLog(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var deliveryLogEventImplementors = []string{"DeliveryLogEvent"}
+
+func (ec *executionContext) _DeliveryLogEvent(ctx context.Context, sel ast.SelectionSet, obj *DeliveryLogEvent) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deliveryLogEventImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeliveryLogEvent")
+		case "kind":
+			out.Values[i] = ec._DeliveryLogEvent_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "delivery":
+			out.Values[i] = ec._DeliveryLogEvent_delivery(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "roots":
+			out.Values[i] = ec._DeliveryLogEvent_roots(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "lines":
+			out.Values[i] = ec._DeliveryLogEvent_lines(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "cursor":
+			out.Values[i] = ec._DeliveryLogEvent_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var deliveryLogLinesImplementors = []string{"DeliveryLogLines"}
+
+func (ec *executionContext) _DeliveryLogLines(ctx context.Context, sel ast.SelectionSet, obj *DeliveryLogLines) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deliveryLogLinesImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeliveryLogLines")
+		case "root":
+			out.Values[i] = ec._DeliveryLogLines_root(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "container":
+			out.Values[i] = ec._DeliveryLogLines_container(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fromLine":
+			out.Values[i] = ec._DeliveryLogLines_fromLine(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lines":
+			out.Values[i] = ec._DeliveryLogLines_lines(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var deliveryPageImplementors = []string{"DeliveryPage"}
 
 func (ec *executionContext) _DeliveryPage(ctx context.Context, sel ast.SelectionSet, obj *DeliveryPage) graphql.Marshaler {
@@ -76884,6 +77454,8 @@ func (ec *executionContext) _Subscription(ctx context.Context, sel ast.Selection
 		return ec._Subscription_issueChatUpdates(ctx, fields[0])
 	case "conversationUpdates":
 		return ec._Subscription_conversationUpdates(ctx, fields[0])
+	case "deliveryLog":
+		return ec._Subscription_deliveryLog(ctx, fields[0])
 	case "runLog":
 		return ec._Subscription_runLog(ctx, fields[0])
 	case "organizations":
@@ -79239,6 +79811,24 @@ func (ec *executionContext) marshalNDeliveryLog2ᚖcobranchᚗdevᚋinternalᚋa
 		return graphql.Null
 	}
 	return ec._DeliveryLog(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNDeliveryLogEvent2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogEvent(ctx context.Context, sel ast.SelectionSet, v *DeliveryLogEvent) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DeliveryLogEvent!")
+		return graphql.Null
+	}
+	return ec._DeliveryLogEvent(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNDeliveryLogEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogEventKind(ctx context.Context, v any) (DeliveryLogEventKind, error) {
+	var res DeliveryLogEventKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeliveryLogEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogEventKind(ctx context.Context, sel ast.SelectionSet, v DeliveryLogEventKind) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalNDeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryPage(ctx context.Context, sel ast.SelectionSet, v *DeliveryPage) graphql.Marshaler {
@@ -82496,6 +83086,13 @@ func (ec *executionContext) marshalODeliveryLog2ᚕᚖcobranchᚗdevᚋinternal�
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalODeliveryLogLines2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryLogLines(ctx context.Context, sel ast.SelectionSet, v *DeliveryLogLines) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._DeliveryLogLines(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalODeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryPage(ctx context.Context, sel ast.SelectionSet, v *DeliveryPage) graphql.Marshaler {

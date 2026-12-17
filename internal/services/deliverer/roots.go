@@ -188,7 +188,7 @@ func (s *Service) endRoot(ctx context.Context, d Delivery, root *Root, state Roo
 // applyRoot takes a Kubernetes root's apply and applies its render to its environment's namespace, answering
 // whether it took it: it doesn't when the root's render isn't in. What it applied joins the environment's inventory
 // whether the apply succeeded or failed partway, so nothing applied is forgotten; the delivery prunes once every
-// root succeeded. Then it keeps the root's pod's logs and removes the pod.
+// root succeeded. It keeps the root's pod's logs before it records the apply, and removes the pod last.
 func (s *Service) applyRoot(ctx context.Context, d Delivery, root *Root) (bool, error) {
 	a, ok, err := s.store.TakeRootApply(ctx, root.ID, s.now().Add(s.settings.Lease))
 	if err != nil {
@@ -216,13 +216,14 @@ func (s *Service) applyRoot(ctx context.Context, d Delivery, root *Root) (bool, 
 	for i := range applied {
 		applied[i].Root = root.Name
 	}
+	// The logs are kept before the root ends. A delivery's page reads an ended root's logs from the archive.
+	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: d.OrgID, RepoID: d.RepoID}); err != nil {
+		return true, err
+	}
 	if err := s.store.RecordRoot(ctx, root.ID, a, applied, state, reason); err != nil {
 		return true, fmt.Errorf("recording the apply of delivery %s's root %s: %w", d.ID, root.Name, err)
 	}
 	root.State, root.Reason = state, reason
-	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: d.OrgID, RepoID: d.RepoID}); err != nil {
-		return true, err
-	}
 	return true, wrapIf(s.pods.RemoveRender(ctx, d.OrgID, root.ID), "removing the pod of delivery "+d.ID.String()+"'s root "+root.Name)
 }
 

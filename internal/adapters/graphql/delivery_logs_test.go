@@ -1,12 +1,16 @@
 package graphql
 
 import (
+	"encoding/json"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // withRoots has production's delivery #1, which withEnvironments adds, be a dry one of two roots that ended: Terraform
@@ -71,4 +75,79 @@ func TestDeliveryRootsAndLogs(t *testing.T) {
 			want: []string{`"dry":{"dryRun":true}`, `"applies":{"dryRun":false}`,
 				`"environments":[{"dryRun":false,"latestDelivery":{"number":3}},{"dryRun":true,"latestDelivery":{"number":2}}]`}},
 	})
+}
+
+func TestDeliveryLogSubscription(t *testing.T) {
+	reader := withRoots(maxHolding(auth.RoleReader))
+	tests := []struct {
+		name   string
+		number int
+		after  string
+		// noStreams holds every caller to no streams at all.
+		noStreams bool
+		// want are the messages the server sends, each its type and a part of its payload.
+		want []string
+	}{
+		{name: "an ended delivery's state, then its end", number: 1,
+			want: []string{`next {"data":{"deliveryLog":{"kind":"STATE","cursor":null,"delivery":{"number":1,"state":"SUCCEEDED"},"roots":null`,
+				`next {"data":{"deliveryLog":{"kind":"END","cursor":null,"delivery":{"number":1,"state":"SUCCEEDED"}`, "complete"}},
+		{name: "a queued delivery's state, then its roots", number: 2,
+			want: []string{`next {"data":{"deliveryLog":{"kind":"STATE","cursor":null,"delivery":{"number":2,"state":"QUEUED"}`,
+				`next {"data":{"deliveryLog":{"kind":"ROOTS","cursor":null,"delivery":null,"roots":[]`}},
+		{name: "after the lines a client has", number: 1, after: "network/cobranch-checkout:1,network/terraform:2",
+			want: []string{`next {"data":{"deliveryLog":{"kind":"STATE"`, `next {"data":{"deliveryLog":{"kind":"END"`, "complete"}},
+		{name: "after a cursor the stream never sends", number: 1, after: "network/terraform", want: []string{`"reason":"cursor.invalid"`}},
+		{name: "past the caller's limit of streams", number: 1, noStreams: true, want: []string{`"code":"RATE_LIMITED","reason":"log_stream.limit"`}},
+		{name: "a delivery that isn't there", number: 9, want: []string{`"code":"NOT_FOUND"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOrgFixture()
+			c := openSubscription(t, f, reader(f), tt.noStreams)
+			c.subscribe(`subscription { deliveryLog(repositoryID: "` + f.website.ID.String() + `", number: ` + strconv.Itoa(tt.number) +
+				afterCursor(tt.after) + `) { kind cursor delivery { number state } roots { name state } lines { root container fromLine lines } } }`)
+			c.expect(tt.want)
+		})
+	}
+}
+
+func TestDeliveryLogEvent(t *testing.T) {
+	started := time.Date(2026, 12, 17, 7, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name  string
+		event code.DeliveryLogEvent
+		// want is the event as the API shows it, in JSON; empty when it can't show it.
+		want string
+	}{
+		{name: "new lines name their root and container, with the cursor",
+			event: code.DeliveryLogEvent{Kind: code.LogEventLines, Sent: code.LineCounts{"network/terraform": 5, "network/cobranch-checkout": 2},
+				Lines: code.LogLines{Root: "network", Container: "terraform", FromLine: 4, Lines: []jobs.LogLine{{Text: "Plan: 1 to add"}, {Text: "ok \xff"}}}},
+			want: `{"kind":"LINES","lines":{"root":"network","container":"terraform","fromLine":4,"lines":["Plan: 1 to add","ok �"]},` +
+				`"cursor":"network/cobranch-checkout:2,network/terraform:5"}`},
+		{name: "the roots, as deliveryRoots answers them",
+			event: code.DeliveryLogEvent{Kind: code.LogEventRoots, Roots: []code.DeliveryRoot{{Name: "network", Kind: code.RootTerraform, State: code.RootRunning, StartedAt: &started}}},
+			want:  `{"kind":"ROOTS","roots":[{"name":"network","kind":"TERRAFORM","dependsOn":[],"state":"RUNNING","reason":"","startedAt":"2026-12-17T07:00:00Z"}]}`},
+		{name: "no event a delivery's stream doesn't send", event: code.DeliveryLogEvent{Kind: code.LogEventSteps}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			shown, err := deliveryLogEvent(tt.event)
+			if tt.want == "" {
+				if err == nil {
+					t.Fatalf("deliveryLogEvent() = %+v, want an error", shown)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := json.Marshal(shown)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tt.want {
+				t.Errorf("deliveryLogEvent() = %s, want %s", got, tt.want)
+			}
+		})
+	}
 }

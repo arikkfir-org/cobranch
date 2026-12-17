@@ -281,12 +281,11 @@ makes every page live, a group of pages a slice. The organization switcher was f
   called, once the draw has put the page's elements in place, so a part a page awaits (an issue list) may follow what
   it read before it shows. `keepingFilter` keeps what the viewer typed in the page's filter, and its focus, across the
   draw, and `drawAgain` tries a draw that fails again, leaving the page as it was meanwhile.
-- **A page's own reads go on beside its lists.** A delivery's page reads what it shows again every five seconds until it
-  ends. A run's page holds the run's stream open instead (`lib/stream.js`,
-  [live logs](live-logs.md)). It adds each new line to its log, and closes the stream while the tab is hidden. A task's
-  page, and an agent's run's page while its task works, hold the task's transcript stream open the same way. They add
-  each new step in place, and draw again only the steps that changed, as a tool's call once it answers
-  (`lib/livetranscript.js`).
+- **A page's own reads go on beside its lists.** A run's page and a delivery's page hold the run's or the delivery's
+  stream open (`lib/stream.js`, [live logs](live-logs.md)). Each adds each new line to its log, and closes the stream
+  while the tab is hidden. A task's page, and an agent's run's page while its task works, hold the task's transcript
+  stream open the same way. They add each new step in place, and draw again only the steps that changed, as a tool's
+  call once it answers (`lib/livetranscript.js`).
   That follower is the page's own, kept apart from the one of its lists (`follows` in
   `lib/state.js` keeps one of each kind): the shell following a repository's lists anew, its mirrors' in the heading
   among them, leaves it reading, and the Console drawing another page stops both.

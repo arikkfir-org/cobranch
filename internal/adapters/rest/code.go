@@ -82,6 +82,7 @@ type Code interface {
 	DeliveryRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error)
 	DeliveryLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.DeliveryLog, error)
 	DeliveryLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, root, container string, lines code.LineRange) (code.DeliveryLog, error)
+	FollowDeliveryLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.DeliveryLogEvent, error)
 	CancelRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	RunIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error)
 	DeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error)

@@ -175,13 +175,9 @@ func (r *subscriptionResolver) RunLog(ctx context.Context, repositoryID string, 
 	if err != nil {
 		return nil, err
 	}
-	var cursor string
-	if after != nil {
-		cursor = *after
-	}
-	counts, err := code.ParseLineCounts(cursor)
+	counts, err := streamCursor(ctx, after)
 	if err != nil {
-		return nil, refuse(ctx, badUserInput, "cursor.invalid", "subscribe after the cursor of the last LINES event")
+		return nil, err
 	}
 	streamCtx, closeStream, err := openStream(ctx)
 	if err != nil {
@@ -192,7 +188,7 @@ func (r *subscriptionResolver) RunLog(ctx context.Context, repositoryID string, 
 		closeStream()
 		return nil, fail(ctx, err, "run", "following the run")
 	}
-	return runLogEvents(streamCtx, events, closeStream), nil
+	return shownEvents(streamCtx, events, closeStream, runLogEvent, "run"), nil
 }
 
 // Run returns RunResolver implementation.

@@ -2,10 +2,8 @@ package graphql
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"cobranch.dev/internal/services/agents"
@@ -32,29 +30,6 @@ func entryInput(in TranscriptEntryInput) (agents.Entry, error) {
 		return agents.Entry{}, fmt.Errorf("encoding entry %d: %w", in.Seq, err)
 	}
 	return agents.Entry{Seq: in.Seq, Kind: agents.EntryKind(strings.ToLower(string(in.Kind))), Body: body}, nil
-}
-
-// transcriptEvents sends each of a task's stream's events as the API shows it, until the events end or ctx ends, and
-// then closes the stream. An event it can't show ends the stream, and it logs it.
-func transcriptEvents(ctx context.Context, events <-chan agents.TranscriptEvent, closeStream func()) <-chan *TaskTranscriptEvent {
-	out := make(chan *TaskTranscriptEvent)
-	go func() {
-		defer close(out)
-		defer closeStream()
-		for e := range events {
-			shown, err := transcriptEvent(e)
-			if err != nil {
-				slog.ErrorContext(ctx, "Showing a task's stream's event failed", "error", err)
-				return
-			}
-			select {
-			case out <- shown:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	return out
 }
 
 // transcriptEvent is one event of a task's stream as the API shows it.

@@ -170,22 +170,28 @@ func (s *Service) settleRelease(ctx context.Context, d Delivery, root *Root) err
 	case d.DryRun:
 		return s.endRoot(ctx, d, root, RootSucceeded, because(""), true)
 	}
+	// The logs are kept before the root ends. A delivery's page reads an ended root's logs from the archive.
+	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: d.OrgID, RepoID: d.RepoID}); err != nil {
+		return err
+	}
 	if root.Dropped {
 		if err := s.store.ForgetRelease(ctx, root.ID, d.environment(), root.Release, root.Report.Objects); err != nil {
 			return fmt.Errorf("forgetting delivery %s's release %s: %w", d.ID, root.Release, err)
 		}
+		root.State, root.Reason = RootSucceeded, ""
 	} else {
 		why, err := s.recordRelease(ctx, d, root)
 		switch {
 		case err != nil:
 			return err
 		case why != "":
-			return s.endRoot(ctx, d, root, RootFailed, because(why), true)
+			// Its logs are kept already, and its pod is removed below.
+			if err := s.endRoot(ctx, d, root, RootFailed, because(why), false); err != nil {
+				return err
+			}
+		default:
+			root.State, root.Reason = RootSucceeded, ""
 		}
-	}
-	root.State, root.Reason = RootSucceeded, ""
-	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: d.OrgID, RepoID: d.RepoID}); err != nil {
-		return err
 	}
 	return wrapIf(s.pods.RemoveRender(ctx, d.OrgID, root.ID), "removing the pod of delivery "+d.ID.String()+"'s root "+root.Name)
 }

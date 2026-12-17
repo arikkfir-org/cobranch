@@ -476,7 +476,7 @@ func (r *subscriptionResolver) TaskTranscript(ctx context.Context, organizationI
 		closeStream()
 		return nil, fail(ctx, err, "task", "following the task")
 	}
-	return transcriptEvents(streamCtx, events, closeStream), nil
+	return shownEvents(streamCtx, events, closeStream, transcriptEvent, "task"), nil
 }
 
 // Transcript is the resolver for the transcript field.

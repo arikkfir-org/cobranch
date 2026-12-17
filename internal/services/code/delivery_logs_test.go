@@ -10,14 +10,27 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
 )
 
-// rootPods is code.LiveRootLogs over a map of running roots' logs, by root ID.
+// rootPods is code.LiveRootLogs over a map of running roots' logs, by root ID. It follows and watches nothing.
 type rootPods struct {
 	logs map[uuid.UUID]map[string][]byte
 	fail error
 	org  uuid.UUID
+}
+
+func (p rootPods) RenderMasked(context.Context, uuid.UUID, uuid.UUID) ([]string, error) {
+	return nil, nil
+}
+
+func (p rootPods) FollowRenderLog(context.Context, uuid.UUID, uuid.UUID, string, []string, int, int64) (<-chan jobs.LogLine, error) {
+	return nil, errors.New("rootPods follows no log")
+}
+
+func (p rootPods) WatchRenderPod(context.Context, uuid.UUID, uuid.UUID) (<-chan []jobs.Step, error) {
+	return nil, errors.New("rootPods watches no pod")
 }
 
 func (p rootPods) RenderLogs(_ context.Context, orgID, id uuid.UUID, _ int64) (map[string][]byte, error) {

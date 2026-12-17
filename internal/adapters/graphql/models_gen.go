@@ -779,6 +779,30 @@ type DeliveryLog struct {
 	Live bool `json:"live"`
 }
 
+// One event of a delivery's stream (Subscription.deliveryLog).
+type DeliveryLogEvent struct {
+	Kind DeliveryLogEventKind `json:"kind"`
+	// The delivery as it stands, in STATE, or as it ended, in END.
+	Delivery *Delivery `json:"delivery,omitempty"`
+	// The delivery's roots, in ROOTS.
+	Roots []*DeliveryRoot `json:"roots,omitempty"`
+	// New lines of one log of one of the delivery's roots, in LINES.
+	Lines *DeliveryLogLines `json:"lines,omitempty"`
+	// In LINES: the lines sent of each log, this event's included, such as network/cobranch-checkout:14,network/terraform:120.
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+// New lines of one log of a delivery's root, with the values the delivery masks hidden.
+type DeliveryLogLines struct {
+	// The root's name.
+	Root      string `json:"root"`
+	Container string `json:"container"`
+	// The number of the first of lines in the log, counted from 1.
+	FromLine int `json:"fromLine"`
+	// The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced.
+	Lines []string `json:"lines"`
+}
+
 // A page of an environment's deliveries, newest first.
 type DeliveryPage struct {
 	Deliveries []*Delivery `json:"deliveries"`
@@ -4188,6 +4212,66 @@ func (e *DeliveryKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeliveryKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What one event of a delivery's stream holds.
+type DeliveryLogEventKind string
+
+const (
+	DeliveryLogEventKindState DeliveryLogEventKind = "STATE"
+	DeliveryLogEventKindRoots DeliveryLogEventKind = "ROOTS"
+	DeliveryLogEventKindLines DeliveryLogEventKind = "LINES"
+	DeliveryLogEventKindEnd   DeliveryLogEventKind = "END"
+)
+
+var AllDeliveryLogEventKind = []DeliveryLogEventKind{
+	DeliveryLogEventKindState,
+	DeliveryLogEventKindRoots,
+	DeliveryLogEventKindLines,
+	DeliveryLogEventKindEnd,
+}
+
+func (e DeliveryLogEventKind) IsValid() bool {
+	switch e {
+	case DeliveryLogEventKindState, DeliveryLogEventKindRoots, DeliveryLogEventKindLines, DeliveryLogEventKindEnd:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryLogEventKind) String() string {
+	return string(e)
+}
+
+func (e *DeliveryLogEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryLogEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryLogEventKind", str)
+	}
+	return nil
+}
+
+func (e DeliveryLogEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryLogEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryLogEventKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
