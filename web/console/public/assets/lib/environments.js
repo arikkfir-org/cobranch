@@ -7,7 +7,7 @@ import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
-import { candidateFor, candidateWords } from "./mergequeue.js";
+import { candidateFor, candidateName, candidateWords } from "./mergequeue.js";
 import { chartOf, notesLines, releaseTone, releaseWord } from "./releases.js";
 import { render } from "./router.js";
 import { follows } from "./state.js";
@@ -280,7 +280,9 @@ function deliveriesList(ctx, e, first, live) {
       older.disabled = false;
     }
   } }, "Older deliveries");
-  const none = h("p", { class: "card-body card-note environment-note" }, h("span", {}, "No deliveries yet. A push to ", h("code", {}, e.branch), " delivers it."));
+  const none = h("p", { class: "card-body card-note environment-note" }, candidateFor(e.candidate, e.branch)
+    ? h("span", {}, "No deliveries yet. The merge queue delivers the candidate's commit here.")
+    : h("span", {}, "No deliveries yet. A push to ", h("code", {}, e.branch), " delivers it."));
   return [section("Deliveries", "Commits and teardowns; resyncs are not listed", "environment-section-ruled"),
     first.data.deliveries.length ? list : none, older];
 }
@@ -297,11 +299,12 @@ function actions(ctx, e, list, page) {
   const { at, can } = ctx;
   const may = can("delivery.run");
   const tearing = list[0] && list[0].kind === "teardown" && !ended(list[0]);
-  const name = e.target.displayName + " of " + e.branch;
+  const name = e.target.displayName + " of " + branchName(e);
+  const head = candidateFor(e.candidate, e.branch) ? "the candidate's commit" : "the head of " + e.branch;
   const open = e.url && !tearing ? h("a", { class: "btn btn-sm", href: e.url, target: "_blank", rel: "noopener", title: "Open " + e.url }, icon("globe"), "Open") : null;
-  const main = !may ? null : e.paused ? h("button", { class: "btn btn-primary btn-sm", type: "button", disabled: tearing, title: "Resume " + name + " and deliver the head of " + e.branch,
+  const main = !may ? null : e.paused ? h("button", { class: "btn btn-primary btn-sm", type: "button", disabled: tearing, title: "Resume " + name + " and deliver " + head,
     onclick: (ev) => act(ctx, e, "resume", ev.currentTarget) }, icon("play"), "Resume")
-    : h("button", { class: "btn btn-sm", type: "button", disabled: tearing, title: "Deliver the head of " + e.branch + " to " + name + " again",
+    : h("button", { class: "btn btn-sm", type: "button", disabled: tearing, title: "Deliver " + head + " to " + name + " again",
       onclick: (ev) => act(ctx, e, "redeliver", ev.currentTarget) }, icon("refresh-cw"), "Sync now");
   // On its own page, the menu holds only Pause or Resume, which a teardown takes away.
   if (page && (!may || tearing)) return [open, main];
@@ -334,7 +337,7 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
   const releases = releasesAnswer ? releasesAnswer.data.releases : [];
   const list = first.data.deliveries;
   const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon("git-branch"), environmentBranch(at, e)] : null);
-  return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + e.branch },
+  return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + branchName(e) },
     h("div", { class: "card-header" }, title, actions(ctx, e, list, page)),
     h("div", { class: "environment-status" }, statusLines(at, e, list, head)),
     facts(e, list, live, visitor), releasesTable(releases), objectsTable(objects), deliveriesList(ctx, e, first, live));
@@ -348,6 +351,13 @@ function shortStanding(at, e) {
   if (d && d.state === "succeeded") text = text.replace(/ in .*$/, "");
   if (e.paused && e.sync === "out_of_sync" && (!d || ended(d))) text += " · a push since waits until resumed";
   return [d ? h("a", { class: "environment-delivery", href: at.delivery(e.id, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number) : null, text];
+}
+
+// branchName is the branch an environment delivers, as text. A merge queue candidate's environment names the queued
+// branch and the candidate instead, since the candidate's own branch is hidden.
+function branchName(e) {
+  const candidate = candidateFor(e.candidate, e.branch);
+  return candidate ? candidateName(candidate) : e.branch;
 }
 
 // environmentBranch is the branch an environment delivers, linking to its page on tab, then Copy branch name. A merge
