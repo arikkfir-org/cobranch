@@ -134,9 +134,9 @@ function outcome(t) {
   return "";
 }
 
-// factsCard is what t is (Task): its agent and kind, the run whose task it is, the branch it works on with Copy branch
-// name, or its
+// factsCard is what t is (Task): its agent and kind, the run whose task it is, the branch it works on, or its
 // repository when it works on neither, who assigned it, and when it started, or was queued.
+// Copy branch name follows the branch.
 function factsCard(org, t) {
   const moment = (at) => h("span", { title: whenExactly(at) }, since(at));
   const links = t.repositorySlug ? repoLinks(org, { slug: t.repositorySlug }) : null;

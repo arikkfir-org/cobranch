@@ -6,9 +6,9 @@ import { fromNow, plural, shortSHA, subject, whenExactly } from "./format.js";
 import { authorParts } from "./principal.js";
 
 // commitListRow makes a Commit row of a commit, in a card's list: its author's avatar, its subject over who wrote it
-// and when it was committed, or merged with how many parents, the branch that brought it and Copy branch name, unless
-// that is the live branch shown, whose list it is, its annotations' icons, its short SHA and a button that copies the
-// whole.
+// and when it was committed, or merged with how many parents, the branch that brought it, unless that is the live
+// branch shown, whose list it is, its annotations' icons, its short SHA and a button that copies the whole.
+// Copy branch name follows the branch that brought it.
 export const commitListRow = (at, shownBranch) => (c) => {
   const who = authorParts(c.author, { size: 24 });
   return h("li", { class: "commit-row" }, who.avatar,

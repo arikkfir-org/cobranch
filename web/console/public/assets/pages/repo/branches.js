@@ -164,11 +164,12 @@ function branchTabBar({ path, at }, b, shownTab) {
   return bar;
 }
 
-// branchHeader is b's heading: its name with Copy branch name, and its status, who wants to merge what into its base,
-// when it was created and the issue it works on; and Environment, which opens the address of its one environment that
-// has one, then Merge when ready, Merge and the branch's menu, for a viewer who may use them: a member, since a visitor
-// reaches its history from its commits. Merge when ready shows while b is Processing or Blocked and its auto-merge is
-// off; required is its base's requirements, when they could be read, which decide how it may merge.
+// branchHeader is b's heading: its name and status, who wants to merge what into its base, when it was created and the
+// issue it works on; and Environment, which opens the address of its one environment that has one, then Merge when
+// ready, Merge and the branch's menu, for a viewer who may use them: a member, since a visitor reaches its history from
+// its commits. Merge when ready shows while b is Processing or Blocked and its auto-merge is off; required is its
+// base's requirements, when they could be read, which decide how it may merge.
+// Copy branch name follows the name.
 function branchHeader(ctx, b, envs, required) {
   const title = h("div", { class: "branch-title" }, icon("git-branch"), h("h1", {}, b.name), copyBranchName(b.name),
     b.status ? branchBadge(b.status) : h("span", { class: "tag" }, "Default branch"));

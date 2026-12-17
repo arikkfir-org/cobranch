@@ -236,10 +236,10 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
     h("h1", { class: "page-header-title" }, issue.title));
 }
 
-// branchesCard is the card of the branches linked to an issue: each as a Branch row, its name and Copy branch name,
-// the name linked to its page,
+// branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
 // which opens the archived branch's once it is archived, over its repository and how it was linked, and its status, or
 // that it is archived; with none, how a member links one.
+// Copy branch name follows each name.
 function branchesCard(org, issue, branches) {
   const row = (b) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("span", { class: "row-name" }, h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name), copyBranchName(b.name)),

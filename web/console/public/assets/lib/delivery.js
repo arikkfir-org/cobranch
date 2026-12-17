@@ -84,10 +84,10 @@ function stateBadge(d) {
   return h("span", { class: "badge tone-" + (tone || "neutral"), title: d.reason ? capitalized(plainText(d.reason)) : null }, icon(glyph), word);
 }
 
-// metaLine is the line under a delivery's title: its branch and its commit, linked, with Copy branch name after the
-// branch, then the commit's subject, or that
+// metaLine is the line under a delivery's title: its branch and its commit, linked, then the commit's subject, or that
 // it tears its environment down, what queued it and who started it, and when it started and how long it took, or
 // that it hasn't.
+// Copy branch name follows the branch.
 function metaLine(at, d) {
   const parts = [d.kind === "teardown" ? "tears down what the environment holds" : d.subject ? subject(d.subject) : null,
     [causes[d.trigger] || d.trigger, d.startedBy ? [" by ", principal(d.startedBy)] : null]];

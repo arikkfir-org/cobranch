@@ -231,9 +231,10 @@ function filterPhrase(params, { members, agents, repositories, labels }) {
 // nothing is what an empty cell shows: a dash, as Table/Cell Kind=Unassigned draws it.
 const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 
-// issueRow is an issue's row in list's table: its state, key, title and labels, its repository unless the list is a
-// repository's, its assignee, the live branch linked to it last with Copy branch name, and when it last changed; each
-// of them that has a page links to it.
+// issueRow is an issue's row in list's table: its state, key, title and labels, its repository unless the list is
+// a repository's, its assignee, the live branch linked to it last, and when it last changed; each of them that has a
+// page links to it.
+// Copy branch name follows the branch.
 const issueRow = (list, i, agentIDs) => h("tr", {},
   h("td", {}, h("span", { class: "cell-issue" }, stateIcon(i.state), h("code", {}, i.identifier),
     h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, i.title), i.labels.map(labelTag))),

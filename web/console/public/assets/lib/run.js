@@ -90,10 +90,10 @@ function statusBadge(r) {
   return h("span", { class: "badge tone-" + s.tone, title: runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : "") }, icon(s.icon), s.word);
 }
 
-// metaLine is the line under a run's title: its branch or tag and its commit, linked, with Copy branch name after a
-// branch, then the commit's subject, what
+// metaLine is the line under a run's title: its branch or tag and its commit, linked, then the commit's subject, what
 // queued it, when it started or why it hasn't, how long it ran, for a re-run, its attempt, the run it re-runs and
 // who re-ran it, and how many ID tokens it was issued, for which audiences. It wraps rather than cut what it says.
+// Copy branch name follows a branch.
 function metaLine(at, r, commit, first) {
   const tag = r.ref.startsWith("refs/tags/");
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");

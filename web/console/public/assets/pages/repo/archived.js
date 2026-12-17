@@ -150,9 +150,10 @@ function archivedTabBar({ path, at }, b, shownTab, changes) {
   return bar;
 }
 
-// archivedHeader is b's heading: its name with Copy branch name, that it is archived, and Merged or Not merged; who
-// merged it into main, or for whom it merged by itself, or whose head wanted to merge what, when it was created and the
-// issue it worked on, for a viewer who may read issues.
+// archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; who merged it into main, or
+// for whom it merged by itself, or whose head wanted to merge what, when it was created and the issue it worked on, for
+// a viewer who may read issues.
+// Copy branch name follows the name.
 function archivedHeader({ org, orgCan }, b) {
   const title = h("div", { class: "branch-title" }, icon("archive"), h("h1", {}, b.name), copyBranchName(b.name), h("span", { class: "tag" }, "Archived"),
     b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"));

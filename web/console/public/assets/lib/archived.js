@@ -202,9 +202,9 @@ function archivedMeta(b) {
   return ["Archived", by, " " + fromNow(b.archivedAt) + " · ", b.merged ? ["merged", merger] : "never merged"];
 }
 
-// archivedRow is an archived branch as an Archived branch row: its name, linking to its page, and Copy branch name,
-// over who archived it and when; Merged or Not merged; the avatar of who archived it; and Restore, for a viewer who may
-// push to the repository.
+// archivedRow is an archived branch as an Archived branch row: its name, linking to its page, over who archived it and
+// when; Merged or Not merged; the avatar of who archived it; and Restore, for a viewer who may push to the repository.
+// Copy branch name follows the name.
 function archivedRow({ path, at, can }, b) {
   const meta = archivedMeta(b);
   return h("li", { class: "archived-branch-row" }, icon("archive"),

@@ -100,8 +100,8 @@ function commitMeta(at, c) {
 }
 
 // broughtBy is b, the branch that brought a commit, on its meta line: icon/git-branch and its name, which links its
-// page, or for an archived branch icon/archive, its name, which links its archived page, and Archived. Copy branch name
-// follows the name.
+// page, or for an archived branch icon/archive, its name, which links its archived page, and Archived.
+// Copy branch name follows the name.
 const broughtBy = (at, b) => b.archived ? [icon("archive"), h("a", { href: at.archived(b.id), "data-nav": "" }, b.name), copyBranchName(b.name), h("span", { class: "tag" }, "Archived")]
   : [icon("git-branch"), h("a", { href: at.branchPage(b.name), "data-nav": "" }, b.name), copyBranchName(b.name)];
 

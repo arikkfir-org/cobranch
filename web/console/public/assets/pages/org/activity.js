@@ -51,8 +51,9 @@ const card = (title, aside, ...body) => h("section", { class: "card" }, h("heade
 // note is the line a card shows while it has nothing to list.
 const note = (text) => h("p", { class: "card-body card-note" }, text);
 
-// attentionCard is Needs your attention: each branch that needs the viewer as a Branch row, its name linked to its page
-// and Copy branch name, over its repository, its base and why it needs them, then its status and its head's author.
+// attentionCard is Needs your attention: each branch that needs the viewer as a Branch row, its name linked to its
+// page over its repository, its base and why it needs them, then its status and its head's author.
+// Copy branch name follows each name.
 function attentionCard(org, list) {
   const row = ({ repository, branch: b, need }) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("span", { class: "row-name" }, h("a", { class: "row-title", href: base + org.slug + "/" + repository + "/branches/" + b.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" }, b.name),

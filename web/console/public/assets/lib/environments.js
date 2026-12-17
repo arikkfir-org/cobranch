@@ -312,10 +312,11 @@ function actions(ctx, e, list, page) {
   return [open, main, more];
 }
 
-// environmentCard is e's card: its target, and its branch with Copy branch name on its own page; Open, Sync now or
-// Resume, and its menu; its status; its facts; its Helm releases, for a member; its objects; and its deliveries, which
-// it follows with ctx.follow(path, tag) as an apply progresses. head is its branch's head, when known, and live whether
-// the branch still is.
+// environmentCard is e's card: its target, and its branch on its own page; Open, Sync now or Resume, and its menu;
+// its status; its facts; its Helm releases, for a member; its objects; and its deliveries, which it follows with
+// ctx.follow(path, tag) as an apply progresses. head is its branch's head, when known, and live whether the branch
+// still is.
+// On its own page, Copy branch name follows the branch.
 export async function environmentCard(ctx, e, { page = false, head = "", live = true } = {}) {
   const { path, at, follow, orgCan } = ctx;
   const visitor = !orgCan("org.read");
@@ -349,9 +350,10 @@ function shortStanding(at, e) {
   return [d ? h("a", { class: "environment-delivery", href: at.delivery(e.id, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number) : null, text];
 }
 
-// environmentRow is e's row in the Delivery page's Environments card: its target, linking to its page, its health, how
-// it stands, and its branch with Copy branch name; where it answers, the commit it holds and its newest delivery,
-// linking to its page; and Open, until a teardown deletes it.
+// environmentRow is e's row in the Delivery page's Environments card: its target, linking to its page, its health,
+// how it stands and its branch; where it answers, the commit it holds and its newest delivery, linking to its page; and Open, until a
+// teardown deletes it.
+// Copy branch name follows the branch.
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),

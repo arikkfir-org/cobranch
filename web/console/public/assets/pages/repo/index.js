@@ -95,10 +95,11 @@ function branchFilters(rows, none, states) {
     h("div", { class: "branch-groups", role: "group", "aria-label": "Show branches" }, buttons));
 }
 
-// branchRow is a branch as a Branch row: its name with Copy branch name, over what it would merge, when it moved and by
-// whose head, and where it stands; Auto-merge while it merges by itself once Ready, its status, the avatar of its
-// head's author, and Archive for a viewer who may archive it, which asks as the branch's page does and leaves the
-// repository's branches drawn without it.
+// branchRow is a branch as a Branch row: its name, over what it would merge, when it moved and by whose head, and
+// where it stands; Auto-merge while it merges by itself once Ready, its status, the avatar of its head's author, and
+// Archive for a viewer who may archive it, which asks as the branch's page does and leaves the repository's branches
+// drawn without it.
+// Copy branch name follows the name.
 function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
   const meta = h("span", { class: "row-meta" }, branchMeta(b));
