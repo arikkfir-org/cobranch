@@ -98,6 +98,9 @@ A push by someone who may merge keeps it on: the new head is checked again from 
 - **The Branches tab** marks the rows with auto-merge on.
 - **A merged branch** says "Merged automatically, for Dana", on its page and in the archived list once the archive
   policy has archived it, which by default is at once.
+- **While `main` requires the merge queue,** **Add to merge queue** takes the place of Merge and Merge when ready, and
+  the requirements panel shows the branch's place in the queue
+  ([the merge queue in the Console](merge-queue.md#the-console)).
 - **Figma first,** as every visual change: the frames are drawn in the design system's file before the Console changes
   ([design to code](design-system.md#screens)).
 
