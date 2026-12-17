@@ -123,8 +123,8 @@ nothing, and `main`'s newest commit always gets its images and its chart.
 
 ![Pipeline main publishes the images of main’s newest commit, tagged with its short SHA, then its chart, and saves its Go caches](repository/main.svg)
 
-The cache bucket is `arikkfir-cobranch-ci-cache`. The repository, the bucket and their grants are infra’s ([Artifact
-Registry](../../infra/terraform/gcp.md#artifact-registry), [buckets](../../infra/terraform/gcp.md#buckets));
+The cache bucket is `arikkfir-cobranch-ci-cache`. The repository, the bucket and their grants are `kfirs/infra`’s ([Artifact
+Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#artifact-registry), [buckets](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#buckets));
 ServiceAccount `ci-cobranch-release` and the branches it may run from are `kfirs/infra`’s ([CI
 tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)). A step of `warm` that fails costs later runs time, never `main` its
 images.
@@ -146,7 +146,7 @@ pruned.
 ![Pipeline preview publishes the images of every pull request’s head commit, for its preview](repository/preview.svg)
 
 Any branch may run as `ci-cobranch-preview`, which writes `cobranch-previews` alone, never `main`’s or the versions’
-repository. The repository is infra’s ([Artifact Registry](../../infra/terraform/gcp.md#artifact-registry)); the
+repository. The repository is `kfirs/infra`’s ([Artifact Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#artifact-registry)); the
 ServiceAccount is `kfirs/infra`’s ([CI tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)) and the preview itself delivery’s ([Cobranch’s
 previews](../../delivery/designs/cobranch-previews.md)).
 
@@ -173,7 +173,7 @@ helm install cobranch oci://me-west1-docker.pkg.dev/arikkfir/cobranch/charts/cob
 
 The tag’s rights are `kfirs/infra`’s: `ci-cobranch-release` admits `main` and `v*` tags ([CI
 tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)). The repository keeps every tagged version ([Artifact
-Registry](../../infra/terraform/gcp.md#artifact-registry)).
+Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#artifact-registry)).
 
 The images are `main`'s, retagged, so the binary reports the commit's short SHA, and `helm test` checks that every
 server answers with the same version rather than with the chart's. A tag runs `main`'s `.octomaton.yaml` and `.tekton/`,
@@ -184,7 +184,7 @@ and its steps run `main`'s scripts against the tagged commit's chart, so no tag 
 `Docs` composes `docs/cobranch/` with the other repositories' layers and fails on a broken link (the [docs site
 composition](../../hub/designs/docs-site-composition.md)). `Linear` and the AI review are tooling's: [check
 Linear](../../tooling/designs/linear-check.md) and the [pull request reviewer](../../tooling/designs/pr-reviewer.md).
-The ruleset is infra's [root github](../../infra/terraform/github.md).
+The ruleset is `kfirs/infra`'s [root github](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/github.md).
 
 **Three required checks admit a pull request to the merge queue**
 
