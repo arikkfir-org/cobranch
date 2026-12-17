@@ -2833,6 +2833,15 @@ type TaskSpend struct {
 	Ended bool `json:"ended"`
 }
 
+// One event of a task's stream (Subscription.taskTranscript).
+type TaskTranscriptEvent struct {
+	Kind TaskTranscriptEventKind `json:"kind"`
+	// The task as it stands, in STATE, or as it ended, in END.
+	Task *Task `json:"task,omitempty"`
+	// New entries of its transcript, in order, in ENTRIES.
+	Entries []*TranscriptEntry `json:"entries,omitempty"`
+}
+
 // A call of a task's model, as the model proxy of its pod reports it.
 type TaskUsageInput struct {
 	// The call's own ID, which a repeated report repeats, so that it counts once.
@@ -7076,6 +7085,64 @@ func (e *TaskState) UnmarshalJSON(b []byte) error {
 }
 
 func (e TaskState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What one event of a task's stream holds.
+type TaskTranscriptEventKind string
+
+const (
+	TaskTranscriptEventKindState   TaskTranscriptEventKind = "STATE"
+	TaskTranscriptEventKindEntries TaskTranscriptEventKind = "ENTRIES"
+	TaskTranscriptEventKindEnd     TaskTranscriptEventKind = "END"
+)
+
+var AllTaskTranscriptEventKind = []TaskTranscriptEventKind{
+	TaskTranscriptEventKindState,
+	TaskTranscriptEventKindEntries,
+	TaskTranscriptEventKindEnd,
+}
+
+func (e TaskTranscriptEventKind) IsValid() bool {
+	switch e {
+	case TaskTranscriptEventKindState, TaskTranscriptEventKindEntries, TaskTranscriptEventKindEnd:
+		return true
+	}
+	return false
+}
+
+func (e TaskTranscriptEventKind) String() string {
+	return string(e)
+}
+
+func (e *TaskTranscriptEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TaskTranscriptEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TaskTranscriptEventKind", str)
+	}
+	return nil
+}
+
+func (e TaskTranscriptEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TaskTranscriptEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TaskTranscriptEventKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

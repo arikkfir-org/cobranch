@@ -453,6 +453,32 @@ func (r *queryResolver) MyTask(ctx context.Context) (*MyTask, error) {
 	return my, nil
 }
 
+// TaskTranscript is the resolver for the taskTranscript field.
+func (r *subscriptionResolver) TaskTranscript(ctx context.Context, organizationID string, number int, after *int) (<-chan *TaskTranscriptEvent, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	orgID, err := parseID(ctx, organizationID, "organization")
+	if err != nil {
+		return nil, err
+	}
+	from := 0
+	if after != nil {
+		from = *after
+	}
+	streamCtx, closeStream, err := openStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	events, err := r.Agents.FollowTranscript(streamCtx, v.User, orgID, int64(number), from)
+	if err != nil {
+		closeStream()
+		return nil, fail(ctx, err, "task", "following the task")
+	}
+	return transcriptEvents(streamCtx, events, closeStream), nil
+}
+
 // Transcript is the resolver for the transcript field.
 func (r *taskResolver) Transcript(ctx context.Context, obj *Task, after *int, first *int) ([]*TranscriptEntry, error) {
 	v, err := viewer(ctx)

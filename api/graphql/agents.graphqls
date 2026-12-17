@@ -446,3 +446,33 @@ extend type Mutation {
   "Appends the next entry to the transcript of one of the organization's tasks; only the task's own token appends (FORBIDDEN otherwise), while the task hasn't ended (CONFLICT, task.ended). An entry already numbered seq answers unchanged, so a harness that repeats an append records it once; a number past the next is refused (BAD_USER_INPUT, transcript.seq_invalid). A state entry moves the task too: a running task to waiting and back, one that runs or waits to succeeded or failed; another move is refused (CONFLICT, task.transition_invalid)."
   appendTranscriptEntry(organizationID: ID!, number: Int!, input: TranscriptEntryInput!): TranscriptEntry!
 }
+
+extend type Subscription {
+  """
+  Streams one of the organization's tasks and its transcript while the task works; whoever reads the task may
+  subscribe. Event STATE holds the task: the subscription sends it at once, and again each time the task changes. Event
+  ENTRIES holds new entries of its transcript, in order. Only those who read the transcript get them, as for
+  Task.transcript: the task's own token, its assigner, a principal holding org.principals.manage, and whoever reads the
+  repository it names. Event END holds the task as it ended, and the subscription ends after it. A task that already
+  ended sends STATE, the entries numbered above after, and END at once. To carry on after an end that came too soon,
+  subscribe again after the number of the last entry you have. A caller holds 10 streams open at most (RATE_LIMITED,
+  log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  taskTranscript(organizationID: ID!, number: Int!, after: Int): TaskTranscriptEvent!
+}
+
+"One event of a task's stream (Subscription.taskTranscript)."
+type TaskTranscriptEvent {
+  kind: TaskTranscriptEventKind!
+  "The task as it stands, in STATE, or as it ended, in END."
+  task: Task
+  "New entries of its transcript, in order, in ENTRIES."
+  entries: [TranscriptEntry!]
+}
+
+"What one event of a task's stream holds."
+enum TaskTranscriptEventKind {
+  STATE
+  ENTRIES
+  END
+}
