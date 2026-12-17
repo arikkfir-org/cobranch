@@ -153,11 +153,12 @@ func (st *runLogStream) readRun(ctx context.Context) bool {
 	return !r.State.Active() || st.send(ctx, RunLogEvent{Kind: LogEventState, Run: r})
 }
 
-// watchPod starts to watch the run's pod once it runs, if the run has one. It reports false when the watch failed,
-// which it logs.
+// watchPod starts to watch the run's pod once it runs, if the run has one. A webhook's run has none, and nor has an
+// agent's: its task runs in a pod of the agent's. It reports false when the watch failed, which it logs.
 func (st *runLogStream) watchPod(ctx context.Context) bool {
 	pods := st.service.logs.live
-	if st.watching || pods == nil || st.run.State != jobs.StateRunning || st.run.Definition.Kind() == jobs.KindWebhook {
+	kind := st.run.Definition.Kind()
+	if st.watching || pods == nil || st.run.State != jobs.StateRunning || kind == jobs.KindWebhook || kind == jobs.KindAgent {
 		return true
 	}
 	steps, err := pods.WatchPod(ctx, st.run.OrgID, st.run.ID)

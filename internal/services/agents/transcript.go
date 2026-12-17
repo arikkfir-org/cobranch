@@ -223,11 +223,21 @@ func (s *Service) Transcript(ctx context.Context, v Viewer, orgID uuid.UUID, num
 	if err != nil {
 		return nil, recordFailure(span, "reading the transcript", err)
 	}
+	entries, err := s.entries(ctx, t, after, limit)
+	return entries, recordFailure(span, "reading the transcript", err)
+}
+
+// entries lists at most limit of task t's entries numbered above after, in order, with what they say in Markdown
+// rendered.
+func (s *Service) entries(ctx context.Context, t Task, after, limit int) ([]Entry, error) {
 	entries, err := s.store.Entries(ctx, t.ID, max(after, 0), limit)
 	if err != nil {
-		return nil, recordFailure(span, "reading the transcript", err)
+		return nil, fmt.Errorf("listing the entries: %w", err)
 	}
-	return entries, recordFailure(span, "rendering the transcript", s.renderEntries(ctx, t, entries))
+	if err := s.renderEntries(ctx, t, entries); err != nil {
+		return nil, fmt.Errorf("rendering the entries: %w", err)
+	}
+	return entries, nil
 }
 
 // Append records entry e of one of the organization's tasks, the next of its transcript, and answers it and whether

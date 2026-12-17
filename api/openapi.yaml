@@ -4904,6 +4904,59 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/tasks/{number}/transcript-stream:
+    get:
+      operationId: getTranscriptStream
+      summary: >-
+        Streams one of the organization's tasks and its transcript while the task works, as server-sent events. Whoever
+        reads the task may open it. Event `state` holds the task as getTask answers it: the stream sends it at once,
+        and again each time the task changes. Event `entries` holds new entries of the transcript, in order, as a
+        TranscriptEntries. Its ID is the number of its last entry. Only those who read the transcript get them, as for
+        listTranscript: the task's own token, its assigner, a principal holding org.principals.manage, and whoever
+        reads the repository it names. Event `end` holds the task as it ended, and the stream closes after it. A task
+        that already ended answers `state`, the entries after Last-Event-ID, and `end` at once. A comment every 15
+        seconds keeps the connection open. A stream lasts an hour at most, and ends at once when the server stops:
+        open it again with the last ID. A caller holds 10 streams open at most, past which it answers 429
+        (`log_stream.limit`).
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/taskNumber"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: >-
+            The ID of the last `entries` event the client received: the number of the last entry it has, as after is
+            for listTranscript. The stream sends the entries after it.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The task's events, until it ends.
+          headers:
+            Cache-Control:
+              description: no-store, so nothing keeps the stream.
+              required: true
+              schema:
+                type: string
+            X-Accel-Buffering:
+              description: no, so a proxy in front of the server passes each event on at once.
+              required: true
+              schema:
+                type: string
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/issues:
     get:
       operationId: listIssues
@@ -18100,6 +18153,15 @@ components:
         createdAt:
           type: string
           format: date-time
+    TranscriptEntries:
+      type: object
+      description: New entries of a task's transcript, in order, as getTranscriptStream sends them.
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TranscriptEntry"
     TranscriptEntryInput:
       type: object
       description: >-

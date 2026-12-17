@@ -1750,6 +1750,7 @@ type ComplexityRoot struct {
 		IssueChatUpdates    func(childComplexity int, organizationID string, number int, updatesCursor string) int
 		Organizations       func(childComplexity int) int
 		RunLog              func(childComplexity int, repositoryID string, number int, after *string) int
+		TaskTranscript      func(childComplexity int, organizationID string, number int, after *int) int
 	}
 
 	Tag struct {
@@ -1811,6 +1812,12 @@ type ComplexityRoot struct {
 		InputTokens      func(childComplexity int) int
 		OutputTokens     func(childComplexity int) int
 		SpentUsd         func(childComplexity int) int
+	}
+
+	TaskTranscriptEvent struct {
+		Entries func(childComplexity int) int
+		Kind    func(childComplexity int) int
+		Task    func(childComplexity int) int
 	}
 
 	TranscriptEntry struct {
@@ -2200,6 +2207,7 @@ type SecretResolver interface {
 }
 type SubscriptionResolver interface {
 	ChatUpdates(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, updatesCursor string) (<-chan *ChatUpdate, error)
+	TaskTranscript(ctx context.Context, organizationID string, number int, after *int) (<-chan *TaskTranscriptEvent, error)
 	IssueChatUpdates(ctx context.Context, organizationID string, number int, updatesCursor string) (<-chan *ChatUpdate, error)
 	ConversationUpdates(ctx context.Context, scope ConversationScope, updatesCursor string) (<-chan *ChatUpdate, error)
 	DeliveryLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *DeliveryLogEvent, error)
@@ -10747,6 +10755,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Subscription.RunLog(childComplexity, args["repositoryID"].(string), args["number"].(int), args["after"].(*string)), true
+	case "Subscription.taskTranscript":
+		if e.ComplexityRoot.Subscription.TaskTranscript == nil {
+			break
+		}
+
+		args, err := ec.field_Subscription_taskTranscript_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Subscription.TaskTranscript(childComplexity, args["organizationID"].(string), args["number"].(int), args["after"].(*int)), true
 
 	case "Tag.name":
 		if e.ComplexityRoot.Tag.Name == nil {
@@ -11033,6 +11052,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSpend.SpentUsd(childComplexity), true
+
+	case "TaskTranscriptEvent.entries":
+		if e.ComplexityRoot.TaskTranscriptEvent.Entries == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskTranscriptEvent.Entries(childComplexity), true
+	case "TaskTranscriptEvent.kind":
+		if e.ComplexityRoot.TaskTranscriptEvent.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskTranscriptEvent.Kind(childComplexity), true
+	case "TaskTranscriptEvent.task":
+		if e.ComplexityRoot.TaskTranscriptEvent.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskTranscriptEvent.Task(childComplexity), true
 
 	case "TranscriptEntry.body":
 		if e.ComplexityRoot.TranscriptEntry.Body == nil {
@@ -12095,6 +12133,36 @@ extend type Mutation {
   cancelTask(organizationID: ID!, number: Int!, expectedVersion: Int): Task!
   "Appends the next entry to the transcript of one of the organization's tasks; only the task's own token appends (FORBIDDEN otherwise), while the task hasn't ended (CONFLICT, task.ended). An entry already numbered seq answers unchanged, so a harness that repeats an append records it once; a number past the next is refused (BAD_USER_INPUT, transcript.seq_invalid). A state entry moves the task too: a running task to waiting and back, one that runs or waits to succeeded or failed; another move is refused (CONFLICT, task.transition_invalid)."
   appendTranscriptEntry(organizationID: ID!, number: Int!, input: TranscriptEntryInput!): TranscriptEntry!
+}
+
+extend type Subscription {
+  """
+  Streams one of the organization's tasks and its transcript while the task works; whoever reads the task may
+  subscribe. Event STATE holds the task: the subscription sends it at once, and again each time the task changes. Event
+  ENTRIES holds new entries of its transcript, in order. Only those who read the transcript get them, as for
+  Task.transcript: the task's own token, its assigner, a principal holding org.principals.manage, and whoever reads the
+  repository it names. Event END holds the task as it ended, and the subscription ends after it. A task that already
+  ended sends STATE, the entries numbered above after, and END at once. To carry on after an end that came too soon,
+  subscribe again after the number of the last entry you have. A caller holds 10 streams open at most (RATE_LIMITED,
+  log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  taskTranscript(organizationID: ID!, number: Int!, after: Int): TaskTranscriptEvent!
+}
+
+"One event of a task's stream (Subscription.taskTranscript)."
+type TaskTranscriptEvent {
+  kind: TaskTranscriptEventKind!
+  "The task as it stands, in STATE, or as it ended, in END."
+  task: Task
+  "New entries of its transcript, in order, in ENTRIES."
+  entries: [TranscriptEntry!]
+}
+
+"What one event of a task's stream holds."
+enum TaskTranscriptEventKind {
+  STATE
+  ENTRIES
+  END
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/artifacts.graphqls", Input: `# The documents, diagrams, reports and pages that agents write when asked: each the person's who asked for it, attached
@@ -19419,6 +19487,18 @@ func (ec *executionContext) childFields_TaskSpend(ctx context.Context, field gra
 	return nil, fmt.Errorf("no field named %q was found under type TaskSpend", field.Name)
 }
 
+func (ec *executionContext) childFields_TaskTranscriptEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_TaskTranscriptEvent_kind(ctx, field)
+	case "task":
+		return ec.fieldContext_TaskTranscriptEvent_task(ctx, field)
+	case "entries":
+		return ec.fieldContext_TaskTranscriptEvent_entries(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TaskTranscriptEvent", field.Name)
+}
+
 func (ec *executionContext) childFields_TranscriptEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "seq":
@@ -25107,6 +25187,36 @@ func (ec *executionContext) field_Subscription_runLog_args(ctx context.Context, 
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Subscription_taskTranscript_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -59173,6 +59283,50 @@ func (ec *executionContext) fieldContext_Subscription_chatUpdates(ctx context.Co
 	return fc, nil
 }
 
+func (ec *executionContext) _Subscription_taskTranscript(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+	return graphql.ResolveFieldStream(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Subscription_taskTranscript(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Subscription().TaskTranscript(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["after"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskTranscriptEvent) graphql.Marshaler {
+			return ec.marshalNTaskTranscriptEvent2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTaskTranscriptEvent(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Subscription_taskTranscript(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Subscription",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskTranscriptEvent(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Subscription_taskTranscript_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Subscription_issueChatUpdates(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
 	return graphql.ResolveFieldStream(
 		ctx,
@@ -60494,6 +60648,93 @@ func (ec *executionContext) _TaskSpend_ended(ctx context.Context, field graphql.
 }
 func (ec *executionContext) fieldContext_TaskSpend_ended(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSpend", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _TaskTranscriptEvent_kind(ctx context.Context, field graphql.CollectedField, obj *TaskTranscriptEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskTranscriptEvent_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v TaskTranscriptEventKind) graphql.Marshaler {
+			return ec.marshalNTaskTranscriptEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTaskTranscriptEventKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskTranscriptEvent_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskTranscriptEvent", field, false, false, "TaskTranscriptEventKind")
+}
+
+func (ec *executionContext) _TaskTranscriptEvent_task(ctx context.Context, field graphql.CollectedField, obj *TaskTranscriptEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskTranscriptEvent_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Task) graphql.Marshaler {
+			return ec.marshalOTask2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTask(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskTranscriptEvent_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskTranscriptEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Task(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TaskTranscriptEvent_entries(ctx context.Context, field graphql.CollectedField, obj *TaskTranscriptEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskTranscriptEvent_entries(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Entries, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*TranscriptEntry) graphql.Marshaler {
+			return ec.marshalOTranscriptEntry2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTranscriptEntryᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskTranscriptEvent_entries(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskTranscriptEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TranscriptEntry(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _TranscriptEntry_seq(ctx context.Context, field graphql.CollectedField, obj *TranscriptEntry) (ret graphql.Marshaler) {
@@ -77207,6 +77448,8 @@ func (ec *executionContext) _Subscription(ctx context.Context, sel ast.Selection
 	switch fields[0].Name {
 	case "chatUpdates":
 		return ec._Subscription_chatUpdates(ctx, fields[0])
+	case "taskTranscript":
+		return ec._Subscription_taskTranscript(ctx, fields[0])
 	case "issueChatUpdates":
 		return ec._Subscription_issueChatUpdates(ctx, fields[0])
 	case "conversationUpdates":
@@ -77574,6 +77817,49 @@ func (ec *executionContext) _TaskSpend(ctx context.Context, sel ast.SelectionSet
 		case "ended":
 			out.Values[i] = ec._TaskSpend_ended(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var taskTranscriptEventImplementors = []string{"TaskTranscriptEvent"}
+
+func (ec *executionContext) _TaskTranscriptEvent(ctx context.Context, sel ast.SelectionSet, obj *TaskTranscriptEvent) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, taskTranscriptEventImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TaskTranscriptEvent")
+		case "kind":
+			out.Values[i] = ec._TaskTranscriptEvent_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "task":
+			out.Values[i] = ec._TaskTranscriptEvent_task(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "entries":
+			out.Values[i] = ec._TaskTranscriptEvent_entries(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -81842,6 +82128,24 @@ func (ec *executionContext) marshalNTaskState2cobranchᚗdevᚋinternalᚋadapte
 	return v
 }
 
+func (ec *executionContext) marshalNTaskTranscriptEvent2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTaskTranscriptEvent(ctx context.Context, sel ast.SelectionSet, v *TaskTranscriptEvent) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TaskTranscriptEvent!")
+		return graphql.Null
+	}
+	return ec._TaskTranscriptEvent(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNTaskTranscriptEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTaskTranscriptEventKind(ctx context.Context, v any) (TaskTranscriptEventKind, error) {
+	var res TaskTranscriptEventKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNTaskTranscriptEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTaskTranscriptEventKind(ctx context.Context, sel ast.SelectionSet, v TaskTranscriptEventKind) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNTaskUsageInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTaskUsageInput(ctx context.Context, v any) (TaskUsageInput, error) {
 	res, err := ec.unmarshalInputTaskUsageInput(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -83677,6 +83981,25 @@ func (ec *executionContext) marshalOTime2ᚖtimeᚐTime(ctx context.Context, sel
 	_ = ctx
 	res := graphql.MarshalTime(*v)
 	return res
+}
+
+func (ec *executionContext) marshalOTranscriptEntry2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTranscriptEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []*TranscriptEntry) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTranscriptEntry2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTranscriptEntry(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalOTree2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTree(ctx context.Context, sel ast.SelectionSet, v *Tree) graphql.Marshaler {
