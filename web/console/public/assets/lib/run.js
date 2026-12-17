@@ -1,3 +1,4 @@
+import { activeTask } from "./agent.js";
 import { ansiLines, ansiReader } from "./ansi.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
@@ -36,8 +37,8 @@ const active = ["waiting", "queued", "running"];
 // job's definition.
 // A webhook's run shows where it posted; an agent's run, its task in place of steps and its transcript in place of a
 // log; and a run that hasn't started an Empty state. While it waits, is queued or runs, the page follows its stream:
-// its steps, and its logs' lines as they are written (followRun). An agent's run is read again every five seconds,
-// its task and transcript too while it runs. Either draws again once the run's state changes.
+// its steps, and its logs' lines as they are written (followRun). An agent's run follows its task's transcript stream
+// while the task works (followAgentRun). Either draws again once the run's state changes.
 export async function repositoryRun({ org, repo, path, at, rest, can, root, fail }) {
   const runPath = path + "/runs/" + encodeURIComponent(rest[0]);
   let r;
@@ -87,6 +88,15 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
     side.firstElementChild.replaceWith(stepLogHeader(path, view.r, picked, log, true));
     liveBody(picked, log);
   };
+  // refreshTask draws an agent's run's line and its Task card again in place, and its transcript, from view.task as its
+  // stream leaves it. The transcript adds its new steps in place itself.
+  const refreshTask = () => {
+    drawMeta();
+    const columns = body.querySelector(".run-columns");
+    if (!columns || !view.task) return;
+    columns.firstElementChild.replaceWith(taskCard(view, select));
+    if (columns.lastElementChild === view.task.transcript.el) view.task.transcript.redraw(view.task.t);
+  };
   // select shows a step's log, or the definition (step null), and names it in the address, so a reload or a link keeps it.
   const select = (step) => {
     history.replaceState(history.state, "", location.pathname + (step === null ? "?definition" : step ? "?step=" + encodeURIComponent(step) : ""));
@@ -100,7 +110,7 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
       statusBadge(r), h("div", { class: "run-actions" }, runActions(path, at, r, can, fail), downloadable ? downloadButton(runPath, r, fail) : null)),
     meta);
   if (streamed) await followRun(runPath, view, refresh);
-  else if (active.includes(r.state)) followAgentRun(org, runPath, view, header, draw);
+  else if (active.includes(r.state)) followAgentRun(runPath, view, refreshTask);
   return [h("div", { class: "run-page" }, header, body)];
 }
 
@@ -228,14 +238,8 @@ function agentBody(org, view, select) {
   const { r, task } = view;
   if (!task) return [noTask(r)];
   const { t, transcript } = task;
-  const picked = !new URLSearchParams(location.search).has("definition");
-  const row = stepRow({ name: t.agent.displayName + " #" + t.number, state: taskSteps[t.state] || "waiting", startedAt: t.startedAt, endedAt: t.endedAt, reason: "" }, picked, () => select(""));
-  row.href = "?";
-  const rows = [row, h("a", { class: "step-row step-row-quiet", href: "?definition", "aria-current": String(!picked),
-    onclick: (e) => { e.preventDefault(); select(null); } }, icon("file-code"), h("span", { class: "step-row-name" }, "Definition"))];
-  const card = h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Task"),
-    t.startedAt ? h("span", { class: "card-meta" }, duration(t)) : null), h("nav", { "aria-label": "Task" }, rows));
-  if (!picked) return [h("div", { class: "run-columns" }, card, definition(r))];
+  const card = taskCard(view, select);
+  if (new URLSearchParams(location.search).has("definition")) return [h("div", { class: "run-columns" }, card, definition(r))];
   transcript.redraw(t);
   const head = transcript.el.querySelector(".card-header");
   if (!head.querySelector("[data-open-task]")) {
@@ -243,6 +247,18 @@ function agentBody(org, view, select) {
     head.append(h("span", { "data-open-task": "" }, h("a", { class: "btn btn-ghost btn-sm", href: base + org.slug + "/agents/" + t.agent.id + "/tasks/" + t.number, "data-nav": "" }, "Open task")));
   }
   return [h("div", { class: "run-columns" }, card, transcript.el)];
+}
+
+// taskCard is an agent's run's Task card: its task's row, selected while the page shows the transcript, and Definition.
+function taskCard(view, select) {
+  const { t } = view.task;
+  const picked = !new URLSearchParams(location.search).has("definition");
+  const row = stepRow({ name: t.agent.displayName + " #" + t.number, state: taskSteps[t.state] || "waiting", startedAt: t.startedAt, endedAt: t.endedAt, reason: "" }, picked, () => select(""));
+  row.href = "?";
+  const rows = [row, h("a", { class: "step-row step-row-quiet", href: "?definition", "aria-current": String(!picked),
+    onclick: (e) => { e.preventDefault(); select(null); } }, icon("file-code"), h("span", { class: "step-row-name" }, "Definition"))];
+  return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Task"),
+    t.startedAt ? h("span", { class: "card-meta" }, duration(t)) : null), h("nav", { "aria-label": "Task" }, rows));
 }
 
 // noTask is the Empty state of an agent's run with no task to show: it waits for a member or the controller, it ended
@@ -451,37 +467,29 @@ function followRun(runPath, view, refresh) {
   return Promise.race([drawable, new Promise((resolve) => setTimeout(resolve, 1500))]);
 }
 
-// followAgentRun reads an agent's run that hasn't ended again every five seconds while its page shows: the page draws
-// again whole once its state changes, and while it runs, its task and transcript draw again from what it reads.
-function followAgentRun(org, runPath, view, header, draw) {
+// followAgentRun follows an agent's run that hasn't ended while its page shows. While the run's task works, it follows
+// the task's transcript stream (lib/task.js): the Task card draws again in place each time the task changes, and the
+// transcript adds each new step. Before the task starts and after it ends, it follows the run's own stream, which sends
+// only the run's state, since an agent's run has no pod. The page draws again whole once the run's state changes or
+// the run ends. The run's line and the Task card also draw again every five seconds for their durations, without a
+// read.
+function followAgentRun(runPath, view, refreshTask) {
   const stop = new AbortController();
   follows(stop, "own");
-  (async () => {
-    while (!stop.signal.aborted) {
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-      if (stop.signal.aborted || !header.isConnected) return;
-      try {
-        const now = await api("GET", runPath, undefined, {}, stop.signal);
-        if (now.state !== view.r.state) return void render();
-        if (now.state !== "running") continue;
-        await followTask(org, now, view, stop.signal);
-        if (!header.isConnected) return;
-        draw();
-      } catch {
-        if (stop.signal.aborted) return;
-        // A read that fails leaves the page as it was, and the next one tries again.
-      }
-    }
-  })();
-}
-
-// followTask reads an agent's run's task again, and the steps its transcript recorded since, into view; it reads the
-// whole of a task the page didn't show yet, as one the run started since the page drew.
-async function followTask(org, r, view, signal) {
-  view.r = r;
-  if (!view.task) return void (view.task = await runTask(org, r));
-  view.task.t = await api("GET", view.task.path, undefined, {}, signal);
-  await view.task.transcript.read(view.task.path);
+  const ticks = setInterval(() => { if (!document.hidden) refreshTask(); }, 5000);
+  stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
+  const followTask = view.task && activeTask(view.task.t)
+    ? view.task.transcript.follow(view.task.path, (t) => { view.task.t = t; refreshTask(); }, stop.signal)
+      .catch(() => {}) // the API refused the stream for good, as for a task the viewer may no longer see: the run's own stream is left
+    : Promise.resolve();
+  followTask.then(() => {
+    if (stop.signal.aborted) return;
+    return followStream(runPath + "/log-stream", (kind, data) => {
+      if (kind !== "end" && (kind !== "state" || data.state === view.r.state)) return false;
+      render();
+      return true;
+    }, stop.signal);
+  }).catch(() => {}); // the API refused the stream for good, as for a run the viewer may no longer read: the page stays as it was
 }
 
 // jobYAML is a job's definition as /cobranch.yaml declares it, a line each, under its name: its triggers, timeout,

@@ -139,9 +139,18 @@ A visitor’s delivery stream carries the delivery’s state alone, as a visitor
 ## Agents' runs
 
 An agent's run has no log to follow. Its page shows the task's transcript, which the task runner records in PostgreSQL.
-Its stream sends each transcript entry as it is recorded, with the entry's number as the `id`. A migration adds the
-`notify_changes` trigger to `agent_task_entries`, which doesn't notify today, so a new entry wakes the stream. The run
-page of an agent run and the task page both use it, and their 5-second reads go away.
+The task's stream sends the task (`state`) when it opens and each time it changes. It sends each transcript entry as it
+is recorded (`entries`), and `end` once the task ended. An `entries` event's `id` is the number of its last entry. A
+migration adds the `notify_changes` trigger to `agent_task_entries`, which doesn't notify today, so a new entry wakes the
+stream. The run page of an agent run and the task page both use it, and their 5-second reads go away.
+
+- **Who gets what.** Whoever reads the task may open its stream. Only who reads its transcript gets its entries. The
+  others get `state` and `end` alone, as a delivery's visitors do.
+- **Steps are added in place.** The page adds each new step to the end of the transcript. It draws a step again only
+  when the step changes, as a tool's call once it answers.
+- **Before and after the task.** An agent's run starts its task as it starts, and ends a moment after its task ends.
+  Before the task starts and once it ended, the run page follows the run's own stream. For an agent's run, that stream
+  sends only `state` and `end`, since the run has no pod.
 
 ## APIs
 

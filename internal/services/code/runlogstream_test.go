@@ -162,13 +162,13 @@ func (s *runStream) next() string {
 	}
 }
 
-// runStreamCase is a case of TestFollowRunLog: a run in state, a webhook's or a script's, whose stream opens after the
-// lines that after counts, and goes through steps. It follows the logs wantFollows names, and watches the pod
+// runStreamCase is a case of TestFollowRunLog: a run in state, of a job of kind (a script's unless it says), whose
+// stream opens after the lines that after counts, and goes through steps. It follows the logs wantFollows names, and watches the pod
 // wantWatches times.
 type runStreamCase struct {
 	name        string
 	state       jobs.State
-	webhook     bool
+	kind        jobs.Kind
 	after       code.LineCounts
 	steps       []streamStep
 	wantFollows []string
@@ -179,7 +179,7 @@ func TestFollowRunLog(t *testing.T) {
 	for _, tt := range runStreamCases() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			s := openRunStream(t, tt.state, tt.webhook, tt.after)
+			s := openRunStream(t, tt.state, tt.kind, tt.after)
 			for _, step := range tt.steps {
 				if step.do != nil {
 					step.do(s)
@@ -230,8 +230,10 @@ func runStreamCases() []runStreamCase {
 			steps: []streamStep{sends("state queued"), runIs(jobs.StateRunning), sends("state running"),
 				podIs("main:waiting"), sends("steps main:waiting")},
 			wantWatches: 1},
-		{name: "a webhook's run has no pod", state: jobs.StateRunning, webhook: true,
+		{name: "a webhook's run has no pod", state: jobs.StateRunning, kind: jobs.KindWebhook,
 			steps: []streamStep{sends("state running"), runIs(jobs.StateFailed), sends("end failed"), sends("closed")}},
+		{name: "an agent's run has no pod", state: jobs.StateRunning, kind: jobs.KindAgent,
+			steps: []streamStep{sends("state running"), runIs(jobs.StateSucceeded), sends("end succeeded"), sends("closed")}},
 		{name: "a run that is gone ends the stream", state: jobs.StateRunning,
 			steps: []streamStep{sends("state running"), {do: func(s *runStream) {
 				s.f.store.RunList[s.f.repo] = nil
@@ -241,13 +243,17 @@ func runStreamCases() []runStreamCase {
 	}
 }
 
-// openRunStream adds a run in state, a webhook's or a script's, and opens its stream after the lines that after counts.
-func openRunStream(t *testing.T, state jobs.State, webhook bool, after code.LineCounts) *runStream {
+// openRunStream adds a run in state, of a job of kind (a script's unless it says), and opens its stream after the lines
+// that after counts.
+func openRunStream(t *testing.T, state jobs.State, kind jobs.Kind, after code.LineCounts) *runStream {
 	t.Helper()
 	f := newFixture()
 	run := code.Run{State: state, OrgID: uuid.New(), Definition: jobs.Job{Script: "make"}}
-	if webhook {
+	switch kind {
+	case jobs.KindWebhook:
 		run.Definition = jobs.Job{Webhook: &jobs.Webhook{URL: "https://hooks.example.com"}}
+	case jobs.KindAgent:
+		run.Definition = jobs.Job{Agent: &jobs.Agent{Name: "scout"}}
 	}
 	if state != jobs.StateQueued {
 		started := now
