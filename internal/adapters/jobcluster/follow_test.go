@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -19,6 +20,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 
+	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/jobs"
 )
 
@@ -284,5 +286,48 @@ func TestWatchPodWatchesAgain(t *testing.T) {
 	mu.Unlock()
 	if got, ok := next(t, steps); !ok || stepStates(got) != "main:running" {
 		t.Errorf("WatchPod() sent %q, %v after its watch ended, want main running, which it lists again", stepStates(got), ok)
+	}
+}
+
+// TestFollowRender follows the pod of a delivery's root, by the root's ID: its masked values from its own Secret, its
+// log without times, and its containers as steps. A run's pod beside it is left alone.
+func TestFollowRender(t *testing.T) {
+	ctx := t.Context()
+	root := uuid.MustParse("0193a8c0-0000-7000-8000-0000000000df")
+	client := fake.NewClientset()
+	c := New(client, config())
+	if err := c.StartRender(ctx, deliverer.Render{ID: root, OrgID: org, Args: []string{"render"}, Checkout: true,
+		Env: map[string]string{"COBRANCH_TOKEN": "cbd_token"}, MaskedValues: []string{"cbd_token"}, Timeout: time.Minute}); err != nil {
+		t.Fatalf("StartRender() = %v", err)
+	}
+	var asked *corev1.PodLogOptions
+	c.logStream = func(_ context.Context, namespace, name string, opts *corev1.PodLogOptions) (io.ReadCloser, error) {
+		if namespace != ns || name != "render-"+root.String() {
+			t.Errorf("opened %s/%s's log, want the root's pod's", namespace, name)
+		}
+		asked = opts
+		return io.NopCloser(strings.NewReader("token cbd_token\nplan: 1 to add")), nil
+	}
+	masked, err := c.RenderMasked(ctx, org, root)
+	if err != nil || !slices.Equal(masked, []string{"cbd_token"}) {
+		t.Fatalf("RenderMasked() = %v, %v, want the root's own", masked, err)
+	}
+	lines, err := c.FollowRenderLog(ctx, org, root, "render", masked, 0, 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []jobs.LogLine{{Text: "token ***"}, {Text: "plan: 1 to add"}}
+	if got := received(t, lines); !slices.Equal(got, want) {
+		t.Errorf("FollowRenderLog() sent %v, want %v", got, want)
+	}
+	if asked == nil || asked.Container != "render" || !asked.Follow || asked.Timestamps {
+		t.Errorf("FollowRenderLog() asked for %+v, want render's log, followed, without times", asked)
+	}
+	steps, err := c.WatchRenderPod(ctx, org, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := next(t, steps); !ok || stepStates(got) != "cobranch-checkout:waiting,render:waiting" {
+		t.Errorf("WatchRenderPod() sent %q, %v, want the root's containers", stepStates(got), ok)
 	}
 }

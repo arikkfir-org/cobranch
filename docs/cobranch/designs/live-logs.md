@@ -131,7 +131,11 @@ notifications that the Console's live lists use.
 A visitor’s delivery stream carries the delivery’s state alone, as a visitor reads no roots and no logs today.
 
 - **`GET /v1/orgs/{org}/repos/{repo}/deliveries/{number}/log-stream`**, with `roots` events in place of `steps`. Each
-  `lines` event names its root and its container.
+  `lines` event names its root and its container. Its `id` names each log by root and container, such as
+  `network/terraform:120`.
+- **An ended root sends what was kept.** A root's pod is deleted once the root ends. So once a root has ended, the
+  stream sends the lines the controller kept of each of its logs that the stream did not follow, after the lines the
+  client already has. A root that ended before the page opened shows its logs this way.
 - **`delivery_roots` notifies.** A migration adds the `notify_changes` trigger to `delivery_roots`, naming its
   organization and repository. Today only `deliveries` notifies.
 - **Visitors** get `state` and `end` alone, since a visitor reads no roots and no logs today.

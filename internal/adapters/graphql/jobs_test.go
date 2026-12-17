@@ -265,33 +265,50 @@ func TestRunLogSubscription(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrgFixture()
-			handler := NewHandler("v1", "https://console.example.com", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets,
-				f.mirrors, f.publication, f.artifacts, f.overview)
-			if tt.noStreams {
-				handler = server.LimitStreams(server.NewStreamLimits(0), handler)
-			}
-			srv := httptest.NewServer(as(tt.viewer(f), handler))
-			defer srv.Close()
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-			defer cancel()
-			conn, err := dialWS(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "https://console.example.com")
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() { _ = conn.CloseNow() }() // the test is done with it
-			c := &wsClient{t: t, ctx: ctx, conn: conn}
-			after := ""
-			if tt.after != "" {
-				after = `, after: "` + tt.after + `"`
-			}
-			c.subscribe(`subscription { runLog(repositoryID: "` + f.website.ID.String() + `", number: ` + strconv.Itoa(tt.number) + after +
+			c := openSubscription(t, f, tt.viewer(f), tt.noStreams)
+			c.subscribe(`subscription { runLog(repositoryID: "` + f.website.ID.String() + `", number: ` + strconv.Itoa(tt.number) + afterCursor(tt.after) +
 				`) { kind cursor run { number state } steps { name } lines { container fromLine lines } } }`)
-			for _, want := range tt.want {
-				m := c.read()
-				if got := strings.TrimSpace(m.Type + " " + string(m.Payload)); !strings.Contains(got, want) {
-					t.Fatalf("message = %s, want %s", got, want)
-				}
-			}
+			c.expect(tt.want)
 		})
+	}
+}
+
+// openSubscription connects a WebSocket client to the GraphQL handler of f, as viewer. With noStreams, every caller
+// may hold no streams at all. The test closes the connection once it ends.
+func openSubscription(t *testing.T, f *orgFixture, viewer *auth.Authentication, noStreams bool) *wsClient {
+	t.Helper()
+	handler := NewHandler("v1", "https://console.example.com", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets,
+		f.mirrors, f.publication, f.artifacts, f.overview)
+	if noStreams {
+		handler = server.LimitStreams(server.NewStreamLimits(0), handler)
+	}
+	srv := httptest.NewServer(as(viewer, handler))
+	t.Cleanup(srv.Close)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	conn, err := dialWS(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "https://console.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.CloseNow() }) // the test is done with it
+	return &wsClient{t: t, ctx: ctx, conn: conn}
+}
+
+// afterCursor is the argument that subscribes after cursor, or none for no cursor.
+func afterCursor(cursor string) string {
+	if cursor == "" {
+		return ""
+	}
+	return `, after: "` + cursor + `"`
+}
+
+// expect reads one message for each of want and fails the test unless its type and payload hold that part.
+func (c *wsClient) expect(want []string) {
+	c.t.Helper()
+	for _, w := range want {
+		m := c.read()
+		if got := strings.TrimSpace(m.Type + " " + string(m.Payload)); !strings.Contains(got, w) {
+			c.t.Fatalf("message = %s, want %s", got, w)
+		}
 	}
 }

@@ -18,6 +18,7 @@ var exemptOperations = map[string]string{
 	"deleteMySSHKey":              "only a session deletes an SSH key",
 	"getDeletedBranch":            "deprecated: get_archived_branch reads an archived branch by its ID, which list_archived_branches finds by name",
 	"getDeliveryIDToken":          "a delivery asks it with its own token",
+	"getDeliveryLogStream":        "a stream stays open while a delivery runs, and a tool answers once: read_delivery_log reads a log by lines",
 	"getIssuerDiscovery":          "clouds read an organization's ID token issuer, signed in as nobody",
 	"getIssuerKeys":               "clouds read an organization's ID token issuer, signed in as nobody",
 	"getMyTask":                   "an agent's harness asks it with its task's token",

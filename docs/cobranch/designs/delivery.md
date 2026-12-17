@@ -747,6 +747,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `GET /targets` | `Repository.deliveryTargets` | `repo.read` |
 | `GET /deliveries/{n}`, `/manifests` | `Repository.delivery`, `Delivery.manifests` | `repo.read` |
 | `GET /deliveries/{n}/roots`, `/logs`, `/logs/{root}/{container}` | `Repository.deliveryRoots`, `Repository.deliveryLogs` | `repo.read`; a visitor reads none |
+| `GET /deliveries/{n}/log-stream` | `Subscription.deliveryLog` | `repo.read`; a visitor gets the delivery's state and end alone ([live logs](live-logs.md#deliveries)) |
 | `POST /environments/{id}/redeliver`, `/pause`, `/resume` | `redeliver`, `pauseEnvironment`, `resumeEnvironment` | `delivery.run` |
 | `POST /deliveries/{n}/start` | `startDelivery` | `delivery.run` |
 | `POST /deliveries/{n}/manifests` | None | The delivery's own `cbd_…` token, while it renders |
@@ -778,6 +779,9 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   would change, or, while Helm is at work and when it ended without a report, why there is nothing yet. A root's log is read
   from its pod while it runs and from the object store once it ended, and drawn as a run's log is: its colours and
   emphasis as its escape sequences say, which Raw keeps as written.
+  Until the delivery ends, the page holds its stream open ([live logs](live-logs.md#deliveries)).
+  A root's state changes in place, and each new line of a root's log is added to its card within a second.
+  A root that ended shows the lines kept of its logs. The page draws again whole once the delivery's state changes.
   Members read roots and logs; a visitor reads neither.
 - **The Delivery tab** lists the repository's environments, each with its branch, URL and newest delivery, whose number opens
   its page, and the targets `main`'s file declares. A branch's header opens its environment's URL when exactly one of its environments

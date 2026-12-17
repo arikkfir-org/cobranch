@@ -274,6 +274,28 @@ func (r *repositoryResolver) DeliveryTargets(ctx context.Context, obj *Repositor
 	return mapAll(list, deliveryTarget), nil
 }
 
+// DeliveryLog is the resolver for the deliveryLog field.
+func (r *subscriptionResolver) DeliveryLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *DeliveryLogEvent, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := streamCursor(ctx, after)
+	if err != nil {
+		return nil, err
+	}
+	streamCtx, closeStream, err := openStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	events, err := r.Code.FollowDeliveryLog(streamCtx, v, repoID, int64(number), counts)
+	if err != nil {
+		closeStream()
+		return nil, fail(ctx, err, "delivery", "following the delivery")
+	}
+	return shownEvents(streamCtx, events, closeStream, deliveryLogEvent, "delivery"), nil
+}
+
 // Environment returns EnvironmentResolver implementation.
 func (r *Resolver) Environment() EnvironmentResolver { return &environmentResolver{r} }
 

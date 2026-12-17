@@ -235,17 +235,17 @@ func openStream(ctx context.Context) (context.Context, func(), error) {
 	}, nil
 }
 
-// runLogEvents sends each of a run's stream's events as the API shows it, until the events end or ctx ends, and then
-// closes the stream. An event it can't show ends the stream, and it logs it.
-func runLogEvents(ctx context.Context, events <-chan code.RunLogEvent, closeStream func()) <-chan *RunLogEvent {
-	out := make(chan *RunLogEvent)
+// shownEvents sends each of a stream's events as show shows it, until the events end or ctx ends, and then closes the
+// stream. An event it can't show ends the stream, and it logs it, naming what the stream follows.
+func shownEvents[E, S any](ctx context.Context, events <-chan E, closeStream func(), show func(E) (S, error), followed string) <-chan S {
+	out := make(chan S)
 	go func() {
 		defer close(out)
 		defer closeStream()
 		for e := range events {
-			shown, err := runLogEvent(e)
+			shown, err := show(e)
 			if err != nil {
-				slog.ErrorContext(ctx, "Showing a run's stream's event failed", "error", err)
+				slog.ErrorContext(ctx, "Showing a stream's event failed", "error", err, "followed", followed)
 				return
 			}
 			select {
@@ -256,6 +256,20 @@ func runLogEvents(ctx context.Context, events <-chan code.RunLogEvent, closeStre
 		}
 	}()
 	return out
+}
+
+// streamCursor reads the cursor a subscription carries on after: the lines a client has of each log. Without one, it
+// has none. A cursor no stream sends refuses the subscription with BAD_USER_INPUT.
+func streamCursor(ctx context.Context, after *string) (code.LineCounts, error) {
+	var cursor string
+	if after != nil {
+		cursor = *after
+	}
+	counts, err := code.ParseLineCounts(cursor)
+	if err != nil {
+		return nil, refuse(ctx, badUserInput, "cursor.invalid", "subscribe after the cursor of the last LINES event")
+	}
+	return counts, nil
 }
 
 // runLogEvent is one event of a run's stream as the API shows it.

@@ -2,12 +2,15 @@ package rest
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // withRoots has production's delivery #1, which withEnvironments adds, be a dry one of two roots that ended: Terraform
@@ -152,4 +155,57 @@ func TestDryRunAPI(t *testing.T) {
 				}
 			}},
 	})
+}
+
+func TestDeliveryLogStreamAPI(t *testing.T) {
+	stream := deliveriesPath + "/1/log-stream"
+	runOrgCases(t, []orgCase{
+		{name: "an ended delivery's state, then its end", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(stream), wantStatus: 200,
+			wantHeader: http.Header{"Content-Type": {"text/event-stream"}, "Cache-Control": {"no-store"}, "X-Accel-Buffering": {"no"}},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				events := strings.Split(strings.TrimSuffix(string(body), "\n\n"), "\n\n")
+				if len(events) != 2 || !strings.HasPrefix(events[0], "event: state\ndata: {") || !strings.HasPrefix(events[1], "event: end\ndata: {") ||
+					!strings.Contains(events[1], `"number":1,`) || !strings.Contains(events[1], `"state":"succeeded"`) {
+					t.Errorf("stream = %q, want the delivery's state, then its end", body)
+				}
+			}},
+		{name: "after the lines a client has", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(stream),
+			header: http.Header{"Last-Event-Id": {"network/cobranch-checkout:1,network/terraform:2"}}, wantStatus: 200},
+		{name: "after an ID the stream never sends", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(stream),
+			header: http.Header{"Last-Event-Id": {"network/terraform"}}, wantStatus: 400, wantCode: "cursor.invalid"},
+		{name: "past the caller's limit of streams", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(stream),
+			before: func(f *orgFixture) { f.streamLimits = server.NewStreamLimits(0) }, wantStatus: 429, wantCode: "log_stream.limit"},
+		{name: "a delivery that isn't there", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/9/log-stream"),
+			wantStatus: 404, wantCode: "delivery.not_found"},
+		{name: "someone who can't read it", viewer: withRoots(nia), method: http.MethodGet, path: fixed(stream), wantStatus: 404},
+		{name: "anonymous, who visits a private repository", viewer: withRoots(nil), method: http.MethodGet, path: fixed(stream), wantStatus: 404,
+			wantCode: "repository.not_found"},
+	})
+}
+
+func TestDeliveryLogEvent(t *testing.T) {
+	tests := []struct {
+		name      string
+		event     code.DeliveryLogEvent
+		wantFrame string
+		wantErr   bool
+	}{
+		{name: "a root's log's new lines, with the counts sent as its ID", event: code.DeliveryLogEvent{Kind: code.LogEventLines,
+			Lines: code.LogLines{Root: "network", Container: "terraform", FromLine: 4, Lines: []jobs.LogLine{{Text: "Plan: 1 to add"}, {Text: "ok \xff"}}},
+			Sent:  code.LineCounts{"network/terraform": 5, "network/cobranch-checkout": 2}},
+			wantFrame: "event: lines\nid: network/cobranch-checkout:2,network/terraform:5\n" +
+				`data: {"container":"terraform","fromLine":4,"lines":["Plan: 1 to add","ok �"],"root":"network"}` + "\n\n"},
+		{name: "the delivery's roots", event: code.DeliveryLogEvent{Kind: code.LogEventRoots,
+			Roots: []code.DeliveryRoot{{Name: "network", Kind: code.RootTerraform, State: code.RootRunning}}},
+			wantFrame: "event: roots\n" + `data: {"roots":[{"dependsOn":[],"kind":"terraform","name":"network","reason":"","state":"running"}]}` + "\n\n"},
+		{name: "an event a delivery's stream doesn't have", event: code.DeliveryLogEvent{Kind: code.LogEventSteps}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frame, err := frameOf(tt.event, deliveryLogEvent)
+			if (err != nil) != tt.wantErr || string(frame) != tt.wantFrame {
+				t.Errorf("frame = %q, %v, want %q, error %t", frame, err, tt.wantFrame, tt.wantErr)
+			}
+		})
+	}
 }

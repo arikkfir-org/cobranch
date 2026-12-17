@@ -40,7 +40,8 @@ var outsidersReach = []string{"requestToJoin"}
 // their address's costly reads besides its requests (server.CostlyReads): diffs, a Markdown file's rendered change,
 // blame, a tree's last commits and runs' and deliveries' logs.
 var costlyReads = []string{"getBranchDiff", "getBranchDiffCounts", "getArchivedBranchDiff", "getArchivedBranchDiffCounts", "getCommitDiff",
-	"getMarkdownDiff", "getBlame", "getTreeCommits", "getRunLogs", "getRunLog", "getRunLogStream", "getDeliveryLogs", "getDeliveryLog"}
+	"getMarkdownDiff", "getBlame", "getTreeCommits", "getRunLogs", "getRunLog", "getRunLogStream", "getDeliveryLogs", "getDeliveryLog",
+	"getDeliveryLogStream"}
 
 // operationAdmissions is what each operation of api/openapi.yaml admits (readAdmissions), read once: every handler
 // the server builds holds its operations to the same document, which takes a tenth of a second to decode.

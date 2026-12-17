@@ -307,6 +307,53 @@ type DeliveryLog {
   live: Boolean!
 }
 
+extend type Subscription {
+  """
+  Streams one of the repository's deliveries while it runs; takes repo.read. Event STATE holds the delivery: the
+  subscription sends it at once, and again each time the delivery changes. Event ROOTS holds the delivery's roots, as
+  Repository.deliveryRoots answers them: at once, and again each time a root changes. Event LINES holds new lines of
+  one log of one root, at most every tenth of a second for each log, with a cursor that counts the lines sent of each
+  log. A root that ended before the stream followed it sends the lines kept of its logs, past the cursor. Event END
+  holds the delivery as it ended, and the subscription ends after it. A delivery that already ended sends STATE and END
+  at once: read its logs with Repository.deliveryLogs. A visitor gets STATE and END alone. To carry on after an end
+  that came too soon, subscribe again after the last LINES event's cursor: the lines it counts are skipped. A caller
+  holds 10 streams open at most (RATE_LIMITED, log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  deliveryLog(repositoryID: ID!, number: Int!, after: String): DeliveryLogEvent! @visitor
+}
+
+"One event of a delivery's stream (Subscription.deliveryLog)."
+type DeliveryLogEvent {
+  kind: DeliveryLogEventKind!
+  "The delivery as it stands, in STATE, or as it ended, in END."
+  delivery: Delivery
+  "The delivery's roots, in ROOTS."
+  roots: [DeliveryRoot!]
+  "New lines of one log of one of the delivery's roots, in LINES."
+  lines: DeliveryLogLines
+  "In LINES: the lines sent of each log, this event's included, such as network/cobranch-checkout:14,network/terraform:120."
+  cursor: String
+}
+
+"What one event of a delivery's stream holds."
+enum DeliveryLogEventKind {
+  STATE
+  ROOTS
+  LINES
+  END
+}
+
+"New lines of one log of a delivery's root, with the values the delivery masks hidden."
+type DeliveryLogLines {
+  "The root's name."
+  root: String!
+  container: String!
+  "The number of the first of lines in the log, counted from 1."
+  fromLine: Int!
+  "The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced."
+  lines: [String!]!
+}
+
 "What a delivery does."
 enum DeliveryKind {
   "Render a commit and apply it."

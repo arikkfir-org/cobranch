@@ -50,11 +50,22 @@ type podsGetter interface {
 }
 
 // Masked reads the values the run's logs hide, from its Secret. It answers none once the Secret is gone (code.LiveLogs).
-func (c *Cluster) Masked(ctx context.Context, orgID, runID uuid.UUID) (_ []string, err error) {
-	ctx, span := tracer.Start(ctx, "jobcluster.Cluster.Masked", runs.attrs(orgID, runID))
+func (c *Cluster) Masked(ctx context.Context, orgID, runID uuid.UUID) ([]string, error) {
+	return c.masked(ctx, orgID, runs, runID)
+}
+
+// RenderMasked reads the values the logs of a delivery's root hide, from its pod's Secret, by the root's ID. It answers
+// none once the Secret is gone (code.LiveRootLogs).
+func (c *Cluster) RenderMasked(ctx context.Context, orgID, rootID uuid.UUID) ([]string, error) {
+	return c.masked(ctx, orgID, renders, rootID)
+}
+
+// masked reads the values the logs of the workload's pod of id hide, from the pod's Secret.
+func (c *Cluster) masked(ctx context.Context, orgID uuid.UUID, w workload, id uuid.UUID) (_ []string, err error) {
+	ctx, span := tracer.Start(ctx, "jobcluster.Cluster.Masked", w.attrs(orgID, id))
 	defer span.End()
 	defer func() { record(span, err) }()
-	return c.maskedValues(ctx, c.namespace(orgID), runs.name(runID))
+	return c.maskedValues(ctx, c.namespace(orgID), w.name(id))
 }
 
 // FollowLog sends the lines of one container of the run's pod (code.LiveLogs). It skips the first skip lines. Each line
@@ -69,6 +80,18 @@ func (c *Cluster) FollowLog(ctx context.Context, orgID, runID uuid.UUID, contain
 // deleted or ctx ends.
 func (c *Cluster) WatchPod(ctx context.Context, orgID, runID uuid.UUID) (<-chan []jobs.Step, error) {
 	return c.watchPod(ctx, orgID, runs, runID)
+}
+
+// FollowRenderLog sends the lines of one container of the pod of a delivery's root, by the root's ID, as FollowLog does
+// a run's, but without their times (code.LiveRootLogs).
+func (c *Cluster) FollowRenderLog(ctx context.Context, orgID, rootID uuid.UUID, container string, masked []string, skip int, limit int64) (<-chan jobs.LogLine, error) {
+	return c.followLog(ctx, orgID, renders, rootID, container, logRead{masked: masked, skip: skip, limit: limit})
+}
+
+// WatchRenderPod sends the containers of the pod of a delivery's root as steps, by the root's ID, as WatchPod does a
+// run's (code.LiveRootLogs).
+func (c *Cluster) WatchRenderPod(ctx context.Context, orgID, rootID uuid.UUID) (<-chan []jobs.Step, error) {
+	return c.watchPod(ctx, orgID, renders, rootID)
 }
 
 // logRead says how to read a log: the values to hide, how many lines to skip, the most bytes to read, and whether its
