@@ -312,8 +312,9 @@ func (st *deliveryLogStream) followLog(ctx context.Context, f *rootFollow, conta
 }
 
 // sendKept sends the lines the controller kept of f's root once it ended, after the lines the stream already sent of
-// each log. It leaves out the logs the stream followed, which their follows send whole. It sends them once. It reports
-// false when it couldn't read them, which it logs, or couldn't send them.
+// each log. That covers the logs the stream followed too: a follow can end early, as when the pod was already gone,
+// and the kept lines fill what it didn't send. A follow's later lines that the kept ones sent are left out, by their
+// count. It sends them once. It reports false when it couldn't read them, which it logs, or couldn't send them.
 func (st *deliveryLogStream) sendKept(ctx context.Context, f *rootFollow) bool {
 	f.kept = true
 	archived := st.service.logs.archived
@@ -329,9 +330,6 @@ func (st *deliveryLogStream) sendKept(ctx context.Context, f *rootFollow) bool {
 		return cmp.Or(cmp.Compare(rootLogRank(a), rootLogRank(b)), cmp.Compare(a, b))
 	})
 	for _, container := range containers {
-		if f.following[container] {
-			continue
-		}
 		batch := newLogBatch(f.root.Name, container, 1)
 		for _, line := range keptLines(logs[container]) {
 			if batch.add(line) && !st.sendLines(ctx, batch.take()) {

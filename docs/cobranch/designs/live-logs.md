@@ -134,9 +134,10 @@ A visitor’s delivery stream carries the delivery’s state alone, as a visitor
   `lines` event names its root and its container. Its `id` names each log by root and container, such as
   `network/terraform:120`.
 - **An ended root sends what was kept.** A root's pod is deleted once the root ends. So once a root has ended, the
-  stream sends the lines the controller kept of each of its logs that the stream did not follow, after the lines the
-  client already has. A root that ended before the page opened shows its logs this way. The controller keeps a root's
-  logs before it records that the root ended. So a stream that sees a root ended always finds its logs kept.
+  stream sends the lines the controller kept of each of its logs, after the lines the client already has. For a log the
+  stream followed, these are the lines its follow did not send, as when the follow ended early. A root that ended before
+  the page opened shows its logs this way. The controller keeps a root's logs before it records that the root ended. So
+  a stream that sees a root ended always finds its logs kept.
 - **`delivery_roots` notifies.** A migration adds the `notify_changes` trigger to `delivery_roots`, naming its
   organization and repository. Today only `deliveries` notifies.
 - **Visitors** get `state` and `end` alone, since a visitor reads no roots and no logs today.
