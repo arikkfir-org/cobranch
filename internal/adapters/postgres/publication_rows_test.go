@@ -32,8 +32,8 @@ func seedPublished(t *testing.T, f *jobsFixture) {
 	exec(ctx, t, f.pool, "INSERT INTO job_run_steps (run_id, position, name, state, reason) SELECT id, 0, 'build', 'failed', 'step-secret' FROM job_runs WHERE repo_id = $1", repo)
 	exec(ctx, t, f.pool, `INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, message)
 		SELECT id, 0, 'apps', 'v1', 'Deployment', namespace, 'web', 'u1', 'object-secret' FROM environments WHERE repo_id = $1 AND branch = 'main'`, repo)
-	exec(ctx, t, f.pool, `INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, deleted_at)
-		SELECT $2, org_id, repo_id, target_id, branch, 'deleted-environment-secret', now() FROM environments WHERE repo_id = $1 AND branch = 'main'`,
+	exec(ctx, t, f.pool, `INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, service_account, deleted_at)
+		SELECT $2, org_id, repo_id, target_id, branch, 'deleted-environment-secret', service_account, now() FROM environments WHERE repo_id = $1 AND branch = 'main'`,
 		repo, uuid.New())
 	exec(ctx, t, f.pool, "INSERT INTO issues (id, org_id, repo_id, number, title, description) VALUES ($1, $2, $3, 7, 'Rotate the key', 'issue-secret')",
 		issue, f.acme.ID, repo)

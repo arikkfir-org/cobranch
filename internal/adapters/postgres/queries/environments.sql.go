@@ -406,7 +406,7 @@ func (q *Queries) EndDelivery(ctx context.Context, state string, reason string, 
 }
 
 const environmentByID = `-- name: EnvironmentByID :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 `
@@ -447,13 +447,14 @@ func (q *Queries) EnvironmentByID(ctx context.Context, repoID uuid.UUID, iD uuid
 		&i.Environment.DryRun,
 		&i.Environment.TerraformDrifted,
 		&i.Environment.KubernetesDrifted,
+		&i.Environment.ServiceAccount,
 		&i.TargetName,
 	)
 	return i, err
 }
 
 const environmentForUpdate = `-- name: EnvironmentForUpdate :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 FOR UPDATE OF e
@@ -496,6 +497,7 @@ func (q *Queries) EnvironmentForUpdate(ctx context.Context, repoID uuid.UUID, iD
 		&i.Environment.DryRun,
 		&i.Environment.TerraformDrifted,
 		&i.Environment.KubernetesDrifted,
+		&i.Environment.ServiceAccount,
 		&i.TargetName,
 	)
 	return i, err
@@ -519,7 +521,7 @@ func (q *Queries) EnvironmentNamespace(ctx context.Context, id uuid.UUID) (Envir
 }
 
 const environmentsOf = `-- name: EnvironmentsOf :many
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND ($2::text = '' OR e.branch = $2::text)
 ORDER BY t.name, e.branch
@@ -569,6 +571,7 @@ func (q *Queries) EnvironmentsOf(ctx context.Context, repoID uuid.UUID, branch s
 			&i.Environment.DryRun,
 			&i.Environment.TerraformDrifted,
 			&i.Environment.KubernetesDrifted,
+			&i.Environment.ServiceAccount,
 			&i.TargetName,
 		); err != nil {
 			return nil, err
@@ -706,11 +709,11 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 }
 
 const insertEnvironment = `-- name: InsertEnvironment :one
-INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, drift_interval_seconds,
-    terraform_drift_interval_seconds)
+INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, service_account,
+    drift_interval_seconds, terraform_drift_interval_seconds)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10)
-RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted
+    $10, $11)
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account
 `
 
 type InsertEnvironmentParams struct {
@@ -722,6 +725,7 @@ type InsertEnvironmentParams struct {
 	ClusterSecretID               *uuid.UUID
 	Namespace                     string
 	NamespaceLabels               []byte
+	ServiceAccount                string
 	DriftIntervalSeconds          *int32
 	TerraformDriftIntervalSeconds *int32
 }
@@ -736,6 +740,7 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		arg.ClusterSecretID,
 		arg.Namespace,
 		arg.NamespaceLabels,
+		arg.ServiceAccount,
 		arg.DriftIntervalSeconds,
 		arg.TerraformDriftIntervalSeconds,
 	)
@@ -768,6 +773,7 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		&i.DryRun,
 		&i.TerraformDrifted,
 		&i.KubernetesDrifted,
+		&i.ServiceAccount,
 	)
 	return i, err
 }
@@ -947,7 +953,7 @@ func (q *Queries) LiveBranchHeads(ctx context.Context, repoID uuid.UUID) ([]Live
 }
 
 const liveEnvironment = `-- name: LiveEnvironment :one
-SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
+SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
 `
 
 // LiveEnvironment finds a target's live environment of a branch.
@@ -982,6 +988,7 @@ func (q *Queries) LiveEnvironment(ctx context.Context, targetID uuid.UUID, branc
 		&i.DryRun,
 		&i.TerraformDrifted,
 		&i.KubernetesDrifted,
+		&i.ServiceAccount,
 	)
 	return i, err
 }
@@ -1150,7 +1157,7 @@ func (q *Queries) SetDriftIntervals(ctx context.Context, driftIntervalSeconds *i
 const setEnvironmentNamespace = `-- name: SetEnvironmentNamespace :one
 UPDATE environments SET cluster_secret_id = $1, namespace = $2
 WHERE id = $3 AND namespace = '' AND deleted_at IS NULL
-RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account
 `
 
 // SetEnvironmentNamespace gives an environment that has no namespace, made while its target had Terraform roots alone,
@@ -1187,6 +1194,7 @@ func (q *Queries) SetEnvironmentNamespace(ctx context.Context, clusterSecretID *
 		&i.DryRun,
 		&i.TerraformDrifted,
 		&i.KubernetesDrifted,
+		&i.ServiceAccount,
 	)
 	return i, err
 }
@@ -1219,6 +1227,18 @@ UPDATE environments SET namespace_labels = $1 WHERE id = $2 AND namespace_labels
 // SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
 func (q *Queries) SetNamespaceLabels(ctx context.Context, namespaceLabels []byte, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setNamespaceLabels, namespaceLabels, iD)
+	return err
+}
+
+const setServiceAccounts = `-- name: SetServiceAccounts :exec
+UPDATE environments SET service_account = $1
+WHERE target_id = $2 AND deleted_at IS NULL AND service_account <> $1
+`
+
+// SetServiceAccounts keeps the account a target's live environments deliver as in the installation's own cluster, as
+// the default branch now names it.
+func (q *Queries) SetServiceAccounts(ctx context.Context, serviceAccount string, targetID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setServiceAccounts, serviceAccount, targetID)
 	return err
 }
 

@@ -95,7 +95,10 @@ delivery:
 - **Every environment runs every root.** An environment lists none: only `dependsOn` orders them, and roots that name
   none run at the same time (decided 2026-12-10).
 - **`dryRun: true`** puts an environment in [dry mode](#dry-mode): its deliveries observe its roots and apply nothing.
-- **`kubernetes.namespace`** is required for an environment that lists a Kubernetes root.
+- **`kubernetes.namespace`** is optional: without it, an environment's namespace is named after the organization, the
+  repository, the environment and the branch. **`kubernetes.serviceAccount`** is optional too, for the installation's
+  own cluster: the account Cobranch makes in the namespace and delivers as, named after the repository by default
+  ([delivery](delivery.md#this-installations-cluster)).
 - **Variables** are today's, plus `${environment}`: `${branch}`, `${branch.slug}`, `${commit}`, `${namespace}`,
   `${repository}`, `${organization}`.
 - **Today's `targets`** are read as environments for a while, each with its roots in file order; the file's check names

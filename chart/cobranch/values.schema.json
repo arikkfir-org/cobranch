@@ -1007,73 +1007,17 @@
                   "id": {
                     "type": "string",
                     "format": "uuid"
-                  },
-                  "serviceAccount": {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "namespace",
-                      "name"
-                    ],
-                    "properties": {
-                      "namespace": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1
-                      }
-                    }
-                  },
-                  "environments": {
-                    "type": "object",
-                    "minProperties": 1,
-                    "propertyNames": {
-                      "minLength": 1
-                    },
-                    "additionalProperties": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "serviceAccount"
-                      ],
-                      "properties": {
-                        "serviceAccount": {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "required": [
-                            "namespace",
-                            "name"
-                          ],
-                          "properties": {
-                            "namespace": {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            "name": {
-                              "type": "string",
-                              "minLength": 1
-                            }
-                          }
-                        }
-                      }
-                    }
                   }
-                },
-                "anyOf": [
-                  {
-                    "required": [
-                      "serviceAccount"
-                    ]
-                  },
-                  {
-                    "required": [
-                      "environments"
-                    ]
-                  }
-                ]
+                }
               }
+            },
+            "podSecurity": {
+              "type": "string",
+              "enum": [
+                "privileged",
+                "baseline",
+                "restricted"
+              ]
             }
           }
         }

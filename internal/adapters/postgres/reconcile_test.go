@@ -440,3 +440,39 @@ func TestDeliveryStoreKeepsDriftIntervals(t *testing.T) {
 		t.Errorf("drift intervals after main changed = %ds and %ds, want 2m and the installation's", production, previews)
 	}
 }
+
+// TestDeliveryStoreKeepsServiceAccounts has each environment deliver as the account its target names in the default
+// branch's /cobranch.yaml, or else as one named after its repository, from the moment main says so.
+func TestDeliveryStoreKeepsServiceAccounts(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	repo := f.website.ID
+	author := person("Max", "max@example.com")
+	f.push(t, pushOf(repo, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, author)),
+		tip(t, "main", "blob-1", environmentsFile))
+	f.push(t, pushOf(repo, f.max, "pack-2", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaB}}, commit(shaB, author, shaA)),
+		tip(t, "feature/login", "blob-1", environmentsFile))
+	accounts := func() map[string]string {
+		rows, err := f.pool.Query(context.Background(), `SELECT t.name, e.service_account FROM environments e
+			JOIN delivery_targets t ON t.principal_id = e.target_id WHERE e.repo_id = $1`, repo)
+		must(t, err)
+		defer rows.Close()
+		out := map[string]string{}
+		for rows.Next() {
+			var target, account string
+			must(t, rows.Scan(&target, &account))
+			out[target] = account
+		}
+		must(t, rows.Err())
+		return out
+	}
+	if got := accounts(); got["production"] != "website" || got["previews"] != "website" {
+		t.Fatalf("accounts = %v, want both named after the repository", got)
+	}
+	changed := strings.Replace(environmentsFile, "        namespace: shop\n", "        namespace: shop\n        serviceAccount: deliverer\n", 1)
+	f.push(t, pushOf(repo, f.max, "pack-3", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaC}}, commit(shaC, author, shaA)),
+		tip(t, "main", "blob-2", changed))
+	if got := accounts(); got["production"] != "deliverer" || got["previews"] != "website" {
+		t.Errorf("accounts after main changed = %v, want production's own and the previews' named after the repository", got)
+	}
+}

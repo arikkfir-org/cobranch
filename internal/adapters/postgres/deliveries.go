@@ -43,7 +43,7 @@ func queueDeliveries(ctx context.Context, q *queries.Queries, e jobs.Event) erro
 		if err := retarget(ctx, q, e, main); err != nil {
 			return err
 		}
-		if err := keepDriftIntervals(ctx, q, e.RepoID, main); err != nil {
+		if err := keepTargetSettings(ctx, q, e.RepoID, main); err != nil {
 			return err
 		}
 	}
@@ -78,7 +78,8 @@ func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch s
 		if tip.settingsProblem != "" {
 			planErr = errors.New(tip.settingsProblem)
 		}
-		d := pushDelivery{orgID: orgID, event: e, branch: branch, target: t, namespace: plan.Namespace, planErr: planErr, wait: wait}
+		d := pushDelivery{orgID: orgID, event: e, branch: branch, target: t, namespace: plan.Namespace,
+			account: delivery.ServiceAccountOf(t, slugs.RepoSlug), planErr: planErr, wait: wait}
 		if err := queuePushDelivery(ctx, q, d); err != nil {
 			return err
 		}
@@ -354,7 +355,7 @@ func observationOf(ctx context.Context, q *queries.Queries, row queries.Environm
 		return nil, err
 	}
 	return &deliverer.Observation{Environment: deliverer.Environment{ID: env.ID, OrgID: env.OrgID, RepoID: env.RepoID, TargetID: env.TargetID,
-		Target: row.TargetName, Cluster: env.ClusterSecretID, Namespace: env.Namespace}, Revision: derefString(env.Revision), Manifests: manifests,
+		Target: row.TargetName, Cluster: env.ClusterSecretID, Namespace: env.Namespace, ServiceAccount: env.ServiceAccount}, Revision: derefString(env.Revision), Manifests: manifests,
 		Releases: releases, DryRun: env.DryRun}, nil
 }
 
@@ -485,13 +486,14 @@ func tipOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branch str
 }
 
 // pushDelivery is a delivery queuePushDelivery queues: of event's commit of branch to its environment of target, in
-// namespace when it is made; failed for planErr; waiting for a member when wait is true.
+// namespace and as account when it is made; failed for planErr; waiting for a member when wait is true.
 type pushDelivery struct {
 	orgID     uuid.UUID
 	event     jobs.Event
 	branch    string
 	target    code.Target
 	namespace string
+	account   string
 	planErr   error
 	wait      bool
 }
@@ -565,7 +567,7 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return env, "", fmt.Errorf("finding the environment of %s and %s: %w", d.target.Name, d.branch, err)
 	}
-	if d.namespace == "" && d.target.Namespace != "" {
+	if d.namespace == "" && (d.target.Namespace != "" || d.target.NamespaceOmitted) && d.planErr != nil {
 		return env, capitalize(d.planErr.Error()), nil
 	}
 	if refusal, err := heldNamespace(ctx, q, d); refusal != "" || err != nil {
@@ -576,7 +578,7 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 		return env, "", fmt.Errorf("making an ID: %w", err)
 	}
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
-		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels,
+		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels, ServiceAccount: d.account,
 		DriftIntervalSeconds: driftIntervalSeconds(d.target), TerraformDriftIntervalSeconds: terraformIntervalSeconds(d.target)})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
 }
@@ -639,10 +641,14 @@ func terraformIntervalSeconds(target code.Target) *int32 {
 	return &seconds
 }
 
-// keepDriftIntervals sets how often each of the default branch's targets has its live environments compared, and
-// their Terraform roots planned, as its /cobranch.yaml, main, now says; a target no environment was made for yet has
-// nothing to keep.
-func keepDriftIntervals(ctx context.Context, q *queries.Queries, repoID uuid.UUID, main code.Settings) error {
+// keepTargetSettings sets how often each of the default branch's targets has its live environments compared, and
+// their Terraform roots planned, and the account they deliver as in this installation's own cluster, as its
+// /cobranch.yaml, main, now says; a target no environment was made for yet has nothing to keep.
+func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUID, main code.Settings) error {
+	slugs, err := q.Slugs(ctx, repoID)
+	if err != nil {
+		return fmt.Errorf("reading the repository's slugs: %w", err)
+	}
 	for _, t := range main.Delivery.Targets {
 		targetID, err := q.TargetPrincipal(ctx, repoID, t.Name)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -653,6 +659,9 @@ func keepDriftIntervals(ctx context.Context, q *queries.Queries, repoID uuid.UUI
 		}
 		if err := q.SetDriftIntervals(ctx, driftIntervalSeconds(t), terraformIntervalSeconds(t), targetID); err != nil {
 			return fmt.Errorf("keeping target %s's drift interval: %w", t.Name, err)
+		}
+		if err := q.SetServiceAccounts(ctx, delivery.ServiceAccountOf(t, slugs.RepoSlug), targetID); err != nil {
+			return fmt.Errorf("keeping target %s's account: %w", t.Name, err)
 		}
 	}
 	return nil

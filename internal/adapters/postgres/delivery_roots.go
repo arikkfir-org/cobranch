@@ -109,7 +109,7 @@ func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) e
 func claimedDelivery(row queries.ClaimDeliveryRow) deliverer.Delivery {
 	return deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
 		Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
-		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, DryRun: row.DryRun}
+		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, ServiceAccount: row.ServiceAccount, DryRun: row.DryRun}
 }
 
 // settleDryRun marks claimed delivery d of a commit, or its resync, dry when the default branch's /cobranch.yaml has
@@ -500,7 +500,7 @@ func (s *DeliveryStore) TakeRootApply(ctx context.Context, rootID uuid.UUID, lea
 	}
 	return deliverer.RootApply{DeliveryID: row.DeliveryID, Manifests: row.Manifests, Environment: deliverer.Environment{ID: row.EnvironmentID,
 		OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID, Target: row.TargetName, Cluster: row.ClusterSecretID, Namespace: row.Namespace,
-		NamespaceLabels: labels}}, true, nil
+		NamespaceLabels: labels, ServiceAccount: row.ServiceAccount}}, true, nil
 }
 
 // RecordRoot ends a root's apply in state with reason and adds what it applied to its environment's inventory, in

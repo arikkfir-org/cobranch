@@ -463,9 +463,9 @@ jobs:
     # Ranges of egress.except that webhooks may reach all the same, such as a private receiver's: the controller checks
     # the address it connects to, so a webhook reaches only what a job pod could, and these.
     allowedCIDRs: []
-  # The ValidatingAdmissionPolicies that hold the controller to its job namespaces and its environments' namespaces,
-  # and its RoleBindings there to its own roles and ServiceAccounts, and keep the delivery account off an environment's
-  # guards. Off only where your cluster's own policies hold them so.
+  # The ValidatingAdmissionPolicy that holds the controller to its job namespaces and its environments' namespaces,
+  # those labelled as this installation's, and its RoleBindings and ServiceAccounts there to its own roles, accounts
+  # and environments' accounts. Off only where your cluster's own policies hold it so.
   admissionPoliciesEnabled: true
 
 # Agents' tasks: each runs in a pod of its organization's job namespace, as runs do, with the job namespaces' egress,
@@ -554,20 +554,20 @@ delivery:
     # of deliveries still working and the environment's last to succeed.
     maxKept: 10
   inCluster:
-    # The repositories you let deliver into this installation's cluster, such as your own:
-    # [{id: <the repository's ID>, serviceAccount: {namespace: platform, name: deliverer}}]. For a listed repository,
-    # targets without a clusterSecretID apply as that ServiceAccount, which the controller impersonates. The account,
-    # its namespace and everything it may do are yours to make: Cobranch makes, binds and fences nothing for it, uses
-    # an environment's namespace as it is, and makes a missing one only where the account may. What the cluster's
-    # RBAC grants the account is all its repository can deliver: any kind, in any namespace, cluster-scoped objects
-    # included, where you granted it. It needs jobs.podsEnabled. Every other repository's targets need a
-    # clusterSecretID, and are told only that. An entry may also name an account per environment, by the environment's
-    # name in the repository's file, so that one environment's deliveries hold none of another's rights:
-    # [{id: <ID>, environments: {production: {serviceAccount: {namespace: site, name: deliverer}}}}]. An environment
-    # the entry doesn't name applies as the entry's own serviceAccount, or, when it has none, needs a clusterSecretID.
-    # A Helm root's release keeps its state in Secrets in its namespace, so an account whose repository has Helm roots
-    # needs to read, create, change and delete Secrets there.
+    # The repositories you let deliver into this installation's cluster, such as your own: [{id: <the repository's
+    # ID>}]. For a listed repository, each environment of a target without a clusterSecretID gets a namespace that
+    # Cobranch owns: the target's namespace, or one named after the organization, the repository, the target and the
+    # branch. The controller makes it, labelled as the environment's and enforcing podSecurity, makes a ServiceAccount
+    # there (the target's serviceAccount, or one named after the repository), binds it to Kubernetes's admin role in
+    # that namespace alone, and applies, prunes and reads as that account. It deletes the namespace, with all it holds,
+    # when the environment goes. It refuses a namespace it didn't make for the environment: to hand one over, label it
+    # cobranch.dev/installation=<this installation> and cobranch.dev/environment=<the environment's ID>. To let an
+    # environment deliver beyond its namespace, bind its account yourself, such as with a ClusterRoleBinding. It needs
+    # jobs.podsEnabled. Every other repository's targets need a clusterSecretID, and are told only that.
     repositories: []
+    # The Pod Security Standard level those namespaces enforce, whatever a target's namespaceLabels say: an account
+    # that is admin of its namespace could otherwise run a privileged pod there, and so reach its node.
+    podSecurity: restricted
 
 # The Job that migrates the database before the servers of a new version roll out.
 migrate:

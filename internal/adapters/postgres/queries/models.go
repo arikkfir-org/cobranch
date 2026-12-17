@@ -240,6 +240,7 @@ type Environment struct {
 	DryRun                        bool
 	TerraformDrifted              bool
 	KubernetesDrifted             bool
+	ServiceAccount                string
 }
 
 type EnvironmentObject struct {

@@ -109,7 +109,7 @@ func (s *DeliveryStore) Route(ctx context.Context, tokenHash []byte) (deliverer.
 	}
 	return deliverer.Route{RootID: row.RootID, DeliveryID: row.DeliveryID, Root: row.RootName, Deadline: row.ExpiresAt,
 		Environment: deliverer.Environment{ID: row.EnvironmentID, OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID,
-			Target: row.TargetName, Cluster: row.ClusterSecretID, Namespace: row.Namespace}}, true, nil
+			Target: row.TargetName, Cluster: row.ClusterSecretID, Namespace: row.Namespace, ServiceAccount: row.ServiceAccount}}, true, nil
 }
 
 // RouteOpen reports whether organization orgID's Helm root rootID still runs (deliverer.Store).
@@ -221,7 +221,7 @@ func (s *DeliveryStore) TakeApply(ctx context.Context, deliveryID uuid.UUID, lea
 			return fmt.Errorf("reading environment %s's namespace labels: %w", row.EnvironmentID, err)
 		}
 		a = deliverer.Apply{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
-			Number: row.Number, Kind: kind, Target: row.TargetName, SHA: row.Sha, Namespace: row.Namespace, NamespaceLabels: labels,
+			Number: row.Number, Kind: kind, Target: row.TargetName, SHA: row.Sha, Namespace: row.Namespace, NamespaceLabels: labels, ServiceAccount: row.ServiceAccount,
 			Cluster: row.ClusterSecretID, Revision: derefString(row.Revision), Health: code.Health(row.EnvironmentHealth), Manifests: manifests, Rendered: rendered,
 			Inventory: inventory, DryRun: row.DryRun}
 		if err := addReleases(ctx, q, &a); err != nil {
@@ -323,7 +323,7 @@ func (s *DeliveryStore) TakeTeardown(ctx context.Context, deliveryID uuid.UUID, 
 			return fmt.Errorf("taking teardown %s: %w", deliveryID, err)
 		}
 		env := deliverer.Environment{ID: row.EnvironmentID, OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID, Target: row.TargetName,
-			Cluster: row.ClusterSecretID, Namespace: row.Namespace}
+			Cluster: row.ClusterSecretID, Namespace: row.Namespace, ServiceAccount: row.ServiceAccount}
 		t = deliverer.Teardown{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, Number: row.Number, Environment: env, StartedAt: row.StartedAt,
 			Branch: row.Branch, OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug}
 		if err := addHoldings(ctx, q, &t, row.Terraform); err != nil {
@@ -518,7 +518,7 @@ func (s *DeliveryStore) Progressing(ctx context.Context) ([]deliverer.Environmen
 	out := make([]deliverer.Environment, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deliverer.Environment{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, TargetID: r.TargetID, Target: r.TargetName,
-			Cluster: r.ClusterSecretID, Namespace: r.Namespace})
+			Cluster: r.ClusterSecretID, Namespace: r.Namespace, ServiceAccount: r.ServiceAccount})
 	}
 	return out, nil
 }

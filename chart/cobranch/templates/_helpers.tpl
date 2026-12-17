@@ -371,9 +371,9 @@ name, as two releases of one name in two namespaces share a cluster. */}}
 {{ include "cobranch.fullname" . }}-controller
 {{- end -}}
 
-{{/* The repositories that deliver into this installation's cluster as ServiceAccounts of the operator's, as a JSON
-list: delivery.inCluster.repositories, which fails the render without jobs.podsEnabled, since a delivery renders in a
-pod. */}}
+{{/* The repositories that deliver into this installation's cluster, each environment as the ServiceAccount the
+controller makes in the namespace it owns for it, as a JSON list: delivery.inCluster.repositories, which fails the
+render without jobs.podsEnabled, since a delivery renders in a pod. */}}
 {{- define "cobranch.inClusterRepositories" -}}
 {{- $repositories := ((.Values.delivery | default dict).inCluster | default dict).repositories | default list -}}
 {{- if and $repositories (not .Values.jobs.podsEnabled) -}}

@@ -156,6 +156,35 @@ func Slug(branch string) string {
 	return s
 }
 
+// DefaultNamespace is the namespace of the environment of target that branch of repository of organization delivers,
+// when the target names none: the four joined with '-', each lowercased with every run of characters other than
+// letters and digits a '-', the branch as its slug. One over 63 characters is cut, and ends with '-' and the first
+// slugHashLen characters of the whole name's SHA-256, so that two long names that start alike stay apart.
+func DefaultNamespace(organization, repository, target, branch string) string {
+	parts := []string{organization, repository, target, Slug(branch)}
+	for i, part := range parts {
+		parts[i] = strings.Trim(nonAlphanumeric.ReplaceAllString(strings.ToLower(part), "-"), "-")
+	}
+	name := strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "-")
+	if len(name) <= maxNamespace {
+		return name
+	}
+	sum := sha256.Sum256([]byte(name))
+	return strings.TrimRight(name[:maxNamespace-slugHashLen-1], "-") + "-" + hex.EncodeToString(sum[:])[:slugHashLen]
+}
+
+// maxNamespace is the longest namespace's name, a DNS label's.
+const maxNamespace = 63
+
+// ServiceAccountOf is the account target's environments of repository deliver as in this installation's own cluster:
+// the one target names, or the repository's slug as ${branch.slug} makes a branch's.
+func ServiceAccountOf(target code.Target, repository string) string {
+	if target.ServiceAccount != "" {
+		return target.ServiceAccount
+	}
+	return Slug(repository)
+}
+
 // dnsLabelPattern is a Kubernetes namespace's name.
 var dnsLabelPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
@@ -197,8 +226,15 @@ func planFor(served []servedRoot, target code.Target, c Context) (Plan, error) {
 	return plan, nil
 }
 
-// namespaceOf is target's namespace with vars expanded: a DNS label, or empty for a target that names none.
+// namespaceOf is target's namespace with vars expanded: a DNS label, the default for a target that delivers
+// Kubernetes roots and names none, or empty for one that delivers none.
 func namespaceOf(target code.Target, vars map[string]string) (string, error) {
+	if target.NamespaceOmitted {
+		if vars["organization"] == "" || vars["repository"] == "" {
+			return "", fmt.Errorf("%w: target %s's default namespace needs the organization's and the repository's slugs", ErrInvalid, target.Name)
+		}
+		return DefaultNamespace(vars["organization"], vars["repository"], target.Name, vars["branch"]), nil
+	}
 	if target.Namespace == "" {
 		return "", nil
 	}

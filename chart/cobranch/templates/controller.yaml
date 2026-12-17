@@ -58,8 +58,12 @@ controller's defaults stand in for what is unset. */}}
   "CLUSTERS_ALLOWED_CIDRS" (join "," (dig "clusters" "allowedCIDRs" list $delivery))
   "CLUSTER_ROUTE_URL" (ternary (printf "http://%s-controller.%s.svc:8090" (include "cobranch.fullname" .) .Release.Namespace) "" $jobs.podsEnabled) }}
 {{- $inClusterRepositories := include "cobranch.inClusterRepositories" . }}
-{{- if ne $inClusterRepositories "[]" }}
+{{- $listsRepositories := ne $inClusterRepositories "[]" }}
+{{- if $listsRepositories }}
 {{- $_ := set $deliveryEnv "IN_CLUSTER_REPOSITORIES" $inClusterRepositories }}
+{{- $_ := set $deliveryEnv "IN_CLUSTER_POD_SECURITY" (($delivery.inCluster | default dict).podSecurity | default "restricted") }}
+{{- $_ := set $deliveryEnv "IN_CLUSTER_ACCOUNT_ROLE" "admin" }}
+{{- $_ := set $deliveryEnv "IN_CLUSTER_IMPERSONATION_ROLE" (printf "%s-delivery-impersonation" $installation) }}
 {{- end }}
 {{- $agents := .Values.agents | default dict }}
 {{- $agentsEnv := dict
@@ -122,7 +126,9 @@ metadata:
 ---
 # Cluster-wide, the controller makes and deletes its job namespaces and binds there itself to the runner role and the
 # servers to the logs role, and nothing else. It reads this role, which each job namespace names as its owner, so that
-# uninstalling deletes them. A delivery into this cluster applies as a listed repository's account, never as the
+# uninstalling deletes them. Where the operator lists repositories, it also makes and deletes each of their
+# environments' namespaces, makes the environment's account there, and binds it to admin and itself to the
+# impersonation role there. A delivery into this cluster applies as the environment's account, never as the
 # controller.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -147,6 +153,17 @@ rules:
     resources: [clusterroles]
     verbs: [get]
     resourceNames: [{{ $installation }}-controller]
+  {{- if $listsRepositories }}
+  - apiGroups: [""]
+    resources: [serviceaccounts]
+    verbs: [get, create]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    verbs: [get, bind]
+    resourceNames:
+      - admin
+      - {{ $installation }}-delivery-impersonation
+  {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -229,7 +246,11 @@ rules:
 {{- if .Values.jobs.admissionPoliciesEnabled }}
 ---
 # Holds the controller to its own job namespaces, labelled as this release's, and its RoleBindings there to the
-# runner role for its own ServiceAccount and the logs role for the servers', whatever RBAC grants it.
+# runner role for its own ServiceAccount and the logs role for the servers', whatever RBAC grants it. Where the
+# operator lists repositories, it also holds the controller to its environments' namespaces, those labelled as this
+# installation's environments' by the controller or, handing one over, by the operator, which it may neither take
+# over nor give away; and there to ServiceAccounts, and to RoleBindings of admin to the namespace's own accounts and of
+# the impersonation role to itself.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -243,7 +264,7 @@ spec:
       - apiGroups: [""]
         apiVersions: [v1]
         operations: [CREATE, UPDATE, DELETE]
-        resources: [namespaces]
+        resources: [namespaces, serviceaccounts]
       - apiGroups: [rbac.authorization.k8s.io]
         apiVersions: [v1]
         operations: [CREATE, UPDATE, DELETE]
@@ -256,16 +277,35 @@ spec:
       expression: {{ include "cobranch.jobsPrefix" . | squote | quote }}
     - name: name
       expression: "request.operation == 'DELETE' ? oldObject.metadata.name : object.metadata.name"
+    - name: isEnvironmentNamespace
+      expression: >-
+        object != null && has(object.metadata.labels) && 'cobranch.dev/environment' in object.metadata.labels
+        && 'cobranch.dev/installation' in object.metadata.labels && object.metadata.labels['cobranch.dev/installation'] == {{ $installation | squote }}
+    - name: wasEnvironmentNamespace
+      expression: >-
+        oldObject != null && has(oldObject.metadata.labels) && 'cobranch.dev/environment' in oldObject.metadata.labels
+        && 'cobranch.dev/installation' in oldObject.metadata.labels && oldObject.metadata.labels['cobranch.dev/installation'] == {{ $installation | squote }}
+    - name: inEnvironmentNamespace
+      expression: >-
+        {{ $listsRepositories }} && namespaceObject != null && has(namespaceObject.metadata.labels)
+        && 'cobranch.dev/environment' in namespaceObject.metadata.labels && 'cobranch.dev/installation' in namespaceObject.metadata.labels
+        && namespaceObject.metadata.labels['cobranch.dev/installation'] == {{ $installation | squote }}
   validations:
-    - expression: "request.resource.resource != 'namespaces' || variables.name.startsWith(variables.prefix)"
-      messageExpression: "'The controller creates, changes and deletes only its own job namespaces, ' + variables.prefix + '….'"
+    - expression: >-
+        request.resource.resource != 'namespaces' || variables.name.startsWith(variables.prefix)
+        || ({{ $listsRepositories }} && (
+          (request.operation == 'CREATE' && variables.isEnvironmentNamespace)
+          || (request.operation == 'UPDATE' && variables.wasEnvironmentNamespace && variables.isEnvironmentNamespace
+            && object.metadata.labels['cobranch.dev/environment'] == oldObject.metadata.labels['cobranch.dev/environment'])
+          || (request.operation == 'DELETE' && variables.wasEnvironmentNamespace)))
+      messageExpression: "'The controller creates, changes and deletes only its own job namespaces, ' + variables.prefix + '…, and its environments\\' namespaces, labelled as this installation\\'s.'"
     - expression: >-
         request.resource.resource != 'namespaces' || request.operation == 'DELETE'
         || (has(object.metadata.labels) && 'cobranch.dev/installation' in object.metadata.labels
           && object.metadata.labels['cobranch.dev/installation'] == {{ $installation | squote }})
       message: The controller's namespaces carry its installation's label.
-    - expression: "request.resource.resource != 'rolebindings' || request.namespace.startsWith(variables.prefix)"
-      messageExpression: "'The controller binds roles only in its own job namespaces, ' + variables.prefix + '….'"
+    - expression: "request.resource.resource != 'rolebindings' || request.namespace.startsWith(variables.prefix) || variables.inEnvironmentNamespace"
+      messageExpression: "'The controller binds roles only in its own job namespaces, ' + variables.prefix + '…, and its environments\\' namespaces.'"
     - expression: >-
         request.resource.resource != 'rolebindings' || request.operation == 'DELETE' || !request.namespace.startsWith(variables.prefix)
         || (object.roleRef.kind == 'ClusterRole' && has(object.subjects) && size(object.subjects) > 0
@@ -273,6 +313,17 @@ spec:
             && ((object.roleRef.name == {{ printf "%s-jobs-runner" $installation | squote }} && s.name == {{ $controllerAccount | squote }})
               || (object.roleRef.name == {{ printf "%s-jobs-logs" $installation | squote }} && s.name == {{ include "cobranch.serviceAccount" . | squote }}))))
       message: The controller binds, in its job namespaces, only the runner role to itself and the logs role to the servers.
+    - expression: >-
+        request.resource.resource != 'rolebindings' || request.operation == 'DELETE' || request.namespace.startsWith(variables.prefix)
+        || (object.roleRef.kind == 'ClusterRole' && has(object.subjects) && size(object.subjects) > 0
+          && ((object.roleRef.name == 'admin'
+              && object.subjects.all(s, s.kind == 'ServiceAccount' && has(s.namespace) && s.namespace == request.namespace))
+            || (object.roleRef.name == {{ printf "%s-delivery-impersonation" $installation | squote }}
+              && object.subjects.all(s, s.kind == 'ServiceAccount' && has(s.namespace) && s.namespace == {{ .Release.Namespace | squote }}
+                && s.name == {{ $controllerAccount | squote }}))))
+      message: The controller binds, in its environments' namespaces, only admin to the namespace's own ServiceAccounts and the impersonation role to itself.
+    - expression: "request.resource.resource != 'serviceaccounts' || variables.inEnvironmentNamespace"
+      message: The controller makes ServiceAccounts only in its environments' namespaces.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
