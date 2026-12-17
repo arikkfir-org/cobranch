@@ -4,6 +4,7 @@ import { archivedNamed } from "../../lib/archived.js";
 import { autoMergeMethods, autoMergeOffParts, autoMergedFor, mergeMethods, methodWords } from "../../lib/automerge.js";
 import { branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
+import { copyBranchName } from "../../lib/code.js";
 import { dialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
@@ -32,7 +33,9 @@ export const under = "";
 export const view = (rest) => rest.length ? branchView() : "repository.branches";
 // A branch's page has a heading of its own, and the pane shows its conversation.
 export const heading = (rest) => !rest.length;
-export const crumbs = ({ root, rest }) => rest.length ? [{ label: "Branches", href: root }, { label: rest.join("/") }] : [{ label: "Branches" }];
+// A branch's page names the branch last in the breadcrumbs, with Copy branch name after it.
+export const crumbs = ({ root, rest }) => rest.length ? [{ label: "Branches", href: root }, { label: rest.join("/"), copyButton: copyBranchName(rest.join("/")) }]
+  : [{ label: "Branches" }];
 // visitorsSeeSubject says that a visitor reads a branch's chat on its page, as anyone who reads the repository does.
 export const visitorsSeeSubject = true;
 export const subject = ({ org, repo, path, at, rest, can }) => rest.length ? branchSubject(org, repo, path, at, rest.join("/"), can) : null;
@@ -166,8 +169,9 @@ function branchTabBar({ path, at }, b, shownTab) {
 // ready, Merge and the branch's menu, for a viewer who may use them: a member, since a visitor reaches its history from
 // its commits. Merge when ready shows while b is Processing or Blocked and its auto-merge is off; required is its
 // base's requirements, when they could be read, which decide how it may merge.
+// Copy branch name follows the name.
 function branchHeader(ctx, b, envs, required) {
-  const title = h("div", { class: "branch-title" }, icon("git-branch"), h("h1", {}, b.name),
+  const title = h("div", { class: "branch-title" }, icon("git-branch"), h("h1", {}, b.name), copyBranchName(b.name),
     b.status ? branchBadge(b.status) : h("span", { class: "tag" }, "Default branch"));
   const whenReady = mayMerge(ctx, b) && !b.autoMerge && (b.status === "processing" || b.status === "blocked")
     ? h("button", { class: "btn", type: "button", onclick: () => autoMergeDialog(ctx, b, required) }, icon("clock"), "Merge when ready") : null;

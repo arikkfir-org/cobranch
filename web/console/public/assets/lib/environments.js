@@ -1,5 +1,6 @@
 import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
+import { copyBranchName } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
@@ -315,6 +316,7 @@ function actions(ctx, e, list, page) {
 // its status; its facts; its Helm releases, for a member; its objects; and its deliveries, which it follows with
 // ctx.follow(path, tag) as an apply progresses. head is its branch's head, when known, and live whether the branch
 // still is.
+// On its own page, Copy branch name follows the branch.
 export async function environmentCard(ctx, e, { page = false, head = "", live = true } = {}) {
   const { path, at, follow, orgCan } = ctx;
   const visitor = !orgCan("org.read");
@@ -331,7 +333,7 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
   const releases = releasesAnswer ? releasesAnswer.data.releases : [];
   const list = first.data.deliveries;
   const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon("git-branch"),
-    h("a", { class: "environment-branch", href: at.branchPage(e.branch), "data-nav": "" }, e.branch)] : null);
+    h("a", { class: "environment-branch", href: at.branchPage(e.branch), "data-nav": "" }, e.branch), copyBranchName(e.branch)] : null);
   return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + e.branch },
     h("div", { class: "card-header" }, title, actions(ctx, e, list, page)),
     h("div", { class: "environment-status" }, statusLines(at, e, list, head)),
@@ -351,10 +353,12 @@ function shortStanding(at, e) {
 // environmentRow is e's row in the Delivery page's Environments card: its target, linking to its page, its health,
 // how it stands and its branch; where it answers, the commit it holds and its newest delivery, linking to its page; and Open, until a
 // teardown deletes it.
+// Copy branch name follows the branch.
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),
-      healthBadge(e.health), stateBadge(e), icon("git-branch"), h("a", { class: "environment-branch", href: at.branchPage(e.branch, "environment"), "data-nav": "" }, e.branch)),
+      healthBadge(e.health), stateBadge(e), icon("git-branch"), h("a", { class: "environment-branch", href: at.branchPage(e.branch, "environment"), "data-nav": "" }, e.branch),
+      copyBranchName(e.branch)),
     h("div", { class: "card-row-meta environment-meta" }, e.url ? [h("span", {}, e.url), "·"] : null, e.revision ? sha(at, e.revision) : null,
       h("span", { class: e.latestDelivery && e.latestDelivery.state === "failed" ? "tone-danger" : null }, shortStanding(at, e)))),
   h("div", { class: "card-row-actions" }, e.url && !(e.latestDelivery && e.latestDelivery.kind === "teardown" && !ended(e.latestDelivery))

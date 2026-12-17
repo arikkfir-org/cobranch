@@ -2,6 +2,7 @@ import { api } from "../../lib/api.js";
 import { archivedCount, archivedList, stateSwitch } from "../../lib/archived.js";
 import { autoMergedFor } from "../../lib/automerge.js";
 import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
+import { copyBranchName } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
@@ -98,13 +99,15 @@ function branchFilters(rows, none, states) {
 // where it stands; Auto-merge while it merges by itself once Ready, its status, the avatar of its head's author, and
 // Archive for a viewer who may archive it, which asks as the branch's page does and leaves the repository's branches
 // drawn without it.
+// Copy branch name follows the name.
 function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
   const meta = h("span", { class: "row-meta" }, branchMeta(b));
   meta.title = meta.textContent;
   const label = "Archive " + b.name;
   return h("li", { class: "branch-row" }, icon("git-branch"),
-    h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name), meta),
+    h("div", { class: "row-text" }, h("span", { class: "row-name" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name),
+      copyBranchName(b.name)), meta),
     b.autoMerge ? h("span", { class: "badge-quiet tone-info", title: "Merges by itself once Ready, for " + b.autoMerge.holder.displayName }, "Auto-merge") : null,
     b.status ? branchBadge(b.status) : null, author ? authorFace(author) : null,
     mayArchive(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
@@ -149,12 +152,14 @@ const factRow = (label, value) => h("div", { class: "fact-row" }, h("dt", {}, la
 
 // environmentsCard lists the environments the repository's branches deliver to, each its branch's name and how it
 // stands (Environment rows, until the Patterns page draws them), with a link to Delivery.
+// Copy branch name follows each name.
 function environmentsCard(at, root, environments) {
   const targets = new Set(environments.map((e) => e.target.id)).size;
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Environments"),
     h("a", { class: "card-meta card-link", href: root + "/environments", "data-nav": "" }, "Delivery")),
   environments.length ? h("ul", { class: "list" }, environments.map((e) => h("li", { class: "environment-row" },
-    h("a", { class: "row-mono", href: at.environment(e.id), "data-nav": "", title: e.target.displayName + " · " + e.branch }, targets > 1 ? e.target.displayName + " · " + e.branch : e.branch),
+    h("span", { class: "row-name" }, h("a", { class: "row-mono", href: at.environment(e.id), "data-nav": "", title: e.target.displayName + " · " + e.branch },
+      targets > 1 ? e.target.displayName + " · " + e.branch : e.branch), copyBranchName(e.branch)),
     environmentTag(e))))
     : h("div", { class: "card-body" }, h("p", { class: "muted" }, "None yet. Each target main's /cobranch.yaml declares under delivery makes one for every branch it matches.")));
 }
