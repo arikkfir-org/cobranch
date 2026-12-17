@@ -191,7 +191,7 @@ func (f *deliveryFixture) checkHealth(t *testing.T, d deliverer.Delivery) {
 	ctx := context.Background()
 	envs, err := f.d.Progressing(ctx)
 	want := deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID, TargetID: d.TargetID, Target: "production",
-		Namespace: "shop"}
+		Namespace: "shop", ServiceAccount: "website"}
 	if err != nil || len(envs) != 1 || !reflect.DeepEqual(envs[0], want) {
 		t.Fatalf("Progressing() = %+v, %v, want production", envs, err)
 	}

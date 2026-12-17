@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"k8s.io/client-go/kubernetes"
@@ -143,7 +144,7 @@ type kube struct {
 	runs    runner.Cluster
 	tasks   taskrunner.Cluster
 	renders deliverer.Pods
-	own     incluster.Repositories
+	own     deliverer.OwnCluster
 }
 
 // clusterOf is the cluster the controller runs in, through its pod's token, or, for an installation that runs no
@@ -165,37 +166,21 @@ func clusterOf(cfg config.Controller) (kube, error) {
 		RenderResources: cfg.RenderResources.Value, TerraformResources: cfg.TerraformResources.Value,
 		AgentImage: cfg.Agents.Image, AgentResources: cfg.Agents.Resources.Value,
 		ImagePullSecrets: j.ImagePullSecrets, ProviderURLs: cfg.Agents.ProviderURLs.Value})
-	k := kube{runs: jobs, tasks: jobs, renders: jobs, own: incluster.Repositories{}}
-	for _, listed := range cfg.InClusterRepositories.Value {
-		repository, err := listedRepository(rc, j.Installation, listed)
-		if err != nil {
-			return kube{}, err
+	k := kube{runs: jobs, tasks: jobs, renders: jobs}
+	if listed := cfg.InClusterRepositories.Value; len(listed) > 0 {
+		repositories := make([]uuid.UUID, 0, len(listed))
+		for _, r := range listed {
+			repositories = append(repositories, r.ID)
 		}
-		k.own[listed.ID] = repository
+		own, err := incluster.New(rc, incluster.Config{Installation: j.Installation, JobsPrefix: j.NamespacePrefix,
+			PodSecurity: cfg.InClusterPodSecurity, Home: j.ReleaseNamespace, Controller: j.ServiceAccount,
+			ImpersonationRole: cfg.InClusterImpersonationRole, AccountRole: cfg.InClusterAccountRole, Repositories: repositories})
+		if err != nil {
+			return kube{}, fmt.Errorf("delivering into this installation's cluster: %w", err)
+		}
+		k.own = own
 	}
 	return k, nil
-}
-
-// listedRepository is the cluster as a repository the operator listed delivers into it: as its own account, and as
-// each environment's that the list names.
-func listedRepository(rc *rest.Config, installation string, listed config.InClusterRepository) (incluster.Repository, error) {
-	repository := incluster.Repository{Environments: map[string]deliverer.Target{}}
-	if account := listed.ServiceAccount; account != nil {
-		target, err := incluster.As(rc, installation, account.Namespace, account.Name)
-		if err != nil {
-			return incluster.Repository{}, fmt.Errorf("delivering repository %s into the cluster: %w", listed.ID, err)
-		}
-		repository.Account = target
-	}
-	for environmentName, environment := range listed.Environments {
-		account := environment.ServiceAccount
-		target, err := incluster.As(rc, installation, account.Namespace, account.Name)
-		if err != nil {
-			return incluster.Repository{}, fmt.Errorf("delivering environment %s of repository %s into the cluster: %w", environmentName, listed.ID, err)
-		}
-		repository.Environments[environmentName] = target
-	}
-	return repository, nil
 }
 
 // inCluster is a client of the cluster the workload runs in, as its pod's ServiceAccount.

@@ -83,29 +83,32 @@ func TestLoadControllerDelivery(t *testing.T) {
 			check: func(c Controller) bool {
 				return c.RenderTimeout == 5*time.Minute && c.RenderResources.Value.Limits.Memory().String() == "512Mi" && c.PodSecurity == "restricted"
 			}},
-		{name: "repositories that deliver into this cluster", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"platform","name":"deliverer"}}]`}),
+		{name: "repositories that deliver into this cluster", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]`,
+			"COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE": "cobranch-cobranch-delivery-impersonation"}),
 			check: func(c Controller) bool {
 				listed := c.InClusterRepositories.Value
-				return len(listed) == 1 && listed[0].ID.String() == "0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90" &&
-					listed[0].ServiceAccount.Namespace == "platform" && listed[0].ServiceAccount.Name == "deliverer"
+				return len(listed) == 1 && listed[0].ID.String() == "0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90" && c.InClusterPodSecurity == "restricted" &&
+					c.InClusterAccountRole == "admin" && c.InClusterImpersonationRole == "cobranch-cobranch-delivery-impersonation"
 			}},
-		{name: "a listed repository with an account per environment", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","environments":{"production":{"serviceAccount":{"namespace":"site","name":"deliverer"}}}}]`}),
-			check: func(c Controller) bool {
-				listed := c.InClusterRepositories.Value
-				return len(listed) == 1 && listed[0].ServiceAccount == nil &&
-					listed[0].Environments["production"].ServiceAccount == ServiceAccount{Namespace: "site", Name: "deliverer"}
-			}},
-		{name: "a listed repository without any account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]`}),
-			wantErr: "needs a serviceAccount"},
-		{name: "a listed repository's environment without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","environments":{"production":{"serviceAccount":{"name":"deliverer"}}}}]`}),
-			wantErr: `environment "production" needs`},
-		{name: "a listed repository without its ID", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"serviceAccount":{"namespace":"platform","name":"deliverer"}}]`}),
+		{name: "a Pod Security level of the operator's", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_POD_SECURITY": "baseline"}),
+			check: func(c Controller) bool { return c.InClusterPodSecurity == "baseline" }},
+		{name: "a Pod Security level Kubernetes doesn't know", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_POD_SECURITY": "strict"}),
+			wantErr: "privileged, baseline or restricted"},
+		{name: "a listed repository that names an account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"platform","name":"deliverer"}}]`,
+			"COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE": "cobranch-cobranch-delivery-impersonation"}),
+			wantErr: "an entry takes only id"},
+		{name: "a listed repository that names an account per environment", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","environments":{"production":{"serviceAccount":{"namespace":"site","name":"deliverer"}}}}]`,
+			"COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE": "cobranch-cobranch-delivery-impersonation"}),
+			wantErr: "an entry takes only id"},
+		{name: "listed repositories without the impersonation role", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]`}),
+			wantErr: "COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE"},
+		{name: "a listed repository without its ID", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{}]`,
+			"COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE": "cobranch-cobranch-delivery-impersonation"}),
 			wantErr: "entry 1 has no id"},
-		{name: "a listed repository without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"name":"deliverer"}}]`}),
-			wantErr: "needs its serviceAccount's namespace and name"},
-		{name: "a repository listed twice", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"a","name":"b"}},{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"c","name":"d"}}]`}),
+		{name: "a repository listed twice", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"},{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]`,
+			"COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE": "cobranch-cobranch-delivery-impersonation"}),
 			wantErr: "twice"},
-		{name: "listed repositories without pods", env: controllerEnv(map[string]string{"COBRANCH_JOBS_PODS_ENABLED": "false", "COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90","serviceAccount":{"namespace":"a","name":"b"}}]`}),
+		{name: "listed repositories without pods", env: controllerEnv(map[string]string{"COBRANCH_JOBS_PODS_ENABLED": "false", "COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]`}),
 			wantErr: "COBRANCH_JOBS_PODS_ENABLED"},
 		{name: "no render timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDER_TIMEOUT": "0s"}), wantErr: "must be positive"},
 		{name: "no Terraform timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_TERRAFORM_TIMEOUT": "0s"}), wantErr: "must be positive"},

@@ -26,10 +26,10 @@ RETURNING last;
 SELECT * FROM environments WHERE target_id = @target_id AND branch = @branch AND deleted_at IS NULL;
 
 -- name: InsertEnvironment :one
-INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, drift_interval_seconds,
-    terraform_drift_interval_seconds)
-VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels, sqlc.narg(drift_interval_seconds),
-    sqlc.narg(terraform_drift_interval_seconds))
+INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, service_account,
+    drift_interval_seconds, terraform_drift_interval_seconds)
+VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels, @service_account,
+    sqlc.narg(drift_interval_seconds), sqlc.narg(terraform_drift_interval_seconds))
 RETURNING *;
 
 -- SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
@@ -43,6 +43,12 @@ UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND 
 UPDATE environments SET cluster_secret_id = sqlc.narg(cluster_secret_id), namespace = @namespace
 WHERE id = @id AND namespace = '' AND deleted_at IS NULL
 RETURNING *;
+
+-- SetServiceAccounts keeps the account a target's live environments deliver as in the installation's own cluster, as
+-- the default branch now names it.
+-- name: SetServiceAccounts :exec
+UPDATE environments SET service_account = @service_account
+WHERE target_id = @target_id AND deleted_at IS NULL AND service_account <> @service_account;
 
 -- SetDriftIntervals keeps how often a target's live environments are compared with their clusters, and their
 -- Terraform roots planned for drift, as the default branch now sets them: null leaves either to the installation.

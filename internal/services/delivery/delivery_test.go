@@ -297,3 +297,62 @@ func TestURLFor(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultNamespace(t *testing.T) {
+	long := strings.Repeat("a", 30)
+	tests := []struct {
+		name                                     string
+		organization, repository, target, branch string
+		want                                     string
+	}{
+		{name: "main", organization: "acme", repository: "shop", target: "production", branch: "main", want: "acme-shop-production-main"},
+		{name: "a branch", organization: "acme", repository: "shop", target: "previews", branch: "feature/Login", want: "acme-shop-previews-feature-login"},
+		{name: "a repository's dots and underscores", organization: "acme", repository: "my_shop.web", target: "production", branch: "main",
+			want: "acme-my-shop-web-production-main"},
+		{name: "past 63 characters", organization: "acme", repository: long, target: "previews", branch: long,
+			want: "acme-" + long + "-previews-" + strings.Repeat("a", 11) + "-bdfb74"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := delivery.DefaultNamespace(tt.organization, tt.repository, tt.target, tt.branch)
+			if got != tt.want || len(got) > 63 {
+				t.Errorf("DefaultNamespace() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestServiceAccountOf(t *testing.T) {
+	tests := []struct {
+		name       string
+		target     code.Target
+		repository string
+		want       string
+	}{
+		{name: "the target's", target: code.Target{ServiceAccount: "deliverer"}, repository: "shop", want: "deliverer"},
+		{name: "the repository's slug", target: code.Target{}, repository: "shop", want: "shop"},
+		{name: "a slug that isn't a name", target: code.Target{}, repository: "my_shop.web", want: "my-shop-web"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := delivery.ServiceAccountOf(tt.target, tt.repository); got != tt.want {
+				t.Errorf("ServiceAccountOf() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPlanForDefaultNamespace(t *testing.T) {
+	target := code.Target{Name: "previews", NamespaceOmitted: true}
+	roots := []code.Root{{Path: "deploy"}}
+	got, err := delivery.PlanFor(roots, target, planContext)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Namespace != "acme-shop-previews-feature-login" || got.Variables["namespace"] != got.Namespace {
+		t.Errorf("PlanFor() namespace = %q, variable %q, want acme-shop-previews-feature-login", got.Namespace, got.Variables["namespace"])
+	}
+	if _, err := delivery.PlanFor(roots, target, delivery.Context{Branch: "main"}); !errors.Is(err, delivery.ErrInvalid) {
+		t.Errorf("PlanFor() without slugs = %v, want ErrInvalid", err)
+	}
+}

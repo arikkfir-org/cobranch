@@ -26,8 +26,11 @@ type DeliverySettings struct {
 }
 
 // Target is where the branches its patterns match deliver: a cluster, by the ID of the secret that holds its
-// kubeconfig, or the installation's own cluster when Cluster is nil, and a namespace, which may name Variables. URL,
-// when set, is where its environments answer, which may name Variables too, and which the Console opens.
+// kubeconfig, or the installation's own cluster when Cluster is nil, and a namespace, which may name Variables;
+// NamespaceOmitted is whether the file names none for a target that delivers Kubernetes roots, whose environments then
+// take one named after their organization, repository, target and branch. ServiceAccount is the account Cobranch makes
+// in each environment's namespace of the installation's own cluster and delivers as there; empty for the repository's
+// slug. URL, when set, is where its environments answer, which may name Variables too, and which the Console opens.
 // NamespaceLabels label each namespace Cobranch makes for its
 // environments, beside Cobranch's own labels, so the namespace meets the cluster's conventions (its pod security
 // level, the labels its gateway admits routes by). EveryRoot is whether the file declares it as an environment, which
@@ -35,15 +38,17 @@ type DeliverySettings struct {
 // root that doesn't name other targets, in the file's order. DriftInterval is how often its environments are compared
 // with their clusters; zero leaves it to the installation.
 type Target struct {
-	Name            string            `json:"name"`
-	Branches        []string          `json:"branches"`
-	ClusterSecretID *uuid.UUID        `json:"cluster,omitempty"`
-	Namespace       string            `json:"namespace"`
-	URL             string            `json:"url,omitempty"`
-	NamespaceLabels map[string]string `json:"namespaceLabels,omitempty"`
-	EveryRoot       bool              `json:"everyRoot,omitempty"`
-	DriftInterval   time.Duration     `json:"driftInterval,omitempty"`
-	Terraform       *TerraformOptions `json:"terraform,omitempty"`
+	Name             string            `json:"name"`
+	Branches         []string          `json:"branches"`
+	ClusterSecretID  *uuid.UUID        `json:"cluster,omitempty"`
+	Namespace        string            `json:"namespace"`
+	NamespaceOmitted bool              `json:"namespaceOmitted,omitempty"`
+	ServiceAccount   string            `json:"serviceAccount,omitempty"`
+	URL              string            `json:"url,omitempty"`
+	NamespaceLabels  map[string]string `json:"namespaceLabels,omitempty"`
+	EveryRoot        bool              `json:"everyRoot,omitempty"`
+	DriftInterval    time.Duration     `json:"driftInterval,omitempty"`
+	Terraform        *TerraformOptions `json:"terraform,omitempty"`
 	// DryRun is whether the environment is in dry mode: its deliveries observe its roots and apply nothing.
 	DryRun bool `json:"dryRun,omitempty"`
 }
@@ -237,9 +242,9 @@ func parseTargets(node *yaml.Node) ([]Target, error) {
 func parseTarget(name string, node *yaml.Node) (Target, error) {
 	t := Target{Name: name}
 	if isNull(node) {
-		return t, &SettingsError{Line: node.Line, Message: name + " needs branches and a namespace"}
+		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
-	if err := onlyKeys(node, name, "branches", "clusterSecretID", "namespace", "url", "namespaceLabels"); err != nil {
+	if err := onlyKeys(node, name, "branches", "clusterSecretID", "namespace", "serviceAccount", "url", "namespaceLabels"); err != nil {
 		return t, err
 	}
 	branches := valueOf(node, "branches")
@@ -254,7 +259,7 @@ func parseTarget(name string, node *yaml.Node) (Target, error) {
 	if t.ClusterSecretID, err = clusterSecretID(valueOf(node, "clusterSecretID")); err != nil {
 		return t, err
 	}
-	return t, parsePlace(name, node, &t)
+	return t, parsePlace(node, &t)
 }
 
 // clusterSecretID reads the ID of the secret that holds a cluster's kubeconfig from node, or none without it.
@@ -269,15 +274,17 @@ func clusterSecretID(node *yaml.Node) (*uuid.UUID, error) {
 	return &id, nil
 }
 
-// parsePlace reads where t's environments live from node, the mapping that holds them, named name: its namespace,
-// its URL and its namespace's labels.
-func parsePlace(name string, node *yaml.Node, t *Target) error {
-	namespace := valueOf(node, "namespace")
-	if namespace == nil || isNull(namespace) {
-		return &SettingsError{Line: node.Line, Message: name + " needs a namespace"}
-	}
+// parsePlace reads where t's environments live from node, the mapping that holds them: its namespace, the
+// default without one, the account Cobranch delivers as, its URL and its namespace's labels. t's cluster is read
+// already: an account is the installation's own cluster's alone.
+func parsePlace(node *yaml.Node, t *Target) error {
 	var err error
-	if t.Namespace, err = templated(namespace, "namespace", namespaceForbiddenVariables); err != nil {
+	if namespace := valueOf(node, "namespace"); namespace == nil || isNull(namespace) {
+		t.NamespaceOmitted = true
+	} else if t.Namespace, err = templated(namespace, "namespace", namespaceForbiddenVariables); err != nil {
+		return err
+	}
+	if t.ServiceAccount, err = serviceAccount(valueOf(node, "serviceAccount"), t.ClusterSecretID != nil); err != nil {
 		return err
 	}
 	if n := valueOf(node, "url"); n != nil && !isNull(n) {
@@ -290,6 +297,24 @@ func parsePlace(name string, node *yaml.Node, t *Target) error {
 	}
 	t.NamespaceLabels, err = namespaceLabels(valueOf(node, "namespaceLabels"))
 	return err
+}
+
+// accountName is a ServiceAccount's name as a target gives it: a DNS label.
+var accountName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+
+// serviceAccount reads a target's serviceAccount, node: a DNS label, literal, since an environment keeps delivering as
+// the account its target names now, whatever commit it delivers. None without the key. A target of another cluster
+// takes none: Cobranch delivers there as the kubeconfig's identity.
+func serviceAccount(node *yaml.Node, otherCluster bool) (string, error) {
+	switch {
+	case node == nil || isNull(node):
+		return "", nil
+	case otherCluster:
+		return "", &SettingsError{Line: node.Line, Message: "serviceAccount is for this installation's own cluster: a target with a clusterSecretID delivers as its kubeconfig's identity"}
+	case node.Kind != yaml.ScalarNode || node.Tag != "!!str" || !accountName.MatchString(node.Value):
+		return "", &SettingsError{Line: node.Line, Message: "serviceAccount must be a ServiceAccount's name: 1 to 63 lowercase letters, digits and '-', starting and ending with a letter or digit"}
+	}
+	return node.Value, nil
 }
 
 // labelKey is a Kubernetes label's key: a name of up to 63 characters, after an optional DNS subdomain prefix and '/'.

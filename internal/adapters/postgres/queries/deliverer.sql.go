@@ -39,7 +39,7 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
 `
 
 type ClaimDeliveryRow struct {
@@ -54,6 +54,7 @@ type ClaimDeliveryRow struct {
 	Branch          string
 	ClusterSecretID *uuid.UUID
 	Namespace       string
+	ServiceAccount  string
 	TargetName      string
 	RepoSlug        string
 	OrgSlug         string
@@ -80,6 +81,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.Branch,
 		&i.ClusterSecretID,
 		&i.Namespace,
+		&i.ServiceAccount,
 		&i.TargetName,
 		&i.RepoSlug,
 		&i.OrgSlug,
@@ -104,7 +106,7 @@ func (q *Queries) ClearEndedRootRenders(ctx context.Context) error {
 
 const clusterRouteByTokenHash = `-- name: ClusterRouteByTokenHash :one
 SELECT r.id AS root_id, r.name AS root_name, d.id AS delivery_id, d.org_id, d.repo_id, t.expires_at, e.id AS environment_id,
-    e.target_id, dt.name AS target_name, e.cluster_secret_id, e.namespace
+    e.target_id, dt.name AS target_name, e.cluster_secret_id, e.namespace, e.service_account
 FROM delivery_tokens t JOIN delivery_roots r ON r.id = t.root_id JOIN deliveries d ON d.id = t.delivery_id
     JOIN environments e ON e.id = d.environment_id JOIN delivery_targets dt ON dt.principal_id = e.target_id
 WHERE t.token_hash = $1 AND t.expires_at > now() AND r.kind = 'helm' AND r.state IN ('waiting', 'running')
@@ -123,6 +125,7 @@ type ClusterRouteByTokenHashRow struct {
 	TargetName      string
 	ClusterSecretID *uuid.UUID
 	Namespace       string
+	ServiceAccount  string
 }
 
 // ClusterRouteByTokenHash finds the Helm root whose pod holds the token with this hash, while the token hasn't expired,
@@ -143,6 +146,7 @@ func (q *Queries) ClusterRouteByTokenHash(ctx context.Context, tokenHash []byte)
 		&i.TargetName,
 		&i.ClusterSecretID,
 		&i.Namespace,
+		&i.ServiceAccount,
 	)
 	return i, err
 }
@@ -726,7 +730,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
 `
 
 type HoldDeliveryRootsRow struct {
@@ -741,6 +745,7 @@ type HoldDeliveryRootsRow struct {
 	Branch          string
 	ClusterSecretID *uuid.UUID
 	Namespace       string
+	ServiceAccount  string
 	TargetName      string
 	RepoSlug        string
 	OrgSlug         string
@@ -765,6 +770,7 @@ func (q *Queries) HoldDeliveryRoots(ctx context.Context, leaseUntil time.Time, i
 		&i.Branch,
 		&i.ClusterSecretID,
 		&i.Namespace,
+		&i.ServiceAccount,
 		&i.TargetName,
 		&i.RepoSlug,
 		&i.OrgSlug,
@@ -1097,7 +1103,7 @@ func (q *Queries) PlannedTerraformRoots(ctx context.Context, deliveryID uuid.UUI
 }
 
 const progressingEnvironments = `-- name: ProgressingEnvironments :many
-SELECT e.id, e.org_id, e.repo_id, e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.cluster_secret_id, e.namespace, e.service_account, e.target_id, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.deleted_at IS NULL AND e.health = 'progressing' AND e.revision IS NOT NULL
 ORDER BY e.id
@@ -1109,6 +1115,7 @@ type ProgressingEnvironmentsRow struct {
 	RepoID          uuid.UUID
 	ClusterSecretID *uuid.UUID
 	Namespace       string
+	ServiceAccount  string
 	TargetID        uuid.UUID
 	TargetName      string
 }
@@ -1130,6 +1137,7 @@ func (q *Queries) ProgressingEnvironments(ctx context.Context) ([]ProgressingEnv
 			&i.RepoID,
 			&i.ClusterSecretID,
 			&i.Namespace,
+			&i.ServiceAccount,
 			&i.TargetID,
 			&i.TargetName,
 		); err != nil {
@@ -1436,7 +1444,7 @@ WHERE d.id = $2 AND e.id = d.environment_id AND t.principal_id = e.target_id
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster_secret_id,
-    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name, d.dry_run
+    e.namespace, e.namespace_labels, e.service_account, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name, d.dry_run
 `
 
 type TakeDeliveryApplyRow struct {
@@ -1450,6 +1458,7 @@ type TakeDeliveryApplyRow struct {
 	ClusterSecretID   *uuid.UUID
 	Namespace         string
 	NamespaceLabels   []byte
+	ServiceAccount    string
 	Revision          *string
 	EnvironmentHealth string
 	TargetID          uuid.UUID
@@ -1475,6 +1484,7 @@ func (q *Queries) TakeDeliveryApply(ctx context.Context, leaseUntil time.Time, i
 		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.NamespaceLabels,
+		&i.ServiceAccount,
 		&i.Revision,
 		&i.EnvironmentHealth,
 		&i.TargetID,
@@ -1490,7 +1500,7 @@ FROM deliveries d, environments e, delivery_targets t
 WHERE r.id = $2 AND r.manifests IS NOT NULL AND d.id = r.delivery_id AND d.state = 'rendering' AND e.id = d.environment_id
   AND t.principal_id = e.target_id
   AND (r.state = 'running' OR (r.state = 'applying' AND coalesce(r.lease_until, r.started_at) <= now()))
-RETURNING r.manifests, r.delivery_id, d.org_id, d.repo_id, d.environment_id, e.cluster_secret_id, e.namespace, e.namespace_labels,
+RETURNING r.manifests, r.delivery_id, d.org_id, d.repo_id, d.environment_id, e.cluster_secret_id, e.namespace, e.namespace_labels, e.service_account,
     e.target_id, t.name AS target_name
 `
 
@@ -1503,6 +1513,7 @@ type TakeDeliveryRootApplyRow struct {
 	ClusterSecretID *uuid.UUID
 	Namespace       string
 	NamespaceLabels []byte
+	ServiceAccount  string
 	TargetID        uuid.UUID
 	TargetName      string
 }
@@ -1522,6 +1533,7 @@ func (q *Queries) TakeDeliveryRootApply(ctx context.Context, leaseUntil time.Tim
 		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.NamespaceLabels,
+		&i.ServiceAccount,
 		&i.TargetID,
 		&i.TargetName,
 	)
@@ -1534,7 +1546,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
+    e.cluster_secret_id, e.namespace, e.service_account, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
     o.slug AS org_slug
 `
 
@@ -1547,6 +1559,7 @@ type TakeTeardownRow struct {
 	StartedAt       time.Time
 	ClusterSecretID *uuid.UUID
 	Namespace       string
+	ServiceAccount  string
 	TargetID        uuid.UUID
 	Branch          string
 	TargetName      string
@@ -1571,6 +1584,7 @@ func (q *Queries) TakeTeardown(ctx context.Context, leaseUntil time.Time, iD uui
 		&i.StartedAt,
 		&i.ClusterSecretID,
 		&i.Namespace,
+		&i.ServiceAccount,
 		&i.TargetID,
 		&i.Branch,
 		&i.TargetName,

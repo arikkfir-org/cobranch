@@ -82,7 +82,7 @@ func (s *CodeStore) withPlans(ctx context.Context, repoID uuid.UUID, envs []code
 		}
 		c := delivery.Context{Branch: e.Branch, Commit: tip.head, Repository: slugs.RepoSlug, Organization: slugs.OrgSlug}
 		envs[i].URL, _ = delivery.URLFor(target, c, e.Namespace) // a URL that doesn't expand opens nothing
-		target.Namespace = e.Namespace
+		target.Namespace, target.NamespaceOmitted = e.Namespace, false
 		if plan, err := delivery.PlanFor(tip.roots, target, c); err == nil && tip.settingsProblem == "" {
 			envs[i].Renders = rendersOf(plan)
 		}

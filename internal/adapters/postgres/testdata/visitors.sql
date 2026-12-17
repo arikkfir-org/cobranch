@@ -41,7 +41,8 @@ BEGIN
     VALUES (run, org, repo, 1, job, sha, 'refs/heads/main', '{}', '{}', 'queued');
     INSERT INTO job_run_steps (run_id, position, name, state) VALUES (run, 0, 'test', 'waiting');
     INSERT INTO delivery_targets (principal_id, org_id, repo_id, name) VALUES (target, org, repo, 'preview');
-    INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace) VALUES (environment, org, repo, target, 'main', 'preview-' || n);
+    INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, service_account)
+    VALUES (environment, org, repo, target, 'main', 'preview-' || n, 'website');
     INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid)
     VALUES (environment, 0, '', 'v1', 'ConfigMap', 'preview-' || n, 'site', gen_random_uuid()::text);
     INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, state)

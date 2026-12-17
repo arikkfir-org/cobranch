@@ -413,11 +413,12 @@ type ownCluster struct {
 	onlyListed bool
 }
 
-func (c ownCluster) Target(repoID uuid.UUID, _ string) (deliverer.Target, bool) {
-	if c.onlyListed && !slices.Contains(c.listedRepositoryIDs, repoID) {
-		return nil, false
-	}
-	return target{c.world}, true
+func (c ownCluster) Lists(repoID uuid.UUID) bool {
+	return !c.onlyListed || slices.Contains(c.listedRepositoryIDs, repoID)
+}
+
+func (c ownCluster) Target(deliverer.Environment) (deliverer.Target, error) {
+	return target{c.world}, nil
 }
 
 type target struct{ *world }

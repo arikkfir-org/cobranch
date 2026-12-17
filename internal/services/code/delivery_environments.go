@@ -382,8 +382,9 @@ func environmentTerraform(name string, node *yaml.Node, defaults TerraformOption
 }
 
 // environmentKubernetes reads where the environment named name delivers the file's Kubernetes roots, from its
-// kubernetes key over defaults, into t. In a file that declares a Kubernetes root it needs the key, for its
-// namespace; in one that declares none it takes none, and has no namespace.
+// kubernetes key over defaults, into t. In a file that declares a Kubernetes root, an environment without the key, or
+// without a namespace in it, takes the default namespace; in one that declares none it takes none, and has no
+// namespace.
 func environmentKubernetes(name string, node *yaml.Node, defaults kubernetesOptions, declaresKubernetes bool, t *Target) error {
 	kubernetes := valueOf(node, "kubernetes")
 	set := kubernetes != nil && !isNull(kubernetes)
@@ -393,9 +394,10 @@ func environmentKubernetes(name string, node *yaml.Node, defaults kubernetesOpti
 	case !declaresKubernetes:
 		return nil
 	case !set:
-		return &SettingsError{Line: node.Line, Message: name + " needs kubernetes, with the namespace the Kubernetes roots deliver to"}
+		t.ClusterSecretID, t.DriftInterval, t.NamespaceOmitted = defaults.clusterSecretID, defaults.driftInterval, true
+		return nil
 	}
-	if err := onlyKeys(kubernetes, "kubernetes", "clusterSecretID", "driftInterval", "namespace", "url", "namespaceLabels"); err != nil {
+	if err := onlyKeys(kubernetes, "kubernetes", "clusterSecretID", "driftInterval", "namespace", "serviceAccount", "url", "namespaceLabels"); err != nil {
 		return err
 	}
 	o, err := kubernetesSettings(kubernetes, defaults)
@@ -403,5 +405,5 @@ func environmentKubernetes(name string, node *yaml.Node, defaults kubernetesOpti
 		return err
 	}
 	t.ClusterSecretID, t.DriftInterval = o.clusterSecretID, o.driftInterval
-	return parsePlace(name, kubernetes, t)
+	return parsePlace(kubernetes, t)
 }

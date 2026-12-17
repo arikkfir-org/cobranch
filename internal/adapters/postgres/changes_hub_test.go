@@ -255,7 +255,7 @@ func TestEnvironmentObjectsNotify(t *testing.T) {
 	}{
 		{"INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'target', 'production', $2)", []any{target, f.acme.ID}},
 		{"INSERT INTO delivery_targets (principal_id, org_id, repo_id, name) VALUES ($1, $2, $3, 'production')", []any{target, f.acme.ID, f.website.ID}},
-		{"INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace) VALUES ($1, $2, $3, $4, 'main', 'website')", []any{env, f.acme.ID, f.website.ID, target}},
+		{"INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, service_account) VALUES ($1, $2, $3, $4, 'main', 'website', 'website')", []any{env, f.acme.ID, f.website.ID, target}},
 		{`INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid)
 			VALUES ($1, 0, 'apps', 'v1', 'Deployment', 'website', 'web', 'u1')`, []any{env}},
 	} {

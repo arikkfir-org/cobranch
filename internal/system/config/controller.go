@@ -1,9 +1,11 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -71,38 +73,41 @@ type Agents struct {
 	ProviderURLs JSON[map[string]string] `envconfig:"PROVIDER_URLS"`
 }
 
-// ServiceAccount names a ServiceAccount of the installation's cluster by its namespace and name.
-type ServiceAccount struct {
-	Namespace string `json:"namespace"`
-	Name      string `json:"name"`
-}
-
-// InClusterRepository is a repository whose targets without a cluster deliver into this installation's cluster, and
-// the ServiceAccounts the controller applies as for it.
+// InClusterRepository is a repository whose targets without a cluster deliver into this installation's cluster, each
+// environment as the ServiceAccount Cobranch makes in the namespace it owns for it.
 type InClusterRepository struct {
 	// ID is the repository's.
 	ID uuid.UUID `json:"id"`
-	// ServiceAccount is the account the controller impersonates to apply, prune and read for the repository: what
-	// the cluster's RBAC grants it bounds what the repository delivers. Nil leaves the environments that Environments
-	// doesn't name out of the cluster.
-	ServiceAccount *ServiceAccount `json:"serviceAccount,omitempty"`
-	// Environments are the accounts of the environments that deliver as one of their own, by the environment's name
-	// in the repository's file, so that an environment's deliveries hold none of another's rights.
-	Environments map[string]InClusterEnvironment `json:"environments,omitempty"`
 }
 
-// InClusterEnvironment is the ServiceAccount the controller applies as for one environment of a listed repository.
-type InClusterEnvironment struct {
-	ServiceAccount ServiceAccount `json:"serviceAccount"`
+// UnmarshalJSON reads an entry of the list, refusing any key but id: Cobranch makes each environment's account, so an
+// entry names none.
+func (r *InClusterRepository) UnmarshalJSON(data []byte) error {
+	type entry InClusterRepository
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var e entry
+	if err := decoder.Decode(&e); err != nil {
+		return fmt.Errorf("an entry takes only id, the repository's, as Cobranch makes each environment's ServiceAccount: %w", err)
+	}
+	*r = InClusterRepository(e)
+	return nil
 }
 
 // Delivery are the installation's settings for deliveries, from the chart's delivery values: each renders in a pod of
 // its organization's job namespace, and those of targets without a cluster apply into this installation's only for
 // the repositories its operator listed.
 type Delivery struct {
-	// InClusterRepositories are the repositories the operator lets deliver into this installation's cluster, each as
-	// a ServiceAccount of the operator's: the chart's delivery.inCluster.repositories.
+	// InClusterRepositories are the repositories the operator lets deliver into this installation's cluster, each
+	// environment into a namespace Cobranch owns, as a ServiceAccount Cobranch makes there: the chart's
+	// delivery.inCluster.repositories.
 	InClusterRepositories JSON[[]InClusterRepository] `envconfig:"DELIVERY_IN_CLUSTER_REPOSITORIES"`
+	// InClusterPodSecurity is the Pod Security Standard level those namespaces enforce, InClusterAccountRole the
+	// ClusterRole each environment's account gets in its namespace, and InClusterImpersonationRole the one that lets the
+	// controller act as the namespace's accounts.
+	InClusterPodSecurity       string `envconfig:"DELIVERY_IN_CLUSTER_POD_SECURITY" default:"restricted"`
+	InClusterAccountRole       string `envconfig:"DELIVERY_IN_CLUSTER_ACCOUNT_ROLE" default:"admin"`
+	InClusterImpersonationRole string `envconfig:"DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE"`
 	// RenderTimeout is how long a render may take, and RenderResources its pod's container's requests and limits.
 	RenderTimeout   time.Duration                     `envconfig:"DELIVERY_RENDER_TIMEOUT" default:"10m"`
 	RenderResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_RENDER_RESOURCES"`
@@ -234,30 +239,26 @@ func LoadController() (Controller, error) {
 }
 
 // checkInClusterRepositories refuses a list of the repositories that deliver into this installation's cluster that
-// names a repository twice, without its ID, without any ServiceAccount or with one that lacks its namespace or name,
-// or that an installation without pods has.
+// names a repository twice or without its ID, or that an installation without pods, or without the impersonation
+// role, has; and a Pod Security level Kubernetes doesn't know.
 func checkInClusterRepositories(c Controller) error {
 	const name = "COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES"
 	listed := c.InClusterRepositories.Value
-	if len(listed) > 0 && !c.PodsEnabled {
+	switch {
+	case len(listed) > 0 && !c.PodsEnabled:
 		return errors.New(name + " needs COBRANCH_JOBS_PODS_ENABLED: a delivery renders in a pod")
+	case len(listed) > 0 && (c.InClusterImpersonationRole == "" || c.InClusterAccountRole == ""):
+		return errors.New(name + " needs COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE and COBRANCH_DELIVERY_IN_CLUSTER_ACCOUNT_ROLE")
+	case !slices.Contains([]string{"privileged", "baseline", "restricted"}, c.InClusterPodSecurity):
+		return fmt.Errorf("COBRANCH_DELIVERY_IN_CLUSTER_POD_SECURITY is %q: privileged, baseline or restricted", c.InClusterPodSecurity)
 	}
 	seen := map[uuid.UUID]bool{}
 	for i, r := range listed {
 		switch {
 		case r.ID == uuid.Nil:
 			return fmt.Errorf("%s: entry %d has no id, a repository's ID", name, i+1)
-		case r.ServiceAccount == nil && len(r.Environments) == 0:
-			return fmt.Errorf("%s: repository %s needs a serviceAccount, its own or one of an environment", name, r.ID)
-		case r.ServiceAccount != nil && (r.ServiceAccount.Namespace == "" || r.ServiceAccount.Name == ""):
-			return fmt.Errorf("%s: repository %s needs its serviceAccount's namespace and name", name, r.ID)
 		case seen[r.ID]:
 			return fmt.Errorf("%s names repository %s twice", name, r.ID)
-		}
-		for environmentName, e := range r.Environments {
-			if environmentName == "" || e.ServiceAccount.Namespace == "" || e.ServiceAccount.Name == "" {
-				return fmt.Errorf("%s: repository %s's environment %q needs its name and its serviceAccount's namespace and name", name, r.ID, environmentName)
-			}
 		}
 		seen[r.ID] = true
 	}

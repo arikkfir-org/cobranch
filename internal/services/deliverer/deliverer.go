@@ -38,6 +38,8 @@ type Delivery struct {
 	// Cluster is the secret holding the kubeconfig of the environment's cluster; nil for this installation's own.
 	Cluster   *uuid.UUID
 	Namespace string
+	// ServiceAccount is the account the environment delivers as in this installation's own cluster.
+	ServiceAccount string
 	// TargetNamesNoCluster is whether the default branch's /cobranch.yaml names no cluster secret for its target by
 	// now, while its environment still delivers through one: a delivery of a commit then moves the environment to
 	// this installation's cluster, when the operator listed its repository.
@@ -59,7 +61,7 @@ type Delivery struct {
 // environment is the environment d delivers to.
 func (d Delivery) environment() Environment {
 	return Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID, TargetID: d.TargetID, Target: d.Target,
-		Cluster: d.Cluster, Namespace: d.Namespace}
+		Cluster: d.Cluster, Namespace: d.Namespace, ServiceAccount: d.ServiceAccount}
 }
 
 // Working is a delivery the controller follows: one that renders, one whose apply a controller left, or a teardown that
@@ -112,6 +114,8 @@ type Apply struct {
 	Target, SHA, Namespace                     string
 	// NamespaceLabels are the labels the environment's target sets on a namespace Cobranch makes for it.
 	NamespaceLabels map[string]string
+	// ServiceAccount is the account the environment delivers as in this installation's own cluster.
+	ServiceAccount string
 	// Cluster is the secret holding the kubeconfig of the environment's cluster; nil for this installation's own.
 	Cluster *uuid.UUID
 	// Revision is the environment's commit before it, empty before its first, and Health its health then.
@@ -136,7 +140,7 @@ type Apply struct {
 // environment is the environment a applies to.
 func (a Apply) environment() Environment {
 	return Environment{ID: a.EnvironmentID, OrgID: a.OrgID, RepoID: a.RepoID, TargetID: a.TargetID, Target: a.Target,
-		Cluster: a.Cluster, Namespace: a.Namespace, NamespaceLabels: a.NamespaceLabels}
+		Cluster: a.Cluster, Namespace: a.Namespace, NamespaceLabels: a.NamespaceLabels, ServiceAccount: a.ServiceAccount}
 }
 
 // Teardown is a teardown the controller holds while it deletes: its environment, what that holds, and when it started
@@ -183,6 +187,9 @@ type Environment struct {
 	// NamespaceLabels are the labels its target sets on its namespace when Cobranch makes it; set only where an apply
 	// prepares the namespace.
 	NamespaceLabels map[string]string
+	// ServiceAccount is the account it delivers as in this installation's own cluster, which Cobranch makes in its
+	// namespace there.
+	ServiceAccount string
 }
 
 // Observation is a live environment the schedule found due to be compared with its cluster: the commit it holds and
@@ -460,10 +467,11 @@ type Target interface {
 // OwnCluster is this installation's own cluster, which takes only the repositories its operator listed: the in-cluster
 // adapter's.
 type OwnCluster interface {
-	// Target is the cluster as repository repoID delivers its environments named environmentName into it, an account
-	// of the operator's; false for a repository the operator didn't list, or listed without an account for that
-	// environment.
-	Target(repoID uuid.UUID, environmentName string) (Target, bool)
+	// Lists is whether the operator listed repository repoID, whose environments then deliver into the cluster.
+	Lists(repoID uuid.UUID) bool
+	// Target is the cluster as env, of a repository the operator listed, delivers into it: in the namespace Cobranch
+	// owns for env, as the account Cobranch makes there.
+	Target(env Environment) (Target, error)
 }
 
 // Clusters opens the other clusters, each through a kubeconfig: the remote adapter's.

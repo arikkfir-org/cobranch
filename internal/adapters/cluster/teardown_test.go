@@ -60,9 +60,13 @@ func TestRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	namespaces := client.CoreV1().Namespaces()
-	id := uuid.NewString()
-	ours, theirs := "release-"+uuid.NewString()[:8], "release-"+uuid.NewString()[:8]
-	for name, labels := range map[string]map[string]string{ours: {cluster.EnvironmentLabel: id}, theirs: nil} {
+	owner := cluster.Owner{Installation: "cobranch-cobranch", Environment: uuid.NewString()}
+	ours, theirs, found := "release-"+uuid.NewString()[:8], "release-"+uuid.NewString()[:8], "release-"+uuid.NewString()[:8]
+	for name, labels := range map[string]map[string]string{
+		ours:   {cluster.InstallationLabel: owner.Installation, cluster.EnvironmentLabel: owner.Environment},
+		theirs: nil,
+		found:  {cluster.EnvironmentLabel: owner.Environment}, // a root adopted it, but nobody handed it over
+	} {
 		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels}}
 		if _, err := namespaces.Create(ctx, ns, metav1.CreateOptions{}); err != nil {
 			t.Fatal(err)
@@ -70,19 +74,21 @@ func TestRelease(t *testing.T) {
 	}
 	// The test's API server runs no namespace controller, so a deleted namespace stays as it is deleting.
 	for range 2 {
-		if gone, err := cluster.Release(ctx, namespaces, ours, id); gone || err != nil {
+		if gone, err := cluster.Release(ctx, namespaces, ours, owner); gone || err != nil {
 			t.Errorf("Release(the environment's) = %t, %v, want it deleting", gone, err)
 		}
 	}
 	if ns, err := namespaces.Get(ctx, ours, metav1.GetOptions{}); err != nil || ns.DeletionTimestamp == nil {
 		t.Errorf("the environment's namespace = %+v, %v, want it deleting", ns, err)
 	}
-	for _, name := range []string{theirs, "missing"} {
-		if gone, err := cluster.Release(ctx, namespaces, name, id); !gone || err != nil {
+	for _, name := range []string{theirs, found, "missing"} {
+		if gone, err := cluster.Release(ctx, namespaces, name, owner); !gone || err != nil {
 			t.Errorf("Release(%s) = %t, %v, want it counted gone", name, gone, err)
 		}
 	}
-	if ns, err := namespaces.Get(ctx, theirs, metav1.GetOptions{}); err != nil || ns.DeletionTimestamp != nil {
-		t.Errorf("another's namespace = %+v, %v, want it left alone", ns, err)
+	for _, name := range []string{theirs, found} {
+		if ns, err := namespaces.Get(ctx, name, metav1.GetOptions{}); err != nil || ns.DeletionTimestamp != nil {
+			t.Errorf("namespace %s = %+v, %v, want it left alone: Cobranch didn't make it", name, ns, err)
+		}
 	}
 }

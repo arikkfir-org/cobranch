@@ -17,7 +17,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
 
 -- CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
 -- a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
@@ -102,7 +102,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
 
 -- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots until held_until: no row
 -- once another controller holds it.
@@ -199,7 +199,7 @@ FROM deliveries d, environments e, delivery_targets t
 WHERE r.id = @id AND r.manifests IS NOT NULL AND d.id = r.delivery_id AND d.state = 'rendering' AND e.id = d.environment_id
   AND t.principal_id = e.target_id
   AND (r.state = 'running' OR (r.state = 'applying' AND coalesce(r.lease_until, r.started_at) <= now()))
-RETURNING r.manifests, r.delivery_id, d.org_id, d.repo_id, d.environment_id, e.cluster_secret_id, e.namespace, e.namespace_labels,
+RETURNING r.manifests, r.delivery_id, d.org_id, d.repo_id, d.environment_id, e.cluster_secret_id, e.namespace, e.namespace_labels, e.service_account,
     e.target_id, t.name AS target_name;
 
 -- RootRendersLength is how many bytes a delivery's roots' renders hold together.
@@ -242,7 +242,7 @@ INSERT INTO delivery_tokens (delivery_id, root_id, token_hash, hint, expires_at)
 -- environment it installs into, with the target it acts as. None for any other token.
 -- name: ClusterRouteByTokenHash :one
 SELECT r.id AS root_id, r.name AS root_name, d.id AS delivery_id, d.org_id, d.repo_id, t.expires_at, e.id AS environment_id,
-    e.target_id, dt.name AS target_name, e.cluster_secret_id, e.namespace
+    e.target_id, dt.name AS target_name, e.cluster_secret_id, e.namespace, e.service_account
 FROM delivery_tokens t JOIN delivery_roots r ON r.id = t.root_id JOIN deliveries d ON d.id = t.delivery_id
     JOIN environments e ON e.id = d.environment_id JOIN delivery_targets dt ON dt.principal_id = e.target_id
 WHERE t.token_hash = $1 AND t.expires_at > now() AND r.kind = 'helm' AND r.state IN ('waiting', 'running')
@@ -327,7 +327,7 @@ WHERE d.id = @id AND e.id = d.environment_id AND t.principal_id = e.target_id
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster_secret_id,
-    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name, d.dry_run;
+    e.namespace, e.namespace_labels, e.service_account, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name, d.dry_run;
 
 -- name: DeliveryRender :one
 SELECT manifests FROM delivery_renders WHERE delivery_id = $1;
@@ -347,7 +347,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
+    e.cluster_secret_id, e.namespace, e.service_account, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
     o.slug AS org_slug;
 
 -- KubernetesRootDependencies lists what each Kubernetes or Helm root of an environment depends on, as the newest
@@ -493,7 +493,7 @@ RETURNING e.org_id, e.repo_id, e.revision, e.target_id, t.name AS target_name;
 -- ProgressingEnvironments lists the live environments whose health is Progressing, with their clusters, namespaces and
 -- targets.
 -- name: ProgressingEnvironments :many
-SELECT e.id, e.org_id, e.repo_id, e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.cluster_secret_id, e.namespace, e.service_account, e.target_id, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.deleted_at IS NULL AND e.health = 'progressing' AND e.revision IS NOT NULL
 ORDER BY e.id;

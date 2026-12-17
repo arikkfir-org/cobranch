@@ -60,17 +60,16 @@ func (c *Cluster) remains(ctx context.Context, env Environment, r Ref) (bool, er
 	return u.GetLabels()[EnvironmentLabel] == env.ID && string(u.GetUID()) == r.UID, nil
 }
 
-// Release deletes the environment's namespace, name, when it carries the environment's label, id, as the namespaces
-// Cobranch makes do, and answers whether it is gone or was never Cobranch's: one that is deleting, as its finalizers
-// run, isn't gone yet.
-func Release(ctx context.Context, namespaces corev1client.NamespaceInterface, name, id string) (bool, error) {
+// Release deletes namespace name when it is owner's, as the namespaces Cobranch makes, or an operator hands over, are,
+// and answers whether it is gone or was never owner's: one that is deleting, as its finalizers run, isn't gone yet.
+func Release(ctx context.Context, namespaces corev1client.NamespaceInterface, name string, owner Owner) (bool, error) {
 	ns, err := namespaces.Get(ctx, name, metav1.GetOptions{})
 	switch {
 	case apierrors.IsNotFound(err):
 		return true, nil
 	case err != nil:
 		return false, fmt.Errorf("reading namespace %s: %w", name, err)
-	case ns.Labels[EnvironmentLabel] != id:
+	case owner.Refusal(name, ns.Labels) != "":
 		return true, nil // someone else's: Cobranch didn't make it, or no longer owns it
 	case ns.DeletionTimestamp != nil:
 		return false, nil
