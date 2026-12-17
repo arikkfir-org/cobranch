@@ -41,7 +41,7 @@ func rootLogName(root, container string) string { return root + "/" + container 
 // at once, and again each time it changes. While the delivery runs, it also sends its roots at once, and again each
 // time a root changes. While a root runs or applies, the stream follows the root's pod and sends its logs' new lines.
 // Several roots can run at once. Once a root ended, the stream sends the lines the controller kept of each of its logs
-// after the lines it already sent. Once the delivery ends, the stream sends the end event and closes the channel. A delivery that
+// after what it sent. Once the delivery ends, the stream sends the end event and closes the channel. A delivery that
 // already ended sends its state and its end alone. The stream skips the lines that after counts in each log: those the
 // client already has. A visitor gets the delivery's state and its end alone, as a visitor reads no roots and no logs.
 // The channel also closes once ctx ends, or once the delivery is gone or no longer the viewer's to read. A delivery
