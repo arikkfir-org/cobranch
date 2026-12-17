@@ -218,13 +218,18 @@ func following(root, container string, skip int) string {
 	return fmt.Sprintf(`%s/%s after %d hiding ["s3cret-%s"], at most 1048576 bytes`, root, container, skip, root)
 }
 
+// runningNetwork is a delivery's roots while its one root, network, runs.
+var runningNetwork = map[string]code.DeliveryRootState{"network": code.RootRunning}
+
 // deliveryStreamCases are TestFollowDeliveryLog's cases.
 func deliveryStreamCases() []deliveryStreamCase {
-	running := map[string]code.DeliveryRootState{"network": code.RootRunning}
+	return append(followedRootCases(), endingCases()...)
+}
+
+// followedRootCases are TestFollowDeliveryLog's cases of the roots a stream follows while they run.
+func followedRootCases() []deliveryStreamCase {
+	running := runningNetwork
 	return []deliveryStreamCase{
-		{name: "an ended delivery: its state, then its end", viewer: "max", state: code.DeliverySucceeded,
-			roots: map[string]code.DeliveryRootState{"network": code.RootSucceeded}, kept: map[string]map[string]string{"network": {"terraform": "done\n"}},
-			steps: []deliveryStep{sent("state succeeded"), sent("end succeeded"), sent("closed")}},
 		{name: "a running root's logs, each line naming its root", viewer: "max", state: code.DeliveryRendering, roots: running,
 			steps: []deliveryStep{sent("state rendering"), sent("roots network:running"),
 				rootPodIs("network", "cobranch-checkout:running", "terraform:waiting"),
@@ -252,6 +257,16 @@ func deliveryStreamCases() []deliveryStreamCase {
 			steps: []deliveryStep{sent("state rendering"), sent("roots network:running"), rootPodIs("network", "terraform:running"),
 				rootLogs("network", "terraform", "four"), sent(`lines network/terraform from 4 ["four"], sent network/terraform:4`)},
 			wantFollows: []string{following("network", "terraform", 3)}, wantWatches: []string{"network"}},
+	}
+}
+
+// endingCases are TestFollowDeliveryLog's cases of roots and deliveries that end, and of streams that end early.
+func endingCases() []deliveryStreamCase {
+	running := runningNetwork
+	return []deliveryStreamCase{
+		{name: "an ended delivery: its state, then its end", viewer: "max", state: code.DeliverySucceeded,
+			roots: map[string]code.DeliveryRootState{"network": code.RootSucceeded}, kept: map[string]map[string]string{"network": {"terraform": "done\n"}},
+			steps: []deliveryStep{sent("state succeeded"), sent("end succeeded"), sent("closed")}},
 		{name: "a root that ended before: its kept lines after the client's", viewer: "max", state: code.DeliveryRendering,
 			roots: map[string]code.DeliveryRootState{"network": code.RootSucceeded},
 			kept:  map[string]map[string]string{"network": {"terraform": "one\ntwo\nthree\n", "cobranch-checkout": "cloned\n"}},

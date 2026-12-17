@@ -226,12 +226,12 @@ func (st *deliveryLogStream) sendRoots(ctx context.Context) bool {
 	}
 	for _, root := range st.read.roots {
 		f := st.rootFollow(root)
-		switch {
-		case root.State == RootRunning || root.State == RootApplying:
+		switch root.State {
+		case RootRunning, RootApplying:
 			if !f.watched && !st.watchPod(ctx, f) {
 				return false
 			}
-		case root.State == RootSucceeded || root.State == RootFailed:
+		case RootSucceeded, RootFailed:
 			if !f.kept && root.StartedAt != nil && !st.sendKept(ctx, f) {
 				return false
 			}
