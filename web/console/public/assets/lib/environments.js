@@ -7,6 +7,7 @@ import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
+import { candidateWords } from "./mergequeue.js";
 import { chartOf, notesLines, releaseTone, releaseWord } from "./releases.js";
 import { render } from "./router.js";
 import { follows } from "./state.js";
@@ -332,8 +333,7 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
   const objects = objectsAnswer.data.objects;
   const releases = releasesAnswer ? releasesAnswer.data.releases : [];
   const list = first.data.deliveries;
-  const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon("git-branch"),
-    h("a", { class: "environment-branch", href: at.branchPage(e.branch), "data-nav": "" }, e.branch), copyBranchName(e.branch)] : null);
+  const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon("git-branch"), environmentBranch(at, e)] : null);
   return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + e.branch },
     h("div", { class: "card-header" }, title, actions(ctx, e, list, page)),
     h("div", { class: "environment-status" }, statusLines(at, e, list, head)),
@@ -350,6 +350,13 @@ function shortStanding(at, e) {
   return [d ? h("a", { class: "environment-delivery", href: at.delivery(e.id, d.number), "data-nav": "", title: "Open #" + d.number + ": its roots and their logs" }, "#" + d.number) : null, text];
 }
 
+// environmentBranch is the branch an environment delivers, linking to its page on tab, then Copy branch name. A merge
+// queue candidate's environment shows the queued branch and the candidate instead. It has no Copy branch name, since
+// the candidate's own branch is hidden.
+const environmentBranch = (at, e, tab) => e.candidate
+  ? [h("a", { class: "environment-branch", href: at.branchPage(e.candidate.branch, tab), "data-nav": "" }, e.candidate.branch), h("span", { class: "candidate-tag" }, "· " + candidateWords(e.candidate))]
+  : [h("a", { class: "environment-branch", href: at.branchPage(e.branch, tab), "data-nav": "" }, e.branch), copyBranchName(e.branch)];
+
 // environmentRow is e's row in the Delivery page's Environments card: its target, linking to its page, its health,
 // how it stands and its branch; where it answers, the commit it holds and its newest delivery, linking to its page; and Open, until a
 // teardown deletes it.
@@ -357,8 +364,7 @@ function shortStanding(at, e) {
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),
-      healthBadge(e.health), stateBadge(e), icon("git-branch"), h("a", { class: "environment-branch", href: at.branchPage(e.branch, "environment"), "data-nav": "" }, e.branch),
-      copyBranchName(e.branch)),
+      healthBadge(e.health), stateBadge(e), icon("git-branch"), environmentBranch(at, e, "environment")),
     h("div", { class: "card-row-meta environment-meta" }, e.url ? [h("span", {}, e.url), "·"] : null, e.revision ? sha(at, e.revision) : null,
       h("span", { class: e.latestDelivery && e.latestDelivery.state === "failed" ? "tone-danger" : null }, shortStanding(at, e)))),
   h("div", { class: "card-row-actions" }, e.url && !(e.latestDelivery && e.latestDelivery.kind === "teardown" && !ended(e.latestDelivery))

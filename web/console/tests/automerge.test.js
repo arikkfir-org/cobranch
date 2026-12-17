@@ -39,6 +39,10 @@ test("autoMergeOffParts says why auto-merge went off", () => {
     { name: "merged by itself", ended: { reason: "merged", by: dana }, want: "it merged the branch for Dana" },
     { name: "merged by hand", ended: { reason: "merged_by_hand", by: noa }, want: "Noa merged the branch" },
     { name: "archived", ended: { reason: "archived", by: noa }, want: "Noa archived the branch" },
+    { name: "ejected by the merge queue", ended: { reason: "ejected", annotation: "ci/test", candidate: { number: 17, commit: "c0ffee" } },
+      want: "the merge queue ejected it: ci/test failed on candidate #17" },
+    { name: "ejected by the merge queue for a conflict", ended: { reason: "ejected", message: "it conflicts with main" },
+      want: "the merge queue ejected it: it conflicts with main" },
     { name: "a reason this Console doesn't know", ended: { reason: "something_new", by: noa }, want: null },
   ];
   for (const c of cases) assert.equal(autoMergeOffParts(c.ended)?.join("") ?? null, c.want, c.name);

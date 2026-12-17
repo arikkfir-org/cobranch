@@ -57,6 +57,14 @@ a.branch-task-title:hover { text-decoration: underline; }
 .check-row:last-child { border-bottom: 0; }
 .check-row-label { flex: 1; min-width: 0; color: var(--color-fg-default); font: var(--text-body-small); }
 .check-row-detail { color: var(--color-fg-muted); font: var(--text-body-small); text-align: right; }
+/* A merge queue candidate's annotations, a row each under the row that names the candidate, as Branch · Merge queue ·
+   Tested draws them: indented to the text of the row above, each name a link to its run. */
+.check-row-candidate { padding-left: calc(2 * var(--space-16) + var(--space-12)); }
+.check-row-candidate .check-row-label a { text-decoration: none; }
+.check-row-candidate .check-row-label a:hover { text-decoration: underline; }
+/* The merge queue's card on the Branches tab, as Repository · Merge queue draws it: a Branch row for each branch in the
+   queue, its place in front in place of the branch icon. */
+.queue-place { flex: none; width: var(--space-16); color: var(--color-fg-muted); font: var(--text-body-small); text-align: center; }
 /* The people and agents reviewing a branch's head, its Reviewers card (Pattern/Reviewer row): the state icon in its
    tone, the name, Required, how their review stands, muted, with the link to an agent's task, and an agent's button; a
    row without a button stands as tall as one with it. */

@@ -5,6 +5,7 @@ import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
 import { icon, machineAvatar } from "./icons.js";
+import { candidateWords } from "./mergequeue.js";
 import { principalFace } from "./principal.js";
 import { go, render } from "./router.js";
 import { follows } from "./state.js";
@@ -219,14 +220,22 @@ const runRow = (at, r) => {
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
   return h("tr", {},
     h("td", { class: "cell-mono" }, h("a", { href: at.run(r.number), "data-nav": "" }, r.job.displayName + " #" + r.number)),
-    h("td", { class: "cell-mono", title: r.ref.startsWith("refs/tags/") ? "Tag " + ref : ref },
-      r.ref.startsWith("refs/heads/") ? h("span", { class: "cell-branch" }, h("a", { href: at.branchPage(ref), "data-nav": "" }, ref), copyBranchName(ref)) : ref),
+    r.candidate ? h("td", { class: "cell-mono", title: r.candidate.branch + " · " + candidateWords(r.candidate) }, candidateBranch(at, r.candidate))
+      : h("td", { class: "cell-mono", title: r.ref.startsWith("refs/tags/") ? "Tag " + ref : ref },
+        r.ref.startsWith("refs/heads/") ? h("span", { class: "cell-branch" }, h("a", { href: at.branchPage(ref), "data-nav": "" }, ref), copyBranchName(ref)) : ref),
     h("td", { class: "cell-mono" }, h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha))),
     h("td", {}, runStatus(r)),
     h("td", { class: "cell-muted", title: whenExactly(r.startedAt || r.queuedAt) }, since(r.startedAt || r.queuedAt)),
     h("td", {}, duration(r)),
     h("td", {}, causer(r)));
 };
+
+// candidateParts show the branch that a merge queue candidate's run tests: the queued branch's name, linking to its
+// page, then which candidate it is. The candidate's own branch is hidden, so there is no Copy branch name.
+export const candidateParts = (at, candidate) => [h("a", { href: at.branchPage(candidate.branch), "data-nav": "" }, candidate.branch),
+  h("span", { class: "candidate-tag" }, "· " + candidateWords(candidate))];
+// candidateBranch is the branch cell of a candidate's run in the Jobs table.
+const candidateBranch = (at, candidate) => h("span", { class: "cell-branch" }, candidateParts(at, candidate));
 
 // causer is the avatar of who caused a run, by its kind, opening its card: a person, an agent, a job or an API key; its
 // job's for a schedule's run; or a dash once whoever caused it is gone.

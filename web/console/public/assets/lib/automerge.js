@@ -1,4 +1,5 @@
 import { shortSHA } from "./format.js";
+import { ejectedWhy } from "./mergequeue.js";
 
 // automerge.js says what a branch's auto-merge is and was, as its page and its row say it: whose it is and how it
 // merges while it is on, why it went off, and whether a merged branch merged by itself. A branch carries `autoMerge`
@@ -24,7 +25,8 @@ const principalName = (p) => p.displayName;
 // went off: ", in parts, with who(principal) in place of each principal it names (the Console's Principal), and what
 // stands for one since gone: who turned it off, who pushed what without the right to merge, why it could no longer merge
 // for its holder (the message alone once the holder is gone, which says so), the refusal that stopped it for good, or
-// what ended it with the branch; null for a reason it doesn't know. Without who, each principal is its name.
+// what ended it with the branch, or why the merge queue ejected the branch; null for a reason it doesn't know. Without
+// who, each principal is its name.
 export function autoMergeOffParts(ended, who = principalName) {
   const by = ended.by ? who(ended.by) : "someone since gone";
   switch (ended.reason) {
@@ -36,6 +38,7 @@ export function autoMergeOffParts(ended, who = principalName) {
     case "merged": return ["it merged the branch for ", by];
     case "merged_by_hand": return [by, " merged the branch"];
     case "archived": return [by, " archived the branch"];
+    case "ejected": return ["the merge queue ejected it: " + ejectedWhy(ended)];
     default: return null;
   }
 }
