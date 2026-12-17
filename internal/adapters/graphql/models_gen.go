@@ -2576,6 +2576,30 @@ type RunLog struct {
 	Live bool `json:"live"`
 }
 
+// One event of a run's stream (Subscription.runLog).
+type RunLogEvent struct {
+	Kind RunLogEventKind `json:"kind"`
+	// The run as it stands, in STATE, or as it ended, in END.
+	Run *Run `json:"run,omitempty"`
+	// The run's steps, in STEPS.
+	Steps []*RunStep `json:"steps,omitempty"`
+	// New lines of one of the run's logs, in LINES.
+	Lines *RunLogLines `json:"lines,omitempty"`
+	// In LINES: the lines sent of each log, this event's included, such as cobranch-checkout:14,main:120.
+	Cursor *string `json:"cursor,omitempty"`
+}
+
+// New lines of one of a run's logs, with the values the run masks hidden.
+type RunLogLines struct {
+	Container string `json:"container"`
+	// The number of the first of lines in the log, counted from 1.
+	FromLine int `json:"fromLine"`
+	// The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced.
+	Lines []string `json:"lines"`
+	// When each of lines was logged, one per line.
+	Times []*time.Time `json:"times"`
+}
+
 // A page of a repository's runs, newest first.
 type RunPage struct {
 	Runs []*Run `json:"runs"`
@@ -6800,6 +6824,66 @@ func (e *RoleScope) UnmarshalJSON(b []byte) error {
 }
 
 func (e RoleScope) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What one event of a run's stream holds.
+type RunLogEventKind string
+
+const (
+	RunLogEventKindState RunLogEventKind = "STATE"
+	RunLogEventKindSteps RunLogEventKind = "STEPS"
+	RunLogEventKindLines RunLogEventKind = "LINES"
+	RunLogEventKindEnd   RunLogEventKind = "END"
+)
+
+var AllRunLogEventKind = []RunLogEventKind{
+	RunLogEventKindState,
+	RunLogEventKindSteps,
+	RunLogEventKindLines,
+	RunLogEventKindEnd,
+}
+
+func (e RunLogEventKind) IsValid() bool {
+	switch e {
+	case RunLogEventKindState, RunLogEventKindSteps, RunLogEventKindLines, RunLogEventKindEnd:
+		return true
+	}
+	return false
+}
+
+func (e RunLogEventKind) String() string {
+	return string(e)
+}
+
+func (e *RunLogEventKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RunLogEventKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RunLogEventKind", str)
+	}
+	return nil
+}
+
+func (e RunLogEventKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RunLogEventKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RunLogEventKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

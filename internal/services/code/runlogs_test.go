@@ -53,6 +53,21 @@ func (l live) Logs(_ context.Context, orgID, runID uuid.UUID, limit int64) (map[
 	return l.logs[runID], l.fail
 }
 
+// errNotFollowed is what live answers when a test follows a log or watches a pod: pod does that.
+var errNotFollowed = errors.New("live reads logs and steps; pod follows them")
+
+func (l live) Masked(context.Context, uuid.UUID, uuid.UUID) ([]string, error) {
+	return nil, errNotFollowed
+}
+
+func (l live) FollowLog(context.Context, uuid.UUID, uuid.UUID, string, []string, int, int64) (<-chan jobs.LogLine, error) {
+	return nil, errNotFollowed
+}
+
+func (l live) WatchPod(context.Context, uuid.UUID, uuid.UUID) (<-chan []jobs.Step, error) {
+	return nil, errNotFollowed
+}
+
 func TestRunLogs(t *testing.T) {
 	started, down := now, errors.New("down")
 	script := jobs.Job{Script: "make"}

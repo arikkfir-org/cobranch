@@ -155,7 +155,8 @@ func runServer(ctx context.Context, logs io.Writer, a api) error {
 	}
 	pagesOrigin := a.pages(cfg.URLs).Origin()
 	handler := server.AllowOrigin([]string{pagesOrigin}, server.Handler(a.pattern,
-		server.Authenticate(cookie.Name, domain.sessions, pagesOrigin, server.LimitVisitors(visitorLimits(cfg.Visitors), a.handler(version, pagesOrigin, domain))),
+		server.Authenticate(cookie.Name, domain.sessions, pagesOrigin, server.LimitVisitors(visitorLimits(cfg.Visitors),
+			server.LimitStreams(server.NewStreamLimits(streamsPerCaller), a.handler(version, pagesOrigin, domain)))),
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 	slog.InfoContext(ctx, "Starting the server", "schemaVersion", schema.Version(), "sessionCookie", cookie.Name)
 	if err := server.Serve(ctx, ln, handler, cfg.ShutdownTimeout); err != nil {
@@ -163,6 +164,9 @@ func runServer(ctx context.Context, logs io.Writer, a api) error {
 	}
 	return nil
 }
+
+// streamsPerCaller is how many streams a caller holds open at once on one replica, such as a running job's log.
+const streamsPerCaller = 10
 
 // visitorLimits are the limits v sets on what a visitor asks of the server, by their address.
 func visitorLimits(v config.Visitors) *server.VisitorLimits {

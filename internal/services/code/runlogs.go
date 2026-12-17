@@ -43,6 +43,15 @@ type LiveLogs interface {
 	Logs(ctx context.Context, orgID, runID uuid.UUID, limit int64) (map[string][]byte, error)
 	// Steps reads the run's pod's containers as its steps, in the order they run; none once its pod is gone.
 	Steps(ctx context.Context, orgID, runID uuid.UUID) ([]jobs.Step, error)
+	// Masked reads the values the run's logs hide. It answers none once the run's pod is gone.
+	Masked(ctx context.Context, orgID, runID uuid.UUID) ([]string, error)
+	// FollowLog sends the lines of one container of the run's pod as the container writes them, each whole, after the
+	// first skip lines. It hides the values in masked, and reads at most limit bytes of the log. The channel closes once
+	// the container ends or ctx ends. A container that hasn't started, or whose pod is gone, sends none.
+	FollowLog(ctx context.Context, orgID, runID uuid.UUID, container string, masked []string, skip int, limit int64) (<-chan jobs.LogLine, error)
+	// WatchPod sends the run's pod's steps at once, and again each time one of its containers starts or ends. It sends
+	// none while the pod isn't there yet. The channel closes once the pod is deleted or ctx ends.
+	WatchPod(ctx context.Context, orgID, runID uuid.UUID) (<-chan []jobs.Step, error)
 }
 
 // runLogs are where the Service reads runs' logs, and the most of each container's it reads from a pod.

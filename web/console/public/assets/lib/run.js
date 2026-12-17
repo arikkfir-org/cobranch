@@ -1,4 +1,4 @@
-import { ansiLines } from "./ansi.js";
+import { ansiLines, ansiReader } from "./ansi.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
@@ -12,6 +12,7 @@ import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
 import { duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
 import { base, config, follows } from "./state.js";
+import { followStream } from "./stream.js";
 import { transcriptCard } from "./task.js";
 
 // stepStates are how a step's state draws in its row and its log's header: its icon, its tone, and, for a step that
@@ -32,9 +33,9 @@ const active = ["waiting", "queued", "running"];
 // a secret nobody decided yet, its repository being public; and its steps beside the log of the one selected, or its
 // job's definition.
 // A webhook's run shows where it posted; an agent's run, its task in place of steps and its transcript in place of a
-// log; and a run that hasn't started an Empty state. While it waits, is queued or runs, the page reads it again every
-// five seconds, its steps and logs, or its task and transcript, too while it runs, and draws again once its state
-// changes.
+// log; and a run that hasn't started an Empty state. While it waits, is queued or runs, the page follows its stream:
+// its steps, and its logs' lines as they are written (followRun). An agent's run is read again every five seconds,
+// its task and transcript too while it runs. Either draws again once the run's state changes.
 export async function repositoryRun({ org, repo, path, at, rest, can, root, fail }) {
   const runPath = path + "/runs/" + encodeURIComponent(rest[0]);
   let r;
@@ -52,19 +53,37 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   // name; logs that can't be read leave the log card saying why.
   // Findings that can't be read leave the banner out.
   const searched = ran && !active.includes(r.state) && repo.visibility === "public" && can("repo.manage");
+  // A run that hasn't ended, but an agent's, has its steps and logs from its stream.
+  const streamed = r.definition.kind !== "agent" && active.includes(r.state);
   const [commit, first, steps, logs, found] = await Promise.all([
     api("GET", path + "/commits/" + r.sha).catch(() => null),
     r.rerunOf ? api("GET", path + "/runs/" + r.rerunOf).catch(() => null) : r,
-    ran ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
-    ran ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
+    ran && !streamed ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
+    ran && !streamed ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
     searched ? api("GET", logFindingsPath(org, repo) + "?run=" + r.number).then((d) => d.findings.filter((f) => !f.decision), () => []) : [],
   ]);
-  const view = { r, commit, first, steps, logs, task: await runTask(org, r) };
+  const view = { r, commit, first, steps, logs, task: await runTask(org, r), live: streamed ? new Map() : null };
   const meta = h("div", { class: "run-meta-slot" });
   const body = h("div", { class: "run-body" });
+  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.r, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
   const draw = () => {
-    meta.replaceChildren(...[metaLine(at, view.r, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
+    drawMeta();
     body.replaceChildren(...runBody(org, path, view, select));
+  };
+  // refresh draws the run's line, its steps and its log's header again in place, while the stream fills its logs. The
+  // log stays as it is, and so do the viewer's selection and place in it. The body draws again whole when the step
+  // whose log it shows changed, as when the next step starts.
+  const refresh = () => {
+    const columns = body.querySelector(".run-columns");
+    const picked = view.steps.length ? shownStep(view.steps) : undefined;
+    if (!columns || (picked ? picked.name : picked) !== view.shown) return draw();
+    drawMeta();
+    const [card, side] = columns.children;
+    card.replaceWith(stepsCard(view.r, view.steps, picked, select));
+    if (!picked) return;
+    const log = liveLog(view.live, picked.name);
+    side.firstElementChild.replaceWith(stepLogHeader(path, view.r, picked, log, true));
+    liveBody(picked, log);
   };
   // select shows a step's log, or the definition (step null), and names it in the address, so a reload or a link keeps it.
   const select = (step) => {
@@ -78,7 +97,8 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
     h("div", { class: "run-title-line" }, icon("bot"), h("h1", { class: "run-title" }, h("span", {}, r.job.displayName), h("span", { class: "run-number" }, "#" + r.number)),
       statusBadge(r), h("div", { class: "run-actions" }, runActions(path, at, r, can, fail), downloadable ? downloadButton(runPath, r, fail) : null)),
     meta);
-  if (active.includes(r.state)) follow(org, runPath, view, header, draw);
+  if (streamed) await followRun(runPath, view, refresh);
+  else if (active.includes(r.state)) followAgentRun(org, runPath, view, header, draw);
   return [h("div", { class: "run-page" }, header, body)];
 }
 
@@ -148,9 +168,11 @@ function failure(r, can) {
 }
 
 // runBody is what a run's page shows under its header: a webhook's card; an agent's task; an Empty state while it has
-// no steps; or its Steps card beside the selected step's log, or its definition.
+// no steps; or its Steps card beside the selected step's log, or its definition. It keeps in view.shown the step whose
+// log it shows: null for the definition.
 function runBody(org, path, view, select) {
   const { r, steps, logs } = view;
+  view.shown = undefined;
   if (r.definition.kind === "agent") return agentBody(org, view, select);
   if (r.definition.kind === "webhook") {
     const url = r.definition.webhook.url;
@@ -159,14 +181,26 @@ function runBody(org, path, view, select) {
   }
   const shownSteps = steps.length ? steps : keptSteps(logs);
   if (!shownSteps.length) return [notStarted(r)];
+  const picked = shownStep(shownSteps);
+  view.shown = picked && picked.name;
+  return [h("div", { class: "run-columns" }, stepsCard(r, shownSteps, picked, select), picked ? stepLog(path, r, picked, logs, view.live) : definition(r))];
+}
+
+// shownStep is the step whose log a run's page shows: the one the address names, else pick's; null while the page
+// shows the definition.
+function shownStep(steps) {
   const params = new URLSearchParams(location.search);
-  const picked = params.has("definition") ? null : shownSteps.find((s) => s.name === params.get("step")) || pick(shownSteps);
-  const rows = shownSteps.map((s) => stepRow(s, s === picked, () => select(s.name)));
+  return params.has("definition") ? null : steps.find((s) => s.name === params.get("step")) || pick(steps);
+}
+
+// stepsCard is a run's Steps card: a row for each step, picked's selected, and Definition, selected when picked is
+// null.
+function stepsCard(r, steps, picked, select) {
+  const rows = steps.map((s) => stepRow(s, s === picked, () => select(s.name)));
   rows.push(h("a", { class: "step-row step-row-quiet", href: "?definition", "aria-current": String(picked === null),
     onclick: (e) => { e.preventDefault(); select(null); } }, icon("file-code"), h("span", { class: "step-row-name" }, "Definition")));
-  const card = h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Steps"),
+  return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Steps"),
     r.startedAt ? h("span", { class: "card-meta" }, duration(r)) : null), h("nav", { "aria-label": "Steps" }, rows));
-  return [h("div", { class: "run-columns" }, card, picked ? stepLog(path, r, picked, logs) : definition(r))];
 }
 
 // runTask is the task an agent's run started, as {t, transcript}, its transcript read; null for another run, one
@@ -256,17 +290,25 @@ function notStarted(r) {
 
 // stepLog is the card of a step's log (Log/Line): its name, how long it ran and how it exited, Live while it's read
 // from the running pod, and Raw, which opens it as text; each line with its time since the step started. A step its
-// run's end stopped failed without an exit code, which it doesn't say.
-function stepLog(path, r, s, logs) {
+// run's end stopped failed without an exit code, which it doesn't say. While the run's stream fills its logs (live),
+// the card holds the log the stream fills.
+function stepLog(path, r, s, logs, live) {
+  if (live) return h("section", { class: "card" }, stepLogHeader(path, r, s, liveLog(live, s.name), true), liveBody(s, liveLog(live, s.name)));
   const log = Array.isArray(logs) ? logs.find((l) => l.container === s.name) : null;
+  return h("section", { class: "card" }, stepLogHeader(path, r, s, log, false),
+    h("div", { class: "log" }, log && log.text ? logLines(log, s) : h("p", { class: "log-note" }, noLog(r, s, logs, log))));
+}
+
+// stepLogHeader is the header of a step's log card: its name, how long it ran and how it exited, Live while it's read
+// from the running pod, and Raw once it has text. A log the stream fills is live.
+function stepLogHeader(path, r, s, log, streamed) {
   const failureNote = s.state === "failed" ? [s.reason || null, s.exitCode ? "exited " + s.exitCode : null].filter(Boolean).join(" · ") : null;
   const raw = config.restURL + "/v1" + path + "/runs/" + r.number + "/logs/" + encodeURIComponent(s.name);
-  return h("section", { class: "card" },
-    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, s.name),
-      s.startedAt || failureNote ? h("span", { class: "card-meta" }, [s.startedAt ? duration(s) : null, failureNote].filter(Boolean).join(" · ")) : null,
-      log && log.live ? h("span", { class: "badge-quiet tone-info" }, "Live") : null,
-      log && log.text ? h("a", { class: "btn btn-ghost btn-sm", href: raw, target: "_blank", rel: "noopener", title: "Open " + s.name + "'s log as text" }, "Raw") : null),
-    h("div", { class: "log" }, log && log.text ? logLines(log, s) : h("p", { class: "log-note" }, noLog(r, s, logs, log))));
+  const hasText = streamed ? log.count > 0 : Boolean(log && log.text);
+  return h("div", { class: "card-header" }, h("h2", { class: "card-title" }, s.name),
+    s.startedAt || failureNote ? h("span", { class: "card-meta" }, [s.startedAt ? duration(s) : null, failureNote].filter(Boolean).join(" · ")) : null,
+    streamed || (log && log.live) ? h("span", { class: "badge-quiet tone-info" }, "Live") : null,
+    hasText ? h("a", { class: "btn btn-ghost btn-sm", href: raw, target: "_blank", rel: "noopener", title: "Open " + s.name + "'s log as text" }, "Raw") : null);
 }
 
 // noLog says why a step shows no log.
@@ -285,10 +327,56 @@ function logLines(log, s) {
   const lines = ansiLines(log.text.replace(/\n$/, ""));
   const times = log.times || [];
   const from = new Date(s.startedAt || times[0] || 0).getTime();
-  const seconds = times.map((t) => Math.max(0, Math.floor((new Date(t).getTime() - from) / 1000)));
+  const seconds = times.map((t) => secondsSince(from, t));
   const hours = seconds.some((n) => n >= 3600);
-  return lines.map((runs, i) => h("div", { class: "log-line" },
-    h("span", { class: "log-time", title: times[i] ? whenExactly(times[i]) : null }, i < seconds.length ? clock(seconds[i], hours) : ""), logText(runs)));
+  return lines.map((runs, i) => logLine(runs, times[i], i < seconds.length ? seconds[i] : null, hours));
+}
+
+// logLine is a line of a log (Log/Line): how long after its step started it was logged, if it says, and its text as
+// its ANSI codes style it.
+const logLine = (runs, time, seconds, hours) => h("div", { class: "log-line" },
+  h("span", { class: "log-time", title: time ? whenExactly(time) : null }, seconds === null ? "" : clock(seconds, hours)), logText(runs));
+
+// secondsSince is how many whole seconds after from, in milliseconds, time is: none before it.
+const secondsSince = (from, time) => Math.max(0, Math.floor((new Date(time).getTime() - from) / 1000));
+
+// liveLog is the log of a container that the run's stream fills, kept in live by container: its element, which keeps
+// its lines, how many it holds, each one's seconds since its step started, whether they read as h:mm:ss, and its
+// colours' state. It makes the log when live holds none yet.
+function liveLog(live, container) {
+  if (!live.has(container)) live.set(container, { el: h("div", { class: "log" }), count: 0, seconds: [], hours: false, from: null, read: ansiReader() });
+  return live.get(container);
+}
+
+// liveBody is a log the stream fills, as its card shows it: its lines, or while it has none, why.
+function liveBody(s, log) {
+  if (!log.count) log.el.replaceChildren(h("p", { class: "log-note" }, s.state === "waiting" ? "It hasn't started yet." : "Nothing logged yet."));
+  return log.el;
+}
+
+// addLines adds a log's new lines, as the stream sends them, to the end of the log, which draws nothing again. A line
+// the log already holds is left out. A viewer at the bottom of the page stays there, and one who scrolled up stays
+// where they are. The log's times all turn to h:mm:ss once a line comes an hour after its step started.
+export function addLines(view, lines) {
+  const log = liveLog(view.live, lines.container);
+  const known = Math.max(0, log.count - (lines.fromLine - 1));
+  const texts = lines.lines.slice(known);
+  const times = lines.times.slice(known);
+  if (!texts.length) return;
+  const step = view.steps.find((s) => s.name === lines.container);
+  log.from ??= new Date((step && step.startedAt) || times[0] || 0).getTime();
+  const seconds = times.map((t) => secondsSince(log.from, t));
+  if (!log.hours && seconds.some((n) => n >= 3600)) {
+    log.hours = true;
+    log.el.querySelectorAll(".log-time").forEach((el, i) => { el.textContent = clock(log.seconds[i], true); });
+  }
+  const scroller = log.el.closest(".app-content");
+  const atBottom = scroller && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 24;
+  if (!log.count) log.el.replaceChildren();
+  log.el.append(...log.read(texts.join("\n")).map((runs, i) => logLine(runs, times[i], seconds[i], log.hours)));
+  log.count += texts.length;
+  log.seconds.push(...seconds);
+  if (atBottom) scroller.scrollTop = scroller.scrollHeight;
 }
 
 // clock is a number of seconds as a log's line says it: m:ss, or h:mm:ss.
@@ -325,9 +413,46 @@ function downloadButton(runPath, r, fail) {
   return button;
 }
 
-// follow reads a run that hasn't ended again every five seconds while its page shows: the page draws again whole once
-// its state changes, and while it runs, its line, its steps and their logs draw again from what it reads.
-function follow(org, runPath, view, header, draw) {
+// followRun follows a run that hasn't ended through its stream (lib/stream.js), while its page shows. The page draws
+// again whole once the run's state changes or it ends. Its line, its steps and its log's header draw again in place
+// (refresh) when its steps change, and every five seconds for their durations, without a read. Each log's new lines
+// are added to its end. followRun answers once the page can draw: at once, or for a running run once its steps came,
+// within a second and a half.
+function followRun(runPath, view, refresh) {
+  const stop = new AbortController();
+  follows(stop, "own");
+  const ticks = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+  stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
+  let ready;
+  const drawable = new Promise((resolve) => { ready = resolve; });
+  const onEvent = (kind, data) => {
+    if (kind === "end" || (kind === "state" && data.state !== view.r.state)) {
+      ready();
+      // After the page that waited for its steps has drawn, if it did.
+      setTimeout(() => { if (!stop.signal.aborted) render(); });
+      return true;
+    }
+    if (kind === "state") {
+      view.r = data;
+      refresh();
+    } else if (kind === "steps") {
+      view.steps = data.steps;
+      ready();
+      refresh();
+    } else if (kind === "lines") addLines(view, data);
+    return false;
+  };
+  followStream(runPath + "/log-stream", onEvent, stop.signal)
+    .catch(() => {}) // the API refused the stream for good, as for a run the viewer may no longer read: the page stays as it was
+    .finally(ready);
+  // A webhook's run has no pod, so no steps come.
+  if (view.r.state !== "running" || view.r.definition.kind === "webhook") ready();
+  return Promise.race([drawable, new Promise((resolve) => setTimeout(resolve, 1500))]);
+}
+
+// followAgentRun reads an agent's run that hasn't ended again every five seconds while its page shows: the page draws
+// again whole once its state changes, and while it runs, its task and transcript draw again from what it reads.
+function followAgentRun(org, runPath, view, header, draw) {
   const stop = new AbortController();
   follows(stop, "own");
   (async () => {
@@ -337,17 +462,9 @@ function follow(org, runPath, view, header, draw) {
       try {
         const now = await api("GET", runPath, undefined, {}, stop.signal);
         if (now.state !== view.r.state) return void render();
-        if (now.state !== "running" || now.definition.kind === "webhook") continue;
-        if (now.definition.kind === "agent") {
-          await followTask(org, now, view, stop.signal);
-          if (!header.isConnected) return;
-          draw();
-          continue;
-        }
-        const [steps, logs] = await Promise.all([api("GET", runPath + "/steps", undefined, {}, stop.signal).then((d) => d.steps),
-          api("GET", runPath + "/logs", undefined, {}, stop.signal).then((d) => d.logs)]);
+        if (now.state !== "running") continue;
+        await followTask(org, now, view, stop.signal);
         if (!header.isConnected) return;
-        Object.assign(view, { r: now, steps, logs });
         draw();
       } catch {
         if (stop.signal.aborted) return;

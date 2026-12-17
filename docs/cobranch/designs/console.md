@@ -280,8 +280,10 @@ makes every page live, a group of pages a slice. The organization switcher was f
   called, once the draw has put the page's elements in place, so a part a page awaits (an issue list) may follow what
   it read before it shows. `keepingFilter` keeps what the viewer typed in the page's filter, and its focus, across the
   draw, and `drawAgain` tries a draw that fails again, leaving the page as it was meanwhile.
-- **A page's own reads go on beside its lists.** A run's page and a delivery's read what they show again every five
-  seconds until it ends. That follower is the page's own, kept apart from the one of its lists (`follows` in
+- **A page's own reads go on beside its lists.** A delivery's page and an agent's run's page read what they show again
+  every five seconds until it ends. A run's page holds the run's stream open instead (`lib/stream.js`,
+  [live logs](live-logs.md)). It adds each new line to its log, and closes the stream while the tab is hidden.
+  That follower is the page's own, kept apart from the one of its lists (`follows` in
   `lib/state.js` keeps one of each kind): the shell following a repository's lists anew, its mirrors' in the heading
   among them, leaves it reading, and the Console drawing another page stops both.
 - **A page of one thing sees it go.** An issue's page follows with `gone`: the issue deleted (404) draws the page

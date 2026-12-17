@@ -10767,6 +10767,60 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/runs/{number}/log-stream:
+    get:
+      operationId: getRunLogStream
+      x-visitor: true
+      summary: >-
+        Streams one of the repository's runs while it runs, as server-sent events; takes repo.read. Event `state` holds
+        the run as getRun answers it: the stream sends it at once, and again each time the run changes. Event `steps`
+        holds the run's steps as getRunSteps answers them: once its pod is there, and again each time a container
+        starts or ends. Event `lines` holds new lines of one log, a RunLogLines, at most every tenth of a second for
+        each log. Its ID counts the lines sent of each log, such as `cobranch-checkout:14,main:120`. Event `end` holds
+        the run as it ended, and the stream closes after it. A run that already ended answers `state` and `end` at
+        once: read its logs with getRunLogs. A comment every 15 seconds keeps the connection open. A stream lasts an
+        hour at most, and ends at once when the server stops: open it again with the last ID. A caller holds 10 streams
+        open at most, past which it answers 429 (`log_stream.limit`).
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/runNumber"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: >-
+            The ID of the last `lines` event the client received. The stream skips the lines it counts, and sends each
+            log's lines after them.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The run's events, until it ends.
+          headers:
+            Cache-Control:
+              description: no-store, so nothing keeps the stream.
+              required: true
+              schema:
+                type: string
+            X-Accel-Buffering:
+              description: no, so a proxy in front of the server passes each event on at once.
+              required: true
+              schema:
+                type: string
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/runs/{number}/steps:
     get:
       operationId: getRunSteps
@@ -13898,6 +13952,27 @@ components:
         live:
           type: boolean
           description: Whether it was read from the running pod, and grows until the run ends.
+    RunLogLines:
+      type: object
+      description: New lines of one of a run's logs, with the values the run masks hidden, as getRunLogStream sends them.
+      required: [container, fromLine, lines, times]
+      properties:
+        container:
+          type: string
+        fromLine:
+          type: integer
+          description: The number of the first of lines in the log, counted from 1.
+        lines:
+          type: array
+          description: The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced.
+          items:
+            type: string
+        times:
+          type: array
+          description: When each of lines was logged, one per line.
+          items:
+            type: string
+            format: date-time
     RunSteps:
       type: object
       required: [steps]

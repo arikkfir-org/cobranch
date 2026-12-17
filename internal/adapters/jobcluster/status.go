@@ -176,7 +176,7 @@ func (c *Cluster) logs(ctx context.Context, orgID uuid.UUID, w workload, id uuid
 	if err != nil {
 		return nil, fmt.Errorf("finding pod %s: %w", name, err)
 	}
-	masked, err := c.masked(ctx, pod)
+	masked, err := c.maskedValues(ctx, pod.Namespace, pod.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -194,18 +194,19 @@ func (c *Cluster) logs(ctx context.Context, orgID uuid.UUID, w workload, id uuid
 	return out, nil
 }
 
-// masked reads the values the run's logs never show from its Secret; none when it is gone.
-func (c *Cluster) masked(ctx context.Context, pod *corev1.Pod) ([]string, error) {
-	secret, err := c.client.CoreV1().Secrets(pod.Namespace).Get(ctx, pod.Name, metav1.GetOptions{})
+// maskedValues reads the values that a pod's logs never show. They are in the pod's Secret, which has the pod's name,
+// in namespace ns. A Secret that is gone holds none.
+func (c *Cluster) maskedValues(ctx context.Context, ns, name string) ([]string, error) {
+	secret, err := c.client.CoreV1().Secrets(ns).Get(ctx, name, metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading Secret %s: %w", pod.Name, err)
+		return nil, fmt.Errorf("reading Secret %s: %w", name, err)
 	}
 	var masked []string
 	if err := json.Unmarshal(secret.Data[keyMasked], &masked); err != nil && len(secret.Data[keyMasked]) > 0 {
-		return nil, fmt.Errorf("decoding Secret %s's masked values: %w", pod.Name, err)
+		return nil, fmt.Errorf("decoding Secret %s's masked values: %w", name, err)
 	}
 	return masked, nil
 }

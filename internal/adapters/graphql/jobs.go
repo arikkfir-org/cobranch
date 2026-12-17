@@ -3,13 +3,16 @@ package graphql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
 )
@@ -210,6 +213,78 @@ func runSteps(steps []jobs.Step) []*RunStep {
 	for _, s := range steps {
 		out = append(out, &RunStep{Name: s.Name, State: RunStepState(strings.ToUpper(string(s.State))), ExitCode: int(s.ExitCode), Reason: s.Reason,
 			StartedAt: utc(s.StartedAt), EndedAt: utc(s.EndedAt)})
+	}
+	return out
+}
+
+// openStream opens a stream for the caller of the subscription ctx belongs to. It answers the stream's context, which
+// ends once the server stops, and the function that closes it. Past the caller's limit of streams, it refuses with
+// RATE_LIMITED.
+func openStream(ctx context.Context) (context.Context, func(), error) {
+	release, err := server.OpenStream(ctx)
+	if errors.Is(err, server.ErrTooManyStreams) {
+		return nil, nil, refuse(ctx, rateLimited, "log_stream.limit", "close one of your streams, or wait for one to end")
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("opening a stream: %w", err)
+	}
+	streamCtx, stop := server.UntilStopping(ctx)
+	return streamCtx, func() {
+		stop()
+		release()
+	}, nil
+}
+
+// runLogEvents sends each of a run's stream's events as the API shows it, until the events end or ctx ends, and then
+// closes the stream. An event it can't show ends the stream, and it logs it.
+func runLogEvents(ctx context.Context, events <-chan code.RunLogEvent, closeStream func()) <-chan *RunLogEvent {
+	out := make(chan *RunLogEvent)
+	go func() {
+		defer close(out)
+		defer closeStream()
+		for e := range events {
+			shown, err := runLogEvent(e)
+			if err != nil {
+				slog.ErrorContext(ctx, "Showing a run's stream's event failed", "error", err)
+				return
+			}
+			select {
+			case out <- shown:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
+	return out
+}
+
+// runLogEvent is one event of a run's stream as the API shows it.
+func runLogEvent(e code.RunLogEvent) (*RunLogEvent, error) {
+	out := &RunLogEvent{Kind: RunLogEventKind(strings.ToUpper(string(e.Kind)))}
+	switch e.Kind {
+	case code.LogEventState, code.LogEventEnd:
+		r, err := run(e.Run)
+		if err != nil {
+			return nil, err
+		}
+		out.Run = r
+	case code.LogEventSteps:
+		out.Steps = runSteps(e.Steps)
+	case code.LogEventLines:
+		cursor := e.Sent.String()
+		out.Lines, out.Cursor = runLogLines(e.Lines), &cursor
+	default:
+		return nil, fmt.Errorf("a run's stream has no event %q", e.Kind)
+	}
+	return out, nil
+}
+
+// runLogLines are a log's new lines as the API shows them: their text as UTF-8, and their times in UTC.
+func runLogLines(l code.LogLines) *RunLogLines {
+	out := &RunLogLines{Container: l.Container, FromLine: l.FromLine, Lines: make([]string, 0, len(l.Lines)), Times: make([]*time.Time, 0, len(l.Lines))}
+	for _, line := range l.Lines {
+		out.Lines = append(out.Lines, strings.ToValidUTF8(line.Text, "\uFFFD"))
+		out.Times = append(out.Times, utc(&line.At))
 	}
 	return out
 }

@@ -2,12 +2,13 @@
 // `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ansiLines, plainText, spanClass } from "../public/assets/lib/ansi.js";
+import { ansiLines, ansiReader, plainText, spanClass } from "../public/assets/lib/ansi.js";
 
 const E = "\x1b";
 
 // drawn is a log's lines as the run page draws them: each run's text beside its class, "" for plain text.
-const drawn = (text) => ansiLines(text).map((runs) => runs.map(({ text: t, style }) => [t, spanClass(style)]));
+const drawnLines = (lines) => lines.map((runs) => runs.map(({ text: t, style }) => [t, spanClass(style)]));
+const drawn = (text) => drawnLines(ansiLines(text));
 
 test("ansiLines", async (t) => {
   const cases = [
@@ -58,5 +59,20 @@ test("plainText", async (t) => {
   ];
   for (const c of cases) {
     await t.test(c.name, () => assert.equal(plainText(c.text), c.want));
+  }
+});
+
+test("ansiReader", async (t) => {
+  // Each case reads its pieces one after another, as a running job's stream sends its lines.
+  const cases = [
+    { name: "a style carries to the next piece", pieces: [`${E}[31mone`, "two", `${E}[0mthree`], want: [[[["one", "tone-danger"]]], [[["two", "tone-danger"]]], [[["three", ""]]]] },
+    { name: "a reset in one piece ends the style for the next", pieces: [`${E}[1mbold${E}[0m`, "plain"], want: [[[["bold", "log-bold"]]], [[["plain", ""]]]] },
+    { name: "plain pieces stay plain", pieces: ["a\nb", "c"], want: [[[["a", ""]], [["b", ""]]], [[["c", ""]]]] },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const read = ansiReader();
+      assert.deepEqual(c.pieces.map((piece) => drawnLines(read(piece))), c.want);
+    });
   }
 });

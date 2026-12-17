@@ -109,11 +109,14 @@ func TestServe(t *testing.T) {
 	tests := []struct {
 		name     string
 		duration time.Duration
-		timeout  time.Duration
-		wantErr  bool
+		// stream has the request stay open until the server stops (UntilStopping), in place of duration.
+		stream  bool
+		timeout time.Duration
+		wantErr bool
 	}{
 		{name: "a request finishes within the timeout", duration: 200 * time.Millisecond, timeout: 5 * time.Second},
 		{name: "a request outlasts the timeout", duration: 2 * time.Second, timeout: 100 * time.Millisecond, wantErr: true},
+		{name: "a stream ends as the server stops", stream: true, timeout: 5 * time.Second},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -124,35 +127,56 @@ func TestServe(t *testing.T) {
 				t.Fatal(err)
 			}
 			started := make(chan struct{})
-			slow := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				close(started)
-				time.Sleep(tt.duration)
-				_, _ = io.WriteString(w, "done")
-			})
 			served := make(chan error, 1)
-			go func() { served <- Serve(ctx, ln, slow, tt.timeout) }()
+			go func() { served <- Serve(ctx, ln, slowHandler(started, tt.duration, tt.stream), tt.timeout) }()
 
-			got := make(chan string, 1)
-			go func() {
-				resp, err := http.Get("http://" + ln.Addr().String()) //nolint:noctx // the test's request outlives nothing
-				if err != nil {
-					got <- err.Error()
-					return
-				}
-				defer func() { _ = resp.Body.Close() }()
-				body, _ := io.ReadAll(resp.Body)
-				got <- string(body)
-			}()
+			got := getBody(ln.Addr().String())
 			<-started
 			cancel()
+			stopping := time.Now()
 			if err := <-served; (err != nil) != tt.wantErr {
 				t.Fatalf("Serve() error = %v, want error %t", err, tt.wantErr)
 			}
 			if body := <-got; !tt.wantErr && body != "done" {
 				t.Errorf("the request in flight got %q, want it to finish", body)
 			}
+			if took := time.Since(stopping); tt.stream && took > time.Second {
+				t.Errorf("the server took %s to stop, want the stream to end at once", took)
+			}
 		})
 	}
+}
+
+// slowHandler answers "done" after duration. With stream, it first waits until the server stops (UntilStopping). It
+// closes started once the request arrives.
+func slowHandler(started chan<- struct{}, duration time.Duration, stream bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		if stream {
+			ctx, done := UntilStopping(r.Context())
+			defer done()
+			<-ctx.Done()
+		}
+		time.Sleep(duration)
+		_, _ = io.WriteString(w, "done")
+	})
+}
+
+// getBody asks the server at addr for its root. It sends the body that the server answered, or the error, on the
+// channel it answers.
+func getBody(addr string) <-chan string {
+	got := make(chan string, 1)
+	go func() {
+		resp, err := http.Get("http://" + addr) //nolint:noctx // the test's request outlives nothing
+		if err != nil {
+			got <- err.Error()
+			return
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, _ := io.ReadAll(resp.Body)
+		got <- string(body)
+	}()
+	return got
 }
 
 func TestHandlerTraces(t *testing.T) {

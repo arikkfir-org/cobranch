@@ -275,6 +275,14 @@ const (
 	StepFailed    StepState = "failed"
 )
 
+// LogLine is one whole line of a container's log, as a running job's page receives it while the container writes it.
+type LogLine struct {
+	// Text is the line, without its newline.
+	Text string
+	// At is when the cluster logged it. It is zero for a log whose lines carry no times.
+	At time.Time
+}
+
 // Stamp splits a line of a run's log into the time it was logged and its text, as the controller keeps them: the time in
 // RFC 3339 and a space before the text, as Kubernetes reads a container's log with timestamps. ok is false for a line
 // without one, such as a line of a log kept before logs kept their times, or one the log's limit cut short.

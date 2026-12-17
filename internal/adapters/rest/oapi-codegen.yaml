@@ -9,3 +9,5 @@ generate:
 output-options:
   # A merge patch tells a null (clear the field) from a field left out (keep it).
   nullable-type: true
+  # A stream's events hold schemas that no operation names, such as RunLogLines: keep them.
+  skip-prune: true
