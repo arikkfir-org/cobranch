@@ -201,13 +201,14 @@ func (s *Service) uninstallRoot(ctx context.Context, t Teardown, root *Root, pod
 	if root.Report != nil {
 		left = root.Report.Objects
 	}
+	// The logs are kept before the root ends. A delivery's page reads an ended root's logs from the archive.
+	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: t.OrgID, RepoID: t.RepoID}); err != nil {
+		return false, err
+	}
 	if err := s.store.ForgetRelease(ctx, root.ID, t.Environment, root.Release, left); err != nil {
 		return false, fmt.Errorf("forgetting teardown %s's release %s: %w", t.ID, root.Release, err)
 	}
 	root.State = RootSucceeded
-	if _, err := s.keepLogs(ctx, Working{ID: root.ID, OrgID: t.OrgID, RepoID: t.RepoID}); err != nil {
-		return false, err
-	}
 	return true, wrapIf(s.pods.RemoveRender(ctx, t.OrgID, root.ID), "removing the pod of teardown "+t.ID.String()+"'s root "+root.Name)
 }
 
