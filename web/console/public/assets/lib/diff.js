@@ -1,7 +1,7 @@
 // A diff, as the Commit and Branch screens draw it: a line counting the files and lines it changes beside the Unified
 // and Split switch, then a card of each file's change (Diff card), its hunks' lines in one column, or the old beside
 // the new, with more of the unchanged lines around them, or the whole file, on its viewer's request. A branch's lists
-// its files first, and draws its chat's open threads under the lines they are on, and its viewer's Viewed marks, which
+// its files first, in a card its viewer can collapse, and draws its chat's open threads under the lines they are on, and its viewer's Viewed marks, which
 // fold the files they hold, with how many files they marked and Hide viewed, which hides those files. A commit's lets its viewer collapse each file, and keeps which in this browser. A Markdown
 // file's card shows its lines (Source) or the document rendered, with what changed marked on it (Preview).
 
@@ -36,6 +36,10 @@ const savedLayout = () => {
 // hideViewedKey is where this browser keeps whether its viewer hides the files they marked Viewed in a branch's diff,
 // on every branch: "hide" while they do.
 const hideViewedKey = "cobranch.diff.viewed";
+
+// filesFoldKey is where this browser keeps whether its viewer collapsed the Files card of a branch's diff, on every
+// branch: "collapsed" while they did.
+const filesFoldKey = "cobranch.diff.files";
 
 // longFile is how many lines of a file's change show at once: a longer one waits for its viewer to ask.
 const longFile = 500;
@@ -209,6 +213,7 @@ async function viewedMarks(url) {
 // filesCard is the card that lists a diff's files (Files), each with Copy path, what it adds and removes, and a link down to its
 // change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a check, and its
 // row hides while the card has Hide viewed on.
+// Clicking its header collapses the card to the header, or expands it again, and this browser keeps which.
 function filesCard(d, cards, marks) {
   const down = (i) => (e) => {
     e.preventDefault();
@@ -231,8 +236,30 @@ function filesCard(d, cards, marks) {
     return { paint, el: row };
   });
   if (marks) marks.listen(() => rows.forEach((r) => r.paint()));
-  return h("section", { class: "card diff-files", "aria-label": "Files" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Files")),
-    h("ul", { class: "diff-files-list" }, rows.map((r) => r.el)));
+  const card = h("section", { class: "card diff-files", "aria-label": "Files" }, null,
+    h("ul", { class: "diff-files-list", id: "diff-files-list" }, rows.map((r) => r.el)));
+  card.prepend(filesHeader(card));
+  return card;
+}
+
+// filesHeader is the header of the Files card: a chevron and the card's title, which say whether card shows its list. A
+// click anywhere on it collapses card to it, or expands card again, and keeps which in this browser. Its button lets the
+// keyboard do the same.
+function filesHeader(card) {
+  const choice = keptChoice(filesFoldKey, "collapsed", "expanded");
+  const toggle = h("button", { class: "diff-files-toggle", type: "button", "aria-controls": "diff-files-list" });
+  const paint = () => {
+    const folded = choice.on();
+    card.classList.toggle("diff-files-folded", folded);
+    toggle.setAttribute("aria-expanded", String(!folded));
+    toggle.replaceChildren(icon(folded ? "chevron-right" : "chevron-down"), "Files");
+  };
+  paint();
+  // A click on the button reaches the header too, so the header alone flips it.
+  return h("div", { class: "card-header diff-files-header", onclick: () => {
+    choice.set(!choice.on());
+    paint();
+  } }, h("h2", { class: "card-title" }, toggle));
 }
 
 // viewedBox is a file's Viewed checkbox in its card's header, which folds card while the viewer has f marked Viewed in
