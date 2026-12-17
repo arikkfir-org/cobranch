@@ -49,3 +49,7 @@ export function autoMergeOffParts(ended, who = principalName) {
 // gone too.
 export const autoMergedFor = (b) => (b.status === "merged" || b.merged === true) && b.autoMergeEnded && b.autoMergeEnded.reason === "merged"
   ? b.autoMergeEnded.by || (b.merge && b.merge.by) || { displayName: "someone since gone" } : null;
+
+// autoMergedHow says how a branch b that merged by itself merged: through the merge queue, when the queue landed a
+// candidate of it, or automatically.
+export const autoMergedHow = (b) => (b.autoMergeEnded && b.autoMergeEnded.candidate ? "through the queue" : "automatically");

@@ -1,7 +1,7 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
-import { autoMergeMethods, autoMergeOffParts, autoMergedFor, mergeMethods, methodWords } from "../../lib/automerge.js";
+import { autoMergeMethods, autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods, methodWords } from "../../lib/automerge.js";
 import { branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
@@ -216,7 +216,7 @@ function branchMeta({ org, at, can, orgCan }, b) {
   const holder = autoMergedFor(b);
   let what;
   if (!b.status) what = [...who, author ? " pushed " : "At ", head, " · updated ", fromNow(b.updatedAt)];
-  else if (b.status === "merged") what = ["Merged", ...into, holder ? [" automatically, for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " ",
+  else if (b.status === "merged") what = ["Merged", ...into, holder ? [" " + autoMergedHow(b) + ", for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " ",
     fromNow(b.merge ? b.merge.at : b.updatedAt)];
   else if (b.ahead === undefined) what = [...who, " pushed ", head, "; Cobranch is working out what it would merge", ...into];
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
@@ -249,7 +249,8 @@ const checking = ["blocked", "processing", "ready"];
 function mergeStatus(ctx, b, tab, required, parts) {
   const s = branchStatuses[b.status];
   const queue = mergeQueueOf(required);
-  const [title, message, action] = statusReason(ctx, b, tab, queue);
+  // A visitor reads no auto-merge, so the queue's next step for b isn't theirs to see.
+  const [title, message, action] = statusReason(ctx, b, tab, visiting(ctx.org) ? null : queue);
   const last = queue ? queueRows(ctx, b, required, parts) : autoMergeRow(ctx, b);
   const rows = (checking.includes(b.status) ? [...checkRows(ctx, b, queue), last]
     : b.status === "empty" ? [last] : []).filter(Boolean);
@@ -267,7 +268,7 @@ function statusReason({ at }, b, tab, queue) {
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
   if (b.status === "merged") {
     const holder = autoMergedFor(b);
-    return ["Merged into " + b.base, [holder ? ["Automatically, for ", principal(holder)] : ["By ", b.merge && b.merge.by ? principal(b.merge.by) : "a principal since gone"], " · ",
+    return ["Merged into " + b.base, [holder ? [autoMergedHow(b).replace(/^./, (c) => c.toUpperCase()) + ", for ", principal(holder)] : ["By ", b.merge && b.merge.by ? principal(b.merge.by) : "a principal since gone"], " · ",
       b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
   }
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];

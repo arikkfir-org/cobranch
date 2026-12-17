@@ -1,7 +1,7 @@
 import { annotationIcons } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
 import { archivedCount, archivedList, stateSwitch } from "../../lib/archived.js";
-import { autoMergedFor } from "../../lib/automerge.js";
+import { autoMergedFor, autoMergedHow } from "../../lib/automerge.js";
 import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { copyBranchName } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
@@ -10,6 +10,7 @@ import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 import { branchCount, candidateAnnotations, candidateWords, mergeQueueOf, ordinal, timeoutWords } from "../../lib/mergequeue.js";
 import { author as authorPrincipal, authorFace, principal, principalFace } from "../../lib/principal.js";
+import { visiting } from "../../lib/organization.js";
 import { reviewsWords } from "../../lib/reviewerdata.js";
 import { render } from "../../lib/router.js";
 import { config, me } from "../../lib/state.js";
@@ -59,8 +60,8 @@ export async function repositoryBranches(ctx) {
   const main = branches.find((b) => !b.status);
   const others = branches.filter((b) => b.status);
   const queue = main ? mergeQueueOf(main.requirements) : null;
-  // A queue that fails to arrive leaves its card out.
-  const queueAnswer = queue ? await readTagged(path + "/merge-queue").catch(() => null) : null;
+  // A queue that fails to arrive leaves its card out, and so does a visitor's: the API shows them no queued branch.
+  const queueAnswer = queue && !visiting(ctx.org) ? await readTagged(path + "/merge-queue").catch(() => null) : null;
   if (queueAnswer) follow(path + "/merge-queue", queueAnswer.tag);
   const rows = others.map((b) => [b, branchRow(ctx, b, queue)]);
   const none = h("li", { class: "branch-row", hidden: true }, h("span", { class: "row-meta" }, "No branches match."));
@@ -165,7 +166,7 @@ function branchMeta(b) {
   if (!b.status) return ["Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt), by];
   if (b.status === "merged") {
     const holder = autoMergedFor(b);
-    return ["Merged", holder ? [" automatically, for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " " +
+    return ["Merged", holder ? [" " + autoMergedHow(b) + ", for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " " +
       fromNow(b.merge ? b.merge.at : b.updatedAt) + " · archive it to tear down its environments"];
   }
   if (b.ahead === undefined) return ["Pushed " + fromNow(b.updatedAt), by, " · working out what it would merge"];

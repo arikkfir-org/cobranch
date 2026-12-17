@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { autoMergeMethods, autoMergeOffParts, autoMergedFor, mergeMethods } = await import("../public/assets/lib/automerge.js");
+const { autoMergeMethods, autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods } = await import("../public/assets/lib/automerge.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
 const noa = { id: "p-noa", displayName: "Noa" };
@@ -69,4 +69,13 @@ test("autoMergedFor answers whom a merged branch, live or archived, merged for b
     { name: "archived while on, never merged", b: { merged: false, autoMergeEnded: { reason: "archived", by: noa } }, want: null },
   ];
   for (const c of cases) assert.deepEqual(autoMergedFor(c.b), c.want, c.name);
+});
+
+test("autoMergedHow says a branch the merge queue landed merged through the queue, and any other automatically", () => {
+  const cases = [
+    { name: "landed by the merge queue", ended: { reason: "merged", candidate: { number: 17, commit: "c0ffee" } }, want: "through the queue" },
+    { name: "merged by auto-merge", ended: { reason: "merged" }, want: "automatically" },
+    { name: "no ending recorded", ended: undefined, want: "automatically" },
+  ];
+  for (const c of cases) assert.equal(autoMergedHow({ autoMergeEnded: c.ended }), c.want, c.name);
 });

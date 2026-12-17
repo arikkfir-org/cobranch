@@ -1,5 +1,5 @@
 import { api, apiPage } from "./api.js";
-import { autoMergedFor } from "./automerge.js";
+import { autoMergedFor, autoMergedHow } from "./automerge.js";
 import { branchBadge } from "./branches.js";
 import { copyBranchName } from "./code.js";
 import { openDialog } from "./dialog.js";
@@ -198,7 +198,7 @@ function personFilter(org, current) {
 function archivedMeta(b) {
   const by = b.archivedBy ? [" by ", principal(b.archivedBy)] : "";
   const holder = autoMergedFor(b);
-  const merger = holder ? [" automatically, for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "";
+  const merger = holder ? [" " + autoMergedHow(b) + ", for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "";
   return ["Archived", by, " " + fromNow(b.archivedAt) + " · ", b.merged ? ["merged", merger] : "never merged"];
 }
 

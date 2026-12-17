@@ -1,7 +1,7 @@
 import { commitAnnotations } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
 import { restoreButton } from "../../lib/archived.js";
-import { autoMergedFor } from "../../lib/automerge.js";
+import { autoMergedFor, autoMergedHow } from "../../lib/automerge.js";
 import { branchBadge, descriptionCard } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
@@ -163,7 +163,7 @@ function archivedHeader({ org, orgCan }, b) {
   const merger = b.merge && b.merge.by;
   const holder = autoMergedFor(b);
   let what;
-  if (holder) what = ["Merged", ...into, " automatically, for ", principal(holder)];
+  if (holder) what = ["Merged", ...into, " " + autoMergedHow(b) + ", for ", principal(holder)];
   else if (b.merged) what = [merger ? [principal(merger), " merged it"] : "Merged", ...into];
   else what = [author ? [authorPrincipal(author), " wanted to merge "] : "Wanted to merge ", commits, ...into];
   const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
