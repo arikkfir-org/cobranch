@@ -296,7 +296,9 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   Open in conversation; resolved and outdated threads stay in the conversation pane. Each file's card has Viewed, which
   folds it and checks it off in the Files card: a signed-in viewer's own marks, kept on the branch so they follow them to
   every browser, each holding the object of the file's content it was marked at, so a file changed since shows
-  unviewed again.
+  unviewed again. Beside the counts, Viewed X / Y shows how many files the viewer has marked. Hide viewed hides the
+  marked files: their cards, and their rows in the Files card. The browser keeps that choice for every branch. When
+  every file is marked and hidden, a line says so ([ENG-449](https://linear.app/arikkfir/issue/ENG-449)).
 - **A commit's page** shows its diff against its parent and its reviews, read-only: reviewers review on its branch.
 - **More of the file, on request,** in every diff: each hunk's header, and a row after a file's last hunk while the
   file goes on, show 20 more of the unchanged lines over the change below or under the change above (all that are left
