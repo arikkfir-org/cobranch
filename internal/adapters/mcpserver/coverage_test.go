@@ -22,6 +22,7 @@ var exemptOperations = map[string]string{
 	"getIssuerKeys":               "clouds read an organization's ID token issuer, signed in as nobody",
 	"getMyTask":                   "an agent's harness asks it with its task's token",
 	"getRunIDToken":               "a run asks it with its own token",
+	"getRunLogStream":             "a stream stays open while a run runs, and a tool answers once: read_run_log reads a log by lines",
 	"listBuiltInRoles":            "deprecated: list_roles lists an organization's built-in roles with its own",
 	"recordMyTaskSpend":           "a task's model proxy reports with its task's token",
 	"reportDeliveryRelease":       "a delivery's pod reports with the delivery's own token",

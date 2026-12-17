@@ -29,7 +29,7 @@ const visitorDirective = "visitor"
 // change, blame, a tree's last commits and runs' logs.
 var costlyReads = []string{"Repository.branchDiff", "Repository.branchDiffCounts", "Repository.archivedBranchDiff",
 	"Repository.archivedBranchDiffCounts", "Repository.commitDiff", "Repository.blame", "Repository.markdownDiff",
-	"Repository.treeCommits", "Run.logs"}
+	"Repository.treeCommits", "Run.logs", "Subscription.runLog"}
 
 // rateLimited is the code of the error that refuses a visitor's field past their address's allowances.
 const rateLimited = "RATE_LIMITED"

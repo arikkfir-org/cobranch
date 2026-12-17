@@ -3,12 +3,15 @@ package graphql
 import (
 	"context"
 	"encoding/json"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/code/codetest"
@@ -236,4 +239,59 @@ func TestRunLogs(t *testing.T) {
 			document: repo(`runs { runs { number logs { container } } }`),
 			want:     []string{`{"number":3,"logs":[]},{"number":2,"logs":[]},{"number":1,"logs":[{"container":"cobranch-checkout"},{"container":"main"}]}`}},
 	})
+}
+
+func TestRunLogSubscription(t *testing.T) {
+	reader := withRuns(maxHolding(auth.RoleReader))
+	tests := []struct {
+		name   string
+		viewer func(*orgFixture) *auth.Authentication
+		number int
+		after  string
+		// noStreams holds every caller to no streams at all.
+		noStreams bool
+		// want are the messages the server sends, each its type and a part of its payload.
+		want []string
+	}{
+		{name: "an ended run's state, then its end", viewer: reader, number: 1,
+			want: []string{`next {"data":{"runLog":{"kind":"STATE","cursor":null,"run":{"number":1,"state":"SUCCEEDED"}`,
+				`next {"data":{"runLog":{"kind":"END","cursor":null,"run":{"number":1,"state":"SUCCEEDED"}`, "complete"}},
+		{name: "after the lines a client has", viewer: reader, number: 1, after: "cobranch-checkout:1,main:2",
+			want: []string{`next {"data":{"runLog":{"kind":"STATE"`, `next {"data":{"runLog":{"kind":"END"`, "complete"}},
+		{name: "after a cursor the stream never sends", viewer: reader, number: 1, after: "main", want: []string{`"reason":"cursor.invalid"`}},
+		{name: "past the caller's limit of streams", viewer: reader, number: 1, noStreams: true, want: []string{`"code":"RATE_LIMITED","reason":"log_stream.limit"`}},
+		{name: "a run that isn't there", viewer: reader, number: 9, want: []string{`"code":"NOT_FOUND"`}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newOrgFixture()
+			handler := NewHandler("v1", "https://console.example.com", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets,
+				f.mirrors, f.publication, f.artifacts, f.overview)
+			if tt.noStreams {
+				handler = server.LimitStreams(server.NewStreamLimits(0), handler)
+			}
+			srv := httptest.NewServer(as(tt.viewer(f), handler))
+			defer srv.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			conn, err := dialWS(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "https://console.example.com")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.CloseNow() }() // the test is done with it
+			c := &wsClient{t: t, ctx: ctx, conn: conn}
+			after := ""
+			if tt.after != "" {
+				after = `, after: "` + tt.after + `"`
+			}
+			c.subscribe(`subscription { runLog(repositoryID: "` + f.website.ID.String() + `", number: ` + strconv.Itoa(tt.number) + after +
+				`) { kind cursor run { number state } steps { name } lines { container fromLine lines } } }`)
+			for _, want := range tt.want {
+				m := c.read()
+				if got := strings.TrimSpace(m.Type + " " + string(m.Payload)); !strings.Contains(got, want) {
+					t.Fatalf("message = %s, want %s", got, want)
+				}
+			}
+		})
+	}
 }

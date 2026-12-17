@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/adapters/markdown"
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/agents/agentstest"
 	"cobranch.dev/internal/services/artifacts"
@@ -93,6 +94,8 @@ type orgFixture struct {
 	reviewers        *reviewers.Service
 	// providerKey and deployKey are Acme's own secret and website's, as the agents' store knows them.
 	providerKey, deployKey uuid.UUID
+	// streamLimits, when set, hold each caller's streams, as the server does.
+	streamLimits *server.StreamLimits
 }
 
 func viewerOf(name, email string) auth.Authentication {
@@ -250,8 +253,12 @@ func (f *orgFixture) callWith(viewer *auth.Authentication, method, path, body st
 		req.Header[k] = v
 	}
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview,
-		WithWebhooks(f.webhooks), WithReviewers(f.reviewers))).ServeHTTP(rec, req)
+	handler := NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication,
+		f.artifacts, f.overview, WithWebhooks(f.webhooks), WithReviewers(f.reviewers))
+	if f.streamLimits != nil {
+		handler = server.LimitStreams(f.streamLimits, handler)
+	}
+	as(viewer, handler).ServeHTTP(rec, req)
 	return rec
 }
 

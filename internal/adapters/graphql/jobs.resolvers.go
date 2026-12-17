@@ -169,6 +169,32 @@ func (r *runResolver) Steps(ctx context.Context, obj *Run) ([]*RunStep, error) {
 	return runSteps(steps), nil
 }
 
+// RunLog is the resolver for the runLog field.
+func (r *subscriptionResolver) RunLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *RunLogEvent, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return nil, err
+	}
+	var cursor string
+	if after != nil {
+		cursor = *after
+	}
+	counts, err := code.ParseLineCounts(cursor)
+	if err != nil {
+		return nil, refuse(ctx, badUserInput, "cursor.invalid", "subscribe after the cursor of the last LINES event")
+	}
+	streamCtx, closeStream, err := openStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	events, err := r.Code.FollowRunLog(streamCtx, v, repoID, int64(number), counts)
+	if err != nil {
+		closeStream()
+		return nil, fail(ctx, err, "run", "following the run")
+	}
+	return runLogEvents(streamCtx, events, closeStream), nil
+}
+
 // Run returns RunResolver implementation.
 func (r *Resolver) Run() RunResolver { return &runResolver{r} }
 

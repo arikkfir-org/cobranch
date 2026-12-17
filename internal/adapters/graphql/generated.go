@@ -1649,6 +1649,21 @@ type ComplexityRoot struct {
 		Times     func(childComplexity int) int
 	}
 
+	RunLogEvent struct {
+		Cursor func(childComplexity int) int
+		Kind   func(childComplexity int) int
+		Lines  func(childComplexity int) int
+		Run    func(childComplexity int) int
+		Steps  func(childComplexity int) int
+	}
+
+	RunLogLines struct {
+		Container func(childComplexity int) int
+		FromLine  func(childComplexity int) int
+		Lines     func(childComplexity int) int
+		Times     func(childComplexity int) int
+	}
+
 	RunPage struct {
 		NextCursor func(childComplexity int) int
 		Runs       func(childComplexity int) int
@@ -1718,6 +1733,7 @@ type ComplexityRoot struct {
 		ConversationUpdates func(childComplexity int, scope ConversationScope, updatesCursor string) int
 		IssueChatUpdates    func(childComplexity int, organizationID string, number int, updatesCursor string) int
 		Organizations       func(childComplexity int) int
+		RunLog              func(childComplexity int, repositoryID string, number int, after *string) int
 	}
 
 	Tag struct {
@@ -2170,6 +2186,7 @@ type SubscriptionResolver interface {
 	ChatUpdates(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, updatesCursor string) (<-chan *ChatUpdate, error)
 	IssueChatUpdates(ctx context.Context, organizationID string, number int, updatesCursor string) (<-chan *ChatUpdate, error)
 	ConversationUpdates(ctx context.Context, scope ConversationScope, updatesCursor string) (<-chan *ChatUpdate, error)
+	RunLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *RunLogEvent, error)
 	Organizations(ctx context.Context) (<-chan []*Organization, error)
 }
 type TaskResolver interface {
@@ -10275,6 +10292,62 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RunLog.Times(childComplexity), true
 
+	case "RunLogEvent.cursor":
+		if e.ComplexityRoot.RunLogEvent.Cursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogEvent.Cursor(childComplexity), true
+	case "RunLogEvent.kind":
+		if e.ComplexityRoot.RunLogEvent.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogEvent.Kind(childComplexity), true
+	case "RunLogEvent.lines":
+		if e.ComplexityRoot.RunLogEvent.Lines == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogEvent.Lines(childComplexity), true
+	case "RunLogEvent.run":
+		if e.ComplexityRoot.RunLogEvent.Run == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogEvent.Run(childComplexity), true
+	case "RunLogEvent.steps":
+		if e.ComplexityRoot.RunLogEvent.Steps == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogEvent.Steps(childComplexity), true
+
+	case "RunLogLines.container":
+		if e.ComplexityRoot.RunLogLines.Container == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogLines.Container(childComplexity), true
+	case "RunLogLines.fromLine":
+		if e.ComplexityRoot.RunLogLines.FromLine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogLines.FromLine(childComplexity), true
+	case "RunLogLines.lines":
+		if e.ComplexityRoot.RunLogLines.Lines == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogLines.Lines(childComplexity), true
+	case "RunLogLines.times":
+		if e.ComplexityRoot.RunLogLines.Times == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunLogLines.Times(childComplexity), true
+
 	case "RunPage.nextCursor":
 		if e.ComplexityRoot.RunPage.NextCursor == nil {
 			break
@@ -10579,6 +10652,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Subscription.Organizations(childComplexity), true
+	case "Subscription.runLog":
+		if e.ComplexityRoot.Subscription.RunLog == nil {
+			break
+		}
+
+		args, err := ec.field_Subscription_runLog_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Subscription.RunLog(childComplexity, args["repositoryID"].(string), args["number"].(int), args["after"].(*string)), true
 
 	case "Tag.name":
 		if e.ComplexityRoot.Tag.Name == nil {
@@ -14229,6 +14313,51 @@ type RunStep {
   reason: String!
   startedAt: Time
   endedAt: Time
+}
+
+extend type Subscription {
+  """
+  Streams one of the repository's runs while it runs; takes repo.read. Event STATE holds the run: the subscription sends
+  it at once, and again each time the run changes. Event STEPS holds the run's steps: once its pod is there, and again
+  each time a container starts or ends. Event LINES holds new lines of one log, at most every tenth of a second for each
+  log, with a cursor that counts the lines sent of each log. Event END holds the run as it ended, and the subscription
+  ends after it. A run that already ended sends STATE and END at once: read its logs with Run.logs. To carry on after an
+  end that came too soon, subscribe again after the last LINES event's cursor: the lines it counts are skipped. A caller
+  holds 10 streams open at most (RATE_LIMITED, log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  runLog(repositoryID: ID!, number: Int!, after: String): RunLogEvent! @visitor
+}
+
+"One event of a run's stream (Subscription.runLog)."
+type RunLogEvent {
+  kind: RunLogEventKind!
+  "The run as it stands, in STATE, or as it ended, in END."
+  run: Run
+  "The run's steps, in STEPS."
+  steps: [RunStep!]
+  "New lines of one of the run's logs, in LINES."
+  lines: RunLogLines
+  "In LINES: the lines sent of each log, this event's included, such as cobranch-checkout:14,main:120."
+  cursor: String
+}
+
+"What one event of a run's stream holds."
+enum RunLogEventKind {
+  STATE
+  STEPS
+  LINES
+  END
+}
+
+"New lines of one of a run's logs, with the values the run masks hidden."
+type RunLogLines {
+  container: String!
+  "The number of the first of lines in the log, counted from 1."
+  fromLine: Int!
+  "The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced."
+  lines: [String!]!
+  "When each of lines was logged, one per line."
+  times: [Time!]!
 }
 
 "Where a run's step stands; one still waiting once its run ended never ran."
@@ -18847,6 +18976,36 @@ func (ec *executionContext) childFields_RunLog(ctx context.Context, field graphq
 		return ec.fieldContext_RunLog_live(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RunLog", field.Name)
+}
+
+func (ec *executionContext) childFields_RunLogEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "kind":
+		return ec.fieldContext_RunLogEvent_kind(ctx, field)
+	case "run":
+		return ec.fieldContext_RunLogEvent_run(ctx, field)
+	case "steps":
+		return ec.fieldContext_RunLogEvent_steps(ctx, field)
+	case "lines":
+		return ec.fieldContext_RunLogEvent_lines(ctx, field)
+	case "cursor":
+		return ec.fieldContext_RunLogEvent_cursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RunLogEvent", field.Name)
+}
+
+func (ec *executionContext) childFields_RunLogLines(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "container":
+		return ec.fieldContext_RunLogLines_container(ctx, field)
+	case "fromLine":
+		return ec.fieldContext_RunLogLines_fromLine(ctx, field)
+	case "lines":
+		return ec.fieldContext_RunLogLines_lines(ctx, field)
+	case "times":
+		return ec.fieldContext_RunLogLines_times(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RunLogLines", field.Name)
 }
 
 func (ec *executionContext) childFields_RunPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -24732,6 +24891,36 @@ func (ec *executionContext) field_Subscription_issueChatUpdates_args(ctx context
 		return nil, err
 	}
 	args["updatesCursor"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Subscription_runLog_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["number"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg2
 	return args, nil
 }
 
@@ -57265,6 +57454,240 @@ func (ec *executionContext) fieldContext_RunLog_live(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("RunLog", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _RunLogEvent_kind(ctx context.Context, field graphql.CollectedField, obj *RunLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogEvent_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v RunLogEventKind) graphql.Marshaler {
+			return ec.marshalNRunLogEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogEventKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogEvent_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunLogEvent", field, false, false, "RunLogEventKind")
+}
+
+func (ec *executionContext) _RunLogEvent_run(ctx context.Context, field graphql.CollectedField, obj *RunLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogEvent_run(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Run, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Run) graphql.Marshaler {
+			return ec.marshalORun2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRun(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogEvent_run(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RunLogEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Run(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RunLogEvent_steps(ctx context.Context, field graphql.CollectedField, obj *RunLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogEvent_steps(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Steps, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*RunStep) graphql.Marshaler {
+			return ec.marshalORunStep2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunStepᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogEvent_steps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RunLogEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunStep(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RunLogEvent_lines(ctx context.Context, field graphql.CollectedField, obj *RunLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogEvent_lines(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Lines, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RunLogLines) graphql.Marshaler {
+			return ec.marshalORunLogLines2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogLines(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogEvent_lines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RunLogEvent",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunLogLines(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RunLogEvent_cursor(ctx context.Context, field graphql.CollectedField, obj *RunLogEvent) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogEvent_cursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogEvent_cursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunLogEvent", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunLogLines_container(ctx context.Context, field graphql.CollectedField, obj *RunLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogLines_container(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Container, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogLines_container(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunLogLines", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunLogLines_fromLine(ctx context.Context, field graphql.CollectedField, obj *RunLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogLines_fromLine(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FromLine, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogLines_fromLine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunLogLines", field, false, false, "Int")
+}
+
+func (ec *executionContext) _RunLogLines_lines(ctx context.Context, field graphql.CollectedField, obj *RunLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogLines_lines(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Lines, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogLines_lines(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunLogLines", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunLogLines_times(ctx context.Context, field graphql.CollectedField, obj *RunLogLines) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunLogLines_times(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Times, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*time.Time) graphql.Marshaler {
+			return ec.marshalNTime2ᚕᚖtimeᚐTimeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunLogLines_times(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunLogLines", field, false, false, "Time")
+}
+
 func (ec *executionContext) _RunPage_runs(ctx context.Context, field graphql.CollectedField, obj *RunPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -58407,6 +58830,50 @@ func (ec *executionContext) fieldContext_Subscription_conversationUpdates(ctx co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Subscription_conversationUpdates_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Subscription_runLog(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+	return graphql.ResolveFieldStream(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Subscription_runLog(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Subscription().RunLog(ctx, fc.Args["repositoryID"].(string), fc.Args["number"].(int), fc.Args["after"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RunLogEvent) graphql.Marshaler {
+			return ec.marshalNRunLogEvent2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogEvent(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Subscription_runLog(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Subscription",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunLogEvent(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Subscription_runLog_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -75642,6 +76109,107 @@ func (ec *executionContext) _RunLog(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var runLogEventImplementors = []string{"RunLogEvent"}
+
+func (ec *executionContext) _RunLogEvent(ctx context.Context, sel ast.SelectionSet, obj *RunLogEvent) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, runLogEventImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RunLogEvent")
+		case "kind":
+			out.Values[i] = ec._RunLogEvent_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "run":
+			out.Values[i] = ec._RunLogEvent_run(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "steps":
+			out.Values[i] = ec._RunLogEvent_steps(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "lines":
+			out.Values[i] = ec._RunLogEvent_lines(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "cursor":
+			out.Values[i] = ec._RunLogEvent_cursor(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var runLogLinesImplementors = []string{"RunLogLines"}
+
+func (ec *executionContext) _RunLogLines(ctx context.Context, sel ast.SelectionSet, obj *RunLogLines) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, runLogLinesImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RunLogLines")
+		case "container":
+			out.Values[i] = ec._RunLogLines_container(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fromLine":
+			out.Values[i] = ec._RunLogLines_fromLine(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lines":
+			out.Values[i] = ec._RunLogLines_lines(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "times":
+			out.Values[i] = ec._RunLogLines_times(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var runPageImplementors = []string{"RunPage"}
 
 func (ec *executionContext) _RunPage(ctx context.Context, sel ast.SelectionSet, obj *RunPage) graphql.Marshaler {
@@ -76073,6 +76641,8 @@ func (ec *executionContext) _Subscription(ctx context.Context, sel ast.Selection
 		return ec._Subscription_issueChatUpdates(ctx, fields[0])
 	case "conversationUpdates":
 		return ec._Subscription_conversationUpdates(ctx, fields[0])
+	case "runLog":
+		return ec._Subscription_runLog(ctx, fields[0])
 	case "organizations":
 		return ec._Subscription_organizations(ctx, fields[0])
 	default:
@@ -80392,6 +80962,24 @@ func (ec *executionContext) marshalNRunLog2ᚖcobranchᚗdevᚋinternalᚋadapte
 	return ec._RunLog(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNRunLogEvent2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogEvent(ctx context.Context, sel ast.SelectionSet, v *RunLogEvent) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "RunLogEvent!")
+		return graphql.Null
+	}
+	return ec._RunLogEvent(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNRunLogEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogEventKind(ctx context.Context, v any) (RunLogEventKind, error) {
+	var res RunLogEventKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNRunLogEventKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogEventKind(ctx context.Context, sel ast.SelectionSet, v RunLogEventKind) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNRunPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunPage(ctx context.Context, sel ast.SelectionSet, v *RunPage) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "RunPage!")
@@ -80691,6 +81279,35 @@ func (ec *executionContext) marshalNTime2timeᚐTime(ctx context.Context, sel as
 		graphql.AddInvalidNullFromMarshaler(ctx, "Time!")
 	}
 	return res
+}
+
+func (ec *executionContext) unmarshalNTime2ᚕᚖtimeᚐTimeᚄ(ctx context.Context, v any) ([]*time.Time, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]*time.Time, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNTime2ᚖtimeᚐTime(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNTime2ᚕᚖtimeᚐTimeᚄ(ctx context.Context, sel ast.SelectionSet, v []*time.Time) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNTime2ᚖtimeᚐTime(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalNTime2ᚖtimeᚐTime(ctx context.Context, v any) (*time.Time, error) {
@@ -82223,6 +82840,13 @@ func (ec *executionContext) marshalORun2ᚖcobranchᚗdevᚋinternalᚋadapters�
 	return ec._Run(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalORunLogLines2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogLines(ctx context.Context, sel ast.SelectionSet, v *RunLogLines) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RunLogLines(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalORunState2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunStateᚄ(ctx context.Context, v any) ([]RunState, error) {
 	if v == nil {
 		return nil, nil
@@ -82248,6 +82872,25 @@ func (ec *executionContext) marshalORunState2ᚕcobranchᚗdevᚋinternalᚋadap
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
 		return ec.marshalNRunState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunState(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalORunStep2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunStepᚄ(ctx context.Context, sel ast.SelectionSet, v []*RunStep) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRunStep2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunStep(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {

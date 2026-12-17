@@ -78,6 +78,7 @@ type Code interface {
 	RunLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.RunLog, error)
 	RunSteps(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]jobs.Step, error)
 	RunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, container string, lines code.LineRange) (code.RunLog, error)
+	FollowRunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.RunLogEvent, error)
 	DeliveryRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error)
 	DeliveryLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.DeliveryLog, error)
 	DeliveryLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, root, container string, lines code.LineRange) (code.DeliveryLog, error)

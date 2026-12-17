@@ -134,6 +134,8 @@ type Cluster struct {
 	client kubernetes.Interface
 	cfg    Config
 	now    func() time.Time
+	// logStream opens a container's log, as FollowLog follows it.
+	logStream openLog
 
 	mu         sync.Mutex
 	preparedAt map[uuid.UUID]time.Time
@@ -146,7 +148,7 @@ var (
 
 // New returns a Cluster that runs pods through client, as cfg says.
 func New(client kubernetes.Interface, cfg Config) *Cluster {
-	return &Cluster{client: client, cfg: cfg, now: time.Now, preparedAt: map[uuid.UUID]time.Time{}}
+	return &Cluster{client: client, cfg: cfg, now: time.Now, logStream: clientLog(client.CoreV1()), preparedAt: map[uuid.UUID]time.Time{}}
 }
 
 // namespace is the name of the organization's job namespace.

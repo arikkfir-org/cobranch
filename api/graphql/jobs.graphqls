@@ -117,6 +117,51 @@ type RunStep {
   endedAt: Time
 }
 
+extend type Subscription {
+  """
+  Streams one of the repository's runs while it runs; takes repo.read. Event STATE holds the run: the subscription sends
+  it at once, and again each time the run changes. Event STEPS holds the run's steps: once its pod is there, and again
+  each time a container starts or ends. Event LINES holds new lines of one log, at most every tenth of a second for each
+  log, with a cursor that counts the lines sent of each log. Event END holds the run as it ended, and the subscription
+  ends after it. A run that already ended sends STATE and END at once: read its logs with Run.logs. To carry on after an
+  end that came too soon, subscribe again after the last LINES event's cursor: the lines it counts are skipped. A caller
+  holds 10 streams open at most (RATE_LIMITED, log_stream.limit). Over WebSocket (graphql-transport-ws).
+  """
+  runLog(repositoryID: ID!, number: Int!, after: String): RunLogEvent! @visitor
+}
+
+"One event of a run's stream (Subscription.runLog)."
+type RunLogEvent {
+  kind: RunLogEventKind!
+  "The run as it stands, in STATE, or as it ended, in END."
+  run: Run
+  "The run's steps, in STEPS."
+  steps: [RunStep!]
+  "New lines of one of the run's logs, in LINES."
+  lines: RunLogLines
+  "In LINES: the lines sent of each log, this event's included, such as cobranch-checkout:14,main:120."
+  cursor: String
+}
+
+"What one event of a run's stream holds."
+enum RunLogEventKind {
+  STATE
+  STEPS
+  LINES
+  END
+}
+
+"New lines of one of a run's logs, with the values the run masks hidden."
+type RunLogLines {
+  container: String!
+  "The number of the first of lines in the log, counted from 1."
+  fromLine: Int!
+  "The new lines, each whole and without its newline, their bytes that aren't UTF-8 replaced."
+  lines: [String!]!
+  "When each of lines was logged, one per line."
+  times: [Time!]!
+}
+
 "Where a run's step stands; one still waiting once its run ended never ran."
 enum RunStepState {
   WAITING

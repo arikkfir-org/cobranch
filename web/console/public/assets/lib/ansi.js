@@ -48,23 +48,37 @@ function styled(style, parameters) {
 
 // ansiLines are a log's lines, each the runs of text it holds with the style its escape sequences gave them: a style
 // carries from line to line until a code changes it, as in a terminal. Sequences other than SGR are dropped.
-export function ansiLines(text) {
-  const lines = [[]];
+export const ansiLines = (text) => styledLines(text, plain).lines;
+
+// ansiReader answers a function that reads a log's lines as ansiLines does, a few at a time as they come, such as a
+// running job's log as its stream sends it. The style the lines before left carries to the next ones.
+export function ansiReader() {
   let style = plain;
+  return (text) => {
+    const read = styledLines(text, style);
+    style = read.style;
+    return read.lines;
+  };
+}
+
+// styledLines are text's lines as ansiLines reads them, from style, and the style they leave.
+function styledLines(text, from) {
+  const lines = [[]];
+  let style = from;
   const add = (part) => {
     part.split("\n").forEach((piece, i) => {
       if (i > 0) lines.push([]);
       if (piece) lines[lines.length - 1].push({ text: piece, style });
     });
   };
-  let from = 0;
+  let at = 0;
   for (const match of text.matchAll(escapes)) {
-    add(text.slice(from, match.index));
+    add(text.slice(at, match.index));
     if (match[2] === "m") style = styled(style, match[1]);
-    from = match.index + match[0].length;
+    at = match.index + match[0].length;
   }
-  add(text.slice(from));
-  return lines;
+  add(text.slice(at));
+  return { lines, style };
 }
 
 // spanClass is the class of a run of text in a log's line: its tone and how it's emphasised, or none for plain text.
