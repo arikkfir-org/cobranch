@@ -319,7 +319,7 @@ function patterns() {
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Issue"), h("th", {}, "Assignee"), h("th", {}, "Branch"))),
       h("tbody", {}, h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-dot", "Open"), "success"), h("code", {}, "KF-42"),
         h("a", { href: "#" }, "Show pushes in the UI before the Git client returns"), h("span", { class: "tag tone-info" }, "Git"))),
-        h("td", {}, h("span", { class: "cell-person" }, h("span", { class: "avatar" }, icon("user")), "Noa Levi")), h("td", { class: "cell-mono" }, "feature/push-worker")),
+        h("td", {}, h("span", { class: "cell-person" }, h("span", { class: "avatar" }, icon("user")), "Noa Levi")), h("td", { class: "cell-mono" }, h("span", { class: "cell-branch" }, h("a", { href: "#" }, "feature/push-worker"), ghost("copy", "Copy branch name feature/push-worker")))),
         h("tr", {}, h("td", {}, h("span", { class: "cell-issue" }, toned(icon("circle-slash", "Canceled"), "neutral"), h("code", {}, "KF-51"), h("a", { href: "#" }, "Public repositories"))),
           h("td", {}, h("span", { class: "cell-unassigned" }, "Unassigned")), h("td", {}, h("span", { class: "cell-unassigned" }, "–"))))),
     h("section", { class: "card" }, h("div", { class: "facts" },

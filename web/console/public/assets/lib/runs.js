@@ -1,6 +1,7 @@
 import { annotationStatuses } from "./annotations.js";
 import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
+import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
 import { icon, machineAvatar } from "./icons.js";
@@ -213,12 +214,13 @@ export const noRuns = (glyph, title, text, action = null) => h("section", { clas
 
 // runRow is a run's row in the Jobs table: its job and number, linking to its page; its branch, linking to its page,
 // or tag; its commit; its status; when it started, or was queued while it waits; how long it ran; and who caused it.
+// Copy branch name follows a branch.
 const runRow = (at, r) => {
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
   return h("tr", {},
     h("td", { class: "cell-mono" }, h("a", { href: at.run(r.number), "data-nav": "" }, r.job.displayName + " #" + r.number)),
     h("td", { class: "cell-mono", title: r.ref.startsWith("refs/tags/") ? "Tag " + ref : ref },
-      r.ref.startsWith("refs/heads/") ? h("a", { href: at.branchPage(ref), "data-nav": "" }, ref) : ref),
+      r.ref.startsWith("refs/heads/") ? h("span", { class: "cell-branch" }, h("a", { href: at.branchPage(ref), "data-nav": "" }, ref), copyBranchName(ref)) : ref),
     h("td", { class: "cell-mono" }, h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha))),
     h("td", {}, runStatus(r)),
     h("td", { class: "cell-muted", title: whenExactly(r.startedAt || r.queuedAt) }, since(r.startedAt || r.queuedAt)),

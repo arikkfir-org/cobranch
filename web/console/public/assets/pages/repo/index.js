@@ -152,12 +152,14 @@ const factRow = (label, value) => h("div", { class: "fact-row" }, h("dt", {}, la
 
 // environmentsCard lists the environments the repository's branches deliver to, each its branch's name and how it
 // stands (Environment rows, until the Patterns page draws them), with a link to Delivery.
+// Copy branch name follows each name.
 function environmentsCard(at, root, environments) {
   const targets = new Set(environments.map((e) => e.target.id)).size;
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Environments"),
     h("a", { class: "card-meta card-link", href: root + "/environments", "data-nav": "" }, "Delivery")),
   environments.length ? h("ul", { class: "list" }, environments.map((e) => h("li", { class: "environment-row" },
-    h("a", { class: "row-mono", href: at.environment(e.id), "data-nav": "", title: e.target.displayName + " · " + e.branch }, targets > 1 ? e.target.displayName + " · " + e.branch : e.branch),
+    h("span", { class: "row-name" }, h("a", { class: "row-mono", href: at.environment(e.id), "data-nav": "", title: e.target.displayName + " · " + e.branch },
+      targets > 1 ? e.target.displayName + " · " + e.branch : e.branch), copyBranchName(e.branch)),
     environmentTag(e))))
     : h("div", { class: "card-body" }, h("p", { class: "muted" }, "None yet. Each target main's /cobranch.yaml declares under delivery makes one for every branch it matches.")));
 }
