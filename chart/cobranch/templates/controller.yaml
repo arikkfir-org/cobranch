@@ -59,9 +59,10 @@ controller's defaults stand in for what is unset. */}}
   "CLUSTER_ROUTE_URL" (ternary (printf "http://%s-controller.%s.svc:8090" (include "cobranch.fullname" .) .Release.Namespace) "" $jobs.podsEnabled) }}
 {{- $inClusterRepositories := include "cobranch.inClusterRepositories" . }}
 {{- $listsRepositories := ne $inClusterRepositories "[]" }}
+{{- $inClusterPodSecurity := ($delivery.inCluster | default dict).podSecurity | default "restricted" }}
 {{- if $listsRepositories }}
 {{- $_ := set $deliveryEnv "IN_CLUSTER_REPOSITORIES" $inClusterRepositories }}
-{{- $_ := set $deliveryEnv "IN_CLUSTER_POD_SECURITY" (($delivery.inCluster | default dict).podSecurity | default "restricted") }}
+{{- $_ := set $deliveryEnv "IN_CLUSTER_POD_SECURITY" $inClusterPodSecurity }}
 {{- $_ := set $deliveryEnv "IN_CLUSTER_ACCOUNT_ROLE" "admin" }}
 {{- $_ := set $deliveryEnv "IN_CLUSTER_IMPERSONATION_ROLE" (printf "%s-delivery-impersonation" $installation) }}
 {{- end }}
@@ -249,8 +250,8 @@ rules:
 # runner role for its own ServiceAccount and the logs role for the servers', whatever RBAC grants it. Where the
 # operator lists repositories, it also holds the controller to its environments' namespaces, those labelled as this
 # installation's environments' by the controller or, handing one over, by the operator, which it may neither take
-# over nor give away; and there to ServiceAccounts, and to RoleBindings of admin to the namespace's own accounts and of
-# the impersonation role to itself.
+# over nor give away, nor let enforce less than delivery.inCluster.podSecurity; and there to ServiceAccounts, and to
+# RoleBindings of admin to the namespace's own accounts and of the impersonation role to itself.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -304,6 +305,13 @@ spec:
         || (has(object.metadata.labels) && 'cobranch.dev/installation' in object.metadata.labels
           && object.metadata.labels['cobranch.dev/installation'] == {{ $installation | squote }})
       message: The controller's namespaces carry its installation's label.
+    - expression: >-
+        request.resource.resource != 'namespaces' || request.operation == 'DELETE' || !variables.isEnvironmentNamespace
+        || ('pod-security.kubernetes.io/enforce' in object.metadata.labels
+          && object.metadata.labels['pod-security.kubernetes.io/enforce'] == {{ $inClusterPodSecurity | squote }}
+          && 'pod-security.kubernetes.io/enforce-version' in object.metadata.labels
+          && object.metadata.labels['pod-security.kubernetes.io/enforce-version'] == 'latest')
+      message: {{ printf "The controller's environments' namespaces enforce the latest %s Pod Security Standard." $inClusterPodSecurity | quote }}
     - expression: "request.resource.resource != 'rolebindings' || request.namespace.startsWith(variables.prefix) || variables.inEnvironmentNamespace"
       messageExpression: "'The controller binds roles only in its own job namespaces, ' + variables.prefix + '…, and its environments\\' namespaces.'"
     - expression: >-
