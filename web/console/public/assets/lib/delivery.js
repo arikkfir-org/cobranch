@@ -1,7 +1,7 @@
 import { ansiLines, ansiReader, plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
-import { h } from "./dom.js";
+import { h, replaceKeepingScroll } from "./dom.js";
 import { capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, fact, notesLog, releaseBadge, section, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
@@ -64,7 +64,9 @@ export async function deliveryPage(ctx) {
   ]);
   const view = { d, roots, logs, live: streamed && !visitor ? new Map() : null };
   const body = h("div", { class: "run-body" });
-  const draw = () => body.replaceChildren(...deliveryBody(path, view, visitor, select));
+  // draw draws the body again and keeps the Roots list scrolled where it was. It runs when the viewer picks a root, and
+  // when the log the page shows changed.
+  const draw = () => replaceKeepingScroll(body, ".delivery-roots > nav", ...deliveryBody(path, view, visitor, select));
   // refresh draws the Roots card, the shown log's header and a Helm root's Release card again in place, while the
   // stream fills the logs. The log stays as it is, and so do the viewer's selection and place in it. The body draws
   // again whole when the log it shows changed, as when the root's own container starts to log.

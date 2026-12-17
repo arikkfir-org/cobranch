@@ -96,3 +96,11 @@ a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underlin
 .delivery-root { display: flex; flex-direction: column; gap: var(--space-24); min-width: 0; }
 .delivery-release .card-title { display: flex; align-items: center; gap: var(--space-8); }
 .delivery-release > .card-note { padding-top: 0; }
+/* The Roots card stays in view beside the log (Delivery · Many roots). It is never taller than the visible area, and
+   its rows scroll on their own, so a long list of roots never pushes the log out of view. When the card stacks above
+   the log, it doesn't stick, and it is at most half the window tall, so the log shows below it. */
+.delivery-roots { position: sticky; top: 0; max-height: calc(100vh - var(--size-topbar) - 2 * var(--app-content-padding, 0px)); }
+.delivery-roots > nav { min-height: 0; overflow-y: auto; }
+@container (max-width: 760px) {
+  .delivery-roots { position: static; max-height: 50vh; }
+}

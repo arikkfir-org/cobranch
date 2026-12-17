@@ -11,3 +11,14 @@ export const h = (tag, attrs = {}, ...children) => {
   el.append(...children.flat(Infinity).filter((c) => c !== null && c !== undefined && c !== false));
   return el;
 };
+
+// replaceKeepingScroll replaces an element's children and keeps one part of them scrolled where it was. The part is
+// the first descendant that selector finds, before and after. A page that draws a scrolled list again calls it, so the
+// list doesn't jump back to its top.
+export const replaceKeepingScroll = (el, selector, ...children) => {
+  const before = el.querySelector(selector);
+  const top = before ? before.scrollTop : 0;
+  el.replaceChildren(...children);
+  const after = el.querySelector(selector);
+  if (after) after.scrollTop = top;
+};

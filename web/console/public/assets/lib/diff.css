@@ -18,6 +18,14 @@
 /* Files: a row a file, its file-code icon in fg/muted, its path a link in Code/Small, what it adds and removes at the
    row's end. */
 .diff-files-list { margin: 0; padding: 0; list-style: none; }
+/* Its header collapses it when clicked: a chevron in fg/muted, down while the list shows and right while it doesn't,
+   8px before the title. Collapsed, the card is its header alone, without the line under it. */
+.diff-files-header { cursor: pointer; }
+.diff-files-toggle { display: flex; align-items: center; gap: var(--space-8); width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.diff-files-toggle:focus-visible { outline: none; border-radius: var(--radius-sm); box-shadow: var(--shadow-focus-ring); }
+.diff-files-toggle > .icon { flex: none; color: var(--color-fg-muted); }
+.diff-files-folded > :not(.card-header) { display: none; }
+.diff-files-folded > .card-header { border-bottom: 0; }
 .diff-files-row { display: flex; align-items: center; gap: var(--space-12); min-width: 0; padding: var(--space-2) var(--space-16); }
 .diff-files-row > .icon { color: var(--color-fg-muted); }
 .diff-files-path { min-width: 0; overflow: hidden; color: var(--color-fg-link); font: var(--text-code-small); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }

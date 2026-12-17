@@ -774,7 +774,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 - **A delivery's page** opens from its number: its target, number and state, Dry run when it applied nothing, its
   branch, commit and what queued it, and a banner that says why it failed, and when its environment tries again, or
   what a dry run found. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
-  one selected, numbered, with Raw to open it as text; the root that failed is the one shown. A Helm root shows its
+  one selected, numbered, with Raw to open it as text; the root that failed is the one shown. The roots stay in view
+  beside the log, and a long list scrolls on its own, so the log never leaves the screen. A Helm root shows its
   release above its log: its status and revision, name, namespace and chart, and the chart's notes, or what a dry run
   would change, or, while Helm is at work and when it ended without a report, why there is nothing yet. A root's log is read
   from its pod while it runs and from the object store once it ended, and drawn as a run's log is: its colours and

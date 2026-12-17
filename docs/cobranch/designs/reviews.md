@@ -299,6 +299,9 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   unviewed again. Beside the counts, Viewed X / Y shows how many files the viewer has marked. Hide viewed hides the
   marked files: their cards, and their rows in the Files card. The browser keeps that choice for every branch. When
   every file is marked and hidden, a line says so ([ENG-449](https://linear.app/arikkfir/issue/ENG-449)).
+  A click on the Files card's header collapses the card to its header, or expands it again. Its chevron points down
+  while the list shows and right while it doesn't, and the browser keeps the choice for every branch
+  ([ENG-453](https://linear.app/arikkfir/issue/ENG-453)).
 - **A commit's page** shows its diff against its parent and its reviews, read-only: reviewers review on its branch.
 - **More of the file, on request,** in every diff: each hunk's header, and a row after a file's last hunk while the
   file goes on, show 20 more of the unchanged lines over the change below or under the change above (all that are left
