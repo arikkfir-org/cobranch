@@ -242,7 +242,7 @@ function foldButton(f, card, folds) {
 const copyPath = (f) => copyIcon(f.path, "Copy path " + f.path);
 
 // diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, Copy path, what it adds and removes, Full file
-// with ex, Viewed with marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows none;
+// with ex, a menu to its file, and Viewed with marks, last, over its hunks, laid out as layout says, or why it shows none;
 // threads draws the threads on its lines under them. With ex (expansion), each hunk's header row, and a row after the
 // last hunk while the file goes on, show more of the unchanged lines around the changes, and Full file shows them all,
 // or the changes alone again. With preview (a Markdown file's rendered change and its viewer's chosen view), its header
@@ -270,16 +270,19 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
   const source = preview ? h("div", { class: "diff-source" }, problem, body) : null;
   const card = h("section", { class: "card diff-card", id: "file-" + (i + 1), "aria-label": f.path }, header, notes.map((n) => h("p", { class: "diff-note" }, n)),
     source || [problem, body]);
+  // Full file shows on every file, so the header's buttons stay in the same places. It is disabled when the change
+  // already shows the whole file, or shows no lines.
+  const full = fullButton || noFullFileButton(f);
   if (folds) header.prepend(foldButton(f, card, folds));
+  if (preview) header.append(...viewSwitch(f, d, preview, card, [source, full], { threads, drafting }, layout));
+  header.append(full, more);
   if (marks) header.append(viewedBox(f, card, header, marks));
-  if (preview) header.append(...viewSwitch(f, d, preview, card, [source, fullButton], { threads, drafting }, layout));
-  if (fullButton) header.append(fullButton);
-  header.append(more);
   return card;
 }
 
 // viewSwitch is a Markdown file's Source and Preview switch in its card's header (View), with Preview's own Full file
-// after it. Source shows the file's lines, which are source (the elements that hold its hunks and Full file). Preview
+// after it. Preview's Full file takes the place of Source's. It is disabled while the document has no folds.
+// Source shows the file's lines, which are source (the elements that hold its hunks and Full file). Preview
 // hides them and shows, at the card's end, the document as the API rendered its change (preview.read), with the marks
 // drawn on it, laid out as layout says, under a line that counts the threads and drafted comments its lines carry
 // (comments: the diff's threads and drafting), which only Source shows. While the document folds blocks, Full file
@@ -299,7 +302,8 @@ function viewSwitch(f, d, preview, card, source, comments, layout) {
     for (const b of switcher.children) b.setAttribute("aria-pressed", String(b.value === value));
     for (const el of source) if (el) el.hidden = value === "preview";
     pane.hidden = value !== "preview";
-    fullButton.hidden = value !== "preview" || !folds;
+    fullButton.hidden = value !== "preview";
+    if (!folds) paintNoFullFile(fullButton, f);
   };
   // choose keeps the view its viewer asked for, from the header or from Preview's own way to Source, and shows it.
   const choose = (value) => { preview.view.set(value); show(value); };
@@ -514,10 +518,28 @@ function expandButton(f, g, kind, press) {
 // paintFullButton draws file f's Full file button as whether its whole file shows: unfold-vertical, which shows it,
 // or fold-vertical, which shows its changes alone again.
 function paintFullButton(button, f, on) {
+  button.disabled = false;
   button.setAttribute("aria-pressed", String(on));
   button.setAttribute("aria-label", (on ? "Show changes only in " : "Show full file of ") + f.path);
   button.title = on ? "Show changes only" : "Show full file";
   button.replaceChildren(icon(on ? "fold-vertical" : "unfold-vertical"));
+}
+
+// paintNoFullFile draws file f's Full file button disabled and dimmed. There is no more of the file to show.
+function paintNoFullFile(button, f) {
+  button.disabled = true;
+  button.removeAttribute("aria-pressed");
+  button.setAttribute("aria-label", "No more of " + f.path + " to show");
+  button.title = "No more of the file to show";
+  button.replaceChildren(icon("unfold-vertical"));
+}
+
+// noFullFileButton is file f's Full file button when there is no more of the file to show. It is disabled, and it
+// keeps its place in the header.
+function noFullFileButton(f) {
+  const button = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button" });
+  paintNoFullFile(button, f);
+  return button;
 }
 
 // fileMenu opens a file's menu under anchor: View file, at the commit that holds it, and Copy path.
