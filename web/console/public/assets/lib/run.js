@@ -7,6 +7,7 @@ import { capitalized, fromNow, shortSHA, subject, whenExactly } from "./format.j
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
+import { newLines } from "./livelog.js";
 import { logText } from "./logtext.js";
 import { principal } from "./principal.js";
 import { logFindingsBanner, logFindingsPath } from "./publication.js";
@@ -359,11 +360,9 @@ function liveBody(s, log) {
 // addLines adds a log's new lines, as the stream sends them, to the end of the log, which draws nothing again. A line
 // the log already holds is left out. A viewer at the bottom of the page stays there, and one who scrolled up stays
 // where they are. The log's times all turn to h:mm:ss once a line comes an hour after its step started.
-export function addLines(view, lines) {
+function addLines(view, lines) {
   const log = liveLog(view.live, lines.container);
-  const known = Math.max(0, log.count - (lines.fromLine - 1));
-  const texts = lines.lines.slice(known);
-  const times = lines.times.slice(known);
+  const { texts, times } = newLines(log.count, lines);
   if (!texts.length) return;
   const step = view.steps.find((s) => s.name === lines.container);
   log.from ??= new Date((step && step.startedAt) || times[0] || 0).getTime();

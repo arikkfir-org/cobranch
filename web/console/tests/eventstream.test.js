@@ -1,8 +1,8 @@
 // Tests of lib/eventstream.js, which reads the events a server sends a page as they happen, such as a running job's
-// log lines. Run with `node --test web/console/tests/`.
+// log lines, and says when to open a stream again. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eventParser } from "../public/assets/lib/eventstream.js";
+import { afterStream, eventParser } from "../public/assets/lib/eventstream.js";
 
 test("eventParser", async (t) => {
   const cases = [
@@ -36,5 +36,28 @@ test("eventParser", async (t) => {
       const parse = eventParser();
       assert.deepEqual(c.pieces.map((piece) => parse(piece)), c.want);
     });
+  }
+});
+
+test("afterStream", async (t) => {
+  const refusal = (status) => Object.assign(new Error("refused"), { status });
+  const minute = 60000;
+  const cases = [
+    { name: "its last event stops it", ending: "last", openFor: 5000, delay: 4000, want: { stop: true, wait: 0, delay: 4000 } },
+    { name: "the page stopping it stops it", ending: "stopped", openFor: 5000, delay: 4000, want: { stop: true, wait: 0, delay: 4000 } },
+    { name: "a hidden tab opens it again at once, once it shows", ending: "hidden", openFor: 5000, delay: 4000, want: { stop: false, wait: 0, delay: 4000 } },
+    { name: "a short stream the server closed pauses", ending: "closed", openFor: 5000, delay: 1000, want: { stop: false, wait: 1000, delay: 2000 } },
+    { name: "a stream the server closed after a minute opens again at once", ending: "closed", openFor: minute, delay: 8000, want: { stop: false, wait: 0, delay: 1000 } },
+    { name: "a network failure pauses twice as long each time", ending: new TypeError("Failed to fetch"), openFor: 100, delay: 4000, want: { stop: false, wait: 4000, delay: 8000 } },
+    { name: "the pause stops growing at a minute", ending: new TypeError("Failed to fetch"), openFor: 100, delay: 60000, want: { stop: false, wait: 60000, delay: 60000 } },
+    { name: "a failure after a minute open pauses a second", ending: new TypeError("network error"), openFor: minute, delay: 32000, want: { stop: false, wait: 1000, delay: 2000 } },
+    { name: "too many streams pauses", ending: refusal(429), openFor: 50, delay: 2000, want: { stop: false, wait: 2000, delay: 4000 } },
+    { name: "a server error pauses", ending: refusal(503), openFor: 50, delay: 2000, want: { stop: false, wait: 2000, delay: 4000 } },
+    { name: "a run the viewer may not read stops it", ending: refusal(404), openFor: 50, delay: 2000, want: { stop: true, wait: 0, delay: 2000 } },
+    { name: "a cursor the server refuses stops it", ending: refusal(400), openFor: 50, delay: 2000, want: { stop: true, wait: 0, delay: 2000 } },
+    { name: "a sign-in that ended stops it", ending: refusal(401), openFor: 50, delay: 2000, want: { stop: true, wait: 0, delay: 2000 } },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.deepEqual(afterStream(c.ending, c.openFor, c.delay), c.want));
   }
 });
