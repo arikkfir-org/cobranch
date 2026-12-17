@@ -4,6 +4,7 @@ import { h } from "../../lib/dom.js";
 import { shortSHA } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { popover } from "../../lib/menu.js";
+import { candidateFor } from "../../lib/mergequeue.js";
 import { repositoryRun } from "../../lib/run.js";
 import { go } from "../../lib/router.js";
 import { noRuns, runStatuses, runsTable } from "../../lib/runs.js";
@@ -16,8 +17,13 @@ export const crumbs = ({ rest }) => [{ label: rest.length ? "#" + rest[0] : "Job
 // subject is a run's branch's conversation, on the run's page; a tag's run has none. A merge queue candidate's run
 // shows the queued branch's conversation.
 export const subject = ({ org, repo, path, at, rest, can }) => rest.length ? api("GET", path + "/runs/" + encodeURIComponent(rest[0]))
-  .then((r) => (r.candidate ? branchSubject(org, repo, path, at, r.candidate.branch, can)
-    : r.ref.startsWith("refs/heads/") ? branchSubject(org, repo, path, at, r.ref.slice("refs/heads/".length), can) : null)) : null;
+  .then((r) => {
+    // A visitor's candidate names no queued branch, so its run shows no conversation.
+    const ref = r.ref.startsWith("refs/heads/") ? r.ref.slice("refs/heads/".length) : null;
+    const candidate = candidateFor(r.candidate, ref);
+    const branch = candidate ? candidate.branch : ref;
+    return branch ? branchSubject(org, repo, path, at, branch, can) : null;
+  }) : null;
 export default async (ctx) => ctx.rest.length ? repositoryRun(ctx) : [await jobsList(ctx.path, ctx.at, ctx.fail, ctx.follow)];
 
 // filterNames are the Jobs list's filters, which the address names: a text, a job, a branch and a status.

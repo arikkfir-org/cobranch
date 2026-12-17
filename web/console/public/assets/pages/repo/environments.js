@@ -5,6 +5,7 @@ import { deliveryPage as deliveryOf } from "../../lib/delivery.js";
 import { emptyCentred, environmentCard, environmentsCard, targetsCard } from "../../lib/environments.js";
 import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
+import { candidateFor } from "../../lib/mergequeue.js";
 
 export const nav = { label: "Delivery", order: 30 };
 export const accepts = (rest) => rest.length <= 2;
@@ -15,7 +16,12 @@ export const crumbs = ({ root, rest }) => (rest.length === 2 ? [{ label: "Delive
 // subject is an environment's branch's conversation, on the environment's page and on its deliveries'. A merge queue
 // candidate's environment shows the queued branch's conversation.
 export const subject = ({ org, repo, path, at, rest, can }) => rest.length ? api("GET", path + "/environments/" + encodeURIComponent(rest[0]))
-  .then((e) => (e.candidate ? branchSubject(org, repo, path, at, e.candidate.branch, can) : e.branch ? branchSubject(org, repo, path, at, e.branch, can) : null)) : null;
+  .then((e) => {
+    // A visitor's candidate names no queued branch, so its environment shows no conversation.
+    const candidate = candidateFor(e.candidate, e.branch);
+    const branch = candidate ? candidate.branch : e.branch;
+    return branch ? branchSubject(org, repo, path, at, branch, can) : null;
+  }) : null;
 export default (ctx) => ctx.rest.length === 2 ? deliveryOf(ctx) : ctx.rest.length ? environmentPage(ctx, ctx.rest[0]) : deliveryPage(ctx);
 
 // deliveryPage is the repository's Delivery tab: its environments and the targets main's /cobranch.yaml declares, or

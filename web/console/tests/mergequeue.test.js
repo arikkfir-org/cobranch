@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { branchCount, candidateAnnotations, candidateWords, ejectedWhy, mergeQueueOf, newestRuns, ordinal, queueStanding, timeoutWords } =
+const { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ejectedWhy, mergeQueueOf, newestRuns, ordinal, queueStanding, timeoutWords } =
   await import("../public/assets/lib/mergequeue.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
@@ -79,4 +79,22 @@ test("candidateAnnotations lists the required annotations first, in the base's o
   for (const c of cases) {
     assert.deepEqual(candidateAnnotations(c.annotations, c.required).map((x) => [x.annotation, x.required]), c.want, c.name);
   }
+});
+
+test("candidateFor reads a member's candidate, or a visitor's from the hidden branch's name, and no other branch's", () => {
+  const member = { number: 17, branch: "feature/push-worker" };
+  const cases = [
+    { name: "a member's candidate", candidate: member, branch: "cobranch/queue/17", want: member },
+    { name: "a visitor's candidate", candidate: undefined, branch: "cobranch/queue/17", want: { number: 17 } },
+    { name: "an ordinary branch", candidate: undefined, branch: "feature/push-worker", want: null },
+    { name: "a branch named like the queue's, with a leading zero", candidate: undefined, branch: "cobranch/queue/017", want: null },
+    { name: "the queue's prefix alone", candidate: undefined, branch: "cobranch/queue/", want: null },
+    { name: "no branch, as a tag's run", candidate: undefined, branch: null, want: null },
+  ];
+  for (const c of cases) assert.deepEqual(candidateFor(c.candidate, c.branch), c.want, c.name);
+});
+
+test("candidateName names the queued branch and the candidate, or the merge queue when the branch is unknown", () => {
+  assert.equal(candidateName({ number: 17, branch: "feature/push-worker" }), "feature/push-worker · candidate #17");
+  assert.equal(candidateName({ number: 17 }), "merge queue · candidate #17");
 });

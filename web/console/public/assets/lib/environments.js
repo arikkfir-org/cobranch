@@ -7,7 +7,7 @@ import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
-import { candidateWords } from "./mergequeue.js";
+import { candidateFor, candidateWords } from "./mergequeue.js";
 import { chartOf, notesLines, releaseTone, releaseWord } from "./releases.js";
 import { render } from "./router.js";
 import { follows } from "./state.js";
@@ -352,10 +352,15 @@ function shortStanding(at, e) {
 
 // environmentBranch is the branch an environment delivers, linking to its page on tab, then Copy branch name. A merge
 // queue candidate's environment shows the queued branch and the candidate instead. It has no Copy branch name, since
-// the candidate's own branch is hidden.
-const environmentBranch = (at, e, tab) => e.candidate
-  ? [h("a", { class: "environment-branch", href: at.branchPage(e.candidate.branch, tab), "data-nav": "" }, e.candidate.branch), h("span", { class: "candidate-tag" }, "· " + candidateWords(e.candidate))]
-  : [h("a", { class: "environment-branch", href: at.branchPage(e.branch, tab), "data-nav": "" }, e.branch), copyBranchName(e.branch)];
+// the candidate's own branch is hidden. A visitor's candidate names the merge queue in place of the queued branch, with
+// no link.
+function environmentBranch(at, e, tab) {
+  const candidate = candidateFor(e.candidate, e.branch);
+  if (!candidate) return [h("a", { class: "environment-branch", href: at.branchPage(e.branch, tab), "data-nav": "" }, e.branch), copyBranchName(e.branch)];
+  if (!candidate.branch) return h("span", { class: "candidate-tag" }, "merge queue · " + candidateWords(candidate));
+  return [h("a", { class: "environment-branch", href: at.branchPage(candidate.branch, tab), "data-nav": "" }, candidate.branch),
+    h("span", { class: "candidate-tag" }, "· " + candidateWords(candidate))];
+}
 
 // environmentRow is e's row in the Delivery page's Environments card: its target, linking to its page, its health,
 // how it stands and its branch; where it answers, the commit it holds and its newest delivery, linking to its page; and Open, until a

@@ -10,6 +10,7 @@ import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
 import { newLines } from "./livelog.js";
 import { logText } from "./logtext.js";
+import { candidateFor } from "./mergequeue.js";
 import { principal } from "./principal.js";
 import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
@@ -128,6 +129,7 @@ function statusBadge(r) {
 function metaLine(at, r, commit, first) {
   const tag = r.ref.startsWith("refs/tags/");
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
+  const candidate = candidateFor(r.candidate, tag ? null : ref);
   const parts = [commit ? subject(commit.message) : null, cause(r, first)];
   if (r.state === "waiting") parts.push("waiting for a member to start it");
   else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason ? "; " + r.reason : "")));
@@ -146,7 +148,7 @@ function metaLine(at, r, commit, first) {
       r.idTokensIssued + (r.idTokensIssued === 1 ? " ID token" : " ID tokens") + audiences));
   }
   return h("p", { class: "run-meta" }, icon(tag ? "tag" : "git-branch"),
-    r.candidate ? candidateParts(at, r.candidate)
+    candidate ? candidateParts(at, candidate)
       : [h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref), tag ? null : copyBranchName(ref)],
     // A commit that can't be read, as one no live branch reaches is to a visitor, isn't linked.
     commit ? h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha)) : h("span", { class: "run-meta-sha", title: r.sha }, shortSHA(r.sha)),

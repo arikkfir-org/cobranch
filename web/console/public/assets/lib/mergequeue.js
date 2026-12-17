@@ -45,6 +45,20 @@ export const branchCount = (count) => count + (count === 1 ? " branch" : " branc
 // candidateWords names a candidate: candidate #17.
 export const candidateWords = (candidate) => "candidate #" + candidate.number;
 
+// candidateFor is the merge queue candidate that an environment or a run of branch belongs to, or null for any other
+// branch. A member's environment or run carries its candidate: the number and the queued branch. A visitor may not
+// read the queue, so theirs carries none. Then the number comes from the candidate's hidden branch, cobranch/queue/17,
+// and the queued branch stays unnamed. The Console never shows a hidden branch.
+export function candidateFor(candidate, branch) {
+  if (candidate) return candidate;
+  const digits = /^cobranch\/queue\/([1-9][0-9]*)$/.exec(branch || "");
+  return digits ? { number: Number(digits[1]) } : null;
+}
+
+// candidateName names a candidate in text: the queued branch and the candidate, or the merge queue and the candidate
+// when the viewer may not read the queued branch.
+export const candidateName = (candidate) => (candidate.branch || "merge queue") + " · " + candidateWords(candidate);
+
 // newestRuns maps each job's ID to its newest run among runs. A branch's page uses it to link a candidate's
 // annotations to their runs. Runs come newest first, so a job's first run is its newest.
 export function newestRuns(runs) {

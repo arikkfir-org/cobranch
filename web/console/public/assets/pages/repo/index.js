@@ -8,7 +8,7 @@ import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
-import { branchCount, candidateAnnotations, candidateWords, mergeQueueOf, ordinal, timeoutWords } from "../../lib/mergequeue.js";
+import { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, mergeQueueOf, ordinal, timeoutWords } from "../../lib/mergequeue.js";
 import { author as authorPrincipal, authorFace, principal, principalFace } from "../../lib/principal.js";
 import { visiting } from "../../lib/organization.js";
 import { reviewsWords } from "../../lib/reviewerdata.js";
@@ -206,10 +206,11 @@ function environmentsCard(at, root, environments) {
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Environments"),
     h("a", { class: "card-meta card-link", href: root + "/environments", "data-nav": "" }, "Delivery")),
   environments.length ? h("ul", { class: "list" }, environments.map((e) => {
-    const branch = e.candidate ? e.candidate.branch + " · " + candidateWords(e.candidate) : e.branch;
+    const candidate = candidateFor(e.candidate, e.branch);
+    const branch = candidate ? candidateName(candidate) : e.branch;
     return h("li", { class: "environment-row" },
       h("span", { class: "row-name" }, h("a", { class: "row-mono", href: at.environment(e.id), "data-nav": "", title: e.target.displayName + " · " + branch },
-        targets > 1 ? e.target.displayName + " · " + branch : branch), e.candidate ? null : copyBranchName(e.branch)),
+        targets > 1 ? e.target.displayName + " · " + branch : branch), candidate ? null : copyBranchName(e.branch)),
       environmentTag(e));
   }))
     : h("div", { class: "card-body" }, h("p", { class: "muted" }, "None yet. Each target main's /cobranch.yaml declares under delivery makes one for every branch it matches.")));
