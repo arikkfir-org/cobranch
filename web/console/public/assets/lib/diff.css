@@ -38,6 +38,9 @@
 .diff-card-path { min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-code-medium); text-overflow: ellipsis; white-space: nowrap; }
 .diff-card-header :is(.diff-added, .diff-removed) { flex: none; font: var(--text-code-small); }
 .diff-card-header .checkbox { flex: none; }
+/* The header of the file under the pointer uses bg/selected, one step above the usual bg/sunken, with a border/default
+   line below it. So it stands out from the headers around it. */
+.diff-card:hover > .diff-card-header { border-bottom-color: var(--color-border-default); background: var(--color-bg-selected); }
 /* View: a Markdown file's Source and Preview, a 160px segmented control before the header's buttons. */
 .diff-view { flex: none; width: 160px; }
 /* Preview: the rendered document's frame fills the card; its rows keep the card's sides themselves. */
