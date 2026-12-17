@@ -113,11 +113,20 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	if err := q.LockLiveBranches(ctx, push.RepoID); err != nil {
 		return nil, fmt.Errorf("locking the branches: %w", err)
 	}
+	if push.Queue != nil {
+		// A queue's push whose auto-merge changed meanwhile is the queue's to look at again, before its checks refuse it.
+		if err := checkAutoMergeWaits(ctx, q, push); err != nil {
+			return nil, err
+		}
+	}
 	violations, err := checkMerges(ctx, q, push)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.insertPush(ctx, q, orgID, push); err != nil {
+		return nil, err
+	}
+	if err := recordQueue(ctx, q, orgID, push); err != nil {
 		return nil, err
 	}
 	if err := recordBypasses(ctx, q, orgID, push, violations); err != nil {
@@ -226,6 +235,7 @@ func freshFacts(push git.Push, after map[string]string) ([]git.Facts, error) {
 }
 
 // movedBranch names the first branch, by name, that tips and after disagree on, or "" when they agree on every one.
+// Hidden branches have no facts, so they never count.
 func movedBranch(tips, after map[string]string) string {
 	names := slices.Collect(maps.Keys(tips))
 	for name := range after {
@@ -235,7 +245,7 @@ func movedBranch(tips, after map[string]string) string {
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		if tips[name] != after[name] {
+		if tips[name] != after[name] && !git.Hidden(name) {
 			return name
 		}
 	}
@@ -568,11 +578,16 @@ func moveRefs(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git
 	return nil
 }
 
-// moveBranch creates or moves the branch u updates, or archives the one whose ref u removes.
+// moveBranch creates or moves the branch u updates, or archives the one whose ref u removes. A hidden branch, such as
+// a merge queue's candidate, is deleted instead: Cobranch keeps no archive of it.
 func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, u git.RefUpdate, at time.Time,
 	defaultTip string) error {
 	repoID := push.RepoID
 	switch {
+	case u.New == git.ZeroSHA && git.Hidden(name):
+		if err := q.DeleteHiddenBranch(ctx, repoID, name); err != nil {
+			return fmt.Errorf("deleting branch %s: %w", name, err)
+		}
 	case u.Old == git.ZeroSHA && push.RestoredBranchID != uuid.Nil:
 		return restoreBranch(ctx, q, orgID, push, name, u.New, at)
 	case u.Old == git.ZeroSHA:

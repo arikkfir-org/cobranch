@@ -117,6 +117,7 @@ models:
       roles: { resolver: true }
       branches: { resolver: true }
       branch: { resolver: true }
+      mergeQueue: { resolver: true }
       archivedBranches: { resolver: true }
       archivedBranch: { resolver: true }
       deletedBranch: { resolver: true }

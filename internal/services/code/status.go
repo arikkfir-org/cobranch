@@ -170,7 +170,8 @@ func Evaluate(s Standing) (BranchStatus, []Check) {
 
 // Checks lists how a branch meets its base's requirements: each required annotation on its head, Successful; no merge
 // among its commits to merge, when linear history is required, which a branch with none to merge meets; the approvals
-// required of its head, and each required reviewer's approval; and its base's tip in it.
+// required of its head, and each required reviewer's approval; and its base's tip in it, unless its base requires the
+// merge queue, which brings that tip in itself.
 func Checks(s Standing) []Check {
 	checks := make([]Check, 0, len(s.Requirements.Annotations)+len(s.Required)+3)
 	for _, name := range s.Requirements.Annotations {
@@ -195,6 +196,9 @@ func Checks(s Standing) []Check {
 	}
 	for _, r := range s.Required {
 		checks = append(checks, reviewerCheck(latest, s.Authors, r))
+	}
+	if s.Requirements.MergeQueue != nil {
+		return checks // the merge queue brings the base's tip in itself
 	}
 	return append(checks, Check{Kind: CheckUpToDate, Count: s.Facts.Behind, Met: s.Facts.Behind == 0})
 }

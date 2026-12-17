@@ -19,6 +19,7 @@ import (
 // Code is what the API needs of the code's service.
 type Code interface {
 	Branches(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.Branch, error)
+	MergeQueue(ctx context.Context, v code.Viewer, repoID uuid.UUID) (code.MergeQueue, error)
 	Branch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.Branch, error)
 	History(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.HistoryQuery) (code.Page, error)
 	Commit(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Commit, code.Push, error)
@@ -412,6 +413,9 @@ func branch(b code.Branch) *Branch {
 			reviewers := append([]string{}, r.Reviews.Reviewers...)
 			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: reviewers}
 		}
+		if q := r.MergeQueue; q != nil {
+			out.Requirements.MergeQueue = &MergeQueueRequirement{TimeoutSeconds: int(q.Timeout / time.Second)}
+		}
 	}
 	if m := b.Merge; m != nil {
 		out.Merge = &BranchMerge{Head: m.Head, By: commitPrincipal(m.By), At: m.At.UTC()}
@@ -445,6 +449,27 @@ func autoMerge(am code.AutoMerge) *AutoMerge {
 			out.Method = &method
 		}
 	}
+	if q := am.Queue; q != nil {
+		out.Queue = &QueuePlace{Position: q.Position}
+		if c := q.Candidate; c != nil {
+			out.Queue.Candidate = &QueuedCandidate{Number: int(c.Number), Branch: c.Branch, Commit: c.Commit, Base: c.Base, Since: c.Since.UTC()}
+		}
+	}
+	return out
+}
+
+// mergeQueue is q as the API shows it.
+func mergeQueue(q code.MergeQueue) *MergeQueue {
+	out := &MergeQueue{Branches: make([]*QueuedBranch, 0, len(q.Branches))}
+	for _, b := range q.Branches {
+		holder := b.Holder
+		out.Branches = append(out.Branches, &QueuedBranch{Name: b.Branch, Head: b.Head, Holder: commitPrincipal(&holder), QueuedAt: b.QueuedAt.UTC(),
+			Position: b.Position})
+	}
+	if c := q.Candidate; c != nil {
+		out.Candidate = &QueueCandidate{Number: int(c.Number), Branch: c.Branch, Queued: c.Queued, Head: c.Head, Commit: c.Commit, Base: c.Base,
+			Since: c.Since.UTC(), TimeoutAt: c.TimeoutAt.UTC(), Annotations: mapAll(c.Annotations, annotation)}
+	}
 	return out
 }
 
@@ -457,6 +482,10 @@ func autoMergeEnded(ended code.AutoMergeEnded) *AutoMergeEnded {
 	if ended.Message != "" {
 		out.Message = &ended.Message
 	}
+	if c := ended.Candidate; c != nil {
+		out.Candidate = &EndedCandidate{Number: int(c.Number), Commit: c.Commit}
+	}
+	out.Annotation = nonEmpty(ended.Annotation)
 	return out
 }
 
@@ -643,6 +672,7 @@ func mergeInput(in *MergeInput) code.MergeInput {
 	if in.Method != nil {
 		out.Method = mergeMethods[*in.Method]
 	}
+	out.SkipQueue = in.SkipQueue != nil && *in.SkipQueue
 	return out
 }
 

@@ -17,14 +17,23 @@ import (
 )
 
 // autoMergeEndedJSON is how branches.auto_merge_ended keeps why and when a branch's auto-merge last went off
-// (db/migrations/00114_auto_merge.sql): who stopped it, the head a push moved the branch to or a merge took in, and the
-// refusal or the reason for the holder.
+// (db/migrations/00114_auto_merge.sql): who stopped it, the head a push moved the branch to or a merge took in, the
+// refusal or the reason for the holder, and, for a branch the merge queue landed or ejected, its candidate and the
+// required annotation that failed on it.
 type autoMergeEndedJSON struct {
-	Reason  code.AutoMergeReason `json:"reason"`
-	At      time.Time            `json:"at"`
-	By      *uuid.UUID           `json:"by,omitempty"`
-	Head    string               `json:"head,omitempty"`
-	Message string               `json:"message,omitempty"`
+	Reason     code.AutoMergeReason `json:"reason"`
+	At         time.Time            `json:"at"`
+	By         *uuid.UUID           `json:"by,omitempty"`
+	Head       string               `json:"head,omitempty"`
+	Message    string               `json:"message,omitempty"`
+	Candidate  *endedCandidateJSON  `json:"candidate,omitempty"`
+	Annotation string               `json:"annotation,omitempty"`
+}
+
+// endedCandidateJSON is how autoMergeEndedJSON keeps a merge queue's candidate: its number and its commit.
+type endedCandidateJSON struct {
+	Number int64  `json:"number"`
+	Commit string `json:"commit"`
 }
 
 // AutoMergeOf reads the auto-merge of the repository's live branch of name: nil while it is off, repos.ErrNotFound for
@@ -238,7 +247,11 @@ func autoMergeEnds(push git.Push, after map[string]string) map[string]autoMergeE
 		if push.AutoMergeVersion != 0 && push.MergeHead != nil && push.MergeHead.Branch == h.Branch {
 			reason = code.AutoMergeMerged
 		}
-		ends[h.Branch] = autoMergeEndedJSON{Reason: reason, At: at, By: &push.PusherID, Head: h.SHA}
+		end := autoMergeEndedJSON{Reason: reason, At: at, By: &push.PusherID, Head: h.SHA}
+		if qp := push.Queue; qp != nil && qp.Step == git.QueueLand && qp.Number > 0 && qp.Branch == h.Branch {
+			end.Candidate = &endedCandidateJSON{Number: qp.Number, Commit: qp.Commit}
+		}
+		ends[h.Branch] = end
 	}
 	if push.MayMerge {
 		return ends
@@ -280,8 +293,9 @@ func checkAutoMergeWaits(ctx context.Context, q *queries.Queries, push git.Push)
 }
 
 // queueAutoMerges queues the merges of the restatused branches that stand Ready, at the heads they stand Ready at, and
-// notifies the Git servers when it queued any; the others no longer stand Ready where their merges were queued, so
-// those drop, and their auto-merges wait for the next change
+// notifies the Git servers when any has its auto-merge on: a branch queued already may be the first of a merge queue
+// again, once it stands Ready again at the same head. The others no longer stand Ready where their merges were queued,
+// so those drop, and their auto-merges wait for the next change
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/auto-merge.md, "When it merges").
 func queueAutoMerges(ctx context.Context, q *queries.Queries, readyIDs []uuid.UUID, readyHeads []string, otherIDs []uuid.UUID) error {
 	if len(otherIDs) > 0 {
@@ -297,6 +311,9 @@ func queueAutoMerges(ctx context.Context, q *queries.Queries, readyIDs []uuid.UU
 		return fmt.Errorf("queueing the auto-merges of Ready branches: %w", err)
 	}
 	if len(queued) == 0 {
+		if err := q.NotifyAutoMergesOf(ctx, readyIDs); err != nil {
+			return fmt.Errorf("notifying the Git servers: %w", err)
+		}
 		return nil
 	}
 	if err := q.NotifyAutoMerges(ctx); err != nil {
@@ -377,7 +394,10 @@ func autoMergeEndedOf(column []byte, byName, byUsername *string) (*code.AutoMerg
 	if err := json.Unmarshal(column, &j); err != nil {
 		return nil, fmt.Errorf("decoding why the auto-merge went off: %w", err)
 	}
-	ended := &code.AutoMergeEnded{Reason: j.Reason, At: j.At, Head: j.Head, Message: j.Message}
+	ended := &code.AutoMergeEnded{Reason: j.Reason, At: j.At, Head: j.Head, Message: j.Message, Annotation: j.Annotation}
+	if j.Candidate != nil {
+		ended.Candidate = &code.EndedCandidate{Number: j.Candidate.Number, Commit: j.Candidate.Commit}
+	}
 	if j.By != nil && byName != nil {
 		ended.By = &code.Principal{ID: *j.By, DisplayName: *byName, Username: orEmpty(byUsername)}
 	}

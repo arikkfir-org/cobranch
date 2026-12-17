@@ -140,6 +140,9 @@ type Environment struct {
 	// Target is the target's principal, named as the target.
 	Target Principal
 	Branch string
+	// Candidate is the merge queue's candidate whose hidden branch Branch is; nil for any other branch, and for a
+	// visitor.
+	Candidate *CandidateRef
 	// ClusterSecretID is the ID of the secret that holds the cluster's kubeconfig; nil for the installation's own cluster.
 	ClusterSecretID *uuid.UUID
 	// ClusterName is that secret's name, for a viewer who may manage it; empty otherwise.

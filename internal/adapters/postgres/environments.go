@@ -9,8 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/delivery"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -26,6 +28,9 @@ func (s *CodeStore) Environments(ctx context.Context, repoID uuid.UUID, branch s
 		out = append(out, environmentView(r.Environment, r.TargetName))
 	}
 	if err := s.withLatest(ctx, out); err != nil {
+		return nil, err
+	}
+	if err := s.withCandidates(ctx, repoID, out); err != nil {
 		return nil, err
 	}
 	return out, s.withPlans(ctx, repoID, out)
@@ -45,10 +50,38 @@ func (s *CodeStore) Environment(ctx context.Context, repoID, id uuid.UUID) (code
 	if err := s.withLatest(ctx, out); err != nil {
 		return code.Environment{}, err
 	}
+	if err := s.withCandidates(ctx, repoID, out); err != nil {
+		return code.Environment{}, err
+	}
 	if err := s.withPlans(ctx, repoID, out); err != nil {
 		return code.Environment{}, err
 	}
 	return out[0], nil
+}
+
+// withCandidates sets the merge queue's candidate of each environment of a candidate's hidden branch, for a member: a
+// visitor's role may not read the candidates.
+func (s *CodeStore) withCandidates(ctx context.Context, repoID uuid.UUID, envs []code.Environment) error {
+	if auth.Visiting(ctx) {
+		return nil
+	}
+	var numbers []int64
+	for _, e := range envs {
+		if n, ok := git.CandidateNumber(e.Branch); ok {
+			numbers = append(numbers, n)
+		}
+	}
+	candidates, err := candidatesOf(ctx, s.db.Of(Repositories, repoID).Queries, repoID, numbers)
+	if err != nil {
+		return err
+	}
+	for i := range envs {
+		n, _ := git.CandidateNumber(envs[i].Branch)
+		if c, ok := candidates[n]; ok {
+			envs[i].Candidate = &code.CandidateRef{Number: c.Number, Branch: c.Branch}
+		}
+	}
+	return nil
 }
 
 // withPlans sets each environment's URL, and the roots its branch's head renders for it, as a delivery of that head

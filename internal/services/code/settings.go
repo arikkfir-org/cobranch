@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
@@ -149,8 +150,8 @@ func branchesRequirements(branches *yaml.Node) ([]git.Requirements, error) {
 	return out, nil
 }
 
-// branchRequirements reads one branch's settings under branches: requires, with its annotations, linearHistory and
-// reviews.
+// branchRequirements reads one branch's settings under branches: requires, with its annotations, linearHistory,
+// reviews and, for the default branch only, mergeQueue, which doesn't go with linearHistory.
 func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error) {
 	r := git.Requirements{Branch: branch}
 	if isNull(node) {
@@ -163,7 +164,7 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 	if requires == nil || isNull(requires) {
 		return r, nil
 	}
-	if err := onlyKeys(requires, "requires", "annotations", "linearHistory", "reviews"); err != nil {
+	if err := onlyKeys(requires, "requires", "annotations", "linearHistory", "reviews", "mergeQueue"); err != nil {
 		return r, err
 	}
 	if n := valueOf(requires, "annotations"); n != nil && !isNull(n) {
@@ -173,13 +174,6 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 		}
 		r.Annotations = names
 	}
-	if n := valueOf(requires, "linearHistory"); n != nil && !isNull(n) {
-		var linear bool
-		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&linear) != nil {
-			return r, &SettingsError{Line: n.Line, Message: "linearHistory must be true or false"}
-		}
-		r.LinearHistory = linear
-	}
 	if n := valueOf(requires, "reviews"); n != nil && !isNull(n) {
 		reviews, err := reviewRequirements(n)
 		if err != nil {
@@ -187,7 +181,70 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 		}
 		r.Reviews = &reviews
 	}
-	return r, nil
+	return r, mergeWays(&r, requires)
+}
+
+// mergeWays reads into r how merges into its branch must come, as requires says: linearHistory, and mergeQueue,
+// which doesn't go with it.
+func mergeWays(r *git.Requirements, requires *yaml.Node) error {
+	if n := valueOf(requires, "linearHistory"); n != nil && !isNull(n) {
+		var linear bool
+		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&linear) != nil {
+			return &SettingsError{Line: n.Line, Message: "linearHistory must be true or false"}
+		}
+		r.LinearHistory = linear
+	}
+	if n := valueOf(requires, "mergeQueue"); n != nil && !isNull(n) {
+		queue, err := mergeQueueOf(r.Branch, n)
+		switch {
+		case err != nil:
+			return err
+		case queue != nil && r.LinearHistory:
+			return &SettingsError{Line: n.Line, Message: "mergeQueue lands merge commits, so " + r.Branch + " can't also require linearHistory"}
+		}
+		r.MergeQueue = queue
+	}
+	return nil
+}
+
+// mergeQueueOf reads the merge queue a branch requires: true for one with the default timeout, false for none, or a
+// mapping that may set its timeout, from git.MinQueueTimeout to git.MaxQueueTimeout. Only the default branch takes
+// it.
+func mergeQueueOf(branch string, node *yaml.Node) (*git.MergeQueue, error) {
+	const message = "mergeQueue must be true, false or a mapping such as {timeout: 2h}"
+	if branch != git.DefaultBranch {
+		return nil, &SettingsError{Line: node.Line, Message: "only " + git.DefaultBranch + " takes mergeQueue: it is the branch every other merges into"}
+	}
+	queue := &git.MergeQueue{Timeout: git.DefaultQueueTimeout}
+	switch {
+	case node.Kind == yaml.ScalarNode && node.Tag == "!!bool":
+		var on bool
+		if err := node.Decode(&on); err != nil {
+			return nil, &SettingsError{Line: node.Line, Message: message}
+		}
+		if !on {
+			return nil, nil
+		}
+		return queue, nil
+	case node.Kind != yaml.MappingNode:
+		return nil, &SettingsError{Line: node.Line, Message: message}
+	}
+	if err := onlyKeys(node, "mergeQueue", "timeout"); err != nil {
+		return nil, err
+	}
+	if n := valueOf(node, "timeout"); n != nil && !isNull(n) {
+		const timeoutMessage = "mergeQueue's timeout must be a duration such as 30m or 2h, from 1m to 24h"
+		s, err := stringOf(n, timeoutMessage)
+		if err != nil {
+			return nil, err
+		}
+		d, err := time.ParseDuration(s)
+		if err != nil || d < git.MinQueueTimeout || d > git.MaxQueueTimeout {
+			return nil, &SettingsError{Line: n.Line, Message: timeoutMessage}
+		}
+		queue.Timeout = d
+	}
+	return queue, nil
 }
 
 // reviewRequirements reads the reviews a branch requires: approvals, from 0 to git.MaxApprovals, and reviewers, the

@@ -105,6 +105,7 @@ type Store interface {
 	ViewedStore
 	DescriptionStore
 	AutoMergeStore
+	MergeQueueReader
 }
 
 // Service serves a repository's code to the viewers who read it: every operation checks repo.read through the

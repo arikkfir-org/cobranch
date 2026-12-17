@@ -167,20 +167,29 @@ func (s *Server) merge(ctx context.Context, repo repos.Repository, req code.Merg
 	if err != nil {
 		return code.MergeResult{}, err
 	}
-	push, err := s.mergePush(ctx, dir, repo, req, git.RefUpdate{Name: "refs/heads/" + req.Base, Old: base, New: commit})
+	push, err := s.mergePush(ctx, dir, repo, req, base, commit, git.RefUpdate{Name: "refs/heads/" + req.Base, Old: base, New: commit})
 	if err != nil {
 		return code.MergeResult{}, err
 	}
+	if err := s.recordMerge(ctx, push); err != nil {
+		return code.MergeResult{}, err
+	}
+	return code.MergeResult{Base: req.Base, Head: req.Head, Commit: commit}, nil
+}
+
+// recordMerge records push, a merge's: code.ErrBranchMoved when a ref it moves moved meanwhile, and a *code.MergeError
+// when Cobranch refuses it.
+func (s *Server) recordMerge(ctx context.Context, push git.Push) error {
 	answer, err := s.recorder.Record(ctx, push)
 	switch {
 	case err != nil:
-		return code.MergeResult{}, fmt.Errorf("recording the merge: %w", err)
+		return fmt.Errorf("recording the merge: %w", err)
 	case answer.Stale:
-		return code.MergeResult{}, code.ErrBranchMoved
+		return code.ErrBranchMoved
 	case !answer.Accepted:
-		return code.MergeResult{}, &code.MergeError{Code: code.MergeRefused, Message: answer.Message}
+		return &code.MergeError{Code: code.MergeRefused, Message: answer.Message}
 	}
-	return code.MergeResult{Base: req.Base, Head: req.Head, Commit: commit}, nil
+	return nil
 }
 
 // mergeTips returns the commit req's base is at in the repository at dir, once its branch proves to be at req's head:
@@ -269,10 +278,11 @@ func (s *Server) mergeTree(ctx context.Context, dir string, req code.MergeReques
 		": merge " + req.Base + " into " + req.Branch + ", resolve them, and push it again"}
 }
 
-// mergePush is the push that records req's merge, update: its commit, what its refs say of the branches, and its
-// pack, uploaded; a merge whose base's new /cobranch.yaml doesn't parse is a *code.MergeError.
-func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repository, req code.MergeRequest, update git.RefUpdate) (git.Push, error) {
-	updates := []git.RefUpdate{update}
+// mergePush is the push that records req's merge of its head into base, commit, by updates: its commit, what its refs
+// say of the branches, and its pack, uploaded; a merge whose base's new /cobranch.yaml doesn't parse is a
+// *code.MergeError.
+func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repository, req code.MergeRequest, base, commit string,
+	updates ...git.RefUpdate) (git.Push, error) {
 	commits, err := s.newCommits(ctx, dir, nil, updates)
 	if err != nil {
 		return git.Push{}, err
@@ -286,7 +296,7 @@ func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repositor
 	}
 	var pack *git.Pack
 	if len(commits) > 0 {
-		if pack, err = s.mergePack(ctx, dir, repo.ID, update.New, update.Old, req.Head); err != nil {
+		if pack, err = s.mergePack(ctx, dir, repo.ID, commit, base, req.Head); err != nil {
 			return git.Push{}, err
 		}
 	}

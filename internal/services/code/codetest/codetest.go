@@ -76,6 +76,8 @@ type Store struct {
 	HelmRootNames  map[uuid.UUID][]string
 	// Defined are the jobs each branch's head declares, by repository and branch.
 	Defined map[uuid.UUID]map[string][]jobs.Job
+	// Queues holds each repository's merge queue, while its main requires one.
+	Queues map[uuid.UUID]*code.MergeQueue
 	// ActivityList holds each organization's activity, in the order it happened.
 	ActivityList map[uuid.UUID][]code.Activity
 	Now          time.Time

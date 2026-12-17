@@ -82,9 +82,10 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 			return serve(ctx, cfg.InternalAddr, cfg.ShutdownTimeout, schema, internal)
 		},
 	}
-	autoMerger := code.NewAutoMerger(postgres.NewCodeStore(pool), gitServer)
+	codeStore := postgres.NewCodeStore(pool)
+	autoMerger, mergeQueuer := code.NewAutoMerger(codeStore, gitServer), code.NewMergeQueuer(codeStore, gitServer)
 	servers = append(servers, func(ctx context.Context) error {
-		gitserver.RunAutoMerges(ctx, autoMerger, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
+		gitserver.RunAutoMerges(ctx, autoMerger, mergeQueuer, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
 		return nil
 	})
 	if cfg.SSHAddr != "" {

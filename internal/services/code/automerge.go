@@ -11,6 +11,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -26,6 +28,26 @@ type AutoMerge struct {
 	// Version names it as it is now, its ETag: a change names it to change it and no other. Versions never repeat,
 	// across an auto-merge turned off and on again.
 	Version int64
+	// Queue is the branch's place in its base's merge queue while the base requires one and the branch stands Ready;
+	// nil otherwise.
+	Queue *QueuePlace
+}
+
+// QueuePlace is a branch's place in its base's merge queue: its Position, from 1, and, for the first branch, the
+// candidate under test, nil until it is built.
+type QueuePlace struct {
+	Position  int
+	Candidate *QueuedCandidate
+}
+
+// QueuedCandidate is the candidate the merge queue tests of its first branch: its number, its hidden branch, the
+// commit, main's tip it holds, and since when it is tested.
+type QueuedCandidate struct {
+	Number int64
+	Branch string
+	Commit string
+	Base   string
+	Since  time.Time
 }
 
 // AutoMergeReason is why a branch's auto-merge went off.
@@ -51,6 +73,9 @@ const (
 	AutoMergeRefused AutoMergeReason = "refused"
 	// AutoMergeArchived is the branch archived.
 	AutoMergeArchived AutoMergeReason = "archived"
+	// AutoMergeEjected is the merge queue taking the branch out: a required annotation failed on its candidate, the
+	// candidate took longer than the queue's timeout, or the branch conflicts with main.
+	AutoMergeEjected AutoMergeReason = "ejected"
 )
 
 // AutoMergeEnded is why and when a branch's auto-merge last went off, until it is turned on again: who stopped it
@@ -62,6 +87,17 @@ type AutoMergeEnded struct {
 	By      *Principal
 	Head    string
 	Message string
+	// Candidate is the merge queue's candidate of the branch that landed or was ejected; nil when the merge queue built
+	// none, such as for a conflict.
+	Candidate *EndedCandidate
+	// Annotation names the annotation main requires that failed on Candidate, for an ejection it caused; "" otherwise.
+	Annotation string
+}
+
+// EndedCandidate is a merge queue's candidate whose test ended: its number and its commit.
+type EndedCandidate struct {
+	Number int64
+	Commit string
 }
 
 // AutoMergeAction is what a change to a branch's auto-merge did, as event auto_merge.changed says.
@@ -155,11 +191,11 @@ func (s *Service) EnableAutoMerge(ctx context.Context, v Viewer, repoID uuid.UUI
 	if err != nil {
 		return AutoMerge{}, "", recordFailure(span, "turning auto-merge on", err)
 	}
-	linear, err := s.linearHistory(ctx, repoID, b)
+	base, err := baseRequirements(ctx, s.store, repoID, b)
 	if err != nil {
 		return AutoMerge{}, "", recordFailure(span, "turning auto-merge on", err)
 	}
-	if err := autoMergeable(b, method, linear); err != nil {
+	if err := autoMergeable(b, method, base); err != nil {
 		return AutoMerge{}, "", err
 	}
 	am, action, err := s.store.EnableAutoMerge(ctx, v.Principal, repoID, name, version, method)
@@ -198,17 +234,20 @@ func (s *Service) requireMerge(ctx context.Context, v Viewer, repoID uuid.UUID) 
 	return nil
 }
 
-// autoMergeable refuses an auto-merge of b by method, where b's base requires linear history when linear: of the
-// default branch, of a branch with nothing to merge, and by merge commit where linear history allows only a
-// fast-forward.
-func autoMergeable(b Branch, method MergeMethod, linear bool) error {
+// autoMergeable refuses an auto-merge of b by method into b's base, which requires base: of the default branch, of a
+// branch with nothing to merge, by merge commit where linear history allows only a fast-forward, and by fast-forward
+// where the merge queue lands only merge commits.
+func autoMergeable(b Branch, method MergeMethod, base git.Requirements) error {
 	switch {
 	case b.Base == "":
 		return &MergeError{Code: MergeDefault, Message: b.Name + " merges into no branch"}
 	case b.Status == StatusEmpty || b.Status == StatusMerged || (b.Facts != nil && b.Facts.Ahead == 0):
 		return &MergeError{Code: MergeNothing, Message: b.Name + " has no commits " + b.Base + " lacks"}
+	case base.MergeQueue != nil && method == MethodFastForward:
+		return &orgs.ValidationError{Field: "method", Code: "method.invalid",
+			Message: b.Base + " merges through its merge queue, which lands merge commits: merge by merge"}
 	}
-	_, err := mergeRequest(b, MergeInput{Method: method}, linear, true)
+	_, err := mergeRequest(b, MergeInput{Method: method}, base.LinearHistory, true)
 	var refused *MergeError
 	if errors.As(err, &refused) {
 		return nil // what stops a merge now, such as being behind, may not stop it once the branch is Ready

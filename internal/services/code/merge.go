@@ -26,11 +26,12 @@ const (
 )
 
 // MergeInput is what a principal asks of a merge: the head they saw, which refuses the merge once the branch moved
-// from it, "" for whatever it is at; and the method, "" for its base's: a fast-forward where the base requires linear
-// history, a merge commit otherwise.
+// from it, "" for whatever it is at; the method, "" for its base's: a fast-forward where the base requires linear
+// history, a merge commit otherwise; and whether it skips the base's merge queue, which only repo.bypass may.
 type MergeInput struct {
-	Head   string
-	Method MergeMethod
+	Head      string
+	Method    MergeMethod
+	SkipQueue bool
 }
 
 // MergeRequest is a merge the Git server builds and records as a push of Base for By: Branch, at Head, into Base by
@@ -94,8 +95,10 @@ const (
 // Merge merges one of the repository's branches into its base, main, for v, and answers once the Git server recorded
 // it as a push of main (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By
 // asking Cobranch"). It takes repo.merge, and repo.bypass for a branch that isn't Ready, which it also passes the
-// requirements of main's /cobranch.yaml. A head the branch has moved from, or a branch or a main that moved while the
-// Git server built the merge, is ErrBranchMoved; a merge Cobranch won't make is a *MergeError.
+// requirements of main's /cobranch.yaml. While main requires the merge queue, only in's SkipQueue merges, for v holding
+// repo.bypass; without it, the merge is a *MergeError of MergeQueueRequired. A head the branch has moved from, or a
+// branch or a main that moved while the Git server built the merge, is ErrBranchMoved; a merge Cobranch won't make is
+// a *MergeError.
 func (s *Service) Merge(ctx context.Context, v Viewer, repoID uuid.UUID, name string, in MergeInput) (MergeResult, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Merge")
 	defer span.End()
@@ -115,11 +118,15 @@ func (s *Service) Merge(ctx context.Context, v Viewer, repoID uuid.UUID, name st
 	if err != nil {
 		return MergeResult{}, recordFailure(span, "merging the branch", err)
 	}
-	linear, err := s.linearHistory(ctx, repoID, b)
+	base, err := baseRequirements(ctx, s.store, repoID, b)
 	if err != nil {
 		return MergeResult{}, recordFailure(span, "merging the branch", err)
 	}
-	req, err := mergeRequest(b, in, linear, slices.Contains(permissions, repos.PermBypass))
+	bypass := slices.Contains(permissions, repos.PermBypass)
+	if err := skipsQueue(b, base, in, bypass); err != nil {
+		return MergeResult{}, err
+	}
+	req, err := mergeRequest(b, in, base.LinearHistory, bypass)
 	if err != nil {
 		return MergeResult{}, err
 	}
@@ -148,25 +155,38 @@ func validateMerge(in MergeInput) error {
 	return nil
 }
 
-// linearHistory reports whether b's base requires linear history; false for the default branch, which has none.
-func (s *Service) linearHistory(ctx context.Context, repoID uuid.UUID, b Branch) (bool, error) {
-	return linearHistory(ctx, s.store, repoID, b)
-}
-
-// linearHistory reports whether b's base, as store reads it, requires linear history; false for the default branch,
-// which has none.
-func linearHistory(ctx context.Context, store Store, repoID uuid.UUID, b Branch) (bool, error) {
+// baseRequirements reads what a merge into b's base needs, as store reads it: none for the default branch, which has no
+// base, and for a base /cobranch.yaml names nothing of.
+func baseRequirements(ctx context.Context, store Store, repoID uuid.UUID, b Branch) (git.Requirements, error) {
 	if b.Base == "" {
-		return false, nil
+		return git.Requirements{}, nil
 	}
 	base, err := store.Branch(ctx, repoID, b.Base)
 	if errors.Is(err, repos.ErrNotFound) {
-		return false, nil
+		return git.Requirements{Branch: b.Base}, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("reading branch %s: %w", b.Base, err)
+		return git.Requirements{}, fmt.Errorf("reading branch %s: %w", b.Base, err)
 	}
-	return base.Requirements != nil && base.Requirements.LinearHistory, nil
+	if base.Requirements == nil {
+		return git.Requirements{Branch: b.Base}, nil
+	}
+	return *base.Requirements, nil
+}
+
+// skipsQueue checks a merge of b that in asks for against its base's merge queue, base requiring one: only a merge
+// that says it skips the queue goes past it, for a principal who holds repo.bypass (bypass).
+func skipsQueue(b Branch, base git.Requirements, in MergeInput, bypass bool) error {
+	switch {
+	case base.MergeQueue == nil:
+		return nil
+	case !in.SkipQueue:
+		return &MergeError{Code: MergeQueueRequired, Message: b.Base + " merges through its merge queue: add " + b.Name +
+			" to the queue by turning its auto-merge on, or skip the queue with repo.bypass"}
+	case !bypass:
+		return fmt.Errorf("%w: %s on the repository, to skip the merge queue", auth.ErrForbidden, repos.PermBypass)
+	}
+	return nil
 }
 
 // mergeRequest is the merge the Git server builds of b, as it stands, for in: refused when b is the default branch,

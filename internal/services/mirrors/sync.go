@@ -459,6 +459,7 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 	if err != nil {
 		return s.failed(ctx, c, false, fmt.Errorf("reading the repository: %w", err))
 	}
+	snapshot.Refs = mirrored(snapshot.Refs)
 	listed, err := s.remotes.List(ctx, target)
 	if err != nil {
 		return s.failed(ctx, c, false, err)
@@ -491,6 +492,14 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 		o.Protection, o.ProtectionReason = s.protect(ctx, c, wanted)
 	}
 	return o
+}
+
+// mirrored is refs without the hidden branches, such as a merge queue's candidates, which a mirror never copies.
+func mirrored(refs []git.Ref) []git.Ref {
+	return slices.DeleteFunc(slices.Clone(refs), func(r git.Ref) bool {
+		name, isBranch := git.Branch(r.Name)
+		return isBranch && git.Hidden(name)
+	})
 }
 
 // news is refs when it isn't what c already knows its remote to hold, and nil when it is.

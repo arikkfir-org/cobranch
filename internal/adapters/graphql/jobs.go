@@ -30,6 +30,7 @@ type Run struct {
 	Attempt    int           `json:"attempt"`
 	RerunOf    *int          `json:"rerunOf,omitempty"`
 	Definition *Job          `json:"definition"`
+	Candidate  *CandidateRef `json:"candidate,omitempty"`
 	TaskNumber *int          `json:"taskNumber,omitempty"`
 	// IDTokensIssued and IDTokenAudiences are how many ID tokens it was issued, and for whom.
 	IDTokensIssued   int           `json:"idTokensIssued"`
@@ -67,6 +68,9 @@ func run(r code.Run) (*Run, error) {
 	if r.TaskNumber != 0 {
 		task := int(r.TaskNumber)
 		out.TaskNumber = &task
+	}
+	if c := r.Trigger.Candidate; c != nil {
+		out.Candidate = &CandidateRef{Number: int(c.Number), Branch: c.Branch}
 	}
 	return out, nil
 }

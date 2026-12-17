@@ -63,6 +63,11 @@ VALUES (@id, @org_id, @repo_id, @name, @head, @at, @at);
 -- name: MoveBranch :execrows
 UPDATE branches SET head = @head, updated_at = @at WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL;
 
+-- DeleteHiddenBranch deletes the live hidden branch of a name, such as a merge queue's candidate, whose ref a push
+-- removed: Cobranch keeps no archive of it.
+-- name: DeleteHiddenBranch :exec
+DELETE FROM branches WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL AND starts_with(name, 'cobranch/');
+
 -- ArchiveBranch archives a live branch for the principal whose push removed its ref, for the cause, keeping its row
 -- with the default branch's tip as the push leaves it, and answers the row's ID and the head it stays at.
 -- name: ArchiveBranch :one

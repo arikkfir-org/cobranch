@@ -343,7 +343,9 @@ func linearHistory(reqs []git.Requirements) bool {
 	return i >= 0 && reqs[i].LinearHistory
 }
 
-// branchTips are the repository's live branches once the push applies, by name, each with the commit it names.
+// branchTips are the repository's live branches once the push applies, by name, each with the commit it names. Hidden
+// branches, such as a merge queue's candidates, aren't among them: they have no facts, and bring nothing into another
+// branch.
 func (s *Server) branchTips(ctx context.Context, dir string, updates []git.RefUpdate) (map[string]string, error) {
 	listing, err := s.output(ctx, nil, "", "--git-dir="+dir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
 	if err != nil {
@@ -352,14 +354,14 @@ func (s *Server) branchTips(ctx context.Context, dir string, updates []git.RefUp
 	tips := map[string]string{}
 	for line := range strings.SplitSeq(strings.TrimSpace(listing), "\n") {
 		sha, ref, ok := strings.Cut(line, " ")
-		if name, isBranch := git.Branch(ref); ok && isBranch {
+		if name, isBranch := git.Branch(ref); ok && isBranch && !git.Hidden(name) {
 			tips[name] = sha
 		}
 	}
 	for _, u := range updates {
 		name, ok := git.Branch(u.Name)
 		switch {
-		case !ok:
+		case !ok || git.Hidden(name):
 		case u.New == git.ZeroSHA:
 			delete(tips, name)
 		default:
@@ -415,15 +417,15 @@ func (s *Server) fileAt(ctx context.Context, dir string, env []string, commit, f
 	return blob, []byte(content), nil
 }
 
-// changes lists the paths that each of updates that moves a branch but the default to a commit changes against the
-// default branch's tip once the push applies, from their merge base, which the reviewers that take the branch's new
-// head read by. Without a default branch, or past git.MaxChangedPaths, a change lists none.
+// changes lists the paths that each of updates that moves a branch but the default or a hidden one to a commit changes
+// against the default branch's tip once the push applies, from their merge base, which the reviewers that take the
+// branch's new head read by. Without a default branch, or past git.MaxChangedPaths, a change lists none.
 func (s *Server) changes(ctx context.Context, dir string, env []string, tips map[string]string, updates []git.RefUpdate) ([]git.Change, error) {
 	main, hasDefault := tips[git.DefaultBranch]
 	var out []git.Change
 	for _, u := range updates {
 		name, ok := git.Branch(u.Name)
-		if !ok || u.New == git.ZeroSHA || name == git.DefaultBranch {
+		if !ok || u.New == git.ZeroSHA || name == git.DefaultBranch || git.Hidden(name) {
 			continue
 		}
 		c := git.Change{Branch: name}

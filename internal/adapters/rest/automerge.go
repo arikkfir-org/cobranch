@@ -139,6 +139,12 @@ func autoMerge(am code.AutoMerge) AutoMerge {
 		method := MergeMethod(am.Method)
 		out.Method = &method
 	}
+	if q := am.Queue; q != nil {
+		out.Queue = &QueuePlace{Position: q.Position}
+		if c := q.Candidate; c != nil {
+			out.Queue.Candidate = &QueuedCandidate{Number: c.Number, Branch: c.Branch, Commit: c.Commit, Base: c.Base, Since: c.Since.UTC()}
+		}
+	}
 	return out
 }
 
@@ -151,5 +157,9 @@ func autoMergeEnded(ended code.AutoMergeEnded) AutoMergeEnded {
 	if ended.Message != "" {
 		out.Message = &ended.Message
 	}
+	if c := ended.Candidate; c != nil {
+		out.Candidate = &EndedCandidate{Number: c.Number, Commit: c.Commit}
+	}
+	out.Annotation = optional(ended.Annotation)
 	return out
 }

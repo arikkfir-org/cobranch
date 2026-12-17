@@ -14,6 +14,8 @@ extend type Repository {
   branches: [Branch!]! @visitor
   "One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read."
   branch(name: String!): Branch @visitor
+  "The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty while main requires no merge queue, and to a visitor, who reads no auto-merge."
+  mergeQueue: MergeQueue! @visitor
   "A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100."
   archivedBranches(name: String, personID: ID, issue: Int, merged: Boolean, since: Time, until: Time, first: Int! = 30, after: String): ArchivedBranchPage! @visitor
   "One of the repository's archived branches by its ID, which names it for good: null unless it is there; takes repo.read."
@@ -340,7 +342,7 @@ extend type Mutation {
   setAnnotation(repositoryID: ID!, sha: String!, name: String!, input: AnnotationInput!, expectedVersion: Int): Annotation!
   "Deletes an annotation from one of the repository's commits, which frees its name there, and answers true; takes annotations.write for the viewer's own, and annotations.delete_any for another principal's. With expectedVersion, an annotation at another version, or none, is refused (CONFLICT, precondition.failed)."
   deleteAnnotation(repositoryID: ID!, sha: String!, name: String!, expectedVersion: Int): Boolean!
-  "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
+  "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. While main requires the merge queue, a merge without skipQueue is refused (CONFLICT, merge.queue_required), and skipQueue takes repo.bypass. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
   mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
   "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). A branch agent tasks other than the viewer's own are working on is refused (CONFLICT, branch.tasks_at_work), naming them, unless cancelTasks confirms that archiving it cancels them; its runs that haven't ended are cancelled either way. It records the push on the Git server: an installation without one answers UNAVAILABLE."
   archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): ID!
@@ -358,7 +360,7 @@ extend type Mutation {
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
   "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
   describeBranch(repositoryID: ID!, branch: String!, description: String!, expectedVersion: Int): BranchDescription!
-  "Turns one of the repository's branches' auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method, the moment it is READY, and at once when it is READY already, as if they merged it; takes repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. Without expectedVersion it turns on one that is off, and one that is on is refused (CONFLICT, precondition.failed); with it, the viewer takes over or changes the method of the one at that version, refused so once it changed. main merges into nothing (CONFLICT, branch.default); a branch with nothing to merge is refused (CONFLICT, branch.nothing_to_merge), and a MERGE where main requires linear history (BAD_USER_INPUT, method.invalid). A push by someone who may merge the branch leaves it on; anyone else's turns it off."
+  "Turns one of the repository's branches' auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method, the moment it is READY, and at once when it is READY already, as if they merged it; takes repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. Without expectedVersion it turns on one that is off, and one that is on is refused (CONFLICT, precondition.failed); with it, the viewer takes over or changes the method of the one at that version, refused so once it changed. main merges into nothing (CONFLICT, branch.default); a branch with nothing to merge is refused (CONFLICT, branch.nothing_to_merge), a MERGE where main requires linear history (BAD_USER_INPUT, method.invalid), and a FAST_FORWARD where main requires the merge queue, which merges into main only by its candidates' merge commits (BAD_USER_INPUT, method.invalid). While main requires the merge queue, a READY branch whose auto-merge is on joins the queue instead of merging at once. A push by someone who may merge the branch leaves it on; anyone else's turns it off."
   enableAutoMerge(repositoryID: ID!, branch: String!, method: MergeMethod, expectedVersion: Int): AutoMerge!
   "Turns one of the repository's branches' auto-merge off, whoever holds it, and answers true; takes repo.merge. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed); one that is off is refused (NOT_FOUND, auto_merge.off). The branch's autoMergeEnded then says who turned it off."
   disableAutoMerge(repositoryID: ID!, branch: String!, expectedVersion: Int): Boolean!
@@ -374,6 +376,71 @@ type AutoMerge {
   since: Time!
   "Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again."
   version: Int!
+  "The branch's place in its base's merge queue, while the base requires one and the branch stands READY; null otherwise."
+  queue: QueuePlace
+}
+
+"A branch's place in its base's merge queue."
+type QueuePlace {
+  "Its place in the queue, from 1."
+  position: Int!
+  "The candidate the queue tests of its first branch; null for every other branch, and until it is built."
+  candidate: QueuedCandidate
+}
+
+"The candidate a merge queue tests of its first branch."
+type QueuedCandidate {
+  "Counts the repository's candidates from 1."
+  number: Int!
+  "The hidden branch the candidate is on, such as cobranch/queue/17."
+  branch: String!
+  "The candidate's merge commit."
+  commit: String!
+  "The tip of main that the candidate merges the branch into."
+  base: String!
+  "When it was built."
+  since: Time!
+}
+
+"A repository's merge queue."
+type MergeQueue {
+  "The branches whose auto-merge waits to merge into main, first in line first."
+  branches: [QueuedBranch!]!
+  "The candidate the queue tests; null while it tests none."
+  candidate: QueueCandidate
+}
+
+"A branch in a merge queue, queued at its head for its auto-merge's holder."
+type QueuedBranch {
+  name: String!
+  head: String!
+  holder: PrincipalRef!
+  "When the branch joined the queue, which orders it."
+  queuedAt: Time!
+  "Its place in the queue, from 1."
+  position: Int!
+}
+
+"The candidate a merge queue tests."
+type QueueCandidate {
+  "Counts the repository's candidates from 1."
+  number: Int!
+  "The hidden branch the candidate is on, such as cobranch/queue/17."
+  branch: String!
+  "The name of the queued branch it tests."
+  queued: String!
+  "The queued branch's head that it merges."
+  head: String!
+  "The candidate's merge commit."
+  commit: String!
+  "The tip of main that it merges the branch into."
+  base: String!
+  "When it was built."
+  since: Time!
+  "When the queue ejects the branch unless every annotation main requires is SUCCESSFUL on the candidate."
+  timeoutAt: Time!
+  "The annotations on the candidate's commit."
+  annotations: [Annotation!]!
 }
 
 "Why and when a branch's auto-merge last went off, until someone turns it on again."
@@ -384,8 +451,26 @@ type AutoMergeEnded {
   by: PrincipalRef
   "The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise."
   head: String
-  "The refusal, or why the holder could not merge; null otherwise."
+  "The refusal, why the holder could not merge, or why the merge queue ejected the branch; null otherwise."
   message: String
+  "The merge queue's candidate of the branch that landed or was ejected; null when the queue built none, such as for a conflict."
+  candidate: EndedCandidate
+  "The annotation main requires that failed on the candidate, for an ejection it caused; null otherwise."
+  annotation: String
+}
+
+"A merge queue's candidate whose test ended."
+type EndedCandidate {
+  number: Int!
+  "The candidate's merge commit."
+  commit: String!
+}
+
+"The merge queue's candidate that a run or an environment on its hidden branch is of. Cobranch keeps it after the hidden branch is gone."
+type CandidateRef {
+  number: Int!
+  "The name of the queued branch the candidate tests."
+  branch: String!
 }
 
 "Why a branch's auto-merge went off."
@@ -404,6 +489,8 @@ enum AutoMergeEndedReason {
   REFUSED
   "The branch was archived."
   ARCHIVED
+  "The merge queue took the branch out: an annotation main requires failed on its candidate, the candidate ran past the queue's timeout, or the branch conflicts with main."
+  EJECTED
 }
 
 "What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown."
@@ -479,6 +566,8 @@ input MergeInput {
   head: String
   "How the merge moves its base; left out, FAST_FORWARD where the base requires linear history, which allows only that, and MERGE otherwise."
   method: MergeMethod
+  "Merges past main's merge queue, for a requester holding repo.bypass; while main requires the queue, a merge without it is refused (CONFLICT, merge.queue_required)."
+  skipQueue: Boolean
 }
 
 "How a merge moves its base."
@@ -795,6 +884,14 @@ type MergeRequirements {
   linearHistory: Boolean!
   "The reviews a merge needs of the incoming head; null when it requires none."
   reviews: ReviewRequirements
+  "Whether merges into main go through its merge queue, which main alone may require; null while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main."
+  mergeQueue: MergeQueueRequirement
+}
+
+"A merge queue that main requires."
+type MergeQueueRequirement {
+  "How long a candidate may take before the queue ejects its branch."
+  timeoutSeconds: Int!
 }
 
 "The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs."

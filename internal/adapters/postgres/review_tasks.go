@@ -94,7 +94,7 @@ func queueReviews(ctx context.Context, q *queries.Queries, push queries.ClaimPus
 	var list *repositoryReviewers
 	for _, u := range updates {
 		name, isBranch := git.Branch(u.Name)
-		if !isBranch || u.New == git.ZeroSHA || name == git.DefaultBranch {
+		if !isBranch || u.New == git.ZeroSHA || name == git.DefaultBranch || git.Hidden(name) {
 			continue
 		}
 		branch, err := q.ReviewedBranch(ctx, push.RepoID, name)

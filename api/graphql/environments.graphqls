@@ -73,6 +73,8 @@ type Environment {
   paused: Boolean!
   "Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing."
   dryRun: Boolean!
+  "The merge queue's candidate it delivers; null for any other environment."
+  candidate: CandidateRef
   "Its newest delivery; null before one."
   latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."

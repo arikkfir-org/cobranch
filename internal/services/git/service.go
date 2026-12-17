@@ -136,7 +136,7 @@ func (s *Service) Record(ctx context.Context, push Push) (Answer, error) {
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.push.id", push.ID.String()), attribute.String("cobranch.repository.id", push.RepoID.String()),
 		attribute.Int("cobranch.push.refs", len(push.Updates)), attribute.Int("cobranch.push.commits", len(push.Commits)))
-	if why := Refusal(push.Updates); why != "" {
+	if why := push.Refusal(); why != "" {
 		return Answer{Message: why}, nil
 	}
 	if len(push.Updates) == 0 {

@@ -126,6 +126,9 @@ func pushEvent(ctx context.Context, q *queries.Queries, event jobs.Event, u refU
 // repository's run lock, so a change queued meanwhile is seen. The branches at e's commit get their status worked out
 // again, unless they wait for the push worker, which then does. An organization being deleted gets no run.
 func queueRuns(ctx context.Context, q *queries.Queries, e jobs.Event) ([]int64, error) {
+	if err := withCandidate(ctx, q, &e); err != nil {
+		return nil, err
+	}
 	orgID, err := q.CommitOrg(ctx, e.RepoID, e.SHA)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

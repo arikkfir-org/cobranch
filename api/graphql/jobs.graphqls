@@ -57,6 +57,8 @@ type Run {
   rerunOf: Int
   "The job as it was declared when the run was queued."
   definition: Job!
+  "The merge queue's candidate it runs on; null for any other run."
+  candidate: CandidateRef
   "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, until its task is assigned, and to a visitor, who reads no agent's work."
   taskNumber: Int
   "How many ID tokens it was issued."

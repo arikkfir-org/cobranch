@@ -35,7 +35,7 @@ func endArchivedWork(ctx context.Context, q *queries.Queries, push queries.Claim
 		if !isBranch || u.New != git.ZeroSHA || u.Old == git.ZeroSHA {
 			continue
 		}
-		if err := cancelArchivedRuns(ctx, q, push, actor, u.Name); err != nil {
+		if err := cancelArchivedRuns(ctx, q, push, actor, u.Name, git.Hidden(name)); err != nil {
 			return err
 		}
 		if err := cancelArchivedTasks(ctx, q, push, actor, name, u.Old); err != nil {
@@ -46,14 +46,19 @@ func endArchivedWork(ctx context.Context, q *queries.Queries, push queries.Claim
 }
 
 // cancelArchivedRuns cancels the runs on ref that haven't ended and were queued by the time push was recorded, for
-// actor, failing their jobs' annotations, and works out again the status of the branches at their commits.
-func cancelArchivedRuns(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow, actor uuid.UUID, ref string) error {
+// actor, failing their jobs' annotations, and works out again the status of the branches at their commits. Those of a
+// hidden branch, such as a merge queue's candidate, say that it ended.
+func cancelArchivedRuns(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow, actor uuid.UUID, ref string, hidden bool) error {
+	why := "The branch was archived."
+	if hidden {
+		why = "The merge queue's candidate ended."
+	}
 	rows, err := q.CancelArchivedRuns(ctx, push.RepoID, ref, push.CommittedAt)
 	if err != nil {
 		return fmt.Errorf("cancelling the runs on %s: %w", ref, err)
 	}
 	for _, r := range rows {
-		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, push.RepoID, r.Sha, r.JobName, annotationOfState(jobs.StateCancelled, "The branch was archived.")); err != nil {
+		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, push.RepoID, r.Sha, r.JobName, annotationOfState(jobs.StateCancelled, why)); err != nil {
 			return err
 		}
 		if err := orgEvent(ctx, q, &r.OrgID, actor, "run.cancelled", r.ID, map[string]any{"repo": push.RepoID, "number": r.Number}); err != nil {

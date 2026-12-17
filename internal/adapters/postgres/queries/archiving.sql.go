@@ -138,7 +138,7 @@ WITH policies AS (
                 + make_interval(secs => p.inactive_after_seconds::double precision)
         END AS due_at
     FROM branches b JOIN policies p ON p.repo_id = b.repo_id
-    WHERE b.archived_at IS NULL AND b.name <> 'main'
+    WHERE b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/')
         AND ($2::uuid IS NULL OR b.id IN (
             SELECT (h ->> 'id')::uuid FROM pushes pu, jsonb_array_elements(pu.merged_heads) h
             WHERE pu.id = $2::uuid AND h ? 'id'))

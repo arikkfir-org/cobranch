@@ -323,6 +323,15 @@ func (r *repositoryResolver) Branch(ctx context.Context, obj *Repository, name s
 	return out, out.of(ctx, obj)
 }
 
+// MergeQueue is the resolver for the mergeQueue field.
+func (r *repositoryResolver) MergeQueue(ctx context.Context, obj *Repository) (*MergeQueue, error) {
+	queue, err := resolveRepo(ctx, obj, r.Code.MergeQueue, "reading the merge queue")
+	if err != nil {
+		return nil, err
+	}
+	return mergeQueue(queue), nil
+}
+
 // ArchivedBranches is the resolver for the archivedBranches field.
 func (r *repositoryResolver) ArchivedBranches(ctx context.Context, obj *Repository, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) (*ArchivedBranchPage, error) {
 	v, repoID, err := repoOf(ctx, obj)

@@ -432,6 +432,8 @@ type AutoMerge struct {
 	Since time.Time `json:"since"`
 	// Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again.
 	Version int `json:"version"`
+	// The branch's place in its base's merge queue, while the base requires one and the branch stands READY; null otherwise.
+	Queue *QueuePlace `json:"queue,omitempty"`
 }
 
 // Why and when a branch's auto-merge last went off, until someone turns it on again.
@@ -442,8 +444,12 @@ type AutoMergeEnded struct {
 	By *PrincipalRef `json:"by,omitempty"`
 	// The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise.
 	Head *string `json:"head,omitempty"`
-	// The refusal, or why the holder could not merge; null otherwise.
+	// The refusal, why the holder could not merge, or why the merge queue ejected the branch; null otherwise.
 	Message *string `json:"message,omitempty"`
+	// The merge queue's candidate of the branch that landed or was ejected; null when the queue built none, such as for a conflict.
+	Candidate *EndedCandidate `json:"candidate,omitempty"`
+	// The annotation main requires that failed on the candidate, for an ejection it caused; null otherwise.
+	Annotation *string `json:"annotation,omitempty"`
 }
 
 // Which commit last changed each line of a file at a commit.
@@ -518,6 +524,13 @@ type BranchMerge struct {
 	By *PrincipalRef `json:"by,omitempty"`
 	// When Cobranch recorded the push.
 	At time.Time `json:"at"`
+}
+
+// The merge queue's candidate that a run or an environment on its hidden branch is of. Cobranch keeps it after the hidden branch is gone.
+type CandidateRef struct {
+	Number int `json:"number"`
+	// The name of the queued branch the candidate tests.
+	Branch string `json:"branch"`
 }
 
 // Lines startLine to endLine of the file at path of a commit, where a thread points; it stays there when the branch moves on.
@@ -912,6 +925,13 @@ type Email struct {
 	Verified bool   `json:"verified"`
 }
 
+// A merge queue's candidate whose test ended.
+type EndedCandidate struct {
+	Number int `json:"number"`
+	// The candidate's merge commit.
+	Commit string `json:"commit"`
+}
+
 // The latest commit that changed one of a directory's entries.
 type EntryCommit struct {
 	// The entry's name.
@@ -957,6 +977,8 @@ type Environment struct {
 	Paused bool `json:"paused"`
 	// Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing.
 	DryRun bool `json:"dryRun"`
+	// The merge queue's candidate it delivers; null for any other environment.
+	Candidate *CandidateRef `json:"candidate,omitempty"`
 	// Its newest delivery; null before one.
 	LatestDelivery *Delivery `json:"latestDelivery,omitempty"`
 	// A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100.
@@ -1486,6 +1508,22 @@ type MergeInput struct {
 	Head *string `json:"head,omitempty"`
 	// How the merge moves its base; left out, FAST_FORWARD where the base requires linear history, which allows only that, and MERGE otherwise.
 	Method *MergeMethod `json:"method,omitempty"`
+	// Merges past main's merge queue, for a requester holding repo.bypass; while main requires the queue, a merge without it is refused (CONFLICT, merge.queue_required).
+	SkipQueue *bool `json:"skipQueue,omitempty"`
+}
+
+// A repository's merge queue.
+type MergeQueue struct {
+	// The branches whose auto-merge waits to merge into main, first in line first.
+	Branches []*QueuedBranch `json:"branches"`
+	// The candidate the queue tests; null while it tests none.
+	Candidate *QueueCandidate `json:"candidate,omitempty"`
+}
+
+// A merge queue that main requires.
+type MergeQueueRequirement struct {
+	// How long a candidate may take before the queue ejects its branch.
+	TimeoutSeconds int `json:"timeoutSeconds"`
 }
 
 // What a merge into a branch needs, as main's /cobranch.yaml names it under branches.
@@ -1496,6 +1534,8 @@ type MergeRequirements struct {
 	LinearHistory bool `json:"linearHistory"`
 	// The reviews a merge needs of the incoming head; null when it requires none.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
+	// Whether merges into main go through its merge queue, which main alone may require; null while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main.
+	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`
 }
 
 // A merge Cobranch recorded as a push of its base.
@@ -2262,6 +2302,61 @@ type Push struct {
 type Query struct {
 }
 
+// The candidate a merge queue tests.
+type QueueCandidate struct {
+	// Counts the repository's candidates from 1.
+	Number int `json:"number"`
+	// The hidden branch the candidate is on, such as cobranch/queue/17.
+	Branch string `json:"branch"`
+	// The name of the queued branch it tests.
+	Queued string `json:"queued"`
+	// The queued branch's head that it merges.
+	Head string `json:"head"`
+	// The candidate's merge commit.
+	Commit string `json:"commit"`
+	// The tip of main that it merges the branch into.
+	Base string `json:"base"`
+	// When it was built.
+	Since time.Time `json:"since"`
+	// When the queue ejects the branch unless every annotation main requires is SUCCESSFUL on the candidate.
+	TimeoutAt time.Time `json:"timeoutAt"`
+	// The annotations on the candidate's commit.
+	Annotations []*Annotation `json:"annotations"`
+}
+
+// A branch's place in its base's merge queue.
+type QueuePlace struct {
+	// Its place in the queue, from 1.
+	Position int `json:"position"`
+	// The candidate the queue tests of its first branch; null for every other branch, and until it is built.
+	Candidate *QueuedCandidate `json:"candidate,omitempty"`
+}
+
+// A branch in a merge queue, queued at its head for its auto-merge's holder.
+type QueuedBranch struct {
+	Name   string        `json:"name"`
+	Head   string        `json:"head"`
+	Holder *PrincipalRef `json:"holder"`
+	// When the branch joined the queue, which orders it.
+	QueuedAt time.Time `json:"queuedAt"`
+	// Its place in the queue, from 1.
+	Position int `json:"position"`
+}
+
+// The candidate a merge queue tests of its first branch.
+type QueuedCandidate struct {
+	// Counts the repository's candidates from 1.
+	Number int `json:"number"`
+	// The hidden branch the candidate is on, such as cobranch/queue/17.
+	Branch string `json:"branch"`
+	// The candidate's merge commit.
+	Commit string `json:"commit"`
+	// The tip of main that the candidate merges the branch into.
+	Base string `json:"base"`
+	// When it was built.
+	Since time.Time `json:"since"`
+}
+
 // A ref a push moved: the object it was at and the one it is at, all zeros for none.
 type RefUpdate struct {
 	Name   string `json:"name"`
@@ -2318,6 +2413,8 @@ type Repository struct {
 	Branches []*Branch `json:"branches"`
 	// One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read.
 	Branch *Branch `json:"branch,omitempty"`
+	// The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty while main requires no merge queue, and to a visitor, who reads no auto-merge.
+	MergeQueue *MergeQueue `json:"mergeQueue"`
 	// A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100.
 	ArchivedBranches *ArchivedBranchPage `json:"archivedBranches"`
 	// One of the repository's archived branches by its ID, which names it for good: null unless it is there; takes repo.read.
@@ -3836,6 +3933,8 @@ const (
 	AutoMergeEndedReasonRefused AutoMergeEndedReason = "REFUSED"
 	// The branch was archived.
 	AutoMergeEndedReasonArchived AutoMergeEndedReason = "ARCHIVED"
+	// The merge queue took the branch out: an annotation main requires failed on its candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
+	AutoMergeEndedReasonEjected AutoMergeEndedReason = "EJECTED"
 )
 
 var AllAutoMergeEndedReason = []AutoMergeEndedReason{
@@ -3846,11 +3945,12 @@ var AllAutoMergeEndedReason = []AutoMergeEndedReason{
 	AutoMergeEndedReasonHolderCannotMerge,
 	AutoMergeEndedReasonRefused,
 	AutoMergeEndedReasonArchived,
+	AutoMergeEndedReasonEjected,
 }
 
 func (e AutoMergeEndedReason) IsValid() bool {
 	switch e {
-	case AutoMergeEndedReasonMerged, AutoMergeEndedReasonMergedByHand, AutoMergeEndedReasonTurnedOff, AutoMergeEndedReasonPushed, AutoMergeEndedReasonHolderCannotMerge, AutoMergeEndedReasonRefused, AutoMergeEndedReasonArchived:
+	case AutoMergeEndedReasonMerged, AutoMergeEndedReasonMergedByHand, AutoMergeEndedReasonTurnedOff, AutoMergeEndedReasonPushed, AutoMergeEndedReasonHolderCannotMerge, AutoMergeEndedReasonRefused, AutoMergeEndedReasonArchived, AutoMergeEndedReasonEjected:
 		return true
 	}
 	return false

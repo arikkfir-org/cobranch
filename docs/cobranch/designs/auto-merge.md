@@ -59,6 +59,8 @@ Steps 7 and 8 are the merge that asking Cobranch makes today, for the same princ
   same transaction and checks.
 - **Then as any merge.** The push worker records it, and the branch turns Merged, by the holder, marked automatic. The
   repository's archive policy archives it, and `main`'s jobs and deliveries run.
+- **Through the merge queue, when `main` requires one.** Then a Ready branch with auto-merge on joins the
+  [merge queue](merge-queue.md) instead of merging at once, and the queue merges it once its candidate passes.
 - **Races settle themselves.** Of two branches Ready at once, the first merge moves `main`; the other turns Blocked,
   behind `main`, and its auto-merge waits until it is brought up to date. A branch or `main` that moved while the merge
   was built leaves auto-merge on, to be queued again by the next change, or by the minute's sweep while the branch still
@@ -84,6 +86,7 @@ A push by someone who may merge keeps it on: the new head is checked again from 
 | The branch or `main` moved while the Git server built the merge | Stays on, waiting |
 | It is turned off, taken over or changed while the Git server built the merge | The merge doesn't land; the change stands |
 | The branch is archived | Gone with it |
+| The merge queue ejects it: a required annotation failed on its candidate, the candidate ran past the timeout, or the branch conflicts with `main` | Off, reason `ejected`, saying why ([merge queue](merge-queue.md#landing-or-ejecting)) |
 
 - **The branch says why it went off,** until someone turns it on again: who turned it off, or what stopped it.
 

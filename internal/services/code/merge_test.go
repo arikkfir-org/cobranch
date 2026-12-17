@@ -40,13 +40,14 @@ func newMergeFixture() *mergeFixture {
 }
 
 // mergeCase merges feature/x as viewer with in, once change has changed it, or main's requirements to require linear
-// history; and expects the merge the Git server is asked for, or the error.
+// history or the merge queue; and expects the merge the Git server is asked for, or the error.
 type mergeCase struct {
 	name    string
 	viewer  func(f *mergeFixture) code.Viewer
 	branch  string
 	in      code.MergeInput
 	linear  bool
+	queued  bool
 	change  func(b *code.Branch)
 	want    func(f *mergeFixture) code.MergeRequest
 	wantErr error
@@ -89,6 +90,11 @@ func mergeCases() []mergeCase {
 		{name: "a branch that isn't there", viewer: dana, branch: "gone", wantErr: repos.ErrNotFound},
 		{name: "a Reader may not merge", viewer: func(f *mergeFixture) code.Viewer { return f.max }, wantErr: auth.ErrForbidden},
 		{name: "a viewer who doesn't read the repository finds none", viewer: func(f *mergeFixture) code.Viewer { return f.nia }, wantErr: repos.ErrNotFound},
+		{name: "the merge queue refuses a merge", viewer: dana, queued: true, wantErr: refused(code.MergeQueueRequired)},
+		{name: "the merge queue refuses a merge for repo.bypass too", viewer: mo, queued: true, wantErr: refused(code.MergeQueueRequired)},
+		{name: "skipping the queue takes repo.bypass", viewer: dana, queued: true, in: code.MergeInput{SkipQueue: true}, wantErr: auth.ErrForbidden},
+		{name: "repo.bypass skips the queue", viewer: mo, queued: true, in: code.MergeInput{SkipQueue: true}, want: asked(code.MethodMerge, true)},
+		{name: "skipping a queue main doesn't require", viewer: dana, in: code.MergeInput{SkipQueue: true}, want: asked(code.MethodMerge, false)},
 	}
 }
 
@@ -117,6 +123,11 @@ func (tt mergeCase) fixture() *mergeFixture {
 	}
 	if tt.linear {
 		f.store.UpdateBranch(f.repo, "main", func(b *code.Branch) { b.Requirements = &git.Requirements{Branch: "main", LinearHistory: true} })
+	}
+	if tt.queued {
+		f.store.UpdateBranch(f.repo, "main", func(b *code.Branch) {
+			b.Requirements = &git.Requirements{Branch: "main", MergeQueue: &git.MergeQueue{Timeout: git.DefaultQueueTimeout}}
+		})
 	}
 	return f
 }

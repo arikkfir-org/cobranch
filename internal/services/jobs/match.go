@@ -8,10 +8,14 @@ import (
 )
 
 // Matches reports whether the job's triggers fire for e. A schedule's slots are the controller's to match (DueSlot):
-// a schedule event matches the job it names, when the job has a schedule.
+// a schedule event matches the job it names, when the job has a schedule. An event on a merge queue's candidate
+// matches by the queued branch's name.
 func (j Job) Matches(e Event) bool {
 	on := j.On
 	branch, isBranch := strings.CutPrefix(e.Ref, "refs/heads/")
+	if e.Candidate != nil {
+		branch = e.Candidate.Branch
+	}
 	switch e.Kind {
 	case EventPush:
 		return on.Push != nil && isBranch && MatchList(on.Push.Branches, branch)

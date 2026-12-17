@@ -30,6 +30,8 @@ type Code interface {
 	FollowBranches(ctx context.Context, v code.Viewer, repoID uuid.UUID) (<-chan []code.Branch, error)
 	Branch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.Branch, error)
 	FollowBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (<-chan code.Branch, error)
+	MergeQueue(ctx context.Context, v code.Viewer, repoID uuid.UUID) (code.MergeQueue, error)
+	FollowMergeQueue(ctx context.Context, v code.Viewer, repoID uuid.UUID) (<-chan code.MergeQueue, error)
 	History(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.HistoryQuery) (code.Page, error)
 	FollowHistory(ctx context.Context, v code.Viewer, repoID uuid.UUID, q code.HistoryQuery) (<-chan code.Page, error)
 	Commit(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Commit, code.Push, error)
@@ -183,6 +185,9 @@ func branch(b code.Branch) Branch {
 		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory}
 		if r.Reviews != nil {
 			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: nonNil(r.Reviews.Reviewers)}
+		}
+		if q := r.MergeQueue; q != nil {
+			out.Requirements.MergeQueue = &MergeQueueRequirement{TimeoutSeconds: int(q.Timeout / time.Second)}
 		}
 	}
 	if m := b.Merge; m != nil {
@@ -387,6 +392,7 @@ func (a api) MergeBranch(ctx context.Context, req MergeBranchRequestObject) (Mer
 		if req.Body.Method != nil {
 			in.Method = code.MergeMethod(*req.Body.Method)
 		}
+		in.SkipQueue = req.Body.SkipQueue != nil && *req.Body.SkipQueue
 	}
 	mergeResult, err := a.code.Merge(ctx, v, repo.ID, req.BranchName, in)
 	if err != nil {
