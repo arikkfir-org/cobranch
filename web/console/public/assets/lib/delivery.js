@@ -1,7 +1,7 @@
 import { ansiLines, plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
-import { h } from "./dom.js";
+import { h, replaceKeepingScroll } from "./dom.js";
 import { capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, fact, notesLog, releaseBadge, section, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
@@ -64,13 +64,7 @@ export async function deliveryPage(ctx) {
   const body = h("div", { class: "run-body" });
   // draw draws the body again and keeps the Roots list scrolled where it was. It runs every five seconds while the
   // delivery runs, and when the viewer picks a root.
-  const draw = () => {
-    const scrolled = body.querySelector(".delivery-roots > nav");
-    const top = scrolled ? scrolled.scrollTop : 0;
-    body.replaceChildren(...deliveryBody(path, view, visitor, select));
-    const list = body.querySelector(".delivery-roots > nav");
-    if (list) list.scrollTop = top;
-  };
+  const draw = () => replaceKeepingScroll(body, ".delivery-roots > nav", ...deliveryBody(path, view, visitor, select));
   // select shows a root's log and names the root in the address, so a reload or a link keeps it.
   const select = (name) => {
     history.replaceState(history.state, "", location.pathname + "?root=" + encodeURIComponent(name));
