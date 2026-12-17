@@ -64,6 +64,9 @@ func (s *CodeStore) Branches(ctx context.Context, repoID uuid.UUID) ([]code.Bran
 	if err := s.withAutoMerges(ctx, s.db.Of(Repositories, repoID), out); err != nil {
 		return nil, err
 	}
+	if err := s.withQueuePlaces(ctx, repoID, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -133,6 +136,9 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 	if err := s.withAutoMerges(ctx, s.db.OfAny(Repositories, repoIDs), branches); err != nil {
 		return nil, err
 	}
+	if err := s.withQueuePlacesIn(ctx, out, branches); err != nil {
+		return nil, err
+	}
 	for i := range out {
 		out[i].ReviewTasks, out[i].AutoMerge, out[i].AutoMergeEnded = branches[i].ReviewTasks, branches[i].AutoMerge, branches[i].AutoMergeEnded
 	}
@@ -143,7 +149,8 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
 	return queries.LiveBranchesRow{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
-		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredReviewers: r.RequiredReviewers, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
+		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredReviewers: r.RequiredReviewers,
+		RequiredMergeQueueTimeoutSeconds: r.RequiredMergeQueueTimeoutSeconds, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
 		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedByUsername: r.MergedByUsername, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 }
 
@@ -170,6 +177,9 @@ func (s *CodeStore) Branch(ctx context.Context, repoID uuid.UUID, name string) (
 		return code.Branch{}, err
 	}
 	if err := s.withAutoMerges(ctx, s.db.Of(Repositories, repoID), branches); err != nil {
+		return code.Branch{}, err
+	}
+	if err := s.withQueuePlaces(ctx, repoID, branches); err != nil {
 		return code.Branch{}, err
 	}
 	return branches[0], nil
@@ -372,7 +382,8 @@ func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 	b := code.Branch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, SettingsError: r.SettingsError,
 		ManualJobs: r.ManualJobs}
 	if r.LinearHistory != nil {
-		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: r.RequiredAnnotations, LinearHistory: *r.LinearHistory}
+		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: r.RequiredAnnotations, LinearHistory: *r.LinearHistory,
+			MergeQueue: mergeQueueOf(r.RequiredMergeQueueTimeoutSeconds)}
 		if r.RequiredApprovals != nil {
 			b.Requirements.Reviews = &git.ReviewRequirements{Approvals: int(*r.RequiredApprovals), Reviewers: nonNil(r.RequiredReviewers)}
 		}

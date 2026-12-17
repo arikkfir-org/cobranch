@@ -19,6 +19,8 @@ func TestEvaluate(t *testing.T) {
 	}
 	requireBuild := git.Requirements{Branch: "main", Annotations: []string{"ci/build"}}
 	linear := git.Requirements{Branch: "main", LinearHistory: true}
+	queued, queuedBuild := git.Requirements{Branch: "main", MergeQueue: &git.MergeQueue{}}, requireBuild
+	queuedBuild.MergeQueue = queued.MergeQueue
 	upToDate := code.Check{Kind: code.CheckUpToDate, Met: true}
 	tests := []struct {
 		name       string
@@ -54,6 +56,11 @@ func TestEvaluate(t *testing.T) {
 			want: code.StatusMerged, wantChecks: []code.Check{{Kind: code.CheckUpToDate, Count: 2}}},
 		{name: "ready", in: code.Standing{Requirements: requireBuild, Facts: git.Facts{Ahead: 2}, Annotations: build(code.AnnotationSuccessful)},
 			want: code.StatusReady, wantChecks: []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build", Status: code.AnnotationSuccessful, Met: true}, upToDate}},
+		{name: "behind a base that requires the merge queue", in: code.Standing{Requirements: queued, Facts: git.Facts{Ahead: 1, Behind: 4}},
+			want: code.StatusReady, wantChecks: []code.Check{}},
+		{name: "a required annotation pending where the merge queue is required", in: code.Standing{Requirements: queuedBuild, Facts: git.Facts{Ahead: 1, Behind: 1},
+			Annotations: build(code.AnnotationPending)},
+			want: code.StatusProcessing, wantChecks: []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build", Status: code.AnnotationPending}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

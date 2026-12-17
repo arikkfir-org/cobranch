@@ -47,7 +47,11 @@ func queueDeliveries(ctx context.Context, q *queries.Queries, e jobs.Event) erro
 			return err
 		}
 	}
-	targets := delivery.TargetsOf(main.Delivery, branch)
+	matched, err := matchedBranch(ctx, q, e.RepoID, branch)
+	if err != nil || matched == "" {
+		return err
+	}
+	targets := delivery.TargetsOf(main.Delivery, matched)
 	if len(targets) == 0 {
 		return nil
 	}
@@ -99,21 +103,14 @@ func retarget(ctx context.Context, q *queries.Queries, e jobs.Event, main code.S
 	for _, b := range branches {
 		live[b.Name] = true
 	}
-	envs, err := q.EnvironmentsOf(ctx, e.RepoID, "")
+	held, err := tearDownUnwanted(ctx, q, e, main, live)
 	if err != nil {
-		return fmt.Errorf("listing the environments: %w", err)
-	}
-	held := make(map[string]bool, len(envs))
-	for _, env := range envs {
-		held[env.TargetName+"\x00"+env.Environment.Branch] = true
-		if wanted(main, env.TargetName, env.Environment.Branch, live[env.Environment.Branch]) {
-			continue
-		}
-		if err := queueTeardown(ctx, q, env.Environment, env.TargetName, code.TriggeredByPush, &e.PushID); err != nil {
-			return err
-		}
+		return err
 	}
 	for _, b := range branches {
+		if git.Hidden(b.Name) {
+			continue
+		}
 		var targets []code.Target
 		for _, t := range delivery.TargetsOf(main.Delivery, b.Name) {
 			if !held[t.Name+"\x00"+b.Name] && b.Name != git.DefaultBranch {
@@ -128,6 +125,27 @@ func retarget(ctx context.Context, q *queries.Queries, e jobs.Event, main code.S
 		}
 	}
 	return nil
+}
+
+// tearDownUnwanted tears down the repository's environments that main's targets no longer give a branch of live, the
+// live branches, for the push into the default branch e. It answers the environments the repository held, by target
+// and branch. A candidate's environments go with its hidden branch, not with main's targets.
+func tearDownUnwanted(ctx context.Context, q *queries.Queries, e jobs.Event, main code.Settings, live map[string]bool) (map[string]bool, error) {
+	envs, err := q.EnvironmentsOf(ctx, e.RepoID, "")
+	if err != nil {
+		return nil, fmt.Errorf("listing the environments: %w", err)
+	}
+	held := make(map[string]bool, len(envs))
+	for _, env := range envs {
+		held[env.TargetName+"\x00"+env.Environment.Branch] = true
+		if git.Hidden(env.Environment.Branch) || wanted(main, env.TargetName, env.Environment.Branch, live[env.Environment.Branch]) {
+			continue
+		}
+		if err := queueTeardown(ctx, q, env.Environment, env.TargetName, code.TriggeredByPush, &e.PushID); err != nil {
+			return nil, err
+		}
+	}
+	return held, nil
 }
 
 // queueHead queues a delivery of branch's head to each of targets, for the push into the default branch e that gave
@@ -323,7 +341,8 @@ func terraformDue(env queries.Environment, every time.Duration) bool {
 }
 
 // stillWanted reports whether the environment of row still has a branch to deliver: its organization lives, its
-// branch does, and the default branch's targets still give its target the branch.
+// branch does, and the default branch's targets still give its target the branch. A merge queue's candidate is given
+// its environments by the queued branch's name.
 func stillWanted(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, live bool) (bool, error) {
 	if !live {
 		return false, nil
@@ -336,7 +355,11 @@ func stillWanted(ctx context.Context, q *queries.Queries, row queries.Environmen
 	if err != nil {
 		return false, err
 	}
-	return wanted(main, row.TargetName, row.Environment.Branch, tip.head != ""), nil
+	matched, err := matchedBranch(ctx, q, row.Environment.RepoID, row.Environment.Branch)
+	if err != nil {
+		return false, err
+	}
+	return wanted(main, row.TargetName, matched, tip.head != "" && matched != ""), nil
 }
 
 // observationOf is what comparing the environment of row with its cluster takes: where it is, and the render of its

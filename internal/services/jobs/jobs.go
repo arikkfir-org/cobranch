@@ -219,6 +219,20 @@ type Event struct {
 	Data json.RawMessage `json:"data,omitempty"`
 	// Slot is the minute a schedule fired for.
 	Slot time.Time `json:"slot,omitzero"`
+	// Candidate is the merge queue's candidate that an event on its hidden branch is on; nil for any other event.
+	Candidate *Candidate `json:"candidate,omitempty"`
+}
+
+// Candidate is a merge queue's candidate, as a run on it reads it in event.json: its number, the queued branch and the
+// head it was queued at, and the default branch's tip that the candidate merges it into. A job's triggers match the
+// queued branch's name, so a candidate runs what a push of its branch runs
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md, "What runs on a
+// candidate").
+type Candidate struct {
+	Number int64  `json:"number"`
+	Branch string `json:"branch"`
+	Head   string `json:"head"`
+	Base   string `json:"base"`
 }
 
 // MaxEventData is the most a posted event's data may take, in bytes.

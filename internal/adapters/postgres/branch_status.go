@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -100,6 +101,10 @@ func replaceRequirements(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 			Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, Reviewers: []string{}}
 		if r.Reviews != nil {
 			row.Approvals, row.Reviewers = int32Of(&r.Reviews.Approvals), nonNil(r.Reviews.Reviewers)
+		}
+		if r.MergeQueue != nil {
+			seconds := int(r.MergeQueue.Timeout / time.Second)
+			row.MergeQueueTimeoutSeconds = int32Of(&seconds)
 		}
 		rows = append(rows, row)
 	}
@@ -255,11 +260,21 @@ func requirementsOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, b
 	if err != nil {
 		return git.Requirements{}, fmt.Errorf("reading the merge requirements of branch %s: %w", branch, err)
 	}
-	req := git.Requirements{Branch: branch, Annotations: row.Annotations, LinearHistory: row.LinearHistory}
+	req := git.Requirements{Branch: branch, Annotations: row.Annotations, LinearHistory: row.LinearHistory,
+		MergeQueue: mergeQueueOf(row.MergeQueueTimeoutSeconds)}
 	if row.Approvals != nil {
 		req.Reviews = &git.ReviewRequirements{Approvals: int(*row.Approvals), Reviewers: row.Reviewers}
 	}
 	return req, nil
+}
+
+// mergeQueueOf is the merge queue a row of merge_requirements requires, by how many seconds its candidates may take:
+// nil for none.
+func mergeQueueOf(timeoutSeconds *int32) *git.MergeQueue {
+	if timeoutSeconds == nil {
+		return nil
+	}
+	return &git.MergeQueue{Timeout: time.Duration(*timeoutSeconds) * time.Second}
 }
 
 // reviewsFor lists the reviews on the repository's commits that heads name, and who is behind them, by commit, when

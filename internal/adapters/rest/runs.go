@@ -44,6 +44,9 @@ func run(r code.Run) (Run, error) {
 		return Run{}, fmt.Errorf("encoding run #%d's trigger: %w", r.Number, err)
 	}
 	out.Trigger.ActorID = optionalID(r.Trigger.ActorID)
+	if c := r.Trigger.Candidate; c != nil {
+		out.Candidate = &CandidateRef{Number: c.Number, Branch: c.Branch}
+	}
 	return out, nil
 }
 

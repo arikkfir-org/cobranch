@@ -116,3 +116,11 @@ func (s *Store) EndAutoMerge(_ context.Context, m code.QueuedMerge, reason code.
 func (s *Store) RequeueAutoMerges(context.Context) (int, error) {
 	return 0, s.Fail
 }
+
+// MergeQueue reads the repository's merge queue: nil while its main requires none.
+func (s *Store) MergeQueue(_ context.Context, repoID uuid.UUID) (*code.MergeQueue, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	return s.Queues[repoID], nil
+}

@@ -300,16 +300,19 @@ type ComplexityRoot struct {
 	AutoMerge struct {
 		Holder  func(childComplexity int) int
 		Method  func(childComplexity int) int
+		Queue   func(childComplexity int) int
 		Since   func(childComplexity int) int
 		Version func(childComplexity int) int
 	}
 
 	AutoMergeEnded struct {
-		At      func(childComplexity int) int
-		By      func(childComplexity int) int
-		Head    func(childComplexity int) int
-		Message func(childComplexity int) int
-		Reason  func(childComplexity int) int
+		Annotation func(childComplexity int) int
+		At         func(childComplexity int) int
+		By         func(childComplexity int) int
+		Candidate  func(childComplexity int) int
+		Head       func(childComplexity int) int
+		Message    func(childComplexity int) int
+		Reason     func(childComplexity int) int
 	}
 
 	Blame struct {
@@ -381,6 +384,11 @@ type ComplexityRoot struct {
 		At   func(childComplexity int) int
 		By   func(childComplexity int) int
 		Head func(childComplexity int) int
+	}
+
+	CandidateRef struct {
+		Branch func(childComplexity int) int
+		Number func(childComplexity int) int
 	}
 
 	ChatAnchor struct {
@@ -600,6 +608,11 @@ type ComplexityRoot struct {
 		Verified func(childComplexity int) int
 	}
 
+	EndedCandidate struct {
+		Commit func(childComplexity int) int
+		Number func(childComplexity int) int
+	}
+
 	EntryCommit struct {
 		Commit func(childComplexity int) int
 		Name   func(childComplexity int) int
@@ -607,6 +620,7 @@ type ComplexityRoot struct {
 
 	Environment struct {
 		Branch          func(childComplexity int) int
+		Candidate       func(childComplexity int) int
 		ClusterName     func(childComplexity int) int
 		ClusterSecretID func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
@@ -929,9 +943,19 @@ type ComplexityRoot struct {
 		Username    func(childComplexity int) int
 	}
 
+	MergeQueue struct {
+		Branches  func(childComplexity int) int
+		Candidate func(childComplexity int) int
+	}
+
+	MergeQueueRequirement struct {
+		TimeoutSeconds func(childComplexity int) int
+	}
+
 	MergeRequirements struct {
 		Annotations   func(childComplexity int) int
 		LinearHistory func(childComplexity int) int
+		MergeQueue    func(childComplexity int) int
 		Reviews       func(childComplexity int) int
 	}
 
@@ -1460,6 +1484,39 @@ type ComplexityRoot struct {
 		Viewer        func(childComplexity int) int
 	}
 
+	QueueCandidate struct {
+		Annotations func(childComplexity int) int
+		Base        func(childComplexity int) int
+		Branch      func(childComplexity int) int
+		Commit      func(childComplexity int) int
+		Head        func(childComplexity int) int
+		Number      func(childComplexity int) int
+		Queued      func(childComplexity int) int
+		Since       func(childComplexity int) int
+		TimeoutAt   func(childComplexity int) int
+	}
+
+	QueuePlace struct {
+		Candidate func(childComplexity int) int
+		Position  func(childComplexity int) int
+	}
+
+	QueuedBranch struct {
+		Head     func(childComplexity int) int
+		Holder   func(childComplexity int) int
+		Name     func(childComplexity int) int
+		Position func(childComplexity int) int
+		QueuedAt func(childComplexity int) int
+	}
+
+	QueuedCandidate struct {
+		Base   func(childComplexity int) int
+		Branch func(childComplexity int) int
+		Commit func(childComplexity int) int
+		Number func(childComplexity int) int
+		Since  func(childComplexity int) int
+	}
+
 	RefUpdate struct {
 		Name   func(childComplexity int) int
 		NewSha func(childComplexity int) int
@@ -1511,6 +1568,7 @@ type ComplexityRoot struct {
 		JobPrincipals            func(childComplexity int) int
 		LogFindings              func(childComplexity int, runNumber *int, first int, after *string) int
 		MarkdownDiff             func(childComplexity int, base *string, head string, oldPath *string, path string) int
+		MergeQueue               func(childComplexity int) int
 		Mirror                   func(childComplexity int, id string) int
 		MirrorConnection         func(childComplexity int, url string, state *string) int
 		Mirrors                  func(childComplexity int) int
@@ -1633,6 +1691,7 @@ type ComplexityRoot struct {
 
 	Run struct {
 		Attempt          func(childComplexity int) int
+		Candidate        func(childComplexity int) int
 		CauseRun         func(childComplexity int) int
 		CausedBy         func(childComplexity int) int
 		Definition       func(childComplexity int) int
@@ -2158,6 +2217,7 @@ type RepositoryResolver interface {
 	Chat(ctx context.Context, obj *Repository, branch *string, archivedBranchID *string, first int, after *string) (*ChatPage, error)
 	Branches(ctx context.Context, obj *Repository) ([]*Branch, error)
 	Branch(ctx context.Context, obj *Repository, name string) (*Branch, error)
+	MergeQueue(ctx context.Context, obj *Repository) (*MergeQueue, error)
 	ArchivedBranches(ctx context.Context, obj *Repository, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) (*ArchivedBranchPage, error)
 	ArchivedBranch(ctx context.Context, obj *Repository, id string) (*ArchivedBranch, error)
 	DeletedBranch(ctx context.Context, obj *Repository, name string) (*DeletedBranch, error)
@@ -3319,6 +3379,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AutoMerge.Method(childComplexity), true
+	case "AutoMerge.queue":
+		if e.ComplexityRoot.AutoMerge.Queue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMerge.Queue(childComplexity), true
 	case "AutoMerge.since":
 		if e.ComplexityRoot.AutoMerge.Since == nil {
 			break
@@ -3332,6 +3398,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AutoMerge.Version(childComplexity), true
 
+	case "AutoMergeEnded.annotation":
+		if e.ComplexityRoot.AutoMergeEnded.Annotation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMergeEnded.Annotation(childComplexity), true
 	case "AutoMergeEnded.at":
 		if e.ComplexityRoot.AutoMergeEnded.At == nil {
 			break
@@ -3344,6 +3416,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AutoMergeEnded.By(childComplexity), true
+	case "AutoMergeEnded.candidate":
+		if e.ComplexityRoot.AutoMergeEnded.Candidate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AutoMergeEnded.Candidate(childComplexity), true
 	case "AutoMergeEnded.head":
 		if e.ComplexityRoot.AutoMergeEnded.Head == nil {
 			break
@@ -3669,6 +3747,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BranchMerge.Head(childComplexity), true
+
+	case "CandidateRef.branch":
+		if e.ComplexityRoot.CandidateRef.Branch == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CandidateRef.Branch(childComplexity), true
+	case "CandidateRef.number":
+		if e.ComplexityRoot.CandidateRef.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CandidateRef.Number(childComplexity), true
 
 	case "ChatAnchor.endLine":
 		if e.ComplexityRoot.ChatAnchor.EndLine == nil {
@@ -4581,6 +4672,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Email.Verified(childComplexity), true
 
+	case "EndedCandidate.commit":
+		if e.ComplexityRoot.EndedCandidate.Commit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EndedCandidate.Commit(childComplexity), true
+	case "EndedCandidate.number":
+		if e.ComplexityRoot.EndedCandidate.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EndedCandidate.Number(childComplexity), true
+
 	case "EntryCommit.commit":
 		if e.ComplexityRoot.EntryCommit.Commit == nil {
 			break
@@ -4600,6 +4704,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Environment.Branch(childComplexity), true
+	case "Environment.candidate":
+		if e.ComplexityRoot.Environment.Candidate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.Candidate(childComplexity), true
 	case "Environment.clusterName":
 		if e.ComplexityRoot.Environment.ClusterName == nil {
 			break
@@ -5970,6 +6080,26 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Member.Username(childComplexity), true
 
+	case "MergeQueue.branches":
+		if e.ComplexityRoot.MergeQueue.Branches == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MergeQueue.Branches(childComplexity), true
+	case "MergeQueue.candidate":
+		if e.ComplexityRoot.MergeQueue.Candidate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MergeQueue.Candidate(childComplexity), true
+
+	case "MergeQueueRequirement.timeoutSeconds":
+		if e.ComplexityRoot.MergeQueueRequirement.TimeoutSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MergeQueueRequirement.TimeoutSeconds(childComplexity), true
+
 	case "MergeRequirements.annotations":
 		if e.ComplexityRoot.MergeRequirements.Annotations == nil {
 			break
@@ -5982,6 +6112,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MergeRequirements.LinearHistory(childComplexity), true
+	case "MergeRequirements.mergeQueue":
+		if e.ComplexityRoot.MergeRequirements.MergeQueue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MergeRequirements.MergeQueue(childComplexity), true
 	case "MergeRequirements.reviews":
 		if e.ComplexityRoot.MergeRequirements.Reviews == nil {
 			break
@@ -9246,6 +9382,136 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.Viewer(childComplexity), true
 
+	case "QueueCandidate.annotations":
+		if e.ComplexityRoot.QueueCandidate.Annotations == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Annotations(childComplexity), true
+	case "QueueCandidate.base":
+		if e.ComplexityRoot.QueueCandidate.Base == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Base(childComplexity), true
+	case "QueueCandidate.branch":
+		if e.ComplexityRoot.QueueCandidate.Branch == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Branch(childComplexity), true
+	case "QueueCandidate.commit":
+		if e.ComplexityRoot.QueueCandidate.Commit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Commit(childComplexity), true
+	case "QueueCandidate.head":
+		if e.ComplexityRoot.QueueCandidate.Head == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Head(childComplexity), true
+	case "QueueCandidate.number":
+		if e.ComplexityRoot.QueueCandidate.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Number(childComplexity), true
+	case "QueueCandidate.queued":
+		if e.ComplexityRoot.QueueCandidate.Queued == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Queued(childComplexity), true
+	case "QueueCandidate.since":
+		if e.ComplexityRoot.QueueCandidate.Since == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.Since(childComplexity), true
+	case "QueueCandidate.timeoutAt":
+		if e.ComplexityRoot.QueueCandidate.TimeoutAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueueCandidate.TimeoutAt(childComplexity), true
+
+	case "QueuePlace.candidate":
+		if e.ComplexityRoot.QueuePlace.Candidate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuePlace.Candidate(childComplexity), true
+	case "QueuePlace.position":
+		if e.ComplexityRoot.QueuePlace.Position == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuePlace.Position(childComplexity), true
+
+	case "QueuedBranch.head":
+		if e.ComplexityRoot.QueuedBranch.Head == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedBranch.Head(childComplexity), true
+	case "QueuedBranch.holder":
+		if e.ComplexityRoot.QueuedBranch.Holder == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedBranch.Holder(childComplexity), true
+	case "QueuedBranch.name":
+		if e.ComplexityRoot.QueuedBranch.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedBranch.Name(childComplexity), true
+	case "QueuedBranch.position":
+		if e.ComplexityRoot.QueuedBranch.Position == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedBranch.Position(childComplexity), true
+	case "QueuedBranch.queuedAt":
+		if e.ComplexityRoot.QueuedBranch.QueuedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedBranch.QueuedAt(childComplexity), true
+
+	case "QueuedCandidate.base":
+		if e.ComplexityRoot.QueuedCandidate.Base == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedCandidate.Base(childComplexity), true
+	case "QueuedCandidate.branch":
+		if e.ComplexityRoot.QueuedCandidate.Branch == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedCandidate.Branch(childComplexity), true
+	case "QueuedCandidate.commit":
+		if e.ComplexityRoot.QueuedCandidate.Commit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedCandidate.Commit(childComplexity), true
+	case "QueuedCandidate.number":
+		if e.ComplexityRoot.QueuedCandidate.Number == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedCandidate.Number(childComplexity), true
+	case "QueuedCandidate.since":
+		if e.ComplexityRoot.QueuedCandidate.Since == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QueuedCandidate.Since(childComplexity), true
+
 	case "RefUpdate.name":
 		if e.ComplexityRoot.RefUpdate.Name == nil {
 			break
@@ -9610,6 +9876,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.MarkdownDiff(childComplexity, args["base"].(*string), args["head"].(string), args["oldPath"].(*string), args["path"].(string)), true
+	case "Repository.mergeQueue":
+		if e.ComplexityRoot.Repository.MergeQueue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Repository.MergeQueue(childComplexity), true
 	case "Repository.mirror":
 		if e.ComplexityRoot.Repository.Mirror == nil {
 			break
@@ -10210,6 +10482,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.Attempt(childComplexity), true
+	case "Run.candidate":
+		if e.ComplexityRoot.Run.Candidate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.Candidate(childComplexity), true
 	case "Run.causeRun":
 		if e.ComplexityRoot.Run.CauseRun == nil {
 			break
@@ -12602,6 +12880,8 @@ extend type Repository {
   branches: [Branch!]! @visitor
   "One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read."
   branch(name: String!): Branch @visitor
+  "The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty while main requires no merge queue, and to a visitor, who reads no auto-merge."
+  mergeQueue: MergeQueue! @visitor
   "A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100."
   archivedBranches(name: String, personID: ID, issue: Int, merged: Boolean, since: Time, until: Time, first: Int! = 30, after: String): ArchivedBranchPage! @visitor
   "One of the repository's archived branches by its ID, which names it for good: null unless it is there; takes repo.read."
@@ -12928,7 +13208,7 @@ extend type Mutation {
   setAnnotation(repositoryID: ID!, sha: String!, name: String!, input: AnnotationInput!, expectedVersion: Int): Annotation!
   "Deletes an annotation from one of the repository's commits, which frees its name there, and answers true; takes annotations.write for the viewer's own, and annotations.delete_any for another principal's. With expectedVersion, an annotation at another version, or none, is refused (CONFLICT, precondition.failed)."
   deleteAnnotation(repositoryID: ID!, sha: String!, name: String!, expectedVersion: Int): Boolean!
-  "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
+  "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. While main requires the merge queue, a merge without skipQueue is refused (CONFLICT, merge.queue_required), and skipQueue takes repo.bypass. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
   mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
   "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). A branch agent tasks other than the viewer's own are working on is refused (CONFLICT, branch.tasks_at_work), naming them, unless cancelTasks confirms that archiving it cancels them; its runs that haven't ended are cancelled either way. It records the push on the Git server: an installation without one answers UNAVAILABLE."
   archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): ID!
@@ -12946,7 +13226,7 @@ extend type Mutation {
   updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
   "Replaces what one of the repository's live branches says of itself, its Markdown description of at most 65,536 characters, empty for none, for the viewer, and answers it rendered; takes repo.push. With expectedVersion, a description at another version is refused (CONFLICT, precondition.failed); without it, whatever is there is replaced. main merges into nothing and has no description (BAD_USER_INPUT, branch.default)."
   describeBranch(repositoryID: ID!, branch: String!, description: String!, expectedVersion: Int): BranchDescription!
-  "Turns one of the repository's branches' auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method, the moment it is READY, and at once when it is READY already, as if they merged it; takes repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. Without expectedVersion it turns on one that is off, and one that is on is refused (CONFLICT, precondition.failed); with it, the viewer takes over or changes the method of the one at that version, refused so once it changed. main merges into nothing (CONFLICT, branch.default); a branch with nothing to merge is refused (CONFLICT, branch.nothing_to_merge), and a MERGE where main requires linear history (BAD_USER_INPUT, method.invalid). A push by someone who may merge the branch leaves it on; anyone else's turns it off."
+  "Turns one of the repository's branches' auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method, the moment it is READY, and at once when it is READY already, as if they merged it; takes repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. Without expectedVersion it turns on one that is off, and one that is on is refused (CONFLICT, precondition.failed); with it, the viewer takes over or changes the method of the one at that version, refused so once it changed. main merges into nothing (CONFLICT, branch.default); a branch with nothing to merge is refused (CONFLICT, branch.nothing_to_merge), a MERGE where main requires linear history (BAD_USER_INPUT, method.invalid), and a FAST_FORWARD where main requires the merge queue, which merges into main only by its candidates' merge commits (BAD_USER_INPUT, method.invalid). While main requires the merge queue, a READY branch whose auto-merge is on joins the queue instead of merging at once. A push by someone who may merge the branch leaves it on; anyone else's turns it off."
   enableAutoMerge(repositoryID: ID!, branch: String!, method: MergeMethod, expectedVersion: Int): AutoMerge!
   "Turns one of the repository's branches' auto-merge off, whoever holds it, and answers true; takes repo.merge. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed); one that is off is refused (NOT_FOUND, auto_merge.off). The branch's autoMergeEnded then says who turned it off."
   disableAutoMerge(repositoryID: ID!, branch: String!, expectedVersion: Int): Boolean!
@@ -12962,6 +13242,71 @@ type AutoMerge {
   since: Time!
   "Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again."
   version: Int!
+  "The branch's place in its base's merge queue, while the base requires one and the branch stands READY; null otherwise."
+  queue: QueuePlace
+}
+
+"A branch's place in its base's merge queue."
+type QueuePlace {
+  "Its place in the queue, from 1."
+  position: Int!
+  "The candidate the queue tests of its first branch; null for every other branch, and until it is built."
+  candidate: QueuedCandidate
+}
+
+"The candidate a merge queue tests of its first branch."
+type QueuedCandidate {
+  "Counts the repository's candidates from 1."
+  number: Int!
+  "The hidden branch the candidate is on, such as cobranch/queue/17."
+  branch: String!
+  "The candidate's merge commit."
+  commit: String!
+  "The tip of main that the candidate merges the branch into."
+  base: String!
+  "When it was built."
+  since: Time!
+}
+
+"A repository's merge queue."
+type MergeQueue {
+  "The branches whose auto-merge waits to merge into main, first in line first."
+  branches: [QueuedBranch!]!
+  "The candidate the queue tests; null while it tests none."
+  candidate: QueueCandidate
+}
+
+"A branch in a merge queue, queued at its head for its auto-merge's holder."
+type QueuedBranch {
+  name: String!
+  head: String!
+  holder: PrincipalRef!
+  "When the branch joined the queue, which orders it."
+  queuedAt: Time!
+  "Its place in the queue, from 1."
+  position: Int!
+}
+
+"The candidate a merge queue tests."
+type QueueCandidate {
+  "Counts the repository's candidates from 1."
+  number: Int!
+  "The hidden branch the candidate is on, such as cobranch/queue/17."
+  branch: String!
+  "The name of the queued branch it tests."
+  queued: String!
+  "The queued branch's head that it merges."
+  head: String!
+  "The candidate's merge commit."
+  commit: String!
+  "The tip of main that it merges the branch into."
+  base: String!
+  "When it was built."
+  since: Time!
+  "When the queue ejects the branch unless every annotation main requires is SUCCESSFUL on the candidate."
+  timeoutAt: Time!
+  "The annotations on the candidate's commit."
+  annotations: [Annotation!]!
 }
 
 "Why and when a branch's auto-merge last went off, until someone turns it on again."
@@ -12972,8 +13317,26 @@ type AutoMergeEnded {
   by: PrincipalRef
   "The head the merge took in, the push moved the branch to, or the merge was refused or archived at; null otherwise."
   head: String
-  "The refusal, or why the holder could not merge; null otherwise."
+  "The refusal, why the holder could not merge, or why the merge queue ejected the branch; null otherwise."
   message: String
+  "The merge queue's candidate of the branch that landed or was ejected; null when the queue built none, such as for a conflict."
+  candidate: EndedCandidate
+  "The annotation main requires that failed on the candidate, for an ejection it caused; null otherwise."
+  annotation: String
+}
+
+"A merge queue's candidate whose test ended."
+type EndedCandidate {
+  number: Int!
+  "The candidate's merge commit."
+  commit: String!
+}
+
+"The merge queue's candidate that a run or an environment on its hidden branch is of. Cobranch keeps it after the hidden branch is gone."
+type CandidateRef {
+  number: Int!
+  "The name of the queued branch the candidate tests."
+  branch: String!
 }
 
 "Why a branch's auto-merge went off."
@@ -12992,6 +13355,8 @@ enum AutoMergeEndedReason {
   REFUSED
   "The branch was archived."
   ARCHIVED
+  "The merge queue took the branch out: an annotation main requires failed on its candidate, the candidate ran past the queue's timeout, or the branch conflicts with main."
+  EJECTED
 }
 
 "What a branch says of itself, as a pull request's description does: what it changes and why, in Markdown."
@@ -13067,6 +13432,8 @@ input MergeInput {
   head: String
   "How the merge moves its base; left out, FAST_FORWARD where the base requires linear history, which allows only that, and MERGE otherwise."
   method: MergeMethod
+  "Merges past main's merge queue, for a requester holding repo.bypass; while main requires the queue, a merge without it is refused (CONFLICT, merge.queue_required)."
+  skipQueue: Boolean
 }
 
 "How a merge moves its base."
@@ -13383,6 +13750,14 @@ type MergeRequirements {
   linearHistory: Boolean!
   "The reviews a merge needs of the incoming head; null when it requires none."
   reviews: ReviewRequirements
+  "Whether merges into main go through its merge queue, which main alone may require; null while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main."
+  mergeQueue: MergeQueueRequirement
+}
+
+"A merge queue that main requires."
+type MergeQueueRequirement {
+  "How long a candidate may take before the queue ejects its branch."
+  timeoutSeconds: Int!
 }
 
 "The reviews a merge needs of the incoming head: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each agent reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs."
@@ -13752,6 +14127,8 @@ type Environment {
   paused: Boolean!
   "Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing."
   dryRun: Boolean!
+  "The merge queue's candidate it delivers; null for any other environment."
+  candidate: CandidateRef
   "Its newest delivery; null before one."
   latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
@@ -14454,6 +14831,8 @@ type Run {
   rerunOf: Int
   "The job as it was declared when the run was queued."
   definition: Job!
+  "The merge queue's candidate it runs on; null for any other run."
+  candidate: CandidateRef
   "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, until its task is assigned, and to a visitor, who reads no agent's work."
   taskNumber: Int
   "How many ID tokens it was issued."
@@ -16767,6 +17146,8 @@ func (ec *executionContext) childFields_AutoMerge(ctx context.Context, field gra
 		return ec.fieldContext_AutoMerge_since(ctx, field)
 	case "version":
 		return ec.fieldContext_AutoMerge_version(ctx, field)
+	case "queue":
+		return ec.fieldContext_AutoMerge_queue(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AutoMerge", field.Name)
 }
@@ -16783,6 +17164,10 @@ func (ec *executionContext) childFields_AutoMergeEnded(ctx context.Context, fiel
 		return ec.fieldContext_AutoMergeEnded_head(ctx, field)
 	case "message":
 		return ec.fieldContext_AutoMergeEnded_message(ctx, field)
+	case "candidate":
+		return ec.fieldContext_AutoMergeEnded_candidate(ctx, field)
+	case "annotation":
+		return ec.fieldContext_AutoMergeEnded_annotation(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AutoMergeEnded", field.Name)
 }
@@ -16927,6 +17312,16 @@ func (ec *executionContext) childFields_BranchMerge(ctx context.Context, field g
 		return ec.fieldContext_BranchMerge_at(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type BranchMerge", field.Name)
+}
+
+func (ec *executionContext) childFields_CandidateRef(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "number":
+		return ec.fieldContext_CandidateRef_number(ctx, field)
+	case "branch":
+		return ec.fieldContext_CandidateRef_branch(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CandidateRef", field.Name)
 }
 
 func (ec *executionContext) childFields_ChatAnchor(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -17363,6 +17758,16 @@ func (ec *executionContext) childFields_Email(ctx context.Context, field graphql
 	return nil, fmt.Errorf("no field named %q was found under type Email", field.Name)
 }
 
+func (ec *executionContext) childFields_EndedCandidate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "number":
+		return ec.fieldContext_EndedCandidate_number(ctx, field)
+	case "commit":
+		return ec.fieldContext_EndedCandidate_commit(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type EndedCandidate", field.Name)
+}
+
 func (ec *executionContext) childFields_EntryCommit(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -17415,6 +17820,8 @@ func (ec *executionContext) childFields_Environment(ctx context.Context, field g
 		return ec.fieldContext_Environment_paused(ctx, field)
 	case "dryRun":
 		return ec.fieldContext_Environment_dryRun(ctx, field)
+	case "candidate":
+		return ec.fieldContext_Environment_candidate(ctx, field)
 	case "latestDelivery":
 		return ec.fieldContext_Environment_latestDelivery(ctx, field)
 	case "deliveries":
@@ -18021,6 +18428,24 @@ func (ec *executionContext) childFields_Member(ctx context.Context, field graphq
 	return nil, fmt.Errorf("no field named %q was found under type Member", field.Name)
 }
 
+func (ec *executionContext) childFields_MergeQueue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "branches":
+		return ec.fieldContext_MergeQueue_branches(ctx, field)
+	case "candidate":
+		return ec.fieldContext_MergeQueue_candidate(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MergeQueue", field.Name)
+}
+
+func (ec *executionContext) childFields_MergeQueueRequirement(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "timeoutSeconds":
+		return ec.fieldContext_MergeQueueRequirement_timeoutSeconds(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MergeQueueRequirement", field.Name)
+}
+
 func (ec *executionContext) childFields_MergeRequirements(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "annotations":
@@ -18029,6 +18454,8 @@ func (ec *executionContext) childFields_MergeRequirements(ctx context.Context, f
 		return ec.fieldContext_MergeRequirements_linearHistory(ctx, field)
 	case "reviews":
 		return ec.fieldContext_MergeRequirements_reviews(ctx, field)
+	case "mergeQueue":
+		return ec.fieldContext_MergeRequirements_mergeQueue(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MergeRequirements", field.Name)
 }
@@ -18799,6 +19226,72 @@ func (ec *executionContext) childFields_Push(ctx context.Context, field graphql.
 	return nil, fmt.Errorf("no field named %q was found under type Push", field.Name)
 }
 
+func (ec *executionContext) childFields_QueueCandidate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "number":
+		return ec.fieldContext_QueueCandidate_number(ctx, field)
+	case "branch":
+		return ec.fieldContext_QueueCandidate_branch(ctx, field)
+	case "queued":
+		return ec.fieldContext_QueueCandidate_queued(ctx, field)
+	case "head":
+		return ec.fieldContext_QueueCandidate_head(ctx, field)
+	case "commit":
+		return ec.fieldContext_QueueCandidate_commit(ctx, field)
+	case "base":
+		return ec.fieldContext_QueueCandidate_base(ctx, field)
+	case "since":
+		return ec.fieldContext_QueueCandidate_since(ctx, field)
+	case "timeoutAt":
+		return ec.fieldContext_QueueCandidate_timeoutAt(ctx, field)
+	case "annotations":
+		return ec.fieldContext_QueueCandidate_annotations(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type QueueCandidate", field.Name)
+}
+
+func (ec *executionContext) childFields_QueuePlace(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "position":
+		return ec.fieldContext_QueuePlace_position(ctx, field)
+	case "candidate":
+		return ec.fieldContext_QueuePlace_candidate(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type QueuePlace", field.Name)
+}
+
+func (ec *executionContext) childFields_QueuedBranch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_QueuedBranch_name(ctx, field)
+	case "head":
+		return ec.fieldContext_QueuedBranch_head(ctx, field)
+	case "holder":
+		return ec.fieldContext_QueuedBranch_holder(ctx, field)
+	case "queuedAt":
+		return ec.fieldContext_QueuedBranch_queuedAt(ctx, field)
+	case "position":
+		return ec.fieldContext_QueuedBranch_position(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type QueuedBranch", field.Name)
+}
+
+func (ec *executionContext) childFields_QueuedCandidate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "number":
+		return ec.fieldContext_QueuedCandidate_number(ctx, field)
+	case "branch":
+		return ec.fieldContext_QueuedCandidate_branch(ctx, field)
+	case "commit":
+		return ec.fieldContext_QueuedCandidate_commit(ctx, field)
+	case "base":
+		return ec.fieldContext_QueuedCandidate_base(ctx, field)
+	case "since":
+		return ec.fieldContext_QueuedCandidate_since(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type QueuedCandidate", field.Name)
+}
+
 func (ec *executionContext) childFields_RefUpdate(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "name":
@@ -18871,6 +19364,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_branches(ctx, field)
 	case "branch":
 		return ec.fieldContext_Repository_branch(ctx, field)
+	case "mergeQueue":
+		return ec.fieldContext_Repository_mergeQueue(ctx, field)
 	case "archivedBranches":
 		return ec.fieldContext_Repository_archivedBranches(ctx, field)
 	case "archivedBranch":
@@ -19163,6 +19658,8 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_rerunOf(ctx, field)
 	case "definition":
 		return ec.fieldContext_Run_definition(ctx, field)
+	case "candidate":
+		return ec.fieldContext_Run_candidate(ctx, field)
 	case "taskNumber":
 		return ec.fieldContext_Run_taskNumber(ctx, field)
 	case "idTokensIssued":
@@ -29693,6 +30190,38 @@ func (ec *executionContext) fieldContext_AutoMerge_version(_ context.Context, fi
 	return graphql.NewScalarFieldContext("AutoMerge", field, false, false, "Int")
 }
 
+func (ec *executionContext) _AutoMerge_queue(ctx context.Context, field graphql.CollectedField, obj *AutoMerge) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMerge_queue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Queue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *QueuePlace) graphql.Marshaler {
+			return ec.marshalOQueuePlace2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuePlace(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMerge_queue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AutoMerge",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_QueuePlace(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _AutoMergeEnded_reason(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -29814,6 +30343,61 @@ func (ec *executionContext) _AutoMergeEnded_message(ctx context.Context, field g
 	)
 }
 func (ec *executionContext) fieldContext_AutoMergeEnded_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AutoMergeEnded", field, false, false, "String")
+}
+
+func (ec *executionContext) _AutoMergeEnded_candidate(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMergeEnded_candidate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Candidate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *EndedCandidate) graphql.Marshaler {
+			return ec.marshalOEndedCandidate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEndedCandidate(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMergeEnded_candidate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AutoMergeEnded",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_EndedCandidate(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AutoMergeEnded_annotation(ctx context.Context, field graphql.CollectedField, obj *AutoMergeEnded) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AutoMergeEnded_annotation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Annotation, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AutoMergeEnded_annotation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AutoMergeEnded", field, false, false, "String")
 }
 
@@ -31109,6 +31693,52 @@ func (ec *executionContext) _BranchMerge_at(ctx context.Context, field graphql.C
 }
 func (ec *executionContext) fieldContext_BranchMerge_at(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("BranchMerge", field, false, false, "Time")
+}
+
+func (ec *executionContext) _CandidateRef_number(ctx context.Context, field graphql.CollectedField, obj *CandidateRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CandidateRef_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CandidateRef_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CandidateRef", field, false, false, "Int")
+}
+
+func (ec *executionContext) _CandidateRef_branch(ctx context.Context, field graphql.CollectedField, obj *CandidateRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CandidateRef_branch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Branch, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CandidateRef_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CandidateRef", field, false, false, "String")
 }
 
 func (ec *executionContext) _ChatAnchor_sha(ctx context.Context, field graphql.CollectedField, obj *ChatAnchor) (ret graphql.Marshaler) {
@@ -34785,6 +35415,52 @@ func (ec *executionContext) fieldContext_Email_verified(_ context.Context, field
 	return graphql.NewScalarFieldContext("Email", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _EndedCandidate_number(ctx context.Context, field graphql.CollectedField, obj *EndedCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EndedCandidate_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EndedCandidate_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EndedCandidate", field, false, false, "Int")
+}
+
+func (ec *executionContext) _EndedCandidate_commit(ctx context.Context, field graphql.CollectedField, obj *EndedCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EndedCandidate_commit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Commit, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_EndedCandidate_commit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EndedCandidate", field, false, false, "String")
+}
+
 func (ec *executionContext) _EntryCommit_name(ctx context.Context, field graphql.CollectedField, obj *EntryCommit) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -35334,6 +36010,38 @@ func (ec *executionContext) _Environment_dryRun(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_Environment_dryRun(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Environment", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Environment_candidate(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_candidate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Candidate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CandidateRef) graphql.Marshaler {
+			return ec.marshalOCandidateRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐCandidateRef(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_candidate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Environment",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CandidateRef(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Environment_latestDelivery(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
@@ -40258,6 +40966,93 @@ func (ec *executionContext) fieldContext_Member_roles(_ context.Context, field g
 	return fc, nil
 }
 
+func (ec *executionContext) _MergeQueue_branches(ctx context.Context, field graphql.CollectedField, obj *MergeQueue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MergeQueue_branches(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Branches, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*QueuedBranch) graphql.Marshaler {
+			return ec.marshalNQueuedBranch2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuedBranchᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MergeQueue_branches(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MergeQueue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_QueuedBranch(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MergeQueue_candidate(ctx context.Context, field graphql.CollectedField, obj *MergeQueue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MergeQueue_candidate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Candidate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *QueueCandidate) graphql.Marshaler {
+			return ec.marshalOQueueCandidate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueueCandidate(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MergeQueue_candidate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MergeQueue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_QueueCandidate(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MergeQueueRequirement_timeoutSeconds(ctx context.Context, field graphql.CollectedField, obj *MergeQueueRequirement) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MergeQueueRequirement_timeoutSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TimeoutSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MergeQueueRequirement_timeoutSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MergeQueueRequirement", field, false, false, "Int")
+}
+
 func (ec *executionContext) _MergeRequirements_annotations(ctx context.Context, field graphql.CollectedField, obj *MergeRequirements) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40331,6 +41126,38 @@ func (ec *executionContext) fieldContext_MergeRequirements_reviews(_ context.Con
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ReviewRequirements(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MergeRequirements_mergeQueue(ctx context.Context, field graphql.CollectedField, obj *MergeRequirements) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MergeRequirements_mergeQueue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MergeQueue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *MergeQueueRequirement) graphql.Marshaler {
+			return ec.marshalOMergeQueueRequirement2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeQueueRequirement(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MergeRequirements_mergeQueue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MergeRequirements",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MergeQueueRequirement(ctx, field)
 		},
 	}
 	return fc, nil
@@ -53423,6 +54250,516 @@ func (ec *executionContext) fieldContext_Query___schema(_ context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _QueueCandidate_number(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "Int")
+}
+
+func (ec *executionContext) _QueueCandidate_branch(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_branch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Branch, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueueCandidate_queued(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_queued(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Queued, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_queued(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueueCandidate_head(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_head(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Head, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_head(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueueCandidate_commit(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_commit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Commit, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_commit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueueCandidate_base(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_base(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Base, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_base(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueueCandidate_since(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_since(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Since, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_since(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "Time")
+}
+
+func (ec *executionContext) _QueueCandidate_timeoutAt(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_timeoutAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TimeoutAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_timeoutAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueueCandidate", field, false, false, "Time")
+}
+
+func (ec *executionContext) _QueueCandidate_annotations(ctx context.Context, field graphql.CollectedField, obj *QueueCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueueCandidate_annotations(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Annotations, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Annotation) graphql.Marshaler {
+			return ec.marshalNAnnotation2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAnnotationᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueueCandidate_annotations(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "QueueCandidate",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Annotation(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _QueuePlace_position(ctx context.Context, field graphql.CollectedField, obj *QueuePlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuePlace_position(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Position, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuePlace_position(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuePlace", field, false, false, "Int")
+}
+
+func (ec *executionContext) _QueuePlace_candidate(ctx context.Context, field graphql.CollectedField, obj *QueuePlace) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuePlace_candidate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Candidate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *QueuedCandidate) graphql.Marshaler {
+			return ec.marshalOQueuedCandidate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuedCandidate(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_QueuePlace_candidate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "QueuePlace",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_QueuedCandidate(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _QueuedBranch_name(ctx context.Context, field graphql.CollectedField, obj *QueuedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedBranch_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedBranch_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedBranch", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueuedBranch_head(ctx context.Context, field graphql.CollectedField, obj *QueuedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedBranch_head(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Head, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedBranch_head(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedBranch", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueuedBranch_holder(ctx context.Context, field graphql.CollectedField, obj *QueuedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedBranch_holder(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Holder, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PrincipalRef) graphql.Marshaler {
+			return ec.marshalNPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPrincipalRef(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedBranch_holder(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "QueuedBranch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PrincipalRef(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _QueuedBranch_queuedAt(ctx context.Context, field graphql.CollectedField, obj *QueuedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedBranch_queuedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.QueuedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedBranch_queuedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedBranch", field, false, false, "Time")
+}
+
+func (ec *executionContext) _QueuedBranch_position(ctx context.Context, field graphql.CollectedField, obj *QueuedBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedBranch_position(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Position, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedBranch_position(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedBranch", field, false, false, "Int")
+}
+
+func (ec *executionContext) _QueuedCandidate_number(ctx context.Context, field graphql.CollectedField, obj *QueuedCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedCandidate_number(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Number, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedCandidate_number(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedCandidate", field, false, false, "Int")
+}
+
+func (ec *executionContext) _QueuedCandidate_branch(ctx context.Context, field graphql.CollectedField, obj *QueuedCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedCandidate_branch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Branch, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedCandidate_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueuedCandidate_commit(ctx context.Context, field graphql.CollectedField, obj *QueuedCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedCandidate_commit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Commit, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedCandidate_commit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueuedCandidate_base(ctx context.Context, field graphql.CollectedField, obj *QueuedCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedCandidate_base(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Base, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedCandidate_base(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedCandidate", field, false, false, "String")
+}
+
+func (ec *executionContext) _QueuedCandidate_since(ctx context.Context, field graphql.CollectedField, obj *QueuedCandidate) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QueuedCandidate_since(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Since, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QueuedCandidate_since(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QueuedCandidate", field, false, false, "Time")
+}
+
 func (ec *executionContext) _RefUpdate_name(ctx context.Context, field graphql.CollectedField, obj *RefUpdate) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -54125,6 +55462,38 @@ func (ec *executionContext) fieldContext_Repository_branch(ctx context.Context, 
 	if fc.Args, err = ec.field_Repository_branch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_mergeQueue(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_mergeQueue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Repository().MergeQueue(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *MergeQueue) graphql.Marshaler {
+			return ec.marshalNMergeQueue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeQueue(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_mergeQueue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MergeQueue(ctx, field)
+		},
 	}
 	return fc, nil
 }
@@ -57545,6 +58914,38 @@ func (ec *executionContext) fieldContext_Run_definition(_ context.Context, field
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Job(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Run_candidate(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_candidate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Candidate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CandidateRef) graphql.Marshaler {
+			return ec.marshalOCandidateRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐCandidateRef(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_candidate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Run",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CandidateRef(ctx, field)
 		},
 	}
 	return fc, nil
@@ -64814,7 +66215,7 @@ func (ec *executionContext) unmarshalInputMergeInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"head", "method"}
+	fieldsInOrder := [...]string{"head", "method", "skipQueue"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -64835,6 +66236,13 @@ func (ec *executionContext) unmarshalInputMergeInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.Method = data
+		case "skipQueue":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("skipQueue"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SkipQueue = data
 		}
 	}
 	return it, nil
@@ -68159,6 +69567,11 @@ func (ec *executionContext) _AutoMerge(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "queue":
+			out.Values[i] = ec._AutoMerge_queue(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -68209,6 +69622,16 @@ func (ec *executionContext) _AutoMergeEnded(ctx context.Context, sel ast.Selecti
 			}
 		case "message":
 			out.Values[i] = ec._AutoMergeEnded_message(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "candidate":
+			out.Values[i] = ec._AutoMergeEnded_candidate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "annotation":
+			out.Values[i] = ec._AutoMergeEnded_annotation(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -68658,6 +70081,44 @@ func (ec *executionContext) _BranchMerge(ctx context.Context, sel ast.SelectionS
 			}
 		case "at":
 			out.Values[i] = ec._BranchMerge_at(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var candidateRefImplementors = []string{"CandidateRef"}
+
+func (ec *executionContext) _CandidateRef(ctx context.Context, sel ast.SelectionSet, obj *CandidateRef) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, candidateRefImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CandidateRef")
+		case "number":
+			out.Values[i] = ec._CandidateRef_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branch":
+			out.Values[i] = ec._CandidateRef_branch(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -70062,6 +71523,44 @@ func (ec *executionContext) _Email(ctx context.Context, sel ast.SelectionSet, ob
 	return out
 }
 
+var endedCandidateImplementors = []string{"EndedCandidate"}
+
+func (ec *executionContext) _EndedCandidate(ctx context.Context, sel ast.SelectionSet, obj *EndedCandidate) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, endedCandidateImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("EndedCandidate")
+		case "number":
+			out.Values[i] = ec._EndedCandidate_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "commit":
+			out.Values[i] = ec._EndedCandidate_commit(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var entryCommitImplementors = []string{"EntryCommit"}
 
 func (ec *executionContext) _EntryCommit(ctx context.Context, sel ast.SelectionSet, obj *EntryCommit) graphql.Marshaler {
@@ -70211,6 +71710,11 @@ func (ec *executionContext) _Environment(ctx context.Context, sel ast.SelectionS
 		case "dryRun":
 			out.Values[i] = ec._Environment_dryRun(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "candidate":
+			out.Values[i] = ec._Environment_candidate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "latestDelivery":
@@ -72168,6 +73672,77 @@ func (ec *executionContext) _Member(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var mergeQueueImplementors = []string{"MergeQueue"}
+
+func (ec *executionContext) _MergeQueue(ctx context.Context, sel ast.SelectionSet, obj *MergeQueue) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mergeQueueImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MergeQueue")
+		case "branches":
+			out.Values[i] = ec._MergeQueue_branches(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "candidate":
+			out.Values[i] = ec._MergeQueue_candidate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mergeQueueRequirementImplementors = []string{"MergeQueueRequirement"}
+
+func (ec *executionContext) _MergeQueueRequirement(ctx context.Context, sel ast.SelectionSet, obj *MergeQueueRequirement) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mergeQueueRequirementImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MergeQueueRequirement")
+		case "timeoutSeconds":
+			out.Values[i] = ec._MergeQueueRequirement_timeoutSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mergeRequirementsImplementors = []string{"MergeRequirements"}
 
 func (ec *executionContext) _MergeRequirements(ctx context.Context, sel ast.SelectionSet, obj *MergeRequirements) graphql.Marshaler {
@@ -72191,6 +73766,11 @@ func (ec *executionContext) _MergeRequirements(ctx context.Context, sel ast.Sele
 			}
 		case "reviews":
 			out.Values[i] = ec._MergeRequirements_reviews(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "mergeQueue":
+			out.Values[i] = ec._MergeRequirements_mergeQueue(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -75644,6 +77224,223 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 	return out
 }
 
+var queueCandidateImplementors = []string{"QueueCandidate"}
+
+func (ec *executionContext) _QueueCandidate(ctx context.Context, sel ast.SelectionSet, obj *QueueCandidate) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, queueCandidateImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("QueueCandidate")
+		case "number":
+			out.Values[i] = ec._QueueCandidate_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branch":
+			out.Values[i] = ec._QueueCandidate_branch(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "queued":
+			out.Values[i] = ec._QueueCandidate_queued(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "head":
+			out.Values[i] = ec._QueueCandidate_head(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "commit":
+			out.Values[i] = ec._QueueCandidate_commit(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "base":
+			out.Values[i] = ec._QueueCandidate_base(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "since":
+			out.Values[i] = ec._QueueCandidate_since(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "timeoutAt":
+			out.Values[i] = ec._QueueCandidate_timeoutAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "annotations":
+			out.Values[i] = ec._QueueCandidate_annotations(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var queuePlaceImplementors = []string{"QueuePlace"}
+
+func (ec *executionContext) _QueuePlace(ctx context.Context, sel ast.SelectionSet, obj *QueuePlace) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, queuePlaceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("QueuePlace")
+		case "position":
+			out.Values[i] = ec._QueuePlace_position(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "candidate":
+			out.Values[i] = ec._QueuePlace_candidate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var queuedBranchImplementors = []string{"QueuedBranch"}
+
+func (ec *executionContext) _QueuedBranch(ctx context.Context, sel ast.SelectionSet, obj *QueuedBranch) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, queuedBranchImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("QueuedBranch")
+		case "name":
+			out.Values[i] = ec._QueuedBranch_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "head":
+			out.Values[i] = ec._QueuedBranch_head(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "holder":
+			out.Values[i] = ec._QueuedBranch_holder(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "queuedAt":
+			out.Values[i] = ec._QueuedBranch_queuedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "position":
+			out.Values[i] = ec._QueuedBranch_position(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var queuedCandidateImplementors = []string{"QueuedCandidate"}
+
+func (ec *executionContext) _QueuedCandidate(ctx context.Context, sel ast.SelectionSet, obj *QueuedCandidate) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, queuedCandidateImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("QueuedCandidate")
+		case "number":
+			out.Values[i] = ec._QueuedCandidate_number(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branch":
+			out.Values[i] = ec._QueuedCandidate_branch(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "commit":
+			out.Values[i] = ec._QueuedCandidate_commit(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "base":
+			out.Values[i] = ec._QueuedCandidate_base(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "since":
+			out.Values[i] = ec._QueuedCandidate_since(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var refUpdateImplementors = []string{"RefUpdate"}
 
 func (ec *executionContext) _RefUpdate(ctx context.Context, sel ast.SelectionSet, obj *RefUpdate) graphql.Marshaler {
@@ -75875,6 +77672,12 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_branch(ctx, field, obj)
+				})
+		case "mergeQueue":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_mergeQueue(ctx, field, obj)
 				})
 		case "archivedBranches":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -76786,6 +78589,11 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 		case "definition":
 			out.Values[i] = ec._Run_definition(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "candidate":
+			out.Values[i] = ec._Run_candidate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "taskNumber":
@@ -80705,6 +82513,14 @@ func (ec *executionContext) marshalNMember2ᚖcobranchᚗdevᚋinternalᚋadapte
 	return ec._Member(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMergeQueue2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeQueue(ctx context.Context, sel ast.SelectionSet, v *MergeQueue) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MergeQueue!")
+		return graphql.Null
+	}
+	return ec._MergeQueue(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNMergeResult2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeResult(ctx context.Context, sel ast.SelectionSet, v *MergeResult) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "MergeResult!")
@@ -81441,6 +83257,30 @@ func (ec *executionContext) marshalNPublicationFindingObject2cobranchᚗdevᚋin
 func (ec *executionContext) unmarshalNPublicationFindingPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingPatch(ctx context.Context, v any) (PublicationFindingPatch, error) {
 	res, err := ec.unmarshalInputPublicationFindingPatch(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNQueuedBranch2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuedBranchᚄ(ctx context.Context, sel ast.SelectionSet, v []*QueuedBranch) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNQueuedBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuedBranch(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNQueuedBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuedBranch(ctx context.Context, sel ast.SelectionSet, v *QueuedBranch) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "QueuedBranch!")
+		return graphql.Null
+	}
+	return ec._QueuedBranch(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNRefUpdate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRefUpdate(ctx context.Context, sel ast.SelectionSet, v *RefUpdate) graphql.Marshaler {
@@ -82986,6 +84826,13 @@ func (ec *executionContext) marshalOBranchStatus2ᚖcobranchᚗdevᚋinternalᚋ
 	return v
 }
 
+func (ec *executionContext) marshalOCandidateRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐCandidateRef(ctx context.Context, sel ast.SelectionSet, v *CandidateRef) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._CandidateRef(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalOChatAnchor2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐChatAnchor(ctx context.Context, sel ast.SelectionSet, v *ChatAnchor) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -83140,6 +84987,13 @@ func (ec *executionContext) marshalODiffCounts2ᚖcobranchᚗdevᚋinternalᚋad
 		return graphql.Null
 	}
 	return ec._DiffCounts(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOEndedCandidate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEndedCandidate(ctx context.Context, sel ast.SelectionSet, v *EndedCandidate) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._EndedCandidate(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOEnvironment2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironment(ctx context.Context, sel ast.SelectionSet, v *Environment) graphql.Marshaler {
@@ -83451,6 +85305,13 @@ func (ec *executionContext) marshalOMergeMethod2ᚖcobranchᚗdevᚋinternalᚋa
 	return v
 }
 
+func (ec *executionContext) marshalOMergeQueueRequirement2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeQueueRequirement(ctx context.Context, sel ast.SelectionSet, v *MergeQueueRequirement) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._MergeQueueRequirement(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalOMergeRequirements2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMergeRequirements(ctx context.Context, sel ast.SelectionSet, v *MergeRequirements) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -83646,6 +85507,27 @@ func (ec *executionContext) marshalOPush2ᚖcobranchᚗdevᚋinternalᚋadapters
 		return graphql.Null
 	}
 	return ec._Push(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOQueueCandidate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueueCandidate(ctx context.Context, sel ast.SelectionSet, v *QueueCandidate) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._QueueCandidate(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOQueuePlace2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuePlace(ctx context.Context, sel ast.SelectionSet, v *QueuePlace) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._QueuePlace(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOQueuedCandidate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐQueuedCandidate(ctx context.Context, sel ast.SelectionSet, v *QueuedCandidate) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._QueuedCandidate(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalORefUpdate2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRefUpdateᚄ(ctx context.Context, sel ast.SelectionSet, v []*RefUpdate) graphql.Marshaler {

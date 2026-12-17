@@ -1,36 +1,37 @@
--- LiveBranches lists a repository's live branches, by name: what people browse of its code, as pushes recorded it,
+-- LiveBranches lists a repository's live branches, by name, but the hidden ones under cobranch/: what people browse
+-- of its code, as pushes recorded it,
 -- each with its status as a request to merge into its base, the last merge recorded of it, what a merge into it needs,
 -- when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The latest review task of each
 -- agent reviewing its head is ReviewTasksAt's, which a visitor doesn't read.
 -- name: LiveBranches :many
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = $1 AND b.archived_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 ORDER BY b.name;
 
 -- name: LiveBranch :one
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL;
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/');
 
 -- OpenBranchesIn lists, latest moved first, at most lim of the live branches of the repositories of ids that stand
 -- Blocked, Ready or Processing as requests to merge into main, each as LiveBranches reads it, with its repository's
 -- slug: what may need someone across an organization.
 -- name: OpenBranchesIn :many
 SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -38,7 +39,7 @@ FROM branches b JOIN repositories rp ON rp.id = b.repo_id
 LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main'
+WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/')
   AND (b.status IS NULL OR b.status IN ('blocked', 'ready', 'processing'))
 ORDER BY b.updated_at DESC, b.id
 LIMIT @lim;

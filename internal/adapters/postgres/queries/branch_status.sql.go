@@ -270,14 +270,15 @@ func (q *Queries) LockLiveBranches(ctx context.Context, repoID uuid.UUID) error 
 }
 
 const mergeRequirementsOf = `-- name: MergeRequirementsOf :one
-SELECT annotations, linear_history, approvals, reviewers FROM merge_requirements WHERE repo_id = $1 AND branch = $2
+SELECT annotations, linear_history, approvals, reviewers, merge_queue_timeout_seconds FROM merge_requirements WHERE repo_id = $1 AND branch = $2
 `
 
 type MergeRequirementsOfRow struct {
-	Annotations   []string
-	LinearHistory bool
-	Approvals     *int32
-	Reviewers     []string
+	Annotations              []string
+	LinearHistory            bool
+	Approvals                *int32
+	Reviewers                []string
+	MergeQueueTimeoutSeconds *int32
 }
 
 // MergeRequirementsOf finds what a merge into a repository's branch needs: none when /cobranch.yaml names no such
@@ -290,6 +291,7 @@ func (q *Queries) MergeRequirementsOf(ctx context.Context, repoID uuid.UUID, bra
 		&i.LinearHistory,
 		&i.Approvals,
 		&i.Reviewers,
+		&i.MergeQueueTimeoutSeconds,
 	)
 	return i, err
 }

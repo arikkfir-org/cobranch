@@ -255,6 +255,7 @@ func (e ArtifactReach) Valid() bool {
 // Defines values for AutoMergeEndedReason.
 const (
 	AutoMergeEndedReasonArchived          AutoMergeEndedReason = "archived"
+	AutoMergeEndedReasonEjected           AutoMergeEndedReason = "ejected"
 	AutoMergeEndedReasonHolderCannotMerge AutoMergeEndedReason = "holder_cannot_merge"
 	AutoMergeEndedReasonMerged            AutoMergeEndedReason = "merged"
 	AutoMergeEndedReasonMergedByHand      AutoMergeEndedReason = "merged_by_hand"
@@ -267,6 +268,8 @@ const (
 func (e AutoMergeEndedReason) Valid() bool {
 	switch e {
 	case AutoMergeEndedReasonArchived:
+		return true
+	case AutoMergeEndedReasonEjected:
 		return true
 	case AutoMergeEndedReasonHolderCannotMerge:
 		return true
@@ -1087,6 +1090,9 @@ type AutoMerge struct {
 	// Method How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
 	Method *MergeMethod `json:"method,omitempty"`
 
+	// Queue A branch's place in its base's merge queue, while the base requires one and the branch stands Ready; left out otherwise.
+	Queue *QueuePlace `json:"queue,omitempty"`
+
 	// Since When its holder turned it on, or took it over.
 	Since time.Time `json:"since"`
 
@@ -1096,22 +1102,27 @@ type AutoMerge struct {
 
 // AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
 type AutoMergeEnded struct {
-	At time.Time `json:"at"`
+	// Annotation The annotation main requires that failed on the candidate, for an ejection it caused; left out otherwise.
+	Annotation *string   `json:"annotation,omitempty"`
+	At         time.Time `json:"at"`
 
 	// By Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	By *Principal `json:"by,omitempty"`
 
+	// Candidate The merge queue's candidate of the branch that landed or was ejected; left out when the queue built none, such as for a conflict.
+	Candidate *EndedCandidate `json:"candidate,omitempty"`
+
 	// Head The head the merge took in, the push moved the branch to, or the merge was refused or archived at.
 	Head *string `json:"head,omitempty"`
 
-	// Message The refusal, or why the holder could not merge; left out otherwise.
+	// Message The refusal, why the holder could not merge, or why the merge queue ejected the branch; left out otherwise.
 	Message *string `json:"message,omitempty"`
 
-	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
+	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
 	Reason AutoMergeEndedReason `json:"reason"`
 }
 
-// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
+// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
 type AutoMergeEndedReason string
 
 // Branch One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.
@@ -1505,6 +1516,13 @@ type DiffLine struct {
 // DiffLineKind defines model for DiffLine.Kind.
 type DiffLineKind string
 
+// EndedCandidate The merge queue's candidate of the branch that landed or was ejected; left out when the queue built none, such as for a conflict.
+type EndedCandidate struct {
+	// Commit The candidate's merge commit.
+	Commit string `json:"commit"`
+	Number int64  `json:"number"`
+}
+
 // File A file or a symlink at a commit, and its text when it isn't binary.
 type File struct {
 	// Binary Whether it is binary, as Git judges a file (a NUL in its first 8000 bytes), or not UTF-8.
@@ -1647,6 +1665,12 @@ type Member struct {
 // MergeMethod How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
 type MergeMethod string
 
+// MergeQueueRequirement Whether merges into main go through its merge queue, which main alone may require; left out while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main.
+type MergeQueueRequirement struct {
+	// TimeoutSeconds How long a candidate may take before the queue ejects its branch.
+	TimeoutSeconds int `json:"timeoutSeconds"`
+}
+
 // MergeRequirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
 type MergeRequirements struct {
 	// Annotations The annotations the incoming head must carry, Successful.
@@ -1654,6 +1678,9 @@ type MergeRequirements struct {
 
 	// LinearHistory Whether no merge commit may come in.
 	LinearHistory bool `json:"linearHistory"`
+
+	// MergeQueue Whether merges into main go through its merge queue, which main alone may require; left out while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main.
+	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`
 
 	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
@@ -1799,6 +1826,33 @@ type Push struct {
 
 // PushTransport How the push came; api for a merge or a branch deletion asked of Cobranch.
 type PushTransport string
+
+// QueuePlace A branch's place in its base's merge queue, while the base requires one and the branch stands Ready; left out otherwise.
+type QueuePlace struct {
+	// Candidate The candidate the merge queue tests of its first branch; left out of every other branch, and until it is built.
+	Candidate *QueuedCandidate `json:"candidate,omitempty"`
+
+	// Position Its place in the queue, from 1.
+	Position int `json:"position"`
+}
+
+// QueuedCandidate The candidate the merge queue tests of its first branch; left out of every other branch, and until it is built.
+type QueuedCandidate struct {
+	// Base The tip of main that the candidate merges the branch into.
+	Base string `json:"base"`
+
+	// Branch The hidden branch the candidate is on, such as cobranch/queue/17.
+	Branch string `json:"branch"`
+
+	// Commit The candidate's merge commit.
+	Commit string `json:"commit"`
+
+	// Number Counts the repository's candidates from 1.
+	Number int64 `json:"number"`
+
+	// Since When it was built.
+	Since time.Time `json:"since"`
+}
 
 // Repository One of an organization's Git repositories, with what the viewer may do there. Every repository opens on main, its default branch, which nobody changes.
 type Repository struct {

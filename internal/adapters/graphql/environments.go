@@ -28,6 +28,9 @@ func environment(repositoryID string, e code.Environment) *Environment {
 		}
 		return render
 	})
+	if c := e.Candidate; c != nil {
+		out.Candidate = &CandidateRef{Number: int(c.Number), Branch: c.Branch}
+	}
 	if e.Latest != nil {
 		out.LatestDelivery = delivery(*e.Latest)
 	}

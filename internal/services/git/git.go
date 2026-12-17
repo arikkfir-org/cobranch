@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -165,6 +166,84 @@ type Push struct {
 	// ArchiveCause is why the branches whose refs the push removes are archived, for a push Cobranch makes by a
 	// repository's policy; empty for every other push, whose transport tells (ArchiveCauseOf).
 	ArchiveCause ArchiveCause
+	// Queue is what the push does for the repository's merge queue, for a push the queue makes; nil for every other
+	// push.
+	Queue *QueuePush
+}
+
+// QueueStep is what a push of the merge queue's does with a candidate
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md).
+type QueueStep string
+
+// The steps of a merge queue's push.
+const (
+	// QueueBuild creates the candidate's hidden branch.
+	QueueBuild QueueStep = "build"
+	// QueueLand moves the default branch to the candidate and deletes the candidate's hidden branch. A candidate with
+	// the same files as the branch's head lands with no hidden branch: its Number is 0.
+	QueueLand QueueStep = "land"
+	// QueueEnd deletes the candidate's hidden branch: the candidate is dropped or ejected.
+	QueueEnd QueueStep = "end"
+)
+
+// QueueOutcome is how a candidate's test ended.
+type QueueOutcome string
+
+// How a candidate's test ends.
+const (
+	// QueueLanded is a candidate that the default branch moved to.
+	QueueLanded QueueOutcome = "landed"
+	// QueueEjected is a candidate whose branch left the queue: auto-merge went off, saying why.
+	QueueEjected QueueOutcome = "ejected"
+	// QueueDropped is a candidate that no longer holds the default branch's tip or the branch's head. The branch
+	// keeps its auto-merge.
+	QueueDropped QueueOutcome = "dropped"
+)
+
+// QueuePush is what a push of the merge queue's does: one step with one candidate of the queued branch Branch.
+type QueuePush struct {
+	Step QueueStep
+	// Number is the candidate's number in its repository; 0 for a candidate that lands with no hidden branch.
+	Number int64
+	// Branch is the queued branch, at Head. Base is the default branch's tip that the candidate holds. Commit is the
+	// candidate.
+	Branch string
+	Head   string
+	Base   string
+	Commit string
+	// Timeout is how long a candidate that QueueBuild makes may take.
+	Timeout time.Duration
+	// Outcome is how QueueEnd ends the candidate. An ejection turns the branch's auto-merge off with Message, naming
+	// Annotation, the required annotation that failed, if one did; a holder who may merge no more turns it off too,
+	// as HolderGone, with Message.
+	Outcome    QueueOutcome
+	Message    string
+	Annotation string
+	HolderGone bool
+}
+
+// HiddenPrefix starts the names of the branches only Cobranch writes, such as a merge queue's candidates. Branch
+// lists, statuses, archiving and remote mirrors skip them.
+const HiddenPrefix = "cobranch/"
+
+// Hidden reports whether the branch of name is one only Cobranch writes, such as a merge queue's candidate.
+func Hidden(name string) bool {
+	return strings.HasPrefix(name, HiddenPrefix)
+}
+
+// CandidateBranch is the name of the hidden branch that holds the merge queue's candidate of number.
+func CandidateBranch(number int64) string {
+	return HiddenPrefix + "queue/" + strconv.FormatInt(number, 10)
+}
+
+// CandidateNumber reads the number of the candidate the hidden branch of name holds: false for any other branch.
+func CandidateNumber(name string) (int64, bool) {
+	digits, ok := strings.CutPrefix(name, HiddenPrefix+"queue/")
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(digits, 10, 64)
+	return n, err == nil && n > 0 && strconv.FormatInt(n, 10) == digits
 }
 
 // TipSettings is the SettingsFile at a branch's tip: its object's name and what it says, as JSON, or why it doesn't
@@ -197,7 +276,9 @@ func (p Push) Merges() []Head {
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding archived
 // work"). A move of a branch to a commit brings it the push's commits that it reaches through their parents. A commit
 // several moves reach came with the default branch, when that is one of them, since a branch moved with it can't
-// change it any more; otherwise with the first of them the push makes. A commit only a tag reaches is absent.
+// change it any more; otherwise with the first of them the push makes. A commit only a tag or a hidden branch reaches
+// is absent: Cobranch deletes a hidden branch once it is done with it, and the push that lands a merge queue's candidate
+// brings its commit to the default branch.
 func (p Push) CommitBranches() map[string]string {
 	commits := make(map[string]Commit, len(p.Commits))
 	for _, c := range p.Commits {
@@ -205,7 +286,7 @@ func (p Push) CommitBranches() map[string]string {
 	}
 	moves := make([]RefUpdate, 0, len(p.Updates))
 	for _, u := range p.Updates {
-		if _, ok := Branch(u.Name); ok && u.New != ZeroSHA {
+		if name, ok := Branch(u.Name); ok && u.New != ZeroSHA && !Hidden(name) {
 			moves = append(moves, u)
 		}
 	}
@@ -260,7 +341,24 @@ type Requirements struct {
 	Annotations   []string
 	LinearHistory bool
 	Reviews       *ReviewRequirements
+	// MergeQueue is the merge queue the default branch requires; nil while it requires none.
+	MergeQueue *MergeQueue
 }
+
+// MergeQueue is the merge queue that the default branch requires: branches merge into it only through the queue, which
+// tests each with the branch's newest tip merged in, one at a time
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md). Timeout is how long a
+// candidate may take.
+type MergeQueue struct {
+	Timeout time.Duration
+}
+
+// The merge queue's timeouts: its default, and the shortest and longest it takes.
+const (
+	DefaultQueueTimeout = time.Hour
+	MinQueueTimeout     = time.Minute
+	MaxQueueTimeout     = 24 * time.Hour
+)
 
 // ReviewRequirements are the reviews a merge into a branch needs of the incoming head: at least Approvals latest
 // reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review
@@ -368,10 +466,25 @@ var ErrNotFound = errors.New("not found")
 // cobranch/, which only Cobranch writes, each ref once, and never the default branch's deletion, which would archive
 // the branch every other merges into. One refused ref refuses the whole push.
 func Refusal(updates []RefUpdate) string {
+	return refusal(updates, "")
+}
+
+// Refusal returns why Cobranch refuses the push, or "" when it accepts it, as the package's Refusal does. A push of the
+// merge queue's may also write its own candidate's hidden branch.
+func (p Push) Refusal() string {
+	own := ""
+	if p.Queue != nil && p.Queue.Number > 0 {
+		own = "refs/heads/" + CandidateBranch(p.Queue.Number)
+	}
+	return refusal(p.Updates, own)
+}
+
+// refusal returns why Cobranch refuses updates, or "" when it accepts them, allowing own under cobranch/ when it is set.
+func refusal(updates []RefUpdate, own string) string {
 	seen := map[string]bool{}
 	for _, u := range updates {
 		switch {
-		case strings.HasPrefix(u.Name, "refs/heads/cobranch/") || strings.HasPrefix(u.Name, "refs/tags/cobranch/"):
+		case u.Name != own && (strings.HasPrefix(u.Name, "refs/heads/cobranch/") || strings.HasPrefix(u.Name, "refs/tags/cobranch/")):
 			return messageReserved
 		case !strings.HasPrefix(u.Name, "refs/heads/") && !strings.HasPrefix(u.Name, "refs/tags/"):
 			return "Cobranch keeps branches and tags only: " + u.Name + " refused"

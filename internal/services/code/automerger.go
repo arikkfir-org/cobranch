@@ -125,11 +125,11 @@ func (a *AutoMerger) merge(ctx context.Context, m QueuedMerge) error {
 	if b.Head != m.Head || b.Status != StatusReady {
 		return a.drop(ctx, m)
 	}
-	linear, err := linearHistory(ctx, a.store, m.RepoID, b)
+	base, err := baseRequirements(ctx, a.store, m.RepoID, b)
 	if err != nil {
 		return err
 	}
-	req, err := mergeRequest(b, MergeInput{Head: m.Head, Method: m.Method}, linear, false)
+	req, err := mergeRequest(b, MergeInput{Head: m.Head, Method: m.Method}, base.LinearHistory, false)
 	if err != nil {
 		return a.settle(ctx, m, err)
 	}

@@ -100,6 +100,52 @@ func (a *autoMerges) Requeue(context.Context) (int, error) {
 	return 0, nil
 }
 
+// mergeQueues is merge queues whose steps wait to be taken, which counts the steps taken, failing the first with err.
+type mergeQueues struct {
+	mu             sync.Mutex
+	waiting, taken int
+	err            error
+}
+
+func (q *mergeQueues) Next(context.Context) (bool, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.waiting == 0 {
+		return false, nil
+	}
+	q.waiting--
+	q.taken++
+	if q.taken == 1 && q.err != nil {
+		return true, q.err
+	}
+	return true, nil
+}
+
+// add has n more steps wait.
+func (q *mergeQueues) add(n int) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.waiting += n
+}
+
+// waitFor waits until q took taken steps, for at most five seconds.
+func (q *mergeQueues) waitFor(t *testing.T, taken int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		q.mu.Lock()
+		got := q.taken
+		q.mu.Unlock()
+		if got == taken {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("took %d steps of the merge queues, want %d", got, taken)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // counts are the merges made and the sweeps made so far.
 func (a *autoMerges) counts() (int, int) {
 	a.mu.Lock()
@@ -119,17 +165,21 @@ func (a *autoMerges) queue(n int) {
 func TestRunAutoMerges(t *testing.T) {
 	t.Parallel()
 	m := &autoMerges{queued: 2, err: errors.New("disk full")}
+	queues := &mergeQueues{waiting: 2, err: errors.New("disk full")}
 	wake := make(chan struct{})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() {
-		gitserver.RunAutoMerges(ctx, m, wake, time.Hour)
+		gitserver.RunAutoMerges(ctx, m, queues, wake, time.Hour)
 		close(done)
 	}()
 	waitFor(t, m, 2, 1)
+	queues.waitFor(t, 2)
 	m.queue(3)
+	queues.add(1)
 	wake <- struct{}{}
 	waitFor(t, m, 5, 1)
+	queues.waitFor(t, 3)
 	cancel()
 	select {
 	case <-done:

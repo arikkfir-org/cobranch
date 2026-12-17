@@ -118,6 +118,17 @@ func (q *Queries) CrowdedRepositories(ctx context.Context, threshold int64) ([]u
 	return items, nil
 }
 
+const deleteHiddenBranch = `-- name: DeleteHiddenBranch :exec
+DELETE FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL AND starts_with(name, 'cobranch/')
+`
+
+// DeleteHiddenBranch deletes the live hidden branch of a name, such as a merge queue's candidate, whose ref a push
+// removed: Cobranch keeps no archive of it.
+func (q *Queries) DeleteHiddenBranch(ctx context.Context, repoID uuid.UUID, name string) error {
+	_, err := q.db.Exec(ctx, deleteHiddenBranch, repoID, name)
+	return err
+}
+
 const deleteRef = `-- name: DeleteRef :exec
 DELETE FROM refs WHERE repo_id = $1 AND name = $2
 `

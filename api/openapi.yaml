@@ -7298,6 +7298,43 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/merge-queue:
+    get:
+      operationId: getMergeQueue
+      x-visitor: true
+      summary: >-
+        The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate
+        under test, with the annotations on it; takes repo.read. It is empty while main requires no merge queue, and to
+        a visitor, who reads no auto-merge. With If-None-Match and wait, it waits up to wait seconds for the queue to
+        change before it answers 304, so a client follows the queue by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The merge queue.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MergeQueue"
+        "304":
+          description: The merge queue is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/branches/{branch}:
     get:
       operationId: getBranch
@@ -8451,8 +8488,9 @@ paths:
         and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved
         from, or a branch or a main that moved while Cobranch built the merge, answers 409 branch.moved; a branch with
         nothing to merge, one that isn't ready, a fast-forward of one behind main, a merge commit of one that conflicts
-        with main and a push the merge requirements refuse answer 409 with codes of their own. It builds the merge on
-        the Git server: an installation without one answers 503.
+        with main and a push the merge requirements refuse answer 409 with codes of their own. While main requires the
+        merge queue, a merge answers 409 merge.queue_required unless it asks to skip the queue, which takes repo.bypass.
+        It builds the merge on the Git server: an installation without one answers 503.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -8526,8 +8564,10 @@ paths:
         even for a viewer with repo.bypass. A new auto-merge names If-None-Match * (201); taking over someone else's,
         or changing the method, names its ETag in If-Match (200); without either, the answer is 428, and once it changed,
         412. main merges into nothing, answering 409 branch.default; a branch with nothing to merge answers 409
-        branch.nothing_to_merge, and a merge commit where main requires linear history 400 method.invalid. A push by
-        someone who may merge the branch leaves it on; anyone else's turns it off.
+        branch.nothing_to_merge, a merge commit where main requires linear history 400 method.invalid, and so does a
+        fast-forward where main requires the merge queue. While main requires the merge queue, a Ready branch whose
+        auto-merge is on joins the queue instead of merging at once. A push by someone who may merge the branch leaves
+        it on; anyone else's turns it off.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -12889,6 +12929,109 @@ components:
           type: integer
           format: int64
           description: Names it as it is now, its ETag; versions never repeat, across an auto-merge turned off and on again.
+        queue:
+          $ref: "#/components/schemas/QueuePlace"
+    QueuePlace:
+      type: object
+      description: >-
+        A branch's place in its base's merge queue, while the base requires one and the branch stands Ready; left out
+        otherwise.
+      required: [position]
+      properties:
+        position:
+          type: integer
+          description: Its place in the queue, from 1.
+        candidate:
+          $ref: "#/components/schemas/QueuedCandidate"
+    QueuedCandidate:
+      type: object
+      description: The candidate the merge queue tests of its first branch; left out of every other branch, and until it is built.
+      required: [number, branch, commit, base, since]
+      properties:
+        number:
+          type: integer
+          format: int64
+          description: Counts the repository's candidates from 1.
+        branch:
+          type: string
+          description: The hidden branch the candidate is on, such as cobranch/queue/17.
+        commit:
+          type: string
+          description: The candidate's merge commit.
+        base:
+          type: string
+          description: The tip of main that the candidate merges the branch into.
+        since:
+          type: string
+          format: date-time
+          description: When it was built.
+    MergeQueue:
+      type: object
+      description: A repository's merge queue.
+      required: [branches]
+      properties:
+        branches:
+          type: array
+          description: The branches whose auto-merge waits to merge into main, first in line first.
+          items:
+            $ref: "#/components/schemas/QueuedBranch"
+        candidate:
+          $ref: "#/components/schemas/QueueCandidate"
+    QueuedBranch:
+      type: object
+      description: A branch in a merge queue, queued at its head for its auto-merge's holder.
+      required: [name, head, holder, queuedAt, position]
+      properties:
+        name:
+          type: string
+        head:
+          type: string
+        holder:
+          $ref: "#/components/schemas/Principal"
+        queuedAt:
+          type: string
+          format: date-time
+          description: When the branch joined the queue, which orders it.
+        position:
+          type: integer
+          description: Its place in the queue, from 1.
+    QueueCandidate:
+      type: object
+      description: The candidate a merge queue tests; left out while it tests none.
+      required: [number, branch, queued, head, commit, base, since, timeoutAt, annotations]
+      properties:
+        number:
+          type: integer
+          format: int64
+          description: Counts the repository's candidates from 1.
+        branch:
+          type: string
+          description: The hidden branch the candidate is on, such as cobranch/queue/17.
+        queued:
+          type: string
+          description: The name of the queued branch it tests.
+        head:
+          type: string
+          description: The queued branch's head that it merges.
+        commit:
+          type: string
+          description: The candidate's merge commit.
+        base:
+          type: string
+          description: The tip of main that it merges the branch into.
+        since:
+          type: string
+          format: date-time
+          description: When it was built.
+        timeoutAt:
+          type: string
+          format: date-time
+          description: When the queue ejects the branch unless every annotation main requires is Successful on the candidate.
+        annotations:
+          type: array
+          description: The annotations on the candidate's commit.
+          items:
+            $ref: "#/components/schemas/Annotation"
     AutoMergeInput:
       type: object
       description: How an auto-merge merges.
@@ -12909,8 +13052,10 @@ components:
             merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone
             holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came
             and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for
-            good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch.
-          enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived]
+            good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the
+            merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the
+            queue's timeout, or the branch conflicts with main.
+          enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived, ejected]
         at:
           type: string
           format: date-time
@@ -12921,7 +13066,38 @@ components:
           description: The head the merge took in, the push moved the branch to, or the merge was refused or archived at.
         message:
           type: string
-          description: The refusal, or why the holder could not merge; left out otherwise.
+          description: The refusal, why the holder could not merge, or why the merge queue ejected the branch; left out otherwise.
+        candidate:
+          $ref: "#/components/schemas/EndedCandidate"
+        annotation:
+          type: string
+          description: The annotation main requires that failed on the candidate, for an ejection it caused; left out otherwise.
+    EndedCandidate:
+      type: object
+      description: >-
+        The merge queue's candidate of the branch that landed or was ejected; left out when the queue built none, such
+        as for a conflict.
+      required: [number, commit]
+      properties:
+        number:
+          type: integer
+          format: int64
+        commit:
+          type: string
+          description: The candidate's merge commit.
+    CandidateRef:
+      type: object
+      description: >-
+        The merge queue's candidate that a run or an environment on its hidden branch is of; left out of any other.
+        Cobranch keeps it after the hidden branch is gone.
+      required: [number, branch]
+      properties:
+        number:
+          type: integer
+          format: int64
+        branch:
+          type: string
+          description: The name of the queued branch the candidate tests.
     AIReview:
       type: object
       deprecated: true
@@ -13181,6 +13357,9 @@ components:
           description: The head the requester saw; the merge is refused once the branch moved from it.
         method:
           $ref: "#/components/schemas/MergeMethod"
+        skipQueue:
+          type: boolean
+          description: Merges past main's merge queue, for a requester holding repo.bypass; while main requires the queue, a merge without it is refused.
     MergeMethod:
       type: string
       description: >-
@@ -13314,6 +13493,18 @@ components:
           description: Whether no merge commit may come in.
         reviews:
           $ref: "#/components/schemas/ReviewRequirements"
+        mergeQueue:
+          $ref: "#/components/schemas/MergeQueueRequirement"
+    MergeQueueRequirement:
+      type: object
+      description: >-
+        Whether merges into main go through its merge queue, which main alone may require; left out while they don't.
+        Only the queue, or a push by someone holding repo.bypass, then moves main.
+      required: [timeoutSeconds]
+      properties:
+        timeoutSeconds:
+          type: integer
+          description: How long a candidate may take before the queue ejects its branch.
     ReviewRequirements:
       type: object
       description: >-
@@ -14176,6 +14367,8 @@ components:
           description: The number of the run its attempts started from; absent for a first attempt.
         definition:
           $ref: "#/components/schemas/Job"
+        candidate:
+          $ref: "#/components/schemas/CandidateRef"
         taskNumber:
           type: integer
           format: int64
@@ -14469,6 +14662,8 @@ components:
         dryRun:
           type: boolean
           description: Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it. Its deliveries observe its roots and apply nothing.
+        candidate:
+          $ref: "#/components/schemas/CandidateRef"
         latestDelivery:
           $ref: "#/components/schemas/Delivery"
         createdAt:
@@ -16531,7 +16726,7 @@ components:
             reason:
               type: string
               description: Why it went off, as the branch's autoMergeEnded says; absent while it is on.
-              enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived]
+              enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived, ejected]
             head:
               type: string
             message:

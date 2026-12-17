@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"cobranch.dev/internal/services/agents"
 	"cobranch.dev/internal/services/code"
@@ -52,6 +53,50 @@ func TestParseSettings(t *testing.T) {
 		{name: "a branch twice", settings: "branches:\n  main:\n  main:\n", wantErr: `/cobranch.yaml: line 3: branches names "main" twice`},
 		{name: "branches twice", settings: "branches:\nbranches:\n", wantErr: `/cobranch.yaml: line 2: the settings names "branches" twice`},
 		{name: "not YAML", settings: "branches: [\n", wantErr: "/cobranch.yaml: line 1: did not find expected node content"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) { checkSettings(t, tt.settings, tt.want, tt.wantErr) })
+	}
+}
+
+func TestParseMergeQueue(t *testing.T) {
+	requires := func(lines string) string { return "branches:\n  main:\n    requires:\n" + lines }
+	tests := []struct {
+		name     string
+		settings string
+		want     []git.Requirements
+		wantErr  string
+	}{
+		{name: "on", settings: requires("      mergeQueue: true\n"),
+			want: []git.Requirements{{Branch: "main", MergeQueue: &git.MergeQueue{Timeout: git.DefaultQueueTimeout}}}},
+		{name: "off", settings: requires("      mergeQueue: false\n"), want: []git.Requirements{{Branch: "main"}}},
+		{name: "null", settings: requires("      mergeQueue:\n"), want: []git.Requirements{{Branch: "main"}}},
+		{name: "a timeout", settings: requires("      mergeQueue: {timeout: 2h}\n"),
+			want: []git.Requirements{{Branch: "main", MergeQueue: &git.MergeQueue{Timeout: 2 * time.Hour}}}},
+		{name: "an empty mapping", settings: requires("      mergeQueue: {}\n"),
+			want: []git.Requirements{{Branch: "main", MergeQueue: &git.MergeQueue{Timeout: git.DefaultQueueTimeout}}}},
+		{name: "the shortest timeout", settings: requires("      mergeQueue: {timeout: 1m}\n"),
+			want: []git.Requirements{{Branch: "main", MergeQueue: &git.MergeQueue{Timeout: time.Minute}}}},
+		{name: "the longest timeout", settings: requires("      mergeQueue: {timeout: 24h}\n"),
+			want: []git.Requirements{{Branch: "main", MergeQueue: &git.MergeQueue{Timeout: 24 * time.Hour}}}},
+		{name: "beside annotations and reviews", settings: requires("      annotations: [ci/build]\n      reviews: {approvals: 1}\n      mergeQueue: true\n"),
+			want: []git.Requirements{{Branch: "main", Annotations: []string{"ci/build"}, Reviews: &git.ReviewRequirements{Approvals: 1},
+				MergeQueue: &git.MergeQueue{Timeout: git.DefaultQueueTimeout}}}},
+		{name: "with linear history", settings: requires("      linearHistory: true\n      mergeQueue: true\n"),
+			wantErr: "/cobranch.yaml: line 5: mergeQueue lands merge commits, so main can't also require linearHistory"},
+		{name: "on another branch", settings: "branches:\n  release:\n    requires:\n      mergeQueue: true\n",
+			wantErr: "/cobranch.yaml: line 4: only main takes mergeQueue: it is the branch every other merges into"},
+		{name: "as a string", settings: requires("      mergeQueue: \"yes\"\n"),
+			wantErr: "/cobranch.yaml: line 4: mergeQueue must be true, false or a mapping such as {timeout: 2h}"},
+		{name: "as a list", settings: requires("      mergeQueue: [main]\n"),
+			wantErr: "/cobranch.yaml: line 4: mergeQueue must be true, false or a mapping such as {timeout: 2h}"},
+		{name: "a misspelt key", settings: requires("      mergeQueue: {timout: 2h}\n"), wantErr: `/cobranch.yaml: line 4: mergeQueue takes no "timout"`},
+		{name: "a timeout too short", settings: requires("      mergeQueue: {timeout: 30s}\n"),
+			wantErr: "/cobranch.yaml: line 4: mergeQueue's timeout must be a duration such as 30m or 2h, from 1m to 24h"},
+		{name: "a timeout too long", settings: requires("      mergeQueue: {timeout: 25h}\n"),
+			wantErr: "/cobranch.yaml: line 4: mergeQueue's timeout must be a duration such as 30m or 2h, from 1m to 24h"},
+		{name: "a timeout without a unit", settings: requires("      mergeQueue: {timeout: 60}\n"),
+			wantErr: "/cobranch.yaml: line 4: mergeQueue's timeout must be a duration such as 30m or 2h, from 1m to 24h"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { checkSettings(t, tt.settings, tt.want, tt.wantErr) })

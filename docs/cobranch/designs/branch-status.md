@@ -107,6 +107,9 @@ No `/cobranch.yaml`, or one without `branches`, leaves every branch without requ
   branches. A branch not named has none, and anyone with `repo.push` moves it, as today. Only `/cobranch.yaml`'s
   `branches` key counts in this slice; jobs ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)), path rules and the
   Console's editing through `cobranch/settings` add to the same file later.
+- **`main` may require a merge queue,** `mergeQueue: true` or `{timeout: 2h}`, but not together with `linearHistory`.
+  Branches then merge into `main` only through the queue, and a Ready branch no longer needs `main`'s tip: the
+  [merge queue](merge-queue.md) brings it in.
 
 ## Branch status
 
@@ -210,6 +213,8 @@ current) still come first.
   branch.
 - **Deleting such a branch** needs `repo.bypass` too.
 - **Into any other branch,** nothing is checked, as today; a branch it brings into `main` is still recorded Merged.
+- **While `main` requires the merge queue,** only the queue moves it, landing a candidate. Any other push into `main`
+  needs `repo.bypass` and is recorded as `branch.bypassed` ([merge queue](merge-queue.md#only-the-queue-moves-main)).
 
 | The client sees | When |
 | --- | --- |
@@ -230,6 +235,8 @@ a client’s stale push is refused; nothing changed, so asking again is safe.
 
 - **`repo.merge` merges a Ready branch;** `repo.bypass` also merges one that isn't. The request may name the head the
   requester saw, and is refused if the branch has moved since.
+- **While `main` requires the merge queue,** a merge answers 409 `merge.queue_required`. Only one that asks to skip
+  the queue, by someone holding `repo.bypass`, goes past it ([merge queue](merge-queue.md#apis)).
 - **A merge commit by default,** `Merge branch 'feature/login'`, authored and committed by the requester; or a
   fast-forward, which writes nothing. Where `main` requires linear history only a fast-forward is offered, and a Ready
   branch can always fast-forward, since `main`'s tip is in it. A branch merged past its requirements that is behind

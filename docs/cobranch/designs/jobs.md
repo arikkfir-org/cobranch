@@ -143,6 +143,10 @@ in the controller’s.
   schedule slots. A branch whose required jobs were just queued goes from Processing to Processing, never through
   Blocked, and nothing is lost between a change and its runs
   ([architecture](architecture.md#events-and-background-work)).
+- **A merge queue's candidate runs what its branch would.** A push of a candidate's hidden branch, such as
+  `cobranch/queue/17`, matches `branches` by the queued branch's name, so it runs what a push of that branch runs.
+  Its `event.json` names the candidate: its number, the queued branch, the branch's head and `main`'s tip
+  ([merge queue](merge-queue.md#what-runs-on-a-candidate)).
 - **Per ref, per job.** A push that moves three branches queues each matching job once per branch, at that branch's new
   tip. A branch deleted, or a tag deleted, triggers nothing.
 - **A newer run supersedes.** A run queued for a job and a ref cancels that job's waiting, queued and running runs on

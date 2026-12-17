@@ -113,11 +113,20 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	if err := q.LockLiveBranches(ctx, push.RepoID); err != nil {
 		return nil, fmt.Errorf("locking the branches: %w", err)
 	}
+	if push.Queue != nil {
+		// A queue's push whose auto-merge changed meanwhile is the queue's to look at again, before its checks refuse it.
+		if err := checkAutoMergeWaits(ctx, q, push); err != nil {
+			return nil, err
+		}
+	}
 	violations, err := checkMerges(ctx, q, push)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.insertPush(ctx, q, orgID, push); err != nil {
+		return nil, err
+	}
+	if err := recordQueue(ctx, q, orgID, push); err != nil {
 		return nil, err
 	}
 	if err := recordBypasses(ctx, q, orgID, push, violations); err != nil {
@@ -226,6 +235,7 @@ func freshFacts(push git.Push, after map[string]string) ([]git.Facts, error) {
 }
 
 // movedBranch names the first branch, by name, that tips and after disagree on, or "" when they agree on every one.
+// Hidden branches have no facts, so they never count.
 func movedBranch(tips, after map[string]string) string {
 	names := slices.Collect(maps.Keys(tips))
 	for name := range after {
@@ -235,7 +245,7 @@ func movedBranch(tips, after map[string]string) string {
 	}
 	slices.Sort(names)
 	for _, name := range names {
-		if tips[name] != after[name] {
+		if tips[name] != after[name] && !git.Hidden(name) {
 			return name
 		}
 	}
@@ -403,9 +413,10 @@ func (s *GitStore) follow(ctx context.Context, q *queries.Queries, push queries.
 
 // followPush does, in the push worker's transaction, what the claimed push brings once its commits are attributed:
 // takes the repository's delivery queue when it delivers and then its run queue, before it locks a branch, links its
-// branches to their issues, records its merges and finishes their issues, queues its jobs' runs and deliveries, ends
-// the work on the branches it archived, queues its heads' reviews, and works out the status of the branches waiting on
-// it.
+// branches to their issues, records its merges and finishes their issues, ends the work on the branches it archived,
+// queues its jobs' runs and deliveries, queues its heads' reviews, and works out the status of the branches waiting on
+// it. It ends the archived branches' runs first: a push that lands a merge queue's candidate deletes its hidden branch
+// and moves main to the same commit, and a job still running for the candidate would otherwise stand for main's run.
 func followPush(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	if err := lockDeliveries(ctx, q, push.RepoID); err != nil {
 		return err
@@ -413,8 +424,8 @@ func followPush(ctx context.Context, q *queries.Queries, push queries.ClaimPushR
 	if err := q.LockRunQueue(ctx, push.RepoID); err != nil {
 		return fmt.Errorf("locking the repository's runs: %w", err)
 	}
-	for _, step := range []func(context.Context, *queries.Queries, queries.ClaimPushRow) error{linkPushed, recordMerges, finishMerged, queuePushRuns,
-		endArchivedWork, queueReviews} {
+	for _, step := range []func(context.Context, *queries.Queries, queries.ClaimPushRow) error{linkPushed, recordMerges, finishMerged, endArchivedWork,
+		queuePushRuns, queueReviews} {
 		if err := step(ctx, q, push); err != nil {
 			return err
 		}
@@ -568,11 +579,16 @@ func moveRefs(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git
 	return nil
 }
 
-// moveBranch creates or moves the branch u updates, or archives the one whose ref u removes.
+// moveBranch creates or moves the branch u updates, or archives the one whose ref u removes. A hidden branch, such as
+// a merge queue's candidate, is deleted instead: Cobranch keeps no archive of it.
 func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, u git.RefUpdate, at time.Time,
 	defaultTip string) error {
 	repoID := push.RepoID
 	switch {
+	case u.New == git.ZeroSHA && git.Hidden(name):
+		if err := q.DeleteHiddenBranch(ctx, repoID, name); err != nil {
+			return fmt.Errorf("deleting branch %s: %w", name, err)
+		}
 	case u.Old == git.ZeroSHA && push.RestoredBranchID != uuid.Nil:
 		return restoreBranch(ctx, q, orgID, push, name, u.New, at)
 	case u.Old == git.ZeroSHA:

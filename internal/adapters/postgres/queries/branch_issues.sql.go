@@ -369,7 +369,7 @@ FROM branches b
     JOIN pushed ON pushed.name = b.name
     JOIN repositories r ON r.id = b.repo_id
     JOIN organizations o ON o.id = b.org_id
-WHERE b.repo_id = $1 AND b.archived_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
   AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
 ORDER BY b.name
 `

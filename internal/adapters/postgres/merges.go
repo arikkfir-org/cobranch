@@ -102,7 +102,11 @@ func violations(ctx context.Context, q *queries.Queries, push git.Push, name str
 	if err != nil {
 		return nil, err
 	}
-	return code.Violations(name, reqs.LinearHistory, &brought, live), nil
+	broken := code.Violations(name, reqs.LinearHistory, &brought, live)
+	if name != git.DefaultBranch {
+		return broken, nil
+	}
+	return queueViolations(push, reqs.MergeQueueTimeoutSeconds, broken)
 }
 
 // mergingViolations lists what the push's move of branch name, which has no merge requirements, breaks of a merge asked

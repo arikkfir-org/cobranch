@@ -478,40 +478,41 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 
 const liveBranch = `-- name: LiveBranch :one
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 `
 
 type LiveBranchRow struct {
-	ID                  uuid.UUID
-	Name                string
-	Head                string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Base                *string
-	Ahead               *int32
-	Behind              *int32
-	Merges              *int32
-	Status              *string
-	Checks              []byte
-	RequiredAnnotations []string
-	LinearHistory       *bool
-	RequiredApprovals   *int32
-	RequiredReviewers   []string
-	MergedHead          *string
-	MergedBase          *string
-	MergedBy            *uuid.UUID
-	MergedByName        *string
-	MergedByUsername    *string
-	MergedAt            *time.Time
-	SettingsError       string
-	ManualJobs          []string
+	ID                               uuid.UUID
+	Name                             string
+	Head                             string
+	CreatedAt                        time.Time
+	UpdatedAt                        time.Time
+	Base                             *string
+	Ahead                            *int32
+	Behind                           *int32
+	Merges                           *int32
+	Status                           *string
+	Checks                           []byte
+	RequiredAnnotations              []string
+	LinearHistory                    *bool
+	RequiredApprovals                *int32
+	RequiredReviewers                []string
+	RequiredMergeQueueTimeoutSeconds *int32
+	MergedHead                       *string
+	MergedBase                       *string
+	MergedBy                         *uuid.UUID
+	MergedByName                     *string
+	MergedByUsername                 *string
+	MergedAt                         *time.Time
+	SettingsError                    string
+	ManualJobs                       []string
 }
 
 func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string) (LiveBranchRow, error) {
@@ -533,6 +534,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 		&i.LinearHistory,
 		&i.RequiredApprovals,
 		&i.RequiredReviewers,
+		&i.RequiredMergeQueueTimeoutSeconds,
 		&i.MergedHead,
 		&i.MergedBase,
 		&i.MergedBy,
@@ -547,44 +549,46 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 
 const liveBranches = `-- name: LiveBranches :many
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = $1 AND b.archived_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 ORDER BY b.name
 `
 
 type LiveBranchesRow struct {
-	ID                  uuid.UUID
-	Name                string
-	Head                string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Base                *string
-	Ahead               *int32
-	Behind              *int32
-	Merges              *int32
-	Status              *string
-	Checks              []byte
-	RequiredAnnotations []string
-	LinearHistory       *bool
-	RequiredApprovals   *int32
-	RequiredReviewers   []string
-	MergedHead          *string
-	MergedBase          *string
-	MergedBy            *uuid.UUID
-	MergedByName        *string
-	MergedByUsername    *string
-	MergedAt            *time.Time
-	SettingsError       string
-	ManualJobs          []string
+	ID                               uuid.UUID
+	Name                             string
+	Head                             string
+	CreatedAt                        time.Time
+	UpdatedAt                        time.Time
+	Base                             *string
+	Ahead                            *int32
+	Behind                           *int32
+	Merges                           *int32
+	Status                           *string
+	Checks                           []byte
+	RequiredAnnotations              []string
+	LinearHistory                    *bool
+	RequiredApprovals                *int32
+	RequiredReviewers                []string
+	RequiredMergeQueueTimeoutSeconds *int32
+	MergedHead                       *string
+	MergedBase                       *string
+	MergedBy                         *uuid.UUID
+	MergedByName                     *string
+	MergedByUsername                 *string
+	MergedAt                         *time.Time
+	SettingsError                    string
+	ManualJobs                       []string
 }
 
-// LiveBranches lists a repository's live branches, by name: what people browse of its code, as pushes recorded it,
+// LiveBranches lists a repository's live branches, by name, but the hidden ones under cobranch/: what people browse
+// of its code, as pushes recorded it,
 // each with its status as a request to merge into its base, the last merge recorded of it, what a merge into it needs,
 // when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The latest review task of each
 // agent reviewing its head is ReviewTasksAt's, which a visitor doesn't read.
@@ -613,6 +617,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 			&i.LinearHistory,
 			&i.RequiredApprovals,
 			&i.RequiredReviewers,
+			&i.RequiredMergeQueueTimeoutSeconds,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,
@@ -634,7 +639,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 
 const openBranchesIn = `-- name: OpenBranchesIn :many
 SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.reviewers AS required_reviewers, r.merge_queue_timeout_seconds AS required_merge_queue_timeout_seconds, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, m.username AS merged_by_username, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
@@ -642,38 +647,39 @@ FROM branches b JOIN repositories rp ON rp.id = b.repo_id
 LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = ANY ($1::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main'
+WHERE b.repo_id = ANY ($1::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND NOT starts_with(b.name, 'cobranch/')
   AND (b.status IS NULL OR b.status IN ('blocked', 'ready', 'processing'))
 ORDER BY b.updated_at DESC, b.id
 LIMIT $2
 `
 
 type OpenBranchesInRow struct {
-	RepoID              uuid.UUID
-	RepoSlug            string
-	ID                  uuid.UUID
-	Name                string
-	Head                string
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Base                *string
-	Ahead               *int32
-	Behind              *int32
-	Merges              *int32
-	Status              *string
-	Checks              []byte
-	RequiredAnnotations []string
-	LinearHistory       *bool
-	RequiredApprovals   *int32
-	RequiredReviewers   []string
-	MergedHead          *string
-	MergedBase          *string
-	MergedBy            *uuid.UUID
-	MergedByName        *string
-	MergedByUsername    *string
-	MergedAt            *time.Time
-	SettingsError       string
-	ManualJobs          []string
+	RepoID                           uuid.UUID
+	RepoSlug                         string
+	ID                               uuid.UUID
+	Name                             string
+	Head                             string
+	CreatedAt                        time.Time
+	UpdatedAt                        time.Time
+	Base                             *string
+	Ahead                            *int32
+	Behind                           *int32
+	Merges                           *int32
+	Status                           *string
+	Checks                           []byte
+	RequiredAnnotations              []string
+	LinearHistory                    *bool
+	RequiredApprovals                *int32
+	RequiredReviewers                []string
+	RequiredMergeQueueTimeoutSeconds *int32
+	MergedHead                       *string
+	MergedBase                       *string
+	MergedBy                         *uuid.UUID
+	MergedByName                     *string
+	MergedByUsername                 *string
+	MergedAt                         *time.Time
+	SettingsError                    string
+	ManualJobs                       []string
 }
 
 // OpenBranchesIn lists, latest moved first, at most lim of the live branches of the repositories of ids that stand
@@ -706,6 +712,7 @@ func (q *Queries) OpenBranchesIn(ctx context.Context, repoIDs []uuid.UUID, lim i
 			&i.LinearHistory,
 			&i.RequiredApprovals,
 			&i.RequiredReviewers,
+			&i.RequiredMergeQueueTimeoutSeconds,
 			&i.MergedHead,
 			&i.MergedBase,
 			&i.MergedBy,

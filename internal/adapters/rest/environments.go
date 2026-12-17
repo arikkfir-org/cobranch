@@ -28,6 +28,9 @@ func environment(e code.Environment) Environment {
 	if e.Revision != "" {
 		out.Revision = &e.Revision
 	}
+	if c := e.Candidate; c != nil {
+		out.Candidate = &CandidateRef{Number: c.Number, Branch: c.Branch}
+	}
 	if e.Latest != nil {
 		latest := delivery(*e.Latest)
 		out.LatestDelivery = &latest
