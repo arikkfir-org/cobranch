@@ -345,3 +345,26 @@ func TestMergeQueueRuns(t *testing.T) {
 		t.Errorf("the candidate's run is %s once it was ejected, want cancelled", state)
 	}
 }
+
+// TestMergeQueueLandRunsMainJobs checks that a job that runs for both the branch and main runs for main once the
+// candidate lands, though its run for the candidate, at the same commit, had not ended: that run is cancelled.
+func TestMergeQueueLandRunsMainJobs(t *testing.T) {
+	t.Parallel()
+	q := queueFeature(t, true, "news.txt")
+	mustGit(t, q.dir, "checkout", "-q", "main")
+	commit(t, q.dir, "cobranch.yaml", requireQueue+"jobs:\n  everywhere:\n    on: {push: {branches: ['**']}}\n    script: make\n")
+	mustGit(t, q.dir, "push", "-q", bypassURL(q.s), "main")
+	q.s.process()
+	q.next(t) // builds candidate #1, whose run of everywhere is queued
+	sha, _, _, _ := q.candidate(t, 1)
+	annotate(t, q.s, sha, code.AnnotationSuccessful)
+	q.next(t) // lands it while everywhere still runs for it
+	if mainTip(t, q.s) != sha {
+		t.Fatalf("main = %s, want candidate #1 at %s", mainTip(t, q.s), sha)
+	}
+	runs := query[string](t, q.s.pool, "SELECT coalesce(string_agg(r.ref || ' ' || r.state, ', ' ORDER BY r.number), '') "+
+		"FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id WHERE r.repo_id = $1 AND r.sha = $2 AND j.name = 'everywhere'", website, sha)
+	if want := "refs/heads/cobranch/queue/1 cancelled, refs/heads/main queued"; runs != want {
+		t.Errorf("everywhere's runs at the candidate = %q, want %q", runs, want)
+	}
+}

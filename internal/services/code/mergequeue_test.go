@@ -29,6 +29,15 @@ func annotated(statuses ...code.AnnotationStatus) []code.Annotation {
 	return out
 }
 
+// completed is annotations, the last of them completed at at and the others a minute before.
+func completed(annotations []code.Annotation, at time.Time) []code.Annotation {
+	for i := range annotations {
+		completedAt := at.Add(-time.Duration(len(annotations)-1-i) * time.Minute)
+		annotations[i].CompletedAt = &completedAt
+	}
+	return annotations
+}
+
 // standing is candidate #17 of feature/x, queued at version 3 of its auto-merge and timing out an hour after it was
 // built, as it stands a minute after, first in a queue that main still requires at its base, with ci/build and ci/test
 // required; once change changed it.
@@ -64,6 +73,12 @@ func settleCases() []settleCase {
 		}), want: code.Settlement{Action: code.QueueLand}},
 		{name: "the timeout passed", in: standing(func(s *code.CandidateStanding) {
 			s.Annotations, s.CheckedAt = annotated(code.AnnotationSuccessful, code.AnnotationInProgress), now.Add(time.Hour)
+		}), want: code.Settlement{Action: code.QueueEject, Message: "candidate #17 ran past the queue's timeout, 1h"}},
+		{name: "passed before the timeout and looked at after it", in: standing(func(s *code.CandidateStanding) {
+			s.Annotations, s.CheckedAt = completed(annotated(code.AnnotationSuccessful, code.AnnotationSuccessful), now.Add(50*time.Minute)), now.Add(2*time.Hour)
+		}), want: code.Settlement{Action: code.QueueLand}},
+		{name: "passed only after the timeout", in: standing(func(s *code.CandidateStanding) {
+			s.Annotations, s.CheckedAt = completed(annotated(code.AnnotationSuccessful, code.AnnotationSuccessful), now.Add(70*time.Minute)), now.Add(2*time.Hour)
 		}), want: code.Settlement{Action: code.QueueEject, Message: "candidate #17 ran past the queue's timeout, 1h"}},
 		{name: "a failure before the timeout ejects for the failure", in: standing(func(s *code.CandidateStanding) {
 			s.Annotations, s.CheckedAt = annotated(code.AnnotationFailed), now.Add(2*time.Hour)

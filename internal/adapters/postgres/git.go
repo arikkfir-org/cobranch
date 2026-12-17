@@ -413,9 +413,10 @@ func (s *GitStore) follow(ctx context.Context, q *queries.Queries, push queries.
 
 // followPush does, in the push worker's transaction, what the claimed push brings once its commits are attributed:
 // takes the repository's delivery queue when it delivers and then its run queue, before it locks a branch, links its
-// branches to their issues, records its merges and finishes their issues, queues its jobs' runs and deliveries, ends
-// the work on the branches it archived, queues its heads' reviews, and works out the status of the branches waiting on
-// it.
+// branches to their issues, records its merges and finishes their issues, ends the work on the branches it archived,
+// queues its jobs' runs and deliveries, queues its heads' reviews, and works out the status of the branches waiting on
+// it. It ends the archived branches' runs first: a push that lands a merge queue's candidate deletes its hidden branch
+// and moves main to the same commit, and a job still running for the candidate would otherwise stand for main's run.
 func followPush(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	if err := lockDeliveries(ctx, q, push.RepoID); err != nil {
 		return err
@@ -423,8 +424,8 @@ func followPush(ctx context.Context, q *queries.Queries, push queries.ClaimPushR
 	if err := q.LockRunQueue(ctx, push.RepoID); err != nil {
 		return fmt.Errorf("locking the repository's runs: %w", err)
 	}
-	for _, step := range []func(context.Context, *queries.Queries, queries.ClaimPushRow) error{linkPushed, recordMerges, finishMerged, queuePushRuns,
-		endArchivedWork, queueReviews} {
+	for _, step := range []func(context.Context, *queries.Queries, queries.ClaimPushRow) error{linkPushed, recordMerges, finishMerged, endArchivedWork,
+		queuePushRuns, queueReviews} {
 		if err := step(ctx, q, push); err != nil {
 			return err
 		}

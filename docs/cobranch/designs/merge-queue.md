@@ -165,7 +165,8 @@ follows step 4.
   policy archives it. `main`'s own jobs and deliveries run. The candidate's environments are torn down.
 - **It is ejected as soon as an annotation `main` requires fails on it,** or once the timeout passes. Its branch
   `cobranch/queue/17` is deleted, so its other runs are cancelled and its environments are torn down. Auto-merge goes
-  off, and the branch says why, such as `ci/test failed on candidate #17`.
+  off, and the branch says why, such as `ci/test failed on candidate #17`. A candidate whose last required annotation
+  turned Successful only after the timeout is ejected too.
 - **Then the next branch goes,** with a candidate built on the newest `main`.
 - **When `main` moves some other way,** by a push from someone holding `repo.bypass`, the candidate no longer holds
   `main`'s tip. It is dropped and built again on the new `main`. The branch keeps its place.

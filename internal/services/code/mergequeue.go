@@ -108,8 +108,9 @@ type Settlement struct {
 // Settle decides what happens to an open candidate, as it stands: it is dropped once main no longer requires the
 // queue, main moved, or the first branch in the queue is no longer its branch at its head and version; ejected as soon
 // as an annotation main requires fails on it; landed once every annotation main requires is Successful on it, at
-// once when main requires none; ejected once its timeout passed; and waits otherwise. Annotations main doesn't require
-// decide nothing.
+// once when main requires none; ejected once its timeout passed; and waits otherwise. A candidate whose last required
+// annotation turned Successful after its timeout is ejected too: it ran past the timeout, though the queue may look at
+// it only later. Annotations main doesn't require decide nothing.
 func Settle(s CandidateStanding) Settlement {
 	c := s.Candidate
 	switch {
@@ -121,6 +122,7 @@ func Settle(s CandidateStanding) Settlement {
 		return Settlement{Action: QueueDrop, Message: git.DefaultBranch + " moved on from " + short(c.Base)}
 	}
 	passed := true
+	var passedAt time.Time // when the last of them turned Successful
 	for _, name := range s.Required {
 		i := slices.IndexFunc(s.Annotations, func(a Annotation) bool { return a.Name == name })
 		switch {
@@ -130,10 +132,12 @@ func Settle(s CandidateStanding) Settlement {
 			return Settlement{Action: QueueEject, Annotation: name, Message: fmt.Sprintf("%s failed on candidate #%d", name, c.Number)}
 		case s.Annotations[i].Status != AnnotationSuccessful:
 			passed = false
+		case s.Annotations[i].CompletedAt != nil && s.Annotations[i].CompletedAt.After(passedAt):
+			passedAt = *s.Annotations[i].CompletedAt
 		}
 	}
 	switch {
-	case passed:
+	case passed && !passedAt.After(c.TimeoutAt):
 		return Settlement{Action: QueueLand}
 	case !s.CheckedAt.Before(c.TimeoutAt):
 		return Settlement{Action: QueueEject, Message: fmt.Sprintf("candidate #%d ran past the queue's timeout, %s", c.Number,
