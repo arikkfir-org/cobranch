@@ -13,10 +13,12 @@ import { config } from "./state.js";
 // its data, read as JSON. onEvent answers true for the stream's last event, and the stream then stops.
 //
 // The stream closes while the tab is hidden, and opens again once it shows. It opens again after a pause too when it
-// ends or fails (afterStream). Each new stream carries on after the last event that had an ID. A refusal for good, any
-// 4xx but 429, stops it, and followStream rejects with that refusal. It also stops once signal aborts.
-export async function followStream(path, onEvent, signal) {
-  const read = { lastEventID: null };
+// ends or fails (afterStream). Each new stream carries on after the last event that had an ID. The first carries on
+// after lastEventID, when the page gives one: a page that read some of what the stream sends, such as a transcript's
+// entries, asks only for the rest. A refusal for good, any 4xx but 429, stops it, and followStream rejects with that
+// refusal. It also stops once signal aborts.
+export async function followStream(path, onEvent, signal, lastEventID = null) {
+  const read = { lastEventID };
   let delay = 1000;
   while (!signal.aborted) {
     await untilShown();

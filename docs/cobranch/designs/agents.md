@@ -405,8 +405,15 @@ ID, so re-running it never posts twice.
   since a message carries its ID and a push names the commit it moves from.
 - **Large outputs are cut** to 64 KiB in the transcript, marked as cut; the model sees the same cut.
 - **Who reads it.** The task's own token, the assigner, `org.principals.manage`, and anyone who reads the task's
-  repository; a task without a repository, only its assigner and admins. The task's page reads it as it grows, every few
-  seconds, until the task ends.
+  repository; a task without a repository, only its assigner and admins.
+- **Following it live.** The task's stream (`GET /tasks/{n}/transcript-stream`, or GraphQL's `taskTranscript`) sends
+  each entry within a second of its append. Trigger `notify_changes` on `agent_task_entries` names the entry's task,
+  and the append wakes each stream of that task. The stream sends the task (`state`) when it opens and each time it
+  changes, the new entries (`entries`), and `end` once the task ended. An entries event's ID is its last entry's number.
+  A client that opens the stream again with that ID in `Last-Event-ID` gets only the entries after it, as `after` does
+  for `GET /tasks/{n}/transcript`. Whoever reads the task may open its stream, but only who reads its transcript gets
+  its entries: the others get the task's state and its end. The task's page and its run's page follow it until the task
+  ends ([live logs](live-logs.md#agents-runs)).
 
 ## Spend and caps
 
@@ -448,7 +455,7 @@ The harness holds no key, so every turn passes the proxy and is metered; a task 
   task with what it spent and, while it runs, its cap, and the agent's facts show what it spent this month; the Agents
   page gains Activity and Quotas tabs, and the old Tasks page gives way, its addresses opening the task on its agent's
   page. A task's own page (`/acme/agents/<id>/tasks/<n>`) shows its transcript step by step, each tool's call opening to
-  what it answered, its facts and what it spent against the cap, with how it ended, and follows it until it ends;
+  what it answered, its facts and what it spent against the cap, with how it ended, and follows its stream until it ends;
   `/acme/tasks/<n>`, which a branch's AI review and older links name, opens it there. Settings gains Agents, where a person sets each agent's model, cap, secrets and grants, and Models, where an
   admin connects providers and picks the default model.
 - **What a month cost** (`GET /spend?month=2026-11&zone=Asia/Jerusalem`, `Organization.spend`): for each agent, its
@@ -521,6 +528,7 @@ A message an agent posts links its task’s page, so a reader sees how it got th
 | `GET`, `PUT`, `DELETE /model-providers/{provider}` | `modelProviders`, `setModelProvider`, `removeModelProvider` | `org.read`; `org.manage` |
 | `GET`, `POST /tasks`; `GET /tasks/{n}`; `POST /tasks/{n}/cancel` | `tasks`, `assignTask`, `cancelTask` | `org.read`, and its kind's guard; `agents.assign`; its assigner or `org.principals.manage` |
 | `GET`, `POST /tasks/{n}/transcript`; `GET /tasks/{n}/transcript/{seq}` | `Task.transcript`, `appendTranscriptEntry` | Who reads the task; the task's own token appends |
+| `GET /tasks/{n}/transcript-stream` (server-sent events) | `taskTranscript` (subscription) | Who reads the task; only who reads its transcript gets its entries |
 | `GET /models`; `GET`, `PUT /models/{provider}/{model}` (the default alone; `DELETE`, deprecated, is refused) | `models`, `setModel` | `org.read`; `org.manage` |
 | `GET /spend`, a month's spend by agent and by model | `Organization.spend` | `org.read` |
 | `GET /v1/me/task`, outside `/orgs` | `myTask` | A task token, for the task it works |
@@ -608,7 +616,7 @@ land.
 | A task's pods are numbered, its fourth death fails it, and the controller replaces only its newest pod | A pod that keeps dying stops costing; numbers tell a leftover from the one that runs | Proposed |
 | Task tokens are files the controller renews every half hour, each valid for an hour | The principals design's one-hour token for long tasks | Agreed |
 | Task tokens are a table of their own, hashed, not a kind of personal token or API key | They act for a task, not a person or a key, and end with it; slices' migrations don't contend for one constraint | Agreed |
-| The Console's task page reads the transcript every few seconds while the task hasn't ended, not over a subscription | Entries come a turn at a time; one poll path for REST and the Console | Proposed |
+| The Console's task page and its run's page follow the transcript's stream while the task hasn't ended, instead of reading it every few seconds | A step shows within a second of its append, and nothing is read while nothing changes ([live logs](live-logs.md#agents-runs)) | Agreed (2026-12-17; it replaced reading every few seconds) |
 | The harness speaks to providers through one interface, an adapter each; xAI and DeepSeek through OpenAI's protocol | Vendors stay optional adapters | Agreed |
 | The transcript is appended entry by entry through the REST API, numbered per task | A restarted pod resumes; the Console shows it live | Agreed |
 | A turn that calls no tool gets a nudge to carry on or finish, rather than ending the task | A task ends only by `finish`, with a summary for its assigner; `agents.maxTurns` bounds a model that never calls it | Proposed |
