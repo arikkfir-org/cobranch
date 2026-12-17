@@ -43,7 +43,11 @@ func (s *CodeStore) AutoMergeOf(ctx context.Context, repoID uuid.UUID, name stri
 	if err != nil {
 		return nil, wrapRepo("reading the branch's auto-merge", err)
 	}
-	return autoMergeOf(r.PrincipalID, r.HolderName, r.HolderUsername, r.Method, r.Version, r.CreatedAt), nil
+	am := autoMergeOf(r.PrincipalID, r.HolderName, r.HolderUsername, r.Method, r.Version, r.CreatedAt)
+	if am == nil {
+		return nil, nil
+	}
+	return am, s.placeInQueue(ctx, repoID, map[uuid.UUID]*code.AutoMerge{r.ID: am})
 }
 
 // autoMergeOf is the auto-merge a row's columns hold: nil for one that is off, without a holder.
@@ -68,14 +72,16 @@ func autoMergeOf(holderID *uuid.UUID, holderName, holderUsername, method *string
 func (s *CodeStore) EnableAutoMerge(ctx context.Context, actor auth.Principal, repoID uuid.UUID, name string, version int64,
 	method code.MergeMethod) (code.AutoMerge, code.AutoMergeAction, error) {
 	var (
-		am     code.AutoMerge
-		action code.AutoMergeAction
+		am       code.AutoMerge
+		action   code.AutoMergeAction
+		branchID uuid.UUID
 	)
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "turning auto-merge on", actor.ID, func(ctx context.Context, q *queries.Queries) error {
 		b, err := q.AutoMergeBranch(ctx, repoID, name)
 		if err != nil {
 			return wrapRepo("finding the branch", err)
 		}
+		branchID = b.ID
 		var queued *string
 		if b.Status != nil && *b.Status == string(code.StatusReady) {
 			queued = &b.Head
@@ -98,7 +104,7 @@ func (s *CodeStore) EnableAutoMerge(ctx context.Context, actor auth.Principal, r
 	if err != nil {
 		return code.AutoMerge{}, "", err
 	}
-	return am, action, nil
+	return am, action, s.placeInQueue(ctx, repoID, map[uuid.UUID]*code.AutoMerge{branchID: &am})
 }
 
 // setAutoMerge writes the auto-merge of branch b for actor, by method, queued at queued (nil for none): a new one for

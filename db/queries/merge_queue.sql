@@ -87,6 +87,11 @@ UPDATE merge_queue_candidates SET ended_at = now(), outcome = @outcome::text, me
 WHERE repo_id = @repo_id AND number = @number AND sha = @sha AND ended_at IS NULL
 RETURNING branch_id, branch, auto_merge_version, head;
 
+-- LandQueueCommit records that push_id brought the repository's commit sha to the branch branch_id: the push that lands
+-- a candidate brings its commit to main, which a hidden branch held until then.
+-- name: LandQueueCommit :exec
+UPDATE commits SET first_push_id = @push_id, first_branch_id = sqlc.narg(branch_id) WHERE repo_id = @repo_id AND sha = @sha;
+
 -- OpenQueueCandidate reads the repository's open candidate, if it has one.
 -- name: OpenQueueCandidate :one
 SELECT id, number, branch_id, branch, principal_id, head, base, sha, created_at, timeout_at

@@ -276,7 +276,9 @@ func (p Push) Merges() []Head {
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding archived
 // work"). A move of a branch to a commit brings it the push's commits that it reaches through their parents. A commit
 // several moves reach came with the default branch, when that is one of them, since a branch moved with it can't
-// change it any more; otherwise with the first of them the push makes. A commit only a tag reaches is absent.
+// change it any more; otherwise with the first of them the push makes. A commit only a tag or a hidden branch reaches
+// is absent: Cobranch deletes a hidden branch once it is done with it, and the push that lands a merge queue's candidate
+// brings its commit to the default branch.
 func (p Push) CommitBranches() map[string]string {
 	commits := make(map[string]Commit, len(p.Commits))
 	for _, c := range p.Commits {
@@ -284,7 +286,7 @@ func (p Push) CommitBranches() map[string]string {
 	}
 	moves := make([]RefUpdate, 0, len(p.Updates))
 	for _, u := range p.Updates {
-		if _, ok := Branch(u.Name); ok && u.New != ZeroSHA {
+		if name, ok := Branch(u.Name); ok && u.New != ZeroSHA && !Hidden(name) {
 			moves = append(moves, u)
 		}
 	}

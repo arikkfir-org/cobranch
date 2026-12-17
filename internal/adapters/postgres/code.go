@@ -136,6 +136,9 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 	if err := s.withAutoMerges(ctx, s.db.OfAny(Repositories, repoIDs), branches); err != nil {
 		return nil, err
 	}
+	if err := s.withQueuePlacesIn(ctx, out, branches); err != nil {
+		return nil, err
+	}
 	for i := range out {
 		out[i].ReviewTasks, out[i].AutoMerge, out[i].AutoMergeEnded = branches[i].ReviewTasks, branches[i].AutoMerge, branches[i].AutoMergeEnded
 	}

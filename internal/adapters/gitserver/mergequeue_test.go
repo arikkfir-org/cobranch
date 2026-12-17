@@ -2,8 +2,13 @@ package gitserver_test
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/services/auth"
@@ -111,17 +116,7 @@ func TestMergeQueue(t *testing.T) {
 			t.Parallel()
 			q := queueFeature(t, true, "news.txt")
 			q.next(t) // builds candidate #1
-			sha, outcome, _, live := q.candidate(t, 1)
-			if outcome != "" || !live || mainTip(t, q.s) != q.main {
-				t.Fatalf("candidate #1 = %s, %q, live %v, main moved %v; want open on a live hidden branch", sha, outcome, live, mainTip(t, q.s) != q.main)
-			}
-			parents := strings.Fields(mustGit(t, q.dir, "ls-remote", bypassURL(q.s), "refs/heads/cobranch/queue/1"))
-			if len(parents) == 0 || parents[0] != sha {
-				t.Errorf("refs/heads/cobranch/queue/1 = %v, want %s", parents, sha)
-			}
-			if status := query[*string](t, q.s.pool, "SELECT status FROM branches WHERE repo_id = $1 AND name = 'cobranch/queue/1'", website); status != nil {
-				t.Errorf("the hidden branch's status = %s, want none", *status)
-			}
+			sha := checkOpenCandidate(t, q)
 			q.next(t) // finds ci/build not yet on it: waits
 			if _, outcome, _, _ := q.candidate(t, 1); outcome != "" {
 				t.Fatalf("candidate #1 ended %q before ci/build was set on it", outcome)
@@ -134,6 +129,79 @@ func TestMergeQueue(t *testing.T) {
 				t.Errorf("candidate #1 = %q (%q), live %v, landed %v; want %q (%q), gone", outcome, message, live, landed, tt.wantOutcome, tt.wantMessage)
 			}
 			checkQueueEnded(t, q, tt.wantEnded, tt.wantMessage, sha)
+			if brought, want := broughtBy(t, q, sha), map[bool]string{true: "main"}[landed]; brought != want {
+				t.Errorf("candidate #1's commit came with %q, want %q", brought, want)
+			}
+		})
+	}
+}
+
+// checkOpenCandidate checks that candidate #1 is open on a live hidden branch, which has no status, while main stays
+// where it was, and that no branch brought its commit yet. It answers the candidate's commit.
+func checkOpenCandidate(t *testing.T, q queueSetup) string {
+	t.Helper()
+	sha, outcome, _, live := q.candidate(t, 1)
+	if outcome != "" || !live || mainTip(t, q.s) != q.main {
+		t.Fatalf("candidate #1 = %s, %q, live %v, main moved %v; want open on a live hidden branch", sha, outcome, live, mainTip(t, q.s) != q.main)
+	}
+	parents := strings.Fields(mustGit(t, q.dir, "ls-remote", bypassURL(q.s), "refs/heads/cobranch/queue/1"))
+	if len(parents) == 0 || parents[0] != sha {
+		t.Errorf("refs/heads/cobranch/queue/1 = %v, want %s", parents, sha)
+	}
+	if status := query[*string](t, q.s.pool, "SELECT status FROM branches WHERE repo_id = $1 AND name = 'cobranch/queue/1'", website); status != nil {
+		t.Errorf("the hidden branch's status = %s, want none", *status)
+	}
+	if brought := broughtBy(t, q, sha); brought != "" {
+		t.Errorf("candidate #1's commit came with %q, want no branch while it is under test", brought)
+	}
+	return sha
+}
+
+// broughtBy reads the name of the branch that brought the commit sha: empty when no branch did.
+func broughtBy(t *testing.T, q queueSetup, sha string) string {
+	t.Helper()
+	return query[string](t, q.s.pool, `SELECT coalesce((SELECT b.name FROM commits c JOIN branches b ON b.id = c.first_branch_id
+		WHERE c.repo_id = $1 AND c.sha = $2), '')`, website, sha)
+}
+
+// TestMergeQueueLandsOnlyWhatPassed checks that the push that lands a candidate looks again at what the queue saw:
+// a candidate whose branch moved, or on which ci/build is no longer Successful, stays open and main stays where it
+// was, for the queue to look at again.
+func TestMergeQueueLandsOnlyWhatPassed(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		// change changes the repository after the queue decided to land candidate #1, at sha.
+		change func(t *testing.T, q queueSetup, sha string)
+	}{
+		{name: "ci/build runs again on the candidate", change: func(t *testing.T, q queueSetup, sha string) {
+			annotate(t, q.s, sha, code.AnnotationPending)
+		}},
+		{name: "the branch is pushed before its status is counted again", change: func(t *testing.T, q queueSetup, _ string) {
+			mustGit(t, q.dir, "checkout", "-q", "feature")
+			commit(t, q.dir, "later.txt", "a later change\n")
+			mustGit(t, q.dir, "push", "-q", "origin", "feature")
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			q := queueFeature(t, true, "news.txt")
+			q.next(t) // builds candidate #1
+			sha, _, _, _ := q.candidate(t, 1)
+			annotate(t, q.s, sha, code.AnnotationSuccessful)
+			standing, ok, err := postgres.NewCodeStore(q.s.pool).ClaimCandidate(t.Context(), time.Now().Add(time.Minute))
+			if !ok || err != nil || code.Settle(standing).Action != code.QueueLand {
+				t.Fatalf("ClaimCandidate() = %+v, %v, %v; want candidate #1, ready to land", standing, ok, err)
+			}
+			tt.change(t, q, sha)
+			err = q.s.server(t.TempDir()).LandCandidate(t.Context(), standing.Candidate)
+			if !errors.Is(err, code.ErrAutoMergeChanged) {
+				t.Errorf("LandCandidate() = %v, want %v", err, code.ErrAutoMergeChanged)
+			}
+			if _, outcome, _, live := q.candidate(t, 1); outcome != "" || !live || mainTip(t, q.s) != q.main {
+				t.Errorf("candidate #1 = %q, live %v, main moved %v; want open, main where it was", outcome, live, mainTip(t, q.s) != q.main)
+			}
 		})
 	}
 }
@@ -212,10 +280,28 @@ func TestMergeQueueDropped(t *testing.T) {
 	if first := strings.TrimSpace(mustGit(t, q.dir, "rev-parse", "FETCH_HEAD^1")); first != base || sha == "" {
 		t.Errorf("candidate #2's first parent = %s, want main's new tip %s", first, base)
 	}
-	b, err := postgres.NewCodeStore(q.s.pool).Branch(t.Context(), website, "feature")
-	if err != nil || b.AutoMerge == nil || b.AutoMerge.Queue == nil || b.AutoMerge.Queue.Position != 1 || b.AutoMerge.Queue.Candidate == nil ||
-		b.AutoMerge.Queue.Candidate.Number != 2 {
-		t.Errorf("feature's auto-merge = %+v (%v); want first in the queue with candidate #2", b.AutoMerge, err)
+	store := postgres.NewCodeStore(q.s.pool)
+	b, err := store.Branch(t.Context(), website, "feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	am, err := store.AutoMergeOf(t.Context(), website, "feature")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := store.OpenBranches(t.Context(), []uuid.UUID{website}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(open, func(b code.RepoBranch) bool { return b.Name == "feature" })
+	if i < 0 {
+		t.Fatal("OpenBranches() lacks feature")
+	}
+	// Every answer that holds feature's auto-merge says where it stands in the queue.
+	for answer, am := range map[string]*code.AutoMerge{"Branch": b.AutoMerge, "AutoMergeOf": am, "OpenBranches": open[i].AutoMerge} {
+		if am == nil || am.Queue == nil || am.Queue.Position != 1 || am.Queue.Candidate == nil || am.Queue.Candidate.Number != 2 {
+			t.Errorf("%s(): feature's auto-merge = %+v; want first in the queue with candidate #2", answer, am)
+		}
 	}
 }
 

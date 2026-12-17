@@ -216,6 +216,29 @@ func (q *Queries) InsertQueueCandidate(ctx context.Context, arg InsertQueueCandi
 	return err
 }
 
+const landQueueCommit = `-- name: LandQueueCommit :exec
+UPDATE commits SET first_push_id = $1, first_branch_id = $2 WHERE repo_id = $3 AND sha = $4
+`
+
+type LandQueueCommitParams struct {
+	PushID   uuid.UUID
+	BranchID *uuid.UUID
+	RepoID   uuid.UUID
+	Sha      string
+}
+
+// LandQueueCommit records that push_id brought the repository's commit sha to the branch branch_id: the push that lands
+// a candidate brings its commit to main, which a hidden branch held until then.
+func (q *Queries) LandQueueCommit(ctx context.Context, arg LandQueueCommitParams) error {
+	_, err := q.db.Exec(ctx, landQueueCommit,
+		arg.PushID,
+		arg.BranchID,
+		arg.RepoID,
+		arg.Sha,
+	)
+	return err
+}
+
 const mergeQueue = `-- name: MergeQueue :many
 SELECT a.branch_id, b.name, a.queued_head::text AS queued_head, a.queued_at::timestamptz AS queued_at, a.version, a.principal_id,
     p.display_name AS holder_name, p.username AS holder_username

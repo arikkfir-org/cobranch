@@ -158,6 +158,9 @@ follows step 4.
   runs and no hidden branch. Git compares the two commits' tree IDs, so the check is exact and costs nothing.
 - **Landing is one push, as whoever added the branch.** `main` moves to the candidate, and `cobranch/queue/17` is
   deleted. `main` moves by fast-forward, so it gets exactly the commit that was tested. No new commit is made.
+- **The landing push looks again before it lands.** The branch must still be Ready at the head it was queued at. Every
+  annotation `main` requires must still be Successful on the candidate. If not, the candidate stays, and the queue
+  looks at it again. The landing push is recorded as the push that brought the candidate's commit to `main`.
 - **Then it is a merge like any other.** The branch turns Merged: "Merged through the queue, for Dana". The archive
   policy archives it. `main`'s own jobs and deliveries run. The candidate's environments are torn down.
 - **It is ejected as soon as an annotation `main` requires fails on it,** or once the timeout passes. Its branch
