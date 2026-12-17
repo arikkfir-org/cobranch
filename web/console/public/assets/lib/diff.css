@@ -1,4 +1,4 @@
-/* A diff (lib/diff.js): its counts, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
+/* A diff (lib/diff.js): its counts, Hide viewed, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
    lines unified or split, with more of the file around them on request, and threads and draft comments between them
    (lib/diffthreads.js). */
 .diff-parts { display: contents; }
@@ -10,6 +10,10 @@
 .diff-removed { color: var(--color-status-danger-fg); font-variant-numeric: tabular-nums; }
 .diff-cards { display: grid; gap: var(--space-24); }
 .diff-left-out { color: var(--color-fg-muted); font: var(--text-body-small); }
+/* Viewed X / Y: how many files a branch's viewer marked Viewed, in fg/muted, 8px past what the diff adds and removes.
+   Hide viewed hides the files they marked: their cards, and their rows in Files. */
+.diff-stats-viewed { margin-left: var(--space-8); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.diff-hide-viewed > .diff-card-viewed, .diff-hide-viewed .diff-files-row-viewed { display: none; }
 
 /* Files: a row a file, its file-code icon in fg/muted, its path a link in Code/Small, what it adds and removes at the
    row's end. */

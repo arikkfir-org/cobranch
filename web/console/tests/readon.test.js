@@ -5,14 +5,16 @@ import { test } from "node:test";
 import { foldReadingOn } from "../public/assets/lib/readon.js";
 
 // page is a card at card on the screen and its header at header, each card with a 1px border, in a list of cards
-// (cards) scrolled by content, scrolled down by scrollTop; with next, another card after it. Scrolling a card into view
-// writes what it asked to events and scrolls content to 5000, as the next card's top would.
-const page = ({ card, header, next, scrollTop }) => {
+// (cards) scrolled by content, scrolled down by scrollTop; with next, another card after it, and with after, a third
+// after that. A card in hidden doesn't show once folded, as a file hidden once viewed doesn't: "card", "next". Scrolling
+// a card into view writes what it asked to events and scrolls content to 5000, as the next card's top would.
+const page = ({ card, header, next, after, hidden = [], scrollTop }) => {
   const events = [];
   const content = { scrollTop, parentElement: null };
   const cards = { scrollTop: 0, parentElement: content };
   const element = (name, top, border = 0) => ({
     clientTop: border,
+    getClientRects: () => hidden.includes(name) ? [] : [{ top }],
     parentElement: cards,
     getBoundingClientRect: () => ({ top }),
     scrollIntoView: (options) => {
@@ -22,6 +24,7 @@ const page = ({ card, header, next, scrollTop }) => {
   });
   const shown = element("card", card, 1);
   shown.nextElementSibling = next ? element("next", 900, 1) : null;
+  if (after) shown.nextElementSibling.nextElementSibling = element("after", 1400, 1);
   return { events, content, card: shown, header: element("header", header) };
 };
 
@@ -42,6 +45,14 @@ test("foldReadingOn", async (t) => {
       want: ["fold", "scroll next start"], back: ["unfold"], scrollTop: 300 },
     { name: "the last card scrolled past its top brings itself to the top", page: { card: -400, header: 0, next: false, scrollTop: 5610 },
       want: ["fold", "scroll card start"], back: ["unfold"], scrollTop: 5610 },
+    { name: "a card scrolled past its top passes over a hidden next card", page: { card: -400, header: 0, next: true, after: true, hidden: ["next"], scrollTop: 5610 },
+      want: ["fold", "scroll after start"], back: ["unfold"], scrollTop: 5610 },
+    { name: "a card scrolled past its top with only hidden cards after it brings itself to the top", page: { card: -400, header: 0, next: true, hidden: ["next"], scrollTop: 5610 },
+      want: ["fold", "scroll card start"], back: ["unfold"], scrollTop: 5610 },
+    { name: "a card hidden once folded, with only hidden cards after it, scrolls nothing", page: { card: -400, header: 0, next: true, hidden: ["card", "next"], scrollTop: 5610 },
+      want: ["fold"], back: ["unfold"], scrollTop: 5610 },
+    { name: "a card hidden once folded brings the next card to the top", page: { card: -400, header: 0, next: true, hidden: ["card"], scrollTop: 5610 },
+      want: ["fold", "scroll next start"], back: ["unfold"], scrollTop: 5610 },
   ];
   for (const c of cases) {
     await t.test(c.name, () => {
