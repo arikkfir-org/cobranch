@@ -24,7 +24,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
 | Icons | 72 Lucide icons as components |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
-| Screens | 154 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
+| Screens | 155 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
 ## Principles
 
@@ -357,7 +357,7 @@ only cue.
 
 ## Screens
 
-One hundred and fifty-four screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
+One hundred and fifty-five screens on the Screens page, at 1440 wide unless named for a narrower one, and built only from library instances. They follow one
 organization, Kfirs, its repositories and its three agents: Builder implements issues, Reviewer reviews every push, and
 Researcher waits for a task.
 
@@ -421,6 +421,7 @@ Researcher waits for a task.
 | [Repository · Environment · Release notes](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=554-2944) | Notes opens what Helm rendered from the chart's NOTES.txt for that revision, line by line, numbered; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=554-3858) mode beside it |
 | [Delivery · Helm release](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=552-125177) | A delivery's page on a Helm root: its Release card above the log, with Helm's status, the revision, release, namespace, chart and notes; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=553-125448) mode beside it |
 | [Delivery · Helm release · States](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=553-125518) | The Release card of a dry run, with what it would change, of an uninstall, and of a root Helm hasn't finished; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=554-891) mode beside it |
+| [Delivery · Many roots](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=581-133333) | A delivery's page scrolled down, with more roots than fit: the Roots card stays in view beside the log, no taller than the window, and its list scrolls on its own; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=581-133756) mode beside it |
 | [Issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=70-3370) | The organization's open issues as a table: labels, repository, assignee, branch, last change |
 | [Issues · Closed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=156-16863) | The Closed tab: done issues and canceled ones, each by its state's icon |
 | [Issues · Filter set](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=156-17300) | A filter picked from its menu, which the button then names |

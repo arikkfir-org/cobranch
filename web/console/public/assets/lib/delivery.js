@@ -1,7 +1,7 @@
 import { ansiLines, plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
-import { h } from "./dom.js";
+import { h, replaceKeepingScroll } from "./dom.js";
 import { capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, fact, notesLog, releaseBadge, section, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
@@ -62,7 +62,9 @@ export async function deliveryPage(ctx) {
   ]);
   const view = { d, roots, logs };
   const body = h("div", { class: "run-body" });
-  const draw = () => body.replaceChildren(...deliveryBody(path, view, visitor, select));
+  // draw draws the body again and keeps the Roots list scrolled where it was. It runs every five seconds while the
+  // delivery runs, and when the viewer picks a root.
+  const draw = () => replaceKeepingScroll(body, ".delivery-roots > nav", ...deliveryBody(path, view, visitor, select));
   // select shows a root's log and names the root in the address, so a reload or a link keeps it.
   const select = (name) => {
     history.replaceState(history.state, "", location.pathname + "?root=" + encodeURIComponent(name));
@@ -129,7 +131,7 @@ function deliveryBody(path, view, visitor, select) {
   if (!roots.length) return [noRoots(d)];
   const picked = roots.find((r) => r.name === new URLSearchParams(location.search).get("root")) || pick(roots);
   const rows = roots.map((r) => rootRow(r, r === picked, () => select(r.name)));
-  const card = h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Roots"),
+  const card = h("section", { class: "card delivery-roots" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Roots"),
     d.startedAt ? h("span", { class: "card-meta" }, took(d.startedAt, d.endedAt)) : null), h("nav", { "aria-label": "Roots" }, rows));
   const log = rootLog(path, d, picked, logs);
   return [h("div", { class: "run-columns" }, card, picked.release ? h("div", { class: "delivery-root" }, releaseCard(d, picked), log) : log)];
