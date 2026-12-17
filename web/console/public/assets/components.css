@@ -339,6 +339,9 @@ a.tag:hover { text-decoration: underline; }
 .cell-issue > code { flex: none; color: var(--color-fg-muted); font: var(--text-code-small); }
 .cell-issue > a { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-medium); text-overflow: ellipsis; white-space: nowrap; }
 .cell-unassigned { color: var(--color-fg-subtle); }
+/* Table/Cell Kind=Branch (.cell-branch): a branch's name, then Copy branch name. The button fits in the row's 36px. */
+.cell-branch { display: flex; align-items: center; gap: var(--space-4); }
+.cell-branch > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Card: the bordered surface every in-page list, table and form sits in, with an optional header of a title, a count
    or state, and an action, such as a link (View all). A table or list alone is its own card, so in a card it drops its
@@ -606,6 +609,10 @@ a.row-title:hover { text-decoration: underline; }
    merged, and who archived it. */
 .archived-branch-row .row-title { font: var(--text-code-medium); }
 .archived-branch-row > .icon { color: var(--color-fg-muted); }
+/* A row's name line, in the Branch row and the Archived branch row: the name, then Copy branch name. The line is as tall
+   as the name, so the button doesn't make the row taller. */
+.row-name { display: flex; align-items: center; gap: var(--space-4); min-width: 0; height: 1lh; font: var(--text-code-medium); }
+.row-name > .row-title { min-width: 0; }
 /* Repository row: name, description and branch activity, and its visibility. */
 .repository-row { align-items: flex-start; padding: var(--space-16); }
 .repository-row .row-text { gap: var(--space-4); }

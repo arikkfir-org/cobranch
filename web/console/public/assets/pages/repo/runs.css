@@ -11,6 +11,8 @@
 .run-actions { display: flex; align-items: center; gap: var(--space-12); flex: none; margin-left: auto; }
 .run-meta { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; margin: 0; color: var(--color-fg-muted); font: var(--text-body-small); }
 .run-meta > .icon { color: var(--color-fg-muted); }
+/* Copy branch name is taller than the meta line. It overflows the line evenly, so the line stays as tall as its text. */
+.run-meta > .icon-btn { font: inherit; margin-block: calc((1lh - var(--size-control-sm)) / 2); }
 .run-meta > a { padding-top: 1px; color: var(--color-fg-link); font: var(--text-code-small); white-space: nowrap; text-decoration: none; }
 .run-meta a:hover { text-decoration: underline; }
 .run-meta-sha { padding-top: 1px; font: var(--text-code-small); white-space: nowrap; }

@@ -1,6 +1,7 @@
 import { annotationStatuses } from "../../lib/annotations.js";
 import { plainText } from "../../lib/ansi.js";
 import { api, apiPage } from "../../lib/api.js";
+import { copyBranchName } from "../../lib/code.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { foldedFiles } from "../../lib/folds.js";
@@ -99,9 +100,10 @@ function commitMeta(at, c) {
 }
 
 // broughtBy is b, the branch that brought a commit, on its meta line: icon/git-branch and its name, which links its
-// page, or for an archived branch icon/archive, its name, which links its archived page, and Archived.
-const broughtBy = (at, b) => b.archived ? [icon("archive"), h("a", { href: at.archived(b.id), "data-nav": "" }, b.name), h("span", { class: "tag" }, "Archived")]
-  : [icon("git-branch"), h("a", { href: at.branchPage(b.name), "data-nav": "" }, b.name)];
+// page, or for an archived branch icon/archive, its name, which links its archived page, and Archived. Copy branch name
+// follows the name.
+const broughtBy = (at, b) => b.archived ? [icon("archive"), h("a", { href: at.archived(b.id), "data-nav": "" }, b.name), copyBranchName(b.name), h("span", { class: "tag" }, "Archived")]
+  : [icon("git-branch"), h("a", { href: at.branchPage(b.name), "data-nav": "" }, b.name), copyBranchName(b.name)];
 
 // annotationWords are what a commit's Jobs line says of each annotation's status, after its name.
 const annotationWords = { pending: "pending", in_progress: "running", failed: "failed", successful: "passed" };

@@ -1,6 +1,7 @@
 import { ansiLines } from "./ansi.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
+import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { capitalized, fromNow, shortSHA, subject, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
@@ -89,7 +90,8 @@ function statusBadge(r) {
   return h("span", { class: "badge tone-" + s.tone, title: runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : "") }, icon(s.icon), s.word);
 }
 
-// metaLine is the line under a run's title: its branch or tag and its commit, linked, then the commit's subject, what
+// metaLine is the line under a run's title: its branch or tag and its commit, linked, with Copy branch name after a
+// branch, then the commit's subject, what
 // queued it, when it started or why it hasn't, how long it ran, for a re-run, its attempt, the run it re-runs and
 // who re-ran it, and how many ID tokens it was issued, for which audiences. It wraps rather than cut what it says.
 function metaLine(at, r, commit, first) {
@@ -113,7 +115,7 @@ function metaLine(at, r, commit, first) {
       r.idTokensIssued + (r.idTokensIssued === 1 ? " ID token" : " ID tokens") + audiences));
   }
   return h("p", { class: "run-meta" }, icon(tag ? "tag" : "git-branch"),
-    h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref),
+    h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref), tag ? null : copyBranchName(ref),
     // A commit that can't be read, as one no live branch reaches is to a visitor, isn't linked.
     commit ? h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha)) : h("span", { class: "run-meta-sha", title: r.sha }, shortSHA(r.sha)),
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));

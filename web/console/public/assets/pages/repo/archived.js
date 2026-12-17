@@ -4,6 +4,7 @@ import { restoreButton } from "../../lib/archived.js";
 import { autoMergedFor } from "../../lib/automerge.js";
 import { branchBadge, descriptionCard } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
+import { copyBranchName } from "../../lib/code.js";
 import { openDialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
@@ -29,7 +30,7 @@ export const under = "";
 export const view = () => branchTabs[tabShown()].view || "repository.branch";
 export const heading = false;
 export const accepts = (rest) => rest.length === 1;
-// The branch's name takes the last crumb's place once the page has read it.
+// The branch's name takes the last crumb's place once the page has read it, with Copy branch name after it.
 export const crumbs = ({ root }) => [{ label: "Branches", href: root + "?state=archived" }, { label: "Archived branch" }];
 // The pane shows the conversation the branch had, or the repository's when the branch can't be read.
 // visitorsSeeSubject says that a visitor reads an archived branch's chat on its page, as on a live branch's.
@@ -65,7 +66,7 @@ async function archivedBranch(ctx, id) {
       h("p", { class: "empty-description" }, "This repository has no archived branch at this address."),
       h("a", { class: "btn", href: ctx.root + "?state=archived", "data-nav": "" }, "Archived branches"))];
   }
-  nameCrumb(b.name);
+  nameCrumb(b.name, copyBranchName(b.name));
   // A branch archived unmerged while the repository had no main has no changes to show.
   const changes = b.merged || !!b.base;
   const tab = changes || tabShown() !== "changes" ? tabShown() : "";
@@ -149,11 +150,11 @@ function archivedTabBar({ path, at }, b, shownTab, changes) {
   return bar;
 }
 
-// archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; who merged it into main, or
-// for whom it merged by itself, or whose head wanted to merge what, when it was created and the issue it worked on, for
-// a viewer who may read issues.
+// archivedHeader is b's heading: its name with Copy branch name, that it is archived, and Merged or Not merged; who
+// merged it into main, or for whom it merged by itself, or whose head wanted to merge what, when it was created and the
+// issue it worked on, for a viewer who may read issues.
 function archivedHeader({ org, orgCan }, b) {
-  const title = h("div", { class: "branch-title" }, icon("archive"), h("h1", {}, b.name), h("span", { class: "tag" }, "Archived"),
+  const title = h("div", { class: "branch-title" }, icon("archive"), h("h1", {}, b.name), copyBranchName(b.name), h("span", { class: "tag" }, "Archived"),
     b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"));
   const commits = b.aheadCount ? plural(b.aheadCount, "commit") : "it";
   const into = [" into ", h("code", {}, "main")];

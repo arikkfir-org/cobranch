@@ -244,6 +244,9 @@ export function copyIcon(text, label) {
   return button;
 }
 
+// copyBranchName is Copy branch name: a ghost icon button beside a branch's name that copies the name.
+export const copyBranchName = (name) => copyIcon(name, "Copy branch name " + name);
+
 // empty is B's Empty state: an icon, a title, what it means, and an action, if any.
 export const empty = (glyph, title, description, action) => h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon(glyph)),
   h("h2", { class: "empty-title" }, title), h("p", { class: "empty-description" }, description), action);

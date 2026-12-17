@@ -1,5 +1,6 @@
 import { ansiLines, plainText } from "./ansi.js";
 import { api } from "./api.js";
+import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, fact, notesLog, releaseBadge, section, sha, took, tries, wouldChange } from "./environments.js";
@@ -83,7 +84,8 @@ function stateBadge(d) {
   return h("span", { class: "badge tone-" + (tone || "neutral"), title: d.reason ? capitalized(plainText(d.reason)) : null }, icon(glyph), word);
 }
 
-// metaLine is the line under a delivery's title: its branch and its commit, linked, then the commit's subject, or that
+// metaLine is the line under a delivery's title: its branch and its commit, linked, with Copy branch name after the
+// branch, then the commit's subject, or that
 // it tears its environment down, what queued it and who started it, and when it started and how long it took, or
 // that it hasn't.
 function metaLine(at, d) {
@@ -93,7 +95,7 @@ function metaLine(at, d) {
   else if (!d.startedAt) parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
   else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), took(d.startedAt, d.endedAt));
   return h("p", { class: "run-meta" }, icon("git-branch"),
-    h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch),
+    h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch),
     d.sha ? sha(at, d.sha) : null,
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
 }

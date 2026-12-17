@@ -6,6 +6,7 @@
 import { api } from "./api.js";
 import { activeTask, agentPage, card, dollars, emptyState, fact, micros, quiet, since, stateBadge } from "./agent.js";
 import { messageBody } from "./chat.js";
+import { copyBranchName } from "./code.js";
 import { ask } from "./dialog.js";
 import { h } from "./dom.js";
 import { capitalized, plural, separated, whenExactly } from "./format.js";
@@ -133,7 +134,8 @@ function outcome(t) {
   return "";
 }
 
-// factsCard is what t is (Task): its agent and kind, the run whose task it is, the branch it works on, or its
+// factsCard is what t is (Task): its agent and kind, the run whose task it is, the branch it works on with Copy branch
+// name, or its
 // repository when it works on neither, who assigned it, and when it started, or was queued.
 function factsCard(org, t) {
   const moment = (at) => h("span", { title: whenExactly(at) }, since(at));
@@ -141,7 +143,7 @@ function factsCard(org, t) {
   const rows = [fact("Agent", principal(t.agent, { agent: true, org })), fact("Kind", kindOf(t))];
   const run = runOf(org, t);
   if (run) rows.push(fact("Run", h("a", { href: run, "data-nav": "" }, (t.assignedBy ? t.assignedBy.displayName + " " : "") + "#" + t.run), true));
-  else if (links && t.branch) rows.push(fact("Branch", h("a", { href: links.branchPage(t.branch), "data-nav": "", title: t.repositorySlug + " " + t.branch }, t.branch), true));
+  else if (links && t.branch) rows.push(fact("Branch", [h("a", { href: links.branchPage(t.branch), "data-nav": "", title: t.repositorySlug + " " + t.branch }, t.branch), copyBranchName(t.branch)], true));
   else if (links) rows.push(fact("Repository", h("a", { href: base + org.slug + "/" + t.repositorySlug, "data-nav": "" }, t.repositorySlug), true));
   rows.push(fact("Assigned by", t.assignedBy ? assigner(t) : "Someone since gone"));
   rows.push(t.startedAt ? fact("Started", moment(t.startedAt)) : fact("Queued", moment(t.createdAt)));

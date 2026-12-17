@@ -70,8 +70,8 @@ export const pageHeader = ({ title, tag, description, actions }) => h("header", 
   actions ? h("div", { class: "page-header-actions" }, actions) : null);
 
 // crumb is one of the breadcrumbs: a link to its page, or the page shown, the last, in code type, as App/Top bar draws
-// it.
-const crumb = (c, last) => last ? h("li", { "aria-current": "page" }, h("code", {}, c.label))
+// it. The last crumb's copyButton, when it has one, follows its name: Copy branch name on a branch's page.
+const crumb = (c, last) => last ? h("li", { "aria-current": "page" }, h("code", {}, c.label), c.copyButton)
   : h("li", {}, c.href ? h("a", { href: c.href, "data-nav": "" }, c.label) : h("span", {}, c.label));
 
 // The shell's elements, which every page shown in it keeps, the pane above all: it keeps following its conversation
@@ -97,17 +97,17 @@ function build() {
   shell = { root, crumbs, content, signIn: me ? null : viewer };
 }
 
-// recrumb draws the breadcrumbs, each { label, href }, the last the page shown, and names the browser's tab after it,
-// as frame does, and as a page does again once it has read what it shows.
+// recrumb draws the breadcrumbs, each { label, href }, the last the page shown, with its copyButton if it has one, and
+// names the browser's tab after it, as frame does, and as a page does again once it has read what it shows.
 export function recrumb(crumbs) {
   shell.crumbs.replaceChildren(...crumbs.map((c, i) => crumb(c, i === crumbs.length - 1)));
   document.title = (crumbs.length ? crumbs[crumbs.length - 1].label + " · " : "") + "Cobranch";
 }
 
 // nameCrumb names the page shown, the last of the breadcrumbs, and the browser's tab after it: what a page calls once
-// it has read the name of what it shows, which its address doesn't hold.
-export function nameCrumb(label) {
-  shell.crumbs.lastElementChild?.replaceWith(crumb({ label }, true));
+// it has read the name of what it shows, which its address doesn't hold. copyButton, when given, follows the name.
+export function nameCrumb(label, copyButton) {
+  shell.crumbs.lastElementChild?.replaceWith(crumb({ label, copyButton }, true));
   document.title = label + " · Cobranch";
 }
 
