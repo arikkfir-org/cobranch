@@ -1,4 +1,4 @@
-/* A diff (lib/diff.js): its counts, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
+/* A diff (lib/diff.js): its counts, Hide viewed, Hide whitespace and layout switch, a branch's card of its files, and each file's Diff card, its
    lines unified or split, with more of the file around them on request, and threads and draft comments between them
    (lib/diffthreads.js). */
 .diff-parts { display: contents; }
@@ -10,6 +10,10 @@
 .diff-removed { color: var(--color-status-danger-fg); font-variant-numeric: tabular-nums; }
 .diff-cards { display: grid; gap: var(--space-24); }
 .diff-left-out { color: var(--color-fg-muted); font: var(--text-body-small); }
+/* Viewed X / Y: how many files a branch's viewer marked Viewed, in fg/muted, 8px past what the diff adds and removes.
+   Hide viewed hides the files they marked: their cards, and their rows in Files. */
+.diff-stats-viewed { margin-left: var(--space-8); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.diff-hide-viewed > .diff-card-viewed, .diff-hide-viewed .diff-files-row-viewed { display: none; }
 
 /* Files: a row a file, its file-code icon in fg/muted, its path a link in Code/Small, what it adds and removes at the
    row's end. */
@@ -34,6 +38,9 @@
 .diff-card-path { min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-code-medium); text-overflow: ellipsis; white-space: nowrap; }
 .diff-card-header :is(.diff-added, .diff-removed) { flex: none; font: var(--text-code-small); }
 .diff-card-header .checkbox { flex: none; }
+/* The header of the file under the pointer uses bg/selected, one step above the usual bg/sunken, with a border/default
+   line below it. So it stands out from the headers around it. */
+.diff-card:hover > .diff-card-header { border-bottom-color: var(--color-border-default); background: var(--color-bg-selected); }
 /* View: a Markdown file's Source and Preview, a 160px segmented control before the header's buttons. */
 .diff-view { flex: none; width: 160px; }
 /* Preview: the rendered document's frame fills the card; its rows keep the card's sides themselves. */

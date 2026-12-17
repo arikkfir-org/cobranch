@@ -2,6 +2,7 @@ import { taskPage, worksIn } from "../../lib/agent.js";
 import { api } from "../../lib/api.js";
 import { branchBadge } from "../../lib/branches.js";
 import { issueSubject } from "../../lib/chat.js";
+import { copyBranchName } from "../../lib/code.js";
 import { markCode } from "../../lib/codemarks.js";
 import { ask, openDialog } from "../../lib/dialog.js";
 import { h } from "../../lib/dom.js";
@@ -238,9 +239,10 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
 // branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
 // which opens the archived branch's once it is archived, over its repository and how it was linked, and its status, or
 // that it is archived; with none, how a member links one.
+// Copy branch name follows each name.
 function branchesCard(org, issue, branches) {
   const row = (b) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
-    h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name),
+    h("span", { class: "row-name" }, h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name), copyBranchName(b.name)),
     h("span", { class: "row-meta", title: "Linked " + whenExactly(b.linkedAt) }, b.repository.slug + " · linked " + (b.linkedBy === "name" ? "by name" : "by hand"))),
   b.deleted ? h("span", { class: "tag" }, "Archived") : b.status ? branchBadge(b.status) : null);
   return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Branches"), h("span", { class: "card-meta" }, branches.length + " linked")),

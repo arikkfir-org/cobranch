@@ -7,6 +7,7 @@
 import { api } from "./api.js";
 import { artifactHref, emptyCard, formats, isPublic, kinds, updatedLabel } from "./artifacts.js";
 import { privateSubject } from "./chat.js";
+import { copyBranchName } from "./code.js";
 import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
@@ -109,9 +110,9 @@ const agentOf = (a, p) => !!p && ((a.agent && a.agent.id === p.id) || agents.has
 const by = (a, p, nested = false) => principal(p, { agent: agentOf(a, p), nested });
 
 // about is the About card: the artifact's repository, kind, who wrote it, from which task and branch (to a visitor,
-// whom the origin line tells its branch, a task's not at all), and when.
+// whom the origin line tells its branch, a task's not at all), and when. A Branch fact has Copy branch name.
 function about(a, visitor) {
-  const from = a.taskNumber ? (visitor ? null : fact("From task", ["#" + a.taskNumber, a.branch].filter(Boolean).join(" · "), "code")) : a.branch ? fact("Branch", a.branch, "code") : null;
+  const from = a.taskNumber ? (visitor ? null : fact("From task", ["#" + a.taskNumber, a.branch].filter(Boolean).join(" · "), "code")) : a.branch ? fact("Branch", [a.branch, copyBranchName(a.branch)], "code") : null;
   return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "About")),
     a.repository ? fact("Repository", a.repository.slug, "code") : fact("Repository", "None"),
     fact("Kind", kinds[a.kind].word),

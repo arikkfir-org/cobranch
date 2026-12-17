@@ -34,7 +34,8 @@ a.branch-task-title:hover { text-decoration: underline; }
 
 .environment-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); }
 .environment-row:last-child { border-bottom: 0; }
-.environment-row .row-mono { overflow: hidden; color: var(--color-fg-default); text-decoration: none; text-overflow: ellipsis; }
+.environment-row .row-name { font: var(--text-code-small); }
+.environment-row .row-mono { min-width: 0; overflow: hidden; color: var(--color-fg-default); text-decoration: none; text-overflow: ellipsis; }
 
 .branch-title { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .branch-title > .icon { color: var(--color-fg-muted); }

@@ -2,10 +2,11 @@
 // and Split switch, then a card of each file's change (Diff card), its hunks' lines in one column, or the old beside
 // the new, with more of the unchanged lines around them, or the whole file, on its viewer's request. A branch's lists
 // its files first, and draws its chat's open threads under the lines they are on, and its viewer's Viewed marks, which
-// fold the files they hold. A commit's lets its viewer collapse each file, and keeps which in this browser. A Markdown
+// fold the files they hold, with how many files they marked and Hide viewed, which hides those files. A commit's lets its viewer collapse each file, and keeps which in this browser. A Markdown
 // file's card shows its lines (Source) or the document rendered, with what changed marked on it (Preview).
 
 import { api } from "./api.js";
+import { keptChoice } from "./choice.js";
 import { copyIcon } from "./code.js";
 import { markCode } from "./codemarks.js";
 import { fileGaps, fileLines, gapControls, hiddenLines, rowShows, showLines, shownLines, sizeEnd, step } from "./context.js";
@@ -32,6 +33,10 @@ const savedLayout = () => {
   }
 };
 
+// hideViewedKey is where this browser keeps whether its viewer hides the files they marked Viewed in a branch's diff,
+// on every branch: "hide" while they do.
+const hideViewedKey = "cobranch.diff.viewed";
+
 // longFile is how many lines of a file's change show at once: a longer one waits for its viewer to ask.
 const longFile = 500;
 
@@ -39,7 +44,8 @@ const longFile = 500;
 // why it couldn't be read. With drafting, a reviewer drafts comments on its lines. With chat, a branch's conversation
 // ({ chat, post, moderate } as its subject has them), a card lists its files first, and the conversation's open
 // threads show under the lines they are on. With viewed, the URL of a signed-in viewer's Viewed marks on the branch,
-// each file's card has Viewed, which marks it and folds it. With missing, a diff the API answers 404 for shows what
+// each file's card has Viewed, which marks it and folds it, and the counts show how many files are marked, beside Hide
+// viewed. With missing, a diff the API answers 404 for shows what
 // missing answers in place of the failure. With folds, the files its viewer collapsed (lib/folds.js foldedFiles), each
 // file's card has Collapse, which folds it to its header, or expands it, and keeps which in folds. Hide whitespace,
 // beside the layout switch, reads the diff again without changes of whitespace alone, or with them, and keeps which.
@@ -107,11 +113,14 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
   const switcher = h("div", { class: "segmented diff-layout", role: "group", "aria-label": "Layout" },
     [["unified", "Unified"], ["split", "Split"]].map(([value, label]) => h("button", { type: "button", value, "aria-pressed": String(layout === value), onclick: choose(value) }, label)));
   const files = d.files.length + d.filesLeftOut;
+  const list = chat && d.files.length ? filesCard(d, cards, marks) : null;
+  const progress = marks && d.files.length ? viewedProgress(d.files, marks, cards, list) : null;
   const stats = h("div", { class: "diff-stats" }, h("span", { class: "diff-stats-files" }, files ? plural(files, "file") + " changed" : "No files changed"),
     files ? [h("span", { class: "diff-added" }, "+" + d.additions), h("span", { class: "diff-removed" }, "−" + d.deletions)] : null,
-    h("span", { class: "spacer" }), d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null);
+    progress ? progress.count : null, h("span", { class: "spacer" }), progress ? progress.box : null,
+    d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null);
   draw();
-  return [stats, unread, unmarked, problem, chat && d.files.length ? filesCard(d, cards, marks) : null, d.files.length ? cards : null,
+  return [stats, unread, unmarked, problem, progress ? progress.note : null, list, d.files.length ? cards : null,
     d.filesLeftOut ? h("p", { class: "diff-left-out" }, plural(d.filesLeftOut, "more file") + " changed past the 3,000 a diff shows.") : null];
 }
 
@@ -123,6 +132,34 @@ function whitespaceBox(whitespace) {
     whitespace.set(box.checked);
   } });
   return checkbox(box, "Hide whitespace");
+}
+
+// viewedProgress shows how far a signed-in viewer has read a diff's files, as marks keeps their Viewed marks. It answers
+// three parts. count is "Viewed X / Y": the files they marked, out of the files the diff shows. box is Hide viewed. It
+// hides the marked files' cards in cards and their rows in list, the Files card, and this browser keeps the choice.
+// note says why no file shows once every file is marked and hidden; list hides then. Each part redraws as a mark changes.
+function viewedProgress(files, marks, cards, list) {
+  const choice = keptChoice(hideViewedKey, "hide", "show");
+  const count = h("span", { class: "diff-stats-viewed" });
+  const note = h("p", { class: "diff-left-out", hidden: true }, "You viewed every file. Clear Hide viewed to show them.");
+  const paint = () => {
+    const viewed = files.filter((f) => marks.has(f)).length;
+    const hidden = choice.on(), allHidden = hidden && viewed === files.length;
+    count.replaceChildren("Viewed " + viewed + " / " + files.length);
+    cards.classList.toggle("diff-hide-viewed", hidden);
+    if (list) {
+      list.classList.toggle("diff-hide-viewed", hidden);
+      list.hidden = allHidden;
+    }
+    note.hidden = !allHidden;
+  };
+  const box = h("input", { type: "checkbox", checked: choice.on(), onchange: () => {
+    choice.set(box.checked);
+    paint();
+  } });
+  marks.listen(paint);
+  paint();
+  return { count, box: checkbox(box, "Hide viewed"), note };
 }
 
 // expansion is how far the gaps of file f of a diff show (lib/context.js), and its text at the diff's head, read from
@@ -170,7 +207,8 @@ async function viewedMarks(url) {
 }
 
 // filesCard is the card that lists a diff's files (Files), each with Copy path, what it adds and removes, and a link down to its
-// change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a check.
+// change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a check, and its
+// row hides while the card has Hide viewed on.
 function filesCard(d, cards, marks) {
   const down = (i) => (e) => {
     e.preventDefault();
@@ -184,11 +222,13 @@ function filesCard(d, cards, marks) {
       const on = !!marks && marks.has(f);
       link.classList.toggle("diff-files-path-viewed", on);
       check.hidden = !on;
+      row.classList.toggle("diff-files-row-viewed", on);
     };
-    paint();
-    return { paint, el: h("li", { class: "diff-files-row" }, icon("file-code"), link, copyPath(f), h("span", { class: "spacer" }),
+    const row = h("li", { class: "diff-files-row" }, icon("file-code"), link, copyPath(f), h("span", { class: "spacer" }),
       f.binary ? h("span", { class: "diff-files-binary" }, "binary") : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
-      check) };
+      check);
+    paint();
+    return { paint, el: row };
   });
   if (marks) marks.listen(() => rows.forEach((r) => r.paint()));
   return h("section", { class: "card diff-files", "aria-label": "Files" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Files")),
@@ -242,7 +282,7 @@ function foldButton(f, card, folds) {
 const copyPath = (f) => copyIcon(f.path, "Copy path " + f.path);
 
 // diffCard is d's i-th file's change (Diff card): Collapse with folds, its path, Copy path, what it adds and removes, Full file
-// with ex, Viewed with marks, and a menu to its file, over its hunks, laid out as layout says, or why it shows none;
+// with ex, a menu to its file, and Viewed with marks, last, over its hunks, laid out as layout says, or why it shows none;
 // threads draws the threads on its lines under them. With ex (expansion), each hunk's header row, and a row after the
 // last hunk while the file goes on, show more of the unchanged lines around the changes, and Full file shows them all,
 // or the changes alone again. With preview (a Markdown file's rendered change and its viewer's chosen view), its header
@@ -270,16 +310,19 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
   const source = preview ? h("div", { class: "diff-source" }, problem, body) : null;
   const card = h("section", { class: "card diff-card", id: "file-" + (i + 1), "aria-label": f.path }, header, notes.map((n) => h("p", { class: "diff-note" }, n)),
     source || [problem, body]);
+  // Full file shows on every file, so the header's buttons stay in the same places. It is disabled when the change
+  // already shows the whole file, or shows no lines.
+  const full = fullButton || noFullFileButton(f);
   if (folds) header.prepend(foldButton(f, card, folds));
+  if (preview) header.append(...viewSwitch(f, d, preview, card, [source, full], { threads, drafting }, layout));
+  header.append(full, more);
   if (marks) header.append(viewedBox(f, card, header, marks));
-  if (preview) header.append(...viewSwitch(f, d, preview, card, [source, fullButton], { threads, drafting }, layout));
-  if (fullButton) header.append(fullButton);
-  header.append(more);
   return card;
 }
 
 // viewSwitch is a Markdown file's Source and Preview switch in its card's header (View), with Preview's own Full file
-// after it. Source shows the file's lines, which are source (the elements that hold its hunks and Full file). Preview
+// after it. Preview's Full file takes the place of Source's. It is disabled while the document has no folds.
+// Source shows the file's lines, which are source (the elements that hold its hunks and Full file). Preview
 // hides them and shows, at the card's end, the document as the API rendered its change (preview.read), with the marks
 // drawn on it, laid out as layout says, under a line that counts the threads and drafted comments its lines carry
 // (comments: the diff's threads and drafting), which only Source shows. While the document folds blocks, Full file
@@ -299,7 +342,8 @@ function viewSwitch(f, d, preview, card, source, comments, layout) {
     for (const b of switcher.children) b.setAttribute("aria-pressed", String(b.value === value));
     for (const el of source) if (el) el.hidden = value === "preview";
     pane.hidden = value !== "preview";
-    fullButton.hidden = value !== "preview" || !folds;
+    fullButton.hidden = value !== "preview";
+    if (!folds) paintNoFullFile(fullButton, f);
   };
   // choose keeps the view its viewer asked for, from the header or from Preview's own way to Source, and shows it.
   const choose = (value) => { preview.view.set(value); show(value); };
@@ -514,10 +558,28 @@ function expandButton(f, g, kind, press) {
 // paintFullButton draws file f's Full file button as whether its whole file shows: unfold-vertical, which shows it,
 // or fold-vertical, which shows its changes alone again.
 function paintFullButton(button, f, on) {
+  button.disabled = false;
   button.setAttribute("aria-pressed", String(on));
   button.setAttribute("aria-label", (on ? "Show changes only in " : "Show full file of ") + f.path);
   button.title = on ? "Show changes only" : "Show full file";
   button.replaceChildren(icon(on ? "fold-vertical" : "unfold-vertical"));
+}
+
+// paintNoFullFile draws file f's Full file button disabled and dimmed. There is no more of the file to show.
+function paintNoFullFile(button, f) {
+  button.disabled = true;
+  button.removeAttribute("aria-pressed");
+  button.setAttribute("aria-label", "No more of " + f.path + " to show");
+  button.title = "No more of the file to show";
+  button.replaceChildren(icon("unfold-vertical"));
+}
+
+// noFullFileButton is file f's Full file button when there is no more of the file to show. It is disabled, and it
+// keeps its place in the header.
+function noFullFileButton(f) {
+  const button = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button" });
+  paintNoFullFile(button, f);
+  return button;
 }
 
 // fileMenu opens a file's menu under anchor: View file, at the commit that holds it, and Copy path.

@@ -1,4 +1,5 @@
 import { branchBadge, reviewingCheck } from "../../lib/branches.js";
+import { copyBranchName } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
 import { ago, capitalized, plural, separated, shortSHA, since, whenExactly } from "../../lib/format.js";
 import { icon, machineAvatar } from "../../lib/icons.js";
@@ -52,9 +53,11 @@ const note = (text) => h("p", { class: "card-body card-note" }, text);
 
 // attentionCard is Needs your attention: each branch that needs the viewer as a Branch row, its name linked to its
 // page over its repository, its base and why it needs them, then its status and its head's author.
+// Copy branch name follows each name.
 function attentionCard(org, list) {
   const row = ({ repository, branch: b, need }) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
-    h("a", { class: "row-title", href: base + org.slug + "/" + repository + "/branches/" + b.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" }, b.name),
+    h("span", { class: "row-name" }, h("a", { class: "row-title", href: base + org.slug + "/" + repository + "/branches/" + b.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" }, b.name),
+      copyBranchName(b.name)),
     h("span", { class: "row-meta" }, separated([repository, "into " + (b.base || "main"), ...why(b, need)]))),
   b.status ? branchBadge(b.status) : null, author(b));
   return card("Needs your attention", list.length ? h("span", { class: "card-meta" }, branches(list.length)) : null,

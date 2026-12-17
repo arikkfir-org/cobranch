@@ -1,4 +1,5 @@
 import { api, apiPage } from "./api.js";
+import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
 import { failure } from "./forms.js";
 import { since, whenExactly } from "./format.js";
@@ -233,12 +234,14 @@ const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 // issueRow is an issue's row in list's table: its state, key, title and labels, its repository unless the list is
 // a repository's, its assignee, the live branch linked to it last, and when it last changed; each of them that has a
 // page links to it.
+// Copy branch name follows the branch.
 const issueRow = (list, i, agentIDs) => h("tr", {},
   h("td", {}, h("span", { class: "cell-issue" }, stateIcon(i.state), h("code", {}, i.identifier),
     h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, i.title), i.labels.map(labelTag))),
   list.repository ? null : i.repository ? h("td", { class: "cell-mono col-repository" }, h("a", { href: base + list.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
     : h("td", { class: "col-repository" }, nothing()),
   h("td", {}, i.assignee ? person(i.assignee, agentIDs, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),
-  i.branch ? h("td", { class: "cell-mono col-branch" }, h("a", { href: branchHref(list.org, i.branch.repository.slug, i.branch.name), "data-nav": "" }, i.branch.name))
+  i.branch ? h("td", { class: "cell-mono col-branch" }, h("span", { class: "cell-branch" },
+    h("a", { href: branchHref(list.org, i.branch.repository.slug, i.branch.name), "data-nav": "" }, i.branch.name), copyBranchName(i.branch.name)))
     : h("td", { class: "col-branch" }, nothing()),
   h("td", { class: "cell-muted col-updated", title: whenExactly(i.updatedAt) }, since(i.updatedAt)));
