@@ -238,7 +238,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 | Chat | `message-square` |
 | Delivery, environment | `globe` |
 
-![The Icons page](design-system/icons.png)
+[![The Icons page](design-system/icons.png)](design-system/icons.png)
 
 ## Components
 
