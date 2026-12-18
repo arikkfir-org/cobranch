@@ -43,12 +43,15 @@ export async function lineThreads(c) {
     if (!page.next || n === pages) break;
     page = await apiPage(page.next);
   }
-  // changed takes thread t as it is now. A thread reopened once its lines changed counts nowhere, as at the start.
+  // changed takes thread t as it is now. A thread the tally doesn't hold yet joins it, and one reopened once its
+  // lines changed leaves it: such a thread counts nowhere, as at the start.
   const changed = (t) => {
-    const file = files.get(t.id);
-    if (!file) return;
-    const open = !t.resolvedAt;
-    if (open && t.outdated) files.delete(t.id);
+    if (!t.anchor) return;
+    const file = files.get(t.id), open = !t.resolvedAt;
+    if (open && t.outdated) {
+      if (!file) return;
+      files.delete(t.id);
+    } else if (!file) files.set(t.id, { path: t.anchor.path, open });
     else if (file.open !== open) file.open = open;
     else return;
     listeners.forEach((fn) => fn());

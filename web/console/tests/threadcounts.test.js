@@ -134,18 +134,23 @@ test("following the conversation pane", async (t) => {
     { name: "resolved in the pane", change: (ts) => ({ ...ts[0], resolvedAt: "2026-12-18T10:00:00Z" }), want: { open: 0, resolved: 2 }, calls: 1 },
     { name: "reopened in the pane", change: (ts) => ({ ...ts[1], resolvedAt: null }), want: { open: 2, resolved: 0 }, calls: 1 },
     { name: "reopened once its lines changed", change: (ts) => ({ ...ts[1], resolvedAt: null, outdated: true }), want: { open: 1, resolved: 0 }, calls: 1 },
+    { name: "an outdated open thread resolved in the pane", start: [{ outdated: true }], change: (ts) => ({ ...ts[2], resolvedAt: "2026-12-18T10:00:00Z" }), want: { open: 1, resolved: 2 }, calls: 1 },
+    { name: "an outdated resolved thread reopened, then resolved again", start: [{ outdated: true, ...resolved }],
+      changes: (ts) => [{ ...ts[2], resolvedAt: null }, { ...ts[2], resolvedAt: "2026-12-18T11:00:00Z" }], want: { open: 1, resolved: 2 }, calls: 2 },
+    { name: "an outdated open thread drawn as it was", start: [{ outdated: true }], change: (ts) => ts[2], want: { open: 1, resolved: 1 }, calls: 0 },
+    { name: "a thread on no lines", change: (ts) => ({ ...ts[0], anchor: null, resolvedAt: "2026-12-18T10:00:00Z" }), want: { open: 1, resolved: 1 }, calls: 0 },
     { name: "drawn as it was", change: (ts) => ts[0], want: { open: 1, resolved: 1 }, calls: 0 },
     { name: "a thread of another conversation", change: (ts) => ({ ...ts[0], resolvedAt: "2026-12-18T10:00:00Z" }), other: true, want: { open: 1, resolved: 1 }, calls: 0 },
   ];
   for (const c of cases) {
     await t.test(c.name, async () => {
-      threads = [thread("t1", "h1", "a.go"), thread("t2", "h1", "a.go", resolved)];
+      threads = [thread("t1", "h1", "a.go"), thread("t2", "h1", "a.go", resolved), ...(c.start || []).map((extra) => thread("t3", "h0", "a.go", extra))];
       const tallied = await lineThreads({ chat, post: true, moderate: true });
       let calls = 0;
       // A part drawn again replaces its listener: the first one here is never called.
       tallied.listen("card\na.go", () => { throw new Error("a replaced listener ran"); });
       tallied.listen("card\na.go", () => calls++);
-      threadDrawn(c.other ? chat + "-other" : chat, c.change(threads));
+      for (const changed of c.changes ? c.changes(threads) : [c.change(threads)]) threadDrawn(c.other ? chat + "-other" : chat, changed);
       assert.deepEqual({ tally: tallied.tally(["a.go"]), calls }, { tally: c.want, calls: c.calls });
     });
   }
