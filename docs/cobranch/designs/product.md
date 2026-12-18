@@ -17,7 +17,7 @@ Cobranch is a product, not an installation: anyone installs it on their own Kube
 gets a working hub, with sign-in, organizations, Git hosting, CI, GitOps delivery, APIs and SDKs. It is a Kfirs project,
 created by Arik Kfir.
 
-The Kfirs hub (`infra`, `delivery`, `octomaton`, `tooling`) is not Cobranch. It is one hub assembled by hand, the
+The Kfirs hub (`kfirs/infra`, `octomaton`, `tooling`) is not Cobranch. It is one hub assembled by hand, the
 precursor that showed which capabilities a hub needs; Cobranch packages those lessons as one product, and the Kfirs hub
 is later recreated on it ([below](#relation-to-the-kfirs-hub)).
 
