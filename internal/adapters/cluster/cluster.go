@@ -102,8 +102,17 @@ type Cluster struct {
 	poll time.Duration
 }
 
+// Client rates are how many requests a second a cluster's client makes, and how many it makes at once, where its
+// configuration sets no rate of its own. Without them client-go makes 5 a second, and a look at an environment of 500
+// objects took five minutes. The API server's priority and fairness still limits what one client may ask.
+const (
+	clientQPS   = 50
+	clientBurst = 100
+)
+
 // New is the cluster cfg reaches, as cfg's credentials, or as the account cfg impersonates.
 func New(cfg *rest.Config) (*Cluster, error) {
+	cfg = withRate(cfg)
 	dyn, err := dynamic.NewForConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("a client of the cluster at %s: %w", cfg.Host, err)
@@ -115,6 +124,18 @@ func New(cfg *rest.Config) (*Cluster, error) {
 	cached := memory.NewMemCacheClient(disc)
 	return &Cluster{dynamic: dyn, discovery: cached, mapper: restmapper.NewDeferredDiscoveryRESTMapper(cached),
 		Establish: time.Minute, poll: 500 * time.Millisecond}, nil
+}
+
+// withRate is a copy of cfg with clientQPS and clientBurst where cfg sets no rate.
+func withRate(cfg *rest.Config) *rest.Config {
+	out := rest.CopyConfig(cfg)
+	if out.QPS == 0 {
+		out.QPS = clientQPS
+	}
+	if out.Burst == 0 {
+		out.Burst = clientBurst
+	}
+	return out
 }
 
 // Capabilities are the cluster's Kubernetes version and the API versions it serves, each group version and each of
