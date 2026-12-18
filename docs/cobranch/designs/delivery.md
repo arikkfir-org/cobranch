@@ -246,9 +246,9 @@ objects that still carry the environment’s label, and never a CRD.
   its health again, so a change made by hand is put back. It renders nothing, reports no annotation, and a push
   supersedes it as it supersedes any queued delivery ([reconciliation](delivery-reconciliation.md)). A Helm release
   that drifted queues a delivery of the environment's commit instead, whose Helm roots put their releases back
-  ([Helm releases](#helm-releases)). A look reads each object once, and reads it again only when it seems to differ.
-  The controller's client makes up to 50 requests a second, in bursts of 100, unless its configuration sets a rate.
-  So a look at 500 objects takes about 20 seconds
+  ([Helm releases](#helm-releases)). A look reads each object once. It reads an object again only when the dry run
+  shows the object changed after that read. The controller's client makes up to 50 requests a second, in bursts of 100,
+  unless its configuration sets a rate. So a look at 500 objects takes about 20 seconds
   ([why](../root-causes/2026-12-18-in-sync-after-deletions.md)).
 
 ### Adoption

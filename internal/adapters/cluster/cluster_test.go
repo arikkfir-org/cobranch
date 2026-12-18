@@ -482,7 +482,8 @@ type roundTripper func(*http.Request) (*http.Response, error)
 func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // counted is the cluster as server's credentials, with the number of requests its client made, by method and path.
-func counted(t *testing.T) (*cluster.Cluster, func() map[string]int) {
+// Its client calls before, unless nil, with each request before it sends it.
+func counted(t *testing.T, before func(*http.Request)) (*cluster.Cluster, func() map[string]int) {
 	t.Helper()
 	var mu sync.Mutex
 	counts := map[string]int{}
@@ -492,6 +493,9 @@ func counted(t *testing.T) (*cluster.Cluster, func() map[string]int) {
 			mu.Lock()
 			counts[r.Method+" "+r.URL.Path]++
 			mu.Unlock()
+			if before != nil {
+				before(r)
+			}
 			return next.RoundTrip(r)
 		})
 	})
@@ -507,40 +511,47 @@ func counted(t *testing.T) (*cluster.Cluster, func() map[string]int) {
 }
 
 // TestDriftReadsOnce lets a look read each object once and dry-run its apply once. It reads and dry-runs an object
-// again only when it seems to differ, so a change made after the first read doesn't count.
+// again only when the object changed after the first read, or the first read found nothing. An object changed after
+// the first read still differs.
 func TestDriftReadsOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
-	rendered := func() []*unstructured.Unstructured {
-		return render(t,
-			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: same\ndata:\n  mode: first",
-			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: changed\ndata:\n  mode: first",
-			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: deleted\ndata:\n  mode: first")
+	objectNames := []string{"same", "changed", "deleted", "late"}
+	var docs []string
+	for _, name := range objectNames {
+		docs = append(docs, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: "+name+"\ndata:\n  mode: first")
 	}
-	if _, err := f.cluster.Apply(ctx, f.env, rendered()); err != nil {
+	if _, err := f.cluster.Apply(ctx, f.env, render(t, docs...)); err != nil {
 		t.Fatal(err)
 	}
 	f.takeMode(t, "changed")
 	if err := f.dyn.Resource(configMaps).Namespace(f.env.Namespace).Delete(ctx, "deleted", metav1.DeleteOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	c, requests := counted(t)
-	got, err := c.Drift(ctx, f.env, rendered())
+	pathOf := func(name string) string { return "/api/v1/namespaces/" + f.env.Namespace + "/configmaps/" + name }
+	// ConfigMap/late changes after the look read it, just before its first dry run.
+	lateChanged := false
+	c, requests := counted(t, func(r *http.Request) {
+		if r.Method == http.MethodPatch && r.URL.Path == pathOf("late") && !lateChanged {
+			lateChanged = true
+			f.takeMode(t, "late")
+		}
+	})
+	got, err := c.Drift(ctx, f.env, render(t, docs...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"ConfigMap/changed in namespace " + f.env.Namespace + " differs",
-		"ConfigMap/deleted in namespace " + f.env.Namespace + " is missing"}; !slices.Equal(got, want) {
+	if want := []string{"ConfigMap/changed in namespace " + f.env.Namespace + " differs", "ConfigMap/deleted in namespace " +
+		f.env.Namespace + " is missing", "ConfigMap/late in namespace " + f.env.Namespace + " differs"}; !slices.Equal(got, want) {
 		t.Errorf("Drift() = %v, want %v", got, want)
 	}
 	counts := requests()
 	for _, tt := range []struct {
 		name              string
 		reads, dryApplies int
-	}{{name: "same", reads: 1, dryApplies: 1}, {name: "changed", reads: 2, dryApplies: 2}, {name: "deleted", reads: 1}} {
-		path := "/api/v1/namespaces/" + f.env.Namespace + "/configmaps/" + tt.name
-		if reads, dryApplies := counts["GET "+path], counts["PATCH "+path]; reads != tt.reads || dryApplies != tt.dryApplies {
+	}{{"same", 1, 1}, {"changed", 1, 1}, {"deleted", 2, 0}, {"late", 2, 2}} {
+		if reads, dryApplies := counts["GET "+pathOf(tt.name)], counts["PATCH "+pathOf(tt.name)]; reads != tt.reads || dryApplies != tt.dryApplies {
 			t.Errorf("ConfigMap/%s: %d reads and %d dry applies, want %d and %d", tt.name, reads, dryApplies, tt.reads, tt.dryApplies)
 		}
 	}

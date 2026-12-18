@@ -70,7 +70,7 @@ Every environment that Cobranch keeps in sync, on every installation. There, a d
 🟢 No, with the pull request of [ENG-459](https://linear.app/arikkfir/issue/ENG-459), which updates this page:
 
 - The cluster's client makes up to 50 requests a second, in bursts of 100, unless its configuration sets a rate (`withRate`, `cluster.go`).
-- A look keeps what `ownership` read of each object and compares with it. It reads an object again only when it seems to differ, so a change made since the first read doesn't count (`difference`, `drift.go`).
+- A look keeps what `ownership` read of each object and compares the dry run with it. The dry run answers with the object's current resource version. When that version is newer than the read, the object changed after it, and the look reads the object again (`difference`, `drift.go`).
 
 A look at 500 unchanged objects, against a test API server at the controller's settings:
 

@@ -29,9 +29,8 @@ type object struct {
 	// does, so that applying it makes it the environment's.
 	adopts, adopted bool
 	// live is the object as the cluster held it when ownership read it. It is nil when ownership didn't read it, or
-	// found nothing. missing is whether ownership found nothing.
-	live    *unstructured.Unstructured
-	missing bool
+	// found nothing.
+	live *unstructured.Unstructured
 }
 
 // String names the object for messages.
@@ -180,7 +179,6 @@ func (c *Cluster) ownership(ctx context.Context, env Environment, objs []object)
 		existing, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Get(ctx, o.u.GetName(), metav1.GetOptions{})
 		switch {
 		case apierrors.IsNotFound(err):
-			objs[i].missing = true
 			continue
 		case apierrors.IsForbidden(err):
 			refusals = append(refusals, o.String()+": the delivery's credentials may not read it")
