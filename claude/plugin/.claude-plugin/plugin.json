@@ -1,7 +1,7 @@
 {
-  "name": "cobranch",
-  "displayName": "Cobranch",
-  "description": "Connects Claude to Cobranch at cobranch.app and teaches it how work goes there: Git for code, tools for branches, reviews, issues and deliveries.",
+  "name": "cobranch-live",
+  "displayName": "Cobranch live (test)",
+  "description": "Test build: Cobranch's plugin with a mod that follows the session's branches by their events and gives Claude a turn when one needs it.",
   "author": {
     "name": "Kfirs"
   },
