@@ -67,8 +67,8 @@ reuses those compiles. Pipeline `main` saves the archives: beside `publish`, tas
 what `ci` compiles as `ci` compiles it, each step in its task's cache (the generators, the static binaries, the tests
 with the race detector, linked but never run, golangci-lint and `go vet`), and saves each again, trimmed to the entries
 Go marked as used, which it does by their modification time, and to the modules `go.sum` names, unpacked, without their
-zips or test data. A warm-up step that fails costs later runs time, never `main` its images. `ci` and `preview` only
-read the archives, as ServiceAccounts that can't write them: no pull request changes what `main` and the other pull
+zips or test data. A warm-up step that fails costs later runs time, never `main` its images. `ci` only
+reads the archives, as a ServiceAccount that can't write them: no pull request changes what `main` and the other pull
 requests reuse.
 
 The image builds reuse archives `mod` and `build`. The Dockerfile's build stage keeps Go's module and build caches in
@@ -129,27 +129,11 @@ ServiceAccount `ci-cobranch-release` and the branches it may run from are `kfirs
 tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)). A step of `warm` that fails costs later runs time, never `main` its
 images.
 
-Pipeline `preview` runs on every pull request, as `ci` does, with the same task as `main`: it builds the images of the
-head commit and pushes them to repository `cobranch-previews`, tagged the same way, for the pull request's preview. The
-hub installed that preview from the chart at the head commit, with those images and Cobranch's demo data (`db/seeds/`,
-`seed.enabled`), at a host of its own. The previews were retired on 2026-12-18, so nothing pulls these images now
-([Cobranch's previews](https://cobranch.app/kfirs/infra/blob/main/docs/designs/cobranch-previews.md)). A newer push
-supersedes the build of the one before; it is no required check, since the pull request's own checks are `ci`'s.
-
-A run of `ci`, `preview` or `main` whose pod the cluster took away (a Spot node reclaimed, an upgrade, an eviction) runs
+A run of `ci` or `main` whose pod the cluster took away (a Spot node reclaimed, an upgrade, an eviction) runs
 again, up to twice, while its check stays pending, so a merge queue entry keeps its place ([Octomaton's disruption
 reruns](https://github.com/arikkfir-org/octomaton#pipeline-settings)). No task retries: Tekton leaves a failed attempt's
 sidecars running, and `publish`'s privileged Docker daemon would hold its 2 CPUs and 3Gi on a node until the run is
 pruned.
-
-**Pipeline preview publishes the images of every pull request’s head commit**
-
-![Pipeline preview publishes the images of every pull request’s head commit](repository/preview.svg)
-
-Any branch may run as `ci-cobranch-preview`, which writes `cobranch-previews` alone, never `main`’s or the versions’
-repository. The repository is `kfirs/infra`’s ([Artifact Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#user-content-artifact-registry)); the
-ServiceAccount is `kfirs/infra`’s ([CI tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)) and the retired previews were delivery’s ([Cobranch’s
-previews](https://cobranch.app/kfirs/infra/blob/main/docs/designs/cobranch-previews.md)).
 
 ## Releases
 
@@ -225,14 +209,10 @@ A missing check blocks the merge queue and never merges unchecked; the admin byp
   whose one Google Cloud role reads bucket `arikkfir-cobranch-ci-cache`, and with no GitHub token. Octomaton ignores
   forks, so a stranger's pull request runs nothing.
 - Only `ci-cobranch-release`, which runs from `main` and `v*` tags alone, writes `main`'s Go caches, which every run and
-  every image build trusts; `ci-cobranch-ci` and `ci-cobranch-preview` can only read them. The caches hold nothing
+  every image build trusts; `ci-cobranch-ci` can only read them. The caches hold nothing
   secret, and the image builds get the access token as a build secret, which no layer keeps.
 - A missing, unreadable or corrupt archive leaves its cache cold, never the run failed; a save that fails keeps the last
   one, and without a push to `main` it expires after 14 days.
-- Pipeline `preview` runs any branch's pull request as `ci-cobranch-preview`, which may write only repository
-  `cobranch-previews`. Nothing runs what it pushes since the previews were retired on 2026-12-18. Before that, it ran
-  only in that pull request's preview, never in an installation that follows `main` or a version, and never in Fin's
-  previews.
 - Task `chart`'s Docker daemon runs privileged, which `ci-cobranch` admits; it listens only on a socket its steps share,
   and its run holds no token either.
 - Without CI tenant `ci-cobranch`, Octomaton refuses every pipeline on the repository, and its pull requests can't pass
