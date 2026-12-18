@@ -17,7 +17,8 @@ import (
 var overviewDay = time.Date(2026, 6, 10, 0, 0, 0, 0, time.UTC)
 
 // seedOverview gives Acme, on overviewDay: a task of Scout's on website, running since 10:00, which spent $1.50 at
-// 11:00; a job run on website from 12:00 for 90 seconds; website's pushes, at 09:00, one of which merged a branch; an
+// 11:00; a pick of website's icon at 13:00 that cost $3,000, past what an int32 of micros holds; a job run on website
+// from 12:00 for 90 seconds; website's pushes, at 09:00, one of which merged a branch; an
 // issue opened at 08:00; feature Ready and stray Blocked. The evening before, at 23:30, it queued a task off any
 // repository, which spent $0.25 at 23:40, and two days before closed an issue.
 func seedOverview(t *testing.T, f *agentFixture) {
@@ -36,6 +37,8 @@ func seedOverview(t *testing.T, f *agentFixture) {
 		exec(ctx, t, f.pool, `INSERT INTO task_spend (task_id, id, org_id, agent_id, provider, model, input_tokens, output_tokens, cost, created_at)
 			VALUES ($1, $2, $3, $4, 'anthropic', 'test-model', 1, 1, $5, $6)`, s.task, uuid.New(), f.acme.ID, f.scout.ID, s.cost, s.at)
 	}
+	exec(ctx, t, f.pool, `INSERT INTO icon_spend (id, org_id, repo_id, provider, model, input_tokens, output_tokens, cost, created_at)
+		VALUES ($1, $2, $3, 'deepseek', 'flash', 1, 1, 3000000000, $4)`, uuid.New(), f.acme.ID, f.website.ID, at(13))
 	job := uuid.New()
 	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, created_at, org_id) VALUES ($1, 'job', 'build', now(), $2)", job, f.acme.ID)
 	exec(ctx, t, f.pool, "INSERT INTO jobs (principal_id, org_id, repo_id, name) VALUES ($1, $2, $3, 'build')", job, f.acme.ID, f.website.ID)
@@ -86,15 +89,15 @@ func TestOverviewStore(t *testing.T) {
 		wantOpened         int64
 	}{
 		{name: "two days in UTC", repos: []uuid.UUID{f.website.ID, f.secret.ID}, period: period("2026-06-09", "2026-06-10", "UTC"),
-			wantDays: []string{"2026-06-09 UTC: 1 tasks, 250000 spent, 0 min, 0 jobs", "2026-06-10 UTC: 1 tasks, 1500000 spent, 2 min, 1 jobs"},
-			wantRepo: []string{"website: 4 commits, 1 merged, 1 tasks, 1500000 spent, 2 min, 1 jobs"}, wantReady: [2]int64{1, 1}, wantOpened: 1},
+			wantDays: []string{"2026-06-09 UTC: 1 tasks, 250000 spent, 0 min, 0 jobs", "2026-06-10 UTC: 1 tasks, 3001500000 spent, 2 min, 1 jobs"},
+			wantRepo: []string{"website: 4 commits, 1 merged, 1 tasks, 3001500000 spent, 2 min, 1 jobs"}, wantReady: [2]int64{1, 1}, wantOpened: 1},
 		{name: "the evening before is the day itself in Jerusalem", repos: []uuid.UUID{f.website.ID}, period: period("2026-06-10", "2026-06-10", "Asia/Jerusalem"),
-			wantDays: []string{"2026-06-10 IDT: 2 tasks, 1750000 spent, 2 min, 1 jobs"},
-			wantRepo: []string{"website: 4 commits, 1 merged, 1 tasks, 1500000 spent, 2 min, 1 jobs"}, wantReady: [2]int64{1, 1}, wantOpened: 1},
+			wantDays: []string{"2026-06-10 IDT: 2 tasks, 3001750000 spent, 2 min, 1 jobs"},
+			wantRepo: []string{"website: 4 commits, 1 merged, 1 tasks, 3001500000 spent, 2 min, 1 jobs"}, wantReady: [2]int64{1, 1}, wantOpened: 1},
 		{name: "only the evening before", repos: []uuid.UUID{f.website.ID}, period: period("2026-06-09", "2026-06-09", "UTC"),
 			wantDays: []string{"2026-06-09 UTC: 1 tasks, 250000 spent, 0 min, 0 jobs"}, wantReady: [2]int64{1, 1}},
 		{name: "a repository nothing happened in", repos: []uuid.UUID{f.secret.ID}, period: period("2026-06-10", "2026-06-10", "UTC"),
-			wantDays: []string{"2026-06-10 UTC: 1 tasks, 1500000 spent, 2 min, 1 jobs"}, wantOpened: 1},
+			wantDays: []string{"2026-06-10 UTC: 1 tasks, 3001500000 spent, 2 min, 1 jobs"}, wantOpened: 1},
 		{name: "a month before", repos: []uuid.UUID{f.website.ID}, period: period("", "2026-05-31", "UTC"), wantReady: [2]int64{1, 1}},
 	}
 	// Acme's built-in agents count beside Scout.

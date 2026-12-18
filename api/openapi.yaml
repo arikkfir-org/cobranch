@@ -12471,20 +12471,10 @@ components:
           type: boolean
           description: Whether one of its job runs or deliveries is running now, on any branch.
         icon:
-          $ref: "#/components/schemas/RepositoryIcon"
-    RepositoryIcon:
-      type: object
-      description: >-
-        A repository's icon: the first image its README on main shows from the repository itself, with an image's
-        extension. getRaw reads its bytes at commit and path. Absent from a summary while the repository has none.
-      required: [path, commit]
-      properties:
-        path:
           type: string
-          description: The image's path from the repository's root.
-        commit:
-          type: string
-          description: The commit of main the image was found at.
+          description: >-
+            The name of its icon, one of the Console's, which its organization's default model picked from its README on
+            main. Absent while it has none, for the Console's folder.
     Usage:
       type: object
       description: What a user or an organization takes of what one limit caps, against the limit that applies.

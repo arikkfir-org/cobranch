@@ -29,7 +29,7 @@ BEGIN
         committer_name, committer_email, committed_at, committer_zone, first_push_id)
     VALUES (repo, sha, org, sha, '{}', 'First', 'Ada', 'ada@example.com', now(), '+0000', 'Ada', 'ada@example.com', now(), '+0000', push);
     INSERT INTO refs (repo_id, name, org_id, sha) VALUES (repo, 'refs/heads/main', org, sha);
-    INSERT INTO repository_icons (repo_id, org_id, sha, path) VALUES (repo, org, sha, 'logo.png');
+    INSERT INTO repository_icons (repo_id, org_id, sha, readme, icon, picked_by) VALUES (repo, org, sha, sha, 'rocket', 'deepseek/flash');
     INSERT INTO packs (repo_id, name, org_id, upload_id, size, object_count) VALUES (repo, 'pack-' || n, org, gen_random_uuid(), 1, 1);
     INSERT INTO settings_files (repo_id, blob, org_id, settings, error) VALUES (repo, sha, org, '{}', '');
     INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at) VALUES

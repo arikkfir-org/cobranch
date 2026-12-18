@@ -84,9 +84,7 @@ function current(href) {
 // small icon after the dot for an item with a badge (a repository's visibility, which badgeLabel names). The dot
 // pulses while what the row names is working (Pulsing).
 export function subItem(i) {
-  const glyph = i.image ? h("img", { class: "nav-sub-item-image", src: i.image, alt: "", loading: "lazy",
-    onerror: (e) => e.currentTarget.replaceWith(icon(i.icon || "circle")) })
-    : i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
+  const glyph = i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
   return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || i.label },
     glyph, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, i.label),
     i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot + (i.pulsing ? " nav-sub-item-dot-pulsing" : ""), role: "img", "aria-label": i.dotLabel || null }) : null,

@@ -95,10 +95,9 @@ type Summary struct {
 	Main       MainStatus
 	// Working says whether one of its job runs or deliveries is running now, on any branch.
 	Working bool
-	// IconPath is the path of its icon, the first image its README on main shows from the repository itself, and
-	// IconCommit the commit of main it was found at; "" for both without one.
-	IconPath   string
-	IconCommit string
+	// Icon is the name of its icon, one of the Console's that its organization's default model picked from its README
+	// on main; "" for the folder.
+	Icon string
 }
 
 // MainStatus is how a repository's main stands by the annotations on its head.

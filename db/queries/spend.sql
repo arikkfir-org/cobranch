@@ -71,9 +71,9 @@ WHERE ag.org_id = @org_id
 GROUP BY ag.principal_id, p.username
 ORDER BY lower(ag.name), ag.principal_id;
 
--- ModelSpend answers each model an organization's agents run on, and each other model its tasks' calls asked in
--- [since, until), by provider and name, with what those calls read, of it from the provider's cache and to it, wrote and
--- cost and how many tasks made them.
+-- ModelSpend answers each model an organization's agents run on, and each other model its tasks' calls or the picks of
+-- its repositories' icons asked in [since, until), by provider and name, with what those calls read, of it from the
+-- provider's cache and to it, wrote and cost and how many tasks made them.
 -- name: ModelSpend :many
 SELECT coalesce(m.provider, c.provider)::text AS provider, coalesce(m.model, c.model)::text AS model,
     coalesce(c.tasks, 0)::bigint AS tasks, coalesce(c.input_tokens, 0)::bigint AS input_tokens,
@@ -86,8 +86,17 @@ FROM (SELECT DISTINCT ag.provider::text AS provider, ag.model::text AS model FRO
             sum(s.input_tokens)::bigint AS input_tokens, sum(s.output_tokens)::bigint AS output_tokens,
             sum(s.cache_read_tokens)::bigint AS cache_read_tokens, sum(s.cache_write_tokens)::bigint AS cache_write_tokens,
             sum(s.cost)::bigint AS spent
-        FROM task_spend s
-        WHERE s.org_id = @org_id AND s.created_at >= @since AND s.created_at < @until
+        FROM (
+            SELECT t.task_id, t.provider, t.model, t.input_tokens, t.output_tokens, t.cache_read_tokens,
+                t.cache_write_tokens, t.cost
+            FROM task_spend t
+            WHERE t.org_id = @org_id AND t.created_at >= @since AND t.created_at < @until
+            UNION ALL
+            SELECT NULL, i.provider, i.model, i.input_tokens, i.output_tokens, i.cache_read_tokens, i.cache_write_tokens,
+                i.cost
+            FROM icon_spend i
+            WHERE i.org_id = @org_id AND i.created_at >= @since AND i.created_at < @until
+        ) s
         GROUP BY s.provider, s.model
     ) c ON c.provider = m.provider AND c.model = m.model
 ORDER BY 1, 2;

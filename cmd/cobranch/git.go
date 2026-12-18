@@ -18,7 +18,7 @@ import (
 	"cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/adapters/gitinternal"
 	"cobranch.dev/internal/adapters/gitserver"
-	"cobranch.dev/internal/adapters/markdown"
+	"cobranch.dev/internal/adapters/models"
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/adapters/pushworker"
 	"cobranch.dev/internal/adapters/server"
@@ -74,7 +74,13 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("reading the schema's version: %w", err)
 	}
 	defer func() { _ = schema.Close() }() // holds nothing the server wrote
-	gitServer, err := newGitServer(ctx, cfg, self, pool, stores.Bucket)
+	box, err := sealer(cfg.SecretsKey)
+	if err != nil {
+		return err
+	}
+	orgStore := postgres.NewOrgStore(pool)
+	secretsService := secrets.NewService(postgres.NewSecretStore(pool), auth.NewAuthorizer(orgStore), box)
+	gitServer, err := newGitServer(ctx, cfg, self, pool, orgStore, secretsService, stores.Bucket)
 	if err != nil {
 		return err
 	}
@@ -87,18 +93,7 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 			return serve(ctx, cfg.InternalAddr, cfg.ShutdownTimeout, schema, internal)
 		},
 	}
-	codeStore := postgres.NewCodeStore(pool)
-	autoMerger, mergeQueuer := code.NewAutoMerger(codeStore, gitServer), code.NewMergeQueuer(codeStore, gitServer)
-	servers = append(servers, func(ctx context.Context) error {
-		gitserver.RunAutoMerges(ctx, autoMerger, mergeQueuer, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
-		return nil
-	})
-	images := markdown.New(nil, nil)
-	icons := code.NewService(codeStore, nil, images, nil).WithIcons(gitServer, images)
-	servers = append(servers, func(ctx context.Context) error {
-		gitserver.RunIcons(ctx, icons, postgres.ListenPushes(ctx, pool), iconSweep)
-		return nil
-	})
+	servers = append(servers, gitWorkers(pool, gitServer, secretsService)...)
 	if cfg.SSHAddr != "" {
 		ssh, err := sshServer(ctx, cfg, gitServer)
 		if err != nil {
@@ -109,15 +104,29 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 	return serveTogether(ctx, servers...)
 }
 
-// newGitServer prepares the Git server over pool and bucket, whose pushes' hook runs self, and whose guard searches
-// pushes to public repositories for the organization's stored secrets with the secrets key.
-func newGitServer(ctx context.Context, cfg config.GitServer, self string, pool *pgxpool.Pool, bucket *gocloudblob.Bucket) (*gitserver.Server, error) {
-	box, err := sealer(cfg.SecretsKey)
-	if err != nil {
-		return nil, err
+// gitWorkers returns what runs beside the Git server until its context ends: the merges that branches' auto-merges
+// and merge queues are due, and the repository icons that are due, whose model keys secretsService opens.
+func gitWorkers(pool *pgxpool.Pool, gitServer *gitserver.Server, secretsService *secrets.Service) []func(context.Context) error {
+	codeStore := postgres.NewCodeStore(pool)
+	autoMerger, mergeQueuer := code.NewAutoMerger(codeStore, gitServer), code.NewMergeQueuer(codeStore, gitServer)
+	icons := code.NewService(codeStore, nil, nil, nil).WithIcons(gitServer, secretsService, models.Asker{})
+	return []func(context.Context) error{
+		func(ctx context.Context) error {
+			gitserver.RunAutoMerges(ctx, autoMerger, mergeQueuer, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
+			return nil
+		},
+		func(ctx context.Context) error {
+			gitserver.RunIcons(ctx, icons, postgres.ListenPushes(ctx, pool), iconSweep)
+			return nil
+		},
 	}
-	orgStore := postgres.NewOrgStore(pool)
-	guard := publication.NewGuard(secrets.NewService(postgres.NewSecretStore(pool), auth.NewAuthorizer(orgStore), box))
+}
+
+// newGitServer prepares the Git server over pool and bucket, whose pushes' hook runs self, and whose guard searches
+// pushes to public repositories for the organization's stored secrets, which secretsService opens.
+func newGitServer(ctx context.Context, cfg config.GitServer, self string, pool *pgxpool.Pool, orgStore *postgres.OrgStore,
+	secretsService *secrets.Service, bucket *gocloudblob.Bucket) (*gitserver.Server, error) {
+	guard := publication.NewGuard(secretsService)
 	gitServer, err := gitserver.New(ctx, gitserver.Config{DataDir: cfg.DataDir, CacheSize: int64(cfg.CacheSize), MaxPushSize: int64(cfg.MaxPushSize), Hook: []string{self, "git-hook"}},
 		auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{}), orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)),
 		repos.NewService(postgres.NewRepoStore(pool), auth.NewAuthorizer(orgStore)),
