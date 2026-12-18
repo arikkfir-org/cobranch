@@ -84,7 +84,7 @@ type ListEntry struct {
 }
 
 // Summary sums up a repository for its organization's list: its open branches and how many of them are Ready, when
-// its last push was recorded, and how its main stands.
+// its last push was recorded, how its main stands, and whether it is working.
 type Summary struct {
 	// OpenBranches counts its live branches but main and those merged already.
 	OpenBranches int
@@ -93,6 +93,8 @@ type Summary struct {
 	// LastPushAt is when its last push was recorded; zero before its first.
 	LastPushAt time.Time
 	Main       MainStatus
+	// Working says whether one of its job runs or deliveries is running now, on any branch.
+	Working bool
 }
 
 // MainStatus is how a repository's main stands by the annotations on its head.

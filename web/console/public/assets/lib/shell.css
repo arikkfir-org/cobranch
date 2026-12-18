@@ -56,6 +56,12 @@ button.nav-sub-item { border: 0; background: none; cursor: pointer; text-align: 
 .nav-sub-item .avatar { width: var(--size-icon-sm); height: var(--size-icon-sm); flex: none; }
 .nav-sub-item .avatar svg { width: var(--space-12); height: var(--space-12); }
 .nav-sub-item-dot { flex: none; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-full); }
+/* A pulsing dot (Nav/Sub item, Pulsing) sends a ring of its colour out and fades it; with reduced motion the ring
+   stays still, as Figma draws it: 14 px wide at 30%. */
+.nav-sub-item-dot-pulsing { position: relative; }
+.nav-sub-item-dot-pulsing::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: inherit; animation: nav-sub-item-pulse 1.6s ease-out infinite; }
+@keyframes nav-sub-item-pulse { from { transform: scale(1); opacity: 0.6; } to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .nav-sub-item-dot-pulsing::after { animation: none; transform: scale(2.333); opacity: 0.3; } }
 .nav-sub-item-dot.tone-ai { background: var(--color-status-ai-solid); }
 .nav-sub-item-dot.tone-success { background: var(--color-status-success-solid); }
 .nav-sub-item-dot.tone-danger { background: var(--color-status-danger-solid); }

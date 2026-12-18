@@ -55,7 +55,8 @@ func repository(r repos.Repository) *Repository {
 
 // repositorySummary is s as the API shows it.
 func repositorySummary(s repos.Summary) *RepositorySummary {
-	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: MainStatus(strings.ToUpper(string(s.Main)))}
+	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: MainStatus(strings.ToUpper(string(s.Main))),
+		Working: s.Working}
 	if !s.LastPushAt.IsZero() {
 		at := s.LastPushAt.UTC()
 		out.LastPushAt = &at

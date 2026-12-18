@@ -20,11 +20,18 @@ export const mainStatuses = {
 // them around the one the page shows, each with main's status as its dot, and follows them.
 export const nav = { label: "Repositories", order: 20, icon: "folder-git-2", windowItemCount: 10,
   items: ({ org }) => readTagged(reposPath(org)).then(({ data: d, tag }) => ({ whole: true, count: d.repositories.length,
-    items: [...d.repositories].sort((a, b) => a.slug.localeCompare(b.slug)).map((r) => {
-      const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
-      return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2",
-        dot: main === mainStatuses.none ? null : main.tone, dotLabel: "main " + main.word.toLowerCase() };
-    }), follow: [[reposPath(org), tag]] })) };
+    items: [...d.repositories].sort((a, b) => a.slug.localeCompare(b.slug)).map((r) => repoItem(org, r)), follow: [[reposPath(org), tag]] })) };
+
+// repoItem is repository r as a sub item of the sidebar's Repositories: main's status as its dot, which pulses while
+// the repository is working. A working repository whose main has no status shows the dot of a run.
+export function repoItem(org, r) {
+  const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
+  const working = !!r.summary?.working;
+  const dot = main !== mainStatuses.none ? main.tone : working ? mainStatuses.running.tone : null;
+  const labels = [main !== mainStatuses.none ? "main " + main.word.toLowerCase() : "", working ? "a job or delivery running" : ""].filter(Boolean);
+  return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2",
+    dot, dotLabel: labels.join(", ") || null, pulsing: working };
+}
 
 // reposPath is the API's path of the organization's repositories.
 const reposPath = (org) => "/orgs/" + org.slug + "/repos";

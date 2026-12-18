@@ -545,7 +545,9 @@ SELECT r.id AS repo_id,
     (SELECT CASE WHEN count(a.id) = 0 THEN 'none' WHEN bool_or(a.status = 'failed') THEN 'failing'
             WHEN bool_or(a.status IN ('pending', 'in_progress')) THEN 'running' ELSE 'passing' END
         FROM branches m JOIN annotations a ON a.repo_id = m.repo_id AND a.sha = m.head
-        WHERE m.repo_id = r.id AND m.name = 'main' AND m.archived_at IS NULL)::text AS main_status
+        WHERE m.repo_id = r.id AND m.name = 'main' AND m.archived_at IS NULL)::text AS main_status,
+    (EXISTS (SELECT 1 FROM job_runs jr WHERE jr.repo_id = r.id AND jr.state = 'running')
+        OR EXISTS (SELECT 1 FROM deliveries d WHERE d.repo_id = r.id AND d.state IN ('rendering', 'applying', 'deleting')))::boolean AS working
 FROM repositories r
 LEFT JOIN branches b ON b.repo_id = r.id AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 LEFT JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC LIMIT 1)
@@ -559,12 +561,14 @@ type RepositorySummariesRow struct {
 	ReadyBranches int32
 	LastPushAt    *time.Time
 	MainStatus    string
+	Working       bool
 }
 
 // RepositorySummaries sums up each of those of ids that are the organization's repositories: its open branches (the
 // live ones but main and those merged already) and how many of them are Ready, when its last push was recorded, and
 // how its main's head stands by its annotations: failing when one failed, running when one is pending or in
 // progress, passing when every one succeeded, none without any.
+// Working says whether one of its job runs or deliveries is running now, on any branch.
 func (q *Queries) RepositorySummaries(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) ([]RepositorySummariesRow, error) {
 	rows, err := q.db.Query(ctx, repositorySummaries, orgID, ids)
 	if err != nil {
@@ -580,6 +584,7 @@ func (q *Queries) RepositorySummaries(ctx context.Context, orgID uuid.UUID, ids 
 			&i.ReadyBranches,
 			&i.LastPushAt,
 			&i.MainStatus,
+			&i.Working,
 		); err != nil {
 			return nil, err
 		}

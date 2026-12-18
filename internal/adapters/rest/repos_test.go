@@ -160,8 +160,10 @@ func TestListRepositoriesSummary(t *testing.T) {
 		want    string
 	}{
 		{name: "a repository summed up", summary: &repos.Summary{OpenBranches: 4, ReadyBranches: 2, LastPushAt: pushed, Main: repos.MainFailing},
-			want: `{"lastPushAt":"` + pushed.Format(time.RFC3339) + `","mainStatus":"failing","openBranches":4,"readyBranches":2}`},
-		{name: "one never pushed", want: `{"mainStatus":"none","openBranches":0,"readyBranches":0}`},
+			want: `{"lastPushAt":"` + pushed.Format(time.RFC3339) + `","mainStatus":"failing","openBranches":4,"readyBranches":2,"working":false}`},
+		{name: "one working", summary: &repos.Summary{Main: repos.MainPassing, Working: true},
+			want: `{"mainStatus":"passing","openBranches":0,"readyBranches":0,"working":true}`},
+		{name: "one never pushed", want: `{"mainStatus":"none","openBranches":0,"readyBranches":0,"working":false}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrgFixture(t)

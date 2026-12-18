@@ -79,11 +79,12 @@ function current(href) {
 }
 
 // subItem is a section's row (Nav/Sub item): its leading icon or an agent's avatar, its label, and its status dot.
-function subItem(i) {
+// The dot pulses while what the row names is working (Pulsing).
+export function subItem(i) {
   const leading = i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
   return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || i.label },
     leading, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, i.label),
-    i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot, role: "img", "aria-label": i.dotLabel || null }) : null);
+    i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot + (i.pulsing ? " nav-sub-item-dot-pulsing" : ""), role: "img", "aria-label": i.dotLabel || null }) : null);
 }
 
 // moreItem is the row at either end of a section's window (Nav/Sub item, State=More) that shows more of its items.

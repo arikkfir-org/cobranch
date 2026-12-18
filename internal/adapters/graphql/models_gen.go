@@ -2558,6 +2558,8 @@ type RepositorySummary struct {
 	// When its last push was recorded; null before its first.
 	LastPushAt *time.Time `json:"lastPushAt,omitempty"`
 	MainStatus MainStatus `json:"mainStatus"`
+	// Whether one of its job runs or deliveries is running now, on any branch.
+	Working bool `json:"working"`
 }
 
 // One repository's share of its organization's Git data.
