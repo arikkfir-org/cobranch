@@ -153,10 +153,10 @@ CROSS JOIN LATERAL (
          WHERE p.repo_id = r.id AND p.committed_at >= $1 AND p.committed_at < $2)::bigint AS merged,
         (SELECT count(*) FROM agent_tasks t
          WHERE t.org_id = $3 AND t.repo_id = r.id AND t.created_at >= $1 AND t.created_at < $2)::bigint AS tasks,
-        (SELECT coalesce(sum(s.cost), 0) FROM task_spend s JOIN agent_tasks t ON t.id = s.task_id
-         WHERE s.org_id = $3 AND t.repo_id = r.id AND s.created_at >= $1 AND s.created_at < $2)::bigint
+        ((SELECT coalesce(sum(s.cost), 0) FROM task_spend s JOIN agent_tasks t ON t.id = s.task_id
+         WHERE s.org_id = $3 AND t.repo_id = r.id AND s.created_at >= $1 AND s.created_at < $2)
         + (SELECT coalesce(sum(i.cost), 0) FROM icon_spend i
-         WHERE i.org_id = $3 AND i.repo_id = r.id AND i.created_at >= $1 AND i.created_at < $2)::bigint AS spent,
+         WHERE i.org_id = $3 AND i.repo_id = r.id AND i.created_at >= $1 AND i.created_at < $2))::bigint AS spent,
         (SELECT coalesce(sum(ceil(extract(epoch FROM j.ended_at - coalesce(j.started_at, j.ended_at)) / 60)), 0) FROM job_runs j
          WHERE j.org_id = $3 AND j.repo_id = r.id AND j.ended_at >= $1 AND j.ended_at < $2)::bigint AS job_minutes,
         (SELECT count(*) FROM job_runs j
@@ -180,7 +180,7 @@ type OverviewRepositoriesRow struct {
 	Commits    int64
 	Merged     int64
 	Tasks      int64
-	Spent      int32
+	Spent      int64
 	JobMinutes int64
 	Jobs       int64
 }

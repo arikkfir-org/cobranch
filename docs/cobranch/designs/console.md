@@ -320,7 +320,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | A repository's Settings · Mirrors | Its mirrors, where each stands, and each one's plan and history | `mirrors`, `mirror_syncs`, `publication_checks` and `publication_findings` (a public one's wait) |
 | Settings · Publication, and a repository's | The newest publication check of the organization's own content, or of the repository, where it stands and what it read, and its findings | `publication_checks`, `publication_findings`, `publication_changes` (what the check read changed since, so it went stale) |
 | Settings · Usage | Repositories and Git data against the limits | `repositories`, `packs`, `organization_limits` |
-| Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `job_runs` |
+| Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `icon_spend`, `job_runs` |
 | Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries`, `mirrors` (a mirror that drifted or began to fail) |
 | Repositories, and the sidebar's | Repositories, each with its branches, main's status, last push and whether a job run or delivery of its runs (its dot pulses), and its icon | `repositories`, `branches`, `annotations`, `pushes`, `grants`, `job_runs`, `deliveries`, `repository_icons` |
 | Agents, an agent's page, Agents · Activity, and the sidebar's agents | Agents, and their tasks | `agents`, `agent_tasks`, `task_spend`, `grants` |

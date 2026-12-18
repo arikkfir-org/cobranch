@@ -22,7 +22,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | --- | --- |
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
-| Icons | 72 Lucide icons as components |
+| Icons | 221 Lucide icons as components, the 164 a repository's icon is picked from among them |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
 | Screens | 155 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
@@ -210,7 +210,7 @@ card. Labels sit above their fields.
 ## Iconography
 
 Icons come from [Lucide](https://lucide.dev) (ISC licence), drawn at 16 px with a 1.5 px stroke and round joins, so they
-match Inter's weight at 13 to 14 px. The file holds 72 of them as components named `icon/<lucide name>`; their stroke is
+match Inter's weight at 13 to 14 px. The file holds 221 of them as components named `icon/<lucide name>`, among them the 164 that a repository's icon is picked from ([repository icons](repository-icons.md)); their stroke is
 bound to `fg/default`, and an instance takes the colour of its context.
 
 - An icon never stands alone for a state: it sits beside a word, or carries a tooltip when space is short (icon

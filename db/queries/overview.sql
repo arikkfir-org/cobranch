@@ -54,10 +54,10 @@ CROSS JOIN LATERAL (
          WHERE p.repo_id = r.id AND p.committed_at >= @since AND p.committed_at < @until)::bigint AS merged,
         (SELECT count(*) FROM agent_tasks t
          WHERE t.org_id = @org_id AND t.repo_id = r.id AND t.created_at >= @since AND t.created_at < @until)::bigint AS tasks,
-        (SELECT coalesce(sum(s.cost), 0) FROM task_spend s JOIN agent_tasks t ON t.id = s.task_id
-         WHERE s.org_id = @org_id AND t.repo_id = r.id AND s.created_at >= @since AND s.created_at < @until)::bigint
+        ((SELECT coalesce(sum(s.cost), 0) FROM task_spend s JOIN agent_tasks t ON t.id = s.task_id
+         WHERE s.org_id = @org_id AND t.repo_id = r.id AND s.created_at >= @since AND s.created_at < @until)
         + (SELECT coalesce(sum(i.cost), 0) FROM icon_spend i
-         WHERE i.org_id = @org_id AND i.repo_id = r.id AND i.created_at >= @since AND i.created_at < @until)::bigint AS spent,
+         WHERE i.org_id = @org_id AND i.repo_id = r.id AND i.created_at >= @since AND i.created_at < @until))::bigint AS spent,
         (SELECT coalesce(sum(ceil(extract(epoch FROM j.ended_at - coalesce(j.started_at, j.ended_at)) / 60)), 0) FROM job_runs j
          WHERE j.org_id = @org_id AND j.repo_id = r.id AND j.ended_at >= @since AND j.ended_at < @until)::bigint AS job_minutes,
         (SELECT count(*) FROM job_runs j

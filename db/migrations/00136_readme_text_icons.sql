@@ -49,6 +49,10 @@ CREATE TABLE icon_spend (
 );
 CREATE INDEX icon_spend_org ON icon_spend (org_id, created_at);
 
+-- A pick's spend wakes the organization's open Overview, as a task's does.
+CREATE TRIGGER notify_changes AFTER INSERT OR UPDATE OR DELETE ON icon_spend
+    FOR EACH ROW EXECUTE FUNCTION notify_changes('org_id');
+
 SELECT isolate_organization('icon_spend');
 SELECT close_to_visitors('icon_spend');
 
