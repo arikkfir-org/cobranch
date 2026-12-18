@@ -131,8 +131,9 @@ images.
 
 Pipeline `preview` runs on every pull request, as `ci` does, with the same task as `main`: it builds the images of the
 head commit and pushes them to repository `cobranch-previews`, tagged the same way, for the pull request's preview. The
-hub installs that preview from the chart at the head commit, with those images and Cobranch's demo data (`db/seeds/`,
-`seed.enabled`), at a host of its own ([Cobranch's previews](../../delivery/designs/cobranch-previews.md)). A newer push
+hub installed that preview from the chart at the head commit, with those images and Cobranch's demo data (`db/seeds/`,
+`seed.enabled`), at a host of its own. The previews were retired on 2026-12-18, so nothing pulls these images now
+([Cobranch's previews](https://cobranch.app/kfirs/infra/blob/main/docs/designs/cobranch-previews.md)). A newer push
 supersedes the build of the one before; it is no required check, since the pull request's own checks are `ci`'s.
 
 A run of `ci`, `preview` or `main` whose pod the cluster took away (a Spot node reclaimed, an upgrade, an eviction) runs
@@ -141,14 +142,14 @@ reruns](https://github.com/arikkfir-org/octomaton#pipeline-settings)). No task r
 sidecars running, and `publish`'s privileged Docker daemon would hold its 2 CPUs and 3Gi on a node until the run is
 pruned.
 
-**Pipeline preview publishes the images of every pull request’s head commit, for its preview**
+**Pipeline preview publishes the images of every pull request’s head commit**
 
-![Pipeline preview publishes the images of every pull request’s head commit, for its preview](repository/preview.svg)
+![Pipeline preview publishes the images of every pull request’s head commit](repository/preview.svg)
 
 Any branch may run as `ci-cobranch-preview`, which writes `cobranch-previews` alone, never `main`’s or the versions’
 repository. The repository is `kfirs/infra`’s ([Artifact Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#user-content-artifact-registry)); the
-ServiceAccount is `kfirs/infra`’s ([CI tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)) and the preview itself delivery’s ([Cobranch’s
-previews](../../delivery/designs/cobranch-previews.md)).
+ServiceAccount is `kfirs/infra`’s ([CI tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)) and the retired previews were delivery’s ([Cobranch’s
+previews](https://cobranch.app/kfirs/infra/blob/main/docs/designs/cobranch-previews.md)).
 
 ## Releases
 
@@ -229,8 +230,9 @@ A missing check blocks the merge queue and never merges unchecked; the admin byp
 - A missing, unreadable or corrupt archive leaves its cache cold, never the run failed; a save that fails keeps the last
   one, and without a push to `main` it expires after 14 days.
 - Pipeline `preview` runs any branch's pull request as `ci-cobranch-preview`, which may write only repository
-  `cobranch-previews`: what it pushes runs only in that pull request's preview, never in an installation that follows
-  `main` or a version, and never in Fin's previews.
+  `cobranch-previews`. Nothing runs what it pushes since the previews were retired on 2026-12-18. Before that, it ran
+  only in that pull request's preview, never in an installation that follows `main` or a version, and never in Fin's
+  previews.
 - Task `chart`'s Docker daemon runs privileged, which `ci-cobranch` admits; it listens only on a socket its steps share,
   and its run holds no token either.
 - Without CI tenant `ci-cobranch`, Octomaton refuses every pipeline on the repository, and its pull requests can't pass
