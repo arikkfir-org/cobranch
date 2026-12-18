@@ -80,10 +80,13 @@ function current(href) {
   return (location.pathname === link.pathname || location.pathname.startsWith(link.pathname + "/")) && [...link.searchParams].every(([k, v]) => params.get(k) === v);
 }
 
-// subItem is a section's row (Nav/Sub item): its leading icon or an agent's avatar, its label, and its status dot.
+// subItem is a section's row (Nav/Sub item): its leading icon or an agent's avatar, with a small icon on its corner
+// for an item with a badge (a repository's visibility, which badgeLabel names), its label, and its status dot.
 // The dot pulses while what the row names is working (Pulsing).
 export function subItem(i) {
-  const leading = i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
+  const glyph = i.avatar === "agent" ? avatar(i.label, true) : icon(i.icon || "circle");
+  const leading = i.badge ? h("span", { class: "nav-sub-item-leading" }, glyph,
+    h("span", { class: "nav-sub-item-badge", role: "img", "aria-label": i.badgeLabel || null }, icon(i.badge))) : glyph;
   return h("a", { class: "nav-sub-item", href: i.href, "data-nav": "", "aria-current": current(i.href) ? "page" : null, title: i.title || i.label },
     leading, h(i.code ? "code" : "span", { class: "nav-sub-item-label" }, i.label),
     i.dot ? h("span", { class: "nav-sub-item-dot tone-" + i.dot + (i.pulsing ? " nav-sub-item-dot-pulsing" : ""), role: "img", "aria-label": i.dotLabel || null }) : null);

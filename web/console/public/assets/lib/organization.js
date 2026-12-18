@@ -40,6 +40,9 @@ export const visibilities = {
 // The Tag each visibility shows in a list: its icon and tone.
 const visibilityTags = { private: { icon: "lock", tone: "warning" }, internal: { icon: "building-2", tone: "neutral" }, public: { icon: "globe", tone: "info" } };
 
+// visibilityIcon is the icon that stands for a visibility, as its Tag shows it and the sidebar's badge on a repository.
+export const visibilityIcon = (visibility) => visibilityTags[visibility]?.icon || null;
+
 // visibilityTag is the Tag that says who reads a repository, by its visibility, as a list shows it, or an organization,
 // public as a visitor's home shows it.
 export const visibilityTag = (visibility) => h("span", { class: "tag tone-" + visibilityTags[visibility].tone, title: visibilities[visibility].title },

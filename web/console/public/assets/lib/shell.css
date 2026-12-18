@@ -60,6 +60,12 @@ button.nav-sub-item { border: 0; background: none; cursor: pointer; text-align: 
 .nav-sub-item code.nav-sub-item-label { font: var(--text-code-small); color: inherit; }
 .nav-sub-item .avatar { width: var(--size-icon-sm); height: var(--size-icon-sm); flex: none; }
 .nav-sub-item .avatar svg { width: var(--space-12); height: var(--space-12); }
+/* Badge: a small icon on the leading icon's bottom right corner, such as a repository's visibility, on a 13px disc of
+   the sidebar's background. */
+.nav-sub-item-leading { position: relative; display: inline-flex; flex: none; }
+.nav-sub-item-badge { position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 13px; height: 13px;
+  border-radius: var(--radius-full); background: var(--color-bg-sunken); color: var(--color-fg-muted); }
+.nav-sub-item-badge > .icon { width: 11px; height: 11px; }
 .nav-sub-item-dot { flex: none; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-full); }
 /* A pulsing dot (Nav/Sub item, Pulsing) sends a ring of its colour out and fades it; with reduced motion the ring
    stays still, as Figma draws it: 14 px wide at 30%. */
