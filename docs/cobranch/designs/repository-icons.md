@@ -42,7 +42,7 @@ sequenceDiagram
 
 `RepositorySummary.icon` (REST and GraphQL) is `{path, commit}`, or absent when the repository has no icon. The Console reads the image through the raw file route at that commit. A pinned commit means the browser may cache it, and a new icon is a new address. Visitors read the table as they read the repository: only a public repository's row.
 
-The sidebar's repository item shows the image at the glyph's size, 16 px, with corners of `radius/sm`, contained in its box (`.nav-sub-item-image`). The visibility badge sits on its corner as on the glyph. An image that fails to load is replaced by the folder glyph. Figma: [Nav/Sub item, README image](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=612-159424).
+The sidebar's repository item shows the image at the glyph's size, 16 px, with corners of `radius/sm`, contained in its box (`.nav-sub-item-image`). The visibility badge sits after the status dot, as on every repository's row. An image that fails to load is replaced by the folder glyph. Figma: [Nav/Sub item, README image](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=612-159424).
 
 ## Rejected options
 
