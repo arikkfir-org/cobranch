@@ -53,19 +53,19 @@ body.app-body-shell { height: 100vh; overflow: hidden; }
 .nav-sub-item { display: flex; align-items: center; gap: var(--space-8); flex: none; height: var(--size-control-sm);
   padding: 0 var(--space-8) 0 var(--space-32); border-radius: var(--radius-md);
   color: var(--color-fg-muted); font: var(--text-body-small); text-decoration: none; }
-.nav-sub-item:hover { background: var(--color-bg-hover); color: var(--color-fg-default); }
-.nav-sub-item[aria-current="page"] { background: var(--color-bg-selected); color: var(--color-fg-default); }
+.nav-sub-item:hover { --nav-sub-item-bg: var(--color-bg-hover); background: var(--color-bg-hover); color: var(--color-fg-default); }
+.nav-sub-item[aria-current="page"] { --nav-sub-item-bg: var(--color-bg-selected); background: var(--color-bg-selected); color: var(--color-fg-default); }
 /* State=More: the row at an end of a section's window that shows more of its items. */
 button.nav-sub-item { border: 0; background: none; cursor: pointer; text-align: start; }
 .nav-sub-item code.nav-sub-item-label { font: var(--text-code-small); color: inherit; }
 .nav-sub-item .avatar { width: var(--size-icon-sm); height: var(--size-icon-sm); flex: none; }
 .nav-sub-item .avatar svg { width: var(--space-12); height: var(--space-12); }
 /* Badge: a small icon on the leading icon's bottom right corner, such as a repository's visibility, on a 13px disc of
-   the sidebar's background. */
+   the row's background, hovered, selected or in a menu, so it masks the icon beneath it. */
 .nav-sub-item-leading { position: relative; display: inline-flex; flex: none; }
 .nav-sub-item-badge { position: absolute; right: -5px; bottom: -5px; display: flex; align-items: center; justify-content: center; width: 13px; height: 13px;
-  border-radius: var(--radius-full); background: var(--color-bg-sunken); color: var(--color-fg-muted); }
-.nav-sub-item-badge > .icon { width: 11px; height: 11px; }
+  border-radius: var(--radius-full); background: var(--nav-sub-item-bg, var(--color-bg-sunken)); color: var(--color-fg-muted); }
+.nav-sub-item-badge > .icon svg { width: 11px; height: 11px; }
 .nav-sub-item-dot { flex: none; width: var(--space-6); height: var(--space-6); border-radius: var(--radius-full); }
 /* A pulsing dot (Nav/Sub item, Pulsing) sends a ring of its colour out and fades it; with reduced motion the ring
    stays still, as Figma draws it: 14 px wide at 30%. */
@@ -274,7 +274,8 @@ a.app-thread-lines:hover code { text-decoration: underline; }
     padding-left: var(--space-12); }
   .app-sidebar-rail .app-sidebar-section:is(:hover, :focus-within) > .nav-flyout { display: block; }
   .app-sidebar-rail .nav-flyout-menu { display: flex; flex-direction: column; gap: var(--space-4); width: var(--size-sidebar); padding: var(--space-4);
-    border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); box-shadow: var(--shadow-elevation-2); }
+    border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); box-shadow: var(--shadow-elevation-2);
+    --nav-sub-item-bg: var(--color-bg-surface); }
   .app-sidebar-rail .nav-flyout-heading { display: block; }
   .app-sidebar-rail .nav-flyout-heading > .nav-item { justify-content: flex-start; padding: 0 var(--space-8); }
   .app-sidebar-rail .nav-flyout-heading > .nav-item > .nav-item-label { position: static; width: auto; height: auto; clip-path: none; }
