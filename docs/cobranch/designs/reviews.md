@@ -307,6 +307,10 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   loses its start, not its end. A button on its header's right collapses it to a narrow strip, and the same choice is
   kept. There, only that button collapses it: a click elsewhere on the header does nothing
   ([ENG-465](https://linear.app/arikkfir/issue/ENG-465)).
+  A file that holds review threads counts them as open / resolved, on its row in the Files card and in its own
+  header. The count is amber while any thread is open and grey once all are resolved, and it changes as threads
+  resolve or reopen on the page. It counts the threads that show under the file's lines, and the resolved ones from
+  any commit ([ENG-464](https://linear.app/arikkfir/issue/ENG-464)).
 - **A commit's page** shows its diff against its parent and its reviews, read-only: reviewers review on its branch.
 - **More of the file, on request,** in every diff: each hunk's header, and a row after a file's last hunk while the
   file goes on, show 20 more of the unchanged lines over the change below or under the change above (all that are left

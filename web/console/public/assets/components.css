@@ -74,6 +74,16 @@
 }
 .badge .icon svg, .tag .icon svg { width: var(--space-12); height: var(--space-12); }
 
+/* Badge/Threads: how many review threads a diff file holds, open / resolved, after a speech bubble; warning while any is
+   open, neutral once all are resolved (lib/diff.js threadsBadge). */
+.badge-threads {
+  display: inline-flex; align-items: center; gap: var(--space-4); flex: none; box-sizing: border-box; height: var(--space-20);
+  padding: 0 var(--space-6); border: 1px solid var(--tone-border); border-radius: var(--radius-full);
+  background: var(--tone-bg); color: var(--tone-fg); font: var(--text-caption); white-space: nowrap;
+}
+.badge-threads .icon { vertical-align: 0; }
+.badge-threads .icon svg { width: var(--space-12); height: var(--space-12); }
+
 /* Badge/Quiet: the same status as a dot and a word, for rows where a pill would shout. */
 .badge-quiet { display: inline-flex; align-items: center; gap: var(--space-6); flex: none; padding: 0 var(--space-2); color: var(--tone-fg); font: var(--text-label-small); white-space: nowrap; }
 .badge-quiet::before { content: ""; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-full); background: var(--tone-solid); }

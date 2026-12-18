@@ -117,7 +117,7 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
   const switcher = h("div", { class: "segmented diff-layout", role: "group", "aria-label": "Layout" },
     [["unified", "Unified"], ["split", "Split"]].map(([value, label]) => h("button", { type: "button", value, "aria-pressed": String(layout === value), onclick: choose(value) }, label)));
   const files = d.files.length + d.filesLeftOut;
-  const list = chat && d.files.length ? filesCard(d, cards, marks) : null;
+  const list = chat && d.files.length ? filesCard(d, cards, marks, threads) : null;
   const progress = marks && d.files.length ? viewedProgress(d.files, marks, cards, list) : null;
   const stats = h("div", { class: "diff-stats" }, h("span", { class: "diff-stats-files" }, files ? plural(files, "file") + " changed" : "No files changed"),
     files ? [h("span", { class: "diff-added" }, "+" + d.additions), h("span", { class: "diff-removed" }, "−" + d.deletions)] : null,
@@ -214,9 +214,9 @@ async function viewedMarks(url) {
 
 // filesCard is the card that lists a diff's files (Files), each with Copy path, what it adds and removes, and a link down to its
 // change among cards, the n-th file's the n-th card; with marks, a file marked Viewed shows muted, with a check, and its
-// row hides while the card has Hide viewed on.
+// row hides while the card has Hide viewed on. With threads, a file that holds review threads counts them.
 // Clicking its header collapses the card to the header, or expands it again, and this browser keeps which.
-function filesCard(d, cards, marks) {
+function filesCard(d, cards, marks, threads) {
   const down = (i) => (e) => {
     e.preventDefault();
     const card = cards.children[i];
@@ -232,7 +232,7 @@ function filesCard(d, cards, marks) {
       row.classList.toggle("diff-files-row-viewed", on);
     };
     const row = h("li", { class: "diff-files-row" }, icon("file-code"), link, copyPath(f), h("span", { class: "spacer" }),
-      f.binary ? h("span", { class: "diff-files-binary" }, "binary") : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
+      threads ? threadsBadge(f, threads) : null, f.binary ? h("span", { class: "diff-files-binary" }, "binary") : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
       check);
     paint();
     return { paint, el: row };
@@ -277,6 +277,26 @@ function filesHeader(card) {
   return h("div", { class: "card-header diff-files-header", onclick: () => {
     if (getComputedStyle(toggle).display !== "none") flip();
   } }, h("h2", { class: "card-title" }, toggle, h("span", { class: "diff-files-title" }, "Files")), side);
+}
+
+// threadsBadge counts the review threads on file f (Badge/Threads): open / resolved, after a speech bubble. It is
+// amber while any is open, grey once all are resolved, and hidden while f holds none. It counts again as threads
+// resolve or reopen. A renamed file counts the threads on its old path too.
+function threadsBadge(f, threads) {
+  const paths = f.oldPath ? [f.path, f.oldPath] : [f.path];
+  const label = h("span", {});
+  const badge = h("span", { role: "img" }, icon("message-square"), label);
+  const paint = () => {
+    const { open, resolved } = threads.tally(paths);
+    badge.className = "badge-threads " + (open ? "tone-warning" : "tone-neutral");
+    badge.hidden = !open && !resolved;
+    label.replaceChildren(open + " / " + resolved);
+    badge.title = plural(open, "open thread") + ", " + plural(resolved, "resolved thread");
+    badge.setAttribute("aria-label", badge.title);
+  };
+  paint();
+  threads.listen(paint);
+  return badge;
 }
 
 // viewedBox is a file's Viewed checkbox in its card's header, which folds card while the viewer has f marked Viewed in
@@ -339,7 +359,7 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
   const header = h("div", { class: "diff-card-header" }, icon("file-code"),
     h("span", { class: "diff-card-path", title: pathOf(f) }, pathOf(f)), copyPath(f),
     f.binary ? null : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
-    h("span", { class: "spacer" }));
+    threads ? threadsBadge(f, threads) : null, h("span", { class: "spacer" }));
   const notes = [];
   if (f.oldMode && f.mode && f.oldMode !== f.mode) notes.push("Mode " + f.oldMode + " → " + f.mode + ".");
   if (f.binary) notes.push("A binary file: its lines don't show.");
