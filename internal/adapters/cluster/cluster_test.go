@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"net/http"
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -469,6 +472,88 @@ func TestDrift(t *testing.T) {
 	}
 	if got, err := f.cluster.Drift(ctx, f.env, rendered()); err != nil || len(got) != 0 {
 		t.Errorf("Drift() after applying %d objects again = %v, %v, want nothing", len(again), got, err)
+	}
+}
+
+// roundTripper is a function that makes an HTTP request, as an http.RoundTripper.
+type roundTripper func(*http.Request) (*http.Response, error)
+
+// RoundTrip makes r.
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// counted is the cluster as server's credentials, with the number of requests its client made, by method and path.
+// Its client calls before, unless nil, with each request before it sends it.
+func counted(t *testing.T, before func(*http.Request)) (*cluster.Cluster, func() map[string]int) {
+	t.Helper()
+	var mu sync.Mutex
+	counts := map[string]int{}
+	cfg := rest.CopyConfig(server)
+	cfg.Wrap(func(next http.RoundTripper) http.RoundTripper {
+		return roundTripper(func(r *http.Request) (*http.Response, error) {
+			mu.Lock()
+			counts[r.Method+" "+r.URL.Path]++
+			mu.Unlock()
+			if before != nil {
+				before(r)
+			}
+			return next.RoundTrip(r)
+		})
+	})
+	c, err := cluster.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, func() map[string]int {
+		mu.Lock()
+		defer mu.Unlock()
+		return maps.Clone(counts)
+	}
+}
+
+// TestDriftReadsOnce lets a look read each object once and dry-run its apply once. It reads and dry-runs an object
+// again only when the object changed after the first read, or the first read found nothing. An object changed after
+// the first read still differs.
+func TestDriftReadsOnce(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	ctx := context.Background()
+	objectNames := []string{"same", "changed", "deleted", "late"}
+	var docs []string
+	for _, name := range objectNames {
+		docs = append(docs, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: "+name+"\ndata:\n  mode: first")
+	}
+	if _, err := f.cluster.Apply(ctx, f.env, render(t, docs...)); err != nil {
+		t.Fatal(err)
+	}
+	f.takeMode(t, "changed")
+	if err := f.dyn.Resource(configMaps).Namespace(f.env.Namespace).Delete(ctx, "deleted", metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	pathOf := func(name string) string { return "/api/v1/namespaces/" + f.env.Namespace + "/configmaps/" + name }
+	// ConfigMap/late changes after the look read it, just before its first dry run.
+	lateChanged := false
+	c, requests := counted(t, func(r *http.Request) {
+		if r.Method == http.MethodPatch && r.URL.Path == pathOf("late") && !lateChanged {
+			lateChanged = true
+			f.takeMode(t, "late")
+		}
+	})
+	got, err := c.Drift(ctx, f.env, render(t, docs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"ConfigMap/changed in namespace " + f.env.Namespace + " differs", "ConfigMap/deleted in namespace " +
+		f.env.Namespace + " is missing", "ConfigMap/late in namespace " + f.env.Namespace + " differs"}; !slices.Equal(got, want) {
+		t.Errorf("Drift() = %v, want %v", got, want)
+	}
+	counts := requests()
+	for _, tt := range []struct {
+		name              string
+		reads, dryApplies int
+	}{{"same", 1, 1}, {"changed", 1, 1}, {"deleted", 2, 0}, {"late", 2, 2}} {
+		if reads, dryApplies := counts["GET "+pathOf(tt.name)], counts["PATCH "+pathOf(tt.name)]; reads != tt.reads || dryApplies != tt.dryApplies {
+			t.Errorf("ConfigMap/%s: %d reads and %d dry applies, want %d and %d", tt.name, reads, dryApplies, tt.reads, tt.dryApplies)
+		}
 	}
 }
 

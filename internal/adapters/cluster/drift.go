@@ -56,37 +56,54 @@ func (c *Cluster) drift(ctx context.Context, env Environment, renderedObjects []
 }
 
 // difference is how the cluster differs from o, or empty when applying o as field manager manager would change
-// nothing.
+// nothing. It compares with the object as ownership read it, where it did, so a look reads each object once. The object
+// may have changed since that read. Then the dry run answers with a newer resource version, and the look reads the
+// object again and compares with that read.
 func (c *Cluster) difference(ctx context.Context, o object, manager string) (string, error) {
 	if o.pending {
 		return o.String() + " is missing", nil
 	}
-	client := c.client(o.resource, o.namespaced, o.u.GetNamespace())
-	live, err := client.Get(ctx, o.u.GetName(), metav1.GetOptions{})
+	if o.live != nil {
+		difference, current, err := c.compare(ctx, o, o.live, manager)
+		if err != nil || current {
+			return difference, err
+		}
+	}
+	live, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Get(ctx, o.u.GetName(), metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return o.String() + " is missing", nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", o, err)
 	}
-	appliedObject, err := client.Apply(ctx, o.u.GetName(), o.u, metav1.ApplyOptions{FieldManager: manager, Force: true,
-		DryRun: []string{metav1.DryRunAll}})
+	difference, _, err := c.compare(ctx, o, live, manager)
+	return difference, err
+}
+
+// compare is how the cluster differs from o, given live, the object as the cluster held it, or empty when applying o
+// as field manager manager would change nothing. It asks the cluster for a dry run of the apply, and compares its
+// result with live. It also reports whether live was still current at the dry run. The dry run answers with the
+// resource version of the object it applied to, so a different version means the object changed after live was read.
+func (c *Cluster) compare(ctx context.Context, o object, live *unstructured.Unstructured, manager string) (string, bool, error) {
+	appliedObject, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Apply(ctx, o.u.GetName(), o.u,
+		metav1.ApplyOptions{FieldManager: manager, Force: true, DryRun: []string{metav1.DryRunAll}})
 	switch {
 	case apierrors.IsNotFound(err):
 		// Deleted since it was read.
-		return o.String() + " is missing", nil
+		return o.String() + " is missing", true, nil
 	case apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsForbidden(err):
-		return o.String() + " would be refused: " + err.Error(), nil
+		return o.String() + " would be refused: " + err.Error(), true, nil
 	case err != nil:
-		return "", fmt.Errorf("applying %s as a dry run: %w", o, err)
+		return "", false, fmt.Errorf("applying %s as a dry run: %w", o, err)
 	}
+	current := appliedObject.GetResourceVersion() == live.GetResourceVersion()
 	if o.adopted {
-		return o.String() + " would be adopted" + adoptionChanges(compared(live), compared(appliedObject)), nil
+		return o.String() + " would be adopted" + adoptionChanges(compared(live), compared(appliedObject)), current, nil
 	}
 	if apiequality.Semantic.DeepEqual(compared(live), compared(appliedObject)) {
-		return "", nil
+		return "", current, nil
 	}
-	return o.String() + " differs", nil
+	return o.String() + " differs", current, nil
 }
 
 // maxChangedPaths is the most fields an adoption's difference names.

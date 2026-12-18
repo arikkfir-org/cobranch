@@ -28,6 +28,9 @@ type object struct {
 	// adopts is whether its root adopts: it may exist already without being any environment's. adopted is whether it
 	// does, so that applying it makes it the environment's.
 	adopts, adopted bool
+	// live is the object as the cluster held it when ownership read it. It is nil when ownership didn't read it, or
+	// found nothing.
+	live *unstructured.Unstructured
 }
 
 // String names the object for messages.
@@ -165,7 +168,8 @@ func unmarked(u *unstructured.Unstructured) bool {
 }
 
 // ownership refuses each object that already exists in the cluster and isn't env's: another environment's, always, and
-// one no environment owns, unless its root adopts. It marks the objects it lets a root adopt.
+// one no environment owns, unless its root adopts. It marks the objects it lets a root adopt. It keeps what it read of
+// each object, so a look compares with it instead of reading the object again.
 func (c *Cluster) ownership(ctx context.Context, env Environment, objs []object) ([]string, error) {
 	var refusals []string
 	for i, o := range objs {
@@ -182,6 +186,7 @@ func (c *Cluster) ownership(ctx context.Context, env Environment, objs []object)
 		case err != nil:
 			return nil, fmt.Errorf("reading %s: %w", o, err)
 		}
+		objs[i].live = existing
 		switch owner := existing.GetLabels()[EnvironmentLabel]; owner {
 		case env.ID:
 		case "":

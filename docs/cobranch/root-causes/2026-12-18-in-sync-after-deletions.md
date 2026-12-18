@@ -1,6 +1,6 @@
 # An environment reads in sync for minutes after objects it delivered are deleted
 
-**Status**: 🔴 still on `main` · **Seen in**: the controller's drift look, cobranch.app, environment `production` of `kfirs/infra` · **Since**: drift looks by dry run, [ENG-356](https://linear.app/arikkfir/issue/ENG-356) · **Issue**: [ENG-458](https://linear.app/arikkfir/issue/ENG-458)
+**Status**: 🟢 a look is 16 times faster, with [ENG-459](https://linear.app/arikkfir/issue/ENG-459) · **Seen in**: the controller's drift look, cobranch.app, environment `production` of `kfirs/infra` · **Since**: drift looks by dry run, [ENG-356](https://linear.app/arikkfir/issue/ENG-356) · **Issue**: [ENG-458](https://linear.app/arikkfir/issue/ENG-458)
 
 ## 🎯 TL;DR
 
@@ -67,7 +67,19 @@ Every environment that Cobranch keeps in sync, on every installation. There, a d
 
 ## 🩺 Still on `main`?
 
-🔴 Yes. Nothing here changes how a look works. This pull request adds a test of a deleted cluster-scoped object and this page.
+🟢 No, with the pull request of [ENG-459](https://linear.app/arikkfir/issue/ENG-459), which updates this page:
+
+- The cluster's client makes up to 50 requests a second, in bursts of 100, unless its configuration sets a rate (`withRate`, `cluster.go`).
+- A look keeps what `ownership` read of each object and compares the dry run with it. The dry run answers with the object's current resource version. When that version is newer than the read, the object changed after it, and the look reads the object again (`difference`, `drift.go`).
+
+A look at 500 unchanged objects, against a test API server at the controller's settings:
+
+| Measure  | Before     | After |
+|----------|------------|-------|
+| Requests | 1,502      | 1,002 |
+| Time     | 4 min 58 s | 18 s  |
+
+`observedAt` is still written when the look is scheduled. A look now ends within seconds of that time, so the two no longer disagree for long.
 
 ## 📊 Confidence
 
@@ -75,4 +87,4 @@ High. The times come from the cluster's audit log and Cobranch's own records. Th
 
 ## 🏁 Outcome
 
-[ENG-458](https://linear.app/arikkfir/issue/ENG-458) closes with this page and the test. Whether to make looks faster is the owner's choice.
+[ENG-458](https://linear.app/arikkfir/issue/ENG-458) closed with this page and the test. The owner then chose to make looks faster: [ENG-459](https://linear.app/arikkfir/issue/ENG-459).
