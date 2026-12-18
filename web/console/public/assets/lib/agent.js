@@ -33,8 +33,6 @@ export function tokens(n) {
   return n >= 1000 ? Math.round(n / 1000) + " K" : String(n);
 }
 
-// since is how long ago a moment was, as a sentence ends with it: 14 min ago, 2 h ago, yesterday, then its date.
-export const since = (at) => { const a = ago(at); return /\d (min|h)$/.test(a) ? a + " ago" : a; };
 
 // lasted is how long a task ran, from one moment to another: 48 s, 14 min, 2 h 5 min.
 export function lasted(from, to) {
@@ -90,7 +88,7 @@ function spendOf(t) {
 // momentOf is when a task row says it happened: how long ago it was queued, for how long it has run, or how long ago it
 // ended and how long it took.
 function momentOf(t) {
-  if (t.state === "queued" || !t.startedAt) return since(t.createdAt);
+  if (t.state === "queued" || !t.startedAt) return ago(t.createdAt);
   if (!t.endedAt) return "for " + lasted(t.startedAt, new Date());
   return ago(t.endedAt) + " · " + lasted(t.startedAt, t.endedAt);
 }
@@ -208,9 +206,9 @@ function showName(org, a) {
 // the file that declares it, and what it is for, then Edit, or a repository's agent's lines of its file, and Assign a
 // task for a viewer who may.
 function agentHeader(org, a, can, tasks, refresh) {
-  const origin = a.retiredAt ? "retired " + since(a.retiredAt) + " from " + a.repositorySlug + "'s main /cobranch.yaml"
+  const origin = a.retiredAt ? "retired " + ago(a.retiredAt) + " from " + a.repositorySlug + "'s main /cobranch.yaml"
     : a.repositoryID ? "declared in " + a.repositorySlug + "'s main /cobranch.yaml"
-      : a.builtIn ? "built in" : a.createdBy ? ["created " + since(a.createdAt) + " by ", principal(a.createdBy)] : "";
+      : a.builtIn ? "built in" : a.createdBy ? ["created " + ago(a.createdAt) + " by ", principal(a.createdBy)] : "";
   const meta = h("p", { class: "page-header-description agent-header-meta" }, separated([a.provider ? providerName(a.provider) : "", a.model || (a.retiredAt ? "" : "no model yet"), origin,
     a.description || (tasks.length ? "" : "no tasks")]));
   meta.title = meta.textContent;
@@ -237,7 +235,7 @@ function taskCards(org, a, can, tasks, working, refresh) {
   if (a.retiredAt) return [history];
   const give = can("agents.assign") && a.model ? h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: () => assignTask(org, [a], a, refresh) }, "Give it work") : "";
   return [
-    card("Working on", working.length && working[0].startedAt ? "started " + since(working[0].startedAt) : "",
+    card("Working on", working.length && working[0].startedAt ? "started " + ago(working[0].startedAt) : "",
       working.length ? rows(working) : emptyState("sparkles", "Nothing right now", "Give " + a.name + " a task, and it shows here while " + a.name + " works on it.", give)),
     card("Queue", queuedTasks.length ? plural(queuedTasks.length, "task") : "",
       queuedTasks.length ? rows(queuedTasks) : emptyState("clock", "No tasks queued", "Tasks wait here until " + a.name + " starts them.")),
@@ -280,7 +278,7 @@ function activityCard(a, tasks) {
   const said = (html) => new DOMParser().parseFromString(html, "text/html").body.textContent.replace(/\s+/g, " ").trim();
   const title = (e) => rendered(e) ? verbs[e.kind] + " #" + e.task.number + ": " + said(e.task.summaryHTML) : eventText(e, true);
   const event = (e) => h("span", { class: "fact-row-clamp chat-message-body", title: title(e) }, parts(e));
-  return card("Activity", "", latest.length ? h("div", { class: "agent-facts agent-activity" }, latest.map((e) => fact(since(e.at), event(e))))
+  return card("Activity", "", latest.length ? h("div", { class: "agent-facts agent-activity" }, latest.map((e) => fact(ago(e.at), event(e))))
     : emptyState("activity", "No activity yet", a.name + " has not run a task."));
 }
 

@@ -3,7 +3,7 @@ import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
+import { age, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
@@ -194,7 +194,7 @@ function objectsTable(objects) {
     h("td", {}, healthBadge(o.health),
       o.message ? h("p", { class: "environment-message" + (o.health === "degraded" ? " tone-danger" : "") }, o.message) : null),
     h("td", {}, o.readiness || ""),
-    h("td", { class: "cell-muted", title: o.createdAt ? whenExactly(o.createdAt) : null }, o.createdAt ? ago(o.createdAt) : ""));
+    h("td", { class: "cell-muted", title: o.createdAt ? whenExactly(o.createdAt) : null }, o.createdAt ? age(o.createdAt) : ""));
   return [section("Objects", objects.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "")),
     h("table", { class: "table environment-objects" }, h("thead", {}, h("tr", {}, ["Object", "Kind", "Health", "Ready", "Age"].map((c) => h("th", {}, c)))),
       h("tbody", {}, objects.map(row)))];
