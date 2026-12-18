@@ -470,6 +470,20 @@ test("Claude's own review gives it no turn", async () => {
   assert.deepEqual(s.prompts, []);
 });
 
+test("isPush finds a Git push, one with quoted arguments too, and nothing else", async () => {
+  const { isPush } = await import("../plugin/hooks/live.js");
+  const cases = [
+    { command: "git push -u origin live-1", push: true },
+    { command: "git -c 'credential.helper=!f() { echo username=x; echo password=y; }; f' push origin live-1", push: true },
+    { command: 'git -c "credential.helper=!f() { cat \\"/tmp/c\\"; }; f" push', push: true },
+    { command: "git add notes.md && git commit -m 'push later; then pull' && git push", push: true },
+    { command: "git commit -m 'push later; then pull' && git status", push: false },
+    { command: "git fetch && git rebase origin/live-1", push: false },
+    { command: "echo git; push", push: false },
+  ];
+  for (const c of cases) assert.equal(isPush(c.command), c.push, c.command);
+});
+
 test("someone else's push, a review, a merge and a failed delivery each give Claude what to do", async () => {
   const { s, events } = await following();
   events.queue.push(

@@ -154,9 +154,12 @@ export function uuidsIn(value) {
   return (text || '').match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) || []
 }
 
-// isPush reports whether a shell command pushes with Git.
+// isPush reports whether a shell command pushes with Git. Quoted arguments are left out first: a credential helper
+// passed inline, as in git -c 'credential.helper=!f() { ...; }; f' push, holds the ; that ends a command elsewhere.
 export function isPush(command) {
-  return typeof command === 'string' && /\bgit\b[^|;&\n]*\bpush\b/.test(command)
+  if (typeof command !== 'string') return false
+  const unquoted = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''")
+  return /\bgit\b[^|;&\n]*\bpush\b/.test(unquoted)
 }
 
 // Counter counts what the mod did in the last hour: reads that waited for events, other reads, events and turns.
