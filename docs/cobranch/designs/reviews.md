@@ -334,8 +334,8 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   right after it, the first removed line pairs with the first added line, the second with the second, as Split shows
   them side by side, and each pair's differing words, punctuation and whitespace show on a stronger tint of the line's
   own (status/danger/border on a removed line, status/success/border on an added one). Lines that share less than half
-  their text, outside whitespace, show tinted alone, and so do pairs with too many differences to compare, or past the comparisons one draw may make. The Console finds the marks
-  itself, from the lines the API answers ([ENG-426](https://linear.app/arikkfir/issue/ENG-426)). It compares the pair with Myers' diff, whose work grows with the pair's differences rather than its length, so a long paragraph with a few edits marks them ([ENG-468](https://linear.app/arikkfir/issue/ENG-468)).
+  their text, outside whitespace, show tinted alone, and so do pairs too costly to compare, or past the comparisons one draw may make. The Console finds the marks
+  itself, from the lines the API answers ([ENG-426](https://linear.app/arikkfir/issue/ENG-426)). It compares the pair with Myers' diff, whose work grows with the lines' length times their differences, rather than with the square of their length, so a long paragraph with a few edits marks them ([ENG-468](https://linear.app/arikkfir/issue/ENG-468)).
   In Split, a pair whose words are marked is a changed line: it shares a row, on status/info on both sides, its
   removed words marked on the left and its new words on the right. Every other removed or added line has a row of
   its own, on its own tint, with nothing on the other side. Those rows come before the next changed line, the removed
