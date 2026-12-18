@@ -156,13 +156,14 @@ export function uuidsIn(value) {
 
 // isPush reports whether a shell command pushes with Git. Quoted strings are left out of the command first: a
 // credential helper passed inline, as in git -c 'credential.helper=!f() { ...; }; f' push, holds the ; that ends a
-// command elsewhere. A quoted string is then checked as a command of its own, as sh -c "git push" runs it.
+// command elsewhere. A quoted string is then checked as a command of its own, as sh -c "git push" runs it, with the
+// same steps, so a quoted string inside it is left out in turn.
 export function isPush(command) {
   if (typeof command !== 'string') return false
-  const pushes = (text) => /\bgit\b[^|;&\n]*\bpush\b/.test(text)
   const quoted = /'[^']*'|"(?:[^"\\]|\\.)*"/g
   const spans = command.match(quoted) || []
-  return pushes(command.replace(quoted, "''")) || spans.some((span) => pushes(span.slice(1, -1)))
+  if (/\bgit\b[^|;&\n]*\bpush\b/.test(command.replace(quoted, "''"))) return true
+  return spans.some((span) => isPush(span.startsWith('"') ? span.slice(1, -1).replace(/\\(["\\$`])/g, '$1') : span.slice(1, -1)))
 }
 
 // Counter counts what the mod did in the last hour: reads that waited for events, other reads, events and turns.
