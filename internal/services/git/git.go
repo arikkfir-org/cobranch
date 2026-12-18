@@ -256,10 +256,11 @@ type TipSettings struct {
 }
 
 // Merges are the branches whose heads the push brings into the default branch when it moves it on from a commit: the
-// merges the push worker records. Creating the default branch merges nothing.
+// merges the push worker records. A client's push that creates the default branch merges nothing; a merge asked of
+// Cobranch (MergeHead) that creates it merges what it brings, as it would into a default branch that was there.
 func (p Push) Merges() []Head {
 	for _, u := range p.Updates {
-		if u.Name != "refs/heads/"+DefaultBranch || u.Old == ZeroSHA {
+		if u.Name != "refs/heads/"+DefaultBranch || (u.Old == ZeroSHA && p.MergeHead == nil) {
 			continue
 		}
 		for _, b := range p.Brought {

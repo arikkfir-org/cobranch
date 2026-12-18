@@ -170,7 +170,7 @@ func recordBypasses(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 
 // recordMerges records, in the push worker's transaction, the merges the claimed push made into the default branch:
 // each branch it merged, deleted since or not, keeps the head merged, the default branch's tip it was merged onto, its
-// pusher and when the push was recorded.
+// pusher and when the push was recorded. A merge that created the default branch was made onto no tip, and keeps none.
 func recordMerges(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var heads []headJSON
 	if err := json.Unmarshal(push.MergedHeads, &heads); err != nil {
@@ -185,7 +185,7 @@ func recordMerges(ctx context.Context, q *queries.Queries, push queries.ClaimPus
 	}
 	base := ""
 	for _, u := range updates {
-		if u.Name == "refs/heads/"+git.DefaultBranch {
+		if u.Name == "refs/heads/"+git.DefaultBranch && u.Old != git.ZeroSHA {
 			base = u.Old
 		}
 	}
