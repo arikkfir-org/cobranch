@@ -49,7 +49,8 @@ func repository(r repos.Repository, permissions []string) Repository {
 
 // summary is s as the API shows it.
 func summary(s repos.Summary) *RepositorySummary {
-	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: RepositorySummaryMainStatus(s.Main)}
+	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: RepositorySummaryMainStatus(s.Main),
+		Working: s.Working}
 	if !s.LastPushAt.IsZero() {
 		out.LastPushAt = &s.LastPushAt
 	}

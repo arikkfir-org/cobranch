@@ -1,0 +1,61 @@
+// Tests of the sidebar's pulsing dots: a repository's row (pages/org/repos.js repoItem) pulses while one of its job runs
+// or deliveries runs, and a row that pulses draws its dot so (lib/sidebar.js subItem). Run with
+// `node --test web/console/tests/`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+// Element is as much of a DOM element as lib/dom.js's h and lib/icons.js's icon use.
+class Element {
+  constructor(tagName) {
+    Object.assign(this, { tagName: tagName.toUpperCase(), className: "", title: "", innerHTML: "", children: [], attributes: new Map(), style: { setProperty() {} } });
+  }
+  setAttribute(k, v) { this.attributes.set(k, String(v)); }
+  getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
+  addEventListener() {}
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = children; }
+}
+
+globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
+globalThis.window = globalThis;
+globalThis.location = new URL("https://cobranch.test/acme");
+globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.addEventListener = () => {};
+// lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
+globalThis.setInterval = () => 0;
+const { repoItem } = await import("../public/assets/pages/org/repos.js");
+const { subItem } = await import("../public/assets/lib/sidebar.js");
+
+const org = { slug: "acme" };
+
+test("repoItem", async (t) => {
+  const cases = [
+    { name: "main passing, nothing running", summary: { mainStatus: "passing", working: false }, dot: "success", dotLabel: "main passing", pulsing: false },
+    { name: "main failing, a run going", summary: { mainStatus: "failing", working: true }, dot: "danger", dotLabel: "main failing, a job or delivery running", pulsing: true },
+    { name: "no pipelines on main, a delivery going", summary: { mainStatus: "none", working: true }, dot: "info", dotLabel: "a job or delivery running", pulsing: true },
+    { name: "no pipelines on main, nothing running", summary: { mainStatus: "none", working: false }, dot: null, dotLabel: null, pulsing: false },
+    { name: "no summary", summary: undefined, dot: null, dotLabel: null, pulsing: false },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const item = repoItem(org, { slug: "website", summary: c.summary });
+      assert.deepEqual({ dot: item.dot, dotLabel: item.dotLabel, pulsing: item.pulsing }, { dot: c.dot, dotLabel: c.dotLabel, pulsing: c.pulsing });
+    });
+  }
+});
+
+test("subItem", async (t) => {
+  const cases = [
+    { name: "a pulsing dot", item: { dot: "ai", dotLabel: "Working", pulsing: true }, dotClass: "nav-sub-item-dot tone-ai nav-sub-item-dot-pulsing" },
+    { name: "a still dot", item: { dot: "success", dotLabel: "main passing", pulsing: false }, dotClass: "nav-sub-item-dot tone-success" },
+    { name: "no dot", item: {}, dotClass: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
+      const dot = row.children.find((e) => e && String(e.className).startsWith("nav-sub-item-dot"));
+      assert.equal(dot ? dot.className : null, c.dotClass);
+    });
+  }
+});

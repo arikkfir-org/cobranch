@@ -1630,6 +1630,7 @@ type ComplexityRoot struct {
 		MainStatus    func(childComplexity int) int
 		OpenBranches  func(childComplexity int) int
 		ReadyBranches func(childComplexity int) int
+		Working       func(childComplexity int) int
 	}
 
 	RepositoryUsage struct {
@@ -10235,6 +10236,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RepositorySummary.ReadyBranches(childComplexity), true
+	case "RepositorySummary.working":
+		if e.ComplexityRoot.RepositorySummary.Working == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RepositorySummary.Working(childComplexity), true
 
 	case "RepositoryUsage.gitDataBytes":
 		if e.ComplexityRoot.RepositoryUsage.GitDataBytes == nil {
@@ -15621,6 +15628,8 @@ type RepositorySummary {
   "When its last push was recorded; null before its first."
   lastPushAt: Time
   mainStatus: MainStatus!
+  "Whether one of its job runs or deliveries is running now, on any branch."
+  working: Boolean!
 }
 
 "How a repository's main stands by the annotations on its head."
@@ -19518,6 +19527,8 @@ func (ec *executionContext) childFields_RepositorySummary(ctx context.Context, f
 		return ec.fieldContext_RepositorySummary_lastPushAt(ctx, field)
 	case "mainStatus":
 		return ec.fieldContext_RepositorySummary_mainStatus(ctx, field)
+	case "working":
+		return ec.fieldContext_RepositorySummary_working(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RepositorySummary", field.Name)
 }
@@ -57729,6 +57740,29 @@ func (ec *executionContext) fieldContext_RepositorySummary_mainStatus(_ context.
 	return graphql.NewScalarFieldContext("RepositorySummary", field, false, false, "MainStatus")
 }
 
+func (ec *executionContext) _RepositorySummary_working(ctx context.Context, field graphql.CollectedField, obj *RepositorySummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RepositorySummary_working(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Working, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RepositorySummary_working(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RepositorySummary", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _RepositoryUsage_repository(ctx context.Context, field graphql.CollectedField, obj *RepositoryUsage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -78147,6 +78181,11 @@ func (ec *executionContext) _RepositorySummary(ctx context.Context, sel ast.Sele
 			}
 		case "mainStatus":
 			out.Values[i] = ec._RepositorySummary_mainStatus(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "working":
+			out.Values[i] = ec._RepositorySummary_working(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

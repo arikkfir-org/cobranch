@@ -66,6 +66,8 @@ type RepositorySummary {
   "When its last push was recorded; null before its first."
   lastPushAt: Time
   mainStatus: MainStatus!
+  "Whether one of its job runs or deliveries is running now, on any branch."
+  working: Boolean!
 }
 
 "How a repository's main stands by the annotations on its head."

@@ -1934,6 +1934,9 @@ type RepositorySummary struct {
 
 	// ReadyBranches Those of its open branches that are Ready.
 	ReadyBranches int `json:"readyBranches"`
+
+	// Working Whether one of its job runs or deliveries is running now, on any branch.
+	Working bool `json:"working"`
 }
 
 // RepositorySummaryMainStatus How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.

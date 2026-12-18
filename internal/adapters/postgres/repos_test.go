@@ -258,6 +258,45 @@ func TestRepoStoreSummaries(t *testing.T) {
 	}
 }
 
+// TestRepoStoreSummariesWorking sums up website as working while one of its job runs is running, or one of its
+// deliveries renders, applies or deletes, on any branch.
+func TestRepoStoreSummariesWorking(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	f.pushTwoDeliveries(t)
+	job := uuid.New()
+	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'job', 'build', $2)", job, f.acme.ID)
+	exec(ctx, t, f.pool, "INSERT INTO jobs (principal_id, org_id, repo_id, name) VALUES ($1, $2, $3, 'build')", job, f.acme.ID, f.website.ID)
+	exec(ctx, t, f.pool, `INSERT INTO job_runs (id, org_id, repo_id, number, job_id, sha, ref, trigger, definition, state)
+		VALUES ($1, $2, $3, 1, $4, $5, 'refs/heads/feature/login', '{}', '{}', 'queued')`, uuid.New(), f.acme.ID, f.website.ID, job, shaB)
+	r := NewRepoStore(f.pool)
+	// Each step sets the state of website's run and of both its deliveries, so they run in order.
+	for _, tt := range []struct {
+		name, runState, deliveryState string
+		want                          bool
+	}{
+		{name: "idle while they queue", runState: "queued", deliveryState: "queued"},
+		{name: "working while a run runs", runState: "running", deliveryState: "queued", want: true},
+		{name: "working while a delivery renders", runState: "succeeded", deliveryState: "rendering", want: true},
+		{name: "working while a delivery applies", runState: "succeeded", deliveryState: "applying", want: true},
+		{name: "working while a delivery deletes", runState: "failed", deliveryState: "deleting", want: true},
+		{name: "idle once they ended", runState: "cancelled", deliveryState: "succeeded"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			exec(ctx, t, f.pool, "UPDATE job_runs SET state = $2 WHERE repo_id = $1", f.website.ID, tt.runState)
+			exec(ctx, t, f.pool, "UPDATE deliveries SET state = $2 WHERE repo_id = $1", f.website.ID, tt.deliveryState)
+			got, err := r.Summaries(ctx, f.acme.ID, []uuid.UUID{f.website.ID, f.secret.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got[f.website.ID].Working != tt.want || got[f.secret.ID].Working {
+				t.Errorf("Summaries() working = %t and %t, want %t and false", got[f.website.ID].Working, got[f.secret.ID].Working, tt.want)
+			}
+		})
+	}
+}
+
 // annotateMain replaces the annotations on the head of website's main, shaD, with annotations, by name.
 func (f *codeFixture) annotateMain(ctx context.Context, t *testing.T, annotations map[string]string) {
 	t.Helper()
@@ -274,5 +313,6 @@ func (f *codeFixture) annotateMain(ctx context.Context, t *testing.T, annotation
 
 // sameSummary is whether two summaries match, their last pushes as instants.
 func sameSummary(a, b repos.Summary) bool {
-	return a.LastPushAt.Equal(b.LastPushAt) && a.Main == b.Main && a.OpenBranches == b.OpenBranches && a.ReadyBranches == b.ReadyBranches
+	return a.LastPushAt.Equal(b.LastPushAt) && a.Main == b.Main && a.OpenBranches == b.OpenBranches && a.ReadyBranches == b.ReadyBranches &&
+		a.Working == b.Working
 }

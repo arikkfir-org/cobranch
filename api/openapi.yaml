@@ -12436,7 +12436,7 @@ components:
     RepositorySummary:
       type: object
       description: A repository summed up for its organization's list, which alone answers it.
-      required: [openBranches, readyBranches, mainStatus]
+      required: [openBranches, readyBranches, mainStatus, working]
       properties:
         openBranches:
           type: integer
@@ -12452,6 +12452,9 @@ components:
           type: string
           enum: [none, running, failing, passing]
           description: How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
+        working:
+          type: boolean
+          description: Whether one of its job runs or deliveries is running now, on any branch.
     Usage:
       type: object
       description: What a user or an organization takes of what one limit caps, against the limit that applies.

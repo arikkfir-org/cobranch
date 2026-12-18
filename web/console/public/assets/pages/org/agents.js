@@ -71,7 +71,8 @@ async function agentItems({ org }) {
   list.forEach((a) => names.set(a.id, a.name));
   // A retired agent keeps its avatar wherever it acted, but the sidebar lists the agents that work.
   const working = list.filter((a) => !a.retiredAt);
-  return { whole: true, count: working.length, items: working.map((a) => ({ ...agentItem(org, a), dot: ids.has(a.id) ? "ai" : null, dotLabel: ids.has(a.id) ? "Working" : null })),
+  return { whole: true, count: working.length, items: working.map((a) => ({ ...agentItem(org, a), dot: ids.has(a.id) ? "ai" : null, dotLabel: ids.has(a.id) ? "Working" : null,
+    pulsing: ids.has(a.id) })),
     follow: [[agentsPath, agents.tag], ...(running ? [[runningPath, running.tag]] : [])] };
 }
 

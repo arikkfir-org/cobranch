@@ -185,7 +185,7 @@ func (s *RepoStore) Summaries(ctx context.Context, orgID uuid.UUID, ids []uuid.U
 	}
 	out := make(map[uuid.UUID]repos.Summary, len(rows))
 	for _, r := range rows {
-		summary := repos.Summary{OpenBranches: int(r.OpenBranches), ReadyBranches: int(r.ReadyBranches), Main: repos.MainStatus(r.MainStatus)}
+		summary := repos.Summary{OpenBranches: int(r.OpenBranches), ReadyBranches: int(r.ReadyBranches), Main: repos.MainStatus(r.MainStatus), Working: r.Working}
 		if r.LastPushAt != nil {
 			summary.LastPushAt = *r.LastPushAt
 		}
