@@ -18,22 +18,6 @@ pipelines:
     disruptions:
       reruns: 2
 
-  # Publish both images of every pull request's head commit, tagged with its short SHA, for its preview: delivery's
-  # ApplicationSet cobranch-pull-requests installs the chart at that commit with them. Not a required check: a preview
-  # waits for its images, and the pull request's own checks are ci's. Each push supersedes the build of the one before.
-  - name: preview
-    pipelineRun: .tekton/preview.yaml
-    on:
-      pull_request: {}
-    params:
-      repo-url: "{{ .Repository.CloneURL }}"
-      revision: "{{ .Revision }}"
-    timeout: 30m
-    # A build whose pod the cluster took away runs again, as a new run: the preview waits for its images, and pushing
-    # the same tags twice is harmless. Its task doesn't retry: Tekton leaves a failed attempt's Docker daemon running.
-    disruptions:
-      reruns: 2
-
   # Publish both images of main's newest commit, tagged with its short SHA (also the version the binary reports), and
   # then its chart, at 0.0.0-main.<n>.g<short SHA>, for an installation that follows main: it installs the newest chart,
   # whose images are always there. Never give it a paths filter: main's newest commit must always have its images.

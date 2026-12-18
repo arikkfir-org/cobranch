@@ -1,4 +1,4 @@
-# Task publish of .tekton/main.yaml and .tekton/preview.yaml: build images cobranch, cobranch-console and
+# Task publish of .tekton/main.yaml: build images cobranch, cobranch-console and
 # cobranch-back-office in a Docker daemon beside the steps, and push them to an Artifact Registry repository, tagged
 # with the commit's short SHA.
 # Octomaton inlines it, and the step it references, into each PipelineRun.
@@ -12,7 +12,7 @@ spec:
       type: string
     - name: revision
       type: string
-    # Where the images go: main's and the versions' repository, or the previews'.
+    # Where the images go: main's and the versions' repository.
     - name: registry
       type: string
   workspaces:
