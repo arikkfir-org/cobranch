@@ -125,6 +125,8 @@ func TestWebhookEventsWaitAPI(t *testing.T) {
 			}},
 		{name: "a wait too long", viewer: olivia, method: "GET", path: eventsPath("webhook-events", "kind=push&cursor=CURSOR&waitSeconds=16"), wantStatus: 400,
 			wantCode: "wait.invalid"},
+		{name: "a wait too long to be a duration", viewer: olivia, method: "GET",
+			path: eventsPath("webhook-events", "kind=push&cursor=CURSOR&waitSeconds=36028797018963968"), wantStatus: 400, wantCode: "wait.invalid"},
 	})
 }
 

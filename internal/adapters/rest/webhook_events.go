@@ -74,7 +74,8 @@ func (a api) webhookEvents(ctx context.Context, v webhooks.Viewer, orgID, repoID
 	query := webhooks.EventQuery{Kinds: mapAll(q.kinds, func(k WebhookEventKind) webhooks.Kind { return webhooks.Kind(k) }), Branch: deref(q.branch),
 		Limit: deref(q.limit)}
 	if q.wait != nil {
-		if *q.wait < 0 || time.Duration(*q.wait)*time.Second > maxWait {
+		// The seconds are checked before they become a duration, which a huge number would overflow.
+		if *q.wait < 0 || *q.wait > int(maxWait/time.Second) {
 			return WebhookEventPage{}, nil, refuse(http.StatusBadRequest, "wait.invalid", "A read waits 0 to 15 seconds for an event.")
 		}
 		query.Wait = time.Duration(*q.wait) * time.Second

@@ -150,6 +150,18 @@ func TestReadEventsWaits(t *testing.T) {
 			f.store.Record(settledAt(23))
 			return answeredSoon(t, answered(t, read), push)
 		}},
+		{name: "an event an older transaction hides past the first recheck answers at a later one", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			service, n := f.notified()
+			read := f.startWaiting(ctx, t, service, n, uuid.Nil, pushes(f.fromNow(ctx, t), webhooks.MaxEventWait))
+			push := f.pushAt(22)
+			f.store.Record(webhooks.TransactionSnapshot{OldestRunningID: 21, RunningIDs: []int64{21}, NextID: 23}, push)
+			reads := f.store.ReadCount()
+			n.Wake(f.acme)
+			// The wake's read and the recheck a second later both stop below 21, which still runs.
+			f.awaitReads(t, reads+2)
+			f.store.Record(settledAt(23))
+			return answeredSoon(t, answered(t, read), push)
+		}},
 		{name: "without a notifier, the read reads again every second", run: func(ctx context.Context, t *testing.T, f *fixture) error {
 			read := f.startWaiting(ctx, t, f.service, nil, uuid.Nil, pushes(f.fromNow(ctx, t), webhooks.MaxEventWait))
 			push := f.pushAt(21)

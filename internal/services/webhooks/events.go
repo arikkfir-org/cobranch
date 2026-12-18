@@ -34,9 +34,9 @@ const (
 	// MaxEventWait is the longest a read waits for an event: shorter than a server's shutdown, so a server that stops
 	// lets every wait end first.
 	MaxEventWait = 15 * time.Second
-	// eventsRecheck is how soon a waiting read reads again after a wake that found no event. The event's transaction
-	// may have committed while an older one still ran, and the older one hides it until it ends. Without a notifier,
-	// a waiting read reads again this often.
+	// eventsRecheck is how often a waiting read reads again once a wake came. The event's transaction may have
+	// committed while an older one still ran, and the older one hides it until it ends. Without a notifier, a waiting
+	// read reads again this often from the start.
 	eventsRecheck = time.Second
 )
 
@@ -152,9 +152,9 @@ func (s *Service) Events(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 
 // waitForEvents answers what read answers once it holds an event or is cut short, or what it last answered once wait
 // passes. It watches id, the repository or the organization read, before its first read, so no event recorded after
-// that read goes unseen. It reads again at each wake, and once more eventsRecheck after a wake that found none, since
-// an older transaction still running can hide an event that just committed. Without a notifier it reads again every
-// eventsRecheck.
+// that read goes unseen. It reads again at each wake, and from the first wake on every eventsRecheck too: an older
+// transaction still running can hide an event that just committed, and that transaction's end wakes nobody. Without a
+// notifier it reads again every eventsRecheck.
 func (s *Service) waitForEvents(ctx context.Context, id uuid.UUID, wait time.Duration, read func(context.Context) (EventPage, error)) (EventPage, error) {
 	var wake <-chan struct{}
 	if s.notifier != nil {
@@ -182,9 +182,7 @@ func (s *Service) waitForEvents(ctx context.Context, id uuid.UUID, wait time.Dur
 		case <-wake:
 			recheck.Reset(eventsRecheck)
 		case <-recheck.C:
-			if wake == nil {
-				recheck.Reset(eventsRecheck)
-			}
+			recheck.Reset(eventsRecheck)
 		}
 	}
 }
