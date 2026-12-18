@@ -23,8 +23,8 @@ export const nav = { label: "Repositories", order: 20, icon: "folder-git-2", win
     items: [...d.repositories].sort((a, b) => a.slug.localeCompare(b.slug)).map((r) => repoItem(org, r)), follow: [[reposPath(org), tag]] })) };
 
 // repoItem is repository r as a sub item of the sidebar's Repositories: its icon, the image its README shows, or else
-// a folder; its visibility as the icon's badge, which its title says in words; and main's status as its dot, which
-// pulses while the repository is working. A working repository whose main has no status shows the dot of a run.
+// a folder; main's status as its dot, which pulses while the repository is working; and its visibility as a small icon
+// after the dot, which its title says in words. A working repository whose main has no status shows the dot of a run.
 export function repoItem(org, r) {
   const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
   const working = !!r.summary?.working;

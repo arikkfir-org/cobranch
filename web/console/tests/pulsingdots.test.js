@@ -86,15 +86,17 @@ test("repoItem visibility badge", async (t) => {
 test("subItem badge", async (t) => {
   const cases = [
     { name: "a badge", item: { icon: "folder-git-2", badge: "lock", badgeLabel: "Private" }, badgeLabel: "Private" },
+    { name: "a badge after the dot", item: { icon: "folder-git-2", dot: "success", badge: "globe", badgeLabel: "Public" }, badgeLabel: "Public" },
     { name: "no badge", item: { icon: "folder-git-2" }, badgeLabel: null },
   ];
   for (const c of cases) {
     await t.test(c.name, () => {
       const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
-      const leading = row.children.find((e) => e && e.className === "nav-sub-item-leading");
-      const badge = leading ? leading.children.find((e) => e && e.className === "nav-sub-item-badge") : null;
+      const last = row.children.at(-1);
+      const badge = last && last.className === "nav-sub-item-badge" ? last : null;
       assert.equal(badge ? badge.getAttribute("aria-label") : null, c.badgeLabel);
       if (badge) assert.equal(badge.getAttribute("role"), "img");
+      if (c.item.dot) assert.ok(String(row.children.at(-2).className).startsWith("nav-sub-item-dot"));
     });
   }
 });
@@ -124,8 +126,7 @@ test("subItem image", async (t) => {
   for (const c of cases) {
     await t.test(c.name, () => {
       const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
-      const first = row.children[0];
-      const leading = first.className === "nav-sub-item-leading" ? first.children[0] : first;
+      const leading = row.children[0];
       const img = leading.tagName === "IMG" ? leading : null;
       assert.equal(img ? img.getAttribute("src") : null, c.src);
       if (img) assert.equal(img.className, "nav-sub-item-image");
@@ -142,13 +143,12 @@ test("subItem image that fails to load", async (t) => {
   for (const c of cases) {
     await t.test(c.name, () => {
       const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
-      const holder = row.children[0].className === "nav-sub-item-leading" ? row.children[0] : row;
-      const img = holder.children[0];
+      const img = row.children[0];
       img.listeners.error({ currentTarget: img });
-      const leading = holder.children[0];
+      const leading = row.children[0];
       assert.equal(leading.tagName, "SPAN");
       assert.ok(leading.innerHTML.startsWith(folder), leading.innerHTML);
-      if (c.item.badge) assert.equal(holder.children[1].className, "nav-sub-item-badge");
+      if (c.item.badge) assert.equal(row.children.at(-1).className, "nav-sub-item-badge");
     });
   }
 });
