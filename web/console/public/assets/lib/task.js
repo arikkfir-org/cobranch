@@ -4,12 +4,12 @@
 // Cancel task stops it for its assigner and for a viewer holding org.principals.manage.
 
 import { api } from "./api.js";
-import { activeTask, agentPage, card, dollars, emptyState, fact, micros, quiet, since, stateBadge } from "./agent.js";
+import { activeTask, agentPage, card, dollars, emptyState, fact, micros, quiet, stateBadge } from "./agent.js";
 import { messageBody } from "./chat.js";
 import { copyBranchName } from "./code.js";
 import { ask } from "./dialog.js";
 import { h } from "./dom.js";
-import { capitalized, plural, separated, whenExactly } from "./format.js";
+import { ago, capitalized, plural, separated, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { drawInPlace, newEntries } from "./livetranscript.js";
@@ -36,8 +36,8 @@ const runOf = (org, t) => t.kind === "job" && t.run && t.repositorySlug ? repoLi
 // ends are what the header says a task that ended did.
 const ends = { succeeded: "finished", failed: "failed", cancelled: "cancelled" };
 // whenOf is when t started, or was queued, and by whom, then when it ended.
-const whenOf = (t) => [[t.startedAt ? "started " + since(t.startedAt) : "queued " + since(t.createdAt), t.assignedBy ? [" by ", assigner(t)] : null],
-  t.endedAt ? (ends[t.state] || "ended") + " " + since(t.endedAt) : ""];
+const whenOf = (t) => [[t.startedAt ? "started " + ago(t.startedAt) : "queued " + ago(t.createdAt), t.assignedBy ? [" by ", assigner(t)] : null],
+  t.endedAt ? (ends[t.state] || "ended") + " " + ago(t.endedAt) : ""];
 // badge is t's state (Badge/Quiet); a task's page says a task that succeeded finished.
 const badge = (t) => t.state === "succeeded" ? quiet("Finished", "success") : stateBadge(t.state);
 // turnsOf is how many turns t's model took, as the page says it: the turn it is on while t runs, how many once it ended.
@@ -126,7 +126,7 @@ function outcome(t) {
 // repository when it works on neither, who assigned it, and when it started, or was queued.
 // Copy branch name follows the branch.
 function factsCard(org, t) {
-  const moment = (at) => h("span", { title: whenExactly(at) }, since(at));
+  const moment = (at) => h("span", { title: whenExactly(at) }, ago(at));
   const links = t.repositorySlug ? repoLinks(org, { slug: t.repositorySlug }) : null;
   const rows = [fact("Agent", principal(t.agent, { agent: true, org })), fact("Kind", kindOf(t))];
   const run = runOf(org, t);
