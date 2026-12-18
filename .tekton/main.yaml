@@ -3,8 +3,8 @@
 # (publish-chart.task.yaml), and, beside it, save the Go caches that
 # every run restores (warm.task.yaml). The pods run as ServiceAccount ci-cobranch-release, through
 # Workload Identity: the one ServiceAccount allowed to push to main's and the versions' repository and to save main's
-# Go caches, which only main and v* tags may use (octomaton.dev/branches, octomaton.dev/tags). A plain Tekton
-# PipelineRun; Octomaton sets the params.
+# Go caches, which only main and v* tags may use (octomaton.dev/branches, octomaton.dev/tags).
+# A plain Tekton PipelineRun; Octomaton sets the params.
 apiVersion: tekton.dev/v1
 kind: PipelineRun
 metadata:
