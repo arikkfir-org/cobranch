@@ -57,6 +57,14 @@ type Repository {
   summary: RepositorySummary
 }
 
+"A repository's icon: an image of the repository, which the REST API's getRaw reads at commit and path."
+type RepositoryIcon {
+  "The image's path from the repository's root."
+  path: String!
+  "The commit of main the image was found at."
+  commit: String!
+}
+
 "A repository summed up for its organization's list, which alone answers it."
 type RepositorySummary {
   "Its live branches but main and those merged already."
@@ -68,6 +76,8 @@ type RepositorySummary {
   mainStatus: MainStatus!
   "Whether one of its job runs or deliveries is running now, on any branch."
   working: Boolean!
+  "Its icon, the first image its README on main shows from the repository itself; null without one."
+  icon: RepositoryIcon
 }
 
 "How a repository's main stands by the annotations on its head."

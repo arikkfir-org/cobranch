@@ -59,6 +59,8 @@ body.app-body-shell { height: 100vh; overflow: hidden; }
 button.nav-sub-item { border: 0; background: none; cursor: pointer; text-align: start; }
 .nav-sub-item code.nav-sub-item-label { font: var(--text-code-small); color: inherit; }
 .nav-sub-item .avatar { width: var(--size-icon-sm); height: var(--size-icon-sm); flex: none; }
+/* A repository's icon, the image its README shows, in the place of its folder icon. */
+.nav-sub-item-image { display: block; width: var(--size-icon-sm); height: var(--size-icon-sm); flex: none; border-radius: var(--radius-sm); object-fit: contain; }
 .nav-sub-item .avatar svg { width: var(--space-12); height: var(--space-12); }
 /* Badge: a small icon on the leading icon's bottom right corner, such as a repository's visibility, on a 13px disc of
    the row's background, hovered, selected or in a menu, so it masks the icon beneath it. */

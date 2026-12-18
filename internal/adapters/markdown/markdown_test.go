@@ -155,3 +155,36 @@ func TestRenderOrganizationDocument(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalImages(t *testing.T) {
+	cases := []struct {
+		name    string
+		src     string
+		docPath string
+		want    []string
+	}{
+		{name: "a Markdown image beside the README", src: "# Acme\n\n![logo](logo.png)\n", docPath: "README.md", want: []string{"logo.png"}},
+		{name: "badges from elsewhere left out", src: "[![CI](https://ci.example.com/badge.svg)](https://ci.example.com)\n![logo](./assets/logo.svg)\n",
+			docPath: "README.md", want: []string{"assets/logo.svg"}},
+		{name: "an HTML img, from the root", src: "<p align=\"center\"><img src=\"/docs/logo.png\" width=\"64\"></p>\n", docPath: "README.md",
+			want: []string{"docs/logo.png"}},
+		{name: "in order, Markdown and HTML alike", src: "<img src=\"a.png\">\n\n![b](b.png)\n", docPath: "README.md", want: []string{"a.png", "b.png"}},
+		{name: "relative to the file's directory", src: "![x](../img/x.png)\n", docPath: "docs/guide.md", want: []string{"img/x.png"}},
+		{name: "an escaped path", src: "![x](my%20logo.png)\n", docPath: "README.md", want: []string{"my logo.png"}},
+		{name: "above the root, inline, protocol-relative and empty left out",
+			src: "![a](../a.png) ![b](data:image/png;base64,AAAA) ![c](//cdn.example.com/c.png) <img src=\"\">\n", docPath: "README.md", want: nil},
+		{name: "no images", src: "# Acme\n\nJust text.\n", docPath: "README.md", want: nil},
+	}
+	r := markdown.New(nil, nil)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := r.LocalImages([]byte(c.src), c.docPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Join(got, "|") != strings.Join(c.want, "|") {
+				t.Errorf("LocalImages = %q, want %q", got, c.want)
+			}
+		})
+	}
+}

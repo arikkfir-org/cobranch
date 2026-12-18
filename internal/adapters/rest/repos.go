@@ -54,6 +54,9 @@ func summary(s repos.Summary) *RepositorySummary {
 	if !s.LastPushAt.IsZero() {
 		out.LastPushAt = &s.LastPushAt
 	}
+	if s.IconPath != "" {
+		out.Icon = &RepositoryIcon{Path: s.IconPath, Commit: s.IconCommit}
+	}
 	return out
 }
 

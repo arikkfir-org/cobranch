@@ -106,6 +106,7 @@ type Store interface {
 	DescriptionStore
 	AutoMergeStore
 	MergeQueueReader
+	IconStore
 }
 
 // Service serves a repository's code to the viewers who read it: every operation checks repo.read through the
@@ -118,6 +119,10 @@ type Service struct {
 	logs     runLogs
 	// rootLogs reads running roots' logs; nil in a Service that reads none.
 	rootLogs LiveRootLogs
+	// objectReaders opens repositories' objects and images finds a README's images, for the repositories' icons; nil in
+	// a Service that works out none.
+	objectReaders ObjectReaders
+	images        ImageFinder
 	// idTokens signs the runs' ID tokens; nil in a Service that issues none.
 	idTokens IDTokenSigner
 	// notifier says when an organization's branches or activity may have changed, for those who follow them; nil,

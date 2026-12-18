@@ -38,6 +38,8 @@ type Objects struct {
 	Diffs      []code.DiffRequest
 	diffsMu    sync.Mutex // GraphQL resolves a query's fields at once, and two of them may ask for a diff
 	Earlier    bool       // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
+	Opened     int        // the readers OpenObjects opened
+	Closed     int        // the readers closed
 }
 
 // The suffixes of the paths Objects holds a symlink or a submodule at.
