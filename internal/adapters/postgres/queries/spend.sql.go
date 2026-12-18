@@ -239,8 +239,17 @@ FROM (SELECT DISTINCT ag.provider::text AS provider, ag.model::text AS model FRO
             sum(s.input_tokens)::bigint AS input_tokens, sum(s.output_tokens)::bigint AS output_tokens,
             sum(s.cache_read_tokens)::bigint AS cache_read_tokens, sum(s.cache_write_tokens)::bigint AS cache_write_tokens,
             sum(s.cost)::bigint AS spent
-        FROM task_spend s
-        WHERE s.org_id = $1 AND s.created_at >= $2 AND s.created_at < $3
+        FROM (
+            SELECT t.task_id, t.provider, t.model, t.input_tokens, t.output_tokens, t.cache_read_tokens,
+                t.cache_write_tokens, t.cost
+            FROM task_spend t
+            WHERE t.org_id = $1 AND t.created_at >= $2 AND t.created_at < $3
+            UNION ALL
+            SELECT NULL, i.provider, i.model, i.input_tokens, i.output_tokens, i.cache_read_tokens, i.cache_write_tokens,
+                i.cost
+            FROM icon_spend i
+            WHERE i.org_id = $1 AND i.created_at >= $2 AND i.created_at < $3
+        ) s
         GROUP BY s.provider, s.model
     ) c ON c.provider = m.provider AND c.model = m.model
 ORDER BY 1, 2
@@ -257,9 +266,9 @@ type ModelSpendRow struct {
 	Spent            int64
 }
 
-// ModelSpend answers each model an organization's agents run on, and each other model its tasks' calls asked in
-// [since, until), by provider and name, with what those calls read, of it from the provider's cache and to it, wrote and
-// cost and how many tasks made them.
+// ModelSpend answers each model an organization's agents run on, and each other model its tasks' calls or the picks of
+// its repositories' icons asked in [since, until), by provider and name, with what those calls read, of it from the
+// provider's cache and to it, wrote and cost and how many tasks made them.
 func (q *Queries) ModelSpend(ctx context.Context, orgID uuid.UUID, since time.Time, until time.Time) ([]ModelSpendRow, error) {
 	rows, err := q.db.Query(ctx, modelSpend, orgID, since, until)
 	if err != nil {

@@ -103,52 +103,17 @@ test("subItem badge", async (t) => {
 
 test("repoItem icon", async (t) => {
   const cases = [
-    { name: "an icon from its README", summary: { icon: { path: "docs/my logo.png", commit: "abc123" } },
-      image: "/v1/orgs/acme/repos/website/raw?ref=abc123&path=docs%2Fmy+logo.png" },
-    { name: "no icon", summary: { mainStatus: "none" }, image: null },
-    { name: "no summary", summary: undefined, image: null },
+    { name: "the icon its organization's model picked", summary: { icon: "rocket" }, icon: "rocket" },
+    { name: "no icon", summary: { mainStatus: "none" }, icon: "folder-git-2" },
+    { name: "no summary", summary: undefined, icon: "folder-git-2" },
   ];
   for (const c of cases) {
     await t.test(c.name, () => {
       const item = repoItem(org, { slug: "website", summary: c.summary });
-      assert.equal(item.image, c.image);
-      assert.equal(item.icon, "folder-git-2");
-    });
-  }
-});
-
-test("subItem image", async (t) => {
-  const cases = [
-    { name: "an image in place of the icon", item: { icon: "folder-git-2", image: "/raw?path=logo.png" }, src: "/raw?path=logo.png" },
-    { name: "an image under a badge", item: { icon: "folder-git-2", image: "/raw?path=logo.png", badge: "lock", badgeLabel: "Private" }, src: "/raw?path=logo.png" },
-    { name: "no image", item: { icon: "folder-git-2" }, src: null },
-  ];
-  for (const c of cases) {
-    await t.test(c.name, () => {
-      const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
-      const leading = row.children[0];
-      const img = leading.tagName === "IMG" ? leading : null;
-      assert.equal(img ? img.getAttribute("src") : null, c.src);
-      if (img) assert.equal(img.className, "nav-sub-item-image");
-    });
-  }
-});
-
-test("subItem image that fails to load", async (t) => {
-  const folder = '<svg viewBox="0 0 24 24"><path d="M9 20H4';
-  const cases = [
-    { name: "falls back to the icon", item: { icon: "folder-git-2", image: "/raw?path=logo.png" } },
-    { name: "falls back to the icon under a badge", item: { icon: "folder-git-2", image: "/raw?path=logo.png", badge: "lock", badgeLabel: "Private" } },
-  ];
-  for (const c of cases) {
-    await t.test(c.name, () => {
-      const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
-      const img = row.children[0];
-      img.listeners.error({ currentTarget: img });
-      const leading = row.children[0];
-      assert.equal(leading.tagName, "SPAN");
-      assert.ok(leading.innerHTML.startsWith(folder), leading.innerHTML);
-      if (c.item.badge) assert.equal(row.children.at(-1).className, "nav-sub-item-badge");
+      assert.equal(item.icon, c.icon);
+      const row = subItem(item);
+      assert.ok(row.children[0].innerHTML.startsWith('<svg viewBox="0 0 24 24"><'), row.children[0].innerHTML);
+      assert.ok(!row.children[0].innerHTML.includes("undefined"), "drawn: " + row.children[0].innerHTML);
     });
   }
 });

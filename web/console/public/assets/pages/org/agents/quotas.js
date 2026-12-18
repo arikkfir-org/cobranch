@@ -19,7 +19,8 @@ const stat = (label, value, meta) => h("div", { class: "quotas-stat" }, h("span"
 async function showQuotas(org, main) {
   const report = await spendReport(org);
   const month = new Date(report.since).toLocaleDateString(undefined, { month: "long", timeZone: report.zone });
-  const spentMicros = report.agents.reduce((sum, a) => sum + micros(a.spentUSD), 0);
+  // The month's spend is its models': their calls for the agents' tasks and for the picks of the repositories' icons.
+  const spentMicros = report.models.reduce((sum, m) => sum + micros(m.spentUSD), 0);
   const tasks = report.agents.reduce((sum, a) => sum + a.tasks, 0);
   const failedOnCapCount = report.agents.reduce((sum, a) => sum + a.failedOnCap, 0);
   const active = report.agents.reduce((sum, a) => sum + a.active, 0);

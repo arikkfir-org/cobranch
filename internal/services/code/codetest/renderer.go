@@ -3,9 +3,6 @@ package codetest
 import (
 	"context"
 	"fmt"
-	"path"
-	"regexp"
-	"strings"
 
 	"cobranch.dev/internal/services/code"
 )
@@ -35,28 +32,4 @@ func (r *Renderer) RenderDiff(_ context.Context, oldSrc, newSrc []byte, oldDoc, 
 	}
 	return code.RenderedDiff{HTML: fmt.Sprintf(`<div data-old="%s" data-new="%s">%s|%s</div>`, place(oldDoc), place(newDoc), oldSrc, newSrc),
 		Changed: string(oldSrc) != string(newSrc)}, nil
-}
-
-// markdownImage matches a Markdown image, ![alt](src), capturing its source.
-var markdownImage = regexp.MustCompile(`!\[[^\]]*\]\(([^)\s]+)\)`)
-
-// LocalImages lists the sources of src's Markdown images, ![alt](src), in order, from the repository's root: beside
-// docPath, or from the root for one that starts with a slash. It leaves out one with a scheme (code.ImageFinder).
-// Fail, when set, fails it.
-func (r *Renderer) LocalImages(src []byte, docPath string) ([]string, error) {
-	if r.Fail != nil {
-		return nil, r.Fail
-	}
-	var out []string
-	for _, m := range markdownImage.FindAllSubmatch(src, -1) {
-		p := string(m[1])
-		switch {
-		case strings.Contains(p, "://"):
-		case strings.HasPrefix(p, "/"):
-			out = append(out, strings.TrimPrefix(p, "/"))
-		default:
-			out = append(out, path.Join(path.Dir(docPath), p))
-		}
-	}
-	return out, nil
 }

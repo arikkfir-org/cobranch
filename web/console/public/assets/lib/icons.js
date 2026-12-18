@@ -1,5 +1,6 @@
 import { h } from "./dom.js";
 import { agents } from "./state.js";
+import { repositoryIconPaths } from "./repository-icons.js";
 
 const iconPaths = {
   "clock": '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
@@ -94,13 +95,13 @@ const spinning = new Set(["loader-circle"]);
 // spinMillis is one turn of a spinning icon, as .icon-spin in components.css takes it.
 const spinMillis = 1000;
 
-// icon draws one of iconPaths' icons, labelled for screen readers when label says what it means alone. A spinning
+// icon draws one of iconPaths' icons, or of the icons a repository may have, labelled for screen readers when label says what it means alone. A spinning
 // icon starts at the turn the clock is at, so every spinner on a page turns together, and a live page that redraws
 // one doesn't make it jump back.
 export function icon(name, label) {
   const spin = spinning.has(name);
   const el = h("span", { class: spin ? "icon icon-spin" : "icon", role: label ? "img" : null, "aria-label": label || null, "aria-hidden": label ? null : "true", title: label || null });
-  el.innerHTML = '<svg viewBox="0 0 24 24">' + iconPaths[name] + "</svg>";
+  el.innerHTML = '<svg viewBox="0 0 24 24">' + (iconPaths[name] ?? repositoryIconPaths[name]) + "</svg>";
   if (spin) el.style.setProperty("--spin-phase", -(Date.now() % spinMillis) + "ms");
   return el;
 }

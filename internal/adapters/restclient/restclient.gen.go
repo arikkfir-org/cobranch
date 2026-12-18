@@ -1887,15 +1887,6 @@ type RepositoryObjectFormat string
 // RepositoryVisibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
 type RepositoryVisibility string
 
-// RepositoryIcon A repository's icon: the first image its README on main shows from the repository itself, with an image's extension. getRaw reads its bytes at commit and path. Absent from a summary while the repository has none.
-type RepositoryIcon struct {
-	// Commit The commit of main the image was found at.
-	Commit string `json:"commit"`
-
-	// Path The image's path from the repository's root.
-	Path string `json:"path"`
-}
-
 // RepositoryReviewer A reviewer of a repository's pushes, of either level.
 type RepositoryReviewer struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
@@ -1932,8 +1923,8 @@ type RepositoryReviewerList struct {
 
 // RepositorySummary A repository summed up for its organization's list, which alone answers it.
 type RepositorySummary struct {
-	// Icon A repository's icon: the first image its README on main shows from the repository itself, with an image's extension. getRaw reads its bytes at commit and path. Absent from a summary while the repository has none.
-	Icon *RepositoryIcon `json:"icon,omitempty"`
+	// Icon The name of its icon, one of the Console's, which its organization's default model picked from its README on main. Absent while it has none, for the Console's folder.
+	Icon *string `json:"icon,omitempty"`
 
 	// LastPushAt When its last push was recorded; absent before its first.
 	LastPushAt *time.Time `json:"lastPushAt,omitempty"`

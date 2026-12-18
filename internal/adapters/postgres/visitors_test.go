@@ -410,7 +410,7 @@ func TestVisitorsReadNothingElse(t *testing.T) {
 	f := newVisitorsFixture(t)
 	ctx := auth.AsVisitor(context.Background())
 	closed := tablesClosedToVisitors(t, f.pool)
-	for _, table := range []string{"secrets", "credentials", "sessions", "memberships", "invitations", "task_spend",
+	for _, table := range []string{"secrets", "credentials", "sessions", "memberships", "invitations", "task_spend", "icon_spend",
 		"organization_limits", "installation_settings", "review_settings", "agents", "agent_tasks", "agent_task_entries", "model_providers",
 		"conversations", "audit_log", "delivery_renders", "publication_findings", "mirrors", "webhooks", "webhook_deliveries"} {
 		if !slices.Contains(closed, table) {

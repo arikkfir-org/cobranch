@@ -61,8 +61,8 @@ func repositorySummary(s repos.Summary) *RepositorySummary {
 		at := s.LastPushAt.UTC()
 		out.LastPushAt = &at
 	}
-	if s.IconPath != "" {
-		out.Icon = &RepositoryIcon{Path: s.IconPath, Commit: s.IconCommit}
+	if s.Icon != "" {
+		out.Icon = &s.Icon
 	}
 	return out
 }

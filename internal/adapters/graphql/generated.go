@@ -1610,11 +1610,6 @@ type ComplexityRoot struct {
 		Through func(childComplexity int) int
 	}
 
-	RepositoryIcon struct {
-		Commit func(childComplexity int) int
-		Path   func(childComplexity int) int
-	}
-
 	RepositoryReviewer struct {
 		Agent        func(childComplexity int) int
 		AgentName    func(childComplexity int) int
@@ -10145,19 +10140,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RepositoryGrant.Through(childComplexity), true
 
-	case "RepositoryIcon.commit":
-		if e.ComplexityRoot.RepositoryIcon.Commit == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RepositoryIcon.Commit(childComplexity), true
-	case "RepositoryIcon.path":
-		if e.ComplexityRoot.RepositoryIcon.Path == nil {
-			break
-		}
-
-		return e.ComplexityRoot.RepositoryIcon.Path(childComplexity), true
-
 	case "RepositoryReviewer.agent":
 		if e.ComplexityRoot.RepositoryReviewer.Agent == nil {
 			break
@@ -15644,14 +15626,6 @@ type Repository {
   summary: RepositorySummary
 }
 
-"A repository's icon: an image of the repository, which the REST API's getRaw reads at commit and path."
-type RepositoryIcon {
-  "The image's path from the repository's root."
-  path: String!
-  "The commit of main the image was found at."
-  commit: String!
-}
-
 "A repository summed up for its organization's list, which alone answers it."
 type RepositorySummary {
   "Its live branches but main and those merged already."
@@ -15663,8 +15637,8 @@ type RepositorySummary {
   mainStatus: MainStatus!
   "Whether one of its job runs or deliveries is running now, on any branch."
   working: Boolean!
-  "Its icon, the first image its README on main shows from the repository itself; null without one."
-  icon: RepositoryIcon
+  "The name of its icon, one of the Console's, which its organization's default model picked from its README on main; null for the Console's folder."
+  icon: String
 }
 
 "How a repository's main stands by the annotations on its head."
@@ -19520,16 +19494,6 @@ func (ec *executionContext) childFields_RepositoryGrant(ctx context.Context, fie
 		return ec.fieldContext_RepositoryGrant_since(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RepositoryGrant", field.Name)
-}
-
-func (ec *executionContext) childFields_RepositoryIcon(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "path":
-		return ec.fieldContext_RepositoryIcon_path(ctx, field)
-	case "commit":
-		return ec.fieldContext_RepositoryIcon_commit(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type RepositoryIcon", field.Name)
 }
 
 func (ec *executionContext) childFields_RepositoryReviewer(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -57410,52 +57374,6 @@ func (ec *executionContext) fieldContext_RepositoryGrant_since(_ context.Context
 	return graphql.NewScalarFieldContext("RepositoryGrant", field, false, false, "Time")
 }
 
-func (ec *executionContext) _RepositoryIcon_path(ctx context.Context, field graphql.CollectedField, obj *RepositoryIcon) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_RepositoryIcon_path(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Path, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_RepositoryIcon_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RepositoryIcon", field, false, false, "String")
-}
-
-func (ec *executionContext) _RepositoryIcon_commit(ctx context.Context, field graphql.CollectedField, obj *RepositoryIcon) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_RepositoryIcon_commit(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Commit, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_RepositoryIcon_commit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RepositoryIcon", field, false, false, "String")
-}
-
 func (ec *executionContext) _RepositoryReviewer_level(ctx context.Context, field graphql.CollectedField, obj *RepositoryReviewer) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57868,24 +57786,15 @@ func (ec *executionContext) _RepositorySummary_icon(ctx context.Context, field g
 			return obj.Icon, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *RepositoryIcon) graphql.Marshaler {
-			return ec.marshalORepositoryIcon2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepositoryIcon(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
 		},
 		true,
 		false,
 	)
 }
 func (ec *executionContext) fieldContext_RepositorySummary_icon(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "RepositorySummary",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_RepositoryIcon(ctx, field)
-		},
-	}
-	return fc, nil
+	return graphql.NewScalarFieldContext("RepositorySummary", field, false, false, "String")
 }
 
 func (ec *executionContext) _RepositoryUsage_repository(ctx context.Context, field graphql.CollectedField, obj *RepositoryUsage) (ret graphql.Marshaler) {
@@ -78190,44 +78099,6 @@ func (ec *executionContext) _RepositoryGrant(ctx context.Context, sel ast.Select
 	return out
 }
 
-var repositoryIconImplementors = []string{"RepositoryIcon"}
-
-func (ec *executionContext) _RepositoryIcon(ctx context.Context, sel ast.SelectionSet, obj *RepositoryIcon) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, repositoryIconImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("RepositoryIcon")
-		case "path":
-			out.Values[i] = ec._RepositoryIcon_path(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "commit":
-			out.Values[i] = ec._RepositoryIcon_commit(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
 var repositoryReviewerImplementors = []string{"RepositoryReviewer"}
 
 func (ec *executionContext) _RepositoryReviewer(ctx context.Context, sel ast.SelectionSet, obj *RepositoryReviewer) graphql.Marshaler {
@@ -85768,13 +85639,6 @@ func (ec *executionContext) marshalORepository2ᚖcobranchᚗdevᚋinternalᚋad
 		return graphql.Null
 	}
 	return ec._Repository(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalORepositoryIcon2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepositoryIcon(ctx context.Context, sel ast.SelectionSet, v *RepositoryIcon) graphql.Marshaler {
-	if v == nil {
-		return graphql.Null
-	}
-	return ec._RepositoryIcon(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalORepositorySummary2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepositorySummary(ctx context.Context, sel ast.SelectionSet, v *RepositorySummary) graphql.Marshaler {
