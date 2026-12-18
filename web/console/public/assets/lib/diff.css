@@ -106,7 +106,9 @@
 :is(.diff-line, .diff-half).diff-removed .diff-change { border-radius: var(--radius-xs); background: var(--color-status-danger-border); }
 
 /* Split: the old half beside the new, a border/subtle between; a long line wraps within its half, so both stay in
-   step, a hunk's header is cut short, and the shorter side of a change pads with bg/sunken filler. */
+   step, and a hunk's header is cut short. A changed line shows on status/info on both sides, its removed words on
+   status/danger's border colour on the left and its new words on status/success's on the right. A line added or
+   removed alone shows on one side, with nothing on the other. */
 .diff-split { display: grid; overflow-x: visible; }
 .diff-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .diff-split-row > .diff-half:first-child { border-right: 1px solid var(--color-border-subtle); }
@@ -115,7 +117,7 @@
 .diff-split .diff-half > span { padding-block: 3px; }
 .diff-split .diff-text { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .diff-split .diff-hunk .diff-text { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
-.diff-filler { background: var(--color-bg-sunken); }
+.diff-split .diff-half.diff-changed { background: var(--color-status-info-bg); }
 
 /* Expand gutter: a hunk's header, and the row after a file's last hunk, hold over the number columns the buttons that
    show more of the lines around the change, each an icon in fg/muted on the row's bg/selected, as wide as a number

@@ -333,6 +333,10 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   own (status/danger/border on a removed line, status/success/border on an added one). Lines that share less than half
   their text, outside whitespace, show tinted alone, and so do pairs too long to compare, or past the comparisons one draw may make. The Console finds the marks
   itself, from the lines the API answers ([ENG-426](https://linear.app/arikkfir/issue/ENG-426)).
+  In Split, a pair whose words are marked is a changed line: it shares a row, on status/info on both sides, its
+  removed words marked on the left and its new words on the right. Every other removed or added line has a row of
+  its own, on its own tint, with nothing on the other side. Those rows come before the next changed line, the removed
+  ones first ([ENG-466](https://linear.app/arikkfir/issue/ENG-466)).
 - **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, Copy path, what it
   adds and removes, Full file, its menu and Viewed) stays at the top of the content, and when the file ends, the next
   file's header takes its place. Viewed checked there folds the file and brings the next one to the top, to read on from its first line ([ENG-440](https://linear.app/arikkfir/issue/ENG-440)).

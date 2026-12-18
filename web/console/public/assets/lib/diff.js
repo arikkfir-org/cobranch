@@ -694,11 +694,16 @@ function unifiedRows(lines, drafter, below) {
 // line on the new.
 function splitRows(lines, drafter, below) {
   const changes = lineChanges(lines);
-  const half = (l, side) => l ? h("div", { class: "diff-half diff-" + l.kind }, drafter && (side === "old") === (l.kind === "removed") ? drafter.button(l) : null,
+  // A changed line, a removed line paired with the added line that replaced it, shows on both sides in its own colour.
+  const half = (l, side, changed) => l ? h("div", { class: "diff-half diff-" + l.kind + (changed ? " diff-changed" : "") },
+    drafter && (side === "old") === (l.kind === "removed") ? drafter.button(l) : null,
     h("span", { class: "diff-num" }, (side === "old" ? l.oldLine : l.newLine) || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l, changes.get(l)))
     : h("div", { class: "diff-half diff-filler" });
-  const row = (old, now) => [h("div", { class: "diff-split-row" }, half(old, "old"), half(now, "new")),
-    ...(old && old.kind === "removed" ? below(old) : []), ...(now ? below(now) : [])];
+  const row = (old, now) => {
+    const changed = !!old && !!now && old.kind === "removed";
+    return [h("div", { class: "diff-split-row" }, half(old, "old", changed), half(now, "new", changed)),
+      ...(old && old.kind === "removed" ? below(old) : []), ...(now ? below(now) : [])];
+  };
   const out = [];
   for (let i = 0; i < lines.length;) {
     if (lines[i].kind === "context") {
@@ -709,8 +714,32 @@ function splitRows(lines, drafter, below) {
     const removedLines = [], addedLines = [];
     while (i < lines.length && lines[i].kind === "removed") removedLines.push(lines[i++]);
     while (i < lines.length && lines[i].kind === "added") addedLines.push(lines[i++]);
-    for (let j = 0; j < Math.max(removedLines.length, addedLines.length); j++) out.push(...row(removedLines[j], addedLines[j]));
+    out.push(...changeRows(removedLines, addedLines, changes, row));
   }
+  return out;
+}
+
+// changeRows are Split's rows for a run of removed lines and the run of added lines right after it, as row draws an
+// old line beside a new one. The n-th removed line and the n-th added line share a row when changes found them alike,
+// as a changed line. Every other line has a row of its own, with nothing on the other side: the removed lines first,
+// then the added ones, before the next changed line.
+function changeRows(removedLines, addedLines, changes, row) {
+  const out = [], removedAlone = [], addedAlone = [];
+  const flush = () => {
+    for (const l of removedAlone.splice(0)) out.push(...row(l, null));
+    for (const l of addedAlone.splice(0)) out.push(...row(null, l));
+  };
+  for (let j = 0; j < Math.max(removedLines.length, addedLines.length); j++) {
+    const old = removedLines[j], now = addedLines[j];
+    if (old && now && changes.has(old)) {
+      flush();
+      out.push(...row(old, now));
+      continue;
+    }
+    if (old) removedAlone.push(old);
+    if (now) addedAlone.push(now);
+  }
+  flush();
   return out;
 }
 
