@@ -67,8 +67,8 @@ func Digest(data []byte) string {
 
 // Server is a chart repository and an OCI registry over TLS, which its Client trusts: it answers each path Put put
 // with its content, as a repository serves its index.yaml and archives, each path PutZeros put with that many zero
-// bytes, each path Redirect named with a redirect, and serves what Push pushed as a registry does, anonymously.
-// Requests lists the paths it was asked for.
+// bytes, each path Redirect named with a redirect, and serves what Push pushed as a registry does, anonymously, its
+// tags listed in one page. Requests lists the paths it was asked for.
 type Server struct {
 	*httptest.Server
 	mu        sync.Mutex
@@ -165,6 +165,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	switch rest, isRegistry := strings.CutPrefix(r.URL.Path, "/v2/"); {
 	case isRegistry && rest == "":
 		w.WriteHeader(http.StatusOK)
+	case isRegistry && strings.HasSuffix(rest, "/tags/list"):
+		s.writeTags(w, strings.TrimSuffix(rest, "/tags/list"))
 	case isRegistry && strings.Contains(rest, "/manifests/"):
 		repository, reference, _ := strings.Cut(rest, "/manifests/")
 		key := repository + ":" + reference
@@ -178,6 +180,24 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// writeTags answers the tags Push pushed to repository, as a registry lists them.
+func (s *Server) writeTags(w http.ResponseWriter, repository string) {
+	tags := []string{}
+	for key := range s.manifests {
+		if tag, ok := strings.CutPrefix(key, repository+":"); ok {
+			tags = append(tags, tag)
+		}
+	}
+	slices.Sort(tags)
+	body, err := json.Marshal(map[string]any{"name": repository, "tags": tags})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body) // a test's client that went away fails its own test
 }
 
 // write answers body as content of mediaType, with its digest and length, or 404 without it.

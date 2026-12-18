@@ -464,6 +464,15 @@ type Target interface {
 	Disown(ctx context.Context, env Environment, objects []Object) error
 }
 
+// Charts reads which versions of a chart that isn't a commit's its chart repository or registry offers now, for the
+// look at a Helm root whose version is a range: charts.Look, which reaches no address in the ranges job pods may not
+// reach.
+type Charts interface {
+	// Newest is the newest version of source's chart that source's version admits, read from the chart repository's
+	// index or the registry's tags, without downloading the chart.
+	Newest(ctx context.Context, source ChartSource) (string, error)
+}
+
 // OwnCluster is this installation's own cluster, which takes only the repositories its operator listed: the in-cluster
 // adapter's.
 type OwnCluster interface {
@@ -529,6 +538,7 @@ type Service struct {
 	clusters Clusters
 	secrets  Secrets
 	archive  Archive
+	charts   Charts
 	settings Settings
 	now      func() time.Time
 
@@ -540,7 +550,8 @@ type Service struct {
 }
 
 // Ports are what a Service works through. An installation that lets no repository into its own cluster has no Own:
-// nil, and deliveries to it fail, saying so; one that runs no pods has NoPods.
+// nil, and deliveries to it fail, saying so; one that runs no pods has NoPods. Without Charts, nothing looks for a
+// newer chart in a Helm root's range between deliveries.
 type Ports struct {
 	Store    Store
 	Pods     Pods
@@ -548,13 +559,14 @@ type Ports struct {
 	Clusters Clusters
 	Secrets  Secrets
 	Archive  Archive
+	Charts   Charts
 }
 
 // NewService returns a Service that renders the store's deliveries in pods and applies them to this installation's
 // cluster, or to the one a target's kubeconfig, a secret it reads, reaches, keeping the renders' logs in the archive.
 func NewService(p Ports, settings Settings) *Service {
 	return &Service{store: p.Store, pods: p.Pods, own: p.Own, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
-		settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}, routes: map[uuid.UUID]routedTarget{}}
+		charts: p.Charts, settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}, routes: map[uuid.UUID]routedTarget{}}
 }
 
 // SetClock replaces the Service's clock, for tests.

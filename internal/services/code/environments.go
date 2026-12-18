@@ -187,7 +187,7 @@ type Render struct {
 }
 
 // RenderChart is a chart of a chart repository or a registry: its name there, or its oci:// address, the chart
-// repository's address, empty for a registry's chart, and its exact version.
+// repository's address, empty for a registry's chart, and its version as the file names it: exact or a range.
 type RenderChart struct {
 	Name, Repository, Version string
 }

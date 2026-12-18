@@ -2,6 +2,7 @@ package deliverer_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -222,6 +223,51 @@ func TestObserveReleases(t *testing.T) {
 		"website-x at abc drifted: drift: release web: its revision is 3, not 2, which the last delivery made (a release drifted)"}
 	if !slices.Equal(w.events, want) {
 		t.Errorf("events = %q, want %q", w.events, want)
+	}
+}
+
+// TestObserveChartRanges compares each release whose root names a range of chart versions with the newest version the
+// range admits now, and queues a delivery of the environment's revision when they differ, either way: the range wins.
+// A chart that can't be read is no difference, and an exact version, or a chart of the commit, isn't read at all.
+func TestObserveChartRanges(t *testing.T) {
+	const shop = "oci://registry.example.com/charts/shop"
+	compared := []string{"scheduled every 10m0s", `compared website-x with "kind: ConfigMap"`, "compared release web in namespace website-x"}
+	read := "read the versions of " + shop + " in range ^1.2"
+	tests := []struct {
+		name     string
+		source   deliverer.ChartSource
+		newest   string
+		chartErr error
+		want     []string
+	}{
+		{name: "a newer version in its range", source: deliverer.ChartSource{Chart: shop, Version: "^1.2"}, newest: "1.3.0",
+			want: append(slices.Clone(compared), read,
+				"website-x at abc drifted: drift: release web: chart shop 1.3.0 is the newest in its range, the release has 1.2.0 (a release drifted)")},
+		{name: "an older version, once the newest is gone", source: deliverer.ChartSource{Chart: shop, Version: "^1.2"}, newest: "1.1.0",
+			want: append(slices.Clone(compared), read,
+				"website-x at abc drifted: drift: release web: chart shop 1.1.0 is the newest in its range, the release has 1.2.0 (a release drifted)")},
+		{name: "the release's own version", source: deliverer.ChartSource{Chart: shop, Version: "^1.2"}, newest: "1.2.0",
+			want: append(slices.Clone(compared), read)},
+		{name: "a source that fails", source: deliverer.ChartSource{Chart: shop, Version: "^1.2"}, chartErr: errors.New("registry.example.com answered 503"),
+			want: append(slices.Clone(compared), read)},
+		{name: "an exact version", source: deliverer.ChartSource{Chart: shop, Version: "1.2.0"}, newest: "1.3.0", want: compared},
+		{name: "a chart of the commit", newest: "1.3.0", want: compared},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld()
+			env := deliverer.Environment{ID: uuid.New(), OrgID: uuid.New(), Namespace: "website-x"}
+			w.observations = []deliverer.Observation{{Environment: env, Revision: "abc", Manifests: []byte("kind: ConfigMap"),
+				Releases: []deliverer.Release{{Root: "web", Name: "web", Namespace: "website-x", Revision: 2, Chart: "shop", ChartVersion: "1.2.0",
+					Source: tt.source}}}}
+			w.newestCharts, w.chartsErr = map[string]string{shop: tt.newest}, tt.chartErr
+			if err := service(w, settings, false).Schedule(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(w.events, tt.want) {
+				t.Errorf("events = %q, want %q", w.events, tt.want)
+			}
+		})
 	}
 }
 

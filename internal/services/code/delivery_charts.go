@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Masterminds/semver/v3"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -17,8 +18,7 @@ var (
 	ociChart = regexp.MustCompile(`^oci://` +
 		`[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*(:[0-9]{1,5})?` +
 		`(/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)+$`)
-	// chartVersion is a chart's exact version: SemVer 2, with the leading v some charts' versions have, and never a
-	// range.
+	// chartVersion is a chart's exact version: SemVer 2, with the leading v some charts' versions have.
 	chartVersion = regexp.MustCompile(`^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)` +
 		`(-(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(\.(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?` +
 		`(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$`)
@@ -30,15 +30,15 @@ const (
 		"registry, without a tag or digest: version names its version"
 	repositoryMessage = "repository must be a chart repository's https:// address, without credentials: Cobranch fetches " +
 		"public charts only, over TLS, which a plain http:// address would let anyone on the way change"
-	versionMessage = "version must be the chart's exact version, such as 42.0.0 or v1.21.2, quoted where YAML would read a " +
-		"number, and never a range"
+	versionMessage = "version must be the chart's exact version, such as 42.0.0 or v1.21.2, or a range of versions as " +
+		"Helm reads one, such as ^1.2 or >=1.2.0 <2.0.0, quoted where YAML would read a number"
 )
 
 // chartSource reads into h the chart a Helm root named name installs when it isn't the commit's, from node, the
-// root's mapping: a chart's name with the repository it is in, or a chart's oci:// address, each with its exact
-// version. Neither takes variables: the same commit installs the same chart in every environment. A root that names
-// a chart has no path, and one that names none takes no repository or version, since a chart of the commit has its
-// own in its Chart.yaml.
+// root's mapping: a chart's name with the repository it is in, or a chart's oci:// address, each with its version,
+// exact or a range Helm reads. None of them takes variables: the same commit names the same chart in every
+// environment. A root that names a chart has no path, and one that names none takes no repository or version, since
+// a chart of the commit has its own in its Chart.yaml.
 func chartSource(name string, node *yaml.Node, h *HelmRoot) error {
 	chart, repository, version := valueOf(node, "chart"), valueOf(node, "repository"), valueOf(node, "version")
 	switch {
@@ -68,16 +68,32 @@ func chartSource(name string, node *yaml.Node, h *HelmRoot) error {
 			return err
 		}
 	}
-	if version == nil || isNull(version) {
-		return &SettingsError{Line: chart.Line, Message: name + " needs its chart's version"}
+	h.Version, err = chartVersionOf(name, chart, version)
+	return err
+}
+
+// chartVersionOf reads the version of the chart a Helm root named name installs, from node, the root's version key,
+// which a root that names chart needs: an exact version, or a range of versions as Helm reads one.
+func chartVersionOf(name string, chart, node *yaml.Node) (string, error) {
+	if node == nil || isNull(node) {
+		return "", &SettingsError{Line: chart.Line, Message: name + " needs its chart's version"}
 	}
-	if h.Version, err = literal(version, versionMessage); err != nil {
-		return err
+	version, err := literal(node, versionMessage)
+	if err != nil {
+		return "", err
 	}
-	if !chartVersion.MatchString(h.Version) {
-		return &SettingsError{Line: version.Line, Message: versionMessage}
+	if !chartVersion.MatchString(version) {
+		if _, err := semver.NewConstraint(version); err != nil {
+			return "", &SettingsError{Line: node.Line, Message: versionMessage}
+		}
 	}
-	return nil
+	return version, nil
+}
+
+// IsVersionRange reports whether version, as a Helm root names its chart's, is a range of versions rather than one
+// exact version: what Helm resolves to the newest version it admits.
+func IsVersionRange(version string) bool {
+	return !chartVersion.MatchString(version)
 }
 
 // chartRepository reads a chart repository's address: https, with a host and no credentials.

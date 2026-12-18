@@ -99,8 +99,9 @@ type HelmRoot struct {
 	Namespace       string         `json:"namespace,omitempty"`
 	CreateNamespace bool           `json:"createNamespace,omitempty"`
 	Timeout         time.Duration  `json:"timeout,omitempty"`
-	// Chart, when set, is a chart that isn't the commit's, at Version exactly: the chart of that name in the chart
-	// repository at Repository, or, when it is an oci:// address, the chart there. Its root then has no path, its
+	// Chart, when set, is a chart that isn't the commit's, at Version, an exact version or a range of versions as Helm
+	// reads one: the chart of that name in the chart repository at Repository, or, when it is an oci:// address, the
+	// chart there. Its root then has no path, its
 	// release is the root's own name when Release is empty, and its values files are relative to the repository.
 	Chart      string `json:"chart,omitempty"`
 	Repository string `json:"repository,omitempty"`

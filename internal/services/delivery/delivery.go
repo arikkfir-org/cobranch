@@ -102,7 +102,7 @@ type PlannedRoot struct {
 	Adopt bool
 
 	// Chart, Repository and Version are, for a chart that isn't the commit's, the chart (its name in the chart
-	// repository at Repository, or its oci:// address) and its exact version; Path is then empty.
+	// repository at Repository, or its oci:// address) and its version, exact or a range; Path is then empty.
 	Chart, Repository, Version string
 }
 

@@ -374,7 +374,8 @@ func (q *Queries) DeliveryRender(ctx context.Context, deliveryID uuid.UUID) ([]b
 
 const deliveryRoots = `-- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
-    coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report
+    coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report,
+    source_chart, source_repository, source_version
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position
 `
 
@@ -392,6 +393,9 @@ type DeliveryRootsRow struct {
 	TimeoutSeconds   *int32
 	Dropped          bool
 	Report           []byte
+	SourceChart      string
+	SourceRepository string
+	SourceVersion    string
 }
 
 // DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in and, for
@@ -419,6 +423,9 @@ func (q *Queries) DeliveryRoots(ctx context.Context, deliveryID uuid.UUID) ([]De
 			&i.TimeoutSeconds,
 			&i.Dropped,
 			&i.Report,
+			&i.SourceChart,
+			&i.SourceRepository,
+			&i.SourceVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -646,7 +653,7 @@ func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUI
 }
 
 const environmentReleases = `-- name: EnvironmentReleases :many
-SELECT environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds, delivery_id, status, chart, chart_version, notes FROM environment_releases WHERE environment_id = $1 ORDER BY namespace, name
+SELECT environment_id, org_id, namespace, name, root, revision, chart_digest, values_digest, timeout_seconds, delivery_id, status, chart, chart_version, notes, source_chart, source_repository, source_version FROM environment_releases WHERE environment_id = $1 ORDER BY namespace, name
 `
 
 // EnvironmentReleases lists the Helm releases an environment holds.
@@ -674,6 +681,9 @@ func (q *Queries) EnvironmentReleases(ctx context.Context, environmentID uuid.UU
 			&i.Chart,
 			&i.ChartVersion,
 			&i.Notes,
+			&i.SourceChart,
+			&i.SourceRepository,
+			&i.SourceVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -798,9 +808,9 @@ func (q *Queries) InsertDeliveryRender(ctx context.Context, manifests []byte, de
 
 const insertDeliveryRoot = `-- name: InsertDeliveryRoot :exec
 INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, depends_on, release_name, release_namespace, timeout_seconds,
-    dropped)
+    dropped, source_chart, source_repository, source_version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10, $11)
+    $10, $11, $12, $13, $14)
 `
 
 type InsertDeliveryRootParams struct {
@@ -815,10 +825,14 @@ type InsertDeliveryRootParams struct {
 	ReleaseNamespace *string
 	TimeoutSeconds   *int32
 	Dropped          bool
+	SourceChart      string
+	SourceRepository string
+	SourceVersion    string
 }
 
 // InsertDeliveryRoot records one root a claim planned; a Helm root with its release, the release's namespace, how
-// long Helm waits for it, and whether the commit dropped it, so that the delivery uninstalls it.
+// long Helm waits for it, and whether the commit dropped it, so that the delivery uninstalls it, and its chart as the
+// root names it when it isn't the commit's.
 func (q *Queries) InsertDeliveryRoot(ctx context.Context, arg InsertDeliveryRootParams) error {
 	_, err := q.db.Exec(ctx, insertDeliveryRoot,
 		arg.ID,
@@ -832,6 +846,9 @@ func (q *Queries) InsertDeliveryRoot(ctx context.Context, arg InsertDeliveryRoot
 		arg.ReleaseNamespace,
 		arg.TimeoutSeconds,
 		arg.Dropped,
+		arg.SourceChart,
+		arg.SourceRepository,
+		arg.SourceVersion,
 	)
 	return err
 }
@@ -1680,30 +1697,34 @@ func (q *Queries) UnstartDeliveryRoot(ctx context.Context, id uuid.UUID) error {
 
 const upsertEnvironmentRelease = `-- name: UpsertEnvironmentRelease :exec
 INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, status, chart, chart_version, notes,
-    chart_digest, values_digest, timeout_seconds, delivery_id)
+    chart_digest, values_digest, timeout_seconds, delivery_id, source_chart, source_repository, source_version)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
-    $12, $13, $14)
+    $12, $13, $14, $15, $16, $17)
 ON CONFLICT (environment_id, namespace, name) DO UPDATE SET root = excluded.root, revision = excluded.revision,
     status = excluded.status, chart = excluded.chart, chart_version = excluded.chart_version, notes = excluded.notes,
     chart_digest = excluded.chart_digest, values_digest = excluded.values_digest, timeout_seconds = excluded.timeout_seconds,
-    delivery_id = excluded.delivery_id
+    delivery_id = excluded.delivery_id, source_chart = excluded.source_chart, source_repository = excluded.source_repository,
+    source_version = excluded.source_version
 `
 
 type UpsertEnvironmentReleaseParams struct {
-	EnvironmentID  uuid.UUID
-	OrgID          uuid.UUID
-	Namespace      string
-	Name           string
-	Root           string
-	Revision       int32
-	Status         string
-	Chart          string
-	ChartVersion   string
-	Notes          string
-	ChartDigest    string
-	ValuesDigest   string
-	TimeoutSeconds int32
-	DeliveryID     *uuid.UUID
+	EnvironmentID    uuid.UUID
+	OrgID            uuid.UUID
+	Namespace        string
+	Name             string
+	Root             string
+	Revision         int32
+	Status           string
+	Chart            string
+	ChartVersion     string
+	Notes            string
+	ChartDigest      string
+	ValuesDigest     string
+	TimeoutSeconds   int32
+	DeliveryID       *uuid.UUID
+	SourceChart      string
+	SourceRepository string
+	SourceVersion    string
 }
 
 // UpsertEnvironmentRelease records a release an environment holds as a delivery installed or upgraded it.
@@ -1723,6 +1744,9 @@ func (q *Queries) UpsertEnvironmentRelease(ctx context.Context, arg UpsertEnviro
 		arg.ValuesDigest,
 		arg.TimeoutSeconds,
 		arg.DeliveryID,
+		arg.SourceChart,
+		arg.SourceRepository,
+		arg.SourceVersion,
 	)
 	return err
 }
