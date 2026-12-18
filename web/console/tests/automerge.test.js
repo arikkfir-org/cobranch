@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { autoMergeMethods, autoMergeOffParts, autoMergedFor, mergeMethods } = await import("../public/assets/lib/automerge.js");
+const { autoMergeMethods, autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods } = await import("../public/assets/lib/automerge.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
 const noa = { id: "p-noa", displayName: "Noa" };
@@ -39,6 +39,10 @@ test("autoMergeOffParts says why auto-merge went off", () => {
     { name: "merged by itself", ended: { reason: "merged", by: dana }, want: "it merged the branch for Dana" },
     { name: "merged by hand", ended: { reason: "merged_by_hand", by: noa }, want: "Noa merged the branch" },
     { name: "archived", ended: { reason: "archived", by: noa }, want: "Noa archived the branch" },
+    { name: "ejected by the merge queue", ended: { reason: "ejected", annotation: "ci/test", candidate: { number: 17, commit: "c0ffee" } },
+      want: "the merge queue ejected it: ci/test failed on candidate #17" },
+    { name: "ejected by the merge queue for a conflict", ended: { reason: "ejected", message: "it conflicts with main" },
+      want: "the merge queue ejected it: it conflicts with main" },
     { name: "a reason this Console doesn't know", ended: { reason: "something_new", by: noa }, want: null },
   ];
   for (const c of cases) assert.equal(autoMergeOffParts(c.ended)?.join("") ?? null, c.want, c.name);
@@ -65,4 +69,13 @@ test("autoMergedFor answers whom a merged branch, live or archived, merged for b
     { name: "archived while on, never merged", b: { merged: false, autoMergeEnded: { reason: "archived", by: noa } }, want: null },
   ];
   for (const c of cases) assert.deepEqual(autoMergedFor(c.b), c.want, c.name);
+});
+
+test("autoMergedHow says a branch the merge queue landed merged through the queue, and any other automatically", () => {
+  const cases = [
+    { name: "landed by the merge queue", ended: { reason: "merged", candidate: { number: 17, commit: "c0ffee" } }, want: "through the queue" },
+    { name: "merged by auto-merge", ended: { reason: "merged" }, want: "automatically" },
+    { name: "no ending recorded", ended: undefined, want: "automatically" },
+  ];
+  for (const c of cases) assert.equal(autoMergedHow({ autoMergeEnded: c.ended }), c.want, c.name);
 });

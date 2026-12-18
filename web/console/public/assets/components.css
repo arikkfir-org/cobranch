@@ -342,6 +342,9 @@ a.tag:hover { text-decoration: underline; }
 /* Table/Cell Kind=Branch (.cell-branch): a branch's name, then Copy branch name. The button fits in the row's 36px. */
 .cell-branch { display: flex; align-items: center; gap: var(--space-4); }
 .cell-branch > a { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A merge queue candidate's branch, in a Table/Cell Kind=Branch, a run's page and an environment's row: the queued
+   branch's name, then which candidate it is, muted, in place of Copy branch name. */
+.candidate-tag { flex: none; color: var(--color-fg-muted); font: var(--text-body-small); white-space: nowrap; }
 
 /* Card: the bordered surface every in-page list, table and form sits in, with an optional header of a title, a count
    or state, and an action, such as a link (View all). A table or list alone is its own card, so in a card it drops its

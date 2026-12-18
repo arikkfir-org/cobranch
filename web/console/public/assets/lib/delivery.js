@@ -8,10 +8,11 @@ import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { newLines, shownLog } from "./livelog.js";
 import { logText } from "./logtext.js";
+import { candidateFor } from "./mergequeue.js";
 import { principal } from "./principal.js";
 import { changesSentence, chartOf, releaseNoteText } from "./releases.js";
 import { render } from "./router.js";
-import { duration } from "./runs.js";
+import { candidateParts, duration } from "./runs.js";
 import { config, follows } from "./state.js";
 import { followStream } from "./stream.js";
 
@@ -94,7 +95,7 @@ export async function deliveryPage(ctx) {
     h("div", { class: "run-title-line" }, icon("globe"), h("h1", { class: "run-title" },
       h("a", { class: "delivery-target", href: at.environment(d.environmentID), "data-nav": "", title: "Open the environment" }, d.target), h("span", { class: "run-number" }, "#" + d.number)),
       stateBadge(d), d.dryRun ? dryBadge() : null),
-    metaLine(at, d), outcome(d, e));
+    metaLine(at, d, e), outcome(d, e));
   if (streamed) await followDelivery(deliveryPath, view, visitor, refresh);
   return [h("div", { class: "run-page" }, header, body)];
 }
@@ -108,15 +109,19 @@ function stateBadge(d) {
 // metaLine is the line under a delivery's title: its branch and its commit, linked, then the commit's subject, or that
 // it tears its environment down, what queued it and who started it, and when it started and how long it took, or
 // that it hasn't.
-// Copy branch name follows the branch.
-function metaLine(at, d) {
+// Copy branch name follows the branch. A merge queue candidate's delivery shows the queued branch and the candidate
+// instead, with no Copy branch name: the candidate's own branch is hidden. A visitor's candidate names the merge queue
+// in place of the queued branch.
+function metaLine(at, d, e) {
+  const candidate = candidateFor(e && e.candidate, d.branch);
   const parts = [d.kind === "teardown" ? "tears down what the environment holds" : d.subject ? subject(d.subject) : null,
     [causes[d.trigger] || d.trigger, d.startedBy ? [" by ", principal(d.startedBy)] : null]];
   if (d.state === "waiting") parts.push("waiting for a member to start it");
   else if (!d.startedAt) parts.push(h("span", { title: whenExactly(d.queuedAt) }, "queued " + fromNow(d.queuedAt)));
   else parts.push(h("span", { title: whenExactly(d.startedAt) }, "started " + fromNow(d.startedAt)), took(d.startedAt, d.endedAt));
   return h("p", { class: "run-meta" }, icon("git-branch"),
-    h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch),
+    candidate ? candidateParts(at, candidate)
+      : [h("a", { href: at.branchPage(d.branch), "data-nav": "", title: "Branch " + d.branch }, d.branch), copyBranchName(d.branch)],
     d.sha ? sha(at, d.sha) : null,
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
 }

@@ -1,7 +1,7 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
-import { autoMergeMethods, autoMergeOffParts, autoMergedFor, mergeMethods, methodWords } from "../../lib/automerge.js";
+import { autoMergeMethods, autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods, methodWords } from "../../lib/automerge.js";
 import { branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, descriptionCard, mayArchive, processingWhat, reviewingCheck } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { copyBranchName } from "../../lib/code.js";
@@ -16,6 +16,7 @@ import { icon } from "../../lib/icons.js";
 import { issueBadge } from "../../lib/issues.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
+import { candidateAnnotations, candidateWords, ejectedWhy, mergeQueueOf, newestRuns, ordinal, queueStanding } from "../../lib/mergequeue.js";
 import { visiting } from "../../lib/organization.js";
 import { busyUntil } from "../../lib/reads.js";
 import { adviceFrom, openTask, pendingWhy, requiredReviewers, reviewerStanding, reviewerState, reviewerStates, reviewersOf } from "../../lib/reviewerdata.js";
@@ -74,12 +75,13 @@ async function repositoryBranch(ctx, name) {
   const tab = b.base || tabShown() !== "changes" ? tabShown() : "";
   // The base's requirements, which b's checks stand against: b's own are those of merges into it.
   const base = b.base && checking.includes(b.status) ? await api("GET", ctx.path + "/branches/" + encodeURIComponent(b.base)).catch(() => null) : null;
+  const required = base && base.requirements;
   // b's environments, which its header opens when exactly one of them has an address, and its Environment tab draws
   // and follows.
   const envs = { path: ctx.path + "/environments?" + new URLSearchParams({ branch: b.name }) };
   envs.read = readTagged(envs.path);
-  return [branchHeader(ctx, b, envs.read.then((r) => r.data.environments), base && base.requirements), settingsError(b),
-    b.status ? mergeStatus(ctx, b, tab) : null,
+  return [branchHeader(ctx, b, envs.read.then((r) => r.data.environments), required), settingsError(b),
+    b.status ? mergeStatus(ctx, b, tab, required, await queueParts(ctx, b, required)) : null,
     branchTabBar(ctx, b, tab), ...await tabContent(ctx, b, tab, envs)].filter(Boolean);
 }
 
@@ -141,8 +143,7 @@ async function annotationPages({ path, at }, b, envs) {
     api("GET", path + "/runs?" + new URLSearchParams({ sha: b.commit.sha, limit: "100" })).then((p) => p.runs, () => []),
     envs.read.then((r) => r.data.environments, () => [])]);
   const pages = new Map();
-  // Runs come newest first, so a job's first is its latest.
-  for (const r of runs) if (!pages.has(r.job.id)) pages.set(r.job.id, at.run(r.number));
+  for (const [jobID, r] of newestRuns(runs)) pages.set(jobID, at.run(r.number));
   for (const e of environments) if (e.target && !pages.has(e.target.id)) pages.set(e.target.id, at.environment(e.id));
   return (a) => (a.principal && pages.get(a.principal.id)) || null;
 }
@@ -169,16 +170,20 @@ function branchTabBar({ path, at }, b, shownTab) {
 // ready, Merge and the branch's menu, for a viewer who may use them: a member, since a visitor reaches its history from
 // its commits. Merge when ready shows while b is Processing or Blocked and its auto-merge is off; required is its
 // base's requirements, when they could be read, which decide how it may merge.
+// While the base requires its merge queue, Add to merge queue takes the place of Merge when ready and Merge, until b is
+// in the queue.
 // Copy branch name follows the name.
 function branchHeader(ctx, b, envs, required) {
   const title = h("div", { class: "branch-title" }, icon("git-branch"), h("h1", {}, b.name), copyBranchName(b.name),
     b.status ? branchBadge(b.status) : h("span", { class: "tag" }, "Default branch"));
-  const whenReady = mayMerge(ctx, b) && !b.autoMerge && (b.status === "processing" || b.status === "blocked")
+  const queue = mergeQueueOf(required);
+  const whenReady = !queue && mayMerge(ctx, b) && !b.autoMerge && (b.status === "processing" || b.status === "blocked")
     ? h("button", { class: "btn", type: "button", onclick: () => autoMergeDialog(ctx, b, required) }, icon("clock"), "Merge when ready") : null;
-  const merge = mayMerge(ctx, b) ? h("button", { class: "btn btn-primary", type: "button", disabled: b.status !== "ready",
-    title: b.status === "ready" ? null : "It merges once it is Ready", onclick: () => mergeDialog(ctx, b) }, icon("git-merge"), "Merge") : null;
+  const merge = !mayMerge(ctx, b) ? null : queue ? (!b.autoMerge && checking.includes(b.status) ? addToQueue(ctx, b) : null)
+    : h("button", { class: "btn btn-primary", type: "button", disabled: b.status !== "ready",
+      title: b.status === "ready" ? null : "It merges once it is Ready", onclick: () => mergeDialog(ctx, b) }, icon("git-merge"), "Merge");
   const more = visiting(ctx.org) ? null : h("button", { class: "icon-btn", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
-  if (more) more.onclick = () => branchMenu(more, ctx, b);
+  if (more) more.onclick = () => branchMenu(more, ctx, b, queue);
   const actions = h("div", { class: "page-header-actions" }, whenReady, merge, more);
   // Environments that fail to arrive leave the header without the button.
   envs.then((list) => {
@@ -186,6 +191,19 @@ function branchHeader(ctx, b, envs, required) {
     if (open.length === 1) actions.prepend(h("a", { class: "btn", href: open[0].url, target: "_blank", rel: "noopener", title: "Open " + open[0].url }, "Environment", icon("external-link")));
   }, () => {});
   return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title, h("p", { class: "branch-meta" }, branchMeta(ctx, b))), actions);
+}
+
+// addToQueue is Add to merge queue, which turns b's auto-merge on for the viewer. That puts b in its base's merge queue
+// once b is Ready. It turns on only an auto-merge that is off (If-None-Match), as Merge when ready does.
+function addToQueue({ path, fail }, b) {
+  const button = h("button", { class: "btn btn-primary", type: "button", title: b.status === "ready" ? null : "It joins the queue once it is Ready" },
+    icon("list-plus"), "Add to merge queue");
+  button.onclick = () => {
+    button.disabled = true;
+    api("PUT", path + "/branches/" + encodeURIComponent(b.name) + "/auto-merge", {}, { "If-None-Match": "*" })
+      .then(render, (err) => { button.disabled = false; fail(err); });
+  };
+  return button;
 }
 
 // branchMeta is the line under b's name: whose head it is and what it would merge, or what it is, when it was created,
@@ -198,7 +216,7 @@ function branchMeta({ org, at, can, orgCan }, b) {
   const holder = autoMergedFor(b);
   let what;
   if (!b.status) what = [...who, author ? " pushed " : "At ", head, " · updated ", fromNow(b.updatedAt)];
-  else if (b.status === "merged") what = ["Merged", ...into, holder ? [" automatically, for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " ",
+  else if (b.status === "merged") what = ["Merged", ...into, holder ? [" " + autoMergedHow(b) + ", for ", principal(holder)] : b.merge && b.merge.by ? [" by ", principal(b.merge.by)] : "", " ",
     fromNow(b.merge ? b.merge.at : b.updatedAt)];
   else if (b.ahead === undefined) what = [...who, " pushed ", head, "; Cobranch is working out what it would merge", ...into];
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
@@ -226,12 +244,16 @@ const checking = ["blocked", "processing", "ready"];
 // mergeStatus is how b's merge stands: why it is Blocked or Processing, or that it is Ready, Empty or Merged, over
 // each of its merge requirements as its status last worked them out, and its auto-merge, which an Empty branch shows
 // too, since it stays on until someone turns it off, as the Branch screen draws them. tab is the tab shown, whose
-// sections its action may link.
-function mergeStatus(ctx, b, tab) {
+// sections its action may link. required is the base's requirements. When they ask for a merge queue, the queue's rows
+// replace the auto-merge row. parts is what queueParts read about the queue.
+function mergeStatus(ctx, b, tab, required, parts) {
   const s = branchStatuses[b.status];
-  const [title, message, action] = statusReason(ctx, b, tab);
-  const rows = (checking.includes(b.status) ? [...checkRows(ctx, b), autoMergeRow(ctx, b)]
-    : b.status === "empty" ? [autoMergeRow(ctx, b)] : []).filter(Boolean);
+  const queue = mergeQueueOf(required);
+  // A visitor reads no auto-merge, so the queue's next step for b isn't theirs to see.
+  const [title, message, action] = statusReason(ctx, b, tab, visiting(ctx.org) ? null : queue);
+  const last = queue ? queueRows(ctx, b, required, parts) : autoMergeRow(ctx, b);
+  const rows = (checking.includes(b.status) ? [...checkRows(ctx, b, queue), last]
+    : b.status === "empty" ? [last] : []).filter(Boolean);
   return h("section", { class: "card merge-status tone-" + statusTones[b.status] },
     h("div", { class: "merge-status-reason" }, icon(s.icon), h("div", { class: "banner-text" }, h("strong", { class: "banner-title" }, title),
       message ? h("p", {}, message) : null), action),
@@ -239,17 +261,19 @@ function mergeStatus(ctx, b, tab) {
 }
 
 // statusReason is the title of b's merge card, the sentence beneath it, and the link to what it names, if any: the
-// reviews on the Overview and Files changed tabs, the annotations on the Overview, which alone show them.
-function statusReason({ at }, b, tab) {
+// reviews on the Overview and Files changed tabs, the annotations on the Overview, which alone show them. Where the base
+// requires a merge queue, a Ready branch's sentence says what the queue does with it next.
+function statusReason({ at }, b, tab, queue) {
   const s = branchStatuses[b.status];
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
   if (b.status === "merged") {
     const holder = autoMergedFor(b);
-    return ["Merged into " + b.base, [holder ? ["Automatically, for ", principal(holder)] : ["By ", b.merge && b.merge.by ? principal(b.merge.by) : "a principal since gone"], " · ",
+    return ["Merged into " + b.base, [holder ? [autoMergedHow(b).replace(/^./, (c) => c.toUpperCase()) + ", for ", principal(holder)] : ["By ", b.merge && b.merge.by ? principal(b.merge.by) : "a principal since gone"], " · ",
       b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
   }
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];
-  if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), "."], null];
+  if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), ".",
+    queue ? " " + queueNext(b) : null], null];
   const c = b.status === "blocked" ? b.checks.find((c) => !c.met) : null;
   if (b.status === "processing" || !c) return [s.word + ": " + processingWhat(b), [whyNot(b), " Every push checks the branch again."], null];
   // A required reviewer that doesn't review the branch, can't approve it or whose username no one has, has no review to
@@ -263,8 +287,9 @@ function statusReason({ at }, b, tab) {
 // checkRows are b's merge requirements as check rows: its required annotations together, then its approvals, each
 // required reviewer's approval, a person's or an agent's, by username, the change requests that are only advice, being
 // up to date with its base and linear history, each with how it stands on b's head. An agent's review that its
-// approvals or its approval wait for links its task.
-function checkRows({ org }, b) {
+// approvals or its approval wait for links its task. queue is the base's merge queue, if it requires one. Then being up
+// to date isn't required, and a row says that the queue brings in the base's newer commits.
+function checkRows({ org }, b, queue) {
   const sha = shortSHA(b.head);
   const on = " on " + sha;
   const of = (kind) => b.checks.filter((c) => c.kind === kind);
@@ -293,6 +318,8 @@ function checkRows({ org }, b) {
   for (const reviewer of adviceFrom(b, b.commit ? b.commit.reviews : [])) {
     rows.push(checkRow("message-square", "neutral", [principal(reviewer), " requested changes"], "Advice: not a required reviewer"));
   }
+  if (queue) rows.push(checkRow("list-ordered", "info", "Merges through the queue", b.behind ? "The queue brings in " + b.base + "'s " + plural(b.behind, "newer commit")
+    : b.behind === 0 ? "Up to date with " + b.base : "The queue brings in " + b.base + "'s newest commits"));
   for (const c of of("up_to_date")) rows.push(checkRow(...met(c), ["Up to date with ", h("code", {}, b.base)], plural(c.count, "commit") + " behind"));
   const linear = of("linear_history")[0];
   rows.push(linear ? checkRow(...met(linear), "Linear history", linear.met ? "No merge commits" : linear.count ? plural(linear.count, "merge commit") : "Not worked out yet")
@@ -313,6 +340,86 @@ function autoMergeRow(ctx, b) {
   }
   const why = b.autoMergeEnded && autoMergeOffParts(b.autoMergeEnded, (p) => principal(p));
   return why ? checkRow("circle-slash", "neutral", ["Auto-merge went off: ", why], h("span", { title: whenExactly(b.autoMergeEnded.at) }, fromNow(b.autoMergeEnded.at))) : null;
+}
+
+// queueNext says what the merge queue does next with a Ready branch b. The queue tests it now, or merges it when its
+// turn comes. If b isn't in the queue, the sentence asks to add it.
+function queueNext(b) {
+  const standing = queueStanding(b);
+  if (standing === "tested") return "The merge queue is testing it with " + b.base + " now.";
+  return standing ? "The merge queue merges it when its turn comes." : "Add it to the merge queue to merge it.";
+}
+
+// queueParts reads what b's merge card needs to know about the merge queue. required is the base's requirements. While
+// the queue tests b, it reads the candidate, and the page follows the queue so that the annotations stay current. It
+// also reads the newest run of each job at the candidate's commit, and the candidate's environments by target. The
+// annotation rows link to them. After the queue ejected b, it reads the run of the annotation that failed. It answers
+// null when none of this applies. A read that fails is left out.
+async function queueParts({ path, follow }, b, required) {
+  if (!mergeQueueOf(required)) return null;
+  const runsAt = (sha) => api("GET", path + "/runs?" + new URLSearchParams({ sha, limit: "100" })).then((p) => p.runs, () => []);
+  if (queueStanding(b) === "tested") {
+    const answer = await readTagged(path + "/merge-queue").catch(() => null);
+    if (!answer) return null;
+    follow(path + "/merge-queue", answer.tag);
+    const candidate = answer.data.candidate;
+    if (!candidate || candidate.queued !== b.name) return null;
+    const [runs, environments] = await Promise.all([runsAt(candidate.commit),
+      api("GET", path + "/environments?" + new URLSearchParams({ branch: candidate.branch })).then((d) => d.environments, () => [])]);
+    return { candidate, runs: newestRuns(runs), environments: new Map(environments.map((e) => [e.target.id, e])) };
+  }
+  const ended = !b.autoMerge && b.autoMergeEnded;
+  if (!ended || ended.reason !== "ejected" || !ended.candidate || !ended.annotation) return null;
+  const failedRun = (await runsAt(ended.candidate.commit)).find((r) => r.job.displayName === ended.annotation);
+  return failedRun ? { failedRun } : null;
+}
+
+// queueRows are the last rows of b's merge card while its base requires a merge queue, as the Branch · Merge queue
+// screens draw them. While b waits to be Ready, or waits its turn, one row says so and for whom. While the queue tests
+// b, one row names the candidate, and a row under it shows each of the candidate's annotations. These rows have Remove
+// from queue for a viewer who may merge b. After the queue ejected b, a row says why, with View run when the page knows
+// the failed run. After b left the queue another way, a row says how. It is null when b was never in the queue.
+// required is the base's requirements, and parts is what queueParts read.
+function queueRows(ctx, b, required, parts) {
+  const a = b.autoMerge;
+  const remove = a && mayMerge(ctx, b) ? h("button", { class: "btn btn-sm", type: "button", onclick: (e) => turnOffAutoMerge(ctx, b, e.currentTarget) },
+    "Remove from queue") : null;
+  const added = a ? h("span", { title: whenExactly(a.since) }, "Added " + fromNow(a.since)) : null;
+  const standing = queueStanding(b);
+  if (standing === "waiting") return checkRow("clock", "neutral", ["Joins the merge queue once Ready, for ", principal(a.holder)], added, remove);
+  if (standing === "queued") return checkRow("list-ordered", "info", ["In the merge queue, " + ordinal(a.queue.position) + ", for ", principal(a.holder)], added, remove);
+  if (standing === "tested") {
+    const c = a.queue.candidate;
+    return [checkRow("loader-circle", "info", ["Being tested as " + candidateWords(c) + ", for ", principal(a.holder)],
+      h("span", { title: whenExactly(c.since) }, "Built " + fromNow(c.since) + " with " + b.base + " at " + shortSHA(c.base)), remove),
+    parts && parts.candidate ? candidateRows(ctx, required, parts) : null];
+  }
+  const ended = b.autoMergeEnded;
+  if (!ended) return null;
+  const when = h("span", { title: whenExactly(ended.at) }, fromNow(ended.at));
+  if (ended.reason === "ejected") {
+    const run = parts && parts.failedRun ? h("a", { class: "btn btn-ghost btn-sm", href: ctx.at.run(parts.failedRun.number), "data-nav": "" }, "View run") : null;
+    return checkRow("list-x", "danger", "Left the merge queue: " + ejectedWhy(ended), when, run);
+  }
+  const why = ended.reason === "turned_off" ? [ended.by ? principal(ended.by) : "someone since gone", " removed it"] : autoMergeOffParts(ended, (p) => principal(p));
+  return why ? checkRow("circle-slash", "neutral", ["Left the merge queue: ", why], when) : null;
+}
+
+// candidateRows show the annotations on the candidate, a row each, under the row that names the candidate. The
+// annotations that the base requires come first. Each row says whether the base requires it and how it stands. A
+// required annotation that isn't posted yet hasn't started. Each name links its run or its environment, when the page
+// knows it. required is the base's requirements.
+function candidateRows({ at }, required, { candidate, runs, environments }) {
+  return candidateAnnotations(candidate.annotations || [], required.annotations || []).map(({ annotation: a, required: isRequired }) => {
+    const s = a.status ? annotationStatuses[a.status] : null;
+    const run = a.principal ? runs.get(a.principal.id) : null;
+    const env = a.principal ? environments.get(a.principal.id) : null;
+    const href = run ? at.run(run.number) : env ? at.environment(env.id) : null;
+    const row = checkRow(s ? s.icon : "circle", s ? s.tone : "neutral", href ? h("a", { href, "data-nav": "" }, a.name) : a.name,
+      [isRequired ? "Required" : "Not required", s ? s.word : "Not started", run ? "run #" + run.number : null].filter(Boolean).join(" · "));
+    row.classList.add("check-row-candidate");
+    return row;
+  });
 }
 
 // turnOffAutoMerge turns b's auto-merge off from button, at the version the page shows: one turned on again since
@@ -390,18 +497,22 @@ async function noLiveBranch({ path, at, root }, name) {
 const mayMerge = ({ can }, b) => b.base && b.status !== "merged" && can("repo.merge");
 
 // branchMenu opens b's menu (Branch more-menu) under anchor: a link to an issue, for a viewer who may link one; its
-// history; Merge anyway, for one who may bypass its requirements; and Archive branch.
-function branchMenu(anchor, ctx, b) {
+// history; Merge anyway, for one who may bypass its requirements; and Archive branch. While the base requires a merge
+// queue (queue), Merge now, skipping the queue replaces Merge anyway. It shows to the same viewers, whatever b's status.
+function branchMenu(anchor, ctx, b, queue) {
   const { at, can, orgCan } = ctx;
   const item = (iconName, label, act, danger) => h("button", { class: "menu-item" + (danger ? " menu-item-danger" : ""), type: "button", role: "menuitem", onclick: act },
     icon(iconName), h("span", {}, label));
   const live = b.base && b.status !== "merged";
-  const anyway = live && b.status !== "ready" && b.ahead && can("repo.merge") && can("repo.bypass");
+  const bypass = live && b.ahead && can("repo.merge") && can("repo.bypass");
+  const anyway = bypass && !queue && b.status !== "ready";
+  const skip = bypass && queue;
   popover(anchor, "end", (close) => {
     const then = (act) => () => { close(); act(); };
     return [b.base && orgCan("issues.write") ? item("circle-dot", b.issue ? "Link to another issue" : "Link to an issue", then(() => linkDialog(ctx, b))) : null,
       h("a", { class: "menu-item", href: at.history(b.name), "data-nav": "", role: "menuitem", onclick: close }, icon("history"), h("span", {}, "History")),
       anyway ? [h("hr", { class: "menu-divider" }), item("git-branch", "Merge anyway", then(() => mergeDialog(ctx, b, true)))] : null,
+      skip ? [h("hr", { class: "menu-divider" }), item("git-merge", "Merge now, skipping the queue", then(() => mergeDialog(ctx, b, b.status !== "ready", true)))] : null,
       mayArchive(b, can) ? [h("hr", { class: "menu-divider" }), item("archive", "Archive branch", then(() => archiveDialog(ctx, b, () => go(at.branchPage(b.name).slice(base.length - 1)))))] : null];
   })?.classList.add("branch-menu");
 }
@@ -413,8 +524,9 @@ function branchMenu(anchor, ctx, b) {
 // of it if not, and one who may not is told what becomes of it, in the Info banner of the first case, since there is
 // nothing to choose. A branch that moved meanwhile is kept, and the merge stands, and one archived first is already as
 // asked.
-// anyway merges a branch that isn't Ready, past its requirements.
-function mergeDialog({ path, can }, b, anyway) {
+// anyway merges a branch that isn't Ready, past its requirements. skipQueue merges it past its base's merge queue, so
+// nothing tests it with the base first.
+function mergeDialog({ path, can }, b, anyway, skipQueue = false) {
   // Until the push worker counts a branch's commits, Cobranch picks the method its base allows.
   const known = b.ahead != null;
   const linear = b.checks.some((c) => c.kind === "linear_history");
@@ -428,16 +540,19 @@ function mergeDialog({ path, can }, b, anyway) {
   const archiving = atOnce ? banner("info", null, "Once merged, it is archived and its environments are torn down: the repository's policy archives merged branches at once.")
     : archive ? h("div", { class: "field" }, checkbox(archive, "Archive it once merged"), h("span", { class: "field-help" }, archivePolicyHelp(b)))
       : banner("info", null, archivePolicyHelp(b, false));
-  const warning = anyway ? banner("danger", null, "It is " + branchStatuses[b.status].word + ": " + (b.status === "blocked" ? whyNot(b) : processingWhat(b) + ".") +
-    " Merging it bypasses " + b.base + "'s requirements.") : null;
+  const bypassing = anyway ? "It is " + branchStatuses[b.status].word + ": " + (b.status === "blocked" ? whyNot(b) : processingWhat(b) + ".") +
+    " Merging it bypasses " + b.base + "'s requirements." : null;
+  const skipping = skipQueue ? b.base + " merges through its merge queue. Merging now skips it, so nothing tests the branch with " +
+    (b.behind ? b.base + "'s " + plural(b.behind, "newer commit") : b.base) + " first." : null;
+  const warning = anyway || skipQueue ? banner("danger", null, [skipping, bypassing].filter(Boolean).join(" ")) : null;
   const merge = async () => {
     if (known && !methods.length) throw new Error("It can't be merged: " + b.base + " requires linear history, and it is behind it.");
-    await api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/merge", { head: b.head, method: picked() || undefined });
+    await api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/merge", { head: b.head, method: picked() || undefined, skipQueue: skipQueue || undefined });
     if (archive && archive.checked) await archiveBranch(path, b).catch((err) => { if (err.status !== 404) setCarried(new Error("Merged, but the branch was kept: " + err.message)); });
     render();
   };
-  dialog("Merge " + b.name + " into " + b.base, [warning, how, archiving],
-    anyway ? "Merge anyway" : "Merge", anyway ? "btn-danger" : "btn-primary", merge);
+  dialog(skipQueue ? "Merge " + b.name + " now, skipping the queue" : "Merge " + b.name + " into " + b.base, [warning, how, archiving],
+    skipQueue ? "Merge now" : anyway ? "Merge anyway" : "Merge", anyway || skipQueue ? "btn-danger" : "btn-primary", merge);
 }
 
 // autoMergeDialog turns auto-merge on for b, for the viewer, as Branch · Merge when ready · How draws it: it asks how

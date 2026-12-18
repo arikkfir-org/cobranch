@@ -10,10 +10,11 @@ import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
 import { newLines } from "./livelog.js";
 import { logText } from "./logtext.js";
+import { candidateFor } from "./mergequeue.js";
 import { principal } from "./principal.js";
 import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
-import { duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
+import { candidateParts, duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
 import { base, config, follows } from "./state.js";
 import { followStream } from "./stream.js";
 import { transcriptCard } from "./task.js";
@@ -124,10 +125,11 @@ function statusBadge(r) {
 // metaLine is the line under a run's title: its branch or tag and its commit, linked, then the commit's subject, what
 // queued it, when it started or why it hasn't, how long it ran, for a re-run, its attempt, the run it re-runs and
 // who re-ran it, and how many ID tokens it was issued, for which audiences. It wraps rather than cut what it says.
-// Copy branch name follows a branch.
+// Copy branch name follows a branch. A merge queue candidate's run names the queued branch and the candidate instead.
 function metaLine(at, r, commit, first) {
   const tag = r.ref.startsWith("refs/tags/");
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
+  const candidate = candidateFor(r.candidate, tag ? null : ref);
   const parts = [commit ? subject(commit.message) : null, cause(r, first)];
   if (r.state === "waiting") parts.push("waiting for a member to start it");
   else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason ? "; " + r.reason : "")));
@@ -146,7 +148,8 @@ function metaLine(at, r, commit, first) {
       r.idTokensIssued + (r.idTokensIssued === 1 ? " ID token" : " ID tokens") + audiences));
   }
   return h("p", { class: "run-meta" }, icon(tag ? "tag" : "git-branch"),
-    h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref), tag ? null : copyBranchName(ref),
+    candidate ? candidateParts(at, candidate)
+      : [h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref), tag ? null : copyBranchName(ref)],
     // A commit that can't be read, as one no live branch reaches is to a visitor, isn't linked.
     commit ? h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha)) : h("span", { class: "run-meta-sha", title: r.sha }, shortSHA(r.sha)),
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
