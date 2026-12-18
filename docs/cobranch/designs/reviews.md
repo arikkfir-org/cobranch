@@ -302,6 +302,11 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   A click on the Files card's header collapses the card to its header, or expands it again. Its chevron points down
   while the list shows and right while it doesn't, and the browser keeps the choice for every branch
   ([ENG-453](https://linear.app/arikkfir/issue/ENG-453)).
+  Where the diff has room, at 1000 pixels wide or more, the Files card sits on the diff's left, 280 pixels wide. It
+  stays in view and scrolls on its own, apart from the files' changes. Its rows leave out Copy path, and a long path
+  loses its start, not its end. A button on its header's right collapses it to a narrow strip, and the same choice is
+  kept. There, only that button collapses it: a click elsewhere on the header does nothing
+  ([ENG-465](https://linear.app/arikkfir/issue/ENG-465)).
 - **A commit's page** shows its diff against its parent and its reviews, read-only: reviewers review on its branch.
 - **More of the file, on request,** in every diff: each hunk's header, and a row after a file's last hunk while the
   file goes on, show 20 more of the unchanged lines over the change below or under the change above (all that are left
@@ -310,7 +315,8 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   changes alone again. The Console reads the file's text at the diff's head through the API's `blob` once its viewer
   first asks, so a diff costs nothing more until then; a file the API doesn't answer the text of (past 1 MiB) says so.
 - **A file's path copies in one click** in every diff: Copy path, an icon button beside the path in each file's header
-  and in each row of the Files card, puts the path on the clipboard and shows a check for two seconds.
+  and in each row of the Files card, puts the path on the clipboard and shows a check for two seconds. The Files
+  card's rows leave it out while the card sits beside the diff.
 - **Changes of whitespace alone hide on request** in every diff: Hide whitespace, beside the layout switch, reads the
   diff again ignoring whitespace, so a line that only moved (a realigned `=`, a re-indented block) shows unchanged and
   a file that only did is left out, and the browser keeps the choice for every diff. The Files changed tab's count stays

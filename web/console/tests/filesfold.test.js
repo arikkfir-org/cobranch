@@ -27,8 +27,14 @@ class Element {
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
   removeAttribute(k) { this.attributes.delete(k); }
   addEventListener(type, fn) { this.listeners.push([type, fn]); }
-  // dispatch runs what the element does on an event of type, as its viewer's click.
-  dispatch(type) { for (const [t, fn] of this.listeners) if (t === type) fn(); }
+  // dispatch runs what the element does on an event of type, as its viewer's click, then what parent does unless one
+  // stopped it.
+  dispatch(type, parent) {
+    let stopped = false;
+    const event = { stopPropagation: () => { stopped = true; } };
+    for (const [t, fn] of this.listeners) if (t === type) fn(event);
+    if (parent && !stopped) parent.dispatch(type);
+  }
   append(...children) { this.children.push(...children); }
   prepend(...children) { this.children.unshift(...children); }
   replaceChildren(...children) { this.children = children; }
@@ -37,7 +43,10 @@ class Element {
 // What this browser keeps, by key.
 const stored = new Map();
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {}, documentElement: {} };
-globalThis.getComputedStyle = () => ({ getPropertyValue: () => "", colorScheme: "light" });
+// wide says whether the diff is wide enough for the Files card to sit beside it, where diff.css hides the chevron.
+let wide = false;
+globalThis.getComputedStyle = (el) => ({ getPropertyValue: () => "", colorScheme: "light",
+  display: wide && el?.className === "diff-files-toggle" ? "none" : "block" });
 globalThis.ResizeObserver = class { observe() {} };
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.localStorage = { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, String(v)) };
@@ -64,9 +73,12 @@ async function filesCard() {
   const branch = "/orgs/acme/repos/web/branches/x";
   const at = { blob: (sha, path) => "/acme/web/blob/" + sha + "/" + path };
   const [parts] = await diffView(branch + "/diff", at, null, { chat: branch + "/chat" }, null, null, null);
-  const card = parts.children.find((c) => c.className.split(" ").includes("diff-files"));
+  const body = parts.children.find((c) => c.className === "diff-body");
+  const card = body.children.find((c) => c.className.split(" ").includes("diff-files"));
   const header = card.children[0];
   const toggle = header.children[0].children[0];
+  // side is the button the header shows beside the cards: Collapse files, or Expand files.
+  const side = header.children[1];
   return {
     // state is how the card shows: collapsed or not, what the button tells assistive technology, and its chevron.
     state: () => ({
@@ -74,13 +86,17 @@ async function filesCard() {
       expanded: toggle.getAttribute("aria-expanded"),
       chevron: toggle.children[0].innerHTML.includes("m9 18 6-6-6-6") ? "right" : "down",
       title: toggle.children[1],
+      side: side.getAttribute("aria-label"),
+      sideExpanded: side.getAttribute("aria-expanded"),
+      sideIcon: side.children[0].innerHTML.includes("m14 9 3 3-3 3") ? "open" : "close",
     }),
     click: () => header.dispatch("click"),
+    clickSide: () => side.dispatch("click", header),
   };
 }
 
-const open = { collapsed: false, expanded: "true", chevron: "down", title: "Files" };
-const shut = { collapsed: true, expanded: "false", chevron: "right", title: "Files" };
+const open = { collapsed: false, expanded: "true", chevron: "down", title: "Files", side: "Collapse files", sideExpanded: "true", sideIcon: "close" };
+const shut = { collapsed: true, expanded: "false", chevron: "right", title: "Files", side: "Expand files", sideExpanded: "false", sideIcon: "open" };
 
 test("collapsing Files", async (t) => {
   const cases = [
@@ -99,6 +115,30 @@ test("collapsing Files", async (t) => {
       for (let i = 0; i < c.clicks; i++) card.click();
       assert.deepEqual(card.state(), c.want);
       assert.equal(stored.get("cobranch.diff.files"), c.stored);
+    });
+  }
+});
+
+test("collapsing Files beside the diff", async (t) => {
+  const cases = [
+    { name: "a click on the header leaves it as it is", side: 0, header: 1, want: open, stored: undefined },
+    { name: "the side button collapses it and keeps the choice", side: 1, header: 0, want: shut, stored: "collapsed" },
+    { name: "the side button, twice, expands it again", side: 2, header: 0, want: open, stored: "expanded" },
+    { name: "a click on the header after the side button keeps it collapsed", side: 1, header: 1, want: shut, stored: "collapsed" },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      stored.clear();
+      wide = true;
+      try {
+        const card = await filesCard();
+        for (let i = 0; i < c.side; i++) card.clickSide();
+        for (let i = 0; i < c.header; i++) card.click();
+        assert.deepEqual(card.state(), c.want);
+        assert.equal(stored.get("cobranch.diff.files"), c.stored);
+      } finally {
+        wide = false;
+      }
     });
   }
 });
