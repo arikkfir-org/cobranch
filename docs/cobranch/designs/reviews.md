@@ -302,6 +302,10 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   A click on the Files card's header collapses the card to its header, or expands it again. Its chevron points down
   while the list shows and right while it doesn't, and the browser keeps the choice for every branch
   ([ENG-453](https://linear.app/arikkfir/issue/ENG-453)).
+  Where the diff has room, at 1000 pixels wide or more, the Files card sits on the diff's left, 280 pixels wide. It
+  stays in view and scrolls on its own, apart from the files' changes. A long path loses its start, not its end. A
+  button on its header's right collapses it to a narrow strip, and the same choice is kept
+  ([ENG-465](https://linear.app/arikkfir/issue/ENG-465)).
 - **A commit's page** shows its diff against its parent and its reviews, read-only: reviewers review on its branch.
 - **More of the file, on request,** in every diff: each hunk's header, and a row after a file's last hunk while the
   file goes on, show 20 more of the unchanged lines over the change below or under the change above (all that are left
