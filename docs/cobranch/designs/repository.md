@@ -132,7 +132,7 @@ images.
 Pipeline `preview` runs on every pull request, as `ci` does, with the same task as `main`: it builds the images of the
 head commit and pushes them to repository `cobranch-previews`, tagged the same way, for the pull request's preview. The
 hub installs that preview from the chart at the head commit, with those images and Cobranch's demo data (`db/seeds/`,
-`seed.enabled`), at a host of its own ([Cobranch's previews](../../delivery/designs/cobranch-previews.md)). A newer push
+`seed.enabled`), at a host of its own ([Cobranch's previews](https://cobranch.app/kfirs/infra/blob/main/docs/designs/cobranch-previews.md)). A newer push
 supersedes the build of the one before; it is no required check, since the pull request's own checks are `ci`'s.
 
 A run of `ci`, `preview` or `main` whose pod the cluster took away (a Spot node reclaimed, an upgrade, an eviction) runs
@@ -148,7 +148,7 @@ pruned.
 Any branch may run as `ci-cobranch-preview`, which writes `cobranch-previews` alone, never `main`’s or the versions’
 repository. The repository is `kfirs/infra`’s ([Artifact Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#user-content-artifact-registry)); the
 ServiceAccount is `kfirs/infra`’s ([CI tenants](https://cobranch.app/kfirs/infra/blob/main/docs/designs/ci-tenants.md)) and the preview itself delivery’s ([Cobranch’s
-previews](../../delivery/designs/cobranch-previews.md)).
+previews](https://cobranch.app/kfirs/infra/blob/main/docs/designs/cobranch-previews.md)).
 
 ## Releases
 
