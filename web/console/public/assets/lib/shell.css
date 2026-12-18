@@ -245,7 +245,7 @@ a.app-thread-lines:hover code { text-decoration: underline; }
    stay for assistive technology. A phone always shows the sidebar whole. */
 @media (min-width: 769px) {
   .app:has(.app-sidebar-rail) { grid-template-columns: calc(var(--space-40) + 2 * var(--space-8)) minmax(0, 1fr); }
-  .app-sidebar-rail { align-items: center; overflow: visible; }
+  .app-sidebar-rail { align-items: center; }
   .app-sidebar-rail > :is(.app-sidebar-divider, .app-sidebar-nav) { align-self: stretch; }
   .app-sidebar-rail .app-sidebar-logo-row { position: relative; justify-content: center; width: var(--space-40); height: var(--space-40); padding: 0; }
   .app-sidebar-rail .app-sidebar-logo { margin: 0; }
@@ -261,7 +261,11 @@ a.app-thread-lines:hover code { text-decoration: underline; }
   .app-sidebar-rail .nav-item > .nav-item-dot:not([hidden]) { display: block; position: absolute; top: var(--space-6); left: calc(50% + var(--space-4) + 1px); }
   .app-sidebar-rail .app-org-switcher { justify-content: center; width: var(--space-40); padding: 0; }
   .app-sidebar-rail .app-sidebar-section { position: relative; }
-  .app-sidebar-rail .nav-flyout { display: none; position: absolute; z-index: 36; top: calc(-1 * var(--space-4)); left: 100%; padding-left: var(--space-12); }
+  /* A menu is fixed, so the rail keeps its scrolling on a short window. Its top is the section's, which the section
+     sets as it is hovered or focused; its left is where it would sit in the section, and its margin moves it beside the
+     section's icon. */
+  .app-sidebar-rail .nav-flyout { display: none; position: fixed; z-index: 36; top: calc(var(--nav-flyout-top, 0px) - var(--space-4)); margin-left: var(--space-40);
+    padding-left: var(--space-12); }
   .app-sidebar-rail .app-sidebar-section:is(:hover, :focus-within) > .nav-flyout { display: block; }
   .app-sidebar-rail .nav-flyout-menu { display: flex; flex-direction: column; gap: var(--space-4); width: var(--size-sidebar); padding: var(--space-4);
     border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); box-shadow: var(--shadow-elevation-2); }

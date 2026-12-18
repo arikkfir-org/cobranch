@@ -1,5 +1,6 @@
 // Tests of the sidebar's rail (lib/sidebar.js): Collapse sidebar and Expand sidebar set whether the sidebar shows as its
-// rail and keep the choice in this browser, and a section's Nav item carries a hidden Working dot in its nav's tone. Run
+// rail and keep the choice in this browser, a section's Nav item carries a hidden Working dot in its nav's tone, and
+// the dot shows while any of the section's items is working. Run
 // with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -37,7 +38,7 @@ globalThis.localStorage = { getItem: (k) => (stored.has(k) ? stored.get(k) : nul
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
-const { logoRow, navItem, railed } = await import("../public/assets/lib/sidebar.js");
+const { logoRow, navItem, railed, working } = await import("../public/assets/lib/sidebar.js");
 
 // button finds the logo row's button with the label.
 const button = (row, label) => row.children.find((e) => e.getAttribute && e.getAttribute("aria-label") === label);
@@ -90,4 +91,14 @@ test("navItem", async (t) => {
         { title: c.nav.label, dot: c.dot, hidden: c.dot ? true : null });
     });
   }
+});
+
+test("working", async (t) => {
+  const cases = [
+    { name: "items not read yet", entry: undefined, working: false },
+    { name: "no items", entry: { items: [] }, working: false },
+    { name: "none working", entry: { items: [{ href: "/acme/a" }, { href: "/acme/b", pulsing: false }] }, working: false },
+    { name: "one working", entry: { items: [{ href: "/acme/a" }, { href: "/acme/b", pulsing: true }] }, working: true },
+  ];
+  for (const c of cases) await t.test(c.name, () => assert.equal(working(c.entry), c.working));
 });

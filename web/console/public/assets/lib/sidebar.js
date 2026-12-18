@@ -111,6 +111,12 @@ function windowItems(org, part, section, entry) {
     range.end < items.length ? moreItem(reveal(false)) : null].filter(Boolean);
 }
 
+// placeFlyout keeps the top of the section an event reached, as the window shows it, for the section's menu on the rail.
+const placeFlyout = (e) => e.currentTarget.style.setProperty("--nav-flyout-top", e.currentTarget.getBoundingClientRect().top + "px");
+
+// working says whether any of a section's items, as its entry holds them, is working, which shows its Working dot.
+export const working = (entry) => !!entry && entry.items.some((i) => i.pulsing);
+
 // drawItems draws a section's sub items, and its count when its items know it. On the rail, the section's icon carries
 // a pulsing dot while any of its items is working.
 function drawItems(org, part, section) {
@@ -119,7 +125,7 @@ function drawItems(org, part, section) {
     count.textContent = entry && entry.count !== undefined && entry.count !== null ? String(entry.count) : "";
   }
   const dot = section.querySelector(".nav-item-dot");
-  if (dot) dot.hidden = !(entry && entry.items.some((i) => i.pulsing));
+  if (dot) dot.hidden = !working(entry);
   const rows = entry && entry.windowItemCount ? windowItems(org, part, section, entry) : subItems(org, part).map(subItem);
   section.querySelector(".nav-sub-items").replaceChildren(...rows);
 }
@@ -214,8 +220,8 @@ export const orgMark = (org) => h("span", { class: "app-org-mark", "aria-hidden"
 // page that creates or joins one. A signed-out visitor has none of their own: the organization they visit shows in its
 // place, as a row that opens nothing.
 function switcher(org) {
-  if (!me) return h("div", { class: "app-org-switcher app-org-visited" }, orgMark(org), h("span", { class: "app-org-name" }, org.name));
-  const button = h("button", { class: "app-org-switcher", type: "button", "aria-haspopup": "menu", "aria-label": "Switch organization" },
+  if (!me) return h("div", { class: "app-org-switcher app-org-visited", title: org.name }, orgMark(org), h("span", { class: "app-org-name" }, org.name));
+  const button = h("button", { class: "app-org-switcher", type: "button", "aria-haspopup": "menu", "aria-label": "Switch organization", title: org.name },
     orgMark(org), h("span", { class: "app-org-name" }, org.name), icon("chevron-down"));
   button.addEventListener("click", () => popover(button, "above", (close) => [
     h("div", { class: "app-org-menu-heading", "aria-hidden": "true" }, "Switch organization"),
@@ -248,8 +254,9 @@ export function sidebar(org, can, part) {
       continue;
     }
     // On the rail, hovering the section, or moving the focus into it, opens its rows beside it: the section's Nav item,
-    // then its sub items.
-    const section = h("div", { class: "app-sidebar-section", "data-section": p, "data-org": org.slug }, navItem(org, p, m, p === part),
+    // then its sub items. The menu is fixed, so it takes the section's top from where the rail has scrolled it.
+    const section = h("div", { class: "app-sidebar-section", "data-section": p, "data-org": org.slug, onmouseenter: placeFlyout, onfocusin: placeFlyout },
+      navItem(org, p, m, p === part),
       h("div", { class: "nav-flyout" }, h("div", { class: "nav-flyout-menu" }, h("div", { class: "nav-flyout-heading" }, navItem(org, p, m, false)),
         h("div", { class: "nav-sub-items" }))));
     nav.append(section);
@@ -276,7 +283,8 @@ export function bareSidebar() {
   drawn = "";
   stopWatching("");
   return h("aside", { class: "app-sidebar" },
-    h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo()), h("hr", { class: "app-sidebar-divider" }),
+    h("div", { class: "app-sidebar-logo-row" }, h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo())),
+    h("hr", { class: "app-sidebar-divider" }),
     me ? h("nav", { class: "app-sidebar-nav", "aria-label": "Cobranch" }, h("a", { class: "nav-item", href: base + "new", "data-nav": "" }, icon("plus"), h("span", { class: "nav-item-label" }, "Create or join an organization"))) : null,
     h("div", { class: "app-sidebar-flex" }), h("p", { class: "app-sidebar-credit" }, "Cobranch is a Kfirs project"));
 }
