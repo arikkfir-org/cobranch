@@ -181,7 +181,7 @@ Console draws them from its export.
 
 A fixed sidebar and top bar, and only the content scrolls. The sidebar holds, top to bottom: the logo (to Overview),
 Overview and Activity, then Issues, Repositories, Agents and Artifacts, each a section: Repositories with its repositories in alphabetical order, 10 around the current one, and a More... row at either end beyond which there are more; the others with their last five children (agents with a status dot). A dot pulses while an agent works, or while a job run or delivery of a repository runs;
-then the organization switcher, Settings and the credit line. The top bar holds the breadcrumbs, the conversation
+then the organization switcher, Settings and the credit line. Collapse sidebar, at the end of the logo's row, folds the sidebar to a 56 px rail of icons (App/Sidebar rail), and the browser keeps the choice. On the rail, hovering the logo shows Expand sidebar in its place, a section's icon carries a pulsing dot while one of its items works, and hovering a section opens its rows in a menu beside it. A phone's width always shows the sidebar whole. The top bar holds the breadcrumbs, the conversation
 toggle and the avatar menu (Account; Theme, a Light, Dark and System segmented control; Preferences; Log out). Tasks
 have no page of their own: they live on their agent's page and on the issue or branch they came from.
 
@@ -277,6 +277,7 @@ plan.
 | Dialog | None | Title, body, secondary action | `.dialog` on a `dialog` |
 | Banner | Tone: Info, Success, Warning, Danger | Title, message, action, dismiss | `.banner` with `.banner-info`, `.banner-success`, `.banner-warning` or `.banner-danger` |
 | Empty state, Tooltip | None | Icon, title, description, action; label | `.empty`, and `.empty-centred` on a card, a card's body or a screen that shows nothing else, which holds it at 480px with 48px above and below; `.tooltip`, or `data-tooltip` on what it labels |
+| App/Sidebar rail, Nav/Rail item | Rail: Logo Mark, Expand; Rail item: State Default, Hover, Selected; Working (boolean) | The sidebar folded to 56 px: the mark, each place's 40 by 32 icon with its label kept for assistive technology, the organization's mark and Settings; Working a 6 px dot with its pulse ring at the icon's top right (AI tone on Agents, info on Repositories); a section's menu beside the rail, 240 wide: the section's Nav item, then its sub items | `.app-sidebar-rail` on `.app-sidebar`, `.app-sidebar-collapse`, `.app-sidebar-expand`, `.nav-item-dot`, `.nav-flyout-menu` (`lib/shell.css`) |
 | App/Sidebar, App/Top bar | None | Organization, user; breadcrumb context and current page; Show copy branch name (boolean): on a branch's page, Copy branch name (a Small Ghost Icon button, copy) after the current page | `.app-sidebar`, `.app-topbar` (`lib/shell.css`), the last crumb's `copyButton` (`lib/layout.js`) |
 | App/Conversation pane, App/User menu | None | Subject and scope; the user menu holds the theme | `.app-pane`, `.app-user-menu` (`lib/shell.css`) |
 | App/Page progress | None | None: a line along the top of the window while the next page loads | `.app-page-progress` (`lib/shell.css`) |

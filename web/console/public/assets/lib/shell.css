@@ -28,7 +28,12 @@ body.app-body-shell { height: 100vh; overflow: hidden; }
 /* App/Sidebar. */
 .app-sidebar { height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-12) var(--space-8); overflow-y: auto;
   background: var(--color-bg-sunken); border-right: 1px solid var(--color-border-default); }
-.app-sidebar-logo { display: flex; align-items: center; flex: none; padding: var(--space-6) 0 var(--space-6) var(--space-8); }
+/* The logo row: the logo, then Collapse sidebar at its end. */
+.app-sidebar-logo-row { display: flex; align-items: center; flex: none; padding: var(--space-6) 0 var(--space-6) var(--space-8); }
+.app-sidebar-logo { display: flex; align-items: center; flex: none; margin-right: auto; }
+.app-sidebar-logo-full { display: flex; }
+.app-sidebar-logo-mark, .app-sidebar-expand, .nav-item-dot, .nav-flyout-heading { display: none; }
+.nav-flyout, .nav-flyout-menu { display: contents; }
 .app-sidebar-divider { flex: none; height: 1px; margin: 0; border: 0; background: var(--color-border-default); }
 .app-sidebar-nav, .app-sidebar-section, .nav-sub-items { display: flex; flex-direction: column; gap: var(--space-4); }
 .nav-sub-items:empty { display: none; }
@@ -233,6 +238,40 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 .app-ask-menu .menu-item + .app-ask-menu-heading { border-top: 1px solid var(--color-border-subtle); }
 .app-mention-menu .menu-item[aria-selected="true"] { background: var(--color-bg-hover); }
 
+/* App/Sidebar rail (Logo=Mark, Logo=Expand): the sidebar collapsed to a column of its places' icons, 56 px wide
+   (Nav/Rail item, 40 by 32), the organization's mark and Settings. Hovering the logo row shows Expand sidebar in the
+   mark's place. A section's icon carries a pulsing dot while one of its items is working (Working), and hovering the
+   section, or moving the focus into it, opens a menu beside it: the section's Nav item, then its sub items. Labels
+   stay for assistive technology. A phone always shows the sidebar whole. */
+@media (min-width: 769px) {
+  .app:has(.app-sidebar-rail) { grid-template-columns: calc(var(--space-40) + 2 * var(--space-8)) minmax(0, 1fr); }
+  .app-sidebar-rail { align-items: center; overflow: visible; }
+  .app-sidebar-rail > :is(.app-sidebar-divider, .app-sidebar-nav) { align-self: stretch; }
+  .app-sidebar-rail .app-sidebar-logo-row { position: relative; justify-content: center; width: var(--space-40); height: var(--space-40); padding: 0; }
+  .app-sidebar-rail .app-sidebar-logo { margin: 0; }
+  .app-sidebar-rail :is(.app-sidebar-logo-full, .app-sidebar-collapse, .app-sidebar-credit) { display: none; }
+  .app-sidebar-rail .app-sidebar-logo-mark { display: flex; }
+  /* Expand sidebar lies over the mark, unseen until the row is hovered or the button has the keyboard's focus. */
+  .app-sidebar-rail .app-sidebar-expand { display: inline-flex; position: absolute; inset: 0; margin: auto; opacity: 0; }
+  .app-sidebar-rail :is(.app-sidebar-logo-row:hover > .app-sidebar-expand, .app-sidebar-expand:focus-visible) { opacity: 1; }
+  .app-sidebar-rail .app-sidebar-logo-row:is(:hover, :has(> .app-sidebar-expand:focus-visible)) > .app-sidebar-logo { visibility: hidden; }
+  .app-sidebar-rail .nav-item { position: relative; justify-content: center; padding: 0; }
+  .app-sidebar-rail :is(.nav-item > .nav-item-label, .app-org-name) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app-sidebar-rail :is(.nav-item > .nav-item-count, .app-org-switcher > .icon) { display: none; }
+  .app-sidebar-rail .nav-item > .nav-item-dot:not([hidden]) { display: block; position: absolute; top: var(--space-6); left: calc(50% + var(--space-4) + 1px); }
+  .app-sidebar-rail .app-org-switcher { justify-content: center; width: var(--space-40); padding: 0; }
+  .app-sidebar-rail .app-sidebar-section { position: relative; }
+  .app-sidebar-rail .nav-flyout { display: none; position: absolute; z-index: 36; top: calc(-1 * var(--space-4)); left: 100%; padding-left: var(--space-12); }
+  .app-sidebar-rail .app-sidebar-section:is(:hover, :focus-within) > .nav-flyout { display: block; }
+  .app-sidebar-rail .nav-flyout-menu { display: flex; flex-direction: column; gap: var(--space-4); width: var(--size-sidebar); padding: var(--space-4);
+    border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); box-shadow: var(--shadow-elevation-2); }
+  .app-sidebar-rail .nav-flyout-heading { display: block; }
+  .app-sidebar-rail .nav-flyout-heading > .nav-item { justify-content: flex-start; padding: 0 var(--space-8); }
+  .app-sidebar-rail .nav-flyout-heading > .nav-item > .nav-item-label { position: static; width: auto; height: auto; clip-path: none; }
+  .app-sidebar-rail .nav-flyout-heading > .nav-item > .nav-item-count { display: inline; }
+  .app-sidebar-rail .nav-flyout .nav-sub-item { padding-left: var(--space-8); }
+}
+
 /* Narrower windows: below 1100px the pane lies over the content, at the body's right edge, with its close button; on
    a phone the sidebar slides in over a scrim from the menu button, and a page's header stacks its actions under its
    title. */
@@ -246,6 +285,7 @@ a.app-thread-lines:hover code { text-decoration: underline; }
   .app.app-sidebar-open .app-sidebar-slot { transform: none; box-shadow: var(--shadow-elevation-3); }
   .app.app-sidebar-open .app-scrim { display: block; position: fixed; z-index: 25; inset: 0; background: var(--color-bg-overlay); }
   .app-sidebar-toggle { display: inline-flex; }
+  .app-sidebar-collapse { display: none; }
   .app-topbar { padding: 0 var(--space-12) 0 var(--space-8); }
   .app-content .page-header { flex-direction: column; align-items: stretch; }
   .app-content { --app-content-padding: var(--space-16); }
