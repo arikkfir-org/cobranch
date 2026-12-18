@@ -7,7 +7,7 @@
 // once its list changes (lib/live.js).
 
 import { orgPages } from "./assets.js";
-import { logo } from "./brand.js";
+import { logo, mark } from "./brand.js";
 import { h } from "./dom.js";
 import { avatar, icon } from "./icons.js";
 import { watchLists } from "./live.js";
@@ -32,6 +32,8 @@ const watching = new Map();
 const shownRanges = new Map();
 // drawn is the slug of the organization whose sidebar was drawn last, so a section read for another starts no follower.
 let drawn = "";
+// railKey is where this browser keeps whether the viewer collapsed the sidebar to its rail: "collapsed" or "expanded".
+const railKey = "cobranch.sidebar";
 
 // recentKey is where this browser keeps the sub items of an organization's section the viewer opened last.
 const recentKey = (org, part) => "cobranch.recent." + org.id + "." + part;
@@ -109,11 +111,21 @@ function windowItems(org, part, section, entry) {
     range.end < items.length ? moreItem(reveal(false)) : null].filter(Boolean);
 }
 
-// drawItems draws a section's sub items, and its count when its items know it.
+// placeFlyout keeps the top of the section an event reached, as the window shows it, for the section's menu on the rail.
+const placeFlyout = (e) => e.currentTarget.style.setProperty("--nav-flyout-top", e.currentTarget.getBoundingClientRect().top + "px");
+
+// working says whether any of a section's items, as its entry holds them, is working, which shows its Working dot.
+export const working = (entry) => !!entry && entry.items.some((i) => i.pulsing);
+
+// drawItems draws a section's sub items, and its count when its items know it. On the rail, the section's icon carries
+// a pulsing dot while any of its items is working.
 function drawItems(org, part, section) {
   const entry = sections.entry(org.slug + "/" + part)?.value;
-  const count = section.querySelector(".nav-item-count");
-  if (count) count.textContent = entry && entry.count !== undefined && entry.count !== null ? String(entry.count) : "";
+  for (const count of section.querySelectorAll(".nav-item-count")) {
+    count.textContent = entry && entry.count !== undefined && entry.count !== null ? String(entry.count) : "";
+  }
+  const dot = section.querySelector(".nav-item-dot");
+  if (dot) dot.hidden = !working(entry);
   const rows = entry && entry.windowItemCount ? windowItems(org, part, section, entry) : subItems(org, part).map(subItem);
   section.querySelector(".nav-sub-items").replaceChildren(...rows);
 }
@@ -163,9 +175,43 @@ async function watch(org, can, part, m) {
   if (watching.get(key) === stop) watching.delete(key);
 }
 
-// navItem is one of the sidebar's places (Nav item): its icon, its label and, for a section, its count.
-const navItem = (org, part, m, selected) => h("a", { class: "nav-item", href: base + org.slug + (part ? "/" + part : ""), "data-nav": "", "aria-current": selected ? "page" : null },
-  icon(m.nav.icon || "circle"), h("span", { class: "nav-item-label" }, m.nav.label), m.nav.items ? h("span", { class: "nav-item-count" }) : null);
+// navItem is one of the sidebar's places (Nav item): its icon, its label and, for a section, its count. On the rail
+// (Nav/Rail item) it shows its icon alone, and a section's carries its Working dot, in the tone its nav names (info
+// unless it names another), while one of its items is working.
+export const navItem = (org, part, m, selected) => h("a", { class: "nav-item", href: base + org.slug + (part ? "/" + part : ""), "data-nav": "", "aria-current": selected ? "page" : null, title: m.nav.label },
+  icon(m.nav.icon || "circle"), h("span", { class: "nav-item-label" }, m.nav.label), m.nav.items ? h("span", { class: "nav-item-count" }) : null,
+  m.nav.items ? h("span", { class: "nav-item-dot nav-sub-item-dot nav-sub-item-dot-pulsing tone-" + (m.nav.workingTone || "info"), hidden: true, role: "img", "aria-label": "Working" }) : null);
+
+// railed is whether the viewer collapsed the sidebar to its rail in this browser.
+export function railed() {
+  try {
+    return localStorage.getItem(railKey) === "collapsed";
+  } catch {
+    return false;
+  }
+}
+
+// logoRow is the sidebar's top row: the logo, which opens the Console's home, and Collapse sidebar after it. On the
+// rail it shows the mark alone, and hovering the row shows Expand sidebar in the mark's place. Both buttons set
+// whether aside, the sidebar, shows as its rail, and this browser keeps which.
+export function logoRow(aside) {
+  const set = (collapsed, focus) => () => {
+    aside.classList.toggle("app-sidebar-rail", collapsed);
+    try {
+      localStorage.setItem(railKey, collapsed ? "collapsed" : "expanded");
+    } catch { /* a convenience: the next page shows the sidebar whole */ }
+    // The button that undoes it takes the focus, so the keyboard stays where it was.
+    focus().focus();
+  };
+  const collapse = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm app-sidebar-collapse", type: "button", "aria-label": "Collapse sidebar", title: "Collapse sidebar",
+    onclick: set(true, () => expand) }, icon("panel-left-close"));
+  const expand = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm app-sidebar-expand", type: "button", "aria-label": "Expand sidebar", title: "Expand sidebar",
+    onclick: set(false, () => collapse) }, icon("panel-left-open"));
+  return h("div", { class: "app-sidebar-logo-row" },
+    h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" },
+      h("span", { class: "app-sidebar-logo-full" }, logo()), h("span", { class: "app-sidebar-logo-mark" }, mark())),
+    collapse, expand);
+}
 
 // orgMark is an organization's mark: the first letter of its name, on ink.
 export const orgMark = (org) => h("span", { class: "app-org-mark", "aria-hidden": "true" }, (org.name.trim()[0] || "?").toUpperCase());
@@ -174,8 +220,8 @@ export const orgMark = (org) => h("span", { class: "app-org-mark", "aria-hidden"
 // page that creates or joins one. A signed-out visitor has none of their own: the organization they visit shows in its
 // place, as a row that opens nothing.
 function switcher(org) {
-  if (!me) return h("div", { class: "app-org-switcher app-org-visited" }, orgMark(org), h("span", { class: "app-org-name" }, org.name));
-  const button = h("button", { class: "app-org-switcher", type: "button", "aria-haspopup": "menu", "aria-label": "Switch organization" },
+  if (!me) return h("div", { class: "app-org-switcher app-org-visited", title: org.name }, orgMark(org), h("span", { class: "app-org-name" }, org.name));
+  const button = h("button", { class: "app-org-switcher", type: "button", "aria-haspopup": "menu", "aria-label": "Switch organization", title: org.name },
     orgMark(org), h("span", { class: "app-org-name" }, org.name), icon("chevron-down"));
   button.addEventListener("click", () => popover(button, "above", (close) => [
     h("div", { class: "app-org-menu-heading", "aria-hidden": "true" }, "Switch organization"),
@@ -207,7 +253,12 @@ export function sidebar(org, can, part) {
       nav.append(navItem(org, p, m, p === part));
       continue;
     }
-    const section = h("div", { class: "app-sidebar-section", "data-section": p, "data-org": org.slug }, navItem(org, p, m, p === part), h("div", { class: "nav-sub-items" }));
+    // On the rail, hovering the section, or moving the focus into it, opens its rows beside it: the section's Nav item,
+    // then its sub items. The menu is fixed, so it takes the section's top from where the rail has scrolled it.
+    const section = h("div", { class: "app-sidebar-section", "data-section": p, "data-org": org.slug, onmouseenter: placeFlyout, onfocusin: placeFlyout },
+      navItem(org, p, m, p === part),
+      h("div", { class: "nav-flyout" }, h("div", { class: "nav-flyout-menu" }, h("div", { class: "nav-flyout-heading" }, navItem(org, p, m, false)),
+        h("div", { class: "nav-sub-items" }))));
     nav.append(section);
     settled &&= sections.settled(org.slug + "/" + p);
     drawItems(org, p, section);
@@ -219,11 +270,11 @@ export function sidebar(org, can, part) {
   // than one set of items and then another.
   busyUntil(nav, settled, reads);
   const foot = places.filter(([, m]) => m.nav.place === "foot").map(([p, m]) => navItem(org, p, m, p === part));
-  return h("aside", { class: "app-sidebar" },
-    h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo()),
-    h("hr", { class: "app-sidebar-divider" }), nav, h("div", { class: "app-sidebar-flex" }),
+  const aside = h("aside", { class: "app-sidebar" + (railed() ? " app-sidebar-rail" : "") });
+  aside.append(logoRow(aside), h("hr", { class: "app-sidebar-divider" }), nav, h("div", { class: "app-sidebar-flex" }),
     h("hr", { class: "app-sidebar-divider" }), switcher(org), h("hr", { class: "app-sidebar-divider" }), ...foot,
     h("p", { class: "app-sidebar-credit" }, "Cobranch is a Kfirs project"));
+  return aside;
 }
 
 // bareSidebar is the sidebar of a viewer in no organization yet: the logo, and the page that creates or joins one, for
@@ -232,7 +283,8 @@ export function bareSidebar() {
   drawn = "";
   stopWatching("");
   return h("aside", { class: "app-sidebar" },
-    h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo()), h("hr", { class: "app-sidebar-divider" }),
+    h("div", { class: "app-sidebar-logo-row" }, h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo())),
+    h("hr", { class: "app-sidebar-divider" }),
     me ? h("nav", { class: "app-sidebar-nav", "aria-label": "Cobranch" }, h("a", { class: "nav-item", href: base + "new", "data-nav": "" }, icon("plus"), h("span", { class: "nav-item-label" }, "Create or join an organization"))) : null,
     h("div", { class: "app-sidebar-flex" }), h("p", { class: "app-sidebar-credit" }, "Cobranch is a Kfirs project"));
 }

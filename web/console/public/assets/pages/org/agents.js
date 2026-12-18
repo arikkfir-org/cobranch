@@ -14,7 +14,7 @@ import { showTask } from "../../lib/task.js";
 // Agents: one page with tabs, each a module of pages/org/agents/ (lib/tabs.js): the agents (its index.js) at
 // /<organization>/agents, what they did at agents/activity and what they spent at agents/quotas; one agent's page
 // (lib/agent.js) at agents/<its ID>, and one of its tasks (lib/task.js) at agents/<its ID>/tasks/<number>.
-export const nav = { label: "Agents", order: 50, icon: "bot", items: agentItems };
+export const nav = { label: "Agents", order: 50, icon: "bot", workingTone: "ai", items: agentItems };
 // allowed keeps the agents, their tasks and their spend to members.
 export const allowed = (can) => can("org.read");
 
