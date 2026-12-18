@@ -251,7 +251,7 @@ function patterns() {
   return section("Patterns", "Rows that recur across screens, composed from the components above. Lists are rows on bg/surface inside a border/default card with radius/lg; each row is divided by border/subtle.",
     [["Commit row", ".commit-row .row-branch"], ["Annotation row", ".annotation-row"], ["Branch row", ".branch-row .row-name"], ["Archived branch row", ".archived-branch-row .row-name"], ["Repository row", ".repository-row"], ["Issue row", ".issue-row"], ["Member row", ".member-row"], ["the list", ".list .row-text .row-title .row-meta"],
       ["Section header", ".section-header .section-header-title .section-header-description"], ["Filters", ".filters .filters-count"], ["Card/Row", ".card-row .card-row-wrapped .card-row-text .card-row-title .card-row-meta .card-row-actions .card-row-label"],
-      ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger"],
+      ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger .meter-success"],
       ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned, Branch", ".cell-issue .cell-person .cell-unassigned .cell-branch"],
       ["Table/Row Muted, Selected", ".row-muted .row-selected"], ["Copy field", ".copy-field"], ["Fact row", ".facts .fact-row .fact-label .fact-value .fact-row-person .fact-person .fact-person-name .fact-person-email .fact-row-code .fact-row-who"], ["Activity/Event", ".event-row"],
       ["Swatch", ".swatches .swatch .is-chosen"], ["Pattern/Agent row", ".agent-row"], ["Pattern/Reviewer row", ".reviewer-row .principal .reviewer-row-detail"], ["Activity/Item", ".activity-list .activity-item"],
@@ -308,8 +308,8 @@ function patterns() {
       h("footer", { class: "card-footer" }, h("button", { class: "btn", type: "button" }, "Discard"), h("button", { class: "btn btn-primary", type: "button" }, "Save"))),
     ["success", "danger"].map((t) => h("section", { class: "card card-" + t }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, t === "success" ? "Key made" : "Danger zone")),
       h("div", { class: "card-body" }, t === "success" ? "A card that announces a thing done, shown once." : "Steps that can't be undone."))),
-    h("section", { class: "card" }, [["", 0.41, "1,240 of 3,000"], [" meter-warning", 0.87, "2,610 of 3,000"], [" meter-danger", 1, "3,000 of 3,000"]].map(([t, share, value]) =>
-      h("div", { class: "card-row" }, h("div", { class: "meter" + t }, h("div", { class: "meter-head" }, h("span", { class: "meter-label" }, "Job minutes"), h("span", { class: "meter-value" }, value)),
+    h("section", { class: "card" }, [["", 0.41, "1,240 of 3,000"], [" meter-warning", 0.87, "2,610 of 3,000"], [" meter-danger", 1, "3,000 of 3,000"], [" meter-success", 1 / 3, "1 of 3", "Files viewed"]].map(([t, share, value, label = "Job minutes"]) =>
+      h("div", { class: "card-row" }, h("div", { class: "meter" + t }, h("div", { class: "meter-head" }, h("span", { class: "meter-label" }, label), h("span", { class: "meter-value" }, value)),
         h("div", { class: "meter-track" }, h("span", { class: "meter-bar", style: "width: " + share * 100 + "%" })), h("div", { class: "meter-share" + t }, h("span", { class: "meter-bar", style: "width: " + share * 100 + "%" })))))),
     h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Repository"), h("th", { class: "cell-number" }, "Total"), h("th", { "aria-label": "Actions" }))),
       h("tbody", {}, h("tr", {}, h("td", { class: "cell-two-lines" }, h("span", {}, "deploy-bot"), h("code", {}, "cbk_…3hWH")), h("td", { class: "cell-number" }, "1.2 GiB"),

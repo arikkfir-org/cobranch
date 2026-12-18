@@ -119,10 +119,12 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
   const files = d.files.length + d.filesLeftOut;
   const list = chat && d.files.length ? filesCard(d, cards, marks, threads) : null;
   const progress = marks && d.files.length ? viewedProgress(d.files, marks, cards, list) : null;
-  const stats = h("div", { class: "diff-stats" }, h("span", { class: "diff-stats-files" }, files ? plural(files, "file") + " changed" : "No files changed"),
+  // With Viewed marks, the stats row stays pinned under the top bar, its Viewed meter along its bottom (diff.css).
+  const stats = h("div", { class: progress ? "diff-stats diff-stats-pinned" : "diff-stats" },
+    h("span", { class: "diff-stats-files" }, files ? plural(files, "file") + " changed" : "No files changed"),
     files ? [h("span", { class: "diff-added" }, "+" + d.additions), h("span", { class: "diff-removed" }, "−" + d.deletions)] : null,
     progress ? progress.count : null, h("span", { class: "spacer" }), progress ? progress.box : null,
-    d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null);
+    d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null, progress ? progress.meter : null);
   draw();
   // With room, the Files card sits left of the cards and scrolls on its own (diff.css); without, it stands above them.
   const body = list ? h("div", { class: "diff-body" }, list, cards) : d.files.length ? cards : null;
@@ -141,17 +143,21 @@ function whitespaceBox(whitespace) {
 }
 
 // viewedProgress shows how far a signed-in viewer has read a diff's files, as marks keeps their Viewed marks. It answers
-// three parts. count is "Viewed X / Y": the files they marked, out of the files the diff shows. box is Hide viewed. It
-// hides the marked files' cards in cards and their rows in list, the Files card, and this browser keeps the choice.
-// note says why no file shows once every file is marked and hidden; list hides then. Each part redraws as a mark changes.
+// four parts. count is "Viewed X / Y": the files they marked, out of the files the diff shows. meter is the same share
+// as a bar, which count already says to assistive technology. box is Hide viewed. It hides the marked files' cards in
+// cards and their rows in list, the Files card, and this browser keeps the choice. note says why no file shows once
+// every file is marked and hidden; list hides then. Each part redraws as a mark changes.
 function viewedProgress(files, marks, cards, list) {
   const choice = keptChoice(hideViewedKey, "hide", "show");
   const count = h("span", { class: "diff-stats-viewed" });
+  const bar = h("span", { class: "meter-bar" });
+  const meter = h("span", { class: "meter-share meter-success diff-stats-meter", "aria-hidden": "true" }, bar);
   const note = h("p", { class: "diff-left-out", hidden: true }, "You viewed every file. Clear Hide viewed to show them.");
   const paint = () => {
     const viewed = files.filter((f) => marks.has(f)).length;
     const hidden = choice.on(), allHidden = hidden && viewed === files.length;
     count.replaceChildren("Viewed " + viewed + " / " + files.length);
+    bar.style.width = (viewed / files.length * 100).toFixed(1) + "%";
     cards.classList.toggle("diff-hide-viewed", hidden);
     if (list) {
       list.classList.toggle("diff-hide-viewed", hidden);
@@ -165,7 +171,7 @@ function viewedProgress(files, marks, cards, list) {
   } });
   marks.listen(paint);
   paint();
-  return { count, box: checkbox(box, "Hide viewed"), note };
+  return { count, meter, box: checkbox(box, "Hide viewed"), note };
 }
 
 // expansion is how far the gaps of file f of a diff show (lib/context.js), and its text at the diff's head, read from
