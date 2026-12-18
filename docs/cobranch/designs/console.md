@@ -322,7 +322,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | Settings · Usage | Repositories and Git data against the limits | `repositories`, `packs`, `organization_limits` |
 | Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `job_runs` |
 | Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries`, `mirrors` (a mirror that drifted or began to fail) |
-| Repositories, and the sidebar's | Repositories, each with its branches, main's status, last push and whether a job run or delivery of its runs (its dot pulses) | `repositories`, `branches`, `annotations`, `pushes`, `grants`, `job_runs`, `deliveries` |
+| Repositories, and the sidebar's | Repositories, each with its branches, main's status, last push and whether a job run or delivery of its runs (its dot pulses), and its icon | `repositories`, `branches`, `annotations`, `pushes`, `grants`, `job_runs`, `deliveries`, `repository_icons` |
 | Agents, an agent's page, Agents · Activity, and the sidebar's agents | Agents, and their tasks | `agents`, `agent_tasks`, `task_spend`, `grants` |
 | Artifacts, and the sidebar's | Artifacts the viewer may list or read | `artifacts`, `grants` |
 | Issues, a repository's Issues, and the sidebar's | The first page of issues the filters match, with the tabs' counts | `issues` (a label renamed touches its issues), `agent_tasks`, `branches`, `branch_issues` |

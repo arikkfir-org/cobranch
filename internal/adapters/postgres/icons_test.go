@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -73,4 +74,51 @@ func TestCodeStoreIcons(t *testing.T) {
 			t.Errorf("IconsDue(0) = %+v, %v; want none", got, err)
 		}
 	})
+}
+
+// TestRepositoryIconsNotify checks which changes of website's icon wake the watchers of Acme's lists: every change of
+// what its summary shows, and not a later commit that still shows no icon. Each step builds on the one before, so
+// they run in order.
+func TestRepositoryIconsNotify(t *testing.T) {
+	t.Parallel()
+	f := newCodeFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := ListenChanges(ctx, f.pool)
+	acme, stop := hub.Watch(f.acme.ID)
+	defer stop()
+	select {
+	case <-acme: // every watcher wakes once the hub starts to listen
+	case <-time.After(10 * time.Second):
+		t.Fatal("no wake once the hub listened")
+	}
+	steps := []struct {
+		name     string
+		sql      string
+		args     []any
+		wantWake bool
+	}{
+		{name: "an icon found", sql: "INSERT INTO repository_icons (repo_id, org_id, sha, path) VALUES ($1, $2, $3, 'logo.png')",
+			args: []any{f.website.ID, f.acme.ID, f.shaD}, wantWake: true},
+		{name: "the same icon at a later commit", sql: "UPDATE repository_icons SET sha = $2 WHERE repo_id = $1",
+			args: []any{f.website.ID, shaC}, wantWake: true},
+		{name: "no icon any more", sql: "UPDATE repository_icons SET sha = $2, path = '' WHERE repo_id = $1",
+			args: []any{f.website.ID, f.shaD}, wantWake: true},
+		{name: "still none at a later commit", sql: "UPDATE repository_icons SET sha = $2 WHERE repo_id = $1",
+			args: []any{f.website.ID, shaC}},
+		{name: "the row gone", sql: "DELETE FROM repository_icons WHERE repo_id = $1", args: []any{f.website.ID}, wantWake: true},
+	}
+	for _, step := range steps {
+		exec(ctx, t, f.pool, step.sql, step.args...)
+		select {
+		case <-acme:
+			if !step.wantWake {
+				t.Errorf("%s woke Acme's watcher", step.name)
+			}
+		case <-time.After(500 * time.Millisecond):
+			if step.wantWake {
+				t.Errorf("%s didn't wake Acme's watcher", step.name)
+			}
+		}
+	}
 }

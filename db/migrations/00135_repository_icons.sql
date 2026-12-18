@@ -12,11 +12,14 @@ CREATE TABLE repository_icons (
     sha text NOT NULL,
     path text NOT NULL
 );
--- A new icon shows in the organization's lists, which follow their changes.
+-- A new icon shows in the organization's lists, which follow their changes. An update that finds the same icon at a
+-- later commit notifies too: the icon's address names the commit, and the image there may have changed. An update
+-- that still finds none changes nothing they show.
 CREATE TRIGGER notify_changes AFTER INSERT OR DELETE ON repository_icons
     FOR EACH ROW EXECUTE FUNCTION notify_changes('org_id', 'repo_id');
-CREATE TRIGGER notify_path_changes AFTER UPDATE ON repository_icons
-    FOR EACH ROW WHEN (OLD.path IS DISTINCT FROM NEW.path) EXECUTE FUNCTION notify_changes('org_id', 'repo_id');
+CREATE TRIGGER notify_icon_changes AFTER UPDATE ON repository_icons
+    FOR EACH ROW WHEN (OLD.path IS DISTINCT FROM NEW.path OR (NEW.path <> '' AND OLD.sha IS DISTINCT FROM NEW.sha))
+    EXECUTE FUNCTION notify_changes('org_id', 'repo_id');
 
 SELECT isolate_organization('repository_icons');
 SELECT open_to_visitors('repository_icons');

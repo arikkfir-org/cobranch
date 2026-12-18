@@ -11,9 +11,17 @@ class Element {
   }
   setAttribute(k, v) { this.attributes.set(k, String(v)); }
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
-  addEventListener() {}
-  append(...children) { this.children.push(...children); }
-  replaceChildren(...children) { this.children = children; }
+  addEventListener(type, listener) { this.listeners = { ...this.listeners, [type]: listener }; }
+  append(...children) {
+    for (const c of children) if (c instanceof Element) c.parent = this;
+    this.children.push(...children);
+  }
+  replaceChildren(...children) { this.children = []; this.append(...children); }
+  replaceWith(other) {
+    const siblings = this.parent.children;
+    siblings[siblings.indexOf(this)] = other;
+    other.parent = this.parent;
+  }
 }
 
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag), addEventListener() {} };
@@ -121,6 +129,26 @@ test("subItem image", async (t) => {
       const img = leading.tagName === "IMG" ? leading : null;
       assert.equal(img ? img.getAttribute("src") : null, c.src);
       if (img) assert.equal(img.className, "nav-sub-item-image");
+    });
+  }
+});
+
+test("subItem image that fails to load", async (t) => {
+  const folder = '<svg viewBox="0 0 24 24"><path d="M9 20H4';
+  const cases = [
+    { name: "falls back to the icon", item: { icon: "folder-git-2", image: "/raw?path=logo.png" } },
+    { name: "falls back to the icon under a badge", item: { icon: "folder-git-2", image: "/raw?path=logo.png", badge: "lock", badgeLabel: "Private" } },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
+      const holder = row.children[0].className === "nav-sub-item-leading" ? row.children[0] : row;
+      const img = holder.children[0];
+      img.listeners.error({ currentTarget: img });
+      const leading = holder.children[0];
+      assert.equal(leading.tagName, "SPAN");
+      assert.ok(leading.innerHTML.startsWith(folder), leading.innerHTML);
+      if (c.item.badge) assert.equal(holder.children[1].className, "nav-sub-item-badge");
     });
   }
 });
