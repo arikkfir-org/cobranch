@@ -1,5 +1,5 @@
 // Tests of how far a branch's viewer has read its diff (lib/diff.js): Viewed X / Y counts the files they marked Viewed
-// at the content the diff shows, and Hide viewed hides those files, their cards and their rows in Files, keeps the
+// at the content the diff shows, its meter fills to the same share in the stats row, which stays pinned, and Hide viewed hides those files, their cards and their rows in Files, keeps the
 // choice in this browser, and says why nothing shows once every file is hidden. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -86,15 +86,19 @@ async function draw(files, kept) {
   const [parts] = await diffView(branch + "/diff", at, null, { chat: branch + "/chat" }, kept ? branch + "/viewed" : null, null, null);
   // The Files card and the cards share a body (diff-body), which places them beside each other where there is room.
   const shown = parts.children.flatMap((c) => c.className === "diff-body" ? c.children : [c]);
-  const stats = shown.find((c) => c.className === "diff-stats");
+  const stats = shown.find((c) => c.className.split(" ").includes("diff-stats"));
   const cards = shown.find((c) => c.className.split(" ").includes("diff-cards"));
   const list = shown.find((c) => c.className.includes("diff-files"));
   const note = shown.find((c) => c.className === "diff-left-out");
   const hide = stats.children.find((c) => c.tagName === "label" && c.children[1] === "Hide viewed");
   const count = stats.children.find((c) => c.className === "diff-stats-viewed");
+  const meter = stats.children.find((c) => c && c.className && c.className.includes("diff-stats-meter"));
   const rows = list.children[1].children;
   return {
     count: count ? count.textContent : null,
+    // meter is how far the Viewed meter's bar fills, and pinned whether the stats row stays in view as the page scrolls.
+    meter: () => meter ? meter.children[0].style.width : null,
+    pinned: stats.className.split(" ").includes("diff-stats-pinned"),
     hideBox: hide ? hide.children[0] : null,
     // hidden are the paths of the files whose cards and rows Hide viewed hides, as the stylesheet does.
     hidden: () => {
@@ -117,29 +121,29 @@ async function draw(files, kept) {
 test("Viewed X / Y", async (t) => {
   const files = [file("a.go", "a1"), file("b.go", "b1"), file("c.go", "c1")];
   const cases = [
-    { name: "nothing marked", kept: {}, want: "Viewed 0 / 3" },
-    { name: "a file marked at the content it shows counts", kept: { "a.go": { object: "a1" } }, want: "Viewed 1 / 3" },
-    { name: "a file changed since its mark doesn't", kept: { "a.go": { object: "a1" }, "b.go": { object: "old" } }, want: "Viewed 1 / 3" },
-    { name: "every file marked", kept: { "a.go": { object: "a1" }, "b.go": { object: "b1" }, "c.go": { object: "c1" } }, want: "Viewed 3 / 3" },
+    { name: "nothing marked", kept: {}, want: "Viewed 0 / 3", meter: "0.0%" },
+    { name: "a file marked at the content it shows counts", kept: { "a.go": { object: "a1" } }, want: "Viewed 1 / 3", meter: "33.3%" },
+    { name: "a file changed since its mark doesn't", kept: { "a.go": { object: "a1" }, "b.go": { object: "old" } }, want: "Viewed 1 / 3", meter: "33.3%" },
+    { name: "every file marked", kept: { "a.go": { object: "a1" }, "b.go": { object: "b1" }, "c.go": { object: "c1" } }, want: "Viewed 3 / 3", meter: "100.0%" },
   ];
   for (const c of cases) {
     await t.test(c.name, async () => {
       stored.clear();
-      assert.equal((await draw(files, c.kept)).count, c.want);
+      const page = await draw(files, c.kept);
+      assert.deepEqual({ count: page.count, meter: page.meter(), pinned: page.pinned }, { count: c.want, meter: c.meter, pinned: true });
     });
   }
   await t.test("a viewer who isn't signed in has neither the count nor Hide viewed", async () => {
     stored.clear();
     const page = await draw(files, null);
-    assert.equal(page.count, null);
-    assert.equal(page.hideBox, null);
+    assert.deepEqual({ count: page.count, hideBox: page.hideBox, meter: page.meter(), pinned: page.pinned }, { count: null, hideBox: null, meter: null, pinned: false });
   });
   await t.test("the count follows each mark", async () => {
     stored.clear();
     const page = await draw(files, {});
     page.view(1);
     await settle();
-    assert.equal(page.stats.children.find((c) => c.className === "diff-stats-viewed").textContent, "Viewed 1 / 3");
+    assert.deepEqual({ count: page.stats.children.find((c) => c.className === "diff-stats-viewed").textContent, meter: page.meter() }, { count: "Viewed 1 / 3", meter: "33.3%" });
   });
 });
 

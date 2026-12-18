@@ -10,7 +10,7 @@
    colours from the tone class on it or around it. */
 .tone-neutral { --tone-fg: var(--color-status-neutral-fg); --tone-bg: var(--color-status-neutral-bg); --tone-border: var(--color-status-neutral-border); --tone-solid: var(--color-status-neutral-solid); }
 .tone-info, .banner-info { --tone-fg: var(--color-status-info-fg); --tone-bg: var(--color-status-info-bg); --tone-border: var(--color-status-info-border); --tone-solid: var(--color-status-info-solid); }
-.tone-success, .banner-success, .card-success { --tone-fg: var(--color-status-success-fg); --tone-bg: var(--color-status-success-bg); --tone-border: var(--color-status-success-border); --tone-solid: var(--color-status-success-solid); }
+.tone-success, .banner-success, .card-success, .meter-success { --tone-fg: var(--color-status-success-fg); --tone-bg: var(--color-status-success-bg); --tone-border: var(--color-status-success-border); --tone-solid: var(--color-status-success-solid); }
 .tone-warning, .banner-warning, .meter-warning { --tone-fg: var(--color-status-warning-fg); --tone-bg: var(--color-status-warning-bg); --tone-border: var(--color-status-warning-border); --tone-solid: var(--color-status-warning-solid); }
 .tone-danger, .banner-danger, .card-danger, .meter-danger { --tone-fg: var(--color-status-danger-fg); --tone-bg: var(--color-status-danger-bg); --tone-border: var(--color-status-danger-border); --tone-solid: var(--color-status-danger-solid); }
 .tone-ai { --tone-fg: var(--color-status-ai-fg); --tone-bg: var(--color-status-ai-bg); --tone-border: var(--color-status-ai-border); --tone-solid: var(--color-status-ai-solid); }
@@ -474,7 +474,8 @@ a.tag:hover { text-decoration: underline; }
 
 /* Meter: a share of a quota or a cap. Kind=Full is its label and value over a 6px track; Kind=Share (.meter-share) the
    4px track alone, for a table cell that says the value. The bar's width is the share, set by the page; Tone=Warning
-   from 80%, Tone=Danger at or over the cap, when the value turns the tone's colour too. */
+   from 80%, Tone=Danger at or over the cap, when the value turns the tone's colour too. Tone=Success is progress toward
+   done, such as a diff's files viewed. */
 .meter { display: grid; flex: 1; gap: var(--space-6); min-width: 0; }
 .meter-head { display: flex; align-items: center; gap: var(--space-8); }
 .meter-label { color: var(--color-fg-default); font: var(--text-body-medium-strong); }
@@ -483,7 +484,7 @@ a.tag:hover { text-decoration: underline; }
 .meter-track, .meter-share { overflow: hidden; height: var(--space-6); border-radius: var(--radius-full); background: var(--color-bg-sunken); }
 .meter-share { height: var(--space-4); }
 .meter-bar { display: block; height: 100%; border-radius: var(--radius-full); background: var(--color-action-primary-bg); }
-:is(.meter-warning, .meter-danger) .meter-bar { background: var(--tone-solid); }
+:is(.meter-warning, .meter-danger, .meter-success) .meter-bar { background: var(--tone-solid); }
 
 /* Stat: a counter on the surface: its label in Label/Small muted, with its icon at the end, its value in Heading/Large,
    and under it a Badge/Quiet (.badge-quiet with its tone) that says more. */
