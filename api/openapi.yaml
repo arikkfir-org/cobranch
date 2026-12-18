@@ -2428,12 +2428,15 @@ paths:
         events and a cursor at now. Takes what an organization's webhook of those kinds takes, repo.read at the
         organization and issues.read there for issue.changed and message.posted, checked on every read; 403
         event.forbidden otherwise. A read answers no ETag and takes no If-None-Match: its cursor moves on with every
-        read, one that finds no events too, so no answer is ever the one the caller already holds.
+        read, one that finds no events too, so no answer is ever the one the caller already holds. With a cursor and
+        waitSeconds, a read that finds no events yet waits up to waitSeconds for one and answers it as soon as it is
+        recorded, so a client follows the events by asking again with each answer's cursor.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/webhookEventKinds"
         - $ref: "#/components/parameters/webhookEventCursor"
         - $ref: "#/components/parameters/webhookEventLimit"
+        - $ref: "#/components/parameters/webhookEventWait"
       responses:
         "200":
           description: The events after the cursor, oldest first, and the cursor the next read starts from.
@@ -6339,8 +6342,8 @@ paths:
         The repository's events of the kinds asked for, or only those of one of its branches, that happened after a
         cursor, oldest first, each as a webhook's post carries it, and with listOrganizationWebhookEvents' cursors. Takes what a
         repository's webhook of those kinds takes, repo.read on the repository and issues.read there for issue.changed
-        and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, as
-        listOrganizationWebhookEvents.
+        and message.posted, checked on every read; 403 event.forbidden otherwise. No ETag, and waitSeconds waits for an
+        event, as listOrganizationWebhookEvents.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -6357,6 +6360,7 @@ paths:
             maxLength: 255
         - $ref: "#/components/parameters/webhookEventCursor"
         - $ref: "#/components/parameters/webhookEventLimit"
+        - $ref: "#/components/parameters/webhookEventWait"
       responses:
         "200":
           description: The events after the cursor, oldest first, and the cursor the next read starts from.
@@ -11973,6 +11977,17 @@ components:
         minimum: 1
         maximum: 100
         default: 30
+    webhookEventWait:
+      name: waitSeconds
+      in: query
+      description: >-
+        How many seconds a read from a cursor waits for an event when none has happened after the cursor yet; at most
+        15, so a server that stops lets every wait end first. 0, or without a cursor, answers at once.
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 15
+        default: 0
   headers:
     ETag:
       description: A strong entity tag of the answer.

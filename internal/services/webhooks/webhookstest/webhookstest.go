@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,12 +26,18 @@ type Store struct {
 	DeliveriesByWebhook map[uuid.UUID][]webhooks.Delivery
 	Events              []string
 	// Recent holds the recent events, in the order they were recorded, and Snapshot the database's transactions now,
-	// below the oldest running one of which a read takes them.
+	// below the oldest running one of which a read takes them. A test sets them before it reads, or through Record
+	// while a read waits.
 	Recent   []Recent
 	Snapshot webhooks.TransactionSnapshot
 	Fail     error
 	// Now is the time the store writes.
 	Now time.Time
+
+	// mu guards Recent, Snapshot and readCount while a read waits for events.
+	mu sync.Mutex
+	// readCount counts the reads of recent events.
+	readCount int
 }
 
 // Recent is a recent event as the store keeps it: its organization, its repository (uuid.Nil for none), its kind, the
@@ -180,13 +187,32 @@ func (s *Store) Deliveries(_ context.Context, webhookID uuid.UUID, before webhoo
 	return page, nil
 }
 
+// Record records events and moves the database's transactions to snapshot, while a read may be waiting for them.
+func (s *Store) Record(snapshot webhooks.TransactionSnapshot, events ...Recent) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Recent, s.Snapshot = append(s.Recent, events...), snapshot
+}
+
+// ReadCount counts the reads of recent events so far.
+func (s *Store) ReadCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.readCount
+}
+
 // TransactionSnapshot answers Snapshot.
 func (s *Store) TransactionSnapshot(context.Context, uuid.UUID) (webhooks.TransactionSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.Snapshot, nil
 }
 
 // RecentEvents reads the organization's recent events that q names, in the order they were recorded.
 func (s *Store) RecentEvents(_ context.Context, orgID uuid.UUID, q webhooks.RecentQuery) ([]webhooks.RecordedEvent, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.readCount++
 	var out []webhooks.RecordedEvent
 	for _, e := range s.Recent {
 		after := e.TransactionID > q.After.TransactionID || e.TransactionID == q.After.TransactionID && bytes.Compare(e.EventID[:], q.After.EventID[:]) > 0
