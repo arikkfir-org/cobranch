@@ -28,8 +28,8 @@ type IconsDueRow struct {
 }
 
 // IconsDue lists at most row_limit repositories whose main moved past the commit their icon was last worked out at,
-// or whose icon never was, each with its organization and main's head. It reads across organizations, for the push
-// worker.
+// or whose icon never was, each with its organization and main's head. It reads across organizations, for the Git
+// servers.
 func (q *Queries) IconsDue(ctx context.Context, rowLimit int32) ([]IconsDueRow, error) {
 	rows, err := q.db.Query(ctx, iconsDue, rowLimit)
 	if err != nil {
