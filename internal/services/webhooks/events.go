@@ -1,6 +1,7 @@
 package webhooks
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -30,6 +31,13 @@ const (
 	ForgetEventsAfter = KeepEvents + time.Hour
 	// maxBranchName is the longest branch name a read narrows events to, in bytes.
 	maxBranchName = 255
+	// MaxEventWait is the longest a read waits for an event: shorter than a server's shutdown, so a server that stops
+	// lets every wait end first.
+	MaxEventWait = 15 * time.Second
+	// eventsRecheck is how soon a waiting read reads again after a wake that found no event. The event's transaction
+	// may have committed while an older one still ran, and the older one hides it until it ends. Without a notifier,
+	// a waiting read reads again this often.
+	eventsRecheck = time.Second
 )
 
 // Position is a place in the order events are recorded in, which is their transactions' IDs' and then their own:
@@ -66,11 +74,13 @@ type TransactionSnapshot struct {
 
 // EventQuery is what an events read asks for: the events of Kinds, those of the branch by the name Branch alone when
 // it isn't empty, after Cursor (now when it is the zero cursor), and at most Limit of them (DefaultPageSize when 0).
+// Wait is how long a read after a cursor waits for an event while none follows the cursor yet: 0 answers at once.
 type EventQuery struct {
 	Kinds  []Kind
 	Branch string
 	Cursor EventCursor
 	Limit  int
+	Wait   time.Duration
 }
 
 // RecentQuery is what a store reads of an organization's events: those of Kinds, of the repository RepoID alone when
@@ -108,13 +118,15 @@ type EventPage struct {
 // cursor at now; one from a cursor older than KeepEvents answers none, a cursor at now and Truncated. Events are read
 // in their transactions' order and only below the oldest transaction still running, so that one that commits late
 // never lands behind a cursor already past it; a cursor at now names the transactions running then, so that the reads
-// from it take their events, which come after it, but not those of the transactions settled before. It takes what a
-// webhook of q's kinds takes there, of v's own: a
-// visitor reads none. ErrNotFound without org.read at the organization or repo.read on the repository;
-// ErrEventsUnreadable without repo.read where it reads or issues.read there for issues' events.
+// from it take their events, which come after it, but not those of the transactions settled before. A read from a
+// cursor that finds no event after it waits up to q's Wait for one (waitForEvents), and answers none and the cursor
+// it reached when none comes. It takes what a webhook of q's kinds takes there, of v's own: a visitor reads none.
+// ErrNotFound without org.read at the organization or repo.read on the repository; ErrEventsUnreadable without
+// repo.read where it reads or issues.read there for issues' events.
 func (s *Service) Events(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, q EventQuery) (_ EventPage, err error) {
 	ctx, span := tracer.Start(ctx, "webhooks.Service.Events", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID),
-		attribute.Int("cobranch.webhook.events.kind_count", len(q.Kinds)), attribute.String("enduser.id", v.ID.String())))
+		attribute.Int("cobranch.webhook.events.kind_count", len(q.Kinds)), attribute.String("enduser.id", v.ID.String()),
+		attribute.Int64("cobranch.webhook.events.wait_ms", q.Wait.Milliseconds())))
 	defer span.End()
 	defer func() { record(span, err) }()
 	limit, err := validEventQuery(repoID, &q)
@@ -124,6 +136,62 @@ func (s *Service) Events(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err := s.readsEvents(ctx, v, orgID, repoID, q.Kinds); err != nil {
 		return EventPage{}, err
 	}
+	read := func(ctx context.Context) (EventPage, error) { return s.readEvents(ctx, orgID, repoID, q, limit) }
+	var page EventPage
+	if q.Wait > 0 && q.Cursor != (EventCursor{}) {
+		page, err = s.waitForEvents(ctx, cmp.Or(repoID, orgID), q.Wait, read)
+	} else {
+		page, err = read(ctx)
+	}
+	if err != nil {
+		return EventPage{}, err
+	}
+	span.SetAttributes(attribute.Int("cobranch.webhook.events.count", len(page.Events)), attribute.Bool("cobranch.webhook.events.truncated", page.Truncated))
+	return page, nil
+}
+
+// waitForEvents answers what read answers once it holds an event or is cut short, or what it last answered once wait
+// passes. It watches id, the repository or the organization read, before its first read, so no event recorded after
+// that read goes unseen. It reads again at each wake, and once more eventsRecheck after a wake that found none, since
+// an older transaction still running can hide an event that just committed. Without a notifier it reads again every
+// eventsRecheck.
+func (s *Service) waitForEvents(ctx context.Context, id uuid.UUID, wait time.Duration, read func(context.Context) (EventPage, error)) (EventPage, error) {
+	var wake <-chan struct{}
+	if s.notifier != nil {
+		var stop func()
+		wake, stop = s.notifier.Watch(id)
+		defer stop()
+	}
+	deadline := time.NewTimer(wait)
+	defer deadline.Stop()
+	recheck := time.NewTimer(eventsRecheck)
+	defer recheck.Stop()
+	if wake != nil {
+		recheck.Stop()
+	}
+	for {
+		page, err := read(ctx)
+		if err != nil || len(page.Events) > 0 || page.Truncated {
+			return page, err
+		}
+		select {
+		case <-ctx.Done():
+			return EventPage{}, fmt.Errorf("waiting for an event: %w", ctx.Err())
+		case <-deadline.C:
+			return page, nil
+		case <-wake:
+			recheck.Reset(eventsRecheck)
+		case <-recheck.C:
+			if wake == nil {
+				recheck.Reset(eventsRecheck)
+			}
+		}
+	}
+}
+
+// readEvents reads the events q asks for of the organization (repoID uuid.Nil) or of one of its repositories, at
+// most limit of them, from the database's transactions now.
+func (s *Service) readEvents(ctx context.Context, orgID, repoID uuid.UUID, q EventQuery, limit int) (EventPage, error) {
 	snapshot, err := s.store.TransactionSnapshot(ctx, orgID)
 	if err != nil {
 		return EventPage{}, fmt.Errorf("reading the running transactions: %w", err)
@@ -154,7 +222,6 @@ func (s *Service) Events(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 		// The events after the last are as old as those after q's cursor, so the next cursor keeps its time.
 		page.Cursor = cursorAfter(recorded[len(recorded)-1].Position, q.Cursor.Unsettled, q.Cursor.ReadAt)
 	}
-	span.SetAttributes(attribute.Int("cobranch.webhook.events.count", len(page.Events)), attribute.Bool("cobranch.webhook.events.truncated", page.Truncated))
 	return page, nil
 }
 
@@ -183,7 +250,7 @@ func cursorAfter(p Position, unsettled *Unsettled, readAt time.Time) EventCursor
 
 // validEventQuery checks q and sorts its kinds, once each, and answers how many events the read takes at most: one
 // kind or more, each a known one; a branch only on a repository's read, of up to maxBranchName bytes on one line; a
-// limit of 1 to MaxPageSize, DefaultPageSize when 0.
+// wait of up to MaxEventWait; a limit of 1 to MaxPageSize, DefaultPageSize when 0.
 func validEventQuery(repoID uuid.UUID, q *EventQuery) (int, error) {
 	if len(q.Kinds) == 0 {
 		return 0, &auth.ValidationError{Field: "kind", Code: "event.kind_missing", Message: "name one kind of event or more"}
@@ -199,6 +266,9 @@ func validEventQuery(repoID uuid.UUID, q *EventQuery) (int, error) {
 		return 0, &auth.ValidationError{Field: "branch", Code: "event.branch_invalid", Message: "only a repository's events narrow to a branch"}
 	case len(q.Branch) > maxBranchName || !utf8.ValidString(q.Branch) || strings.ContainsFunc(q.Branch, unicode.IsControl):
 		return 0, &auth.ValidationError{Field: "branch", Code: "event.branch_invalid", Message: fmt.Sprintf("a branch's name of up to %d bytes, on one line", maxBranchName)}
+	}
+	if q.Wait < 0 || q.Wait > MaxEventWait {
+		return 0, &auth.ValidationError{Field: "waitSeconds", Code: "wait.invalid", Message: fmt.Sprintf("a read waits 0 to %s for an event", MaxEventWait)}
 	}
 	switch {
 	case q.Limit == 0:

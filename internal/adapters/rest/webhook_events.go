@@ -30,7 +30,7 @@ func (a api) ListOrganizationWebhookEvents(ctx context.Context, req ListOrganiza
 		return nil, err
 	}
 	body, link, err := a.webhookEvents(ctx, v, org.ID, uuid.Nil, "organization", webhookEventsQuery{kinds: req.Params.Kind, cursor: req.Params.Cursor,
-		limit: req.Params.Limit})
+		limit: req.Params.Limit, wait: req.Params.WaitSeconds})
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func (a api) ListRepositoryWebhookEvents(ctx context.Context, req ListRepository
 		return nil, err
 	}
 	body, link, err := a.webhookEvents(ctx, v, repo.OrgID, repo.ID, "repository", webhookEventsQuery{kinds: req.Params.Kind, branch: req.Params.Branch,
-		cursor: req.Params.Cursor, limit: req.Params.Limit})
+		cursor: req.Params.Cursor, limit: req.Params.Limit, wait: req.Params.WaitSeconds})
 	if err != nil {
 		return nil, err
 	}
@@ -63,15 +63,22 @@ func (a api) ListRepositoryWebhookEvents(ctx context.Context, req ListRepository
 type webhookEventsQuery struct {
 	kinds          []WebhookEventKind
 	branch, cursor *string
-	limit          *int
+	limit, wait    *int
 }
 
 // webhookEvents reads the events q asks for of the organization (repoID uuid.Nil) or of one of its repositories, kind
-// naming which for a 404, as the API answers them, and the link to the next read when this one is full.
+// naming which for a 404, as the API answers them, and the link to the next read when this one is full. A read from a
+// cursor waits up to q's wait for an event when none follows the cursor yet.
 func (a api) webhookEvents(ctx context.Context, v webhooks.Viewer, orgID, repoID uuid.UUID, kind string, q webhookEventsQuery) (WebhookEventPage, *string,
 	error) {
 	query := webhooks.EventQuery{Kinds: mapAll(q.kinds, func(k WebhookEventKind) webhooks.Kind { return webhooks.Kind(k) }), Branch: deref(q.branch),
 		Limit: deref(q.limit)}
+	if q.wait != nil {
+		if *q.wait < 0 || time.Duration(*q.wait)*time.Second > maxWait {
+			return WebhookEventPage{}, nil, refuse(http.StatusBadRequest, "wait.invalid", "A read waits 0 to 15 seconds for an event.")
+		}
+		query.Wait = time.Duration(*q.wait) * time.Second
+	}
 	if q.cursor != nil {
 		cursor, err := webhookEventCursor(*q.cursor)
 		if err != nil {

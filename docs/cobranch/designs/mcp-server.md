@@ -372,6 +372,11 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   never slips behind a cursor. A cursor at now names the transactions running then, so the reads from it take their
   events, and those of transactions that began later, but none of a transaction that had already committed. A cursor
   older than a day answers no events and says they were cut short, with a cursor at now; backups leave the events out.
+- **A read can wait for the next event.** With a cursor and `waitSeconds`, up to 15, a read that finds no event after
+  the cursor waits for one. Recording an event notifies its organization and its repository, so the read answers as
+  soon as one commits. It answers none once the wait ends. A client follows the events with one read open at a time,
+  each from the cursor the last one answered. The tools `list_organization_webhook_events` and
+  `list_repository_webhook_events` take the same `waitSeconds`.
 
 ## Deployment
 

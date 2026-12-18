@@ -107,6 +107,27 @@ func TestWebhookEventsAPI(t *testing.T) {
 	})
 }
 
+func TestWebhookEventsWaitAPI(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a wait answers at once when events follow the cursor", viewer: olivia, method: "GET",
+			path: eventsPath("webhook-events", "kind=push&cursor=CURSOR&waitSeconds=15"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[WebhookEventPage](t, body); eventKinds(t, got) != "push" {
+					t.Errorf("page = %s", body)
+				}
+			}},
+		{name: "a wait with no event after the cursor answers none once it ends", viewer: olivia, method: "GET",
+			path: eventsPath("repos/website/webhook-events", "kind=push&branch=release&cursor=CURSOR&waitSeconds=1"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[WebhookEventPage](t, body); len(got.Events) != 0 || got.Truncated || !strings.HasPrefix(got.Cursor, "20.") {
+					t.Errorf("page = %s", body)
+				}
+			}},
+		{name: "a wait too long", viewer: olivia, method: "GET", path: eventsPath("webhook-events", "kind=push&cursor=CURSOR&waitSeconds=16"), wantStatus: 400,
+			wantCode: "wait.invalid"},
+	})
+}
+
 func TestWebhookEventCursor(t *testing.T) {
 	t.Parallel()
 	readAt := time.UnixMicro(1_700_000_000_000_000)

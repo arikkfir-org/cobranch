@@ -172,3 +172,41 @@ func assertRunningEventWaits(t *testing.T, f *jobsFixture, store *WebhookStore, 
 		t.Errorf("events once it committed = %v, want %v", got, want)
 	}
 }
+
+// TestRecordedEventsWakeTheirWatchers records an event of a repository's and checks that it wakes those who watch its
+// organization or the repository on the changes hub, for the reads that wait for an event, and nobody else.
+func TestRecordedEventsWakeTheirWatchers(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	hub := ListenChanges(ctx, f.pool)
+	acme, stopAcme := hub.Watch(f.acme.ID)
+	defer stopAcme()
+	website, stopWebsite := hub.Watch(f.website.ID)
+	defer stopWebsite()
+	secret, stopSecret := hub.Watch(f.secret.ID)
+	defer stopSecret()
+	// Every watcher wakes once the hub starts to listen.
+	for _, wake := range []<-chan struct{}{acme, website, secret} {
+		select {
+		case <-wake:
+		case <-time.After(10 * time.Second):
+			t.Fatal("no wake once the hub listened")
+		}
+	}
+	exec(ctx, t, f.pool, "INSERT INTO events (actor_id, kind, subject_id, details, org_id) VALUES ($1, 'review.submitted', $2, $3::jsonb, $4)",
+		f.max, uuid.New(), `{"repo": "`+f.website.ID.String()+`", "sha": "`+shaC+`", "state": "approved"}`, f.acme.ID)
+	for name, wake := range map[string]<-chan struct{}{"the organization's": acme, "the repository's": website} {
+		select {
+		case <-wake:
+		case <-time.After(10 * time.Second):
+			t.Errorf("the review didn't wake %s watcher", name)
+		}
+	}
+	select {
+	case <-secret:
+		t.Error("a review of website woke another repository's watcher")
+	case <-time.After(200 * time.Millisecond):
+	}
+}
