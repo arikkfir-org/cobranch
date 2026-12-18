@@ -248,7 +248,8 @@ function filesCard(d, cards, marks) {
 // click anywhere on it collapses card to it, or expands card again, and keeps which in this browser. Its button lets the
 // keyboard do the same.
 // Beside the cards, the header shows the title and a side button instead (diff.css): Collapse files, which narrows card
-// to a strip that holds Expand files alone. Both buttons flip the same choice.
+// to a strip that holds Expand files alone. Both buttons flip the same choice. There, a click elsewhere on the header
+// flips nothing.
 function filesHeader(card) {
   const choice = keptChoice(filesFoldKey, "collapsed", "expanded");
   const toggle = h("button", { class: "diff-files-toggle", type: "button", "aria-controls": "diff-files-list" });
@@ -264,10 +265,17 @@ function filesHeader(card) {
     side.replaceChildren(icon(folded ? "panel-left-open" : "panel-left-close"));
   };
   paint();
-  // A click on either button reaches the header too, so the header alone flips it.
-  return h("div", { class: "card-header diff-files-header", onclick: () => {
+  const flip = () => {
     choice.set(!choice.on());
     paint();
+  };
+  // Beside the cards only the side button flips it, so a click elsewhere on the header does nothing there.
+  side.addEventListener("click", (e) => {
+    e.stopPropagation();
+    flip();
+  });
+  return h("div", { class: "card-header diff-files-header", onclick: () => {
+    if (getComputedStyle(toggle).display !== "none") flip();
   } }, h("h2", { class: "card-title" }, toggle, h("span", { class: "diff-files-title" }, "Files")), side);
 }
 
