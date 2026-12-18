@@ -3,17 +3,22 @@ package deliverer
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/code"
 )
 
 // Release is a Helm release: its name and namespace, the root that delivers it, and, for one an environment holds,
 // the revision a delivery last made or found deployed, Helm's status of it, the name and version of its chart and the
 // notes Helm rendered from it, the digests of the chart and the merged values it was made with, and how long Helm
 // waits for it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Helm releases").
+// Source is the chart as the root names it, when it isn't the commit's.
 type Release struct {
 	Root                       string
 	Name, Namespace            string
@@ -22,6 +27,19 @@ type Release struct {
 	Chart, ChartVersion, Notes string
 	ChartDigest, ValuesDigest  string
 	Timeout                    time.Duration
+	Source                     ChartSource
+}
+
+// ChartSource is a chart that isn't the commit's, as a Helm root names it: its name in the chart repository at
+// Repository, or its oci:// address in a registry, and its version, exact or a range of versions; zero for a chart of
+// the commit.
+type ChartSource struct {
+	Chart, Repository, Version string
+}
+
+// name is the chart's name: its own in a repository, and the last part of its address in a registry.
+func (c ChartSource) name() string {
+	return c.Chart[strings.LastIndex(c.Chart, "/")+1:]
 }
 
 // String names the release as Helm's commands do, its name in its namespace.
@@ -293,4 +311,31 @@ func releaseDrift(ctx context.Context, target Target, o Observation) ([]string, 
 		}
 	}
 	return differences, nil
+}
+
+// newerCharts lists the releases o's environment holds whose root names its chart's version as a range that admits
+// another version now than the one the release was made from, each difference naming its release. "Another", not
+// "newer": the commit's range wins both ways, as it does for any release. A chart whose repository or registry fails
+// to answer is no difference: it is logged and read again at the next look.
+func (s *Service) newerCharts(ctx context.Context, o Observation) []string {
+	if s.charts == nil {
+		return nil
+	}
+	var differences []string
+	for _, r := range o.Releases {
+		if r.Source.Chart == "" || !code.IsVersionRange(r.Source.Version) {
+			continue
+		}
+		newest, err := s.charts.Newest(ctx, r.Source)
+		if err != nil {
+			slog.WarnContext(ctx, "Reading the versions of a release's chart failed: the next look reads them again",
+				"environment", o.Environment.ID, "release", r.Name, "namespace", r.Namespace, "error", err)
+			continue
+		}
+		if newest != r.ChartVersion {
+			differences = append(differences, fmt.Sprintf("release %s: chart %s %s is the newest in its range, the release has %s",
+				r.Name, r.Source.name(), newest, r.ChartVersion))
+		}
+	}
+	return differences
 }

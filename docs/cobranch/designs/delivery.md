@@ -328,7 +328,7 @@ delivery:
         valuesFiles: [deploy/proxy.yaml]  # relative to the repository
       metrics:
         chart: oci://registry.example.com/charts/metrics  # a chart of an OCI registry
-        version: v1.21.2
+        version: ^1.21                 # a range: the newest 1.x version, 1.21.0 or later
 ```
 
 - **The keys** are Helm's own: `path`, a chart directory of the commit, whose dependencies are in its `charts/`
@@ -356,7 +356,8 @@ delivery:
   revision. Every `driftInterval` the controller compares each release the environment holds with the cluster: its
   revision, its status, its digests, and its manifest, by a server-side dry run of each object as Helm would apply it.
   A difference queues a delivery of the environment's commit, whose pod upgrades. Hook objects, which Helm keeps out
-  of the manifest, aren't compared.
+  of the manifest, aren't compared. For a root whose version is a range, the look also reads which version the range
+  admits now ([a version range](#a-version-range)).
 - **A dry delivery** runs Helm's server dry run of the install or upgrade and reports what would change, `would be
   upgraded from revision 3, as its values differ`; hooks don't run and nothing is written. Helm's dry run renders the
   chart against the cluster, its `lookup` and capabilities, and checks that the objects are the release's to take, but
@@ -396,14 +397,15 @@ delivery:
 
 ### Charts from repositories and registries
 
-**A Helm root installs a public chart of a chart repository or an OCI registry, at an exact version, as `helm install`
-would fetch it** ([ENG-429](https://linear.app/arikkfir/issue/ENG-429))
+**A Helm root installs a public chart of a chart repository or an OCI registry, at an exact version or the newest in a
+range, as `helm install` would fetch it** ([ENG-429](https://linear.app/arikkfir/issue/ENG-429),
+[ENG-457](https://linear.app/arikkfir/issue/ENG-457))
 
 ```mermaid
 flowchart LR
   F["The root names chart,<br/>repository, version"] --> S{"Where?"}
-  S -- "repository: https://" --> I["index.yaml: the version's<br/>archive and its digest"] --> A["Downloads the archive,<br/>checks its digest"]
-  S -- "chart: oci://" --> O["Pulls the version's tag,<br/>anonymously"]
+  S -- "repository: https://" --> I["index.yaml: the version,<br/>or the newest in its range,<br/>its archive and its digest"] --> A["Downloads the archive,<br/>checks its digest"]
+  S -- "chart: oci://" --> O["Pulls the version's tag,<br/>or the newest in its range,<br/>anonymously"]
   A --> V["Checks it holds that chart<br/>at that version"]
   O --> V
   V --> L["Logs the address and digest,<br/>then installs as any Helm root"]
@@ -420,18 +422,26 @@ flowchart LR
   are `https://`, with no credentials: the file's check refuses a plain `http://` address, and so does the pod. A chart's
   templates run with the environment's identity, and over plain HTTP anyone on the way could change the chart Helm
   installs. The pod signs in to no registry and reads no Docker credentials, so a private chart can't be fetched.
-- **The exact version, never a range.** `version` is SemVer, with the leading `v` some charts' versions have; none of
-  the three keys takes variables, so a commit installs the same chart in every environment.
+- **An exact version or a range.** `version` takes what `helm install --version` takes. An exact version is SemVer,
+  with the leading `v` some charts' versions have. A range is a constraint as Helm reads one, such as `^1.2`, `~1.2.3`,
+  `1.2.x` or `>=1.2.0 <2.0.0`. For a range, the pod installs the newest version the range admits, and Helm's own code
+  picks it. None of the three keys takes variables. So a commit names the same chart in every environment, though a
+  range can admit a newer version tomorrow ([a version range](#a-version-range)). A chart of the commit (`path`) takes
+  no version.
+- **A range admits prereleases only when it names one.** This is Helm's rule. `>=0.0.0-0 <0.0.0` admits
+  `0.0.0-main.1860.gee5666a`, because it names the prerelease `0.0.0-0`. `>=0.0.0` admits no prerelease, so it skips
+  `0.0.0-main.1860.gee5666a`.
 - **Within the job pods' egress.** The pod reaches the internet, but not the address ranges the chart's
   `jobs.egress.except` holds: a repository on the installation's own network is out of reach. An index may be 64 MiB
   and an archive 100 MiB at most, and each request ends after two minutes.
 - **What was fetched is logged and recorded.** The pod's log names it, `Fetched chart proxy 4.2.0 from
   https://charts.example.com/proxy-4.2.0.tgz, sha256:…`, the archive's digest for a repository's chart and the
-  manifest's for a registry's. The release's chart digest is of the chart's files, as for a chart of the commit, so a
-  version whose content changed at its source is seen by the next delivery, which upgrades, `as its chart proxy 4.2.0
-  changed without a new version`. The controller's look every `driftInterval` fetches no chart: it compares the cluster
-  with the release the last delivery recorded, so such a change waits for the next delivery, of a new commit or Sync
-  now.
+  manifest's for a registry's. For a range, the log first says which version the range gave, `Resolved chart metrics
+  ^1.21 to 1.24.0.`, and the release records that version. The release's chart digest is of the chart's files, as for
+  a chart of the commit, so a version whose content changed at its source is seen by the next delivery, which upgrades,
+  `as its chart proxy 4.2.0 changed without a new version`. The controller's look every `driftInterval` downloads no
+  chart: it compares the cluster with the release the last delivery recorded, so such a change waits for the next
+  delivery, of a new commit or Sync now.
 - **A source that fails** fails the root, which retries as any root does; the deployed release stays as it is.
 - **A chart of the commit with a `Chart.lock`** gets the dependencies its `charts/` directory lacks as `helm dependency
   build` would: each at the version the lock holds, never from Chart.yaml's ranges, from its `https://` repository or
@@ -442,6 +452,45 @@ flowchart LR
   only a person's `helm repo add` gives an address. A chart without a `Chart.lock` holds its dependencies in
   `charts/`, as Helm needs it to, and a chart whose `charts/` holds every dependency installs as it is, whatever its
   lock says, as `helm install` installs it.
+
+### A version range
+
+**A Helm root whose version is a range follows it: Cobranch installs the newest version the range admits, and looks
+again every `driftInterval`** ([ENG-457](https://linear.app/arikkfir/issue/ENG-457))
+
+```mermaid
+flowchart LR
+  T["Every driftInterval"] --> R["The controller reads the source's<br/>versions: index.yaml, or the<br/>registry's tags. No chart."]
+  R --> F{"Did the read fail?"}
+  F -- yes --> W["Logs it. No difference.<br/>The next look reads again."]
+  F -- no --> D{"Does the newest version in<br/>the range differ from the<br/>release's version?"}
+  D -- no --> N["Nothing"]
+  D -- yes --> Q["Queues a delivery of the<br/>environment's commit"]
+  Q --> P["The root's pod resolves the<br/>range again and installs<br/>that version"]
+```
+
+- **The look reads versions only.** Every `driftInterval`, the controller reads the source of each Helm root whose
+  version is a range. For a chart repository it reads `index.yaml`. For a registry it reads the list of tags. It
+  downloads no chart. A root with an exact version, and a chart of the commit, are not read.
+- **A different version is a difference.** The newest version the range admits may differ from the version the
+  release has. Then the release differs, as `release metrics: chart metrics 1.24.0 is the newest in its range, the
+  release has 1.23.1`, and the controller queues a delivery of the environment's commit. Its pod resolves the range
+  again and installs that version. The rule is "differs", not "newer". When a source withdraws the newest version,
+  the next look sees the version before it, and the delivery goes back to it.
+- **The controller reads a source as the pod does.** Every request and every redirect is `https://`. It sends no
+  credentials. The index's size limit and the two-minute limit are the same. The controller also refuses every
+  address in the chart's `jobs.egress.except` ranges. It checks the address it actually connects to, after DNS. So a
+  repository's file can never make the controller call an address on the installation's own network.
+- **A source that fails at the look is no difference.** The controller logs the failure and reads the source again at
+  the next look. It never fails the environment and never queues a delivery for it.
+- **A dry delivery resolves the range the same way.** Its log names the version it would install, and its report says
+  what would change, as `would be upgraded from revision 3, as its chart metrics changed from version 1.23.1 to
+  1.24.0`.
+- **A commit stops it.** A commit that pins an exact version installs that version and stops following the range. To
+  go back to an earlier version, pin that version.
+- **What stays as it was.** A `Chart.lock` still locks the dependencies of a chart of the commit. A version whose
+  content changed at its source is still seen only by the next delivery. A broken newest version fails the root, as a
+  broken exact version does, and the deployed release stays as it is.
 
 ## A delivery's life
 
@@ -761,13 +810,13 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 
 - **`delivery.run`** is a new permission, held by the built-in roles that hold `jobs.run`.
 - **An environment reads as the Console draws it:** its URL, the roots its branch's head renders in the namespace it keeps (`helm deploy/chart`,
-  `kustomize deploy/overlays/preview`, or a Helm root's `chart` with its name, repository and version where it isn't the commit's), and its cluster's secret by name for a viewer who holds `secrets.manage` where the
+  `kustomize deploy/overlays/preview`, or a Helm root's `chart` with its name, repository and version where it isn't the commit's, the version as the file names it, a range included), and its cluster's secret by name for a viewer who holds `secrets.manage` where the
   secret lives, as the list of secrets shows it; others see its ID alone. `/targets` lists `main`'s targets as the file
   declares them, their variables unexpanded, and `/deliveries?kind=deliver&kind=teardown` leaves the resyncs out. A
   delivery carries its commit's subject, which the Console lists it by.
 - **An environment's card** is the same on its page and on its branch's Environment tab: its health and how it stands,
   what its newest delivery says and its URL; its cluster, namespace, renders and when it is torn down; its Helm
-  releases, each with its namespace, chart and version, revision and status, and Notes, which opens the chart's notes,
+  releases, each with its namespace, chart and the version it installed, revision and status, and Notes, which opens the chart's notes,
   for members; its objects with their health, readiness and age; its deliveries of commits and teardowns, each with its commit's subject, and
   Start on a waiting one; and Open, Sync now (a redelivery), or Resume while it is paused, with Pause in its menu. Its
   badge says its state, Synced, Drift, Error or Paused, and its line when a failed delivery is tried again. A render's
@@ -874,6 +923,13 @@ owns.
   a chart's own Secrets are there too, so grant it what those need and no more.
 - **A chart's hooks run** as the environment's identity on every install and upgrade, as with `helm` by hand: whoever
   may push to a delivered branch may already apply objects.
+- **A new version in a range delivers the whole environment.** The delivery it queues runs every root of the
+  environment's commit, not only the Helm root whose range moved. A source that publishes often, such as a chart built
+  on every push, then costs a full delivery each time.
+- **A range reads its source every `driftInterval`,** once for each environment and each root whose version is a range.
+  A large index, read often, costs the controller time and the source requests.
+- **A range installs what its source publishes.** A new version's templates run as the environment's identity without
+  a commit to review. Name a range only for a source you trust as much as the commit.
 
 ## Decisions
 
@@ -906,6 +962,7 @@ owns.
 | Deliveries are their own queue, claimed under a lease, one at a time per environment | The jobs model; an apply is never interleaved with another | Proposed |
 | A Helm root is a Helm release, installed and upgraded by Helm's own library in the root's pod, which reaches the cluster only through the controller's route, as the environment's identity; render-only Helm roots are gone, and those that rendered become releases on their next delivery, taking what they applied | People who know Helm know what a Helm root does: hooks, `NOTES.txt`, `lookup`, `helm list` and `helm history` work; rejected: Helm in the controller (a chart's templates are repository code), a kubeconfig in the pod (the credential beside repository code), and a render-only kind beside releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
 | A Helm root's release is named after its chart's directory by default | Roots that rendered before keep their objects' release name when they become releases | Agreed ([ENG-428](https://linear.app/arikkfir/issue/ENG-428)) |
+| A Helm root's `version` takes a range as Helm reads one, and Cobranch installs the newest version it admits, reading the source again every `driftInterval` and delivering when that version differs from the release's (2026-12-18, chosen by the owner; it reverses "the exact version, never a range" of [ENG-429](https://linear.app/arikkfir/issue/ENG-429)) | A chart published on every push reaches its environments without a commit for each version. Helm's own syntax and code, so a person who knows `helm install --version` knows what it installs. The cost, accepted: a delivery no longer follows from its commit alone | Agreed ([ENG-457](https://linear.app/arikkfir/issue/ENG-457)) |
 | Waves, promotion, charts from repositories and registries, secrets in manifests, cloud identities, several namespaces and diffs come later | Keeps this slice to its issue; charts from repositories and registries are [ENG-429](https://linear.app/arikkfir/issue/ENG-429) | Proposed |
 
 ## Open questions

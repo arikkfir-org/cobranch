@@ -81,6 +81,22 @@ const legacyHelmFile = `delivery:
       helm: {release: extra}
 `
 
+// rangeFile delivers main to production in namespace shop: chart shop of a registry, at the newest version a range
+// of prereleases admits, as release site.
+const rangeFile = `delivery:
+  roots:
+    helm:
+      web:
+        chart: oci://registry.example.com/charts/shop
+        version: ">=0.0.0-0 <0.0.0"
+        release: site
+  environments:
+    production:
+      branches: [main]
+      kubernetes:
+        namespace: shop
+`
+
 // siteNotes is what Helm rendered from chart web's NOTES.txt for release site.
 const siteNotes = "Visit http://site.shop\n"
 
@@ -312,5 +328,34 @@ func TestDeliveryStoreObservesReleases(t *testing.T) {
 		"#3 production main@a queued: " + differences}
 	if got := f.history(t, f.website.ID); !slices.Equal(got, want) {
 		t.Errorf("deliveries = %q, want %q", got, want)
+	}
+}
+
+// TestDeliveryStoreKeepsChartSources keeps the chart a Helm root names, its range as the file writes it, with the
+// root as its claim plans it, then with the release the root's delivery records, which the environment's releases
+// carry, as an observation of it does, for the look at which version the range admits now.
+func TestDeliveryStoreKeepsChartSources(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", rangeFile))
+	d := f.claim(t)
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	want := deliverer.ChartSource{Chart: "oci://registry.example.com/charts/shop", Version: ">=0.0.0-0 <0.0.0"}
+	web := f.hold(t, d.ID)["web"]
+	if web.Release.Source != want {
+		t.Fatalf("held root web's chart = %+v, want %+v", web.Release.Source, want)
+	}
+	installed := web.Release
+	installed.Revision, installed.Status, installed.Chart, installed.ChartVersion = 1, "deployed", "shop", "0.0.0-main.1860.gee5666a"
+	installed.ChartDigest, installed.ValuesDigest = "chart-1", "values-1"
+	if err := f.d.RecordRelease(ctx, web.ID, deliveredEnvironment(d), installed, nil, nil); err != nil {
+		t.Fatalf("RecordRelease() = %v", err)
+	}
+	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || !slices.Equal(releases, []deliverer.Release{installed}) {
+		t.Errorf("Releases() = %+v, %v, want release site with its chart's range", releases, err)
 	}
 }

@@ -2379,7 +2379,7 @@ type RenderChart struct {
 	Name string `json:"name"`
 	// The chart repository's https:// address. Null for a registry's chart, whose address names its registry.
 	Repository *string `json:"repository,omitempty"`
-	// The chart's exact version.
+	// The chart's version as the file names it: an exact version, or a range of versions that Helm resolves to the newest it admits.
 	Version string `json:"version"`
 }
 

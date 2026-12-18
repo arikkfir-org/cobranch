@@ -156,7 +156,8 @@ func releasesOf(ctx context.Context, q *queries.Queries, environmentID uuid.UUID
 	for _, r := range rows {
 		out = append(out, deliverer.Release{Root: r.Root, Name: r.Name, Namespace: r.Namespace, Revision: int(r.Revision), Status: r.Status,
 			Chart: r.Chart, ChartVersion: r.ChartVersion, Notes: r.Notes, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
-			Timeout: time.Duration(r.TimeoutSeconds) * time.Second})
+			Timeout: time.Duration(r.TimeoutSeconds) * time.Second,
+			Source:  deliverer.ChartSource{Chart: r.SourceChart, Repository: r.SourceRepository, Version: r.SourceVersion}})
 	}
 	return out, nil
 }
@@ -179,7 +180,8 @@ func (s *DeliveryStore) RecordRelease(ctx context.Context, rootID uuid.UUID, env
 		if err := q.UpsertEnvironmentRelease(ctx, queries.UpsertEnvironmentReleaseParams{EnvironmentID: env.ID, OrgID: env.OrgID,
 			Namespace: r.Namespace, Name: r.Name, Root: r.Root, Revision: int32(r.Revision), Status: r.Status, Chart: r.Chart, //nolint:gosec // Helm keeps far fewer revisions than 2^31
 			ChartVersion: r.ChartVersion, Notes: r.Notes, ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest,
-			TimeoutSeconds: seconds(r.Timeout), DeliveryID: &deliveryID}); err != nil {
+			TimeoutSeconds: seconds(r.Timeout), DeliveryID: &deliveryID, SourceChart: r.Source.Chart, SourceRepository: r.Source.Repository,
+			SourceVersion: r.Source.Version}); err != nil {
 			return fmt.Errorf("recording environment %s's release %s: %w", env.ID, r, err)
 		}
 		return wrapIf(q.EndDeliveryRoot(ctx, string(deliverer.RootSucceeded), "", rootID), "ending root "+rootID.String())

@@ -87,12 +87,13 @@ UPDATE deliveries SET roots_planned = true WHERE id = @id;
 DELETE FROM delivery_roots WHERE delivery_id = @delivery_id;
 
 -- InsertDeliveryRoot records one root a claim planned; a Helm root with its release, the release's namespace, how
--- long Helm waits for it, and whether the commit dropped it, so that the delivery uninstalls it.
+-- long Helm waits for it, and whether the commit dropped it, so that the delivery uninstalls it, and its chart as the
+-- root names it when it isn't the commit's.
 -- name: InsertDeliveryRoot :exec
 INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, depends_on, release_name, release_namespace, timeout_seconds,
-    dropped)
+    dropped, source_chart, source_repository, source_version)
 VALUES (@id, @delivery_id, @org_id, @name, @kind, @position, @depends_on, sqlc.narg('release_name'), sqlc.narg('release_namespace'),
-    sqlc.narg('timeout_seconds'), @dropped);
+    sqlc.narg('timeout_seconds'), @dropped, @source_chart, @source_repository, @source_version);
 
 -- HoldDeliveryRoots holds a rendering delivery whose roots are planned for a controller until lease_until, once no
 -- controller holds it, and answers what ClaimDelivery does; no row when it no longer renders or a controller holds it.
@@ -119,7 +120,8 @@ WHERE id = @id AND state IN ('rendering', 'applying') AND lease_until = @held_un
 -- a Helm root, its release and what its pod reported of it.
 -- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
-    coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report
+    coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report,
+    source_chart, source_repository, source_version
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position;
 
 -- ReportDeliveryRelease keeps what a Helm root's pod reported of its release, over what it reported before, while the
@@ -138,13 +140,14 @@ SELECT * FROM environment_releases WHERE environment_id = $1 ORDER BY namespace,
 -- UpsertEnvironmentRelease records a release an environment holds as a delivery installed or upgraded it.
 -- name: UpsertEnvironmentRelease :exec
 INSERT INTO environment_releases (environment_id, org_id, namespace, name, root, revision, status, chart, chart_version, notes,
-    chart_digest, values_digest, timeout_seconds, delivery_id)
+    chart_digest, values_digest, timeout_seconds, delivery_id, source_chart, source_repository, source_version)
 VALUES (@environment_id, @org_id, @namespace, @name, @root, @revision, @status, @chart, @chart_version, @notes, @chart_digest,
-    @values_digest, @timeout_seconds, @delivery_id)
+    @values_digest, @timeout_seconds, @delivery_id, @source_chart, @source_repository, @source_version)
 ON CONFLICT (environment_id, namespace, name) DO UPDATE SET root = excluded.root, revision = excluded.revision,
     status = excluded.status, chart = excluded.chart, chart_version = excluded.chart_version, notes = excluded.notes,
     chart_digest = excluded.chart_digest, values_digest = excluded.values_digest, timeout_seconds = excluded.timeout_seconds,
-    delivery_id = excluded.delivery_id;
+    delivery_id = excluded.delivery_id, source_chart = excluded.source_chart, source_repository = excluded.source_repository,
+    source_version = excluded.source_version;
 
 -- DeleteEnvironmentRelease forgets a release an environment no longer holds.
 -- name: DeleteEnvironmentRelease :exec

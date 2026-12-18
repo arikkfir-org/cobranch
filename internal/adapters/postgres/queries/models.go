@@ -261,20 +261,23 @@ type EnvironmentObject struct {
 }
 
 type EnvironmentRelease struct {
-	EnvironmentID  uuid.UUID
-	OrgID          uuid.UUID
-	Namespace      string
-	Name           string
-	Root           string
-	Revision       int32
-	ChartDigest    string
-	ValuesDigest   string
-	TimeoutSeconds int32
-	DeliveryID     *uuid.UUID
-	Status         string
-	Chart          string
-	ChartVersion   string
-	Notes          string
+	EnvironmentID    uuid.UUID
+	OrgID            uuid.UUID
+	Namespace        string
+	Name             string
+	Root             string
+	Revision         int32
+	ChartDigest      string
+	ValuesDigest     string
+	TimeoutSeconds   int32
+	DeliveryID       *uuid.UUID
+	Status           string
+	Chart            string
+	ChartVersion     string
+	Notes            string
+	SourceChart      string
+	SourceRepository string
+	SourceVersion    string
 }
 
 type GitCredential struct {

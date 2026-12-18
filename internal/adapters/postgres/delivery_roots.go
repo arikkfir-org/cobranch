@@ -263,12 +263,14 @@ func targetRoots(plan delivery.Plan) []plannedRoot {
 	return append(roots, plannedRoot{name: deliverer.EveryRoot, dependsOn: helm})
 }
 
-// releaseOf is the release a planned Helm root delivers, nil for a root of another kind.
+// releaseOf is the release a planned Helm root delivers, with its chart as the root names it, nil for a root of another
+// kind.
 func releaseOf(r delivery.PlannedRoot) *deliverer.Release {
 	if r.Kind != delivery.Helm {
 		return nil
 	}
-	return &deliverer.Release{Root: r.Name, Name: r.Release, Namespace: r.ReleaseNamespace, Timeout: r.Timeout}
+	return &deliverer.Release{Root: r.Name, Name: r.Release, Namespace: r.ReleaseNamespace, Timeout: r.Timeout,
+		Source: deliverer.ChartSource{Chart: r.Chart, Repository: r.Repository, Version: r.Version}}
 }
 
 // droppedReleases plans the uninstall of each Helm release environment environmentID holds that no root of roots
@@ -342,7 +344,8 @@ func rootsOf(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]d
 			State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt}
 		if r.Kind == rootKindHelm {
 			root.Helm, root.Dropped = true, r.Dropped
-			root.Release = deliverer.Release{Root: r.Name, Name: derefString(r.ReleaseName), Namespace: derefString(r.ReleaseNamespace)}
+			root.Release = deliverer.Release{Root: r.Name, Name: derefString(r.ReleaseName), Namespace: derefString(r.ReleaseNamespace),
+				Source: deliverer.ChartSource{Chart: r.SourceChart, Repository: r.SourceRepository, Version: r.SourceVersion}}
 			if r.TimeoutSeconds != nil {
 				root.Release.Timeout = time.Duration(*r.TimeoutSeconds) * time.Second
 			}
@@ -404,6 +407,7 @@ func keepRoots(ctx context.Context, q *queries.Queries, d deliverer.Delivery, ro
 		case r.release != nil:
 			timeout := seconds(r.release.Timeout)
 			p.Kind, p.ReleaseName, p.ReleaseNamespace, p.TimeoutSeconds = rootKindHelm, &r.release.Name, &r.release.Namespace, &timeout
+			p.SourceChart, p.SourceRepository, p.SourceVersion = r.release.Source.Chart, r.release.Source.Repository, r.release.Source.Version
 		}
 		if err := q.InsertDeliveryRoot(ctx, p); err != nil {
 			return fmt.Errorf("keeping delivery %s's root %s: %w", d.ID, r.name, err)

@@ -38,7 +38,8 @@ func (s *Service) Schedule(ctx context.Context) (err error) {
 // observe compares one environment with its cluster, its render and its Helm releases, and, when they differ, queues
 // its resync, or a delivery of its revision when a release differs, saying how; it answers whether it did. One in dry
 // mode that matches is recorded so. An environment whose cluster this installation can't open is left as it stands:
-// its next delivery says why.
+// its next delivery says why. A release whose root names a range of chart versions differs too when the range admits
+// another version now (newerCharts).
 func (s *Service) observe(ctx context.Context, o Observation) (bool, error) {
 	target, why, err := s.open(ctx, o.Environment)
 	if err != nil || why != "" {
@@ -52,6 +53,7 @@ func (s *Service) observe(ctx context.Context, o Observation) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("comparing environment %s with its cluster: %w", o.Environment.ID, err)
 	}
+	releaseDifferences = append(releaseDifferences, s.newerCharts(ctx, o)...)
 	differences = append(differences, releaseDifferences...)
 	if len(differences) == 0 {
 		if !o.DryRun {

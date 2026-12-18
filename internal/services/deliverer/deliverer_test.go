@@ -89,6 +89,9 @@ type world struct {
 	// The Helm releases each environment holds, by its ID, and how the cluster differs from each, by its name.
 	releases           map[uuid.UUID][]deliverer.Release
 	releaseDifferences map[string][]string
+	// The charts': the newest version each chart's range admits, by its chart, and what reading one fails with.
+	newestCharts map[string]string
+	chartsErr    error
 
 	// mu guards events, which the controller's lease keeper adds to while a pass works.
 	mu sync.Mutex
@@ -502,6 +505,14 @@ func (t target) API() (*url.URL, http.RoundTripper) {
 	return &url.URL{Scheme: "https", Host: "cluster.example"}, http.DefaultTransport
 }
 
+// chartSources is the world's deliverer.Charts.
+type chartSources struct{ *world }
+
+func (c chartSources) Newest(_ context.Context, source deliverer.ChartSource) (string, error) {
+	c.log("read the versions of %s in range %s", source.Chart, source.Version)
+	return c.newestCharts[source.Chart], c.chartsErr
+}
+
 // clusters is the world's deliverer.Clusters: each kubeconfig opens the world's target.
 type clusters struct{ *world }
 
@@ -543,7 +554,7 @@ var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, Timeou
 // noCluster, only w's listed ones, and which delivers into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
 	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Own: ownCluster{world: w, onlyListed: noCluster},
-		Clusters: clusters{w}, Secrets: vault{w}, Archive: archive{w}}, s)
+		Clusters: clusters{w}, Secrets: vault{w}, Archive: archive{w}, Charts: chartSources{w}}, s)
 	svc.SetClock(func() time.Time { return now })
 	return svc
 }
