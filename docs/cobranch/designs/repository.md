@@ -142,9 +142,9 @@ reruns](https://github.com/arikkfir-org/octomaton#pipeline-settings)). No task r
 sidecars running, and `publish`'s privileged Docker daemon would hold its 2 CPUs and 3Gi on a node until the run is
 pruned.
 
-**Pipeline preview publishes the images of every pull request’s head commit, for its preview**
+**Pipeline preview publishes the images of every pull request’s head commit**
 
-![Pipeline preview publishes the images of every pull request’s head commit, for its preview](repository/preview.svg)
+![Pipeline preview publishes the images of every pull request’s head commit](repository/preview.svg)
 
 Any branch may run as `ci-cobranch-preview`, which writes `cobranch-previews` alone, never `main`’s or the versions’
 repository. The repository is `kfirs/infra`’s ([Artifact Registry](https://cobranch.app/kfirs/infra/blob/main/docs/terraform/gcp.md#user-content-artifact-registry)); the
@@ -230,8 +230,9 @@ A missing check blocks the merge queue and never merges unchecked; the admin byp
 - A missing, unreadable or corrupt archive leaves its cache cold, never the run failed; a save that fails keeps the last
   one, and without a push to `main` it expires after 14 days.
 - Pipeline `preview` runs any branch's pull request as `ci-cobranch-preview`, which may write only repository
-  `cobranch-previews`: what it pushes runs only in that pull request's preview, never in an installation that follows
-  `main` or a version, and never in Fin's previews.
+  `cobranch-previews`. Nothing runs what it pushes since the previews were retired on 2026-12-18. Before that, it ran
+  only in that pull request's preview, never in an installation that follows `main` or a version, and never in Fin's
+  previews.
 - Task `chart`'s Docker daemon runs privileged, which `ci-cobranch` admits; it listens only on a socket its steps share,
   and its run holds no token either.
 - Without CI tenant `ci-cobranch`, Octomaton refuses every pipeline on the repository, and its pull requests can't pass
