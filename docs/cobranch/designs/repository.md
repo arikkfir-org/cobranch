@@ -236,7 +236,7 @@ A missing check blocks the merge queue and never merges unchecked; the admin byp
 - Task `chart`'s Docker daemon runs privileged, which `ci-cobranch` admits; it listens only on a socket its steps share,
   and its run holds no token either.
 - Without CI tenant `ci-cobranch`, Octomaton refuses every pipeline on the repository, and its pull requests can't pass
-  the required checks; without infra's docs grants, check `Docs` and `docs-publish` fail for want of their roles.
+  the required checks; without the docs grants of `kfirs/infra`'s root `gcp`, check `Docs` and `docs-publish` fail for want of their roles.
 - A missing check blocks the merge queue and never merges unchecked; the admin bypass remains the owner's.
 - Anyone with write access can push a `v*` tag, which releases, but only a commit of `main`: `tag` refuses any other,
   and `ci-cobranch-release` refuses any ref but `main` and `v*`.

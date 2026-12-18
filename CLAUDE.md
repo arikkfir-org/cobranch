@@ -9,7 +9,7 @@
   their own installation, and cobranch.app, our own installation of it, sold as a paid self-serve service like
   github.com or gitlab.com. Nothing of the product assumes cobranch.app, as nothing assumes the hub; running
   cobranch.app is work of its own.
-- Cobranch is not the Kfirs hub. The hub (`infra`, `delivery`, `octomaton`, `tooling`) is one installation assembled by
+- Cobranch is not the Kfirs hub. The hub (`kfirs/infra`, `octomaton`, `tooling`) is one installation assembled by
   hand from GKE, Argo CD, Tekton, Keycloak and Octomaton: Cobranch's precursor, and later its first installation.
   Describe Cobranch as the product; name the hub only as context or as a migration target. Nothing of the product (its
   code, chart, defaults, examples or docs about installing it) assumes the hub, Google Cloud or any other cloud. Only
