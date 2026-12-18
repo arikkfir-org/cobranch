@@ -110,15 +110,8 @@ func TestRepositoryIconsNotify(t *testing.T) {
 	}
 	for _, step := range steps {
 		exec(ctx, t, f.pool, step.sql, step.args...)
-		select {
-		case <-acme:
-			if !step.wantWake {
-				t.Errorf("%s woke Acme's watcher", step.name)
-			}
-		case <-time.After(500 * time.Millisecond):
-			if step.wantWake {
-				t.Errorf("%s didn't wake Acme's watcher", step.name)
-			}
+		if woken := wokenWithin(acme, step.wantWake); woken != step.wantWake {
+			t.Errorf("%s woke Acme's watcher: %v, want %v", step.name, woken, step.wantWake)
 		}
 	}
 }
