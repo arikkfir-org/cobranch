@@ -84,7 +84,8 @@ async function draw(files, kept) {
   const branch = "/orgs/acme/repos/web/branches/x";
   const at = { blob: (sha, path) => "/acme/web/blob/" + sha + "/" + path };
   const [parts] = await diffView(branch + "/diff", at, null, { chat: branch + "/chat" }, kept ? branch + "/viewed" : null, null, null);
-  const shown = parts.children;
+  // The Files card and the cards share a body (diff-body), which places them beside each other where there is room.
+  const shown = parts.children.flatMap((c) => c.className === "diff-body" ? c.children : [c]);
   const stats = shown.find((c) => c.className === "diff-stats");
   const cards = shown.find((c) => c.className.split(" ").includes("diff-cards"));
   const list = shown.find((c) => c.className.includes("diff-files"));

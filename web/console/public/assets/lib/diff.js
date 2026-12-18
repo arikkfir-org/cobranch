@@ -124,7 +124,9 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
     progress ? progress.count : null, h("span", { class: "spacer" }), progress ? progress.box : null,
     d.files.length || whitespace.ignored ? whitespaceBox(whitespace) : null, d.files.length ? switcher : null);
   draw();
-  return [stats, unread, unmarked, problem, progress ? progress.note : null, list, d.files.length ? cards : null,
+  // With room, the Files card sits left of the cards and scrolls on its own (diff.css); without, it stands above them.
+  const body = list ? h("div", { class: "diff-body" }, list, cards) : d.files.length ? cards : null;
+  return [stats, unread, unmarked, problem, progress ? progress.note : null, body,
     d.filesLeftOut ? h("p", { class: "diff-left-out" }, plural(d.filesLeftOut, "more file") + " changed past the 3,000 a diff shows.") : null];
 }
 
@@ -221,7 +223,7 @@ function filesCard(d, cards, marks) {
     if (card) card.scrollIntoView({ block: "start" });
   };
   const rows = d.files.map((f, i) => {
-    const link = h("a", { class: "diff-files-path", href: "#file-" + (i + 1), title: pathOf(f), onclick: down(i) }, pathOf(f));
+    const link = h("a", { class: "diff-files-path", href: "#file-" + (i + 1), title: pathOf(f), onclick: down(i) }, h("bdi", {}, pathOf(f)));
     const check = h("span", { class: "diff-files-viewed", role: "img", "aria-label": "Viewed", title: "Viewed", hidden: true }, icon("check"));
     const paint = () => {
       const on = !!marks && marks.has(f);
@@ -245,21 +247,28 @@ function filesCard(d, cards, marks) {
 // filesHeader is the header of the Files card: a chevron and the card's title, which say whether card shows its list. A
 // click anywhere on it collapses card to it, or expands card again, and keeps which in this browser. Its button lets the
 // keyboard do the same.
+// Beside the cards, the header shows the title and a side button instead (diff.css): Collapse files, which narrows card
+// to a strip that holds Expand files alone. Both buttons flip the same choice.
 function filesHeader(card) {
   const choice = keptChoice(filesFoldKey, "collapsed", "expanded");
   const toggle = h("button", { class: "diff-files-toggle", type: "button", "aria-controls": "diff-files-list" });
+  const side = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm diff-files-side", type: "button", "aria-controls": "diff-files-list" });
   const paint = () => {
     const folded = choice.on();
     card.classList.toggle("diff-files-folded", folded);
     toggle.setAttribute("aria-expanded", String(!folded));
     toggle.replaceChildren(icon(folded ? "chevron-right" : "chevron-down"), "Files");
+    side.setAttribute("aria-expanded", String(!folded));
+    side.setAttribute("aria-label", folded ? "Expand files" : "Collapse files");
+    side.title = folded ? "Expand files" : "Collapse files";
+    side.replaceChildren(icon(folded ? "panel-left-open" : "panel-left-close"));
   };
   paint();
-  // A click on the button reaches the header too, so the header alone flips it.
+  // A click on either button reaches the header too, so the header alone flips it.
   return h("div", { class: "card-header diff-files-header", onclick: () => {
     choice.set(!choice.on());
     paint();
-  } }, h("h2", { class: "card-title" }, toggle));
+  } }, h("h2", { class: "card-title" }, toggle, h("span", { class: "diff-files-title" }, "Files")), side);
 }
 
 // viewedBox is a file's Viewed checkbox in its card's header, which folds card while the viewer has f marked Viewed in

@@ -64,9 +64,12 @@ async function filesCard() {
   const branch = "/orgs/acme/repos/web/branches/x";
   const at = { blob: (sha, path) => "/acme/web/blob/" + sha + "/" + path };
   const [parts] = await diffView(branch + "/diff", at, null, { chat: branch + "/chat" }, null, null, null);
-  const card = parts.children.find((c) => c.className.split(" ").includes("diff-files"));
+  const body = parts.children.find((c) => c.className === "diff-body");
+  const card = body.children.find((c) => c.className.split(" ").includes("diff-files"));
   const header = card.children[0];
   const toggle = header.children[0].children[0];
+  // side is the button the header shows beside the cards: Collapse files, or Expand files.
+  const side = header.children[1];
   return {
     // state is how the card shows: collapsed or not, what the button tells assistive technology, and its chevron.
     state: () => ({
@@ -74,13 +77,16 @@ async function filesCard() {
       expanded: toggle.getAttribute("aria-expanded"),
       chevron: toggle.children[0].innerHTML.includes("m9 18 6-6-6-6") ? "right" : "down",
       title: toggle.children[1],
+      side: side.getAttribute("aria-label"),
+      sideExpanded: side.getAttribute("aria-expanded"),
+      sideIcon: side.children[0].innerHTML.includes("m14 9 3 3-3 3") ? "open" : "close",
     }),
     click: () => header.dispatch("click"),
   };
 }
 
-const open = { collapsed: false, expanded: "true", chevron: "down", title: "Files" };
-const shut = { collapsed: true, expanded: "false", chevron: "right", title: "Files" };
+const open = { collapsed: false, expanded: "true", chevron: "down", title: "Files", side: "Collapse files", sideExpanded: "true", sideIcon: "close" };
+const shut = { collapsed: true, expanded: "false", chevron: "right", title: "Files", side: "Expand files", sideExpanded: "false", sideIcon: "open" };
 
 test("collapsing Files", async (t) => {
   const cases = [

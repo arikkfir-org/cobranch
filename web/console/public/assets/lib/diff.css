@@ -31,6 +31,27 @@
 .diff-files-path { min-width: 0; overflow: hidden; color: var(--color-fg-link); font: var(--text-code-small); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .diff-files-path:hover { text-decoration: underline; }
 .diff-files-row :is(.diff-added, .diff-removed) { flex: none; font: var(--text-code-small); }
+/* Beside the cards (Branch · Files changed · Files beside), where the diff is wide enough: the Files card is 280 px
+   wide, stays in view and scrolls on its own. Its header shows Collapse files, which narrows it to a 40 px strip with
+   Expand files. Rows drop Copy path and cut a long path at its start. Narrower, it stands above the cards. */
+.diff-body { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-24); }
+.diff-body > * { flex: 1 1 100%; min-width: 0; }
+.diff-files-title, .diff-files-side { display: none; }
+@container (min-width: 1000px) {
+  .diff-body > .diff-files { flex: 0 0 280px; position: sticky; top: 0; max-height: calc(100vh - var(--size-topbar) - 2 * var(--app-content-padding, 0px)); }
+  .diff-body > .diff-files-folded { flex-basis: 40px; }
+  .diff-body > .diff-cards { flex: 1 1 0; }
+  .diff-body > .diff-files > .diff-files-list { overflow-y: auto; }
+  .diff-body .diff-files-header { padding: var(--space-8) var(--space-16); cursor: default; }
+  .diff-body .diff-files-toggle { display: none; }
+  .diff-body .diff-files-title { display: inline; }
+  .diff-body .diff-files-side { display: inline-flex; }
+  .diff-body .diff-files-folded > .diff-files-header { justify-content: center; padding: var(--space-8) var(--space-4); }
+  .diff-body .diff-files-folded .card-title { display: none; }
+  .diff-body .diff-files-row { gap: var(--space-8); min-height: 32px; padding: var(--space-2) var(--space-12); }
+  .diff-body .diff-files-row > .icon-btn { display: none; }
+  .diff-body .diff-files-path { direction: rtl; text-align: left; }
+}
 .diff-files-binary { flex: none; color: var(--color-fg-muted); font: var(--text-caption); }
 .diff-files-path-viewed { color: var(--color-fg-muted); }
 .diff-files-viewed { display: inline-flex; flex: none; color: var(--color-fg-muted); }
