@@ -241,6 +241,9 @@ a client’s stale push is refused; nothing changed, so asking again is safe.
   fast-forward, which writes nothing. Where `main` requires linear history only a fast-forward is offered, and a Ready
   branch can always fast-forward, since `main`'s tip is in it. A branch merged past its requirements that is behind
   `main` takes a merge commit; with linear history required it can't be merged until it is brought up to date.
+- **Into a repository with no `main` yet,** such as one whose imported history was pushed to a branch, either method
+  creates `main` at the branch's head. Nothing is written, so every commit keeps the SHA it had before, which a mirror
+  of the history needs. The push that creates `main` records the merge as any other does, and the branch turns Merged.
 - **The Git server builds it** on an [internal call](architecture.md#components) from the REST or GraphQL server, which
   sends on the requester's own token: the Git server checks `repo.merge` itself, and `repo.bypass` for a merge past
   `main`'s requirements, and merges only for that requester. It builds the merge in a throwaway repository of one

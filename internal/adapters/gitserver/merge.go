@@ -193,7 +193,9 @@ func (s *Server) recordMerge(ctx context.Context, push git.Push) error {
 }
 
 // mergeTips returns the commit req's base is at in the repository at dir, once its branch proves to be at req's head:
-// code.ErrBranchMoved when it isn't, or the branch or its base is gone.
+// code.ErrBranchMoved when it isn't, or the branch is gone. A repository with no main yet, whose branches were pushed
+// before any main, returns git.ZeroSHA: the merge creates main. Cobranch never deletes main, so a missing main is
+// always one that never was.
 func (s *Server) mergeTips(ctx context.Context, dir string, req code.MergeRequest) (string, error) {
 	listing, err := s.read(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
 	if err != nil {
@@ -206,15 +208,23 @@ func (s *Server) mergeTips(ctx context.Context, dir string, req code.MergeReques
 		}
 	}
 	base, head := tips["refs/heads/"+req.Base], tips["refs/heads/"+req.Branch]
-	if base == "" || head != req.Head {
+	switch {
+	case head != req.Head:
 		return "", code.ErrBranchMoved
+	case base == "":
+		return git.ZeroSHA, nil
 	}
 	return base, nil
 }
 
 // mergeCommit returns the commit req's merge moves its base to, from base: for a fast-forward, the head, once base
-// proves to be in it; otherwise a new merge commit of the two, authored and committed by req's principal now.
+// proves to be in it; otherwise a new merge commit of the two, authored and committed by req's principal now. A base
+// that doesn't exist yet (git.ZeroSHA) starts at the head, whatever the method: there is nothing to merge the head
+// with, and the branch's commits keep their SHAs.
 func (s *Server) mergeCommit(ctx context.Context, dir string, req code.MergeRequest, base string) (string, error) {
+	if base == git.ZeroSHA {
+		return req.Head, nil
+	}
 	merged, err := s.isAncestor(ctx, dir, req.Head, base)
 	switch {
 	case err != nil:
@@ -296,7 +306,11 @@ func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repositor
 	}
 	var pack *git.Pack
 	if len(commits) > 0 {
-		if pack, err = s.mergePack(ctx, dir, repo.ID, commit, base, req.Head); err != nil {
+		parents := []string{req.Head}
+		if base != git.ZeroSHA {
+			parents = append(parents, base)
+		}
+		if pack, err = s.mergePack(ctx, dir, repo.ID, commit, parents...); err != nil {
 			return git.Push{}, err
 		}
 	}
