@@ -23,10 +23,11 @@ import (
 )
 
 var (
-	configMaps  = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
-	namespaces  = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
-	deployments = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
-	crds        = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+	configMaps   = schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}
+	namespaces   = schema.GroupVersionResource{Version: "v1", Resource: "namespaces"}
+	deployments  = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
+	crds         = schema.GroupVersionResource{Group: "apiextensions.k8s.io", Version: "v1", Resource: "customresourcedefinitions"}
+	clusterRoles = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterroles"}
 )
 
 // assetsEnv names the variable that holds the directory with the etcd and kube-apiserver binaries the tests start a
@@ -413,10 +414,14 @@ func TestDrift(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	ctx := context.Background()
+	// The API server is every test's, so the cluster-scoped object takes a name of this test's own.
+	clusterRoleName := "reader-" + f.env.Namespace
 	rendered := func() []*unstructured.Unstructured {
 		return render(t,
 			"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  mode: first",
 			"apiVersion: v1\nkind: Secret\nmetadata:\n  name: b\nstringData:\n  token: s",
+			"apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: "+clusterRoleName+"\nrules:\n"+
+				"  - {apiGroups: [\"\"], resources: [configmaps], verbs: [get]}",
 			"apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  selector:\n    matchLabels: {app: web}\n"+
 				"  template:\n    metadata:\n      labels: {app: web}\n    spec:\n      containers:\n        - {name: web, image: example.com/web:1}")
 	}
@@ -430,11 +435,17 @@ func TestDrift(t *testing.T) {
 	}{
 		{name: "as applied, the cluster's own defaults included"},
 		{name: "a field someone else took", change: func() { f.takeMode(t, "a") }, want: []string{"ConfigMap/a in namespace " + f.env.Namespace + " differs"}},
-		{name: "an object deleted too", change: func() {
+		{name: "a namespaced object deleted too", change: func() {
 			if err := f.dyn.Resource(deployments).Namespace(f.env.Namespace).Delete(ctx, "web", metav1.DeleteOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}, want: []string{"ConfigMap/a in namespace " + f.env.Namespace + " differs", "Deployment/web in namespace " + f.env.Namespace + " is missing"}},
+		{name: "a cluster-scoped object deleted too", change: func() {
+			if err := f.dyn.Resource(clusterRoles).Delete(ctx, clusterRoleName, metav1.DeleteOptions{}); err != nil {
+				t.Fatal(err)
+			}
+		}, want: []string{"ConfigMap/a in namespace " + f.env.Namespace + " differs", "ClusterRole/" + clusterRoleName + " is missing",
+			"Deployment/web in namespace " + f.env.Namespace + " is missing"}},
 	}
 	// The steps share the namespace and build on each other, so they run in order.
 	for _, step := range steps {
