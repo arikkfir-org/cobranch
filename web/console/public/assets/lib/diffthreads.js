@@ -4,7 +4,7 @@
 // outdated included.
 
 import { api, apiPage } from "./api.js";
-import { messageBody } from "./chat.js";
+import { messageBody, watchThreads } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { ago, whenExactly } from "./format.js";
@@ -24,30 +24,56 @@ const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
 // them) and answers what draws them: under(anchor) is the views of those on the line anchor names, each drawn once and
 // kept, so that a view moves with its line when the diff's layout changes; countAt(sha, path) is how many are on the
 // lines of the file at path in the commit sha names.
+// It also tallies the threads on each file (Badge/Threads): tally(paths) is how many on the files at paths are open at
+// the branch's head or on a removed line at its base, and how many are resolved, at any commit. A thread resolved or
+// reopened, under its line or in the conversation pane, changes the tally, and listen(key, fn) calls fn after each
+// such change. key names what fn paints, so the same part drawn again replaces its fn rather than adding one.
 export async function lineThreads(c) {
-  const byLine = new Map();
+  const byLine = new Map(), files = new Map(), listeners = new Map();
   let page = await apiPage(c.chat + "?limit=100");
   for (let n = 1; ; n++) {
     for (const t of page.data.threads || []) {
-      if (!t.anchor || t.resolvedAt || t.outdated) continue;
+      // An open thread whose lines changed since shows nowhere in the diff, so it counts nowhere either.
+      if (!t.anchor || (t.outdated && !t.resolvedAt)) continue;
+      files.set(t.id, { path: t.anchor.path, open: !t.resolvedAt });
+      if (t.resolvedAt) continue;
       const key = lineKey(t.anchor);
       byLine.set(key, [...(byLine.get(key) || []), t]);
     }
     if (!page.next || n === pages) break;
     page = await apiPage(page.next);
   }
+  // changed takes thread t as it is now. A thread the tally doesn't hold yet joins it, and one reopened once its
+  // lines changed leaves it: such a thread counts nowhere, as at the start.
+  const changed = (t) => {
+    if (!t.anchor) return;
+    const file = files.get(t.id), open = !t.resolvedAt;
+    if (open && t.outdated) {
+      if (!file) return;
+      files.delete(t.id);
+    } else if (!file) files.set(t.id, { path: t.anchor.path, open });
+    else if (file.open !== open) file.open = open;
+    else return;
+    listeners.forEach((fn) => fn());
+  };
+  watchThreads(c.chat, changed);
   const views = new Map();
   const view = (t) => {
-    if (!views.has(t.id)) views.set(t.id, threadView(t, c));
+    if (!views.has(t.id)) views.set(t.id, threadView(t, c, changed));
     return views.get(t.id);
   };
   const countAt = (sha, path) => [...byLine].reduce((n, [key, threads]) => key.startsWith(sha + "\n" + path + "\n") ? n + threads.length : n, 0);
-  return { under: (anchor) => (byLine.get(lineKey(anchor)) || []).map(view), countAt };
+  const tally = (paths) => {
+    const counts = { open: 0, resolved: 0 };
+    for (const file of files.values()) if (paths.includes(file.path)) counts[file.open ? "open" : "resolved"]++;
+    return counts;
+  };
+  return { under: (anchor) => (byLine.get(lineKey(anchor)) || []).map(view), countAt, tally, listen: (key, fn) => listeners.set(key, fn) };
 }
 
 // threadView is thread t of conversation c under its line: its messages and actions in a Comment, or, once resolved
-// here, a row that says so, with Reopen.
-function threadView(t, c) {
+// here, a row that says so, with Reopen. It tells changed of each new state of the thread.
+function threadView(t, c, changed) {
   const el = h("div", { class: "diff-thread", "data-thread": t.id });
   const target = c.chat + "/threads/" + t.id;
   const error = h("p", { class: "alert", hidden: true });
@@ -57,6 +83,7 @@ function threadView(t, c) {
   const may = () => c.moderate || (c.post && t.startedBy && me && t.startedBy.id === me.id);
   const setThread = (next) => {
     t = { ...next, messages: next.messages || t.messages };
+    changed(t);
     draw();
   };
   const toggle = (e) => {

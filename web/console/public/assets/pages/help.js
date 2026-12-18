@@ -70,10 +70,12 @@ function iconButtons() {
 
 function statusBadges() {
   const set = (name, table) => [name, h("div", { class: "specimens-row" }, Object.values(table).map((s) => badge(s)))];
-  return section("Status badges", "Status is always icon + word + colour, never colour alone. Merged is solid ink: the branch is done and no longer asks for attention. Badge/Quiet is the same word with a dot instead of a pill, for lists and rows where a pill would shout.",
-    [["Badge/Branch status, Badge/Annotation, Badge/Review", ".badge .tone-*"], ["Badge/Quiet", ".badge-quiet .tone-*"]],
+  return section("Status badges", "Status is always icon + word + colour, never colour alone. Merged is solid ink: the branch is done and no longer asks for attention. Badge/Quiet is the same word with a dot instead of a pill, for lists and rows where a pill would shout. Badge/Threads counts a diff file's review threads, open / resolved: amber while any is open.",
+    [["Badge/Branch status, Badge/Annotation, Badge/Review", ".badge .tone-*"], ["Badge/Quiet", ".badge-quiet .tone-*"], ["Badge/Threads", ".badge-threads .tone-warning .tone-neutral"]],
     grid(["Set", "Statuses"], [set("Badge/Branch status", branchStatuses), set("Badge/Annotation", annotationStatuses), set("Badge/Review", reviewStates),
-      ["Badge/Quiet", h("div", { class: "specimens-row" }, tones.map((t) => badge({ tone: t, word: toneName(t) }, "badge-quiet")))]]));
+      ["Badge/Quiet", h("div", { class: "specimens-row" }, tones.map((t) => badge({ tone: t, word: toneName(t) }, "badge-quiet")))],
+      ["Badge/Threads", h("div", { class: "specimens-row" }, [["warning", "2 / 1", "2 open threads, 1 resolved thread"], ["neutral", "0 / 3", "0 open threads, 3 resolved threads"]]
+        .map(([tone, counts, words]) => h("span", { class: "badge-threads tone-" + tone, role: "img", "aria-label": words, title: words }, icon("message-square"), h("span", {}, counts))))]]));
 }
 
 function tags() {
