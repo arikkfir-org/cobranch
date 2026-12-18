@@ -83,6 +83,7 @@ globalThis.fetch = (url, options = {}) => {
 };
 const { diffView } = await import("../public/assets/lib/diff.js");
 const { lineThreads } = await import("../public/assets/lib/diffthreads.js");
+const { threadDrawn } = await import("../public/assets/lib/chat.js");
 
 test("counting a file's threads", async (t) => {
   const cases = [
@@ -117,7 +118,7 @@ test("counting again as a thread resolves", async () => {
   threads = [thread("t1", "h1", "a.go"), thread("t2", "h1", "a.go", resolved)];
   const tallied = await lineThreads({ chat: "/orgs/acme/repos/web/branches/x/chat", post: true, moderate: true });
   let calls = 0;
-  tallied.listen(() => calls++);
+  tallied.listen("files\na.go", () => calls++);
   assert.deepEqual(tallied.tally(["a.go"]), { open: 1, resolved: 1 });
   const [view] = tallied.under(threads[0].anchor);
   const resolve = find(view, (el) => el.tagName === "button" && [el.children].flat(Infinity).includes("Resolve"));
@@ -125,4 +126,27 @@ test("counting again as a thread resolves", async () => {
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(tallied.tally(["a.go"]), { open: 0, resolved: 2 });
   assert.equal(calls, 1);
+});
+
+test("following the conversation pane", async (t) => {
+  const chat = "/orgs/acme/repos/web/branches/x/chat";
+  const cases = [
+    { name: "resolved in the pane", change: (ts) => ({ ...ts[0], resolvedAt: "2026-12-18T10:00:00Z" }), want: { open: 0, resolved: 2 }, calls: 1 },
+    { name: "reopened in the pane", change: (ts) => ({ ...ts[1], resolvedAt: null }), want: { open: 2, resolved: 0 }, calls: 1 },
+    { name: "reopened once its lines changed", change: (ts) => ({ ...ts[1], resolvedAt: null, outdated: true }), want: { open: 1, resolved: 0 }, calls: 1 },
+    { name: "drawn as it was", change: (ts) => ts[0], want: { open: 1, resolved: 1 }, calls: 0 },
+    { name: "a thread of another conversation", change: (ts) => ({ ...ts[0], resolvedAt: "2026-12-18T10:00:00Z" }), other: true, want: { open: 1, resolved: 1 }, calls: 0 },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      threads = [thread("t1", "h1", "a.go"), thread("t2", "h1", "a.go", resolved)];
+      const tallied = await lineThreads({ chat, post: true, moderate: true });
+      let calls = 0;
+      // A part drawn again replaces its listener: the first one here is never called.
+      tallied.listen("card\na.go", () => { throw new Error("a replaced listener ran"); });
+      tallied.listen("card\na.go", () => calls++);
+      threadDrawn(c.other ? chat + "-other" : chat, c.change(threads));
+      assert.deepEqual({ tally: tallied.tally(["a.go"]), calls }, { tally: c.want, calls: c.calls });
+    });
+  }
 });

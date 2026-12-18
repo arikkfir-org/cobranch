@@ -4,7 +4,7 @@
 // outdated included.
 
 import { api, apiPage } from "./api.js";
-import { messageBody } from "./chat.js";
+import { messageBody, watchThreads } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
 import { ago, whenExactly } from "./format.js";
@@ -24,11 +24,12 @@ const lineKey = (a) => a.sha + "\n" + a.path + "\n" + a.endLine;
 // them) and answers what draws them: under(anchor) is the views of those on the line anchor names, each drawn once and
 // kept, so that a view moves with its line when the diff's layout changes; countAt(sha, path) is how many are on the
 // lines of the file at path in the commit sha names.
-// It also tallies the threads on each file (Badge/Threads): tally(paths) is how many on the files at paths are open
-// and show under their lines, and how many are resolved, at any commit. A thread resolved or reopened here changes
-// the tally, and listen(fn) calls fn after each such change.
+// It also tallies the threads on each file (Badge/Threads): tally(paths) is how many on the files at paths are open at
+// the branch's head or on a removed line at its base, and how many are resolved, at any commit. A thread resolved or
+// reopened, under its line or in the conversation pane, changes the tally, and listen(key, fn) calls fn after each
+// such change. key names what fn paints, so the same part drawn again replaces its fn rather than adding one.
 export async function lineThreads(c) {
-  const byLine = new Map(), files = new Map(), listeners = [];
+  const byLine = new Map(), files = new Map(), listeners = new Map();
   let page = await apiPage(c.chat + "?limit=100");
   for (let n = 1; ; n++) {
     for (const t of page.data.threads || []) {
@@ -42,12 +43,17 @@ export async function lineThreads(c) {
     if (!page.next || n === pages) break;
     page = await apiPage(page.next);
   }
+  // changed takes thread t as it is now. A thread reopened once its lines changed counts nowhere, as at the start.
   const changed = (t) => {
     const file = files.get(t.id);
-    if (!file || file.open === !t.resolvedAt) return;
-    file.open = !t.resolvedAt;
+    if (!file) return;
+    const open = !t.resolvedAt;
+    if (open && t.outdated) files.delete(t.id);
+    else if (file.open !== open) file.open = open;
+    else return;
     listeners.forEach((fn) => fn());
   };
+  watchThreads(c.chat, changed);
   const views = new Map();
   const view = (t) => {
     if (!views.has(t.id)) views.set(t.id, threadView(t, c, changed));
@@ -59,7 +65,7 @@ export async function lineThreads(c) {
     for (const file of files.values()) if (paths.includes(file.path)) counts[file.open ? "open" : "resolved"]++;
     return counts;
   };
-  return { under: (anchor) => (byLine.get(lineKey(anchor)) || []).map(view), countAt, tally, listen: (fn) => listeners.push(fn) };
+  return { under: (anchor) => (byLine.get(lineKey(anchor)) || []).map(view), countAt, tally, listen: (key, fn) => listeners.set(key, fn) };
 }
 
 // threadView is thread t of conversation c under its line: its messages and actions in a Comment, or, once resolved

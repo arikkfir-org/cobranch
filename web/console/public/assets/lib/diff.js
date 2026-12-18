@@ -232,7 +232,7 @@ function filesCard(d, cards, marks, threads) {
       row.classList.toggle("diff-files-row-viewed", on);
     };
     const row = h("li", { class: "diff-files-row" }, icon("file-code"), link, copyPath(f), h("span", { class: "spacer" }),
-      threads ? threadsBadge(f, threads) : null, f.binary ? h("span", { class: "diff-files-binary" }, "binary") : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
+      threads ? threadsBadge(f, threads, "files") : null, f.binary ? h("span", { class: "diff-files-binary" }, "binary") : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
       check);
     paint();
     return { paint, el: row };
@@ -281,8 +281,9 @@ function filesHeader(card) {
 
 // threadsBadge counts the review threads on file f (Badge/Threads): open / resolved, after a speech bubble. It is
 // amber while any is open, grey once all are resolved, and hidden while f holds none. It counts again as threads
-// resolve or reopen. A renamed file counts the threads on its old path too.
-function threadsBadge(f, threads) {
+// resolve or reopen. A renamed file counts the threads on its old path too. place names where the badge sits, the
+// Files card or the file's own card, so a badge drawn again in its place takes over from the one before it.
+function threadsBadge(f, threads, place) {
   const paths = f.oldPath ? [f.path, f.oldPath] : [f.path];
   const label = h("span", {});
   const badge = h("span", { role: "img" }, icon("message-square"), label);
@@ -295,7 +296,7 @@ function threadsBadge(f, threads) {
     badge.setAttribute("aria-label", badge.title);
   };
   paint();
-  threads.listen(paint);
+  threads.listen(place + "\n" + f.path, paint);
   return badge;
 }
 
@@ -359,7 +360,7 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
   const header = h("div", { class: "diff-card-header" }, icon("file-code"),
     h("span", { class: "diff-card-path", title: pathOf(f) }, pathOf(f)), copyPath(f),
     f.binary ? null : [h("span", { class: "diff-added" }, "+" + f.additions), h("span", { class: "diff-removed" }, "−" + f.deletions)],
-    threads ? threadsBadge(f, threads) : null, h("span", { class: "spacer" }));
+    threads ? threadsBadge(f, threads, "card") : null, h("span", { class: "spacer" }));
   const notes = [];
   if (f.oldMode && f.mode && f.oldMode !== f.mode) notes.push("Mode " + f.oldMode + " → " + f.mode + ".");
   if (f.binary) notes.push("A binary file: its lines don't show.");

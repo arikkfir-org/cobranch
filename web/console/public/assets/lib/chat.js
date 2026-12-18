@@ -17,6 +17,17 @@ export const lineLabel = (a) => a.path + ":" + a.startLine + (a.endLine > a.star
 // linesAnchor is the anchor of a file's page that marks lines: #L3, or #L3-L5.
 export const linesAnchor = (start, end) => "#L" + start + (end > start ? "-L" + end : "");
 
+// threadWatchers are told of each thread a conversation pane draws as it is now, so that other views of the same
+// threads (Badge/Threads on a diff) follow what the pane, and the updates it reads, change. Each is keyed by the address
+// of the conversation it watches, so a page drawn again replaces its watcher rather than adding one.
+const threadWatchers = new Map();
+
+// watchThreads calls fn with each thread of conversation chat that a pane draws.
+export const watchThreads = (chat, fn) => threadWatchers.set(chat, fn);
+
+// threadDrawn tells the watcher of conversation chat of thread t, as a pane draws it now.
+export const threadDrawn = (chat, t) => threadWatchers.get(chat)?.(t);
+
 // The elements a chat message's HTML keeps, of those the API's sanitizer lets through: messageBody copies these
 // alone, with the few attributes Markdown writes, into the page's own elements, so a message draws as written and
 // runs nothing.
@@ -495,6 +506,7 @@ export async function conversation(s, signal) {
       v.foot.replaceWith(after);
       v.foot = after;
     }
+    threadDrawn(chat, t);
     (t.messages || []).forEach((m) => message(v, m));
     if (location.hash === "#thread-" + t.id) v.open = true;
     fold(v);
