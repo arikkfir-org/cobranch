@@ -18,6 +18,7 @@ import (
 	"cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/adapters/gitinternal"
 	"cobranch.dev/internal/adapters/gitserver"
+	"cobranch.dev/internal/adapters/markdown"
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/adapters/pushworker"
 	"cobranch.dev/internal/adapters/server"
@@ -36,6 +37,10 @@ import (
 
 // autoMergeSweep is how often the Git server looks for queued auto-merges without a notification, in case one was lost.
 const autoMergeSweep = time.Minute
+
+// iconSweep is how often the Git server looks for repositories whose icons are due without a push's notification, in
+// case one was lost or a pass left some for the next.
+const iconSweep = 5 * time.Minute
 
 // runGitServer serves Git's smart HTTP protocol, SSH given an address, the internal call and the health endpoints
 // until ctx ends, and makes the merges branches' auto-merges queue. Its pushes' hook runs this binary as git-hook. It turns ready once its stores answer and the schema
@@ -86,6 +91,12 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 	autoMerger, mergeQueuer := code.NewAutoMerger(codeStore, gitServer), code.NewMergeQueuer(codeStore, gitServer)
 	servers = append(servers, func(ctx context.Context) error {
 		gitserver.RunAutoMerges(ctx, autoMerger, mergeQueuer, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
+		return nil
+	})
+	images := markdown.New(nil, nil)
+	icons := code.NewService(codeStore, nil, images, nil).WithIcons(gitServer, images)
+	servers = append(servers, func(ctx context.Context) error {
+		gitserver.RunIcons(ctx, icons, postgres.ListenPushes(ctx, pool), iconSweep)
 		return nil
 	})
 	if cfg.SSHAddr != "" {

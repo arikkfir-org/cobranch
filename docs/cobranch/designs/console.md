@@ -149,7 +149,7 @@ own paths are the organization slugs no organization may take. A visitor, signed
 
 The shell names no page: a new page that exports `nav` takes its place in the sidebar, or a tab of the page it is
 `under`, and one that exports `subject` gives the pane its conversation. Below 1100px the pane opens over the content;
-at a phone’s width the sidebar goes off-canvas. Wider, the viewer may fold the sidebar to its rail of icons, and the browser keeps that in `cobranch.sidebar`. A section's `nav.workingTone` names the tone of its Working dot on the rail (Agents' is `ai`; the rest default to `info`). Each repository in the sidebar wears a small badge on its icon: a globe when it is public, a building when internal, a lock when private.
+at a phone’s width the sidebar goes off-canvas. Wider, the viewer may fold the sidebar to its rail of icons, and the browser keeps that in `cobranch.sidebar`. A section's `nav.workingTone` names the tone of its Working dot on the rail (Agents' is `ai`; the rest default to `info`). Each repository in the sidebar wears a small badge on its icon: a globe when it is public, a building when internal, a lock when private. A repository whose README shows an image of its own shows that image in place of the folder glyph ([repository icons](repository-icons.md)).
 
 - **Everything in the shell comes from the page modules.** The sidebar lists the organization's pages whose `nav` places
   them there, in `nav.order`; a page whose `nav` names another page it is `under` is a tab of that page, and Settings draws its tabs from its own directory; `place: "foot"` puts Settings at the sidebar's foot. A page
@@ -322,7 +322,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | Settings · Usage | Repositories and Git data against the limits | `repositories`, `packs`, `organization_limits` |
 | Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `job_runs` |
 | Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries`, `mirrors` (a mirror that drifted or began to fail) |
-| Repositories, and the sidebar's | Repositories, each with its branches, main's status, last push and whether a job run or delivery of its runs (its dot pulses) | `repositories`, `branches`, `annotations`, `pushes`, `grants`, `job_runs`, `deliveries` |
+| Repositories, and the sidebar's | Repositories, each with its branches, main's status, last push and whether a job run or delivery of its runs (its dot pulses), and its icon | `repositories`, `branches`, `annotations`, `pushes`, `grants`, `job_runs`, `deliveries`, `repository_icons` |
 | Agents, an agent's page, Agents · Activity, and the sidebar's agents | Agents, and their tasks | `agents`, `agent_tasks`, `task_spend`, `grants` |
 | Artifacts, and the sidebar's | Artifacts the viewer may list or read | `artifacts`, `grants` |
 | Issues, a repository's Issues, and the sidebar's | The first page of issues the filters match, with the tabs' counts | `issues` (a label renamed touches its issues), `agent_tasks`, `branches`, `branch_issues` |

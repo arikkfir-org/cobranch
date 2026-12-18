@@ -5,7 +5,7 @@ import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { banner } from "../../lib/forms.js";
 import { visibilities, visibilityIcon, visibilityTag, visiting } from "../../lib/organization.js";
-import { base, me } from "../../lib/state.js";
+import { base, config, me } from "../../lib/state.js";
 
 // mainStatuses are how a repository's main stands by the annotations on its head, as its Status and its sidebar dot say it:
 // the word and the tone; one without pipelines has no dot.
@@ -22,16 +22,18 @@ export const nav = { label: "Repositories", order: 20, icon: "folder-git-2", win
   items: ({ org }) => readTagged(reposPath(org)).then(({ data: d, tag }) => ({ whole: true, count: d.repositories.length,
     items: [...d.repositories].sort((a, b) => a.slug.localeCompare(b.slug)).map((r) => repoItem(org, r)), follow: [[reposPath(org), tag]] })) };
 
-// repoItem is repository r as a sub item of the sidebar's Repositories: its visibility as its icon's badge, which its
-// title says in words, and main's status as its dot, which pulses while the repository is working. A working
-// repository whose main has no status shows the dot of a run.
+// repoItem is repository r as a sub item of the sidebar's Repositories: its icon, the image its README shows, or else
+// a folder; its visibility as the icon's badge, which its title says in words; and main's status as its dot, which
+// pulses while the repository is working. A working repository whose main has no status shows the dot of a run.
 export function repoItem(org, r) {
   const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
   const working = !!r.summary?.working;
   const dot = main !== mainStatuses.none ? main.tone : working ? mainStatuses.running.tone : null;
   const labels = [main !== mainStatuses.none ? "main " + main.word.toLowerCase() : "", working ? "a job or delivery running" : ""].filter(Boolean);
   const visibility = visibilities[r.visibility];
-  return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2",
+  const image = r.summary?.icon ? config.restURL + "/v1/orgs/" + org.slug + "/repos/" + r.slug + "/raw?" +
+    new URLSearchParams({ ref: r.summary.icon.commit, path: r.summary.icon.path }) : null;
+  return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2", image,
     badge: visibilityIcon(r.visibility), badgeLabel: visibility ? visibility.name : null, title: visibility ? r.slug + " · " + visibility.name : r.slug,
     dot, dotLabel: labels.join(", ") || null, pulsing: working };
 }

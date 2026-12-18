@@ -100,6 +100,10 @@ type Store struct {
 	AutoMergesEnded map[uuid.UUID]code.AutoMergeEnded
 	Queued          []code.QueuedMerge
 	Versions        int64
+	// Mains are the repositories whose icons IconsDue may list, each with main's head, and Icons the icons SetIcon
+	// recorded, by repository ID.
+	Mains []code.IconDue
+	Icons map[uuid.UUID]Icon
 }
 
 // TaskAtWork is an agent task at work on a branch, and its agent's ID.

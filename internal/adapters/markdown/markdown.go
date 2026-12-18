@@ -351,3 +351,47 @@ func removeAttr(e *html.Node, key string) {
 	}
 	e.Attr = attrs
 }
+
+// LocalImages lists the images that src, the Markdown of the file at docPath, shows from its own repository, in the
+// order they appear: Markdown's images and HTML's img elements alike, each as its path from the repository's root
+// (code.ImageFinder). Images from elsewhere and inline images are left out, and so is a path that climbs above the
+// root.
+func (r *Renderer) LocalImages(src []byte, docPath string) ([]string, error) {
+	var out bytes.Buffer
+	if err := r.md.Convert(src, &out); err != nil {
+		return nil, fmt.Errorf("rendering the Markdown of %s: %w", docPath, err)
+	}
+	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
+	nodes, err := html.ParseFragment(&out, body)
+	if err != nil {
+		return nil, fmt.Errorf("parsing the HTML of %s: %w", docPath, err)
+	}
+	var paths []string
+	var visit func(n *html.Node)
+	visit = func(n *html.Node) {
+		if n.Type == html.ElementNode && n.DataAtom == atom.Img {
+			if p, ok := localImage(n, docPath); ok {
+				paths = append(paths, p)
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			visit(c)
+		}
+	}
+	for _, n := range nodes {
+		visit(n)
+	}
+	return paths, nil
+}
+
+// localImage is the path from the repository's root of img's source, and whether it names one in the repository:
+// a source with a scheme or a host is from elsewhere, and a data URL is inline.
+func localImage(img *html.Node, docPath string) (string, bool) {
+	src, _ := attr(img, "src")
+	u, err := url.Parse(strings.TrimSpace(src))
+	if err != nil || src == "" || u.Scheme != "" || u.Host != "" || u.Path == "" {
+		return "", false
+	}
+	p, ok := resolve(docPath, u.Path)
+	return p, ok && p != ""
+}
