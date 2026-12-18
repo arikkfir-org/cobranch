@@ -132,8 +132,8 @@ export function register(on) {
     return result
   })
 
-  // Claude's own messages: what it posted, so their events give it no turn.
-  on('tool.call', { tool: /__(post_branch_message|start_branch_thread)$/ }, async ($, e, next) => {
+  // Claude's own messages and reviews: what it posted, so their events give it no turn.
+  on('tool.call', { tool: /__(post_branch_message|start_branch_thread|submit_review)$/ }, async ($, e, next) => {
     if (typeof e.id === 'string') state.own.ownIDs.add(e.id)
     const result = await next(e)
     for (const id of uuidsIn(result)) state.own.ownIDs.add(id)
@@ -178,6 +178,7 @@ async function view($) {
     muted: state.muted,
     onMute: () => {
       state.muted = !state.muted
+      if (state.muted) dropQueued()
       save($)
       $.ui.invalidate('ui.render')
     },
@@ -213,7 +214,7 @@ async function restore($) {
     state.muted = kept.muted === true
     for (const [key, cursor] of Object.entries(kept.cursors || {})) {
       const [org, repo] = key.split('/')
-      state.follows.set(key, { org, repo, cursor, failures: 0, running: false, started: false })
+      state.follows.set(key, newFollow(org, repo, cursor))
     }
   } catch {
     // Nothing kept, or no store: the session starts from now.
@@ -246,7 +247,7 @@ async function tick($) {
   const before = state.clone ? keyOf(state.clone.org, state.clone.repo, state.clone.branch) : ''
   if (state.installation) state.clone = await findClone($)
   const after = state.clone ? keyOf(state.clone.org, state.clone.repo, state.clone.branch) : ''
-  if (full || after !== before || (shown && state.tab !== 'branch')) await read($, shown && state.tab !== 'branch', full || after !== before)
+  if (full || after !== before || !state.installation || (shown && state.tab !== 'branch')) await read($, shown && state.tab !== 'branch', full || after !== before)
 }
 
 // read reads the clone and the session's branches, and with withWork the viewer's work too, then redraws; with
@@ -348,13 +349,19 @@ async function git($, cwd, args) {
 function follow($) {
   for (const b of sessionBranches()) {
     const key = keyOf(b.org, b.repo)
-    if (!state.follows.has(key)) state.follows.set(key, { org: b.org, repo: b.repo, cursor: '', failures: 0, running: false, started: false })
+    if (!state.follows.has(key)) state.follows.set(key, newFollow(b.org, b.repo, ''))
     const f = state.follows.get(key)
     if (!f.started) {
       f.started = true
       $.clock.after(1, () => hold($, key))
     }
   }
+}
+
+// newFollow is the event read of a repository, from cursor: the kinds it asks for, and the events of its current page
+// it handled already, which a read again from the same cursor skips.
+function newFollow(org, repo, cursor) {
+  return { org, repo, cursor, kinds: KINDS, handled: new Set(), failures: 0, running: false, started: false }
 }
 
 // hold makes one read of a repository's events that waits for the next one, handles what it answers, and starts the
@@ -368,23 +375,34 @@ async function hold($, key) {
   let delayMs = 1
   try {
     if (!(await connect($))) throw new Error('Cobranch is not connected')
-    const args = { org: f.org, repo: f.repo, kind: KINDS, limit: 100 }
+    const args = { org: f.org, repo: f.repo, kind: f.kinds, limit: 100 }
     if (f.cursor) Object.assign(args, { cursor: f.cursor, waitSeconds: WAIT_SECONDS })
     state.counter.add('waits', await $.clock.now())
     const answer = answerOf(await $.mcp.call(state.server, 'list_repository_webhook_events', args))
+    if (answer.error?.status === 403 && f.kinds.includes('message.posted')) {
+      // The viewer may not read the repository's issues, and so not its chats' messages: follow the rest.
+      f.kinds = f.kinds.filter((kind) => kind !== 'message.posted')
+      return
+    }
     if (answer.error) throw new Error(answer.error.detail)
     const page = answer.value
     const recovering = f.failures > 0
     const resumed = f.cursor !== ''
     f.failures = 0
-    f.cursor = page.cursor || f.cursor
-    await save($)
     if (page.truncated && resumed) {
       await catchUp($, f)
     } else {
       if (recovering) await readRepository($, f)
-      for (const event of page.events || []) await onEvent($, f, event)
+      for (const event of page.events || []) {
+        if (f.handled.has(event.id)) continue
+        await onEvent($, f, event)
+        f.handled.add(event.id)
+      }
     }
+    // The cursor moves past the page only once all of it is handled: a read that fails halfway reads it again.
+    f.handled.clear()
+    f.cursor = page.cursor || f.cursor
+    await save($)
   } catch {
     f.failures += 1
     state.server = null
@@ -454,6 +472,7 @@ async function onEvent($, f, event) {
 // gets them now when idle, otherwise once its turn ends.
 async function flush($) {
   state.burstTimer = null
+  if (state.muted) return dropQueued()
   for (const { event, org, repo, branch } of state.burst.splice(0)) {
     let line = turnFor(event, branch, state.own)
     if (line === 'message') line = messageLine(event, await readMessage($, org, repo, branch, event))
@@ -472,11 +491,19 @@ function queueTurn($, text) {
 // it resolves only once the turn starts.
 function startQueued($) {
   if (state.working) return
+  if (state.muted) return dropQueued()
   const texts = []
   if (state.pendingText !== null) texts.push(state.pendingText)
   if (state.waiting.length) texts.push(promptText(state.waiting.splice(0)))
   state.pendingText = null
   if (texts.length) submit($, texts.join('\n\n'))
+}
+
+// dropQueued forgets every event held for a turn, once the person turned turns off.
+function dropQueued() {
+  state.burst.length = 0
+  state.waiting.length = 0
+  state.pendingText = null
 }
 
 // submit starts a turn with text. A prompt refused after the person stopped a turn, or dropped from the queue, is

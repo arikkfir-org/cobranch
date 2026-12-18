@@ -460,6 +460,16 @@ test("Claude's own push and message give it no turn, and its push of a new branc
   assert.deepEqual(s.store.get("session:session-1").pushed, [{ org: "acme", repo: "website", branch: "feature-x" }]);
 });
 
+test("Claude's own review gives it no turn", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "mcp__claude_ai_cobranch__submit_review", org: "acme", repo: "website", branch: "fix-footer", state: "approved" },
+    { content: [{ type: "text", text: '{"id":"5b0e4f2a-3c1d-4e8f-9a7b-2d6c1e0f4a83","state":"approved"}' }] });
+  events.queue.push(event("review.submitted", { review: { id: "5b0e4f2a-3c1d-4e8f-9a7b-2d6c1e0f4a83", sha: SHA_OWN, state: "approved", branches: [{ name: "fix-footer" }] } }));
+  await s.advance(1);
+  await s.advance(5000);
+  assert.deepEqual(s.prompts, []);
+});
+
 test("someone else's push, a review, a merge and a failed delivery each give Claude what to do", async () => {
   const { s, events } = await following();
   events.queue.push(
@@ -527,6 +537,59 @@ test("a failed read is tried again after 1, 2, 4 seconds, and the one that succe
   assert.deepEqual(s.calls.slice(before + 1, before + 5).map((c) => c.tool), ["get_branch", "list_runs", "list_branch_chat_updates", "list_environments"]);
 });
 
+test("a read that fails halfway through a page reads the page again, and its events give one turn each", async () => {
+  const replies = answers();
+  const failed = (number) => event("run.ended", { run: { number, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } });
+  const page = [failed(7), failed(8)];
+  let served = false;
+  replies.list_repository_webhook_events = (args) => {
+    if (args.cursor !== "cur-0") return { cursor: args.cursor || "cur-0", events: [], truncated: false };
+    served = true;
+    return { cursor: "cur-1", events: page, truncated: false };
+  };
+  const branch = replies.get_branch;
+  let readsSinceServed = 0;
+  // The second event's read of the branch fails, as a call over a dropped connection would.
+  replies.get_branch = () => (served && ++readsSinceServed === 2 ? undefined : branch);
+  const s = await session({ replies });
+  await s.start();
+  await s.advance(1);
+  await s.advance(1);
+  await s.advance(1000);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  assert.equal(s.prompts[0].match(/Run #7/g).length, 1, "the event handled before the failure gives no second line");
+  assert.equal(s.prompts[0].match(/Run #8/g).length, 1);
+  assert.equal(s.store.get("session:session-1").cursors["acme/website"], "cur-1", "the cursor moves once the page is handled");
+});
+
+test("a viewer who may not read the repository's chats follows its other events", async () => {
+  const events = feed();
+  const replies = answers();
+  replies.list_repository_webhook_events = (args) => (args.kind.includes("message.posted") ? { status: 403, title: "Forbidden", detail: "You may not read these events." } : events.reply(args));
+  const s = await session({ replies });
+  await s.start();
+  await s.advance(1);
+  await s.advance(1);
+  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "run.ended", "delivery.ended", "auto_merge.changed"]);
+  events.queue.push(event("run.ended", { run: { number: 7, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } }));
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+});
+
+test("a first read that fails is tried again on the next tick", async () => {
+  const replies = answers();
+  const installation = replies.get_installation;
+  delete replies.get_installation;
+  const s = await session({ replies });
+  await s.start();
+  assert.deepEqual(await s.band(), { passed: true });
+  replies.get_installation = installation;
+  await s.tick();
+  assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered");
+});
+
 test("backoffMs waits twice as long after each failure, up to a minute", async () => {
   const { backoffMs } = await import("../plugin/hooks/live.js");
   assert.deepEqual([1, 2, 3, 4, 6, 7, 20].map(backoffMs), [1000, 2000, 4000, 8000, 32000, 60000, 60000]);
@@ -551,6 +614,24 @@ test("the switch in the pane stops the turns and keeps the pane live", async () 
   assert.deepEqual(s.prompts, []);
   assert.match(textOf(await s.pane()), /Last event: push 2222222/);
   assert.equal(s.store.get("session:session-1").muted, true);
+});
+
+test("turning turns off drops the events gathered for a turn and those waiting for Claude's turn to end", async () => {
+  const cases = [
+    { name: "gathered", working: false },
+    { name: "waiting", working: true },
+  ];
+  for (const c of cases) {
+    const { s, events } = await following();
+    if (c.working) await s.turnStart();
+    events.queue.push(pushOf("fix-footer", SHA_THEIRS));
+    await s.advance(1);
+    if (c.working) await s.advance(3000);
+    find(await s.pane(), (n) => n.props?.key === "mute").props.onPress();
+    await s.advance(3000);
+    if (c.working) await s.turnEnd();
+    assert.deepEqual(s.prompts, [], c.name);
+  }
 });
 
 test("the footer counts the last hour's reads, events and turns", async () => {
