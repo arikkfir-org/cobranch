@@ -364,6 +364,30 @@ func (s *Service) Receive(ctx context.Context, principalID uuid.UUID, ids []uuid
 	return values, nil
 }
 
+// Open opens the value of the secret id for Cobranch's own use, which hands it to nobody: the key of an
+// organization's provider, with which the Git servers ask its default model to pick a repository's icon. It checks no
+// permission, as no principal receives the value, and its callers never log it. ErrNotFound when the secret isn't
+// there.
+func (s *Service) Open(ctx context.Context, id uuid.UUID) (_ []byte, err error) {
+	ctx, span := tracer.Start(ctx, "secrets.Service.Open", trace.WithAttributes(secretAttr(id)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	sealed, err := s.store.Sealed(ctx, []uuid.UUID{id})
+	switch {
+	case err != nil:
+		return nil, fmt.Errorf("reading the secret: %w", err)
+	case len(sealed) == 0:
+		return nil, ErrNotFound
+	case s.sealer == nil:
+		return nil, ErrNoSecretsKey
+	}
+	value, err := s.sealer.Open(sealed[id].Value, About(id))
+	if err != nil {
+		return nil, fmt.Errorf("opening secret %s: %w", id, err)
+	}
+	return value, nil
+}
+
 // Values opens the value of every secret of the organization, its repositories' included, for the publication check,
 // which searches what a repository would publish for each of them and names one it finds by its label alone. Receive
 // hands a principal only the secrets it may read; nothing but the check reads them all. An organization without

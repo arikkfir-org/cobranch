@@ -164,8 +164,8 @@ func TestListRepositoriesSummary(t *testing.T) {
 		{name: "one working", summary: &repos.Summary{Main: repos.MainPassing, Working: true},
 			want: `{"mainStatus":"passing","openBranches":0,"readyBranches":0,"working":true}`},
 		{name: "one never pushed", want: `{"mainStatus":"none","openBranches":0,"readyBranches":0,"working":false}`},
-		{name: "one with an icon", summary: &repos.Summary{Main: repos.MainPassing, IconPath: "docs/logo.png", IconCommit: "abc123"},
-			want: `{"icon":{"commit":"abc123","path":"docs/logo.png"},"mainStatus":"passing","openBranches":0,"readyBranches":0,"working":false}`},
+		{name: "one with an icon", summary: &repos.Summary{Main: repos.MainPassing, Icon: "rocket"},
+			want: `{"icon":"rocket","mainStatus":"passing","openBranches":0,"readyBranches":0,"working":false}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrgFixture(t)

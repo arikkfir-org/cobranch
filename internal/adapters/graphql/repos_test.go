@@ -23,14 +23,14 @@ func TestRepositoryQueries(t *testing.T) {
 		},
 			document: fixed(`{ organization(slug: "acme") { repositories { slug summary { openBranches readyBranches lastPushAt mainStatus working } } } }`),
 			want:     []string{`"summary":{"openBranches":4,"readyBranches":2,"lastPushAt":"2026-11-05T01:02:03Z","mainStatus":"FAILING","working":true}`}},
-		{name: "one never pushed", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repositories { summary { lastPushAt mainStatus icon { path } } } } }`),
+		{name: "one never pushed", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repositories { summary { lastPushAt mainStatus icon } } } }`),
 			want: []string{`"summary":{"lastPushAt":null,"mainStatus":"NONE","icon":null}`}},
 		{name: "one with an icon", viewer: func(f *orgFixture) *auth.Authentication {
-			f.repoStore.RepoSummaries[f.website.ID] = repos.Summary{Main: repos.MainPassing, IconPath: "docs/logo.png", IconCommit: "abc123"}
+			f.repoStore.RepoSummaries[f.website.ID] = repos.Summary{Main: repos.MainPassing, Icon: "rocket"}
 			return &f.olivia
 		},
-			document: fixed(`{ organization(slug: "acme") { repositories { summary { icon { path commit } } } } }`),
-			want:     []string{`"summary":{"icon":{"path":"docs/logo.png","commit":"abc123"}}`}},
+			document: fixed(`{ organization(slug: "acme") { repositories { summary { icon } } } }`),
+			want:     []string{`"summary":{"icon":"rocket"}`}},
 		{name: "one alone carries no summary", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { summary { mainStatus } } } }`),
 			want: []string{`"repository":{"summary":null}`}},
 		{name: "a Member reads none", viewer: maxim, document: fixed(`{ organization(slug: "acme") { repositories { slug } } }`),

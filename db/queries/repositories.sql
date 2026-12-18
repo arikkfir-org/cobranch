@@ -147,8 +147,8 @@ WHERE os.slug = @org_slug AND rs.slug = @repo_slug;
 -- live ones but main and those merged already) and how many of them are Ready, when its last push was recorded, and
 -- how its main's head stands by its annotations: failing when one failed, running when one is pending or in
 -- progress, passing when every one succeeded, none without any.
--- Working says whether one of its job runs or deliveries is running now, on any branch. Its icon is the path of the
--- image its README on main shows, at the commit of main it was found at; '' for both before or without one.
+-- Working says whether one of its job runs or deliveries is running now, on any branch. Its icon is the name of the
+-- Console icon its organization's default model picked from its README on main; '' before or without one.
 -- name: RepositorySummaries :many
 SELECT r.id AS repo_id,
     count(b.id) FILTER (WHERE b.name <> 'main' AND b.status IS DISTINCT FROM 'merged')::integer AS open_branches,
@@ -160,14 +160,13 @@ SELECT r.id AS repo_id,
         WHERE m.repo_id = r.id AND m.name = 'main' AND m.archived_at IS NULL)::text AS main_status,
     (EXISTS (SELECT 1 FROM job_runs jr WHERE jr.repo_id = r.id AND jr.state = 'running')
         OR EXISTS (SELECT 1 FROM deliveries d WHERE d.repo_id = r.id AND d.state IN ('rendering', 'applying', 'deleting')))::boolean AS working,
-    coalesce(i.path, '')::text AS icon_path,
-    (CASE WHEN coalesce(i.path, '') = '' THEN '' ELSE i.sha END)::text AS icon_commit
+    coalesce(i.icon, '')::text AS icon
 FROM repositories r
 LEFT JOIN branches b ON b.repo_id = r.id AND b.archived_at IS NULL AND NOT starts_with(b.name, 'cobranch/')
 LEFT JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC LIMIT 1)
 LEFT JOIN repository_icons i ON i.repo_id = r.id
 WHERE r.org_id = @org_id AND r.id = ANY (@ids::uuid[])
-GROUP BY r.id, lp.committed_at, i.path, i.sha;
+GROUP BY r.id, lp.committed_at, i.icon;
 
 -- HomePublicRepositories lists at most row_limit of the public repositories of public organizations that were pushed
 -- to, without those of without_ids, each with its organization's slug and name and when its last push was recorded:

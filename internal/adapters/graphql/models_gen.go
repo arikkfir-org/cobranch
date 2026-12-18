@@ -2518,14 +2518,6 @@ type RepositoryGrant struct {
 	Since time.Time `json:"since"`
 }
 
-// A repository's icon: an image of the repository, which the REST API's getRaw reads at commit and path.
-type RepositoryIcon struct {
-	// The image's path from the repository's root.
-	Path string `json:"path"`
-	// The commit of main the image was found at.
-	Commit string `json:"commit"`
-}
-
 // What makes or changes a repository. updateRepository takes every field as the repository's new value.
 type RepositoryInput struct {
 	// 1 to 100 lowercase letters, digits, hyphens, dots and underscores, starting with a letter or digit, not ending in .git, unique in the organization.
@@ -2568,8 +2560,8 @@ type RepositorySummary struct {
 	MainStatus MainStatus `json:"mainStatus"`
 	// Whether one of its job runs or deliveries is running now, on any branch.
 	Working bool `json:"working"`
-	// Its icon, the first image its README on main shows from the repository itself; null without one.
-	Icon *RepositoryIcon `json:"icon,omitempty"`
+	// The name of its icon, one of the Console's, which its organization's default model picked from its README on main; null for the Console's folder.
+	Icon *string `json:"icon,omitempty"`
 }
 
 // One repository's share of its organization's Git data.

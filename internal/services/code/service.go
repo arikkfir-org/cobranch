@@ -119,10 +119,11 @@ type Service struct {
 	logs     runLogs
 	// rootLogs reads running roots' logs; nil in a Service that reads none.
 	rootLogs LiveRootLogs
-	// objectReaders opens repositories' objects and images finds a README's images, for the repositories' icons; nil in
-	// a Service that works out none.
+	// objectReaders opens repositories' objects, iconKeys their organizations' providers' keys and iconModels asks
+	// their default models, for the repositories' icons; nil in a Service that picks none.
 	objectReaders ObjectReaders
-	images        ImageFinder
+	iconKeys      SecretOpener
+	iconModels    ModelAsker
 	// idTokens signs the runs' ID tokens; nil in a Service that issues none.
 	idTokens IDTokenSigner
 	// notifier says when an organization's branches or activity may have changed, for those who follow them; nil,

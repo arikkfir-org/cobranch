@@ -22,7 +22,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | --- | --- |
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
-| Icons | 72 Lucide icons as components |
+| Icons | 221 Lucide icons as components, the 164 a repository's icon is picked from among them |
 | Components | 63 components: controls, badges, tags, avatars, principals, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
 | Screens | 155 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
@@ -210,7 +210,7 @@ card. Labels sit above their fields.
 ## Iconography
 
 Icons come from [Lucide](https://lucide.dev) (ISC licence), drawn at 16 px with a 1.5 px stroke and round joins, so they
-match Inter's weight at 13 to 14 px. The file holds 72 of them as components named `icon/<lucide name>`; their stroke is
+match Inter's weight at 13 to 14 px. The file holds 221 of them as components named `icon/<lucide name>`, among them the 164 that a repository's icon is picked from ([repository icons](repository-icons.md)); their stroke is
 bound to `fg/default`, and an instance takes the colour of its context.
 
 - An icon never stands alone for a state: it sits beside a word, or carries a tooltip when space is short (icon
@@ -238,7 +238,7 @@ bound to `fg/default`, and an instance takes the colour of its context.
 | Chat | `message-square` |
 | Delivery, environment | `globe` |
 
-![The Icons page](design-system/icons.png)
+[![The Icons page](design-system/icons.png)](design-system/icons.png)
 
 ## Components
 
@@ -262,7 +262,7 @@ plan.
 | Segmented control | Selected: 1, 2, 3 | Three options (the theme: Light, Dark, System), or two with a third hidden; a count beside an option's label (a repository's Active and Archived branches) | `.segmented`, with `aria-pressed` on the chosen button; `.segmented-count` |
 | Tab | State: Default, Selected | Label, icon, count | `.tab-bar`, `.tab`, `.tab-count` |
 | Menu, Menu item | Item: Tone Default, Danger × State Default, Hover, Disabled | Label, icon, shortcut, checked; a check menu is the control for every value of several choices (roles, labels), opened from a Small Ghost button naming them: it stays open through its picks and saves them once as it closes, by a click outside, its button again, Tab or focus leaving it, while Escape closes it without saving; the button keeps the saved value while it is open, then names the new choices with a spinning loader-circle in place of its chevron until the save ends; every menu that saves its pick by itself (an issue's status, priority, assignee, repository) shows its saving the same way, while one inside a form that saves as a whole (a dialog) shows nothing of its own; a choice that must stay checked (an API key's last role) is Disabled | `.menu`, `.menu-item`, `.menu-item-danger`, `.menu-shortcut`, `.menu-divider`; `checkMenu()`, `checkButton()` and `showSaving()` in `lib/menu.js` |
-| Nav item, Nav/Sub item | State: Default, Hover, Selected (Sub item: Default, Selected, More) | Label, icon, count; Sub item a leading glyph and a status dot, and Pulsing: a ring of the dot's colour grows and fades, and stays still at 14 px and 30% with reduced motion; Badge: a 12 px icon in `fg/muted` after the dot, a repository's visibility ([ENG-470](https://linear.app/arikkfir/issue/ENG-470), [frame](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=612-159424), [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=613-161159)); a repository's README image may take the glyph's place, 16 px, corners `radius/sm`, contained ([repository icons](repository-icons.md)) | `.nav-item`, `.nav-sub-item`, `.nav-sub-item-badge`, `.nav-sub-item-image` (`lib/shell.css`) |
+| Nav item, Nav/Sub item | State: Default, Hover, Selected (Sub item: Default, Selected, More) | Label, icon, count; Sub item a leading glyph and a status dot, and Pulsing: a ring of the dot's colour grows and fades, and stays still at 14 px and 30% with reduced motion; Badge: a 12 px icon in `fg/muted` after the dot, a repository's visibility ([ENG-470](https://linear.app/arikkfir/issue/ENG-470), [frame](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=612-159424), [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=613-161159)); a repository's glyph is any icon of the Icons page that its organization's default model picked from its README ([repository icons](repository-icons.md)) | `.nav-item`, `.nav-sub-item`, `.nav-sub-item-badge` (`lib/shell.css`) |
 | Table/Header cell, Table/Cell, Table/Row | Cell kind: Text, Muted, Mono, Number, Actions, Two lines, Issue, Person, Unassigned, Badge, Avatar, Branch; Row state: Default, Muted, Selected | Text; Actions a small Ghost button; Two lines a title over its meta, after a 20px icon in a column that fills the row (a repository's); Issue its state icon, key, title and tags, filling the row; Person an avatar and a name; Badge a Badge/Quiet; Avatar a 20px avatar alone; Unassigned a subtle word or dash; Branch a branch's name, then Copy branch name (a Small Ghost Icon button, copy) | `.table`, `.cell-muted`, `.cell-mono`, `.cell-number`, `.cell-actions`, `.cell-two-lines`, `.cell-issue`, `.cell-person`, `.cell-unassigned`, `.cell-branch`; `.row-muted`, `.row-selected` on a `tr` |
 | Badge/Branch status | Processing, Blocked, Empty, Merged, Ready | None: the status sets icon, word and tone | `.badge` with a `.tone-*` class |
 | Badge/Annotation | Pending, In progress, Failed, Successful | None | `.badge` with a `.tone-*` class |
