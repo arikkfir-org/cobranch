@@ -59,3 +59,34 @@ test("subItem", async (t) => {
     });
   }
 });
+
+test("repoItem visibility badge", async (t) => {
+  const cases = [
+    { visibility: "public", badge: "globe", badgeLabel: "Public", title: "website · Public" },
+    { visibility: "internal", badge: "building-2", badgeLabel: "Internal", title: "website · Internal" },
+    { visibility: "private", badge: "lock", badgeLabel: "Private", title: "website · Private" },
+    { visibility: undefined, badge: null, badgeLabel: null, title: "website" },
+  ];
+  for (const c of cases) {
+    await t.test(String(c.visibility), () => {
+      const item = repoItem(org, { slug: "website", visibility: c.visibility });
+      assert.deepEqual({ badge: item.badge, badgeLabel: item.badgeLabel, title: item.title }, { badge: c.badge, badgeLabel: c.badgeLabel, title: c.title });
+    });
+  }
+});
+
+test("subItem badge", async (t) => {
+  const cases = [
+    { name: "a badge", item: { icon: "folder-git-2", badge: "lock", badgeLabel: "Private" }, badgeLabel: "Private" },
+    { name: "no badge", item: { icon: "folder-git-2" }, badgeLabel: null },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => {
+      const row = subItem({ key: "k", label: "website", href: "/acme/website", ...c.item });
+      const leading = row.children.find((e) => e && e.className === "nav-sub-item-leading");
+      const badge = leading ? leading.children.find((e) => e && e.className === "nav-sub-item-badge") : null;
+      assert.equal(badge ? badge.getAttribute("aria-label") : null, c.badgeLabel);
+      if (badge) assert.equal(badge.getAttribute("role"), "img");
+    });
+  }
+});
