@@ -1,16 +1,18 @@
 # Cobranch in Claude Code
 
 > **Snapshot.** This design lives in its [Claude Code page](https://claude.ai/artifact/A7DYNJfqo9x3JbLVKD52x9), linked
-> with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-16, and synced again
+> with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-19, and synced again
 > once Cobranch's shape settles.
 
 **Status**: Agreed 2026-12-16 · [ENG-231](https://linear.app/arikkfir/issue/ENG-231) · Builds on [the MCP
 server](mcp-server.md) · One plugin: the connection, skills and a mod · Updates itself from Cobranch’s repository ·
-Events over MCP, by polling · Three slices, in Linear project “Integration with external agents”
+Events over MCP, by polling · Live events and turns in local sessions · Four slices, in Linear project “Integration with
+external agents”
 
 One Claude Code plugin connects a person to their Cobranch installation, teaches Claude how work goes there, and shows
-the branch they are on. It is published from Cobranch’s own repository and updates by itself, and the MCP server learns
-to say what happened so a session need not ask.
+the branches a session works on. In a session on the person’s computer it follows their events and gives Claude a turn
+when one needs it. It is published from Cobranch’s own repository and updates by itself, and the MCP server learns to
+say what happened so a session need not ask.
 
 ## Scope
 
@@ -27,7 +29,8 @@ cobranch.app’s unless a person adds their own. The mod has no path to Cobranch
 to.
 
 - **One plugin, three parts.** The connection to an installation's MCP server, skills that teach Claude how work goes in
-  Cobranch, and a mod that shows the branch you are on and what waits for you.
+  Cobranch, and a mod that shows the session's branches and what waits for you, follows their events, and gives Claude a
+  turn when an event needs it.
 - **Published from Cobranch's own public repository,** which is also a plugin marketplace. One source serves a terminal,
   the desktop app, VS Code and a claude.ai account, and so sessions in the cloud ([Installing](#installing)).
 - **It updates by itself** once a person or their organization turns updates on for that marketplace
@@ -102,7 +105,10 @@ first week on Cobranch.
 ## The mod
 
 A mod is code that runs inside Claude Code and draws in it. Cobranch's shows the state of the work without anyone
-asking.
+asking, and tells Claude when something happens that needs it. **It works only in sessions on the person's own computer:
+the Mac app's Code tab and a terminal, not cloud sessions or project threads.** The live part was tried first as an
+experiment, [Cobranch, live in a local Claude Code session](https://claude.ai/artifact/Vk1Lg83DWGNisxvnCg7EL9), and
+folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
 
 ```text
  website · fix-footer · runs 3/4 ✗ lint · changes requested · 2 threads · not delivered
@@ -111,20 +117,34 @@ asking.
 - **A band above the prompt,** one line, when the session's directory is a clone of a repository on the configured
   installation: the branch, its runs, its review, open threads and its delivery. Elsewhere the band draws nothing. The
   mod knows a clone, and where the Console is, from the installation's own addresses, which `get_installation` answers.
-- **A pane, opened with `/cobranch`,** with three tabs: **Branch** (the same facts in full, each run and thread a row),
-  **Attention** (branches that wait for you, from `list_branches_needing_attention`) and **Issues** (open issues
-  assigned to you). Each row links to its page in the Console.
-- **It reads, and never acts.** The mod calls read tools only, through the session's connection (`$.mcp`), so it sees
-  what the person may see and needs no credential. A test lists the tools it may call. It approves no tool call,
-  rewrites no prompt and makes no network request of its own.
-- **It asks cheaply.** Every read carries the last answer's `etag`, and a branch's threads are followed from a cursor,
-  so an unchanged branch costs a few small requests. The band asks once a minute while a session is open, the pane every
-  fifteen seconds while it is shown.
-- **Where it draws:** a terminal, the desktop app's Code tab and VS Code. In `claude -p` and in most sessions in the
-  cloud nothing draws, and the skills and tools work as before.
+- **The session's branches:** the branch the session's folder checks out, and each branch Claude pushes from it.
+- **A pane, opened with `/cobranch`,** with three tabs: **Branches** (a card for each of the session's branches, each
+  run and thread a row, and the last event), **Attention** (branches that wait for you, from
+  `list_branches_needing_attention`) and **Issues** (open issues assigned to you). Each row links to its page in the
+  Console. Its footer counts the last hour's reads, events and turns, and holds a switch that turns the turns off.
+- **It follows events with one held read per repository.** The read waits up to 15 seconds for the next event, and the
+  next read starts as soon as it answers, so an event reaches the session in about a second. An event makes the mod read
+  only what it touched, each read with its last `etag`. Every 5 minutes it reads the session's branches in full, for
+  anything an event missed. An idle hour costs under 300 small reads.
+- **It gives Claude a turn** for someone else's push, a failed run, a review, a message in the branch's chat, a merge
+  and a failed delivery. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
+  only a branch the person asked Claude to ship. Claude's own pushes, messages and reviews, its review's comments
+  included, give no turn, nor do those of the other sessions on the same computer.
+- **It reads, and acts only by starting turns.** The mod calls read tools only, through the session's connection
+  (`$.mcp`), so it sees what the person may see and needs no credential. A test lists the tools it may call. It approves
+  no tool call, rewrites no prompt and makes no network request of its own. Claude does the rest with its tools, under
+  the person's permission mode.
+- **It recovers by itself.** A read that fails, or doesn't answer within 30 seconds, is tried again after 1, 2, 4
+  seconds and so on, up to 15, from the same cursor. A cursor older than a day reads everything again and gives Claude
+  one turn that says where each branch stands. The Mac app pauses a session after an idle hour; the mod reads on from
+  its cursor when the session opens again.
+- **Where it works:** a terminal and the Mac app's Code tab. It starts when the session first draws, which in the Mac
+  app is when the app attaches. In `claude -p` nothing starts, and `/cobranch` reads once. In a cloud session it follows
+  no events and starts no turns, and the skills and tools work as before.
 - **What it may do is listed before install:** `claude plugin validate` prints a mod's events and calls, and the
   repository's checks fail if that list grows beyond `mcp.connect` and `mcp.call`, `process.run` (for `git`),
-  `session.cwd`, `clock.every`, `command.register`, `ui` and `store`.
+  `session.cwd`, `session.id`, `session.info` and `session.surfaces`, `clock.every`, `clock.after` and `clock.now`,
+  `command.register`, `prompt.submit`, `ui` and `store`.
 
 ## Events
 
@@ -177,21 +197,24 @@ project because its runs are threads of that project: they wake only its threads
 
 ## Slices
 
-**Three more slices; each ships alone**
+**Four more slices; each ships alone**
 
-![Three more slices; each ships alone](claude-code/slices.svg)
+![Four more slices; each ships alone](claude-code/slices.svg)
 
-The order is a preference, not a dependency: slice 10 touches only the servers, and slice 11 only the plugin.
+The order is a preference, not a dependency: slice 10 touches only the servers, and slice 11 only the plugin. Slice 12
+builds on the mod of slice 11.
 
 | Slice | Ships | Done when |
 | --- | --- | --- |
 | 9. The plugin, its connection and skills | The marketplace file, the plugin with its server entry and five skills, the rule and the scheduled task's prompt that [wake threads](#waking-threads-until-then), the test that holds skills to tools, the guide | One install on a computer, and one add on claude.ai, give Claude the tools and the skills; Claude pushes a branch, follows it and merges it without being told how |
 | 10. Events over MCP | The REST read, the extension's `events/list` and `events/poll`, the guide | A terminal session subscribed to a run's end starts working when the run ends |
 | 11. The mod | The band, the pane, `/cobranch`, the checks on what it calls | In a clone of a Cobranch repository the band shows the branch's state, and the pane lists what waits for you |
+| 12. Live events in the mod | Held reads of events, turns for Claude, the switch, the guide's local-only limits | In a local session the pane follows the session's branches as things happen, and Claude answers the events that need it |
 
 Each slice ships alone. Slice 9 is [ENG-231](https://linear.app/arikkfir/issue/ENG-231); slice 10 is
-[ENG-436](https://linear.app/arikkfir/issue/ENG-436) and slice 11 [ENG-437](https://linear.app/arikkfir/issue/ENG-437),
-in the same project.
+[ENG-436](https://linear.app/arikkfir/issue/ENG-436), slice 11 [ENG-437](https://linear.app/arikkfir/issue/ENG-437) and
+slice 12 [ENG-475](https://linear.app/arikkfir/issue/ENG-475), after the experiment
+[ENG-474](https://linear.app/arikkfir/issue/ENG-474), in the same project.
 
 ## Risks
 
@@ -214,13 +237,17 @@ in the same project.
 | Claude Code is the client this is built for | Its plugins, mods and events are what make the difference; other clients keep the tools and webhooks | Decided 2026-12-16 |
 | Published from Cobranch's public repository, not served by each installation | claude.ai adds a marketplace only from a Git repository, and sessions in the cloud load plugins only from the claude.ai account | Decided 2026-12-16 |
 | The plugin's connection is the literal `https://cobranch.app/mcp`, with no setting; it stays in the plugin | Claude's apps put the server entry's address as written into the connector dialog and ignore plugin settings; the owner chose cobranch.app as the default | Decided 2026-12-16 (owner) |
-| The mod reads through the session's connection and never acts | No second credential, and nothing a person didn't ask for happens in their name | Decided 2026-12-16 |
+| The mod reads through the session's connection, and acts only by starting Claude's turns | No second credential. Claude acts in the turn, under the person's permission mode, so nothing happens that their session wouldn't allow | Decided 2026-12-16; turns added 2026-12-19 (owner) |
+| A session skips the pushes and posts of the sessions on its own computer, not every one its person makes | Cobranch can't tell a post from the Console from one made through a connector, so skipping the person's posts would hide their own messages to Claude | Decided 2026-12-19 |
+| The live mod works in local sessions only | Only a session on the person's computer keeps a read open and can start a turn; the owner accepted local sessions for this | Decided 2026-12-18 (owner) |
 | Events by polling first | The MCP server keeps no state | Decided 2026-12-16 |
 | Until Claude Code's threads take events, one scheduled task per project, fed by one webhook per organization, forwards each event to the threads watching its branch or issue, listed in the project's memory | No task per branch, several threads per branch, resolved threads reopened by a regression, and no Claude thread ids in Cobranch | Decided 2026-12-16 |
 
 ## Left out
 
 - **No Console page shows how to add the plugin.** The guide covers it.
-- **The pane doesn't act.** It has no rerun and hands nothing to Claude; the mod reads.
+- **The pane doesn't act.** It has no rerun; Claude acts, in the turns events give it.
+- **Issues and the Attention list** keep their reads every 15 seconds while shown. Only the session's branches follow
+  events.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

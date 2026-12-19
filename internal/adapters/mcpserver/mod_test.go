@@ -18,7 +18,8 @@ var modPattern = filepath.Join("..", "..", "..", "claude", "plugin", "hooks", "*
 
 // modAllowed are the calls on the mods API the mod may make, as the design lists them: a namespace's name allows all
 // of its methods. claude plugin validate prints the calls a mod makes; this holds them to the list.
-var modAllowed = []string{"mcp.connect", "mcp.call", "process.run", "session.cwd", "clock.every", "command.register", "ui", "store"}
+var modAllowed = []string{"mcp.connect", "mcp.call", "process.run", "session.cwd", "session.id", "session.info", "session.surfaces",
+	"clock.every", "clock.after", "clock.now", "command.register", "prompt.submit", "ui", "store"}
 
 var (
 	// apiCallPattern finds a call on the mods API, written out as $.namespace.method.
