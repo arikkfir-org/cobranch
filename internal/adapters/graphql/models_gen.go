@@ -1876,6 +1876,10 @@ type NewWebhook struct {
 	URL string `json:"url"`
 	// At least one kind of event.
 	Events []WebhookEventKind `json:"events"`
+	// The branches it watches, by exact name, at most 100. Left out or empty, and with no issues either, the webhook gets every event of its kinds.
+	Branches []string `json:"branches,omitempty"`
+	// The issues it watches, by number, at most 100.
+	Issues []int `json:"issues,omitempty"`
 	// EVENT without one.
 	BodyFormat *WebhookBodyFormat `json:"bodyFormat,omitempty"`
 	// At most 4.
@@ -3141,8 +3145,12 @@ type Webhook struct {
 	// Where the events are posted, over HTTPS.
 	URL string `json:"url"`
 	// The kinds of event it gets.
-	Events     []WebhookEventKind `json:"events"`
-	BodyFormat WebhookBodyFormat  `json:"bodyFormat"`
+	Events []WebhookEventKind `json:"events"`
+	// The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main of the commit that the branch's merge made is about the branch too. An organization's webhook matches the name in every repository; a repository's webhook watches its own repository only.
+	Branches []string `json:"branches"`
+	// The issues it watches, by number. An event is about an issue when it is a change of the issue or a message on it.
+	Issues     []int             `json:"issues"`
+	BodyFormat WebhookBodyFormat `json:"bodyFormat"`
 	// The names of the headers each post carries; their values are sealed and never shown.
 	HeaderNames []string `json:"headerNames"`
 	// The signing secret's last characters, to tell it from another.
@@ -3161,8 +3169,12 @@ type Webhook struct {
 
 // What a webhook becomes: its headers are those named, and a header named without a value keeps the one it has.
 type WebhookChange struct {
-	URL        string                `json:"url"`
-	Events     []WebhookEventKind    `json:"events"`
+	URL    string             `json:"url"`
+	Events []WebhookEventKind `json:"events"`
+	// The branches it watches, [] for none. Left out, they stay as they are.
+	Branches []string `json:"branches,omitempty"`
+	// The issues it watches, [] for none. Left out, they stay as they are.
+	Issues     []int                 `json:"issues,omitempty"`
 	BodyFormat WebhookBodyFormat     `json:"bodyFormat"`
 	Headers    []*WebhookHeaderInput `json:"headers"`
 }
@@ -3202,6 +3214,8 @@ type WebhookHeaderInput struct {
 	Name string `json:"name"`
 	// One line of at most 8 KiB; sealed as it arrives and never shown again. In a change, a header without one keeps the value it has.
 	Value *string `json:"value,omitempty"`
+	// A webhook to copy this header's value from, instead of a value. Cobranch takes the value of that webhook's header of the same name. The webhook may live in any organization of this installation, and the caller needs webhooks.manage where it lives. Cobranch copies the value inside and seals it again. No answer ever shows it.
+	FromWebhookID *string `json:"fromWebhookID,omitempty"`
 }
 
 // Deprecated with BranchCheck.aiState, which is always null: how the built-in reviewer's approval of a branch's head stood.

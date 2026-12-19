@@ -171,7 +171,8 @@ func (s *Service) Get(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ Web
 
 // Create adds a webhook to the organization's settings (repoID uuid.Nil) or to one of its repositories', with a
 // signing secret of its own, which it answers this once; it takes webhooks.manage there, and reading what its events
-// carry (reads).
+// carry (reads). A header it copies from another webhook takes webhooks.manage where that webhook lives too
+// (copyHeaders).
 func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, in Input) (_ Signed, err error) {
 	ctx, span := tracer.Start(ctx, "webhooks.Service.Create", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
@@ -189,6 +190,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if s.sealer == nil {
 		return Signed{}, ErrNoSecretsKey
 	}
+	if in.Headers, err = s.copyHeaders(ctx, v, in.Headers); err != nil {
+		return Signed{}, err
+	}
 	id := s.newID()
 	names, sealedHeaders, err := s.sealHeaders(id, in.Headers, nil)
 	if err != nil {
@@ -198,8 +202,8 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err != nil {
 		return Signed{}, err
 	}
-	w, err := s.store.Create(ctx, v.ID, Webhook{ID: id, OrgID: orgID, RepoID: repoID, URL: in.URL, Events: in.Events, BodyFormat: in.BodyFormat,
-		HeaderNames: names, SigningSecretHint: auth.Hint(secret)}, sealedHeaders, sealedSecret, MaxWebhooks)
+	w, err := s.store.Create(ctx, v.ID, Webhook{ID: id, OrgID: orgID, RepoID: repoID, URL: in.URL, Events: in.Events, Branches: in.Branches,
+		Issues: in.Issues, BodyFormat: in.BodyFormat, HeaderNames: names, SigningSecretHint: auth.Hint(secret)}, sealedHeaders, sealedSecret, MaxWebhooks)
 	if err != nil {
 		return Signed{}, wrap("creating the webhook", err)
 	}
@@ -208,7 +212,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 
 // Replace replaces what a manager sets of a webhook, if it is still at version (any with AnyVersion): a change names
 // its body format, which only an addition may leave out, and a header left without a value keeps the one it has; it
-// takes webhooks.manage where the webhook lives, and reading what its events carry (reads).
+// takes webhooks.manage where the webhook lives, and reading what its events carry (reads). A header it copies from
+// another webhook takes webhooks.manage where that webhook lives too (copyHeaders). Branches or issues it leaves nil
+// stay as the webhook watches them.
 func (s *Service) Replace(ctx context.Context, v Viewer, orgID, id uuid.UUID, version int64, in Input) (_ Webhook, err error) {
 	ctx, span := tracer.Start(ctx, "webhooks.Service.Replace", trace.WithAttributes(orgAttr(orgID), webhookAttr(id)))
 	defer span.End()
@@ -219,6 +225,12 @@ func (s *Service) Replace(ctx context.Context, v Viewer, orgID, id uuid.UUID, ve
 	}
 	if in.BodyFormat == "" {
 		return Webhook{}, &auth.ValidationError{Field: "bodyFormat", Code: "webhook.body_format_invalid", Message: "a webhook's change names its body format, event or text"}
+	}
+	if in.Branches == nil {
+		in.Branches = current.Branches
+	}
+	if in.Issues == nil {
+		in.Issues = current.Issues
 	}
 	keptNames, sealedKept, err := s.store.SealedHeaders(ctx, id)
 	if err != nil {
@@ -238,11 +250,15 @@ func (s *Service) Replace(ctx context.Context, v Viewer, orgID, id uuid.UUID, ve
 	if err != nil {
 		return Webhook{}, err
 	}
+	if in.Headers, err = s.copyHeaders(ctx, v, in.Headers); err != nil {
+		return Webhook{}, err
+	}
 	names, sealedHeaders, err := s.sealHeaders(id, in.Headers, kept)
 	if err != nil {
 		return Webhook{}, err
 	}
-	w, err := s.store.Replace(ctx, v.ID, id, version, Webhook{URL: in.URL, Events: in.Events, BodyFormat: in.BodyFormat, HeaderNames: names}, sealedHeaders)
+	w, err := s.store.Replace(ctx, v.ID, id, version, Webhook{URL: in.URL, Events: in.Events, Branches: in.Branches, Issues: in.Issues,
+		BodyFormat: in.BodyFormat, HeaderNames: names}, sealedHeaders)
 	return w, wrap("replacing the webhook", err)
 }
 
@@ -342,6 +358,62 @@ func (s *Service) newSigningSecret(id uuid.UUID) (string, []byte, error) {
 		return "", nil, fmt.Errorf("sealing the signing secret: %w", err)
 	}
 	return secret, sealed, nil
+}
+
+// copyHeaders gives each of the headers that copies its value from another webhook the value that webhook's header of
+// the same name has. That webhook may be any organization's, and v manages the webhooks where it lives. The value
+// never leaves Cobranch: it is sealed again for the webhook it is copied to. A header whose webhook v can't see, or
+// which has no header of that name, is refused, and so is one whose webhook v sees but doesn't manage.
+func (s *Service) copyHeaders(ctx context.Context, v Viewer, headers []Header) ([]Header, error) {
+	opened := map[uuid.UUID]map[string]string{}
+	out := slices.Clone(headers)
+	for i, h := range out {
+		if h.FromWebhookID == uuid.Nil {
+			continue
+		}
+		values, ok := opened[h.FromWebhookID]
+		if !ok {
+			var err error
+			if values, err = s.headersOf(ctx, v, h.FromWebhookID); err != nil {
+				return nil, err
+			}
+			opened[h.FromWebhookID] = values
+		}
+		value, found := "", false
+		for name, headerValue := range values {
+			if strings.EqualFold(name, h.Name) {
+				value, found = headerValue, true
+			}
+		}
+		if !found {
+			return nil, &auth.ValidationError{Field: "headers", Code: "webhook.header_copy_invalid",
+				Message: fmt.Sprintf("header %s copies from webhook %s, which has no header %s", h.Name, h.FromWebhookID, h.Name)}
+		}
+		out[i] = Header{Name: h.Name, Value: value}
+	}
+	return out, nil
+}
+
+// headersOf opens the headers of the webhook id, by name, for v, who manages the webhooks where it lives: a
+// validation error when v can't see it, auth.ErrForbidden when v sees it but doesn't manage it.
+func (s *Service) headersOf(ctx context.Context, v Viewer, id uuid.UUID) (map[string]string, error) {
+	missing := &auth.ValidationError{Field: "headers", Code: "webhook.header_copy_invalid",
+		Message: fmt.Sprintf("a header copies from webhook %s, which isn't one you can see", id)}
+	source, err := s.store.Get(ctx, id)
+	if err == nil {
+		err = s.place(ctx, v, source.OrgID, source.RepoID)
+	}
+	var sealed []byte
+	if err == nil {
+		_, sealed, err = s.store.SealedHeaders(ctx, id)
+	}
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return nil, missing
+	case err != nil:
+		return nil, fmt.Errorf("copying a header from webhook %s: %w", id, err)
+	}
+	return OpenHeaders(s.sealer, id, sealed)
 }
 
 // sealHeaders seals headers for the webhook id, each without a value taking the one kept has under its name, and

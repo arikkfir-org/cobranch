@@ -121,12 +121,12 @@ func (q *Queries) EndWebhookDelivery(ctx context.Context, arg EndWebhookDelivery
 }
 
 const insertWebhook = `-- name: InsertWebhook :one
-INSERT INTO webhooks (id, org_id, repo_id, url, events, body_format, header_names, sealed_headers, sealed_signing_secret, signing_secret_hint,
-    created_by, updated_by)
-SELECT $1, $2, $3::uuid, $4, $5::text[], $6, $7::text[], $8::bytea,
-    $9, $10, $11::uuid, $11::uuid
+INSERT INTO webhooks (id, org_id, repo_id, url, events, branches, issues, body_format, header_names, sealed_headers, sealed_signing_secret,
+    signing_secret_hint, created_by, updated_by)
+SELECT $1, $2, $3::uuid, $4, $5::text[], $6::text[], $7::integer[], $8, $9::text[],
+    $10::bytea, $11, $12, $13::uuid, $13::uuid
 WHERE $3::uuid IS NULL OR EXISTS (SELECT 1 FROM repositories WHERE id = $3::uuid AND org_id = $2)
-RETURNING id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+RETURNING id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 `
 
 type InsertWebhookParams struct {
@@ -135,6 +135,8 @@ type InsertWebhookParams struct {
 	RepoID              *uuid.UUID
 	Url                 string
 	Events              []string
+	Branches            []string
+	Issues              []int32
 	BodyFormat          string
 	HeaderNames         []string
 	SealedHeaders       []byte
@@ -149,6 +151,8 @@ type InsertWebhookRow struct {
 	RepoID            *uuid.UUID
 	Url               string
 	Events            []string
+	Branches          []string
+	Issues            []int32
 	BodyFormat        string
 	HeaderNames       []string
 	SigningSecretHint string
@@ -168,6 +172,8 @@ func (q *Queries) InsertWebhook(ctx context.Context, arg InsertWebhookParams) (I
 		arg.RepoID,
 		arg.Url,
 		arg.Events,
+		arg.Branches,
+		arg.Issues,
 		arg.BodyFormat,
 		arg.HeaderNames,
 		arg.SealedHeaders,
@@ -182,6 +188,8 @@ func (q *Queries) InsertWebhook(ctx context.Context, arg InsertWebhookParams) (I
 		&i.RepoID,
 		&i.Url,
 		&i.Events,
+		&i.Branches,
+		&i.Issues,
 		&i.BodyFormat,
 		&i.HeaderNames,
 		&i.SigningSecretHint,
@@ -195,15 +203,18 @@ func (q *Queries) InsertWebhook(ctx context.Context, arg InsertWebhookParams) (I
 }
 
 const replaceWebhook = `-- name: ReplaceWebhook :one
-UPDATE webhooks SET url = $1, events = $2::text[], body_format = $3, header_names = $4::text[],
-    sealed_headers = $5::bytea, updated_by = $6::uuid, updated_at = now()
-WHERE id = $7
-RETURNING id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+UPDATE webhooks SET url = $1, events = $2::text[], branches = $3::text[], issues = $4::integer[], body_format = $5,
+    header_names = $6::text[],
+    sealed_headers = $7::bytea, updated_by = $8::uuid, updated_at = now()
+WHERE id = $9
+RETURNING id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 `
 
 type ReplaceWebhookParams struct {
 	Url           string
 	Events        []string
+	Branches      []string
+	Issues        []int32
 	BodyFormat    string
 	HeaderNames   []string
 	SealedHeaders []byte
@@ -217,6 +228,8 @@ type ReplaceWebhookRow struct {
 	RepoID            *uuid.UUID
 	Url               string
 	Events            []string
+	Branches          []string
+	Issues            []int32
 	BodyFormat        string
 	HeaderNames       []string
 	SigningSecretHint string
@@ -227,12 +240,14 @@ type ReplaceWebhookRow struct {
 	UpdatedAt         time.Time
 }
 
-// ReplaceWebhook replaces what a manager sets of a webhook: its receiver, its events, its body's format and its
-// headers, sealed together.
+// ReplaceWebhook replaces what a manager sets of a webhook: its receiver, its events, the branches and issues it
+// watches, its body's format and its headers, sealed together.
 func (q *Queries) ReplaceWebhook(ctx context.Context, arg ReplaceWebhookParams) (ReplaceWebhookRow, error) {
 	row := q.db.QueryRow(ctx, replaceWebhook,
 		arg.Url,
 		arg.Events,
+		arg.Branches,
+		arg.Issues,
 		arg.BodyFormat,
 		arg.HeaderNames,
 		arg.SealedHeaders,
@@ -246,6 +261,8 @@ func (q *Queries) ReplaceWebhook(ctx context.Context, arg ReplaceWebhookParams) 
 		&i.RepoID,
 		&i.Url,
 		&i.Events,
+		&i.Branches,
+		&i.Issues,
 		&i.BodyFormat,
 		&i.HeaderNames,
 		&i.SigningSecretHint,
@@ -262,7 +279,7 @@ const replaceWebhookSigningSecret = `-- name: ReplaceWebhookSigningSecret :one
 UPDATE webhooks SET sealed_signing_secret = $1, signing_secret_hint = $2, updated_by = $3::uuid,
     updated_at = now()
 WHERE id = $4
-RETURNING id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+RETURNING id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 `
 
 type ReplaceWebhookSigningSecretParams struct {
@@ -278,6 +295,8 @@ type ReplaceWebhookSigningSecretRow struct {
 	RepoID            *uuid.UUID
 	Url               string
 	Events            []string
+	Branches          []string
+	Issues            []int32
 	BodyFormat        string
 	HeaderNames       []string
 	SigningSecretHint string
@@ -303,6 +322,8 @@ func (q *Queries) ReplaceWebhookSigningSecret(ctx context.Context, arg ReplaceWe
 		&i.RepoID,
 		&i.Url,
 		&i.Events,
+		&i.Branches,
+		&i.Issues,
 		&i.BodyFormat,
 		&i.HeaderNames,
 		&i.SigningSecretHint,
@@ -316,7 +337,7 @@ func (q *Queries) ReplaceWebhookSigningSecret(ctx context.Context, arg ReplaceWe
 }
 
 const webhook = `-- name: Webhook :one
-SELECT id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+SELECT id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 FROM webhooks WHERE id = $1
 `
 
@@ -326,6 +347,8 @@ type WebhookRow struct {
 	RepoID            *uuid.UUID
 	Url               string
 	Events            []string
+	Branches          []string
+	Issues            []int32
 	BodyFormat        string
 	HeaderNames       []string
 	SigningSecretHint string
@@ -345,6 +368,8 @@ func (q *Queries) Webhook(ctx context.Context, id uuid.UUID) (WebhookRow, error)
 		&i.RepoID,
 		&i.Url,
 		&i.Events,
+		&i.Branches,
+		&i.Issues,
 		&i.BodyFormat,
 		&i.HeaderNames,
 		&i.SigningSecretHint,
@@ -441,7 +466,7 @@ func (q *Queries) WebhookDeliveries(ctx context.Context, arg WebhookDeliveriesPa
 }
 
 const webhookForUpdate = `-- name: WebhookForUpdate :one
-SELECT id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+SELECT id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 FROM webhooks WHERE id = $1 FOR UPDATE
 `
 
@@ -451,6 +476,8 @@ type WebhookForUpdateRow struct {
 	RepoID            *uuid.UUID
 	Url               string
 	Events            []string
+	Branches          []string
+	Issues            []int32
 	BodyFormat        string
 	HeaderNames       []string
 	SigningSecretHint string
@@ -471,6 +498,8 @@ func (q *Queries) WebhookForUpdate(ctx context.Context, id uuid.UUID) (WebhookFo
 		&i.RepoID,
 		&i.Url,
 		&i.Events,
+		&i.Branches,
+		&i.Issues,
 		&i.BodyFormat,
 		&i.HeaderNames,
 		&i.SigningSecretHint,
@@ -501,7 +530,7 @@ func (q *Queries) WebhookSealedHeaders(ctx context.Context, id uuid.UUID) (Webho
 }
 
 const webhooks = `-- name: Webhooks :many
-SELECT id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+SELECT id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 FROM webhooks WHERE org_id = $1 AND repo_id IS NOT DISTINCT FROM $2::uuid ORDER BY created_at, id
 `
 
@@ -511,6 +540,8 @@ type WebhooksRow struct {
 	RepoID            *uuid.UUID
 	Url               string
 	Events            []string
+	Branches          []string
+	Issues            []int32
 	BodyFormat        string
 	HeaderNames       []string
 	SigningSecretHint string
@@ -536,6 +567,8 @@ func (q *Queries) Webhooks(ctx context.Context, orgID uuid.UUID, repoID *uuid.UU
 			&i.RepoID,
 			&i.Url,
 			&i.Events,
+			&i.Branches,
+			&i.Issues,
 			&i.BodyFormat,
 			&i.HeaderNames,
 			&i.SigningSecretHint,

@@ -1960,12 +1960,14 @@ type ComplexityRoot struct {
 
 	Webhook struct {
 		BodyFormat        func(childComplexity int) int
+		Branches          func(childComplexity int) int
 		CreatedAt         func(childComplexity int) int
 		CreatedByID       func(childComplexity int) int
 		Deliveries        func(childComplexity int, first int, after *string) int
 		Events            func(childComplexity int) int
 		HeaderNames       func(childComplexity int) int
 		ID                func(childComplexity int) int
+		Issues            func(childComplexity int) int
 		OrganizationID    func(childComplexity int) int
 		RepositoryID      func(childComplexity int) int
 		SigningSecretHint func(childComplexity int) int
@@ -11662,6 +11664,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Webhook.BodyFormat(childComplexity), true
+	case "Webhook.branches":
+		if e.ComplexityRoot.Webhook.Branches == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.Branches(childComplexity), true
 	case "Webhook.createdAt":
 		if e.ComplexityRoot.Webhook.CreatedAt == nil {
 			break
@@ -11703,6 +11711,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Webhook.ID(childComplexity), true
+	case "Webhook.issues":
+		if e.ComplexityRoot.Webhook.Issues == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Webhook.Issues(childComplexity), true
 	case "Webhook.organizationID":
 		if e.ComplexityRoot.Webhook.OrganizationID == nil {
 			break
@@ -16516,9 +16530,9 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Adds a webhook to the organization's settings or, with repositoryID, to one of its repositories', and answers it with its signing secret, which no later read shows; takes webhooks.manage there. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). Its signing secret and its headers' values are sealed with the installation's secrets key: without one, it is refused (CONFLICT, secrets_key.missing). A place keeps at most 20 webhooks (CONFLICT, webhook.too_many)."
+  "Adds a webhook to the organization's settings or, with repositoryID, to one of its repositories', and answers it with its signing secret, which no later read shows; takes webhooks.manage there. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). Its signing secret and its headers' values are sealed with the installation's secrets key: without one, it is refused (CONFLICT, secrets_key.missing). A place keeps at most 20 webhooks (CONFLICT, webhook.too_many). A webhook may watch only some branches and issues; it then gets only the events about one of them. A header may copy its value from another webhook's header of the same name, in any organization; that takes webhooks.manage where the other webhook lives."
   createWebhook(organizationID: ID!, repositoryID: ID, input: NewWebhook!): SignedWebhook!
-  "Replaces the URL, events, body format and headers of one of the organization's webhooks, its repositories' included; a header without a value keeps the one it has. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
+  "Replaces the URL, events, branches, issues, body format and headers of one of the organization's webhooks, its repositories' included; a header without a value keeps the one it has. Branches or issues left out stay as they are. A header may copy its value from another webhook's header, as in createWebhook. Takes webhooks.manage on it. Also takes reading what its events carry, repo.read where it lives and issues.read there for ISSUE_CHANGED and MESSAGE_POSTED (FORBIDDEN, webhook.events_forbidden). With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
   updateWebhook(organizationID: ID!, id: ID!, input: WebhookChange!, expectedVersion: Int): Webhook!
   "Deletes a webhook and its deliveries, and answers true; takes webhooks.manage on it. With expectedVersion, a webhook at another version is refused (CONFLICT, precondition.failed)."
   deleteWebhook(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
@@ -16536,6 +16550,10 @@ type Webhook {
   url: String!
   "The kinds of event it gets."
   events: [WebhookEventKind!]!
+  "The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main of the commit that the branch's merge made is about the branch too. An organization's webhook matches the name in every repository; a repository's webhook watches its own repository only."
+  branches: [String!]!
+  "The issues it watches, by number. An event is about an issue when it is a change of the issue or a message on it."
+  issues: [Int!]!
   bodyFormat: WebhookBodyFormat!
   "The names of the headers each post carries; their values are sealed and never shown."
   headerNames: [String!]!
@@ -16596,6 +16614,8 @@ input WebhookHeaderInput {
   name: String!
   "One line of at most 8 KiB; sealed as it arrives and never shown again. In a change, a header without one keeps the value it has."
   value: String
+  "A webhook to copy this header's value from, instead of a value. Cobranch takes the value of that webhook's header of the same name. The webhook may live in any organization of this installation, and the caller needs webhooks.manage where it lives. Cobranch copies the value inside and seals it again. No answer ever shows it."
+  fromWebhookID: ID
 }
 
 "What makes a webhook."
@@ -16604,6 +16624,10 @@ input NewWebhook {
   url: String!
   "At least one kind of event."
   events: [WebhookEventKind!]!
+  "The branches it watches, by exact name, at most 100. Left out or empty, and with no issues either, the webhook gets every event of its kinds."
+  branches: [String!]
+  "The issues it watches, by number, at most 100."
+  issues: [Int!]
   "EVENT without one."
   bodyFormat: WebhookBodyFormat
   "At most 4."
@@ -16614,6 +16638,10 @@ input NewWebhook {
 input WebhookChange {
   url: String!
   events: [WebhookEventKind!]!
+  "The branches it watches, [] for none. Left out, they stay as they are."
+  branches: [String!]
+  "The issues it watches, [] for none. Left out, they stay as they are."
+  issues: [Int!]
   bodyFormat: WebhookBodyFormat!
   headers: [WebhookHeaderInput!]!
 }
@@ -20184,6 +20212,10 @@ func (ec *executionContext) childFields_Webhook(ctx context.Context, field graph
 		return ec.fieldContext_Webhook_url(ctx, field)
 	case "events":
 		return ec.fieldContext_Webhook_events(ctx, field)
+	case "branches":
+		return ec.fieldContext_Webhook_branches(ctx, field)
+	case "issues":
+		return ec.fieldContext_Webhook_issues(ctx, field)
 	case "bodyFormat":
 		return ec.fieldContext_Webhook_bodyFormat(ctx, field)
 	case "headerNames":
@@ -63555,6 +63587,52 @@ func (ec *executionContext) fieldContext_Webhook_events(_ context.Context, field
 	return graphql.NewScalarFieldContext("Webhook", field, false, false, "WebhookEventKind")
 }
 
+func (ec *executionContext) _Webhook_branches(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_branches(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Branches, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_branches(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "String")
+}
+
+func (ec *executionContext) _Webhook_issues(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Webhook_issues(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Issues, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []int) graphql.Marshaler {
+			return ec.marshalNInt2ᚕintᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Webhook_issues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Webhook", field, false, false, "Int")
+}
+
 func (ec *executionContext) _Webhook_bodyFormat(ctx context.Context, field graphql.CollectedField, obj *Webhook) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -66892,7 +66970,7 @@ func (ec *executionContext) unmarshalInputNewWebhook(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"url", "events", "bodyFormat", "headers"}
+	fieldsInOrder := [...]string{"url", "events", "branches", "issues", "bodyFormat", "headers"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -66913,6 +66991,20 @@ func (ec *executionContext) unmarshalInputNewWebhook(ctx context.Context, obj an
 				return it, err
 			}
 			it.Events = data
+		case "branches":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("branches"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Branches = data
+		case "issues":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("issues"))
+			data, err := ec.unmarshalOInt2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Issues = data
 		case "bodyFormat":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("bodyFormat"))
 			data, err := ec.unmarshalOWebhookBodyFormat2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx, v)
@@ -67939,7 +68031,7 @@ func (ec *executionContext) unmarshalInputWebhookChange(ctx context.Context, obj
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"url", "events", "bodyFormat", "headers"}
+	fieldsInOrder := [...]string{"url", "events", "branches", "issues", "bodyFormat", "headers"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -67960,6 +68052,20 @@ func (ec *executionContext) unmarshalInputWebhookChange(ctx context.Context, obj
 				return it, err
 			}
 			it.Events = data
+		case "branches":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("branches"))
+			data, err := ec.unmarshalOString2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Branches = data
+		case "issues":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("issues"))
+			data, err := ec.unmarshalOInt2ᚕintᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Issues = data
 		case "bodyFormat":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("bodyFormat"))
 			data, err := ec.unmarshalNWebhookBodyFormat2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐWebhookBodyFormat(ctx, v)
@@ -68002,7 +68108,7 @@ func (ec *executionContext) unmarshalInputWebhookHeaderInput(ctx context.Context
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "value"}
+	fieldsInOrder := [...]string{"name", "value", "fromWebhookID"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -68023,6 +68129,13 @@ func (ec *executionContext) unmarshalInputWebhookHeaderInput(ctx context.Context
 				return it, err
 			}
 			it.Value = data
+		case "fromWebhookID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fromWebhookID"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FromWebhookID = data
 		}
 	}
 	return it, nil
@@ -80327,6 +80440,16 @@ func (ec *executionContext) _Webhook(ctx context.Context, sel ast.SelectionSet, 
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "branches":
+			out.Values[i] = ec._Webhook_branches(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "issues":
+			out.Values[i] = ec._Webhook_issues(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "bodyFormat":
 			out.Values[i] = ec._Webhook_bodyFormat(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -82192,6 +82315,35 @@ func (ec *executionContext) marshalNInt2int(ctx context.Context, sel ast.Selecti
 		graphql.AddInvalidNullFromMarshaler(ctx, "Int!")
 	}
 	return res
+}
+
+func (ec *executionContext) unmarshalNInt2ᚕintᚄ(ctx context.Context, v any) ([]int, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]int, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNInt2int(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNInt2ᚕintᚄ(ctx context.Context, sel ast.SelectionSet, v []int) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNInt2int(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalNInt642int64(ctx context.Context, v any) (int64, error) {
@@ -85155,6 +85307,41 @@ func (ec *executionContext) marshalOID2ᚖstring(ctx context.Context, sel ast.Se
 	_ = ctx
 	res := graphql.MarshalID(*v)
 	return res
+}
+
+func (ec *executionContext) unmarshalOInt2ᚕintᚄ(ctx context.Context, v any) ([]int, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]int, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNInt2int(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOInt2ᚕintᚄ(ctx context.Context, sel ast.SelectionSet, v []int) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNInt2int(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalOInt2ᚖint(ctx context.Context, v any) (*int, error) {

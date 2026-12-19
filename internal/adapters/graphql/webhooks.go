@@ -55,8 +55,8 @@ func eventKind(k WebhookEventKind) webhooks.Kind {
 // their own.
 func webhook(w webhooks.Webhook) *Webhook {
 	return &Webhook{ID: w.ID.String(), OrganizationID: w.OrgID.String(), RepositoryID: idOrNil(w.RepoID), URL: w.URL,
-		Events:     mapAll(w.Events, func(k webhooks.Kind) WebhookEventKind { return eventKinds[k] }),
-		BodyFormat: WebhookBodyFormat(upper(w.BodyFormat)), HeaderNames: nonNil(w.HeaderNames), SigningSecretHint: w.SigningSecretHint,
+		Events:   mapAll(w.Events, func(k webhooks.Kind) WebhookEventKind { return eventKinds[k] }),
+		Branches: nonNil(w.Branches), Issues: nonNil(w.Issues), BodyFormat: WebhookBodyFormat(upper(w.BodyFormat)), HeaderNames: nonNil(w.HeaderNames), SigningSecretHint: w.SigningSecretHint,
 		Version: int(w.Version), CreatedByID: idOrNil(w.CreatedBy), CreatedAt: w.CreatedAt.UTC(), UpdatedByID: idOrNil(w.UpdatedBy), UpdatedAt: w.UpdatedAt.UTC()}
 }
 
@@ -83,20 +83,36 @@ func webhookDelivery(d webhooks.Delivery) (*WebhookDelivery, error) {
 }
 
 // webhookInput is what in asks of the service: bodyFormat in the service's words, and a header without a value as an
-// empty one, which a change reads as keep.
-func webhookInput(url string, events []WebhookEventKind, bodyFormat *WebhookBodyFormat, headers []*WebhookHeaderInput) webhooks.Input {
-	in := webhooks.Input{URL: url, Events: mapAll(events, eventKind)}
-	if bodyFormat != nil {
-		in.BodyFormat = webhooks.BodyFormat(lower(*bodyFormat))
-	}
-	for _, h := range headers {
+// empty one, which a change reads as keep. A header's webhook to copy from that isn't an ID is refused as the service
+// refuses one the caller can't see.
+func webhookInput(ctx context.Context, in WebhookChange) (webhooks.Input, error) {
+	out := webhooks.Input{URL: in.URL, Events: mapAll(in.Events, eventKind), Branches: in.Branches, Issues: in.Issues,
+		BodyFormat: webhooks.BodyFormat(lower(in.BodyFormat))}
+	for _, h := range in.Headers {
 		header := webhooks.Header{Name: h.Name}
 		if h.Value != nil {
 			header.Value = *h.Value
 		}
-		in.Headers = append(in.Headers, header)
+		if h.FromWebhookID != nil {
+			fromWebhookID, err := uuid.Parse(*h.FromWebhookID)
+			if err != nil {
+				return webhooks.Input{}, refuse(ctx, badUserInput, "webhook.header_copy_invalid",
+					"header "+h.Name+" copies from webhook "+*h.FromWebhookID+", which isn't one you can see")
+			}
+			header.FromWebhookID = fromWebhookID
+		}
+		out.Headers = append(out.Headers, header)
 	}
-	return in
+	return out, nil
+}
+
+// newWebhookInput is in as a change: a body format of "" leaves the service to choose its default.
+func newWebhookInput(ctx context.Context, in NewWebhook) (webhooks.Input, error) {
+	change := WebhookChange{URL: in.URL, Events: in.Events, Branches: in.Branches, Issues: in.Issues, Headers: in.Headers}
+	if in.BodyFormat != nil {
+		change.BodyFormat = *in.BodyFormat
+	}
+	return webhookInput(ctx, change)
 }
 
 // webhookFail maps the webhooks' errors to a field's, and leaves the rest to fail.

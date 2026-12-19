@@ -342,6 +342,20 @@ The webhook is the product’s and knows nothing of Claude: any system that take
 - **A webhook belongs to an organization or one repository** and names the events it wants, the receiver's HTTPS URL,
   and up to four headers the receiver needs, whose values are kept sealed like secrets. Managing them takes a new
   permission, `webhooks.manage`.
+- **A webhook can watch only some branches and issues.** It names branches by exact name and issues by number, up to 100 of each. When it names any, it gets only the events about one of them. When it names none, it gets every event of its kinds.
+
+  | Event | Is about |
+  | --- | --- |
+  | `push` | Each branch it pushed |
+  | `branch.merged`, `branch.status_changed`, `auto_merge.changed` | The branch |
+  | `review.submitted` | Each branch the review covers |
+  | `message.posted` | The branch or issue whose chat it is in |
+  | `issue.changed` | The issue |
+  | `run.ended` | The run's branch. On main, also the branch whose merge made the run's commit |
+  | `delivery.ended` | The environment's branch. On main, also the branch whose merge made the delivered commit |
+
+  A branch's merge makes a commit on main: the branch's head after a fast-forward, or a merge commit with the branch's head as a parent. So a thread that watches its branch also learns when main ran and delivered its merge. Branch names have no repository part. An organization's webhook matches a name in every repository, and a repository's webhook watches its own repository only. A watcher that needs one repository's branch adds its webhook to that repository. This keeps the filter one list of names, which survives a repository's rename.
+- **A header can copy its value from another webhook.** Instead of a value, the header names a webhook whose header of the same name holds the value. Cobranch copies the value inside, seals it again, and never shows it. The other webhook may live in any organization of the installation, and the caller needs `webhooks.manage` where each webhook lives. So a person enters a routine's token once, and agents add more webhooks with it without seeing it. The copy is taken when the webhook is added or changed: a later change to the other webhook doesn't follow.
 - **Events** are the ones Cobranch already records as activity: `push`; `branch.status_changed`, a status Cobranch
   worked out anew, never Processing, which only says it is working it out; `branch.merged`; `run.ended`;
   `review.submitted`; `message.posted`, in a branch's or an issue's chat, never in a private conversation;
@@ -359,7 +373,7 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   Deliveries and their outcomes are listed with the webhook for 30 days.
 - **Starting Claude.** Today an outside system starts Claude through a scheduled task's API endpoint: a POST with a
   bearer token starts a session, or continues a project's thread, with the request's `text` as input. A webhook reaches
-  it with the token and `anthropic-version` as two of its headers, and body format `text`, which posts
+  it with the token, `anthropic-version` and `anthropic-beta` as three of its headers, and body format `text`, which posts
   `{"text": "<the event's JSON>"}`. Claude treats that text as data, and its task's prompt says what to do with it.
 - **Claude can subscribe itself:** webhooks are part of the API, so they have tools.
 - **Subscribing through the MCP server:** the protocol's events extension (`io.modelcontextprotocol/events`) serves the

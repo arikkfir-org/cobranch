@@ -338,3 +338,116 @@ func TestWebhookDeliveries(t *testing.T) {
 		}},
 	})
 }
+
+// globex is a second organization, Globex, whose Owner is v.
+func (f *fixture) globex(v webhooks.Viewer) uuid.UUID {
+	id := uuid.New()
+	f.orgs.Orgs[id] = orgs.Organization{ID: id, Slug: "globex"}
+	f.orgs.AddMember(id, v.ID, auth.RoleOwner)
+	return id
+}
+
+// copiedHeaders opens the headers sealed for the webhook id, failing t unless they are want.
+func copiedHeaders(t *testing.T, f *fixture, id uuid.UUID, want map[string]string) {
+	t.Helper()
+	headers, err := webhooks.OpenHeaders(authtest.Sealer{}, id, f.store.Headers[id])
+	if err != nil || len(headers) != len(want) {
+		t.Fatalf("sealed headers = %v, %v, want %v", headers, err, want)
+	}
+	for name, value := range want {
+		if headers[name] != value {
+			t.Errorf("header %s = %q, want %q", name, headers[name], value)
+		}
+	}
+}
+
+func TestChangeWhatWebhooksWatch(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		branches     []string
+		issues       []int
+		wantBranches []string
+		wantIssues   []int
+	}{
+		{name: "a change that names neither keeps both", wantBranches: []string{"live-3"}, wantIssues: []int{7}},
+		{name: "a change that names both replaces both", branches: []string{"main"}, issues: []int{8}, wantBranches: []string{"main"}, wantIssues: []int{8}},
+		{name: "an empty list watches none", branches: []string{}, wantBranches: []string{}, wantIssues: []int{7}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			ci := f.store.Webhooks[f.ci.ID]
+			ci.Branches, ci.Issues = []string{"live-3"}, []int{7}
+			f.store.Webhooks[f.ci.ID] = ci
+			w, err := f.service.Replace(t.Context(), f.max, f.acme, f.ci.ID, webhooks.AnyVersion, webhooks.Input{URL: f.ci.URL, Events: f.ci.Events,
+				Branches: tc.branches, Issues: tc.issues, BodyFormat: webhooks.BodyEvent, Headers: []webhooks.Header{}})
+			if err != nil || !slices.Equal(w.Branches, tc.wantBranches) || !slices.Equal(w.Issues, tc.wantIssues) {
+				t.Errorf("Replace() = %+v, %v; want branches %v and issues %v", w, err, tc.wantBranches, tc.wantIssues)
+			}
+		})
+	}
+}
+
+func TestCopyWebhookHeaders(t *testing.T) {
+	t.Parallel()
+	copying := func(name string, from uuid.UUID) webhooks.Input {
+		return webhooks.Input{URL: "https://api.anthropic.com/v1/claude_code/routines/trig_2/fire", Events: []webhooks.Kind{webhooks.KindRunEnded},
+			BodyFormat: webhooks.BodyText, Branches: []string{"live-3"}, Headers: []webhooks.Header{{Name: name, FromWebhookID: from}, {Name: "anthropic-beta", Value: "x"}}}
+	}
+	runManageCases(t, []manageCase{
+		{name: "an Owner copies a header of the organization's webhook", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			signed, err := f.service.Create(ctx, f.olivia, f.acme, f.website, copying("Authorization", f.claude.ID))
+			if err == nil {
+				copiedHeaders(t, f, signed.ID, map[string]string{"Authorization": "Bearer sk-ant-oat01-x", "anthropic-beta": "x"})
+				if !slices.Equal(signed.HeaderNames, []string{"Authorization", "anthropic-beta"}) || !slices.Equal(signed.Branches, []string{"live-3"}) {
+					t.Errorf("signed = %+v", signed)
+				}
+			}
+			return passed(err)
+		}},
+		{name: "a header's name in another case", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			signed, err := f.service.Create(ctx, f.olivia, f.acme, uuid.Nil, copying("authorization", f.claude.ID))
+			if err == nil {
+				copiedHeaders(t, f, signed.ID, map[string]string{"authorization": "Bearer sk-ant-oat01-x", "anthropic-beta": "x"})
+			}
+			return passed(err)
+		}},
+		{name: "an Owner of both copies across organizations", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			signed, err := f.service.Create(ctx, f.olivia, f.globex(f.olivia), uuid.Nil, copying("Authorization", f.claude.ID))
+			if err == nil {
+				copiedHeaders(t, f, signed.ID, map[string]string{"Authorization": "Bearer sk-ant-oat01-x", "anthropic-beta": "x"})
+			}
+			return passed(err)
+		}},
+		{name: "a change copies a header", run: func(ctx context.Context, t *testing.T, f *fixture) error {
+			in := copying("anthropic-version", f.claude.ID)
+			in.Headers = in.Headers[:1]
+			w, err := f.service.Replace(ctx, f.olivia, f.acme, f.ci.ID, webhooks.AnyVersion, in)
+			if err == nil {
+				copiedHeaders(t, f, w.ID, map[string]string{"anthropic-version": "2023-06-01"})
+			}
+			return passed(err)
+		}},
+		{name: "a Maintainer of the repository may not copy from the organization's webhook", wantErr: auth.ErrForbidden,
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Create(ctx, f.max, f.acme, f.website, copying("Authorization", f.claude.ID))
+				return passed(err)
+			}},
+		{name: "an Owner of another organization may not see the webhook", wantErr: &auth.ValidationError{Code: "webhook.header_copy_invalid"},
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Create(ctx, f.nia, f.globex(f.nia), uuid.Nil, copying("Authorization", f.claude.ID))
+				return passed(err)
+			}},
+		{name: "a header the webhook lacks", wantErr: &auth.ValidationError{Code: "webhook.header_copy_invalid"},
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Create(ctx, f.olivia, f.acme, uuid.Nil, copying("X-Token", f.claude.ID))
+				return passed(err)
+			}},
+		{name: "a webhook that isn't there", wantErr: &auth.ValidationError{Code: "webhook.header_copy_invalid"},
+			run: func(ctx context.Context, _ *testing.T, f *fixture) error {
+				_, err := f.service.Create(ctx, f.olivia, f.acme, uuid.Nil, copying("Authorization", uuid.New()))
+				return passed(err)
+			}},
+	})
+}

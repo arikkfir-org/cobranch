@@ -70,10 +70,30 @@ func TestCreateWebhooksAPI(t *testing.T) {
 			body: `{"url":"https://ci.example.com/hook","events":["push","run.ended"]}`, wantStatus: 201,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[SignedWebhook](t, body).Webhook
-				if got.RepositoryID == nil || *got.RepositoryID != f.website.ID || got.BodyFormat != "event" || len(got.HeaderNames) != 0 {
+				if got.RepositoryID == nil || *got.RepositoryID != f.website.ID || got.BodyFormat != "event" || len(got.HeaderNames) != 0 ||
+					!strings.Contains(string(body), `"branches":[]`) || !strings.Contains(string(body), `"issues":[]`) {
 					t.Errorf("created %s", body)
 				}
 			}},
+		{name: "add one watching a branch and an issue, copying a header", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/repos/website/webhooks"),
+			bodyOf: func(f *orgFixture) string {
+				claude, _ := f.withWebhooks()
+				return `{"url":"https://hooks.example.com","events":["run.ended"],"branches":["live-3"],"issues":[7],` +
+					`"headers":[{"name":"Authorization","fromWebhookID":"` + claude.ID.String() + `"}]}`
+			}, wantStatus: 201,
+			check: func(t *testing.T, f *orgFixture, body []byte) {
+				got := decode[SignedWebhook](t, body).Webhook
+				headers, err := webhooks.OpenHeaders(authtest.Sealer{}, got.Id, f.webhookStore.Headers[got.Id])
+				if strings.Join(got.Branches, ",") != "live-3" || len(got.Issues) != 1 || got.Issues[0] != 7 || strings.Join(got.HeaderNames, ",") != "Authorization" ||
+					err != nil || headers["Authorization"] != "Bearer sk-ant-oat01-x" || strings.Contains(string(body), "sk-ant") {
+					t.Errorf("created %s, headers %v, %v", body, headers, err)
+				}
+			}},
+		{name: "add one copying a header of a webhook that isn't", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/webhooks"),
+			body:       `{"url":"https://hooks.example.com","events":["push"],"headers":[{"name":"Authorization","fromWebhookID":"` + uuid.NewString() + `"}]}`,
+			wantStatus: 400, wantCode: "webhook.header_copy_invalid"},
+		{name: "add one watching a name no branch has", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/webhooks"),
+			body: `{"url":"https://hooks.example.com","events":["push"],"branches":["a..b"]}`, wantStatus: 400, wantCode: "webhook.branches_invalid"},
 		{name: "add one as a Member", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/webhooks"), body: routine, wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "add one from outside", viewer: nia, method: "POST", path: fixed("/v1/orgs/acme/webhooks"), body: routine, wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "add one over plain HTTP", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/webhooks"),
@@ -110,23 +130,37 @@ func TestChangeWebhooksAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "replace one, keeping its header", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""), header: ifMatchHeader(`"1"`),
 			body: `{"url":"https://api.anthropic.com/v1/claude_code/routines/trig_3/fire","events":["review.submitted","message.posted"],"bodyFormat":"text",` +
-				`"headers":[{"name":"Authorization"}]}`,
+				`"branches":["live-3"],"issues":[7],"headers":[{"name":"Authorization"}]}`,
 			wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"2"`}},
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[Webhook](t, body)
 				headers, err := webhooks.OpenHeaders(authtest.Sealer{}, got.Id, f.webhookStore.Headers[got.Id])
-				if err != nil || headers["Authorization"] != "Bearer sk-ant-oat01-x" || len(got.Events) != 2 {
+				if err != nil || headers["Authorization"] != "Bearer sk-ant-oat01-x" || len(got.Events) != 2 || strings.Join(got.Branches, ",") != "live-3" ||
+					len(got.Issues) != 1 {
 					t.Errorf("replaced %s, headers %v, %v", body, headers, err)
 				}
 			}},
 		{name: "replace one without naming its body format", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""), header: ifMatchHeader(`"1"`),
-			body: `{"url":"https://x.example.com","events":["push"],"headers":[{"name":"Authorization"}]}`, wantStatus: 400, wantCode: "webhook.body_format_invalid"},
+			body:       `{"url":"https://x.example.com","events":["push"],"branches":[],"issues":[],"headers":[{"name":"Authorization"}]}`,
+			wantStatus: 400, wantCode: "webhook.body_format_invalid"},
 		{name: "replace one without naming its headers", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""), header: ifMatchHeader(`"1"`),
 			body: `{"url":"https://x.example.com","events":["push"],"bodyFormat":"text"}`, wantStatus: 400, wantCode: "webhook.headers_invalid"},
+		{name: "replace one, keeping the branches it watches and clearing its issues", viewer: olivia, method: "PUT", path: func(f *orgFixture) string {
+			claude, _ := f.withWebhooks()
+			stored := f.webhookStore.Webhooks[claude.ID]
+			stored.Branches, stored.Issues = []string{"live-3"}, []int{7}
+			f.webhookStore.Webhooks[claude.ID] = stored
+			return "/v1/orgs/acme/webhooks/" + claude.ID.String()
+		}, header: ifMatchHeader(`"1"`), body: `{"url":"https://x.example.com","events":["push"],"bodyFormat":"text","issues":[],"headers":[]}`, wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if !strings.Contains(string(body), `"branches":["live-3"]`) || !strings.Contains(string(body), `"issues":[]`) {
+					t.Errorf("replaced %s", body)
+				}
+			}},
 		{name: "replace one without If-Match", viewer: olivia, method: "PUT", path: webhookPath(claudeHook, ""),
-			body: `{"url":"https://x.example.com","events":["push"],"bodyFormat":"event","headers":[]}`, wantStatus: 428, wantCode: "precondition.required"},
+			body: `{"url":"https://x.example.com","events":["push"],"branches":[],"issues":[],"bodyFormat":"event","headers":[]}`, wantStatus: 428, wantCode: "precondition.required"},
 		{name: "replace one that changed", viewer: olivia, method: "PUT", path: webhookPath(ciHook, ""), header: ifMatchHeader(`"1"`),
-			body: `{"url":"https://x.example.com","events":["push"],"bodyFormat":"event","headers":[]}`, wantStatus: 412, wantCode: "precondition.failed"},
+			body: `{"url":"https://x.example.com","events":["push"],"branches":[],"issues":[],"bodyFormat":"event","headers":[]}`, wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "replace its signing secret", viewer: olivia, method: "POST", path: webhookPath(ciHook, "/signing-secret"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[SignedWebhook](t, body); !strings.HasPrefix(got.SigningSecret, auth.PrefixWebhookSecret) || got.Webhook.Version != 3 {

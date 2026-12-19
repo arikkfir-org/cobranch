@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,25 @@ func TestCreateWebhooks(t *testing.T) {
 			document: createWebhook(`{url: "https://ci.example.com/hook", events: [PUSH, ISSUE_CHANGED]}`), wantCode: forbidden, wantReason: "webhook.events_forbidden"},
 		{name: "add one of pushes, as a Guest who maintains the repository", viewer: guestMaintainer,
 			document: createWebhook(`{url: "https://ci.example.com/hook", events: [PUSH]}`), want: []string{`"events":["PUSH"]`}},
+		{name: "add one watching a branch, copying a header of the organization's", viewer: olivia, document: func(f *orgFixture) string {
+			claude, _ := f.withWebhooks()
+			return `mutation { createWebhook(organizationID: "` + f.acme.ID.String() + `", repositoryID: "` + f.website.ID.String() +
+				`", input: {url: "https://ci.example.com/hook", events: [RUN_ENDED], branches: ["live-3"], headers: [{name: "Authorization", fromWebhookID: "` +
+				claude.ID.String() + `"}]}) { webhook { id branches issues headerNames } } }`
+		}, want: []string{`"branches":["live-3"],"issues":[],"headerNames":["Authorization"]`},
+			check: func(t *testing.T, f *orgFixture, body string) {
+				for id, w := range f.webhookStore.Webhooks {
+					if sealed := string(f.webhookStore.Headers[id]); slices.Equal(w.Branches, []string{"live-3"}) && !strings.Contains(sealed, "sk-ant-oat01-x") {
+						t.Errorf("sealed headers = %s, want the Authorization header's value copied", sealed)
+					}
+				}
+				if strings.Contains(body, "sk-ant") {
+					t.Errorf("body = %s, want no header's value in it", body)
+				}
+			}},
+		{name: "add one copying a header from no webhook", viewer: olivia, document: createWebhook(
+			`{url: "https://ci.example.com/hook", events: [PUSH], headers: [{name: "Authorization", fromWebhookID: "x"}]}`),
+			wantCode: "BAD_USER_INPUT", wantReason: "webhook.header_copy_invalid"},
 		{name: "add one with an event that isn't", viewer: olivia, document: createWebhook(`{url: "https://ci.example.com/hook", events: [TAGGED]}`),
 			wantCode: "GRAPHQL_VALIDATION_FAILED"},
 	})
@@ -110,9 +130,9 @@ func TestWebhookReadsAndChanges(t *testing.T) {
 			return `{ organization(slug: "acme") { webhooks { url } } }`
 		}, wantCode: forbidden},
 		{name: "change one, keeping a header's value", viewer: olivia,
-			document: onClaude("updateWebhook", `, input: {url: "https://example.com/hook", events: [BRANCH_MERGED], bodyFormat: EVENT, headers: [{name: "Authorization"}]}, expectedVersion: 1`,
-				` { url events bodyFormat headerNames version }`),
-			want: []string{`"url":"https://example.com/hook","events":["BRANCH_MERGED"],"bodyFormat":"EVENT","headerNames":["Authorization"],"version":2`},
+			document: onClaude("updateWebhook", `, input: {url: "https://example.com/hook", events: [BRANCH_MERGED], branches: ["live-3"], issues: [7], bodyFormat: EVENT, `+
+				`headers: [{name: "Authorization"}]}, expectedVersion: 1`, ` { url events branches issues bodyFormat headerNames version }`),
+			want: []string{`"url":"https://example.com/hook","events":["BRANCH_MERGED"],"branches":["live-3"],"issues":[7],"bodyFormat":"EVENT","headerNames":["Authorization"],"version":2`},
 			check: func(t *testing.T, f *orgFixture, _ string) {
 				for id := range f.webhookStore.Webhooks {
 					if sealed := string(f.webhookStore.Headers[id]); f.webhookStore.Webhooks[id].RepoID == uuid.Nil && !strings.Contains(sealed, "sk-ant-oat01-x") {
@@ -120,13 +140,21 @@ func TestWebhookReadsAndChanges(t *testing.T) {
 					}
 				}
 			}},
+		{name: "change one, keeping the branches it watches and clearing its issues", viewer: olivia, document: func(f *orgFixture) string {
+			claude, _ := f.withWebhooks()
+			stored := f.webhookStore.Webhooks[claude.ID]
+			stored.Branches, stored.Issues = []string{"live-3"}, []int{7}
+			f.webhookStore.Webhooks[claude.ID] = stored
+			return `mutation { updateWebhook(organizationID: "` + f.acme.ID.String() + `", id: "` + claude.ID.String() +
+				`", input: {url: "https://example.com/hook", events: [PUSH], issues: [], bodyFormat: EVENT, headers: []}) { branches issues } }`
+		}, want: []string{`"branches":["live-3"],"issues":[]`}},
 		{name: "change one that changed", viewer: olivia,
-			document: onClaude("updateWebhook", `, input: {url: "https://example.com/hook", events: [PUSH], bodyFormat: EVENT, headers: []}, expectedVersion: 7`, ` { version }`),
+			document: onClaude("updateWebhook", `, input: {url: "https://example.com/hook", events: [PUSH], branches: [], issues: [], bodyFormat: EVENT, headers: []}, expectedVersion: 7`, ` { version }`),
 			wantCode: conflict, wantReason: "precondition.failed"},
 		{name: "change one to carry issues, as a Guest who maintains the repository", viewer: guestMaintainer, document: func(f *orgFixture) string {
 			_, ci := f.withWebhooks()
 			return `mutation { updateWebhook(organizationID: "` + f.acme.ID.String() + `", id: "` + ci.ID.String() +
-				`", input: {url: "https://ci.example.com/hook", events: [MESSAGE_POSTED], bodyFormat: EVENT, headers: []}) { version } }`
+				`", input: {url: "https://ci.example.com/hook", events: [MESSAGE_POSTED], branches: [], issues: [], bodyFormat: EVENT, headers: []}) { version } }`
 		}, wantCode: forbidden, wantReason: "webhook.events_forbidden"},
 		{name: "replace its signing secret", viewer: olivia, document: onClaude("replaceWebhookSigningSecret", ``, ` { webhook { version } signingSecret }`),
 			want: []string{`"version":2`, `"signingSecret":"cbw_`}},

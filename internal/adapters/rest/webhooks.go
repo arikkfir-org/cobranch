@@ -37,7 +37,7 @@ func WithWebhooks(service Webhooks) Option {
 // webhook is w as the API shows it, never with its headers' values or its signing secret.
 func webhook(w webhooks.Webhook) Webhook {
 	out := Webhook{Id: w.ID, OrgID: w.OrgID, Url: w.URL, Events: mapAll(w.Events, func(k webhooks.Kind) WebhookEventKind { return WebhookEventKind(k) }),
-		BodyFormat: WebhookBodyFormat(w.BodyFormat), HeaderNames: nonNil(w.HeaderNames), SigningSecretHint: w.SigningSecretHint,
+		Branches: nonNil(w.Branches), Issues: nonNil(w.Issues), BodyFormat: WebhookBodyFormat(w.BodyFormat), HeaderNames: nonNil(w.HeaderNames), SigningSecretHint: w.SigningSecretHint,
 		Version: w.Version, CreatedAt: w.CreatedAt.UTC(), UpdatedAt: w.UpdatedAt.UTC()}
 	for to, from := range map[**uuid.UUID]uuid.UUID{&out.RepositoryID: w.RepoID, &out.CreatedByID: w.CreatedBy, &out.UpdatedByID: w.UpdatedBy} {
 		if from != uuid.Nil {
@@ -80,15 +80,34 @@ func webhookInput(body *NewWebhook) webhooks.Input {
 	if body.BodyFormat != nil {
 		in.BodyFormat = webhooks.BodyFormat(*body.BodyFormat)
 	}
+	if body.Branches != nil {
+		in.Branches = append([]string{}, *body.Branches...)
+	}
+	if body.Issues != nil {
+		in.Issues = append([]int{}, *body.Issues...)
+	}
 	if body.Headers != nil {
-		in.Headers = mapAll(*body.Headers, func(h WebhookHeader) webhooks.Header { return webhooks.Header{Name: h.Name, Value: h.Value} })
+		in.Headers = mapAll(*body.Headers, func(h WebhookHeader) webhooks.Header { return webhookHeader(h.Name, h.Value, h.FromWebhookID) })
 	}
 	return in
 }
 
+// webhookHeader is a header as a webhook's body names it: with a value, with a webhook to copy the value from, or, in
+// a change, with neither, to keep the value it has.
+func webhookHeader(name string, value *string, fromWebhookID *uuid.UUID) webhooks.Header {
+	out := webhooks.Header{Name: name}
+	if value != nil {
+		out.Value = *value
+	}
+	if fromWebhookID != nil {
+		out.FromWebhookID = *fromWebhookID
+	}
+	return out
+}
+
 // webhookChange is what a webhook's replacement asks for; a header without a value keeps the one it has. A
 // replacement names every header it keeps, so one that leaves out headers, rather than naming none, is refused: it
-// would drop them all.
+// would drop them all. Branches or issues it leaves out stay as the webhook watches them.
 func webhookChange(body *ReplaceWebhookJSONRequestBody) (webhooks.Input, error) {
 	if body == nil {
 		return webhooks.Input{}, nil
@@ -96,14 +115,17 @@ func webhookChange(body *ReplaceWebhookJSONRequestBody) (webhooks.Input, error) 
 	if body.Headers == nil {
 		return webhooks.Input{}, refuse(http.StatusBadRequest, "webhook.headers_invalid", "A webhook's change names its headers: [] for none.")
 	}
-	return webhooks.Input{URL: body.Url, Events: mapAll(body.Events, func(k WebhookEventKind) webhooks.Kind { return webhooks.Kind(k) }),
-		BodyFormat: webhooks.BodyFormat(body.BodyFormat), Headers: mapAll(body.Headers, func(h WebhookHeaderChange) webhooks.Header {
-			out := webhooks.Header{Name: h.Name}
-			if h.Value != nil {
-				out.Value = *h.Value
-			}
-			return out
-		})}, nil
+	in := webhooks.Input{URL: body.Url, Events: mapAll(body.Events, func(k WebhookEventKind) webhooks.Kind { return webhooks.Kind(k) }),
+		BodyFormat: webhooks.BodyFormat(body.BodyFormat),
+		Headers:    mapAll(body.Headers, func(h WebhookHeaderChange) webhooks.Header { return webhookHeader(h.Name, h.Value, h.FromWebhookID) }),
+	}
+	if body.Branches != nil {
+		in.Branches = append([]string{}, *body.Branches...)
+	}
+	if body.Issues != nil {
+		in.Issues = append([]int{}, *body.Issues...)
+	}
+	return in, nil
 }
 
 // webhookTag is w's ETag: its version, quoted.

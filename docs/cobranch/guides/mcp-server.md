@@ -265,10 +265,14 @@ The REST API waits at most 15 seconds at a time: for a longer `waitSeconds`, the
 A webhook posts an event to an HTTPS address when it happens, so Claude can start on it instead of asking.
 
 1. In Claude Code, give a routine an API trigger, and keep its URL and token.
-2. In Cobranch, add a webhook to the organization or a repository, with `create_webhook` or `create_repository_webhook`: the trigger's URL, the events to start on, such as `review.submitted`, body format `text`, and two headers, `Authorization` as `Bearer <token>` and `anthropic-version` as `2023-06-01`. The headers' values are sealed, and never shown again.
+2. In Cobranch, add a webhook to the organization or a repository, with `create_webhook` or `create_repository_webhook`: the trigger's URL, the events to start on, such as `review.submitted`, body format `text`, and three headers, `Authorization` as `Bearer <token>`, `anthropic-version` as `2023-06-01` and `anthropic-beta` as `experimental-cc-routine-2026-04-01`. The headers' values are sealed, and never shown again.
 3. Write the routine's prompt to say what to do with the event it is given, which names what happened and where, and connect the routine to Cobranch as above, so it reads the rest through the tools.
 
 The events are `push`, `branch.status_changed`, `branch.merged`, `run.ended`, `review.submitted`, `message.posted`, `issue.changed`, `delivery.ended` and `auto_merge.changed`. A post that fails is tried again for a day, and `list_webhook_deliveries` shows how each ended.
+
+A webhook can watch only some branches and issues. Give it `branches`, by exact name, or `issues`, by number, or both. It then gets only the events about one of them: a push to a watched branch, its merge, a review or message on it, a run or delivery of it, and main's run and delivery of the commit its merge made. An organization's webhook matches a branch name in every repository. To watch one repository's branch only, add the webhook to that repository. `replace_webhook` keeps the lists it isn't given, and `[]` clears one.
+
+A header can copy its value from another webhook instead of having one. Name the header and set `fromWebhookID` to a webhook whose header of the same name holds the value, such as one where a person entered a routine's token. Cobranch copies the value inside, and no answer shows it. The other webhook may be in any organization where you hold `webhooks.manage`.
 
 To wake the threads of a Claude project that work on a branch or an issue, rather than start a routine of its own, set up [Cobranch in Claude Code](claude-code.md#waking-a-claude-projects-threads).
 
