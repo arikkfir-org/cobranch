@@ -19,12 +19,6 @@ Two notes in the project's memory hold this together:
 
 Do this when you start work on a branch or an issue and the project's memory has no note `cobranch-events`. You need tools that create a scheduled task, save to the project's memory and message the coordinator. If you lack one of them, skip the setup and tell your person that Cobranch's events won't wake this project's threads.
 
-**First look for an earlier setup.** A project may have a task and webhooks from before this note existed. List the webhooks of the organization with `list_webhooks`, and of its repository with `list_repository_webhooks`. A webhook whose `url` starts with `https://api.anthropic.com/v1/claude_code/routines/` posts to the project's task, and the ID in its `url` is that task's ID. That task already has its token. If you find one, reuse it, and don't create a second task or webhook:
-
-- Give the task the prompt in [The task's prompt](#the-tasks-prompt), in place of its old one.
-- Replace each such webhook with `replace_webhook`, as [Keep the webhook's filter equal to the note](#keep-the-webhooks-filter-equal-to-the-note) says. Give it the `events`, `bodyFormat` and headers of step 2, and point its `url` at the task you keep. Name `Authorization` without a value, so it keeps its token. If a webhook posts to another task, copy the token from a webhook of the task you keep, as [Work in another organization](#work-in-another-organization) says.
-- Then do steps 3 to 5. Skip step 6: your person has nothing to do.
-
 1. **Create the scheduled task.** Name it "Cobranch events". Give it no schedule, and give it the prompt in [The task's prompt](#the-tasks-prompt), word for word. Keep the default that binds it to this thread. Each post still starts a short run of its own. Don't let it start a new thread for each run: that adds a thread to the project for every event. The task's ID starts with `trig_`.
 2. **Add a webhook to the organization** with `create_webhook`:
 
@@ -51,6 +45,8 @@ Do this when you start work on a branch or an issue and the project's memory has
    - Open the organization's webhooks in Cobranch's Console, at `<the Console's address>/<organization>/settings/webhooks`. `get_installation` answers the Console's address. Choose **Change** on the webhook to the task, and add the header `Authorization` with the value `Bearer ` and then the token.
 
    That is all your person does. Events flow as soon as the header is saved.
+
+   If the memory already had the note `cobranch-watchers`, your person may have made the earlier forwarding task by hand, from an older guide. Add to the same message that they should delete that task and its webhooks, if they made them. Don't look for them yourself: a webhook to a Claude task can't tell you which project's task it is.
 
 ## Work in another organization
 

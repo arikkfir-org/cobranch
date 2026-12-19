@@ -191,7 +191,7 @@ Claude sets it up by itself, the first time a thread of the project starts work 
 4. Asks the coordinator to follow the rule.
 5. Asks you for one step, with both links.
 
-If the project already has a task and a webhook from an earlier setup, the thread reuses them, and you have nothing to do.
+If you set up the earlier forwarding task by hand, from an older version of this guide, delete that task and its webhooks first. That route never woke a thread, and the new setup doesn't replace it.
 
 **Your step:** open the task under [claude.ai/code/routines](https://claude.ai/code/routines), or in the project's **Scheduled tasks**. Choose **Edit**, add an **API** trigger with **+**, and choose **Generate token**. Then open the organization's webhooks in the Console, under **Settings › Webhooks**, choose **Change** on the webhook, and add the header `Authorization` with the value `Bearer ` and the token. Only you can make the token, and it never passes through a chat. Until you add it, Cobranch's posts fail, and Cobranch tries each again for a day.
 
@@ -226,7 +226,7 @@ The threads keep the note `cobranch-watchers` themselves, as the skill tells the
 | "You already have a connector with this URL" | A connector at `https://cobranch.app/mcp` is already on your account: remove it first, or cancel and keep it, as [On claude.ai](#on-claudeai) says |
 | No line above the prompt | The folder isn't a clone of a repository on your installation, or its remote isn't the installation's Git address; or neither the plugin's server nor a connector named `cobranch` is connected, which `/cobranch` says; or the installation is too old for `get_installation` to answer `gitURL`; or the session is a cloud session |
 | The line says `not on Cobranch` | You haven't pushed the branch yet. In the Mac app, the line may name the app's own worktree branch, `claude/<name>`: ask Claude to set its upstream to your Cobranch branch |
-| The plugin is installed, but a session has no line or `/cobranch` | The session started before the plugin arrived: start a new session. `/reload-plugins` doesn't change a session already open |
+| The plugin is installed, but a session on your computer has no line or `/cobranch` | The session started before the plugin arrived: start a new session. `/reload-plugins` doesn't change a session already open |
 | Claude gets no turn for an event | The turns are off in the pane's footer; or the event was Claude's own, or another session's on this computer; or the event needs no turn, such as a run that passed |
-| No thread sets up the project's events | The threads don't have the plugin's skills: add the plugin to your account, as [On claude.ai](#on-claudeai) says, and start a new thread. A thread that started before you added it doesn't have it |
+| No thread sets up the project's events | The threads don't have the plugin's skills: add the plugin to your account, as [On claude.ai](#on-claudeai) says. A copy marked **Installed locally** doesn't reach them. Running threads get the plugin at their next turn |
 | A thread isn't woken by an event | No line came in the project chat: the webhook's branches or events leave the event out, the `Authorization` header is missing, or the task hit its hourly limit. `list_webhook_deliveries` shows how each post ended. A line came, but no thread woke: the thread's row is missing from `cobranch-watchers`, or the coordinator doesn't know the routing rule. Ask it to read the note `cobranch-events` |

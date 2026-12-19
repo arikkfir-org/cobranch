@@ -78,8 +78,8 @@ The threads get the plugin's skills from your claude.ai account. Claude Code loa
 cloud session, and into each thread Claude starts in a project. You add the plugin once, under Customize, Plugins.
 Threads already running get it at their next turn. A copy installed on one computer only doesn't reach them.
 
-A project with a task and webhooks from an earlier setup keeps them. The first thread gives the task its new prompt and
-each webhook its filter, and you do nothing.
+If you made the earlier forwarding task by hand, from the old guide, Claude asks you to delete it and its webhooks.
+Claude can't tell which project a webhook's task belongs to, so it doesn't touch them itself.
 
 When the project starts work in another organization, Claude adds a webhook there and copies the token into it inside
 Cobranch. You don't paste it again.
