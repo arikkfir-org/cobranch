@@ -128,8 +128,8 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   anything an event missed. An idle hour costs under 300 small reads.
 - **It gives Claude a turn** for someone else's push, a failed run, a review, a message in the branch's chat, a merge
   and a failed delivery. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
-  only a branch the person asked Claude to ship. Claude's own pushes, messages and reviews give no turn, nor do those of
-  the other sessions on the same computer.
+  only a branch the person asked Claude to ship. Claude's own pushes, messages and reviews, its review's comments
+  included, give no turn, nor do those of the other sessions on the same computer.
 - **It reads, and acts only by starting turns.** The mod calls read tools only, through the session's connection
   (`$.mcp`), so it sees what the person may see and needs no credential. A test lists the tools it may call. It approves
   no tool call, rewrites no prompt and makes no network request of its own. Claude does the rest with its tools, under
@@ -139,12 +139,12 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   one turn that says where each branch stands. The Mac app pauses a session after an idle hour; the mod reads on from
   its cursor when the session opens again.
 - **Where it works:** a terminal and the Mac app's Code tab. It starts when the session first draws, which in the Mac
-  app is when the app attaches. In `claude -p` nothing starts. In a cloud session it follows no events and starts no
-  turns, and the skills and tools work as before.
+  app is when the app attaches. In `claude -p` nothing starts, and `/cobranch` reads once. In a cloud session it follows
+  no events and starts no turns, and the skills and tools work as before.
 - **What it may do is listed before install:** `claude plugin validate` prints a mod's events and calls, and the
   repository's checks fail if that list grows beyond `mcp.connect` and `mcp.call`, `process.run` (for `git`),
-  `session.cwd`, `session.id` and `session.info`, `clock.every`, `clock.after` and `clock.now`, `command.register`,
-  `prompt.submit`, `ui` and `store`.
+  `session.cwd`, `session.id`, `session.info` and `session.surfaces`, `clock.every`, `clock.after` and `clock.now`,
+  `command.register`, `prompt.submit`, `ui` and `store`.
 
 ## Events
 

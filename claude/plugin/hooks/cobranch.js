@@ -9,11 +9,12 @@
 // session, it follows no events and starts no turns.
 //
 // What it may call is held to a list by internal/adapters/mcpserver/mod_test.go: $.mcp.connect and $.mcp.call (read
-// tools only, each named as a string), $.process.run (git only), $.session.cwd, $.session.id and $.session.info,
-// $.clock.every, $.clock.after and $.clock.now, $.command.register, $.prompt.submit, $.ui and $.store.
+// tools only, each named as a string), $.process.run (git only), $.session.cwd, $.session.id, $.session.info and
+// $.session.surfaces, $.clock.every, $.clock.after and $.clock.now, $.command.register, $.prompt.submit, $.ui and
+// $.store.
 
 import { bandLine, pane } from './draw.js'
-import { Counter, KINDS, WAIT_SECONDS, backoffMs, catchUpText, eventBranches, eventText, isPush, messageLine, ownPush, promptText, turnFor, uuidsIn } from './live.js'
+import { Counter, KINDS, WAIT_SECONDS, backoffMs, catchUpText, eventBranches, eventText, isPush, messageLine, ownPush, promptText, reviewComment, turnFor, uuidsIn } from './live.js'
 import { answerOf, cloneOf, latestRuns, openThreads, withETag } from './summary.js'
 
 // PANE is the pane's ID, and the command that opens it.
@@ -126,8 +127,9 @@ export function register(on) {
     return next(e)
   })
 
+  // /cobranch starts the mod too, but only where something draws: in claude -p it reads once, and follows no events.
   on('command.run', { command: PANE }, async ($) => {
-    await start($)
+    if (await isDrawing($)) await start($)
     await $.ui.open({ id: PANE, title: 'Cobranch', focus: true, closeOnEscape: true })
     read($, state.tab !== 'branch')
     return {}
@@ -202,6 +204,15 @@ async function begin($) {
   state.fullReadAt = (await $.clock.now()) + FULL_READ_MS
   $.clock.every(TICK_MS, () => tick($))
   read($, false)
+}
+
+// isDrawing reports whether a terminal or an app draws the session, which nothing does in claude -p or the SDK.
+async function isDrawing($) {
+  try {
+    return (await $.session.surfaces()).length > 0
+  } catch {
+    return false
+  }
 }
 
 // isHosted reports whether the session runs on Anthropic's hosted servers, as a cloud session does.
@@ -605,7 +616,11 @@ async function flush($) {
   const own = await machineOwn($)
   for (const { event, org, repo, branch } of state.burst.splice(0)) {
     let line = turnFor(event, branch, own)
-    if (line === 'message') line = messageLine(event, await readMessage($, org, repo, branch, event))
+    if (line === 'message') {
+      const thread = await readThread($, org, repo, branch, event)
+      const message = (thread?.messages || []).find((m) => m.id === event.message?.id) || null
+      line = reviewComment(thread, event.message?.id, own.ownIDs) ? '' : messageLine(event, message)
+    }
     if (line) state.waiting.push({ org, repo, branch, line })
   }
   startQueued($)
@@ -656,10 +671,10 @@ async function submit($, text) {
   if (reason.includes(STOPPED) || reason.includes(DROPPED)) state.pendingText = state.pendingText === null ? text : text + '\n\n' + state.pendingText
 }
 
-// readMessage reads a message an event names, or null when it can't.
-async function readMessage($, org, repo, branch, event) {
+// readThread reads the thread whose message an event names, with its messages, or null when it can't.
+async function readThread($, org, repo, branch, event) {
   try {
-    const answer = answerOf(await counted($, await $.mcp.call(state.server, 'get_branch_message', { org, repo, branch, thread: event.thread?.id, message: event.message?.id })))
+    const answer = answerOf(await counted($, await $.mcp.call(state.server, 'get_branch_thread', { org, repo, branch, thread: event.thread?.id })))
     return answer.value || null
   } catch {
     return null
