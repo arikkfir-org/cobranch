@@ -6,7 +6,7 @@ import { capitalized, fromNow } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { render } from "./router.js";
-import { clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, wantedEvents, watchTags, webhookBody } from "./webhookdata.js";
+import { branchField, clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, wantedEvents, watchHelp, watchTags, webhookBody } from "./webhookdata.js";
 
 // maxHeaders is the most headers a webhook's posts carry, as the API holds them.
 const maxHeaders = 4;
@@ -54,11 +54,12 @@ function lastDelivery(d) {
 // one's newest delivery, for a page that follows them.
 export async function webhooksSections(org, path, { actions, description, fail, follow }) {
   const item = (w) => "/orgs/" + org.slug + "/webhooks/" + w.id;
+  const inRepository = path.includes("/repos/");
   const answer = await readTagged(path);
   const list = answer.data.webhooks;
   const newest = (w) => item(w) + "/deliveries?limit=1";
   const lasts = await Promise.all(list.map((w) => newestDelivery(newest(w))));
-  const addButton = () => h("button", { class: "btn btn-primary", type: "button", onclick: () => addWebhook(path, list) }, icon("plus"), "Add webhook");
+  const addButton = () => h("button", { class: "btn btn-primary", type: "button", onclick: () => addWebhook(path, list, inRepository) }, icon("plus"), "Add webhook");
   if (actions) actions.replaceChildren(addButton());
   const ghost = (label, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick }, label);
   const ifMatch = (w) => ({ "If-Match": '"' + w.version + '"' });
@@ -68,7 +69,7 @@ export async function webhooksSections(org, path, { actions, description, fail, 
       w.branches.length || w.issues.length ? h("div", { class: "webhook-watch" }, h("span", { class: "cell-muted" }, "Only"), watchTags(w)) : null),
     lasts[i] ? lastDelivery(lasts[i].data.deliveries[0]) : h("td", {}),
     h("td", { class: "cell-actions" }, lasts[i] ? ghost("Deliveries", () => showDeliveries(item(w), w).catch(fail)) : null,
-      ghost("Change", () => changeWebhook(item(w), w, ifMatch(w), list)),
+      ghost("Change", () => changeWebhook(item(w), w, ifMatch(w), list, inRepository)),
       ghost("Delete", () => openDialog({ title: "Delete the webhook to " + hostOf(w.url) + "?", action: "Delete", danger: true,
         body: h("p", {}, "Cobranch stops posting to it, and its deliveries go with it."),
         submit: () => api("DELETE", item(w), undefined, ifMatch(w)).then(render) }))));
@@ -105,11 +106,12 @@ function reveal(shown) {
 // webhookForm is the fields of a webhook, as w holds them when it is changed: its receiver's URL, the events it wants,
 // the branches and issues it watches, how its posts carry them and the headers they add, whose values are sealed, so a
 // change shows each header's name alone, with an empty value that keeps it. A header may also copy its value from a
-// webhook of the page, of those listed. value answers the request's body.
-function webhookForm(w, listed) {
+// webhook of the page, of those listed. inRepository says the webhook is a repository's, whose branch names match in
+// its own repository alone. value answers the request's body.
+function webhookForm(w, listed, inRepository) {
   const url = input({ name: "url", type: "url", required: true, maxlength: 2048, placeholder: "https://", value: w ? w.url : "" });
   const boxes = eventKinds.map(([kind]) => h("input", { type: "checkbox", value: kind, checked: !!w && w.events.includes(kind) }));
-  const branches = input({ name: "branches", maxlength: 4096, placeholder: "live-3, release/2.4", value: w ? w.branches.join(", ") : "" });
+  const branches = input({ name: "branches", maxlength: 4096, placeholder: "live-3, release/2.4", value: w ? branchField(w.branches) : "" });
   const issues = input({ name: "issues", maxlength: 1024, placeholder: "12, 31", value: w ? w.issues.join(", ") : "" });
   let bodyFormat = w ? w.bodyFormat : "event";
   const formats = [["event", "Event as JSON"], ["text", "Wrapped as text"]].map(([format, label]) => h("button", { type: "button", "aria-pressed": String(format === bodyFormat),
@@ -152,7 +154,7 @@ function webhookForm(w, listed) {
     h("div", { class: "field" }, h("span", { class: "field-label" }, "Events"), h("div", { class: "webhook-kinds" }, boxes.map((box, i) => checkbox(box, eventKinds[i][1]))),
       h("span", { class: "field-help" }, "Cobranch posts what happened, who did it and to what, by ID and name; the receiver reads the rest through the API.")),
     h("div", { class: "field" }, h("div", { class: "webhook-watches" }, field("Branches", branches), field("Issues", issues)),
-      h("span", { class: "field-help" }, "Comma-separated. With either set, the webhook gets only the events about those branches or issues, and main’s run and delivery of a watched branch’s merge. A branch name matches in every repository.")),
+      h("span", { class: "field-help" }, watchHelp(inRepository))),
     h("div", { class: "field" }, h("span", { class: "field-label" }, "Body"), h("div", { class: "segmented webhook-format" }, formats),
       h("span", { class: "field-help" }, "Wrapped as text posts {\"text\": \"…\"} with the event inside, as a Claude routine’s API trigger takes it.")),
     h("div", { class: "field" }, h("span", { class: "field-label" }, "Headers"), rows, h("div", { class: "webhook-header-buttons" }, addHeader, copyHeader),
@@ -173,9 +175,9 @@ function webhookForm(w, listed) {
 }
 
 // addWebhook asks for a webhook's fields and adds it at path, then shows its signing secret once. listed are the
-// page's webhooks, which a header may copy from.
-function addWebhook(path, listed) {
-  const form = webhookForm(null, listed);
+// page's webhooks, which a header may copy from, and inRepository says they are a repository's.
+function addWebhook(path, listed, inRepository) {
+  const form = webhookForm(null, listed, inRepository);
   openDialog({ title: "Add webhook", action: "Add", body: form.body,
     submit: async () => {
       const signed = await api("POST", path, form.value());
@@ -186,9 +188,10 @@ function addWebhook(path, listed) {
 }
 
 // changeWebhook changes a webhook from the version shown, and from its footer's lead gives it a new signing secret,
-// which the page then shows once. listed are the page's webhooks, which a header may copy from.
-function changeWebhook(item, w, ifMatch, listed) {
-  const form = webhookForm(w, listed);
+// which the page then shows once. listed are the page's webhooks, which a header may copy from, and inRepository
+// says they are a repository's.
+function changeWebhook(item, w, ifMatch, listed, inRepository) {
+  const form = webhookForm(w, listed, inRepository);
   const dialog = openDialog({ title: "Change webhook", action: "Save", body: form.body,
     lead: h("button", { class: "btn", type: "button", onclick: () => {
       dialog.close();

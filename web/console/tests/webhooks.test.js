@@ -13,7 +13,7 @@ class Element {
   append(...children) { this.children.push(...children); }
 }
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag) };
-const { answered, clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, standingOf, wantedEvents, watchedIssues, watchTags, webhookBody } =
+const { answered, branchField, clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, standingOf, wantedEvents, watchedIssues, watchHelp, watchTags, webhookBody } =
   await import("../public/assets/lib/webhookdata.js");
 
 test("webhookBody", async (t) => {
@@ -51,6 +51,8 @@ test("webhookBody", async (t) => {
     { name: "names and numbers are split at commas and trimmed", branches: " live-3, release/2.4 ", issues: "12, 31", want: [["live-3", "release/2.4"], [12, 31]] },
     { name: "empty words are dropped", branches: "live-3,, ,", issues: ",12,", want: [["live-3"], [12]] },
     { name: "an issue may keep its #", branches: "", issues: "#12, 31", want: [[], [12, 31]] },
+    { name: "a quoted name keeps its commas", branches: 'live-3, "release,2024"', issues: "", want: [["live-3", "release,2024"], []] },
+    { name: "a quoted name doubles its own quotes", branches: '"say""hi"', issues: "", want: [['say"hi'], []] },
   ];
   for (const c of watches) {
     await t.test(c.name, () => {
@@ -78,6 +80,31 @@ test("eventTags", async (t) => {
   ];
   for (const c of cases) {
     await t.test(c.name, () => assert.deepEqual(shown(eventTags(c.events)), c.want));
+  }
+});
+
+test("branchField", async (t) => {
+  const cases = [
+    { name: "no branches is an empty field", branches: [], want: "" },
+    { name: "names are comma-separated", branches: ["live-3", "release/2.4"], want: "live-3, release/2.4" },
+    { name: "a name with a comma is quoted", branches: ["live-3", "release,2024"], want: 'live-3, "release,2024"' },
+    { name: "a name with a quote is quoted, its quote doubled", branches: ['say"hi'], want: '"say""hi"' },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(branchField(c.branches), c.want));
+    await t.test(c.name + ", and reads back as the same names", () => {
+      assert.deepEqual(webhookBody("https://hooks.example.com", ["push"], "event", [], branchField(c.branches)).branches, c.branches);
+    });
+  }
+});
+
+test("watchHelp", async (t) => {
+  const cases = [
+    { name: "an organization's webhook matches a name in every repository", inRepository: false, want: /A branch name matches in every repository\.$/ },
+    { name: "a repository's webhook says nothing of other repositories", inRepository: true, want: /merge\.$/ },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.match(watchHelp(c.inRepository), c.want));
   }
 });
 

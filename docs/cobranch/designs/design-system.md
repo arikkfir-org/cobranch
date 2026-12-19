@@ -496,7 +496,7 @@ Researcher waits for a task.
 | [Settings · Webhooks · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94588) | The same in dark |
 | [Settings · Webhooks · Add webhook](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-91729) | Adding a webhook, in a dialog: its receiver's HTTPS URL, the events in two columns, the branches and issues it watches, the body as JSON or wrapped as text, and up to four headers whose values are sealed, or copied from the same header of another webhook |
 | [Settings · Webhooks · Add webhook · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94660) | The same in dark |
-| [Settings · Webhooks · Change webhook](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-92216) | Changing one: its sealed headers by name, kept unless a new value is typed, and New signing secret |
+| [Settings · Webhooks · Change webhook](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-92216) | Changing one: the branches and issues it watches, its sealed headers by name, kept unless a new value is typed, headers copied from another webhook, and New signing secret |
 | [Settings · Webhooks · Change webhook · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=463-106577) | The same in dark |
 | [Settings · Webhooks · Signing secret](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-92686) | A webhook's signing secret, shown once above the list, with Copy and I copied it |
 | [Settings · Webhooks · Signing secret · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=437-94878) | The same in dark |

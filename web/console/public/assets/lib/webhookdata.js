@@ -53,8 +53,36 @@ export function deliveryLine(d) {
   return capitalized(tryWord(d.attemptCount)) + " got " + answered(d) + ". Trying again at " + clock(d.dueAt) + ".";
 }
 
-// listed are the words of a comma-separated field, each trimmed, without the empty ones.
-const listed = (text) => text.split(",").map((word) => word.trim()).filter(Boolean);
+// listed are the words of a comma-separated field, each trimmed, without the empty ones. A word in double quotes may
+// hold commas, as a branch's name may, and doubles each quote of its own.
+function listed(text) {
+  const words = [];
+  let word = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted && c === '"' && text[i + 1] === '"') {
+      word += c;
+      i++;
+    } else if (c === '"') quoted = !quoted;
+    else if (c === "," && !quoted) {
+      words.push(word);
+      word = "";
+    } else word += c;
+  }
+  words.push(word);
+  return words.map((w) => w.trim()).filter(Boolean);
+}
+
+// branchField is the branches a webhook watches as its Branches field shows them: comma-separated, with a name that
+// holds a comma or a double quote in double quotes and its own quotes doubled, so the field reads back as the same
+// names.
+export const branchField = (branches) => branches.map((name) => (/[,"]/.test(name) ? '"' + name.replaceAll('"', '""') + '"' : name)).join(", ");
+
+// watchHelp is the help under a webhook's Branches and Issues fields. An organization's webhook matches a branch's name
+// in every repository, and a repository's webhook in its own alone, which needs no saying.
+export const watchHelp = (inRepository) => "Comma-separated. With either set, the webhook gets only the events about those branches or issues, and main’s run and delivery of a watched branch’s merge." +
+  (inRepository ? "" : " A branch name matches in every repository.");
 
 // watchedIssues are the issue numbers a webhook's Issues field lists, comma-separated, each with or without its #. A
 // word that is not a number is refused unsent.
