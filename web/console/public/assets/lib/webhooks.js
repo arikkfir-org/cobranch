@@ -1,12 +1,12 @@
 import { api } from "./api.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { checkbox, field, input } from "./forms.js";
+import { checkbox, field, input, selectBox } from "./forms.js";
 import { capitalized, fromNow } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { render } from "./router.js";
-import { clock, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, wantedEvents, webhookBody } from "./webhookdata.js";
+import { clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, wantedEvents, watchTags, webhookBody } from "./webhookdata.js";
 
 // maxHeaders is the most headers a webhook's posts carry, as the API holds them.
 const maxHeaders = 4;
@@ -46,7 +46,7 @@ function lastDelivery(d) {
 }
 
 // webhooksSections lists the webhooks at path, an organization's or a repository's, each with its receiver, how it
-// posts, the events it wants and how its last delivery went, with Add webhook, in actions when the page gives its
+// posts, the events it wants and the branches and issues it watches, and how its last delivery went, with Add webhook, in actions when the page gives its
 // heading's actions, otherwise beside the section's header, and each row's Deliveries, Change and Delete. A signing
 // secret the API just answered shows above them, once. A webhook whose deliveries the viewer may not read draws
 // without its last delivery and Deliveries. description is the header's line; fail shows what went wrong reading a
@@ -58,16 +58,17 @@ export async function webhooksSections(org, path, { actions, description, fail, 
   const list = answer.data.webhooks;
   const newest = (w) => item(w) + "/deliveries?limit=1";
   const lasts = await Promise.all(list.map((w) => newestDelivery(newest(w))));
-  const addButton = () => h("button", { class: "btn btn-primary", type: "button", onclick: () => addWebhook(path) }, icon("plus"), "Add webhook");
+  const addButton = () => h("button", { class: "btn btn-primary", type: "button", onclick: () => addWebhook(path, list) }, icon("plus"), "Add webhook");
   if (actions) actions.replaceChildren(addButton());
   const ghost = (label, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick }, label);
   const ifMatch = (w) => ({ "If-Match": '"' + w.version + '"' });
   const row = (w, i) => h("tr", {},
     h("td", { class: "cell-two-lines" }, h("code", { title: w.url }, w.url), h("span", {}, formatOf(w))),
-    h("td", {}, h("div", { class: "webhook-events" }, eventTags(w.events))),
+    h("td", {}, h("div", { class: "webhook-events" }, eventTags(w.events)),
+      w.branches.length || w.issues.length ? h("div", { class: "webhook-watch" }, h("span", { class: "cell-muted" }, "Only"), watchTags(w)) : null),
     lasts[i] ? lastDelivery(lasts[i].data.deliveries[0]) : h("td", {}),
     h("td", { class: "cell-actions" }, lasts[i] ? ghost("Deliveries", () => showDeliveries(item(w), w).catch(fail)) : null,
-      ghost("Change", () => changeWebhook(item(w), w, ifMatch(w))),
+      ghost("Change", () => changeWebhook(item(w), w, ifMatch(w), list)),
       ghost("Delete", () => openDialog({ title: "Delete the webhook to " + hostOf(w.url) + "?", action: "Delete", danger: true,
         body: h("p", {}, "Cobranch stops posting to it, and its deliveries go with it."),
         submit: () => api("DELETE", item(w), undefined, ifMatch(w)).then(render) }))));
@@ -102,25 +103,47 @@ function reveal(shown) {
 }
 
 // webhookForm is the fields of a webhook, as w holds them when it is changed: its receiver's URL, the events it wants,
-// how its posts carry them and the headers they add, whose values are sealed, so a change shows each header's name
-// alone, with an empty value that keeps it. value answers the request's body.
-function webhookForm(w) {
+// the branches and issues it watches, how its posts carry them and the headers they add, whose values are sealed, so a
+// change shows each header's name alone, with an empty value that keeps it. A header may also copy its value from a
+// webhook of the page, of those listed. value answers the request's body.
+function webhookForm(w, listed) {
   const url = input({ name: "url", type: "url", required: true, maxlength: 2048, placeholder: "https://", value: w ? w.url : "" });
   const boxes = eventKinds.map(([kind]) => h("input", { type: "checkbox", value: kind, checked: !!w && w.events.includes(kind) }));
+  const branches = input({ name: "branches", maxlength: 4096, placeholder: "live-3, release/2.4", value: w ? w.branches.join(", ") : "" });
+  const issues = input({ name: "issues", maxlength: 1024, placeholder: "12, 31", value: w ? w.issues.join(", ") : "" });
   let bodyFormat = w ? w.bodyFormat : "event";
   const formats = [["event", "Event as JSON"], ["text", "Wrapped as text"]].map(([format, label]) => h("button", { type: "button", "aria-pressed": String(format === bodyFormat),
     onclick: () => { bodyFormat = format; formats.forEach((b, i) => b.setAttribute("aria-pressed", String(i === (format === "event" ? 0 : 1)))); } }, label));
   const rows = h("div", { class: "webhook-headers" });
+  const sources = copySources(listed, w ? w.id : null);
   const addHeader = h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => headerRow("", false) }, icon("plus"), "Add header");
-  const counted = () => { addHeader.disabled = rows.children.length >= maxHeaders; };
+  const copyHeader = h("button", { class: "btn btn-ghost btn-sm", type: "button", title: sources.length ? null : "No other webhook here has a header to copy.",
+    onclick: () => copyRow() }, icon("copy"), "Copy a header");
+  const counted = () => {
+    addHeader.disabled = rows.children.length >= maxHeaders;
+    copyHeader.disabled = !sources.length || rows.children.length >= maxHeaders;
+  };
+  const removeButton = () => h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Remove header", title: "Remove header",
+    onclick: (e) => { e.currentTarget.closest(".webhook-header").remove(); counted(); } }, icon("x"));
   const headerRow = (name, sealed) => {
     const nameInput = input({ "aria-label": "Header name", required: true, maxlength: 100, value: name, placeholder: "Authorization" });
     const valueInput = input({ "aria-label": "Header value", type: "password", autocomplete: "off", required: sealed ? null : true, placeholder: sealed ? "Sealed · type to replace" : "Value" });
-    rows.append(h("div", { class: "webhook-header" }, nameInput, valueInput,
-      h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Remove header", title: "Remove header",
-        onclick: (e) => { e.currentTarget.closest(".webhook-header").remove(); counted(); } }, icon("x"))));
+    rows.append(h("div", { class: "webhook-header" }, nameInput, valueInput, removeButton()));
     counted();
     if (!sealed) nameInput.focus();
+  };
+  // copyRow adds a header whose value comes from a webhook of the page, chosen from those with headers. Its name starts
+  // as that webhook's first header's, and follows the choice unless it names a header the chosen webhook has.
+  const copyRow = () => {
+    const nameInput = input({ "aria-label": "Header name", required: true, maxlength: 100, value: sources[0].headerNames[0], placeholder: "Authorization" });
+    const from = h("select", { "aria-label": "Copy the value from" }, sources.map((s) => h("option", { value: s.id }, "From " + copyLabel(s.url))));
+    from.addEventListener("change", () => {
+      const chosen = sources.find((s) => s.id === from.value);
+      if (chosen && !chosen.headerNames.includes(nameInput.value.trim())) nameInput.value = chosen.headerNames[0];
+    });
+    rows.append(h("div", { class: "webhook-header" }, nameInput, selectBox(from), removeButton()));
+    counted();
+    from.focus();
   };
   (w ? w.headerNames : []).forEach((name) => headerRow(name, true));
   counted();
@@ -128,23 +151,31 @@ function webhookForm(w) {
     field("Receiver URL", url, "HTTPS only, and never an address inside the cluster Cobranch runs in."),
     h("div", { class: "field" }, h("span", { class: "field-label" }, "Events"), h("div", { class: "webhook-kinds" }, boxes.map((box, i) => checkbox(box, eventKinds[i][1]))),
       h("span", { class: "field-help" }, "Cobranch posts what happened, who did it and to what, by ID and name; the receiver reads the rest through the API.")),
+    h("div", { class: "field" }, h("div", { class: "webhook-watches" }, field("Branches", branches), field("Issues", issues)),
+      h("span", { class: "field-help" }, "Comma-separated. With either set, the webhook gets only the events about those branches or issues, and main’s run and delivery of a watched branch’s merge. A branch name matches in every repository.")),
     h("div", { class: "field" }, h("span", { class: "field-label" }, "Body"), h("div", { class: "segmented webhook-format" }, formats),
       h("span", { class: "field-help" }, "Wrapped as text posts {\"text\": \"…\"} with the event inside, as a Claude routine’s API trigger takes it.")),
-    h("div", { class: "field" }, h("span", { class: "field-label" }, "Headers"), rows, h("div", {}, addHeader),
-      h("span", { class: "field-help" }, w ? "Up to four. A sealed value stays as it is unless you type a new one; remove a header to stop sending it."
-        : "Up to four, such as the receiver’s token. Values are sealed like secrets and never shown again.")),
+    h("div", { class: "field" }, h("span", { class: "field-label" }, "Headers"), rows, h("div", { class: "webhook-header-buttons" }, addHeader, copyHeader),
+      h("span", { class: "field-help" }, (w ? "Up to four. A sealed value stays as it is unless you type a new one; remove a header to stop sending it."
+        : "Up to four, such as the receiver’s token. Values are sealed like secrets and never shown again.") +
+        " A copied header takes its value from the same header of the webhook you pick.")),
   ];
   const value = () => {
     const events = wantedEvents(boxes.filter((b) => b.checked).map((b) => b.value), w ? w.events : []);
-    const headers = [...rows.children].map((r) => [...r.querySelectorAll("input")].map((headerInput) => headerInput.value));
-    return webhookBody(url.value, events, bodyFormat, headers);
+    const headers = [...rows.children].map((r) => {
+      const [nameInput, valueInput] = r.querySelectorAll("input");
+      const from = r.querySelector("select");
+      return from ? [nameInput.value, "", from.value] : [nameInput.value, valueInput.value];
+    });
+    return webhookBody(url.value, events, bodyFormat, headers, branches.value, issues.value);
   };
   return { body, value, focus: () => url.focus() };
 }
 
-// addWebhook asks for a webhook's fields and adds it at path, then shows its signing secret once.
-function addWebhook(path) {
-  const form = webhookForm(null);
+// addWebhook asks for a webhook's fields and adds it at path, then shows its signing secret once. listed are the
+// page's webhooks, which a header may copy from.
+function addWebhook(path, listed) {
+  const form = webhookForm(null, listed);
   openDialog({ title: "Add webhook", action: "Add", body: form.body,
     submit: async () => {
       const signed = await api("POST", path, form.value());
@@ -155,9 +186,9 @@ function addWebhook(path) {
 }
 
 // changeWebhook changes a webhook from the version shown, and from its footer's lead gives it a new signing secret,
-// which the page then shows once.
-function changeWebhook(item, w, ifMatch) {
-  const form = webhookForm(w);
+// which the page then shows once. listed are the page's webhooks, which a header may copy from.
+function changeWebhook(item, w, ifMatch, listed) {
+  const form = webhookForm(w, listed);
   const dialog = openDialog({ title: "Change webhook", action: "Save", body: form.body,
     lead: h("button", { class: "btn", type: "button", onclick: () => {
       dialog.close();
