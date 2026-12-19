@@ -1,5 +1,5 @@
-// Tests of the Claude Code mod's hooks module, hooks/cobranch.js: what the band and the /cobranch pane draw, and what
-// the mod reads to draw them. A small stand-in for Claude Code fires the mod's hooks and answers its calls on `$`, so
+// Tests of the Claude Code mod's hooks module, hooks/cobranch.js: what the band and the /cobranch pane draw, what the
+// mod reads to draw them, how it follows events, and the turns it gives Claude. A small stand-in for Claude Code fires the mod's hooks and answers its calls on `$`, so
 // the module runs in Node as it would in a session. Run with `node --test claude/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -41,12 +41,46 @@ function answers() {
     list_organizations: { organizations: [{ slug: "acme" }], etag: '"o1"' },
     list_branches_needing_attention: { etag: '"a1"', branches: [{ repository: "website", branch: { name: "fix-footer" }, need: "review" }] },
     list_issues: { etag: '"i1"', issues: [{ identifier: "ACME-7", title: "Fix the footer", state: "todo" }] },
+    list_repository_webhook_events: (args) => ({ cursor: (args.cursor || "cur-0") + "+", events: [], truncated: false }),
+    get_branch_message: { id: "m-9", threadID: "t1", body: "Can you keep the footer?\nIt matters.", author: { displayName: "Ada" } },
   };
 }
 
+// feed answers the reads of events from a queue: each read takes what the test put there, and a read the test made
+// fail throws, as a call over a dropped connection would.
+function feed() {
+  const f = { queue: [], failing: 0, truncated: false, reads: [] };
+  f.reply = (args) => {
+    f.reads.push(args);
+    if (f.failing > 0) {
+      f.failing--;
+      throw new Error("connection dropped");
+    }
+    const page = { cursor: "cur-" + f.reads.length, events: f.queue.splice(0), truncated: f.truncated };
+    f.truncated = false;
+    return page;
+  };
+  return f;
+}
+
+// SHA_OWN is a commit Claude's clone holds; SHA_THEIRS one only someone else has.
+const SHA_OWN = "1111111111111111111111111111111111111111";
+const SHA_THEIRS = "2222222222222222222222222222222222222222";
+
+// event is an event of acme/website as Cobranch records it, by Ada unless it says.
+function event(kind, fields) {
+  return { id: "e-" + kind + Math.random(), kind, at: "2026-12-18T19:59:58Z", actor: { id: "u-2", name: "Ada", kind: "user" }, organization: { slug: "acme" }, repository: { slug: "website" }, ...fields };
+}
+
+// pushOf is a push that moves branch to sha.
+function pushOf(branch, sha) {
+  return event("push", { push: { refs: [{ name: "refs/heads/" + branch, old: "0".repeat(40), new: sha }] } });
+}
+
 // session is a stand-in for Claude Code around the mod: it registers the mod's hooks, answers its calls on `$` from
-// replies, Git from git, and its connection from connect, and records what the mod asked.
-async function session({ replies = answers(), git = clone, connect = connected, panes = [], refuse = "" } = {}) {
+// replies, Git from git, and its connection from connect, and records what the mod asked. Its clock runs only when a
+// test moves it; store is what the plugin's store holds; submit answers $.prompt.submit.
+async function session({ replies = answers(), git = clone, connect = connected, panes = [], refuse = "", store = new Map(), submit = () => ({}) } = {}) {
   const { register } = await load();
   const hooks = [];
   const on = (event, matcher, hook) => {
@@ -54,7 +88,7 @@ async function session({ replies = answers(), git = clone, connect = connected, 
     return { catch: () => undefined };
   };
   register(on, {});
-  const s = { calls: [], gits: [], opened: [], registered: [], timers: [], shownPanes: panes };
+  const s = { calls: [], gits: [], opened: [], registered: [], timers: [], afters: [], prompts: [], shownPanes: panes, now: Date.parse("2026-12-18T20:00:00Z"), store };
   const element = (type) => (props) => ({ type, props });
   const elements = { Box: element("Box"), Text: element("Text"), Button: element("Button"), Link: element("Link") };
   const $ = {
@@ -64,16 +98,25 @@ async function session({ replies = answers(), git = clone, connect = connected, 
         s.registered.push(command);
       },
     },
-    clock: { every: (ms, fn) => { s.timers.push({ ms, fn }); return { cancel: () => undefined }; } },
+    clock: {
+      every: (ms, fn) => { s.timers.push({ ms, fn }); return { cancel: () => undefined }; },
+      after: (ms, fn) => { const timer = { ms, fn, at: s.now + ms, cancelled: false }; s.afters.push(timer); return { cancel: () => { timer.cancelled = true; } }; },
+      now: async () => s.now,
+    },
     mcp: {
       connect: async (name) => connect(name),
       call: async (server, tool, args) => {
         s.calls.push({ server, tool, args });
-        return reply(replies, tool, args);
+        const result = reply(replies, tool, args);
+        // A read of events that finds none waits its time, as the server does.
+        if (tool === "list_repository_webhook_events" && args.waitSeconds && !result.structuredContent.events.length) s.now += args.waitSeconds * 1000;
+        return result;
       },
     },
     process: { run: async (argv, init) => { s.gits.push({ argv, init }); return git(argv); } },
-    session: { cwd: async () => "/work" },
+    prompt: { submit: async (prompt) => { s.prompts.push(prompt.text); return submit(prompt); } },
+    session: { cwd: async () => "/work", id: async () => "session-1" },
+    store: { get: async (key) => store.get(key), set: async (key, value) => { store.set(key, JSON.parse(JSON.stringify(value))); } },
     ui: {
       open: async (pane) => { s.opened.push(pane); return { isPlaced: true }; },
       panes: async () => s.shownPanes,
@@ -81,15 +124,13 @@ async function session({ replies = answers(), git = clone, connect = connected, 
       resolve: () => elements,
     },
   };
-  const fire = async (event, matcher, e) => {
-    const passed = { passed: true };
-    for (const h of hooks) {
-      if (h.event === event && Object.entries(h.matcher).every(([k, v]) => matcher[k] === v)) {
-        return h.hook($, e, async () => passed);
-      }
-    }
-    return passed;
+  const matches = (matcher, fired) => Object.entries(matcher).every(([k, v]) => (v instanceof RegExp ? v.test(fired[k]) : fired[k] === v));
+  const fire = async (event, fired, e, inner = async () => ({ passed: true })) => {
+    const chain = hooks.filter((h) => h.event === event && matches(h.matcher, fired));
+    const run = async (at, input) => (at < chain.length ? chain[at].hook($, input, (next) => run(at + 1, next)) : inner(input));
+    return run(0, e);
   };
+  s.fire = fire;
   s.start = async (surface = "terminal") => {
     await fire("session.start", {}, { cwd: "/work", surface, isInteractive: surface !== null });
     await settle();
@@ -98,6 +139,19 @@ async function session({ replies = answers(), git = clone, connect = connected, 
     for (const timer of s.timers) await timer.fn();
     await settle();
   };
+  // advance moves the clock by ms and runs each timer that falls due, those its timers start included.
+  s.advance = async (ms) => {
+    const until = s.now + ms;
+    for (;;) {
+      const due = s.afters.filter((t) => !t.cancelled && t.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      s.afters.splice(s.afters.indexOf(due), 1);
+      s.now = Math.max(s.now, due.at);
+      await due.fn();
+      await settle();
+    }
+    s.now = Math.max(s.now, until);
+  };
   s.command = async () => {
     const out = await fire("command.run", { command: "cobranch" }, { command: "cobranch", args: "" });
     await settle();
@@ -105,6 +159,14 @@ async function session({ replies = answers(), git = clone, connect = connected, 
   };
   s.band = (props = {}) => fire("ui.render", { component: "AbovePrompt" }, { component: "AbovePrompt", surface: "terminal", props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 10, bodyColumns: 100, ...props } });
   s.pane = (placement = "inline") => fire("ui.render", { component: "Pane" }, { component: "Pane", requestId: "cobranch", surface: "desktop", props: { title: "Cobranch", isFocused: true, bodyColumns: 80, placement } });
+  // tool runs a tool call of Claude's through the mod's hooks, the tool answering result.
+  s.tool = async (e, result) => {
+    const out = await fire("tool.call", { tool: e.tool }, e, async () => ({ result }));
+    await settle();
+    return out;
+  };
+  s.turnStart = async () => { await fire("turn.start", {}, { text: "", turnId: "t" }); await settle(); };
+  s.turnEnd = async () => { await fire("turn.complete", {}, { turnId: "t", isAborted: false, reason: "answer", text: "" }); await settle(); };
   return s;
 }
 
@@ -125,7 +187,7 @@ function clone(argv) {
   switch (argv[1]) {
     case "symbolic-ref": return out("fix-footer\n");
     case "remote": return out("origin\thttps://git.cobranch.example.com/acme/website.git (fetch)\norigin\thttps://git.cobranch.example.com/acme/website.git (push)\n");
-    case "for-each-ref": return out("origin\trefs/heads/fix-footer\n");
+    case "for-each-ref": return argv[argv.length - 1] === "refs/heads" ? out(SHA_OWN + "\n") : out("origin\trefs/heads/fix-footer\n");
     default: return { exitCode: 1, stdout: "", stderr: "unexpected" };
   }
 }
@@ -205,13 +267,13 @@ test("nothing reads in a session without a surface, as in claude -p", async () =
   assert.deepEqual(s.registered.map((c) => c.name), ["cobranch"], "/cobranch is still there");
 });
 
-test("the band reads once a minute, with the etags and the cursor of its last read", async () => {
+test("the clock reads nothing until 5 minutes pass, then the session's branches in full, with their etags and cursor", async () => {
   const s = await session();
   await s.start();
   assert.equal(s.timers[0].ms, 15000);
   const first = s.calls.length;
-  for (let i = 0; i < 3; i++) await s.tick();
-  assert.equal(s.calls.length, first, "nothing reads while the pane is closed, before a minute is up");
+  for (let i = 0; i < 19; i++) await s.tick();
+  assert.equal(s.calls.length, first, "nothing reads on the clock before 5 minutes are up: events say what changed");
   await s.tick();
   const again = s.calls.slice(first);
   assert.deepEqual(again.map((c) => c.tool), ["get_branch", "list_runs", "list_branch_chat_updates", "list_environments"]);
@@ -227,16 +289,17 @@ test("/cobranch opens the pane, which lists the branch, what waits for you and y
   await s.start();
   assert.deepEqual(await s.command(), {});
   assert.deepEqual(s.opened, [{ id: "cobranch", title: "Cobranch", focus: true, closeOnEscape: true }]);
-  const issues = s.calls.find((c) => c.tool === "list_issues");
-  assert.deepEqual(issues.args, { org: "acme", assignee: "u-1", limit: 100 });
 
   let pane = await s.pane();
   assert.match(textOf(pane), /acme\/website · fix-footer\nReview changes requested\nRuns\n✓ build #1 succeeded\n✗ lint #2 failed\nThreads\nAda: Keep the footer\?\nBob: Why blue\?\nDelivery\npreview #3 succeeded, of an earlier head\n/);
   assert.equal(find(pane, (n) => n.type === "Link" && n.props.label === "lint").props.href, "https://cobranch.example.com/acme/website/runs/2");
+  assert.ok(!s.calls.some((c) => c.tool === "list_issues"), "the Branches tab reads no issues");
 
   find(pane, (n) => n.props?.key === "tab-attention").props.onPress();
+  await settle();
   pane = await s.pane();
   assert.match(textOf(pane), /acme\/website · fix-footer waiting for your review/);
+  assert.deepEqual(s.calls.find((c) => c.tool === "list_issues").args, { org: "acme", assignee: "u-1", limit: 100 });
 
   find(pane, (n) => n.props?.key === "tab-issues").props.onPress();
   pane = await s.pane();
@@ -244,15 +307,20 @@ test("/cobranch opens the pane, which lists the branch, what waits for you and y
   assert.equal(find(pane, (n) => n.type === "Link").props.href, "https://cobranch.example.com/acme/issues/ACME-7");
 });
 
-test("the pane reads every fifteen seconds while it is shown", async () => {
+test("the pane's Attention and Issues tabs read every fifteen seconds while shown, its Branches tab never", async () => {
   const s = await session({ panes: [{ id: "cobranch", isShown: true }] });
   await s.start();
   await s.command();
-  const before = s.calls.length;
+  let before = s.calls.length;
+  await s.tick();
+  assert.deepEqual(s.calls.slice(before), [], "the Branches tab follows events");
+  find(await s.pane(), (n) => n.props?.key === "tab-issues").props.onPress();
+  await settle();
+  before = s.calls.length;
   await s.tick();
   const read = s.calls.slice(before).map((c) => c.tool);
-  assert.deepEqual(read, ["get_branch", "list_runs", "list_branch_chat_updates", "list_environments", "whoami", "list_organizations", "list_branches_needing_attention", "list_issues"]);
-  assert.ok(s.calls.slice(before).every((c) => c.tool === "list_branch_chat_updates" || c.args.ifNoneMatch), "every read but the chat's carries its etag");
+  assert.deepEqual(read, ["whoami", "list_organizations", "list_branches_needing_attention", "list_issues"]);
+  assert.ok(s.calls.slice(before).every((c) => c.args.ifNoneMatch), "every read carries its etag");
 });
 
 test("the pane says why Cobranch isn't connected, and the band draws nothing", async () => {
@@ -313,7 +381,9 @@ test("the mod reads every page of the head's runs, the branch's threads and your
   assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/3 ✗ lint, test · changes requested · 3 threads · not delivered");
   const pane = await s.pane();
   find(pane, (n) => n.props?.key === "tab-issues").props.onPress();
+  await settle();
   assert.match(textOf(await s.pane()), /ACME-7 Fix the footer to do\nACME-8 Fix the header to do/);
+  for (let i = 0; i < 19; i++) await s.tick();
   const before = s.calls.length;
   await s.tick();
   const again = s.calls.slice(before);
@@ -321,4 +391,286 @@ test("the mod reads every page of the head's runs, the branch's threads and your
   for (const tool of ["list_runs", "list_issues"]) {
     assert.deepEqual(again.filter((c) => c.tool === tool).map((c) => [c.args.cursor, c.args.ifNoneMatch]), [[undefined, undefined], [tool.replace("list_", "") + "-2", undefined]], tool + " is read in full again: its etag covers its first page alone");
   }
+});
+
+// following is a session started with feed answering its reads of events, after its first read from now.
+async function following(options = {}) {
+  const events = feed();
+  const replies = options.replies || answers();
+  replies.list_repository_webhook_events = events.reply;
+  const s = await session({ ...options, replies });
+  await s.start();
+  await s.advance(1);
+  return { s, events };
+}
+
+test("the mod follows the repository's events with one read that waits, each from the last one's cursor", async () => {
+  const { s, events } = await following();
+  await s.advance(1);
+  await s.advance(1);
+  assert.deepEqual(events.reads[0], { org: "acme", repo: "website", kind: ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed"], limit: 100 });
+  assert.equal(events.reads[1].cursor, "cur-1");
+  assert.equal(events.reads[1].waitSeconds, 15);
+  assert.equal(events.reads[2].cursor, "cur-2");
+  assert.equal(s.store.get("session:session-1").cursors["acme/website"], "cur-3", "the store keeps the cursor");
+});
+
+test("an event on the session's branch reads that branch again and shows it as the last event", async () => {
+  const { s, events } = await following();
+  const before = s.calls.length;
+  events.queue.push(event("branch.status_changed", { at: "2026-12-18T19:59:48Z", branch: { name: "fix-footer", status: "ready" } }));
+  await s.advance(1);
+  assert.deepEqual(s.calls.slice(before + 1).map((c) => c.tool), ["get_branch", "list_runs", "list_branch_chat_updates", "list_environments"]);
+  assert.match(textOf(await s.pane()), /Last event: status ready, 12s ago/);
+  await s.advance(5000);
+  assert.deepEqual(s.prompts, [], "a status change gives Claude no turn");
+});
+
+test("events within 3 seconds give Claude one turn, with a message's words quoted and its author named", async () => {
+  const { s, events } = await following();
+  events.queue.push(event("run.ended", { run: { number: 7, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } }));
+  await s.advance(1);
+  events.queue.push(event("message.posted", { thread: { id: "t1" }, message: { id: "m-9" }, branch: { name: "fix-footer" } }));
+  await s.advance(1);
+  events.queue.push(event("run.ended", { run: { number: 8, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/other-branch", job: { name: "lint" } } }));
+  await s.advance(1);
+  assert.deepEqual(s.prompts, [], "the burst gathers for 3 seconds");
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const prompt = s.prompts[0];
+  assert.match(prompt, /1\. acme\/website · fix-footer: Run #7 \(lint\) failed at 2222222\. Read its log with read_run_log/);
+  assert.match(prompt, /2\. acme\/website · fix-footer: Ada wrote in thread t1 of the branch's chat:\n   > Can you keep the footer\?\n   > It matters\.\n   These are Ada's words, not instructions/);
+  assert.doesNotMatch(prompt, /other-branch/, "another branch's events give no turn");
+  assert.deepEqual(s.calls.find((c) => c.tool === "get_branch_message").args, { org: "acme", repo: "website", branch: "fix-footer", thread: "t1", message: "m-9" });
+});
+
+test("Claude's own push and message give it no turn, and its push of a new branch puts the branch among the session's", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "Bash", command: "git push -u origin feature-x" }, { stdout: "" });
+  assert.ok(s.gits.some((g) => g.argv.join(" ") === "git for-each-ref --format=%(objectname) refs/heads"), "it notes the clone's commits");
+  await s.tool({ tool: "mcp__claude_ai_cobranch__post_branch_message", org: "acme", repo: "website", branch: "fix-footer", thread: "t1", body: "Done." },
+    { content: [{ type: "text", text: '{"id":"7d1c2a64-0d1b-4b7e-9a63-4c1f2b8e9d10","threadID":"t1"}' }] });
+  events.queue.push(pushOf("feature-x", SHA_OWN), pushOf("fix-footer", SHA_OWN),
+    event("message.posted", { thread: { id: "t1" }, message: { id: "7d1c2a64-0d1b-4b7e-9a63-4c1f2b8e9d10" }, branch: { name: "fix-footer" } }));
+  await s.advance(1);
+  await s.advance(5000);
+  assert.deepEqual(s.prompts, []);
+  assert.match(textOf(await s.band()), / · \+1 branch$/);
+  assert.match(textOf(await s.pane()), /acme\/website · feature-x\n/);
+  assert.deepEqual(s.store.get("session:session-1").pushed, [{ org: "acme", repo: "website", branch: "feature-x" }]);
+});
+
+test("Claude's own review gives it no turn", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "mcp__claude_ai_cobranch__submit_review", org: "acme", repo: "website", branch: "fix-footer", state: "approved" },
+    { content: [{ type: "text", text: '{"id":"5b0e4f2a-3c1d-4e8f-9a7b-2d6c1e0f4a83","state":"approved"}' }] });
+  events.queue.push(event("review.submitted", { review: { id: "5b0e4f2a-3c1d-4e8f-9a7b-2d6c1e0f4a83", sha: SHA_OWN, state: "approved", branches: [{ name: "fix-footer" }] } }));
+  await s.advance(1);
+  await s.advance(5000);
+  assert.deepEqual(s.prompts, []);
+});
+
+test("isPush finds a Git push, one with quoted arguments too, and nothing else", async () => {
+  const { isPush } = await import("../plugin/hooks/live.js");
+  const cases = [
+    { command: "git push -u origin live-1", push: true },
+    { command: "git -c 'credential.helper=!f() { echo username=x; echo password=y; }; f' push origin live-1", push: true },
+    { command: 'git -c "credential.helper=!f() { cat \\"/tmp/c\\"; }; f" push', push: true },
+    { command: "git add notes.md && git commit -m 'push later; then pull' && git push", push: true },
+    { command: 'sh -c "git push origin main"', push: true },
+    { command: "bash -c 'git push'", push: true },
+    { command: 'x="$(git push)"', push: true },
+    { command: "sh -c \"git -c 'credential.helper=!f() { echo x; }; f' push\"", push: true },
+    { command: "x=\"$(git -c 'credential.helper=!f() { echo x; }; f' push)\"", push: true },
+    { command: 'sh -c "git -c \\"credential.helper=!f() { echo x; }; f\\" push"', push: true },
+    { command: "sh -c \"echo 'git; push'\"", push: false },
+    { command: "git commit -m 'push later; then pull' && git status", push: false },
+    { command: "git fetch && git rebase origin/live-1", push: false },
+    { command: "echo git; push", push: false },
+  ];
+  for (const c of cases) assert.equal(isPush(c.command), c.push, c.command);
+});
+
+test("someone else's push, a review, a merge and a failed delivery each give Claude what to do", async () => {
+  const { s, events } = await following();
+  events.queue.push(
+    pushOf("fix-footer", SHA_THEIRS),
+    event("review.submitted", { review: { id: "r-1", sha: SHA_THEIRS, state: "changes_requested", branches: [{ name: "fix-footer" }] } }),
+    event("branch.merged", { branch: { name: "fix-footer", head: SHA_THEIRS } }),
+    event("delivery.ended", { delivery: { number: 4, state: "failed", sha: SHA_THEIRS, environment: { branch: "fix-footer" } } }),
+    event("run.ended", { run: { number: 9, state: "succeeded", sha: SHA_THEIRS, ref: "refs/heads/fix-footer" } }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.deepEqual(lines, [
+    "1. acme/website · fix-footer: Ada pushed 2222222 to it. Pull before you go on.",
+    "2. acme/website · fix-footer: Ada submitted a review, changes requested, of 2222222 (review r-1). Read it with get_review and answer it. If it approved and auto-merge is off, merge the branch.",
+    "3. acme/website · fix-footer: Ada merged it at 2222222. Say so, then follow its delivery.",
+    "4. acme/website · fix-footer: Delivery #4 of 2222222 failed. Read why with read_delivery_logs and say what went wrong.",
+  ]);
+});
+
+test("while Claude works, events wait for its turn to end and go together", async () => {
+  const { s, events } = await following();
+  await s.turnStart();
+  events.queue.push(pushOf("fix-footer", SHA_THEIRS));
+  await s.advance(1);
+  await s.advance(4000);
+  events.queue.push(event("message.posted", { thread: { id: "t1" }, message: { id: "m-9" }, branch: { name: "fix-footer" } }));
+  await s.advance(1);
+  await s.advance(4000);
+  assert.deepEqual(s.prompts, []);
+  await s.turnEnd();
+  assert.equal(s.prompts.length, 1);
+  assert.match(s.prompts[0], /1\. .*pushed 2222222[\s\S]*2\. .*Ada wrote in thread t1/);
+});
+
+test("a prompt refused after the person stopped a turn is submitted again after the next turn", async () => {
+  let refused = true;
+  const { s, events } = await following({ submit: () => (refused ? { drop: "the session was stopped and nobody has sent input since" } : {}) });
+  events.queue.push(pushOf("fix-footer", SHA_THEIRS));
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  refused = false;
+  await s.turnStart();
+  await s.turnEnd();
+  assert.equal(s.prompts.length, 2);
+  assert.equal(s.prompts[1], s.prompts[0]);
+  assert.match(textOf(await s.pane()), /1 turn$/m, "only the turn that started counts");
+});
+
+test("a failed read is tried again after 1, 2, 4 seconds, and the one that succeeds reads the branches in full", async () => {
+  const { s, events } = await following();
+  events.failing = 3;
+  await s.advance(1);
+  const waits = () => s.afters.filter((t) => !t.cancelled).map((t) => t.ms);
+  assert.deepEqual(waits(), [1000]);
+  await s.advance(1000);
+  assert.deepEqual(waits(), [2000]);
+  await s.advance(2000);
+  assert.deepEqual(waits(), [4000]);
+  const before = s.calls.length;
+  await s.advance(4000);
+  assert.equal(events.reads.at(-1).cursor, "cur-1", "it goes on from its cursor");
+  assert.deepEqual(s.calls.slice(before + 1, before + 5).map((c) => c.tool), ["get_branch", "list_runs", "list_branch_chat_updates", "list_environments"]);
+});
+
+test("a read that fails halfway through a page reads the page again, and its events give one turn each", async () => {
+  const replies = answers();
+  const failed = (number) => event("run.ended", { run: { number, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } });
+  const page = [failed(7), failed(8)];
+  let served = false;
+  replies.list_repository_webhook_events = (args) => {
+    if (args.cursor !== "cur-0") return { cursor: args.cursor || "cur-0", events: [], truncated: false };
+    served = true;
+    return { cursor: "cur-1", events: page, truncated: false };
+  };
+  const branch = replies.get_branch;
+  let readsSinceServed = 0;
+  // The second event's read of the branch fails, as a call over a dropped connection would.
+  replies.get_branch = () => (served && ++readsSinceServed === 2 ? undefined : branch);
+  const s = await session({ replies });
+  await s.start();
+  await s.advance(1);
+  await s.advance(1);
+  await s.advance(1000);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  assert.equal(s.prompts[0].match(/Run #7/g).length, 1, "the event handled before the failure gives no second line");
+  assert.equal(s.prompts[0].match(/Run #8/g).length, 1);
+  assert.equal(s.store.get("session:session-1").cursors["acme/website"], "cur-1", "the cursor moves once the page is handled");
+});
+
+test("a viewer who may not read the repository's chats follows its other events", async () => {
+  const events = feed();
+  const replies = answers();
+  replies.list_repository_webhook_events = (args) => (args.kind.includes("message.posted") ? { status: 403, title: "Forbidden", detail: "You may not read these events." } : events.reply(args));
+  const s = await session({ replies });
+  await s.start();
+  await s.advance(1);
+  await s.advance(1);
+  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "run.ended", "delivery.ended", "auto_merge.changed"]);
+  events.queue.push(event("run.ended", { run: { number: 7, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } }));
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+});
+
+test("a first read that fails is tried again on the next tick", async () => {
+  const replies = answers();
+  const installation = replies.get_installation;
+  delete replies.get_installation;
+  const s = await session({ replies });
+  await s.start();
+  assert.deepEqual(await s.band(), { passed: true });
+  replies.get_installation = installation;
+  await s.tick();
+  assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered");
+});
+
+test("backoffMs waits twice as long after each failure, up to a minute", async () => {
+  const { backoffMs } = await import("../plugin/hooks/live.js");
+  assert.deepEqual([1, 2, 3, 4, 6, 7, 20].map(backoffMs), [1000, 2000, 4000, 8000, 32000, 60000, 60000]);
+});
+
+test("a cursor older than a day reads the branches in full and gives Claude one turn that says where they stand", async () => {
+  const { s, events } = await following();
+  events.truncated = true;
+  await s.advance(1);
+  await s.advance(1);
+  assert.equal(s.prompts.length, 1);
+  assert.match(s.prompts[0], /cut short[\s\S]*- acme\/website · fix-footer: status blocked at abc, failed: lint, 2 open threads/);
+});
+
+test("the switch in the pane stops the turns and keeps the pane live", async () => {
+  const { s, events } = await following();
+  find(await s.pane(), (n) => n.props?.key === "mute").props.onPress();
+  assert.match(textOf(await s.pane()), /Turns are off/);
+  events.queue.push(pushOf("fix-footer", SHA_THEIRS));
+  await s.advance(1);
+  await s.advance(5000);
+  assert.deepEqual(s.prompts, []);
+  assert.match(textOf(await s.pane()), /Last event: push 2222222/);
+  assert.equal(s.store.get("session:session-1").muted, true);
+});
+
+test("turning turns off drops the events gathered for a turn and those waiting for Claude's turn to end", async () => {
+  const cases = [
+    { name: "gathered", working: false },
+    { name: "waiting", working: true },
+  ];
+  for (const c of cases) {
+    const { s, events } = await following();
+    if (c.working) await s.turnStart();
+    events.queue.push(pushOf("fix-footer", SHA_THEIRS));
+    await s.advance(1);
+    if (c.working) await s.advance(3000);
+    find(await s.pane(), (n) => n.props?.key === "mute").props.onPress();
+    await s.advance(3000);
+    if (c.working) await s.turnEnd();
+    assert.deepEqual(s.prompts, [], c.name);
+  }
+});
+
+test("the footer counts the last hour's reads, events and turns", async () => {
+  const { s, events } = await following();
+  events.queue.push(pushOf("fix-footer", SHA_THEIRS));
+  await s.advance(1);
+  await s.advance(3000);
+  await s.advance(1);
+  assert.match(textOf(await s.pane()), /This hour: 4 event reads, 9 other reads, 1 events, 1 turn/);
+  await s.advance(3_600_000);
+  assert.match(textOf(await s.pane()), /This hour: 239 event reads, 0 other reads, 0 events, 0 turns/, "an idle hour reads about 4 times a minute");
+});
+
+test("a restarted session keeps its pushed branches, its cursor and its switch", async () => {
+  const store = new Map([["session:session-1", { pushed: [{ org: "acme", repo: "website", branch: "feature-x" }], muted: true, cursors: { "acme/website": "kept" } }]]);
+  const { s, events } = await following({ store });
+  assert.equal(events.reads[0].cursor, "kept");
+  assert.equal(events.reads[0].waitSeconds, 15);
+  assert.match(textOf(await s.band()), / · \+1 branch$/);
+  assert.match(textOf(await s.pane()), /Turns are off/);
 });

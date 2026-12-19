@@ -1,6 +1,7 @@
-// What the mod draws, from what it last read: the band's one line, and the pane's tabs. Plain functions over the
+// What the mod draws, from what it last read: the band's one line, and the pane's tabs and footer. Plain functions over the
 // elements a ui.render hook resolved (ui) and the mod's view of Cobranch, without the mods API.
 
+import { agoText } from './live.js'
 import {
   deliveryPart,
   deliveryUnderWay,
@@ -16,26 +17,30 @@ import {
 
 // TABS are the pane's tabs, in order, with the digit that opens each.
 export const TABS = [
-  { id: 'branch', label: 'Branch', hotkey: '1' },
+  { id: 'branch', label: 'Branches', hotkey: '1' },
   { id: 'attention', label: 'Attention', hotkey: '2' },
   { id: 'issues', label: 'Issues', hotkey: '3' },
 ]
 
-// bandLine is the band's one line for the clone the session is in: its repository, its branch linked to its page,
-// then the branch's runs, review, open threads and delivery, each as far as it has been read; null outside a clone.
+// bandLine is the band's one line for the session's first branch, the clone's: its repository, its name linked to its
+// page, then its runs, review, open threads and delivery, each as far as it has been read, then how many more
+// branches the session has; null without any.
 export function bandLine(ui, view) {
-  const { clone } = view
-  if (!view.server || !clone) return null
+  const card = view.cards[0]
+  if (!view.server || !card) return null
+  const { clone } = card
   const urls = pageURLs(view.installation?.consoleURL, clone.org, clone.repo)
   const parts = [[{ text: clone.repo, color: 'subtle' }], [link(ui, urls.branch(clone.branch), clone.branch)]]
-  if (view.branch.missing) {
+  if (card.branch.missing) {
     parts.push([{ text: 'not on Cobranch', color: 'subtle' }])
-  } else if (view.branch.value) {
-    const head = view.branch.value.head
-    for (const part of [runsPart(view.runs), reviewPart(view.branch.value), threadsPart(view.threads), deliveryPart(view.environments, head)]) {
+  } else if (card.branch.value) {
+    const head = card.branch.value.head
+    for (const part of [runsPart(card.runs), reviewPart(card.branch.value), threadsPart(card.threads), deliveryPart(card.environments, head)]) {
       if (part) parts.push(Array.isArray(part) ? part : [part])
     }
   }
+  const more = view.cards.length - 1
+  if (more > 0) parts.push([{ text: '+' + more + (more === 1 ? ' branch' : ' branches'), color: 'subtle' }])
   const children = []
   parts.forEach((spans, at) => {
     if (at > 0) children.push(ui.Text({ dimColor: true, children: [' · '] }))
@@ -57,7 +62,17 @@ export function pane(ui, view, tab, onTab, placement) {
       ui.Button({ key: 'tab-' + t.id, label: t.label, hotkey: t.hotkey, plain: true, dimColor: tab !== t.id, onPress: () => onTab(t.id) }),
     ),
   })
-  return ui.Box({ flexDirection: 'column', children: [tabs, ui.Text({ children: [' '] }), ...body(ui, view, tab)] })
+  return ui.Box({ flexDirection: 'column', children: [tabs, ui.Text({ children: [' '] }), ...body(ui, view, tab), ui.Text({ children: [' '] }), ...footer(ui, view)] })
+}
+
+// footer is what the mod did in the last hour, which the test reads, and the switch that stops its turns.
+function footer(ui, view) {
+  const c = view.counts
+  const turns = c.turns + (c.turns === 1 ? ' turn' : ' turns')
+  return [
+    ui.Text({ dimColor: true, wrap: 'truncate-end', children: [`This hour: ${c.waits} event reads, ${c.reads} other reads, ${c.events} events, ${turns}`] }),
+    ui.Button({ key: 'mute', label: view.muted ? 'Turns are off. Press m to turn them on' : 'Turns are on. Press m to turn them off', hotkey: 'm', plain: true, onPress: view.onMute }),
+  ]
 }
 
 // body is what the open tab shows, or why there is nothing to show.
@@ -70,38 +85,51 @@ function body(ui, view, tab) {
   return branchTab(ui, view)
 }
 
-// branchTab is the session's branch in full: its review, then each run of its head, each open thread and each
-// environment, a row each linked to its page.
+// branchTab is each of the session's branches in full, one card after another.
 function branchTab(ui, view) {
-  const { clone, branch } = view
-  if (!clone) return [note(ui, view.cloneRead ? 'This directory is not a clone of a repository on Cobranch.' : 'Reading the clone…')]
+  if (!view.cards.length) {
+    return [note(ui, view.cloneRead ? 'This directory is not a clone of a repository on Cobranch, and the session has pushed no branch.' : 'Reading the clone…')]
+  }
+  const rows = []
+  view.cards.forEach((card, at) => {
+    if (at > 0) rows.push(ui.Text({ children: [' '] }))
+    rows.push(...branchCard(ui, view, card))
+  })
+  return rows
+}
+
+// branchCard is one branch in full: its review, then each run of its head, each open thread and each environment, a
+// row each linked to its page, then the last event on it.
+function branchCard(ui, view, card) {
+  const { clone, branch } = card
   const urls = pageURLs(view.installation?.consoleURL, clone.org, clone.repo)
   const title = row(ui, [link(ui, urls.branch(clone.branch), clone.org + '/' + clone.repo + ' · ' + clone.branch)])
-  if (branch.missing) return [title, note(ui, clone.branch + ' is not on Cobranch: push it to see its runs, review and delivery.')]
-  if (branch.error) return [title, note(ui, 'Cobranch did not answer: ' + branch.error)]
-  if (!branch.value) return [title, note(ui, 'Reading the branch…')]
+  const last = card.lastEvent ? [row(ui, [{ text: 'Last event: ' + card.lastEvent.text + ', ' + agoText(card.lastEvent.at, view.now), color: 'subtle' }])] : []
+  if (branch.missing) return [title, note(ui, clone.branch + ' is not on Cobranch: push it to see its runs, review and delivery.'), ...last]
+  if (branch.error) return [title, note(ui, 'Cobranch did not answer: ' + branch.error), ...last]
+  if (!branch.value) return [title, note(ui, 'Reading the branch…'), ...last]
   const head = branch.value.head
   const review = reviewPart(branch.value)
   const rows = [title]
   if (review) rows.push(row(ui, [{ text: 'Review ', weight: 'bold' }, review]))
   rows.push(heading(ui, 'Runs'))
-  if (!view.runs.length) rows.push(note(ui, 'No runs at its head.'))
-  for (const run of view.runs) {
+  if (!card.runs.length) rows.push(note(ui, 'No runs at its head.'))
+  for (const run of card.runs) {
     rows.push(row(ui, [runMark(run), ' ', link(ui, urls.run(run.number), jobName(run)), { text: ' #' + run.number + ' ' + run.state, color: 'subtle' }]))
   }
-  const open = [...view.threads.values()].filter((thread) => thread.open)
+  const open = [...card.threads.values()].filter((thread) => thread.open)
   rows.push(heading(ui, 'Threads'))
   if (!open.length) rows.push(note(ui, 'No open threads.'))
   for (const thread of open) {
     rows.push(row(ui, [{ text: (thread.by || 'Someone') + ': ', color: 'subtle' }, link(ui, urls.branch(clone.branch), thread.text || 'a thread')]))
   }
-  if (view.environments.length) {
+  if (card.environments.length) {
     rows.push(heading(ui, 'Delivery'))
-    for (const environment of view.environments) {
+    for (const environment of card.environments) {
       rows.push(row(ui, [link(ui, urls.environment(environment.id), environment.target?.displayName || 'environment'), { text: ' ' + deliveryText(environment, head), color: 'subtle' }]))
     }
   }
-  return rows
+  return [...rows, ...last]
 }
 
 // deliveryText says where an environment's newest delivery stands against the branch's head.
