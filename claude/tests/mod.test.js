@@ -506,10 +506,21 @@ test("someone else's push, a review, a merge and a failed delivery each give Cla
   const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
   assert.deepEqual(lines, [
     "1. acme/website · fix-footer: Ada pushed 2222222 to it. Pull before you go on.",
-    "2. acme/website · fix-footer: Ada submitted a review, changes requested, of 2222222 (review r-1). Read it with get_review and answer it. If it approved and auto-merge is off, merge the branch.",
+    "2. acme/website · fix-footer: Ada submitted a review, changes requested, of 2222222 (review r-1). Read it with get_review and answer it.",
     "3. acme/website · fix-footer: Ada merged it at 2222222. Say so, then follow its delivery.",
     "4. acme/website · fix-footer: Delivery #4 of 2222222 failed. Read why with read_delivery_logs and say what went wrong.",
   ]);
+});
+
+test("an approval says to merge only a branch Claude was asked to ship", async () => {
+  const { s, events } = await following();
+  events.queue.push(event("review.submitted", { review: { id: "r-2", sha: SHA_THEIRS, state: "approved", branches: [{ name: "fix-footer" }] } }));
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const line = s.prompts[0].split("\n").find((l) => l.startsWith("1. "));
+  assert.equal(line, "1. acme/website · fix-footer: Ada submitted a review, approved, of 2222222 (review r-2). Read it with get_review and answer it. "
+    + "Merge the branch only if your person asked you to ship it, as the ship-a-branch skill says. Otherwise tell them it is approved.");
 });
 
 test("while Claude works, events wait for its turn to end and go together", async () => {

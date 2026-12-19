@@ -90,7 +90,10 @@ export function turnFor(event, branch, own) {
       const review = event.review || {}
       if (own.ownIDs.has(review.id)) return ''
       const state = (review.state || 'neutral').replace('_', ' ')
-      return `${who(event)} submitted a review, ${state}, of ${short(review.sha)} (review ${review.id}). Read it with get_review and answer it. If it approved and auto-merge is off, merge the branch.`
+      const line = `${who(event)} submitted a review, ${state}, of ${short(review.sha)} (review ${review.id}). Read it with get_review and answer it.`
+      // An approval is not a request to merge. A review agent may approve every push.
+      if (review.state !== 'approved') return line
+      return line + ' Merge the branch only if your person asked you to ship it, as the ship-a-branch skill says. Otherwise tell them it is approved.'
     }
     case 'message.posted': {
       const message = event.message || {}
