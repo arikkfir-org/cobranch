@@ -1,9 +1,9 @@
 -- name: Webhooks :many
-SELECT id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+SELECT id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 FROM webhooks WHERE org_id = @org_id AND repo_id IS NOT DISTINCT FROM sqlc.narg(repo_id)::uuid ORDER BY created_at, id;
 
 -- name: Webhook :one
-SELECT id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+SELECT id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 FROM webhooks WHERE id = $1;
 
 -- WebhookCount counts the webhooks of the organization's own (repo_id NULL) or of one of its repositories.
@@ -13,36 +13,37 @@ SELECT count(*)::int FROM webhooks WHERE org_id = @org_id AND repo_id IS NOT DIS
 -- InsertWebhook writes a webhook where it lives, a repository's only if the repository is the organization's: no row
 -- otherwise.
 -- name: InsertWebhook :one
-INSERT INTO webhooks (id, org_id, repo_id, url, events, body_format, header_names, sealed_headers, sealed_signing_secret, signing_secret_hint,
-    created_by, updated_by)
-SELECT @id, @org_id, sqlc.narg(repo_id)::uuid, @url, @events::text[], @body_format, @header_names::text[], sqlc.narg(sealed_headers)::bytea,
-    @sealed_signing_secret, @signing_secret_hint, @actor_id::uuid, @actor_id::uuid
+INSERT INTO webhooks (id, org_id, repo_id, url, events, branches, issues, body_format, header_names, sealed_headers, sealed_signing_secret,
+    signing_secret_hint, created_by, updated_by)
+SELECT @id, @org_id, sqlc.narg(repo_id)::uuid, @url, @events::text[], @branches::text[], @issues::integer[], @body_format, @header_names::text[],
+    sqlc.narg(sealed_headers)::bytea, @sealed_signing_secret, @signing_secret_hint, @actor_id::uuid, @actor_id::uuid
 WHERE sqlc.narg(repo_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM repositories WHERE id = sqlc.narg(repo_id)::uuid AND org_id = @org_id)
-RETURNING id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at;
+RETURNING id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at;
 
 -- WebhookForUpdate locks a webhook to the end of the transaction.
 -- name: WebhookForUpdate :one
-SELECT id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
+SELECT id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at
 FROM webhooks WHERE id = $1 FOR UPDATE;
 
 -- WebhookSealedHeaders reads a webhook's header names with their values, sealed together; NULL without headers.
 -- name: WebhookSealedHeaders :one
 SELECT header_names, sealed_headers FROM webhooks WHERE id = $1;
 
--- ReplaceWebhook replaces what a manager sets of a webhook: its receiver, its events, its body's format and its
--- headers, sealed together.
+-- ReplaceWebhook replaces what a manager sets of a webhook: its receiver, its events, the branches and issues it
+-- watches, its body's format and its headers, sealed together.
 -- name: ReplaceWebhook :one
-UPDATE webhooks SET url = @url, events = @events::text[], body_format = @body_format, header_names = @header_names::text[],
+UPDATE webhooks SET url = @url, events = @events::text[], branches = @branches::text[], issues = @issues::integer[], body_format = @body_format,
+    header_names = @header_names::text[],
     sealed_headers = sqlc.narg(sealed_headers)::bytea, updated_by = @actor_id::uuid, updated_at = now()
 WHERE id = @id
-RETURNING id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at;
+RETURNING id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at;
 
 -- ReplaceWebhookSigningSecret gives a webhook a new signing secret, sealed, and its hint.
 -- name: ReplaceWebhookSigningSecret :one
 UPDATE webhooks SET sealed_signing_secret = @sealed_signing_secret, signing_secret_hint = @signing_secret_hint, updated_by = @actor_id::uuid,
     updated_at = now()
 WHERE id = @id
-RETURNING id, org_id, repo_id, url, events, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at;
+RETURNING id, org_id, repo_id, url, events, branches, issues, body_format, header_names, signing_secret_hint, version, created_by, created_at, updated_by, updated_at;
 
 -- DeleteWebhook deletes a webhook and, with it, its deliveries.
 -- name: DeleteWebhook :exec

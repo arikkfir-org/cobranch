@@ -33,7 +33,11 @@ func (r *mutationResolver) CreateWebhook(ctx context.Context, organizationID str
 			return nil, err
 		}
 	}
-	signed, err := service.Create(ctx, v.User, orgID, repoID, webhookInput(input.URL, input.Events, input.BodyFormat, input.Headers))
+	in, err := newWebhookInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	signed, err := service.Create(ctx, v.User, orgID, repoID, in)
 	if err != nil {
 		return nil, webhookFail(ctx, err, kind, "adding the webhook")
 	}
@@ -50,7 +54,11 @@ func (r *mutationResolver) UpdateWebhook(ctx context.Context, organizationID str
 	if err != nil {
 		return nil, err
 	}
-	updated, err := service.Replace(ctx, v, orgID, webhookID, version, webhookInput(input.URL, input.Events, &input.BodyFormat, input.Headers))
+	in, err := webhookInput(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := service.Replace(ctx, v, orgID, webhookID, version, in)
 	if err != nil {
 		return nil, webhookFail(ctx, err, "webhook", "changing the webhook")
 	}

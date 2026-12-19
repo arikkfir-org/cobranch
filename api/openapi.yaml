@@ -2211,7 +2211,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createWebhook
-      summary: Adds a webhook to the organization's settings, which Cobranch posts each event it names to, of the organization and of every repository of it, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage at the organization. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Each post is signed in X-Cobranch-Signature, sha256= and the hex HMAC-SHA256 of its body keyed with the signing secret, and names the event's kind in X-Cobranch-Event and the delivery in X-Cobranch-Delivery; the event's own id tells a repeat. The headers' values are sealed and never shown again. The receiver is an https URL, which Cobranch never posts to inside the cluster it runs in; a delivery whose receiver doesn't answer 2xx is tried again, after waits that double, for a day. An organization keeps at most 20 webhooks of its own (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
+      summary: Adds a webhook to the organization's settings, which Cobranch posts each event it names to, of the organization and of every repository of it, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage at the organization. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Each post is signed in X-Cobranch-Signature, sha256= and the hex HMAC-SHA256 of its body keyed with the signing secret, and names the event's kind in X-Cobranch-Event and the delivery in X-Cobranch-Delivery; the event's own id tells a repeat. The headers' values are sealed and never shown again. The receiver is an https URL, which Cobranch never posts to inside the cluster it runs in; a delivery whose receiver doesn't answer 2xx is tried again, after waits that double, for a day. An organization keeps at most 20 webhooks of its own (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing. A webhook may watch only some branches and issues; it then gets only the events about one of them. A header may copy its value from another webhook's header of the same name, in any organization; that takes webhooks.manage where the other webhook lives.
       parameters:
         - $ref: "#/components/parameters/org"
       requestBody:
@@ -2280,7 +2280,7 @@ paths:
           $ref: "#/components/responses/Problem"
     put:
       operationId: replaceWebhook
-      summary: Replaces what the body sets of a webhook, its receiver, its events, its body's format and its headers; a header without a value keeps the one it has, and a header left out goes. Takes webhooks.manage where it lives. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Deliveries already queued post to it as it is when each is tried. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: Replaces what the body sets of a webhook, its receiver, its events, its branches and issues, its body's format and its headers; a header without a value keeps the one it has, and a header left out goes. Branches or issues left out stay as they are. A header may copy its value from another webhook's header of the same name, as in createWebhook. Takes webhooks.manage where it lives. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Deliveries already queued post to it as it is when each is tried. The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/webhookID"
@@ -6298,7 +6298,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createRepositoryWebhook
-      summary: Adds a webhook to the repository's settings, which Cobranch posts each event of the repository it names to, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage on the repository. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Its posts are those of an organization's webhook (createWebhook). A repository keeps at most 20 webhooks (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
+      summary: Adds a webhook to the repository's settings, which Cobranch posts each event of the repository it names to, with a signing secret Cobranch generates, which the answer holds this once; takes webhooks.manage on the repository. It also takes reading what the webhook's events carry, repo.read where it lives and issues.read there for issue.changed and message.posted; 403 webhook.events_forbidden otherwise. Its posts are those of an organization's webhook (createWebhook), and so are its branches, issues and copied headers. A repository keeps at most 20 webhooks (409 webhook.too_many), and without a secrets key to seal with, the answer is 409 secrets_key.missing.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -16480,7 +16480,7 @@ components:
       description: >-
         A webhook of the organization's or of one of its repositories, as its managers see it: never its headers' values
         or its signing secret.
-      required: [id, orgID, url, events, bodyFormat, headerNames, signingSecretHint, version, createdAt, updatedAt]
+      required: [id, orgID, url, events, branches, issues, bodyFormat, headerNames, signingSecretHint, version, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -16499,6 +16499,23 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/WebhookEventKind"
+        branches:
+          type: array
+          description: >-
+            The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events
+            about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of
+            its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main
+            of the commit that the branch's merge made is about the branch too. An organization's webhook matches the name
+            in every repository; a repository's webhook watches its own repository only.
+          items:
+            type: string
+        issues:
+          type: array
+          description: >-
+            The issues it watches, by number. When branches or issues names any, the webhook gets only the events about one
+            of them. An event is about an issue when it is a change of the issue or a message on it.
+          items:
+            type: integer
         bodyFormat:
           $ref: "#/components/schemas/WebhookBodyFormat"
         headerNames:
@@ -16547,8 +16564,10 @@ components:
           description: The key of each post's signature, X-Cobranch-Signature, sha256= and the hex HMAC-SHA256 of the post's body; shown this once.
     WebhookHeader:
       type: object
-      description: A header each of a webhook's posts carries, such as a receiver's credential.
-      required: [name, value]
+      description: >-
+        A header each of a webhook's posts carries, such as a receiver's credential. It has a value, or it copies the
+        value of another webhook's header.
+      required: [name]
       properties:
         name:
           type: string
@@ -16556,15 +16575,31 @@ components:
         value:
           type: string
           description: One line of at most 8 KiB; sealed as it arrives and never shown again.
+        fromWebhookID:
+          type: string
+          format: uuid
+          description: >-
+            A webhook to copy this header's value from. Cobranch takes the value of that webhook's header of the same
+            name. The webhook may live in any organization of this installation, and the caller needs webhooks.manage
+            where it lives. Cobranch copies the value inside and seals it again. No answer ever shows it.
     WebhookHeaderChange:
       type: object
-      description: A header of a changed webhook; without a value, it keeps the one the header of that name has.
+      description: >-
+        A header of a changed webhook. It has a value, or it copies the value of another webhook's header. With neither, it
+        keeps the value the header of that name has.
       required: [name]
       properties:
         name:
           type: string
         value:
           type: string
+        fromWebhookID:
+          type: string
+          format: uuid
+          description: >-
+            A webhook to copy this header's value from. Cobranch takes the value of that webhook's header of the same
+            name. The webhook may live in any organization of this installation, and the caller needs webhooks.manage
+            where it lives. Cobranch copies the value inside and seals it again. No answer ever shows it.
     NewWebhook:
       type: object
       description: What makes a webhook.
@@ -16578,6 +16613,18 @@ components:
           description: The kinds of events it wants, at least one.
           items:
             $ref: "#/components/schemas/WebhookEventKind"
+        branches:
+          type: array
+          description: >-
+            The branches it watches, by exact name, at most 100. Left out or empty, and with no issues either, the webhook
+            gets every event of its kinds. Webhook's branches says which events are about a branch.
+          items:
+            type: string
+        issues:
+          type: array
+          description: The issues it watches, by number, at most 100.
+          items:
+            type: integer
         bodyFormat:
           $ref: "#/components/schemas/WebhookBodyFormat"
         headers:
@@ -16598,6 +16645,18 @@ components:
           description: The kinds of events it wants, at least one.
           items:
             $ref: "#/components/schemas/WebhookEventKind"
+        branches:
+          type: array
+          description: >-
+            The branches it watches, by exact name, at most 100. Left out, they stay as they are. Empty, and with no issues
+            either, the webhook gets every event of its kinds.
+          items:
+            type: string
+        issues:
+          type: array
+          description: The issues it watches, by number, at most 100. Left out, they stay as they are.
+          items:
+            type: integer
         bodyFormat:
           $ref: "#/components/schemas/WebhookBodyFormat"
         headers:

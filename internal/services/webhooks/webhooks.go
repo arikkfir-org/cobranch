@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -72,8 +73,12 @@ type Webhook struct {
 	// events too.
 	RepoID uuid.UUID
 	// URL is the receiver's, over HTTPS.
-	URL        string
-	Events     []Kind
+	URL    string
+	Events []Kind
+	// Branches are the branches it watches, by name, and Issues the issues it watches, by number. When either is set,
+	// it gets only the events that concern one of them. When both are empty, it gets every event of its kinds.
+	Branches   []string
+	Issues     []int
 	BodyFormat BodyFormat
 	// HeaderNames name the headers each post carries, whose values are sealed.
 	HeaderNames []string
@@ -87,17 +92,21 @@ type Webhook struct {
 	UpdatedAt time.Time
 }
 
-// Header is one of the headers a webhook's posts carry. In a change, an empty Value keeps the one the header of that
-// name has.
+// Header is one of the headers a webhook's posts carry. Its value is Value, or the value of the header of the same name
+// that the webhook FromWebhookID has. In a change, a header with neither keeps the value it has.
 type Header struct {
-	Name  string
-	Value string
+	Name          string
+	Value         string
+	FromWebhookID uuid.UUID
 }
 
-// Input is what a manager sets of a webhook.
+// Input is what a manager sets of a webhook. In a change, Branches or Issues left nil keep those the webhook watches,
+// and an empty one watches none.
 type Input struct {
 	URL        string
 	Events     []Kind
+	Branches   []string
+	Issues     []int
 	BodyFormat BodyFormat
 	Headers    []Header
 }
@@ -162,6 +171,11 @@ const (
 	MaxWebhooks = 20
 	// MaxHeaders is the most headers a webhook's posts carry.
 	MaxHeaders = 4
+	// MaxBranches and MaxIssues are the most branches and issues a webhook watches, and MaxBranchNameLength the
+	// longest name of a branch it watches.
+	MaxBranches         = 100
+	MaxIssues           = 100
+	MaxBranchNameLength = 255
 	// MaxURLLength, MaxHeaderNameLength and MaxHeaderValueLength bound a receiver's URL and a header.
 	MaxURLLength         = 2048
 	MaxHeaderNameLength  = 100
@@ -221,8 +235,8 @@ var reservedHeaders = []string{"Content-Type", "Content-Length", "Content-Encodi
 	"Upgrade", "Expect"}
 
 // Validate checks what a manager sets and returns it normalized: the URL and the header names trimmed, the events
-// in Kinds' order, each once, and the body format event when left out. A change (replacing) may leave a header's value
-// empty to keep the one there, which kept names.
+// in Kinds' order, each once, the branches and the issues sorted, each once, and the body format event when left out.
+// A change (replacing) may leave a header's value empty to keep the one there, which kept names.
 func Validate(in Input, kept []string) (Input, error) {
 	in.URL = strings.TrimSpace(in.URL)
 	if err := validURL(in.URL); err != nil {
@@ -233,6 +247,12 @@ func Validate(in Input, kept []string) (Input, error) {
 		return in, err
 	}
 	in.Events = events
+	if in.Branches, err = validBranches(in.Branches); err != nil {
+		return in, err
+	}
+	if in.Issues, err = validIssues(in.Issues); err != nil {
+		return in, err
+	}
 	switch in.BodyFormat {
 	case "":
 		in.BodyFormat = BodyEvent
@@ -277,8 +297,64 @@ func validEvents(events []Kind) ([]Kind, error) {
 	return out, nil
 }
 
+// validBranches is branches trimmed and sorted, each once: at most MaxBranches, each a name a branch may have.
+func validBranches(branches []string) ([]string, error) {
+	if len(branches) > MaxBranches {
+		return nil, &auth.ValidationError{Field: "branches", Code: "webhook.branches_invalid",
+			Message: fmt.Sprintf("a webhook watches at most %d branches", MaxBranches)}
+	}
+	out := make([]string, 0, len(branches))
+	for _, name := range branches {
+		name = strings.TrimSpace(name)
+		if !validBranchName(name) {
+			return nil, &auth.ValidationError{Field: "branches", Code: "webhook.branches_invalid",
+				Message: fmt.Sprintf("%q is not a branch's name: a name has 1 to %d characters, without spaces or any of ~^:?*[\\", name, MaxBranchNameLength)}
+		}
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// validBranchName reports whether name may name a branch, by the rules for a ref's name that Git checks without a
+// repository: no spaces or control characters, none of ~^:?*[\, no "..", "@{" or "//", and no "/" or "." at an end.
+func validBranchName(name string) bool {
+	switch {
+	case name == "" || len(name) > MaxBranchNameLength || !utf8.ValidString(name) || name == "@" || strings.ContainsFunc(name, notInBranchName):
+		return false
+	case strings.Contains(name, "..") || strings.Contains(name, "@{") || strings.Contains(name, "//"):
+		return false
+	case strings.HasPrefix(name, "/") || strings.HasPrefix(name, "-") || strings.HasSuffix(name, "/") || strings.HasSuffix(name, ".") ||
+		strings.HasSuffix(name, ".lock"):
+		return false
+	}
+	return true
+}
+
+// notInBranchName reports whether r may not be part of a branch's name: a space, a control character, or one of
+// ~^:?*[\.
+func notInBranchName(r rune) bool {
+	return unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`~^:?*[\`, r)
+}
+
+// validIssues is issues sorted, each once: at most MaxIssues, each a number an issue may have, 1 or more.
+func validIssues(issues []int) ([]int, error) {
+	if len(issues) > MaxIssues {
+		return nil, &auth.ValidationError{Field: "issues", Code: "webhook.issues_invalid", Message: fmt.Sprintf("a webhook watches at most %d issues", MaxIssues)}
+	}
+	for _, number := range issues {
+		if number < 1 || number > math.MaxInt32 {
+			return nil, &auth.ValidationError{Field: "issues", Code: "webhook.issues_invalid", Message: fmt.Sprintf("%d is not an issue's number", number)}
+		}
+	}
+	out := append([]int{}, issues...)
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // validHeaders checks a webhook's headers: at most MaxHeaders, each named once, by a name a header may have that
-// Cobranch doesn't set itself, with a value of one line; an empty value only for a name of kept.
+// Cobranch doesn't set itself, with a value of one line or another webhook to copy it from, never both; neither only
+// for a name of kept.
 func validHeaders(headers []Header, kept []string) ([]Header, error) {
 	if len(headers) > MaxHeaders {
 		return nil, &auth.ValidationError{Field: "headers", Code: "webhook.headers_invalid", Message: fmt.Sprintf("a webhook's posts carry at most %d headers", MaxHeaders)}
@@ -290,8 +366,12 @@ func validHeaders(headers []Header, kept []string) ([]Header, error) {
 			return nil, err
 		}
 		switch {
-		case h.Value == "" && !slices.ContainsFunc(kept, func(name string) bool { return strings.EqualFold(name, h.Name) }):
-			return nil, &auth.ValidationError{Field: "headers", Code: "webhook.header_invalid", Message: fmt.Sprintf("header %s has a value", h.Name)}
+		case h.Value != "" && h.FromWebhookID != uuid.Nil:
+			return nil, &auth.ValidationError{Field: "headers", Code: "webhook.header_invalid",
+				Message: fmt.Sprintf("header %s has a value or copies one from another webhook, not both", h.Name)}
+		case h.Value == "" && h.FromWebhookID == uuid.Nil && !slices.ContainsFunc(kept, func(name string) bool { return strings.EqualFold(name, h.Name) }):
+			return nil, &auth.ValidationError{Field: "headers", Code: "webhook.header_invalid",
+				Message: fmt.Sprintf("header %s has a value, or copies one from another webhook", h.Name)}
 		case len(h.Value) > MaxHeaderValueLength || strings.ContainsFunc(h.Value, func(r rune) bool { return r != '\t' && unicode.IsControl(r) }) || !utf8.ValidString(h.Value):
 			return nil, &auth.ValidationError{Field: "headers", Code: "webhook.header_invalid",
 				Message: fmt.Sprintf("header %s's value is one line of at most %d bytes", h.Name, MaxHeaderValueLength)}
@@ -337,8 +417,8 @@ type Store interface {
 	Create(ctx context.Context, actor uuid.UUID, w Webhook, sealedHeaders, sealedSecret []byte, maxCount int) (Webhook, error)
 	// SealedHeaders reads the webhook's header names and their values, sealed together; nil without headers.
 	SealedHeaders(ctx context.Context, id uuid.UUID) ([]string, []byte, error)
-	// Replace replaces the webhook's URL, events, body format and headers (w's), sealed, if it is still at version (any
-	// with AnyVersion), and records the event: ErrChanged otherwise, ErrNotFound when it's gone.
+	// Replace replaces the webhook's URL, events, branches, issues, body format and headers (w's), sealed, if it is still
+	// at version (any with AnyVersion), and records the event: ErrChanged otherwise, ErrNotFound when it's gone.
 	Replace(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, w Webhook, sealedHeaders []byte) (Webhook, error)
 	// ReplaceSigningSecret gives the webhook a new signing secret, sealed, and its hint, and records the event.
 	ReplaceSigningSecret(ctx context.Context, actor uuid.UUID, id uuid.UUID, sealedSecret []byte, hint string) (Webhook, error)

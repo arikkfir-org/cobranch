@@ -42,15 +42,28 @@ func wrapWebhook(what string, err error) error {
 
 // webhookOf is the domain's view of a webhooks row, which every query reading one answers in the same columns.
 func webhookOf(r queries.WebhookRow) webhooks.Webhook {
-	out := webhooks.Webhook{ID: r.ID, OrgID: r.OrgID, URL: r.Url, Events: make([]webhooks.Kind, 0, len(r.Events)), BodyFormat: webhooks.BodyFormat(r.BodyFormat),
-		HeaderNames: nonNil(r.HeaderNames), SigningSecretHint: r.SigningSecretHint, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	out := webhooks.Webhook{ID: r.ID, OrgID: r.OrgID, URL: r.Url, Events: make([]webhooks.Kind, 0, len(r.Events)), Branches: nonNil(r.Branches),
+		Issues: make([]int, 0, len(r.Issues)), BodyFormat: webhooks.BodyFormat(r.BodyFormat), HeaderNames: nonNil(r.HeaderNames),
+		SigningSecretHint: r.SigningSecretHint, Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
 	for _, kind := range r.Events {
 		out.Events = append(out.Events, webhooks.Kind(kind))
+	}
+	for _, number := range r.Issues {
+		out.Issues = append(out.Issues, int(number))
 	}
 	for to, from := range map[*uuid.UUID]*uuid.UUID{&out.RepoID: r.RepoID, &out.CreatedBy: r.CreatedBy, &out.UpdatedBy: r.UpdatedBy} {
 		if from != nil {
 			*to = *from
 		}
+	}
+	return out
+}
+
+// issueNumbers is issues as the database keeps them.
+func issueNumbers(issues []int) []int32 {
+	out := make([]int32, 0, len(issues))
+	for _, number := range issues {
+		out = append(out, int32(number))
 	}
 	return out
 }
@@ -102,7 +115,7 @@ func (s *WebhookStore) Create(ctx context.Context, actor uuid.UUID, w webhooks.W
 			return webhooks.ErrTooMany
 		}
 		r, err := q.InsertWebhook(ctx, queries.InsertWebhookParams{ID: w.ID, OrgID: w.OrgID, RepoID: nullable(w.RepoID), Url: w.URL, Events: kinds(w.Events),
-			BodyFormat: string(w.BodyFormat), HeaderNames: nonNil(w.HeaderNames), SealedHeaders: sealedHeaders, SealedSigningSecret: sealedSecret,
+			Branches: nonNil(w.Branches), Issues: issueNumbers(w.Issues), BodyFormat: string(w.BodyFormat), HeaderNames: nonNil(w.HeaderNames), SealedHeaders: sealedHeaders, SealedSigningSecret: sealedSecret,
 			SigningSecretHint: w.SigningSecretHint, ActorID: actor})
 		if err != nil {
 			return wrapWebhook("inserting the webhook", err)
@@ -134,7 +147,7 @@ func lockWebhook(ctx context.Context, q *queries.Queries, id uuid.UUID, version 
 	return webhookOf(queries.WebhookRow(r)), nil
 }
 
-// Replace replaces the webhook's URL, events, body format and headers, if it is still at version.
+// Replace replaces the webhook's URL, events, branches, issues, body format and headers, if it is still at version.
 func (s *WebhookStore) Replace(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, w webhooks.Webhook, sealedHeaders []byte) (webhooks.Webhook, error) {
 	var out webhooks.Webhook
 	err := s.db.Of(Webhooks, id).Transact(ctx, "replacing the webhook", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -142,8 +155,8 @@ func (s *WebhookStore) Replace(ctx context.Context, actor uuid.UUID, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		r, err := q.ReplaceWebhook(ctx, queries.ReplaceWebhookParams{ID: id, Url: w.URL, Events: kinds(w.Events), BodyFormat: string(w.BodyFormat),
-			HeaderNames: nonNil(w.HeaderNames), SealedHeaders: sealedHeaders, ActorID: actor})
+		r, err := q.ReplaceWebhook(ctx, queries.ReplaceWebhookParams{ID: id, Url: w.URL, Events: kinds(w.Events), Branches: nonNil(w.Branches),
+			Issues: issueNumbers(w.Issues), BodyFormat: string(w.BodyFormat), HeaderNames: nonNil(w.HeaderNames), SealedHeaders: sealedHeaders, ActorID: actor})
 		if err != nil {
 			return wrapWebhook("updating the webhook", err)
 		}

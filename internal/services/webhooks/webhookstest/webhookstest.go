@@ -137,6 +137,7 @@ func (s *Store) Replace(_ context.Context, actor uuid.UUID, id uuid.UUID, versio
 		return webhooks.Webhook{}, err
 	}
 	current.URL, current.Events, current.BodyFormat, current.HeaderNames = w.URL, w.Events, w.BodyFormat, w.HeaderNames
+	current.Branches, current.Issues = w.Branches, w.Issues
 	current.Version, current.UpdatedBy, current.UpdatedAt = current.Version+1, actor, s.Now
 	s.Webhooks[id], s.Headers[id] = current, sealedHeaders
 	s.Events = append(s.Events, "webhook.replaced")

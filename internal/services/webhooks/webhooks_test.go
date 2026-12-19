@@ -3,9 +3,13 @@ package webhooks_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/webhooks"
@@ -50,6 +54,17 @@ func TestValidate(t *testing.T) {
 			want: with(func(in *webhooks.Input) {
 				in.BodyFormat, in.Headers = webhooks.BodyEvent, []webhooks.Header{{Name: "authorization"}}
 			})},
+		{name: "a header copied from another webhook", in: with(func(in *webhooks.Input) {
+			in.Headers = []webhooks.Header{{Name: "Authorization", FromWebhookID: copiedFrom}}
+		}), want: with(func(in *webhooks.Input) {
+			in.BodyFormat, in.Headers = webhooks.BodyEvent, []webhooks.Header{{Name: "Authorization", FromWebhookID: copiedFrom}}
+		})},
+		{name: "branches and issues in order, each once", in: with(func(in *webhooks.Input) {
+			in.Branches, in.Issues = []string{" live-3 ", "feature/x", "live-3"}, []int{9, 7, 9}
+		}), want: with(func(in *webhooks.Input) {
+			in.BodyFormat, in.Headers = webhooks.BodyEvent, []webhooks.Header{}
+			in.Branches, in.Issues = []string{"feature/x", "live-3"}, []int{7, 9}
+		})},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -58,7 +73,8 @@ func TestValidate(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Validate() = %v", err)
 			}
-			if got.URL != tt.want.URL || !slices.Equal(got.Events, tt.want.Events) || got.BodyFormat != tt.want.BodyFormat || !slices.Equal(got.Headers, tt.want.Headers) {
+			if got.URL != tt.want.URL || !slices.Equal(got.Events, tt.want.Events) || got.BodyFormat != tt.want.BodyFormat || !slices.Equal(got.Headers, tt.want.Headers) ||
+				!slices.Equal(got.Branches, tt.want.Branches) || !slices.Equal(got.Issues, tt.want.Issues) || got.Branches == nil || got.Issues == nil {
 				t.Errorf("Validate() = %+v, want %+v", got, tt.want)
 			}
 		})
@@ -100,6 +116,21 @@ func TestValidateRefuses(t *testing.T) {
 			wantCode: "webhook.header_invalid"},
 		{name: "a value of two lines", in: with(func(in *webhooks.Input) { in.Headers = []webhooks.Header{{Name: "X-Token", Value: "a\r\nHost: evil"}} }),
 			wantCode: "webhook.header_invalid"},
+		{name: "a value and a webhook to copy it from", in: with(func(in *webhooks.Input) {
+			in.Headers = []webhooks.Header{{Name: "Authorization", Value: "Bearer x", FromWebhookID: copiedFrom}}
+		}), wantCode: "webhook.header_invalid"},
+		{name: "101 branches", in: with(func(in *webhooks.Input) {
+			for i := range webhooks.MaxBranches + 1 {
+				in.Branches = append(in.Branches, fmt.Sprintf("branch-%d", i))
+			}
+		}), wantCode: "webhook.branches_invalid"},
+		{name: "101 issues", in: with(func(in *webhooks.Input) {
+			for i := range webhooks.MaxIssues + 1 {
+				in.Issues = append(in.Issues, i+1)
+			}
+		}), wantCode: "webhook.issues_invalid"},
+		{name: "issue 0", in: with(func(in *webhooks.Input) { in.Issues = []int{0} }), wantCode: "webhook.issues_invalid"},
+		{name: "a number past an issue's", in: with(func(in *webhooks.Input) { in.Issues = []int{math.MaxInt32 + 1} }), wantCode: "webhook.issues_invalid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -109,6 +140,20 @@ func TestValidateRefuses(t *testing.T) {
 				t.Errorf("Validate() = %v, want %s", err, tt.wantCode)
 			}
 		})
+	}
+}
+
+// copiedFrom is a webhook that a header copies its value from.
+var copiedFrom = uuid.New()
+
+func TestValidateRefusesBranchNames(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"", " ", "a b", "a..b", "a@{1}", "a//b", "/a", "a/", "-a", "a.", "a.lock", "@", "a~1", "a^", "a:b", "a?", "a*", "a[b", "a\\b",
+		"a\tb", strings.Repeat("x", webhooks.MaxBranchNameLength+1)} {
+		_, err := webhooks.Validate(validInputWith(func(in *webhooks.Input) { in.Branches = []string{"main", name} }), nil)
+		if verr := (*auth.ValidationError)(nil); !errors.As(err, &verr) || verr.Code != "webhook.branches_invalid" {
+			t.Errorf("Validate(branch %q) = %v, want webhook.branches_invalid", name, err)
+		}
 	}
 }
 
