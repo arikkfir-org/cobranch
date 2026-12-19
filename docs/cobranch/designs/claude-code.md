@@ -177,26 +177,25 @@ Cobranch already knows its events, because [webhooks](mcp-server.md#events) send
 
 ### Waking threads until then
 
-Threads of a claude.ai project can't subscribe, so events reach them through one scheduled task per project, never one
-per branch. Each Cobranch organization the project works in has one webhook that points at it. The task belongs to the
-project because its runs are threads of that project: they wake only its threads and read only its memory.
+Threads of a claude.ai project can't subscribe. A thread's machine stops when its turn ends, so nothing in it can hear
+an event. The project's coordinator wakes it instead. [Events in cloud threads](claude-code-cloud-events.md) has the
+whole design, tested on 2026-12-19.
 
-- **The task forwards and decides nothing.** Each of its runs is a new thread of the project. It reads the event's
-  branch, looks up the threads watching it and passes the event to each with a thread-to-thread message, which wakes
-  them. Tried on 2026-12-16: a run's message woke its thread 58 seconds after the task started.
-- **A branch can have several watching threads.** The project's memory holds one note that maps each branch, and each
-  issue, to its threads. A thread adds itself when it starts work on one. An event for a branch or issue nobody watches
-  is dropped.
-- **A resolved thread stays listed, so a regression finds it.** A reopened issue, a new message on the branch or issue,
-  or a failed delivery of its merge reaches the thread that did the work, which reopens itself before it acts. A thread
-  writes its branch's merge commit on its entry, so a delivery of that merge is matched too, and marks the entry when
-  its work ends. An entry goes 30 days after that.
-- **The list lives in the project, not in Cobranch.** A thread id is Claude's, and the product names no client. A
-  commit's annotations don't fit: they are its checks, and they stay behind at every push.
+- **One scheduled task per project, fed by a webhook per organization.** Each post starts a short run of the task. The
+  run can't message a thread, so it posts one line about the event in the project chat.
+- **The coordinator passes the line on.** It reads the project's note of watching threads and messages each thread that
+  watches the event's branch or issue. The message wakes the thread, and reopens it if it was resolved. About 15 seconds
+  from event to thread, measured.
+- **A branch can have several watching threads, and a resolved thread stays listed for 30 days,** so a reopened issue, a
+  new message or a failed delivery of its merge reaches the thread that did the work. A thread writes its branch's merge
+  commit on its row, so a run or a delivery of that merge is matched too. Cobranch sends those events on main as the
+  merged branch's, so the webhook needs no main.
+- **The list lives in the project, not in Cobranch.** A thread ID is Claude's, and the product names no client. The
+  webhook's branches and issues follow the list, so unwatched events never start the task.
+- **The plugin sets it up.** The first thread of a project that works on a Cobranch branch creates the task, the webhook
+  and the coordinator's rule. The person makes the task's token once, on claude.ai, and pastes it into the webhook.
 - **Within a turn a thread waits with the tools.** A read holds up to 50 seconds and answers when the branch changes.
-  Between turns the webhook wakes it.
-- **Limits:** a task takes 30 events an hour, and each event costs a run. The webhook lists only the kinds threads act
-  on, so not pushes or a branch's status changes, and a busy organization uses a webhook per repository.
+  Between turns the coordinator wakes it.
 
 ## Slices
 
@@ -244,7 +243,7 @@ slice 12 [ENG-475](https://linear.app/arikkfir/issue/ENG-475), after the experim
 | A session skips the pushes and posts of the sessions on its own computer, not every one its person makes | Cobranch can't tell a post from the Console from one made through a connector, so skipping the person's posts would hide their own messages to Claude | Decided 2026-12-19 |
 | The live mod works in local sessions only | Only a session on the person's computer keeps a read open and can start a turn; the owner accepted local sessions for this | Decided 2026-12-18 (owner) |
 | Events by polling first | The MCP server keeps no state | Decided 2026-12-16 |
-| Until Claude Code's threads take events, one scheduled task per project, fed by one webhook per organization, forwards each event to the threads watching its branch or issue, listed in the project's memory | No task per branch, several threads per branch, resolved threads reopened by a regression, and no Claude thread ids in Cobranch | Decided 2026-12-16 |
+| Until Claude Code's threads take events, one scheduled task per project, fed by one webhook per organization, posts each event in the project chat, and the coordinator passes it to the threads watching its branch or issue, listed in the project's memory | No task per branch, several threads per branch, resolved threads reopened by a regression, and no Claude thread IDs in Cobranch. A task's run can't message a thread, so the coordinator does | Decided 2026-12-16; the coordinator route chosen 2026-12-19 (owner) |
 
 ## Left out
 
