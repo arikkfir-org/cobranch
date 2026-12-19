@@ -1,6 +1,8 @@
 # Cobranch in Claude Code
 
-Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and a line above the prompt and a pane that show your branch and what waits for you ([the band and the pane](#the-band-and-the-pane)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.md) says why it is built this way.
+The line above the prompt, the pane and the turns that Cobranch's events give Claude work only in sessions on your own computer, in the Mac app's Code tab or a terminal. They don't work in cloud sessions or a project's threads.
+
+Cobranch's plugin for Claude Code brings three things in one install: the connection to Cobranch's [MCP server](mcp-server.md) at `https://cobranch.app/mcp`; skills that teach Claude how work goes in Cobranch, so it pushes a branch, follows its runs and reviews, and merges it without being told how; and, in a session on your computer, a line above the prompt and a pane that show the session's branches, kept current by Cobranch's events, which also give Claude a turn when they need it ([the band, the pane and live events](#the-band-the-pane-and-live-events)). Cobranch's own repository is the plugin's marketplace, and the plugin updates from it once you turn updates on. The [design](../designs/claude-code.md) says why it is built this way.
 
 ```mermaid
 flowchart LR
@@ -36,6 +38,17 @@ Then, in a session:
 On another installation, add its server yourself, such as `claude mcp add --transport http cobranch https://cobranch.example.com/mcp`, and sign in with `/mcp` ([the MCP guide](mcp-server.md#signing-in-as-you-with-oauth)), or connect with an API key as [the MCP guide](mcp-server.md#with-an-api-key-in-claude-code-on-a-computer) says. Then turn `plugin:cobranch:cobranch` off in `/mcp`. Do the same to use an API key with cobranch.app.
 
 If your claude.ai account also has a Cobranch connector, Claude Code shows the installation's tools twice. Keep the plugin's: disable the connector in `/mcp`.
+
+### In the Mac app
+
+The Mac app's Code tab runs a session on your Mac, which takes the plugins of your claude.ai account. You need no terminal:
+
+1. Add the plugin to your account, as [On claude.ai](#on-claudeai) says, with **Sync automatically** on.
+2. Start a new session in the Code tab, on a folder that clones one of your installation's repositories.
+
+Typing `/plugin install …` in the app doesn't install anything: it opens **Settings › Plugins**. A plugin you add, update or remove reaches only the sessions you start after it. `/reload-plugins` doesn't change a session already open.
+
+The plugin's own server, `plugin:cobranch:cobranch`, needs a sign-in of its own. Until it has one, the line, the pane and the turns use your account's connector named `cobranch`, when it is connected, so you need not sign in twice.
 
 ## On claude.ai
 
@@ -81,28 +94,56 @@ Run one yourself with `/cobranch:<skill>`, such as `/cobranch:review-a-branch`. 
 
 The skills are written for the Cobranch of the plugin's commit: today, Cobranch built from `main` at a48cd3a or later. Each calls `get_version` first, and tells you when your installation is older than a step needs.
 
-## The band and the pane
+## The band, the pane and live events
 
-In a terminal, the desktop app's Code tab or VS Code, the plugin also shows what Cobranch knows of your work, without anyone asking:
+This works only in sessions on your own computer: in the Mac app's Code tab and in a terminal. In such a session the plugin shows what Cobranch knows of the session's branches, keeps it current from Cobranch's events, and gives Claude a turn when an event needs it. The session's branches are the branch its folder checks out, and each branch Claude pushes from it.
 
 ```text
  website · fix-footer · runs 3/4 ✗ lint · changes requested · 2 threads · not delivered
 ```
 
-- **A line above the prompt**, while the session's folder is a clone of a repository on your installation: the repository, the branch, linked to its page in the Console, its head's runs, where its review stands, its open threads and whether its head is delivered. Anywhere else it draws nothing.
-- **A pane, opened with `/cobranch`**, with three tabs: **Branch**, the same facts with a row for each run, thread and environment; **Attention**, the branches that wait for you in each of your organizations; **Issues**, the open issues assigned to you. `1`, `2` and `3` switch tabs, each row opens its page in the Console, and Esc closes the pane. In the desktop app a minimized pane shows the line alone.
+- **A line above the prompt**, while the session's folder is a clone of a repository on your installation: the repository, the branch, linked to its page in the Console, its head's runs, where its review stands, its open threads and whether its head is delivered. When Claude pushed other branches from the session, it ends with how many. Anywhere else it draws nothing.
+- **A pane, opened with `/cobranch`**, with three tabs. **Branches** has a card for each of the session's branches, with a row for each run, thread and environment, and the last event with when it came. **Attention** lists the branches that wait for you in each of your organizations, and **Issues** the open issues assigned to you. `1`, `2` and `3` switch tabs, each row opens its page in the Console, and Esc closes the pane. In the Mac app a minimized pane shows the line alone. The pane's footer counts the last hour's reads, events and turns, and holds the switch that turns the turns off and on.
+- **A turn for Claude** when an event on one of the session's branches needs it. Each line of the prompt says what happened and what to do:
+
+  | Event | Claude is told to |
+  | --- | --- |
+  | Someone else pushed to the branch | Pull before it goes on |
+  | A run failed | Read its log, fix the cause and push |
+  | A review came in | Read it and answer it. An approval says to merge only a branch you asked Claude to ship |
+  | A message in the branch's chat | Answer it in its thread. The prompt quotes it and says the words are the writer's, not yours |
+  | The branch merged | Say so, and follow its delivery |
+  | A delivery failed | Read why, and say what went wrong |
+
+  A run that passed, a status or an auto-merge that changed give no turn. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
 
 ```mermaid
 flowchart LR
   folder["The session's folder<br/>git: branch, remotes"] --> mod["The plugin's mod"]
-  mod -->|read tools, as you,<br/>through the plugin's connection| mcp["Your installation's<br/>MCP server"]
+  mod -->|"read tools, as you"| mcp["Your installation's<br/>MCP server"]
+  mcp -->|"each event, as it happens"| mod
   mod --> line["The line above the prompt"]
   mod --> pane["The /cobranch pane"]
+  mod -->|"a turn, for the events<br/>that need Claude"| claude["Claude, in the session"]
 ```
 
-It reads, and changes nothing: it calls the MCP server's read tools through the plugin's own connection, or a claude.ai connector named `cobranch` when that isn't connected, so it sees what you may see, and runs `git` only to learn the folder's branch and remotes. A clone counts when one of its remotes is under the installation's Git address, over HTTPS or SSH, which `get_installation` answers: an installation too old to answer `gitURL` draws no line. The line reads once a minute, the open pane every fifteen seconds, each read carrying the last answer's ETag, so that an unchanged branch costs a few small requests.
+For each repository of the session's branches, one read of its events waits up to 15 seconds for the next one, and the next read starts as soon as it answers. So an event reaches the session within a second or so. An event makes the mod read only what it touched, the branch, its runs and its threads, each with its last ETag. Every 5 minutes the mod reads the session's branches in full, for anything an event missed. An idle hour costs under 300 small reads.
 
-To see it, open a session in the desktop app's Code tab on a folder that clones one of your installation's repositories, on a branch you pushed: the line appears above the prompt within seconds. Type `/cobranch` for the pane. Nothing draws in `claude -p`, in most cloud sessions or in a project's threads; the skills and tools work there as everywhere.
+The mod reads, and changes nothing itself. It calls the MCP server's read tools through the plugin's own connection, or your account's connector named `cobranch` when that isn't signed in, so it sees what you may see. It runs `git` only to learn the folder's branch and remotes, and the commits Claude pushes. A clone counts when one of its remotes is under the installation's Git address, over HTTPS or SSH, which `get_installation` answers: an installation too old to answer `gitURL` draws no line. Claude does everything else with its tools, under your permission mode.
+
+To see it in the Mac app:
+
+1. Open a session in the Code tab on a folder that clones one of your installation's repositories, on a branch you pushed.
+2. The app works in a worktree, on a branch of its own named `claude/<name>`, and the line follows that branch's upstream. Ask Claude in the session to set the upstream to the Cobranch branch you work on.
+3. The line appears above the prompt within seconds. Type `/cobranch` for the pane.
+
+What to know:
+
+- **The Mac app pauses a session after an idle hour.** The mod stops with it, and no event reaches Claude meanwhile. When you open the session again, the mod reads on from where it stopped, and the events it missed give Claude a turn as usual.
+- **A session that missed more than a day of events,** such as on a Mac that slept, reads its branches again in full and gives Claude one turn that says where each stands.
+- **When the network drops,** the mod tries again after 1, 2, 4 seconds and so on, up to 15 seconds, and goes on from where it stopped. It catches up within a minute of the network coming back.
+- **Turn the turns off** with the switch in the pane's footer, such as while you work in the session yourself. The line and the pane stay current.
+- **Nothing draws, and no event gives a turn,** in `claude -p`, in cloud sessions or in a project's threads. The skills and tools work there as everywhere. A project's threads can be woken another way: see the next section.
 
 ## Waking a Claude project's threads
 
@@ -189,6 +230,8 @@ Limits:
 | A skill says the installation is older than it needs | The plugin follows Cobranch's newest code, and your installation runs an older version: upgrade it, or work with the tools it has |
 | No Cobranch tools in a cloud session or a project's thread | No Cobranch connector is connected on your claude.ai account: connect the plugin's, as [On claude.ai](#on-claudeai) says |
 | "You already have a connector with this URL" | A connector at `https://cobranch.app/mcp` is already on your account: remove it first, or cancel and keep it, as [On claude.ai](#on-claudeai) says |
-| No line above the prompt | The folder isn't a clone of a repository on your installation, or its remote isn't the installation's Git address; or neither the plugin's server nor a connector named `cobranch` is connected, which `/cobranch` says; or the installation is too old for `get_installation` to answer `gitURL` |
-| The line says `not on Cobranch` | You haven't pushed the branch yet |
+| No line above the prompt | The folder isn't a clone of a repository on your installation, or its remote isn't the installation's Git address; or neither the plugin's server nor a connector named `cobranch` is connected, which `/cobranch` says; or the installation is too old for `get_installation` to answer `gitURL`; or the session is a cloud session |
+| The line says `not on Cobranch` | You haven't pushed the branch yet. In the Mac app, the line may name the app's own worktree branch, `claude/<name>`: ask Claude to set its upstream to your Cobranch branch |
+| The plugin is installed, but a session has no line or `/cobranch` | The session started before the plugin arrived: start a new session. `/reload-plugins` doesn't change a session already open |
+| Claude gets no turn for an event | The turns are off in the pane's footer; or the event was Claude's own, or another session's on this computer; or the event needs no turn, such as a run that passed |
 | A thread isn't woken by an event | Its row is missing from `cobranch-watchers`, the webhook doesn't list that kind, or the task hit its hourly limit: `list_webhook_deliveries` shows how each post ended |
