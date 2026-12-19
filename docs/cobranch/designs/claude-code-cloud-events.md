@@ -75,8 +75,11 @@ A second organization needs no second paste: Cobranch copies the token from the 
 5. Later threads find the setup and only list themselves in the watchers note.
 
 The threads get the plugin's skills from your claude.ai account. Claude Code loads a plugin turned on there into each
-cloud session, and into each thread Claude starts in a project. You add the plugin once, under Customize, Plugins. A
-thread that started before that doesn't have it.
+cloud session, and into each thread Claude starts in a project. You add the plugin once, under Customize, Plugins.
+Threads already running get it at their next turn. A copy installed on one computer only doesn't reach them.
+
+A project with a task and webhooks from an earlier setup keeps them. The first thread gives the task its new prompt and
+each webhook its filter, and you do nothing.
 
 When the project starts work in another organization, Claude adds a webhook there and copies the token into it inside
 Cobranch. You don't paste it again.
@@ -88,8 +91,11 @@ Cobranch. You don't paste it again.
   under its limit of 30 fires an hour.
 - **A webhook can copy a header from another webhook.** The value is copied inside Cobranch and never shown. That is how
   a second organization gets the token without you.
+- **A run or a delivery on main of a watched branch's merge counts as that branch's event** (your pick, 2026-12-19). The
+  webhook sends it without main in its list. The line names main and the commit, and the coordinator matches the commit
+  to the merge commit on the thread's row.
 
-Both changes keep a header's value when a webhook changes without naming it, as webhooks do today.
+The first two changes keep a header's value when a webhook changes without naming it, as webhooks do today.
 
 ## Costs and limits
 

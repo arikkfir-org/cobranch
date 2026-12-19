@@ -188,7 +188,8 @@ whole design, tested on 2026-12-19.
   from event to thread, measured.
 - **A branch can have several watching threads, and a resolved thread stays listed for 30 days,** so a reopened issue, a
   new message or a failed delivery of its merge reaches the thread that did the work. A thread writes its branch's merge
-  commit on its row, so a run or a delivery of that merge is matched too.
+  commit on its row, so a run or a delivery of that merge is matched too. Cobranch sends those events on main as the
+  merged branch's, so the webhook needs no main.
 - **The list lives in the project, not in Cobranch.** A thread ID is Claude's, and the product names no client. The
   webhook's branches and issues follow the list, so unwatched events never start the task.
 - **The plugin sets it up.** The first thread of a project that works on a Cobranch branch creates the task, the webhook

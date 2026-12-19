@@ -19,6 +19,12 @@ Two notes in the project's memory hold this together:
 
 Do this when you start work on a branch or an issue and the project's memory has no note `cobranch-events`. You need tools that create a scheduled task, save to the project's memory and message the coordinator. If you lack one of them, skip the setup and tell your person that Cobranch's events won't wake this project's threads.
 
+**First look for an earlier setup.** A project may have a task and webhooks from before this note existed. List the webhooks of the organization with `list_webhooks`, and of its repository with `list_repository_webhooks`. A webhook whose `url` starts with `https://api.anthropic.com/v1/claude_code/routines/` posts to the project's task, and the ID in its `url` is that task's ID. That task already has its token. If you find one, reuse it, and don't create a second task or webhook:
+
+- Give the task the prompt in [The task's prompt](#the-tasks-prompt), in place of its old one.
+- Replace each such webhook with `replace_webhook`, as [Keep the webhook's filter equal to the note](#keep-the-webhooks-filter-equal-to-the-note) says. Give it the `events`, `bodyFormat` and headers of step 2, and point its `url` at the task you keep. Name `Authorization` without a value, so it keeps its token. If a webhook posts to another task, copy the token from a webhook of the task you keep, as [Work in another organization](#work-in-another-organization) says.
+- Then do steps 3 to 5. Skip step 6: your person has nothing to do.
+
 1. **Create the scheduled task.** Name it "Cobranch events". Give it no schedule, and give it the prompt in [The task's prompt](#the-tasks-prompt), word for word. Keep the default that binds it to this thread. Each post still starts a short run of its own. Don't let it start a new thread for each run: that adds a thread to the project for every event. The task's ID starts with `trig_`.
 2. **Add a webhook to the organization** with `create_webhook`:
 
@@ -71,6 +77,8 @@ A webhook with branches or issues sends only the events about them. So each time
 2. Replace it with `replace_webhook`. Pass the `etag` you read as `ifMatch`. Keep its `url`, `events` and `bodyFormat`. Name each of its headers without a value, so each keeps its value.
 3. Set `branches` to the branches of all the note's rows in that organization, ended or not, each name once. Set `issues` to their issues the same way. Send `[]` for none.
 
+Leave `main` out unless a row watches it. Cobranch counts a run or a delivery on `main` of the commit that merged a listed branch as that branch's event, so the webhook sends it. The line names `main` and the commit, and the coordinator matches the commit to the row's Merge commit.
+
 An organization's webhook matches a branch name in every repository of the organization. The coordinator tells same-named branches apart by the repository.
 
 ## When a Cobranch event reaches you
@@ -111,11 +119,12 @@ Cobranch event · <kind> · <where> · <what> · by <actor> · <at>
   - message.posted: "branch " and branch.name, or "issue " and issue.number when the message is on an issue
   - issue.changed: "issue " and issue.number
   - run.ended: "branch " and run.ref without refs/heads/, then " · commit " and run.sha
-  - delivery.ended: "branch " and delivery.environment.branch, then " · commit " and delivery.sha
+  - delivery.ended: "branch " and delivery.environment.branch, then " · commit " and delivery.sha when the event
+    has one. A teardown has none: leave the commit out.
 - <actor> is actor.name, or actor.kind when it has no name.
 - <at> is the event's at, as it is.
 
-Copy each value exactly. Add no title, message, code or comment. If the event lacks these fields, post
+Copy each value exactly. Add no title, message, code or comment. If the event lacks a field its line needs, post
 "Cobranch event · unreadable" instead.
 
 For example:

@@ -60,7 +60,9 @@ The claude.ai website and the desktop app add plugins to your account, and sessi
 
 If you already have a connector at `https://cobranch.app/mcp`, Claude refuses a second one at the same address: remove yours under **Customize > Connectors** first and add the plugin's, or cancel the dialog and keep yours, which the skills use the same way. On another installation, cancel it, and add a custom connector with your installation's MCP server under **Customize > Connectors** ([the MCP guide](mcp-server.md#signing-in-as-you-with-oauth)).
 
-Claude loads the plugin into each cloud session you start and each thread it starts in a project after that, as Claude Code's [synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins) do. A session or thread that was already running doesn't get it: start a new one. Claude Code on your computers gets it too, the next time you start it signed in to that account.
+Claude loads the plugin into your cloud sessions and a Claude project's threads, as Claude Code's [synced plugins](https://code.claude.com/docs/en/plugins/loading#synced-plugins) do. Sessions and threads that are already running get it at their next turn. Claude Code on your computers gets it too, the next time you start it signed in to that account.
+
+The plugin list marks a plugin **Installed locally** when it lives on one computer only, as `claude plugin install` puts it there. Cloud sessions and threads don't see that copy: add the plugin to your account as above.
 
 ## For an organization
 
@@ -189,6 +191,8 @@ Claude sets it up by itself, the first time a thread of the project starts work 
 4. Asks the coordinator to follow the rule.
 5. Asks you for one step, with both links.
 
+If the project already has a task and a webhook from an earlier setup, the thread reuses them, and you have nothing to do.
+
 **Your step:** open the task under [claude.ai/code/routines](https://claude.ai/code/routines), or in the project's **Scheduled tasks**. Choose **Edit**, add an **API** trigger with **+**, and choose **Generate token**. Then open the organization's webhooks in the Console, under **Settings › Webhooks**, choose **Change** on the webhook, and add the header `Authorization` with the value `Bearer ` and the token. Only you can make the token, and it never passes through a chat. Until you add it, Cobranch's posts fail, and Cobranch tries each again for a day.
 
 When the project starts work in another organization, a thread adds a webhook there and copies the token into it from the first webhook, inside Cobranch. You don't paste it again.
@@ -200,7 +204,7 @@ The task's prompt, the note and the routing rule are in the plugin, in [`project
 The threads keep the note `cobranch-watchers` themselves, as the skill tells them:
 
 - A thread lists itself when it starts work on a branch or an issue.
-- When its branch merges, it writes the commit `main` moved to, so a run or a delivery of the merge finds it.
+- When its branch merges, it writes the commit `main` moved to, so a run or a delivery of the merge finds it. Cobranch sends those events on `main` for the merged branch, so the webhook needs no `main` in its branches.
 - When its work ends, it writes the date. Its rows stay for 30 days after that, so a reopened issue, a new message or a failed delivery still reaches it. The next thread that edits the note removes older rows.
 - Each time it changes a row, it sets the webhook's branches and issues to those of the note.
 
