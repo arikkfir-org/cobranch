@@ -54,6 +54,9 @@ metadata:
   {{- end }}
 spec:
   type: {{ $values.ssh.service.type }}
+  {{- if and (eq $values.ssh.service.type "LoadBalancer") $values.ssh.service.loadBalancerClass }}
+  loadBalancerClass: {{ $values.ssh.service.loadBalancerClass }}
+  {{- end }}
   selector:
     {{- include "cobranch.selectorLabels" $component | nindent 4 }}
   ports:

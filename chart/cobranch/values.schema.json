@@ -515,6 +515,10 @@
                   "maximum": 65535,
                   "description": "The SSH Service's port, which urls.gitSSH names unless it is 22."
                 },
+                "loadBalancerClass": {
+                  "type": "string",
+                  "description": "With type LoadBalancer, the class of load balancer the cloud makes for the SSH Service; empty for the cloud's default."
+                },
                 "annotations": {
                   "type": "object",
                   "additionalProperties": {

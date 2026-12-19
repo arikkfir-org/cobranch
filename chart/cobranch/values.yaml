@@ -308,6 +308,8 @@ gitServer:
     service:
       type: ClusterIP
       port: 22
+      # With LoadBalancer, the class of load balancer your cloud makes for it; empty for your cloud's default.
+      loadBalancerClass: ""
       annotations: {}
     # The private key, in PEM, that SSH clients know the server by. Without existingSecret, the chart generates an
     # Ed25519 key on install and keeps it on upgrade, which needs the cluster at render time: under Argo CD, or
