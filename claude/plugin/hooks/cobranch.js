@@ -86,6 +86,9 @@ const state = {
   tab: 'branch',
   // fullReadAt is when the next full read of the session's branches is due, in milliseconds.
   fullReadAt: 0,
+  // clock is the timer of tick, and tickedAt when it last ran, in milliseconds.
+  clock: null,
+  tickedAt: 0,
   reading: false,
   // pending is the read asked for while one ran, { work, branches }, which runs once that one ends.
   pending: null,
@@ -153,8 +156,13 @@ export function register(on) {
 
   // Claude's own pushes: the commits its clone holds when it pushes, so their events give it no turn.
   // They are saved at once, for the other sessions on this machine, which see the push's event soon after.
+  // Any other git command may move the branch the folder checks out, or its upstream: the mod looks at it after.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    if (!isPush(e.command)) return next(e)
+    if (!isPush(e.command)) {
+      const result = await next(e)
+      if (/\bgit\b/.test(e.command)) nudge($)
+      return result
+    }
     await noteOwnCommits($)
     await save($)
     const result = await next(e)
@@ -182,6 +190,7 @@ export function register(on) {
     if (e.agentId === undefined) {
       state.working = false
       startQueued($)
+      nudge($)
     }
     return next(e)
   })
@@ -202,8 +211,46 @@ async function begin($) {
   await restore($)
   if (!state.live) return
   state.fullReadAt = (await $.clock.now()) + FULL_READ_MS
-  $.clock.every(TICK_MS, () => tick($))
+  await startClock($)
   read($, false)
+}
+
+// startClock starts tick's clock, in place of the one before, if any. Nothing awaits between the cancel and the new
+// clock, so two starts at once leave one clock.
+async function startClock($) {
+  const now = await $.clock.now()
+  if (state.clock) state.clock.cancel()
+  state.tickedAt = now
+  state.clock = $.clock.every(TICK_MS, () => tick($))
+}
+
+// nudge looks at the clone's branch after something that may have moved it: a git command of Claude's, or the end of
+// a turn. It also starts the clock again when the clock missed two ticks. The host ends a clock when it refuses one of
+// its periods, and in the Mac app the clock was seen not to tick at all.
+async function nudge($) {
+  if (!state.starting) return
+  await state.starting
+  if (!state.live) return
+  if ((await $.clock.now()) - state.tickedAt > 2 * TICK_MS) await startClock($)
+  await checkClone($)
+}
+
+// checkClone looks at the branch that the session's folder checks out. When that branch moved, it reads the session's
+// branches, and the read follows the events of the new branch's repository. Before any read has reached the
+// installation, it only reads.
+async function checkClone($) {
+  if (!state.installation) {
+    read($, false)
+    return
+  }
+  const before = cloneKey()
+  state.clone = await findClone($)
+  if (cloneKey() !== before) read($, false)
+}
+
+// cloneKey is the key of the clone's branch, or '' with no clone.
+function cloneKey() {
+  return state.clone ? keyOf(state.clone.org, state.clone.repo, state.clone.branch) : ''
 }
 
 // isDrawing reports whether a terminal or an app draws the session, which nothing does in claude -p or the SDK.
@@ -337,20 +384,23 @@ async function machineOwn($) {
   return own
 }
 
-// tick looks at the clone's branch, reads the pane's Attention or Issues tab while it is shown, and reads the session's
-// branches in full when that is due.
+// tick looks at the clone's branch, reads the session's branches in full when that is due, and reads the pane's
+// Attention or Issues tab while it is shown. It reads the branches before it asks which panes are shown. So a host that
+// never answers that question doesn't stop the branches' reads.
 async function tick($) {
+  state.tickedAt = await $.clock.now()
+  const before = cloneKey()
+  if (state.installation) state.clone = await findClone($)
+  const moved = cloneKey() !== before
+  const full = await fullReadDue($)
+  if (full || moved || !state.installation) await read($, false, full || moved)
   let shown = false
   try {
     shown = (await $.ui.panes()).some((p) => p.id === PANE && p.isShown)
   } catch {
     shown = false
   }
-  const full = await fullReadDue($)
-  const before = state.clone ? keyOf(state.clone.org, state.clone.repo, state.clone.branch) : ''
-  if (state.installation) state.clone = await findClone($)
-  const after = state.clone ? keyOf(state.clone.org, state.clone.repo, state.clone.branch) : ''
-  if (full || after !== before || !state.installation || (shown && state.tab !== 'branch')) await read($, shown && state.tab !== 'branch', full || after !== before)
+  if (shown && state.tab !== 'branch') await read($, true, false)
 }
 
 // fullReadDue reports whether the full read of the session's branches is due, 5 minutes after the last, and if so
@@ -526,6 +576,8 @@ async function hold($, key) {
     f.cursor = page.cursor || f.cursor
     await save($)
     if (await fullReadDue($)) read($, false)
+    // The event reads run on whether the clock ticks or not, so each also looks at the clone's branch.
+    await checkClone($)
   } catch {
     f.failures += 1
     state.server = null
