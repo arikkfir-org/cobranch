@@ -1,15 +1,16 @@
-// Cobranch's live mod, a test build: a band above the prompt with the session's branches, and a pane, opened with
-// /cobranch, with each of them in full, the branches that wait for the person and their open issues. It follows the
-// events of each repository the session's branches are in, through one read that waits for the next event, and gives
-// Claude a turn for the events that need it. Polling is only its safety net.
+// Cobranch's mod: a band above the prompt with the session's branches, and a pane, opened with /cobranch, with each of
+// them in full, the branches that wait for the person and their open issues. It follows the events of each repository
+// the session's branches are in, through one read that waits for the next event, and gives Claude a turn for the
+// events that need it. A full read every 5 minutes is its safety net.
 //
 // The session's branches are the branch checked out in the session's folder, and each branch the session pushed.
 // It reads Cobranch through the session's own connection to the plugin's server, with read tools only, and acts only
-// by starting turns: Claude does everything else with its tools.
+// by starting turns: Claude does everything else with its tools. In a session on Anthropic's hosted servers, a cloud
+// session, it follows no events and starts no turns.
 //
 // What it may call is held to a list by internal/adapters/mcpserver/mod_test.go: $.mcp.connect and $.mcp.call (read
-// tools only, each named as a string), $.process.run (git only), $.session.cwd and $.session.id, $.clock.every,
-// $.clock.after and $.clock.now, $.command.register, $.prompt.submit, $.ui and $.store.
+// tools only, each named as a string), $.process.run (git only), $.session.cwd, $.session.id and $.session.info,
+// $.clock.every, $.clock.after and $.clock.now, $.command.register, $.prompt.submit, $.ui and $.store.
 
 import { bandLine, pane } from './draw.js'
 import { Counter, KINDS, WAIT_SECONDS, backoffMs, catchUpText, eventBranches, eventText, isPush, messageLine, ownPush, promptText, turnFor, uuidsIn } from './live.js'
@@ -19,9 +20,24 @@ import { answerOf, cloneOf, latestRuns, openThreads, withETag } from './summary.
 const PANE = 'cobranch'
 
 // TICK_MS is how often the mod looks at the clone's branch, and reads the pane's Attention or Issues tab while it is
-// shown. Every FULL_READ_TICKS ticks, every 5 minutes, it reads the session's branches in full.
+// shown.
 const TICK_MS = 15_000
-const FULL_READ_TICKS = 20
+
+// FULL_READ_MS is how often the mod reads the session's branches in full, for anything an event missed.
+const FULL_READ_MS = 300_000
+
+// READ_TIMEOUT_MS is how long the mod waits for a read of events to answer before it gives up on it and reads again:
+// the read's own wait and 15 seconds more. A read made just before the network dropped may never answer.
+const READ_TIMEOUT_MS = WAIT_SECONDS * 1000 + 15_000
+
+// SESSION_KEY starts the store's key of each session's record: the record of this session is SESSION_KEY and its ID.
+const SESSION_KEY = 'session:'
+
+// OWN_KEPT is how many of its own commits, and of the IDs of what it posted, a session keeps in its record.
+const OWN_KEPT = 200
+
+// RECORD_KEPT_MS is how long the store keeps the record of a session that saved nothing since: 30 days.
+const RECORD_KEPT_MS = 30 * 24 * 3_600_000
 
 // BURST_MS is how long the mod gathers events before it gives Claude one turn for all of them.
 const BURST_MS = 3_000
@@ -36,7 +52,13 @@ const DROPPED = 'was removed from the queue before it ran'
 
 // state is what the mod last read, which its drawings show.
 const state = {
+  // starting is the mod's start once it began: see start.
+  starting: null,
+  // live is whether the mod follows events and gives Claude turns: not in a session on Anthropic's hosted servers.
+  live: false,
   server: null,
+  // lastServer is the server the mod last connected, which it calls again when no server answers connected.
+  lastServer: null,
   refusal: '',
   installation: null,
   clone: null,
@@ -61,8 +83,10 @@ const state = {
   counter: new Counter(),
   work: blankWork(),
   tab: 'branch',
-  ticks: 0,
+  // fullReadAt is when the next full read of the session's branches is due, in milliseconds.
+  fullReadAt: 0,
   reading: false,
+  // pending is the read asked for while one ran, { work, branches }, which runs once that one ends.
   pending: null,
 }
 
@@ -86,12 +110,9 @@ function keyOf(org, repo, branch) {
 
 export function register(on) {
   on('session.start', async ($, e, next) => {
-    // Without a surface (claude -p, the SDK) nothing draws, so nothing reads.
-    if (e.surface) {
-      await restore($)
-      $.clock.every(TICK_MS, () => tick($))
-      read($, false)
-    }
+    // A terminal draws from the start. The Desktop app attaches later, and a session nothing draws for, as with
+    // claude -p, never starts the mod.
+    if (e.surface) await start($)
     try {
       await $.command.register({ name: PANE, description: 'Show your branches on Cobranch and what waits for you', immediate: true })
     } catch {
@@ -100,7 +121,13 @@ export function register(on) {
     return next(e)
   })
 
+  on('session.attach', async ($, e, next) => {
+    await start($)
+    return next(e)
+  })
+
   on('command.run', { command: PANE }, async ($) => {
+    await start($)
     await $.ui.open({ id: PANE, title: 'Cobranch', focus: true, closeOnEscape: true })
     read($, state.tab !== 'branch')
     return {}
@@ -123,11 +150,14 @@ export function register(on) {
   })
 
   // Claude's own pushes: the commits its clone holds when it pushes, so their events give it no turn.
+  // They are saved at once, for the other sessions on this machine, which see the push's event soon after.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (!isPush(e.command)) return next(e)
     await noteOwnCommits($)
+    await save($)
     const result = await next(e)
     await noteOwnCommits($)
+    await save($)
     read($, false)
     return result
   })
@@ -137,6 +167,7 @@ export function register(on) {
     if (typeof e.id === 'string') state.own.ownIDs.add(e.id)
     const result = await next(e)
     for (const id of uuidsIn(result)) state.own.ownIDs.add(id)
+    await save($)
     return result
   })
 
@@ -152,6 +183,34 @@ export function register(on) {
     }
     return next(e)
   })
+}
+
+// start starts the mod once, when the session first draws somewhere: at its start in a terminal, when the Desktop app
+// or another client attaches, or at /cobranch. A session the Mac app paused starts again the same way when it resumes.
+// It reads what the store keeps of the session, then, unless the session runs on Anthropic's hosted servers, starts the
+// clock and the first read, which starts the event reads.
+async function start($) {
+  if (!state.starting) state.starting = begin($)
+  await state.starting
+}
+
+// begin is start's one run.
+async function begin($) {
+  state.live = !(await isHosted($))
+  await restore($)
+  if (!state.live) return
+  state.fullReadAt = (await $.clock.now()) + FULL_READ_MS
+  $.clock.every(TICK_MS, () => tick($))
+  read($, false)
+}
+
+// isHosted reports whether the session runs on Anthropic's hosted servers, as a cloud session does.
+async function isHosted($) {
+  try {
+    return (await $.session.info()).isHosted === true
+  } catch {
+    return false
+  }
 }
 
 // view is what the drawings show of state.
@@ -205,66 +264,110 @@ function isSessionBranch(org, repo, branch) {
   return sessionBranches().some((b) => b.org === org && b.repo === repo && b.branch === branch)
 }
 
-// restore reads what the store keeps of this session: the branches it pushed, the event reads' cursors, and the mute.
+// restore reads what the store keeps of this session: the branches it pushed, the event reads' cursors, the mute, and
+// its own commits and posts. It also drops the records of sessions that saved nothing for 30 days.
 async function restore($) {
   try {
     state.sessionID = await $.session.id()
-    const kept = (await $.store.get('session:' + state.sessionID)) || {}
+    const kept = (await $.store.get(SESSION_KEY + state.sessionID)) || {}
     state.pushed = Array.isArray(kept.pushed) ? kept.pushed : []
     state.muted = kept.muted === true
     for (const [key, cursor] of Object.entries(kept.cursors || {})) {
       const [org, repo] = key.split('/')
       state.follows.set(key, newFollow(org, repo, cursor))
     }
+    for (const sha of kept.own?.shas || []) state.own.ownSHAs.add(sha)
+    for (const id of kept.own?.ids || []) state.own.ownIDs.add(id)
+    await dropOldRecords($)
   } catch {
     // Nothing kept, or no store: the session starts from now.
   }
 }
 
-// save keeps what restore reads.
+// dropOldRecords deletes the records of the sessions that saved nothing for 30 days, so that the store doesn't grow.
+async function dropOldRecords($) {
+  const now = await $.clock.now()
+  for (const key of await $.store.keys()) {
+    if (!key.startsWith(SESSION_KEY) || key === SESSION_KEY + state.sessionID) continue
+    const kept = await $.store.get(key)
+    if (!(kept?.savedAt > now - RECORD_KEPT_MS)) await $.store.delete(key)
+  }
+}
+
+// save keeps what restore reads. The other sessions on this machine read its own commits and posts too: see
+// machineOwn.
 async function save($) {
   if (!state.sessionID) return
   const cursors = {}
   for (const [key, f] of state.follows) if (f.cursor) cursors[key] = f.cursor
+  const own = { shas: [...state.own.ownSHAs].slice(-OWN_KEPT), ids: [...state.own.ownIDs].slice(-OWN_KEPT) }
   try {
-    await $.store.set('session:' + state.sessionID, { pushed: state.pushed, muted: state.muted, cursors })
+    await $.store.set(SESSION_KEY + state.sessionID, { pushed: state.pushed, muted: state.muted, cursors, own, savedAt: await $.clock.now() })
   } catch {
     // The store refused: the session goes on, and forgets this after a restart.
   }
 }
 
-// tick looks at the clone's branch, reads the pane's Attention or Issues tab while it is shown, and every 5 minutes
-// reads the session's branches in full, for anything an event missed.
+// machineOwn are the commits and the IDs of posts that this session and the other sessions on this machine noted as
+// their own, as the store keeps them. None of their pushes and posts gives Claude a turn. A session on another
+// machine, or a cloud session, still counts as someone else, as the person does when they post in the Console.
+async function machineOwn($) {
+  const own = { ownSHAs: new Set(state.own.ownSHAs), ownIDs: new Set(state.own.ownIDs) }
+  try {
+    for (const key of await $.store.keys()) {
+      if (!key.startsWith(SESSION_KEY) || key === SESSION_KEY + state.sessionID) continue
+      const kept = await $.store.get(key)
+      for (const sha of kept?.own?.shas || []) own.ownSHAs.add(sha)
+      for (const id of kept?.own?.ids || []) own.ownIDs.add(id)
+    }
+  } catch {
+    // The store can't be read: only this session's own pushes and posts give no turn.
+  }
+  return own
+}
+
+// tick looks at the clone's branch, reads the pane's Attention or Issues tab while it is shown, and reads the session's
+// branches in full when that is due.
 async function tick($) {
-  state.ticks += 1
   let shown = false
   try {
     shown = (await $.ui.panes()).some((p) => p.id === PANE && p.isShown)
   } catch {
     shown = false
   }
-  const full = state.ticks % FULL_READ_TICKS === 0
+  const full = await fullReadDue($)
   const before = state.clone ? keyOf(state.clone.org, state.clone.repo, state.clone.branch) : ''
   if (state.installation) state.clone = await findClone($)
   const after = state.clone ? keyOf(state.clone.org, state.clone.repo, state.clone.branch) : ''
   if (full || after !== before || !state.installation || (shown && state.tab !== 'branch')) await read($, shown && state.tab !== 'branch', full || after !== before)
 }
 
+// fullReadDue reports whether the full read of the session's branches is due, 5 minutes after the last, and if so
+// moves it 5 minutes on. Both the clock and the event reads ask, so the full read runs while either of them does.
+async function fullReadDue($) {
+  const now = await $.clock.now()
+  if (now < state.fullReadAt) return false
+  state.fullReadAt = now + FULL_READ_MS
+  return true
+}
+
 // read reads the clone and the session's branches, and with withWork the viewer's work too, then redraws; with
-// withBranches false, a branch already read isn't read again. A read asked for while one runs follows it.
+// withBranches false, a branch already read isn't read again. A read asked for while one runs follows it, with all
+// that the reads asked for meanwhile.
 async function read($, withWork, withBranches = true) {
   if (state.reading) {
-    state.pending = state.pending === 'work' || withWork ? 'work' : 'branch'
+    const asked = state.pending || { work: false, branches: false }
+    state.pending = { work: asked.work || withWork, branches: asked.branches || withBranches }
     return
   }
   state.reading = true
   try {
-    let work = withWork
+    let ask = { work: withWork, branches: withBranches }
     for (;;) {
-      await readOnce($, work, withBranches)
+      await readOnce($, ask.work, ask.branches)
       $.ui.invalidate('ui.render')
       if (!state.pending) break
-      work = state.pending === 'work'
+      ask = state.pending
       state.pending = null
     }
   } finally {
@@ -301,7 +404,8 @@ async function counted($, result) {
 }
 
 // connect connects the plugin's server if the session hasn't, and answers whether it is connected; refusal says why
-// not.
+// not. A server that dropped with the network answers as dropped until something dials it again, and a call does: so
+// when no server answers connected, the mod calls the one it last had.
 async function connect($) {
   if (state.server) return true
   let refusal = ''
@@ -309,10 +413,15 @@ async function connect($) {
     const answer = await $.mcp.connect(name)
     if (answer.isConnected) {
       state.server = answer.server
+      state.lastServer = answer.server
       state.refusal = ''
       return true
     }
     refusal = refusal || answer.message
+  }
+  if (state.lastServer) {
+    state.server = state.lastServer
+    return true
   }
   state.refusal = refusal
   return false
@@ -347,6 +456,7 @@ async function git($, cwd, args) {
 
 // follow starts an event read for each repository of the session's branches that has none running.
 function follow($) {
+  if (!state.live) return
   for (const b of sessionBranches()) {
     const key = keyOf(b.org, b.repo)
     if (!state.follows.has(key)) state.follows.set(key, newFollow(b.org, b.repo, ''))
@@ -365,9 +475,10 @@ function newFollow(org, repo, cursor) {
 }
 
 // hold makes one read of a repository's events that waits for the next one, handles what it answers, and starts the
-// next read at once. A read that fails is tried again after 1, 2, 4 seconds and so on, up to a minute; the one that
-// next succeeds reads the session's branches in full first. A cursor older than a day reads them in full and gives
-// Claude one turn that says what they are now.
+// next read at once. A read that fails, or doesn't answer within READ_TIMEOUT_MS, is tried again after 1, 2, 4 seconds
+// and so on, up to 15 seconds; the one that next succeeds reads the session's branches in full first. A cursor older
+// than a day reads them in full and gives Claude one turn that says what they are now. When the full read is due, a
+// read that succeeds starts it.
 async function hold($, key) {
   const f = state.follows.get(key)
   if (!f || f.running) return
@@ -378,7 +489,7 @@ async function hold($, key) {
     const args = { org: f.org, repo: f.repo, kind: f.kinds, limit: 100 }
     if (f.cursor) Object.assign(args, { cursor: f.cursor, waitSeconds: WAIT_SECONDS })
     state.counter.add('waits', await $.clock.now())
-    const answer = answerOf(await $.mcp.call(state.server, 'list_repository_webhook_events', args))
+    const answer = answerOf(await within($, READ_TIMEOUT_MS, $.mcp.call(state.server, 'list_repository_webhook_events', args)))
     if (answer.error?.status === 403 && f.kinds.includes('message.posted')) {
       // The viewer may not read the repository's issues, and so not its chats' messages: follow the rest.
       f.kinds = f.kinds.filter((kind) => kind !== 'message.posted')
@@ -403,6 +514,7 @@ async function hold($, key) {
     f.handled.clear()
     f.cursor = page.cursor || f.cursor
     await save($)
+    if (await fullReadDue($)) read($, false)
   } catch {
     f.failures += 1
     state.server = null
@@ -412,6 +524,23 @@ async function hold($, key) {
     $.ui.invalidate('ui.render')
     $.clock.after(delayMs, () => hold($, key))
   }
+}
+
+// within answers what promise answers, or fails once ms pass without an answer. The answer that comes later is dropped.
+function within($, ms, promise) {
+  return new Promise((resolve, reject) => {
+    const timer = $.clock.after(ms, () => reject(new Error('no answer within ' + ms + ' ms')))
+    promise.then(
+      (value) => {
+        timer.cancel()
+        resolve(value)
+      },
+      (error) => {
+        timer.cancel()
+        reject(error)
+      },
+    )
+  })
 }
 
 // readRepository reads the session's branches in a repository in full.
@@ -473,8 +602,9 @@ async function onEvent($, f, event) {
 async function flush($) {
   state.burstTimer = null
   if (state.muted) return dropQueued()
+  const own = await machineOwn($)
   for (const { event, org, repo, branch } of state.burst.splice(0)) {
-    let line = turnFor(event, branch, state.own)
+    let line = turnFor(event, branch, own)
     if (line === 'message') line = messageLine(event, await readMessage($, org, repo, branch, event))
     if (line) state.waiting.push({ org, repo, branch, line })
   }

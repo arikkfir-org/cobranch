@@ -8,14 +8,15 @@ export const KINDS = ['push', 'branch.merged', 'branch.status_changed', 'review.
 // WAIT_SECONDS is how long one read waits for an event: the longest the server allows.
 export const WAIT_SECONDS = 15
 
-// MAX_BACKOFF_MS is the longest the mod waits before it reads again after reads that failed.
-const MAX_BACKOFF_MS = 60_000
+// MAX_BACKOFF_MS is the longest the mod waits before it reads again after reads that failed. It is short, so that the
+// session catches up soon after the network comes back.
+const MAX_BACKOFF_MS = 15_000
 
 // ZERO_SHA is the commit a push names for a branch it creates or deletes.
 const ZERO_SHA = '0000000000000000000000000000000000000000'
 
 // backoffMs is how long the mod waits before its next read after failures reads in a row failed: 1, 2, 4 seconds and
-// so on, up to a minute.
+// so on, up to 15 seconds.
 export function backoffMs(failures) {
   return Math.min(1000 * 2 ** Math.max(failures - 1, 0), MAX_BACKOFF_MS)
 }

@@ -46,12 +46,13 @@ function answers() {
   };
 }
 
-// feed answers the reads of events from a queue: each read takes what the test put there, and a read the test made
-// fail throws, as a call over a dropped connection would.
+// feed answers the reads of events from a queue: each read takes what the test put there, a read the test made fail
+// throws, as a call over a dropped connection would, and while hanging a read never answers.
 function feed() {
-  const f = { queue: [], failing: 0, truncated: false, reads: [] };
+  const f = { queue: [], failing: 0, hanging: false, truncated: false, reads: [] };
   f.reply = (args) => {
     f.reads.push(args);
+    if (f.hanging) return HANG;
     if (f.failing > 0) {
       f.failing--;
       throw new Error("connection dropped");
@@ -77,10 +78,14 @@ function pushOf(branch, sha) {
   return event("push", { push: { refs: [{ name: "refs/heads/" + branch, old: "0".repeat(40), new: sha }] } });
 }
 
+// HANG is a reply that never answers, as a read over a network that dropped may not.
+const HANG = Symbol("hang");
+
 // session is a stand-in for Claude Code around the mod: it registers the mod's hooks, answers its calls on `$` from
 // replies, Git from git, and its connection from connect, and records what the mod asked. Its clock runs only when a
-// test moves it; store is what the plugin's store holds; submit answers $.prompt.submit.
-async function session({ replies = answers(), git = clone, connect = connected, panes = [], refuse = "", store = new Map(), submit = () => ({}) } = {}) {
+// test moves it; store is what the plugin's store holds, shared by the sessions on the machine; submit answers
+// $.prompt.submit; hosted says whether the session runs on Anthropic's hosted servers.
+async function session({ replies = answers(), git = clone, connect = connected, panes = [], refuse = "", store = new Map(), submit = () => ({}), hosted = false } = {}) {
   const { register } = await load();
   const hooks = [];
   const on = (event, matcher, hook) => {
@@ -108,6 +113,7 @@ async function session({ replies = answers(), git = clone, connect = connected, 
       call: async (server, tool, args) => {
         s.calls.push({ server, tool, args });
         const result = reply(replies, tool, args);
+        if (result === HANG) return new Promise(() => undefined);
         // A read of events that finds none waits its time, as the server does.
         if (tool === "list_repository_webhook_events" && args.waitSeconds && !result.structuredContent.events.length) s.now += args.waitSeconds * 1000;
         return result;
@@ -115,8 +121,13 @@ async function session({ replies = answers(), git = clone, connect = connected, 
     },
     process: { run: async (argv, init) => { s.gits.push({ argv, init }); return git(argv); } },
     prompt: { submit: async (prompt) => { s.prompts.push(prompt.text); return submit(prompt); } },
-    session: { cwd: async () => "/work", id: async () => "session-1" },
-    store: { get: async (key) => store.get(key), set: async (key, value) => { store.set(key, JSON.parse(JSON.stringify(value))); } },
+    session: { cwd: async () => "/work", id: async () => "session-1", info: async () => ({ isHosted: hosted, platform: "macos" }) },
+    store: {
+      get: async (key) => store.get(key),
+      set: async (key, value) => { store.set(key, JSON.parse(JSON.stringify(value))); },
+      delete: async (key) => { store.delete(key); },
+      keys: async () => [...store.keys()],
+    },
     ui: {
       open: async (pane) => { s.opened.push(pane); return { isPlaced: true }; },
       panes: async () => s.shownPanes,
@@ -135,7 +146,14 @@ async function session({ replies = answers(), git = clone, connect = connected, 
     await fire("session.start", {}, { cwd: "/work", surface, isInteractive: surface !== null });
     await settle();
   };
+  // attach is the Desktop app attaching to the session, which in its Code tab comes after the session starts.
+  s.attach = async () => {
+    await fire("session.attach", {}, { surface: "desktop", clientId: "desktop:default" });
+    await settle();
+  };
+  // tick moves the clock by 15 seconds and runs the mod's clock, but not the timers that fall due meanwhile.
   s.tick = async () => {
+    s.now += 15000;
     for (const timer of s.timers) await timer.fn();
     await settle();
   };
@@ -147,7 +165,8 @@ async function session({ replies = answers(), git = clone, connect = connected, 
       if (!due) break;
       s.afters.splice(s.afters.indexOf(due), 1);
       s.now = Math.max(s.now, due.at);
-      await due.fn();
+      // The engine runs a timer's function without waiting for it, as a read that never answers would hold it.
+      due.fn();
       await settle();
     }
     s.now = Math.max(s.now, until);
@@ -176,6 +195,7 @@ async function session({ replies = answers(), git = clone, connect = connected, 
 function reply(replies, tool, args) {
   const body = typeof replies[tool] === "function" ? replies[tool](args) : replies[tool];
   if (body === undefined) throw new Error("no reply for " + tool);
+  if (body === HANG) return HANG;
   if (body.status >= 400) return { content: [{ type: "text", text: JSON.stringify(body) }], isError: true };
   const answer = args.ifNoneMatch && args.ifNoneMatch === body.etag ? { etag: body.etag, unchanged: true } : body;
   return { content: [{ type: "text", text: JSON.stringify(answer) }], isError: false, structuredContent: answer };
@@ -265,6 +285,42 @@ test("nothing reads in a session without a surface, as in claude -p", async () =
   assert.deepEqual(s.calls, []);
   assert.deepEqual(s.timers, []);
   assert.deepEqual(s.registered.map((c) => c.name), ["cobranch"], "/cobranch is still there");
+});
+
+test("a session of the Desktop app starts once the app attaches, and only once", async () => {
+  const { s, events } = await following({ surface: null });
+  assert.deepEqual(events.reads, [], "nothing reads before the app attaches");
+  await s.attach();
+  await s.attach();
+  await s.advance(1);
+  assert.equal(s.timers.length, 1, "one clock");
+  assert.equal(events.reads.length, 1, "one read of events");
+  assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered");
+});
+
+test("a session the Mac app paused and resumed catches up from its cursor", async () => {
+  const store = new Map([["session:session-1", { cursors: { "acme/website": "kept" }, savedAt: Date.parse("2026-12-18T19:00:00Z") }]]);
+  const { s, events } = await following({ surface: null, store });
+  // The person's message resumes the session: the app attaches, and Claude's turn for the message starts.
+  events.queue.push(event("run.ended", { run: { number: 7, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } }));
+  await s.attach();
+  await s.turnStart();
+  await s.advance(1);
+  assert.equal(events.reads[0].cursor, "kept", "it reads on from where the paused session stopped");
+  await s.advance(3000);
+  assert.deepEqual(s.prompts, [], "the event waits for the person's turn to end");
+  await s.turnEnd();
+  assert.equal(s.prompts.length, 1);
+  assert.match(s.prompts[0], /Run #7 \(lint\) failed/);
+});
+
+test("a cloud session follows no events and starts no turns, and /cobranch still reads", async () => {
+  const { s, events } = await following({ hosted: true });
+  assert.deepEqual(s.timers, []);
+  await s.command();
+  await s.advance(60_000);
+  assert.deepEqual(events.reads, []);
+  assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered");
 });
 
 test("the clock reads nothing until 5 minutes pass, then the session's branches in full, with their etags and cursor", async () => {
@@ -393,13 +449,14 @@ test("the mod reads every page of the head's runs, the branch's threads and your
   }
 });
 
-// following is a session started with feed answering its reads of events, after its first read from now.
+// following is a session started with feed answering its reads of events, after its first read from now. Started
+// with surface null, as the Desktop app starts one, nothing reads yet.
 async function following(options = {}) {
   const events = feed();
   const replies = options.replies || answers();
   replies.list_repository_webhook_events = events.reply;
   const s = await session({ ...options, replies });
-  await s.start();
+  await s.start(options.surface === undefined ? "terminal" : options.surface);
   await s.advance(1);
   return { s, events };
 }
@@ -468,6 +525,46 @@ test("Claude's own review gives it no turn", async () => {
   await s.advance(1);
   await s.advance(5000);
   assert.deepEqual(s.prompts, []);
+});
+
+test("another session's push, message and review on this machine give no turn, and the person's own message does", async () => {
+  const store = new Map([["session:session-2", { own: { shas: [SHA_THEIRS], ids: ["m-2", "r-2"] }, savedAt: Date.parse("2026-12-18T19:00:00Z") }]]);
+  const { s, events } = await following({ store });
+  // All four come from the same person, Ada: the other session acts as her, and so does the Console.
+  events.queue.push(pushOf("fix-footer", SHA_THEIRS),
+    event("message.posted", { thread: { id: "t1" }, message: { id: "m-2" }, branch: { name: "fix-footer" } }),
+    event("review.submitted", { review: { id: "r-2", sha: SHA_THEIRS, state: "approved", branches: [{ name: "fix-footer" }] } }),
+    event("message.posted", { thread: { id: "t1" }, message: { id: "m-9" }, branch: { name: "fix-footer" } }));
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.deepEqual(lines, ["1. acme/website · fix-footer: Ada wrote in thread t1 of the branch's chat:"]);
+});
+
+test("Claude's own commits and posts are in the store before their events, for the other sessions", async () => {
+  const { s } = await following();
+  const own = () => s.store.get("session:session-1").own;
+  let before;
+  await s.fire("tool.call", { tool: "Bash" }, { tool: "Bash", command: "git push origin fix-footer" }, async () => {
+    before = own();
+    return { result: { stdout: "" } };
+  });
+  assert.deepEqual(before.shas, [SHA_OWN], "saved before the push runs");
+  await s.tool({ tool: "mcp__claude_ai_cobranch__post_branch_message", org: "acme", repo: "website", branch: "fix-footer", thread: "t1", body: "Done." },
+    { content: [{ type: "text", text: '{"id":"7d1c2a64-0d1b-4b7e-9a63-4c1f2b8e9d10","threadID":"t1"}' }] });
+  assert.ok(own().ids.includes("7d1c2a64-0d1b-4b7e-9a63-4c1f2b8e9d10"));
+});
+
+test("a session drops the records of sessions that saved nothing for 30 days", async () => {
+  const now = Date.parse("2026-12-18T20:00:00Z");
+  const store = new Map([
+    ["session:old", { cursors: {}, savedAt: now - 31 * 24 * 3_600_000 }],
+    ["session:recent", { cursors: {}, savedAt: now - 29 * 24 * 3_600_000 }],
+  ]);
+  const s = await session({ store });
+  await s.start();
+  assert.deepEqual([...store.keys()], ["session:recent"]);
 });
 
 test("isPush finds a Git push, one with quoted arguments too, and nothing else", async () => {
@@ -622,9 +719,47 @@ test("a first read that fails is tried again on the next tick", async () => {
   assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered");
 });
 
-test("backoffMs waits twice as long after each failure, up to a minute", async () => {
+test("backoffMs waits twice as long after each failure, up to 15 seconds", async () => {
   const { backoffMs } = await import("../plugin/hooks/live.js");
-  assert.deepEqual([1, 2, 3, 4, 6, 7, 20].map(backoffMs), [1000, 2000, 4000, 8000, 32000, 60000, 60000]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 20].map(backoffMs), [1000, 2000, 4000, 8000, 15000, 15000, 15000]);
+});
+
+test("a read of events that doesn't answer within 30 seconds is given up and made again", async () => {
+  const { s, events } = await following();
+  events.hanging = true;
+  await s.advance(1);
+  const before = events.reads.length;
+  events.hanging = false;
+  await s.advance(29_999);
+  assert.equal(events.reads.length, before, "it waits 30 seconds for the read's answer");
+  await s.advance(1);
+  await s.advance(999);
+  assert.equal(events.reads.length, before, "then 1 second more");
+  await s.advance(1);
+  assert.equal(events.reads.length, before + 1);
+  assert.equal(events.reads.at(-1).cursor, events.reads.at(-2).cursor, "from the same cursor");
+});
+
+test("a server that answers as dropped after the network drop is called again by its name", async () => {
+  let up = true;
+  const { s, events } = await following({ connect: (name) => (up ? connected(name) : { isConnected: false, reason: "failed", message: name + " failed" }) });
+  up = false;
+  events.failing = 1;
+  await s.advance(1);
+  await s.advance(1000);
+  assert.equal(s.calls.at(-1).server, "plugin:cobranch:cobranch");
+  assert.equal(s.calls.filter((c) => c.tool === "list_repository_webhook_events").length, 3, "it read again, through the server it had");
+});
+
+test("the full read runs every 5 minutes from the reads of events, when the clock doesn't run", async () => {
+  const { s } = await following();
+  const reads = () => s.calls.filter((c) => c.tool === "get_branch").length;
+  const first = reads();
+  await s.advance(285_000);
+  assert.equal(reads(), first, "no full read before 5 minutes");
+  await s.advance(30_000);
+  assert.equal(reads(), first + 1);
+  assert.equal(s.calls.filter((c) => c.tool === "get_branch").at(-1).args.ifNoneMatch, '"b1"', "with its etag");
 });
 
 test("a cursor older than a day reads the branches in full and gives Claude one turn that says where they stand", async () => {
@@ -674,7 +809,7 @@ test("the footer counts the last hour's reads, events and turns", async () => {
   await s.advance(1);
   assert.match(textOf(await s.pane()), /This hour: 4 event reads, 9 other reads, 1 events, 1 turn/);
   await s.advance(3_600_000);
-  assert.match(textOf(await s.pane()), /This hour: 239 event reads, 0 other reads, 0 events, 0 turns/, "an idle hour reads about 4 times a minute");
+  assert.match(textOf(await s.pane()), /This hour: 239 event reads, 48 other reads, 0 events, 0 turns/, "an idle hour reads events about 4 times a minute, and the branch in full 12 times, under 300 reads");
 });
 
 test("a restarted session keeps its pushed branches, its cursor and its switch", async () => {
