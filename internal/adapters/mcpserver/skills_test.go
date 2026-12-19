@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// skillsPattern finds the skills of the Claude Code plugin this repository publishes (claude/plugin), whose
-// instructions name the tools Claude calls.
-var skillsPattern = filepath.Join("..", "..", "..", "claude", "plugin", "skills", "*", "SKILL.md")
+// skillsPattern finds the files of the skills of the Claude Code plugin this repository publishes (claude/plugin): each
+// skill's SKILL.md and the pages beside it that it sends Claude to. Their instructions name the tools Claude calls.
+var skillsPattern = filepath.Join("..", "..", "..", "claude", "plugin", "skills", "*", "*.md")
 
 // oneWordTools are the MCP server's tools whose names are a single word, which a skill's text can't tell from an
 // ordinary word between backticks, such as `main` or `etag`; TestOneWordTools keeps the list whole.
@@ -60,9 +60,9 @@ func TestToolNames(t *testing.T) {
 	}
 }
 
-// TestSkillsNameTheServersTools holds the plugin's skills to the tools: every tool a skill names is one the MCP
-// server offers, so renaming or removing a tool fails here until the skills follow, and every skill checks the
-// installation's version with get_version.
+// TestSkillsNameTheServersTools holds the plugin's skills to the tools: every tool a skill's file names is one the MCP
+// server offers, so renaming or removing a tool fails here until the skills follow, and every skill's SKILL.md checks
+// the installation's version with get_version.
 func TestSkillsNameTheServersTools(t *testing.T) {
 	t.Parallel()
 	offered := map[string]bool{}
@@ -77,14 +77,14 @@ func TestSkillsNameTheServersTools(t *testing.T) {
 		t.Fatalf("no skill matches %s", skillsPattern)
 	}
 	for _, path := range paths {
-		t.Run(filepath.Base(filepath.Dir(path)), func(t *testing.T) {
+		t.Run(filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path)), func(t *testing.T) {
 			t.Parallel()
 			skill, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatalf("os.ReadFile(%q) = %v", path, err)
 			}
 			named := toolNames(string(skill))
-			if !slices.Contains(named, "get_version") {
+			if filepath.Base(path) == "SKILL.md" && !slices.Contains(named, "get_version") {
 				t.Errorf("%s doesn't name get_version: every skill checks the installation's version first", path)
 			}
 			for _, name := range named {
