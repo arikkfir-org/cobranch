@@ -19,7 +19,7 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=gs://cobranc
   --set urls.graphql=https://graphql.cobranch.example.com --set urls.auth=https://auth.cobranch.example.com \
   --set urls.admin=https://admin-api.cobranch.example.com --set urls.backOffice=https://admin.cobranch.example.com \
   --set urls.git=https://git.cobranch.example.com --set urls.mcp=https://mcp.cobranch.example.com --set urls.gitSSH=ssh://git@git.cobranch.example.com \
-  --set gitServer.ssh.service.type=LoadBalancer \
+  --set gitServer.ssh.service.type=LoadBalancer --set gitServer.ssh.service.loadBalancerClass=networking.gke.io/l4-regional-external \
   --set 'auth.providers[0].id=google' --set 'auth.providers[0].name=Google' --set 'auth.providers[0].preset=google' \
   --set 'auth.providers[0].clientID=1234.apps.googleusercontent.com' \
   --set 'auth.providers[0].clientSecret.secretName=cobranch-google' --set 'auth.admins[0]=alice@example.com' \
