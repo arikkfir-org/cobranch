@@ -215,10 +215,12 @@ async function begin($) {
   read($, false)
 }
 
-// startClock starts tick's clock, in place of the one before, if any.
+// startClock starts tick's clock, in place of the one before, if any. Nothing awaits between the cancel and the new
+// clock, so two starts at once leave one clock.
 async function startClock($) {
+  const now = await $.clock.now()
   if (state.clock) state.clock.cancel()
-  state.tickedAt = await $.clock.now()
+  state.tickedAt = now
   state.clock = $.clock.every(TICK_MS, () => tick($))
 }
 
@@ -382,22 +384,23 @@ async function machineOwn($) {
   return own
 }
 
-// tick looks at the clone's branch, reads the pane's Attention or Issues tab while it is shown, and reads the session's
-// branches in full when that is due. It looks at the clone first. So a host that never answers which panes are shown
-// doesn't stop it.
+// tick looks at the clone's branch, reads the session's branches in full when that is due, and reads the pane's
+// Attention or Issues tab while it is shown. It reads the branches before it asks which panes are shown. So a host that
+// never answers that question doesn't stop the branches' reads.
 async function tick($) {
   state.tickedAt = await $.clock.now()
   const before = cloneKey()
   if (state.installation) state.clone = await findClone($)
   const moved = cloneKey() !== before
   const full = await fullReadDue($)
+  if (full || moved || !state.installation) await read($, false, full || moved)
   let shown = false
   try {
     shown = (await $.ui.panes()).some((p) => p.id === PANE && p.isShown)
   } catch {
     shown = false
   }
-  if (full || moved || !state.installation || (shown && state.tab !== 'branch')) await read($, shown && state.tab !== 'branch', full || moved)
+  if (shown && state.tab !== 'branch') await read($, true, false)
 }
 
 // fullReadDue reports whether the full read of the session's branches is due, 5 minutes after the last, and if so

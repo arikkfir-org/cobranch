@@ -136,7 +136,7 @@ async function session({ replies = answers(), git = clone, connect = connected, 
     },
     ui: {
       open: async (pane) => { s.opened.push(pane); return { isPlaced: true }; },
-      panes: async () => s.shownPanes,
+      panes: async () => (s.shownPanes === HANG ? new Promise(() => undefined) : s.shownPanes),
       invalidate: () => undefined,
       resolve: () => elements,
     },
@@ -157,10 +157,11 @@ async function session({ replies = answers(), git = clone, connect = connected, 
     await fire("session.attach", {}, { surface: "desktop", clientId: "desktop:default" });
     await settle();
   };
-  // tick moves the clock by 15 seconds and runs the mod's clock, but not the timers that fall due meanwhile.
+  // tick moves the clock by 15 seconds and runs the mod's clock, but not the timers that fall due meanwhile. As the
+  // engine does, it doesn't wait for the clock's function, which a call that never answers would hold.
   s.tick = async () => {
     s.now += 15000;
-    for (const timer of s.timers.filter((t) => !t.cancelled)) await timer.fn();
+    for (const timer of s.timers.filter((t) => !t.cancelled)) timer.fn();
     await settle();
   };
   // advance moves the clock by ms and runs each timer that falls due, those its timers start included.
@@ -394,6 +395,28 @@ test("a clock that missed two ticks starts again at the end of a turn, and one t
   assert.equal(s.timers.length, 2);
   assert.ok(s.timers[0].cancelled, "the stopped clock is cancelled");
   assert.equal(s.timers[1].ms, 15000);
+});
+
+test("two clock starts at once leave one clock", async () => {
+  const s = await session();
+  await s.start();
+  s.now += 31_000;
+  await Promise.all([s.turnEnd(), s.turnEnd()]);
+  assert.equal(s.timers.filter((t) => !t.cancelled).length, 1);
+});
+
+test("a host that never answers which panes are shown doesn't stop the clock's reads of the branches", async () => {
+  const w = worktree();
+  const s = await session({ git: w.git, panes: HANG });
+  await s.start();
+  w.upstream = "origin\trefs/heads/fix-footer\n";
+  let before = s.calls.length;
+  await s.tick();
+  assert.deepEqual(s.calls.slice(before).filter((c) => c.tool === "get_branch").map((c) => c.args.branch), ["fix-footer"], "a moved branch is read");
+  for (let i = 0; i < 18; i++) await s.tick();
+  before = s.calls.length;
+  await s.tick();
+  assert.deepEqual(s.calls.slice(before).map((c) => c.tool), ["get_branch", "list_runs", "list_branch_chat_updates", "list_environments"], "the full read runs when it is due");
 });
 
 test("/cobranch opens the pane, which lists the branch, what waits for you and your issues", async () => {
