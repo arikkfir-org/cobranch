@@ -13,7 +13,7 @@ class Element {
   append(...children) { this.children.push(...children); }
 }
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag) };
-const { answered, branchField, clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, standingOf, wantedEvents, watchedIssues, watchHelp, watchTags, webhookBody } =
+const { answered, branchField, clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, isRepositoryPath, standingOf, wantedEvents, watchedIssues, watchHelp, watchTags, webhookBody } =
   await import("../public/assets/lib/webhookdata.js");
 
 test("webhookBody", async (t) => {
@@ -95,6 +95,18 @@ test("branchField", async (t) => {
     await t.test(c.name + ", and reads back as the same names", () => {
       assert.deepEqual(webhookBody("https://hooks.example.com", ["push"], "event", [], branchField(c.branches)).branches, c.branches);
     });
+  }
+});
+
+test("isRepositoryPath", async (t) => {
+  const cases = [
+    { name: "a repository's webhooks", path: "/orgs/acme/repos/website/webhooks", want: true },
+    { name: "an organization's webhooks", path: "/orgs/acme/webhooks", want: false },
+    { name: "an organization whose slug is repos", path: "/orgs/repos/webhooks", want: false },
+    { name: "a repository named repos of an organization named repos", path: "/orgs/repos/repos/repos/webhooks", want: true },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, () => assert.equal(isRepositoryPath(c.path), c.want));
   }
 });
 

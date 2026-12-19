@@ -79,6 +79,10 @@ function listed(text) {
 // names.
 export const branchField = (branches) => branches.map((name) => (/[,"]/.test(name) ? '"' + name.replaceAll('"', '""') + '"' : name)).join(", ");
 
+// isRepositoryPath says a webhooks path, such as /orgs/acme/repos/website/webhooks, is a repository's. It reads the
+// route's third segment, so an organization whose slug is repos still reads as an organization.
+export const isRepositoryPath = (path) => path.split("/")[3] === "repos";
+
 // watchHelp is the help under a webhook's Branches and Issues fields. An organization's webhook matches a branch's name
 // in every repository, and a repository's webhook in its own alone, which needs no saying.
 export const watchHelp = (inRepository) => "Comma-separated. With either set, the webhook gets only the events about those branches or issues, and main’s run and delivery of a watched branch’s merge." +

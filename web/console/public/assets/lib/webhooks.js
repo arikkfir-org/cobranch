@@ -6,7 +6,7 @@ import { capitalized, fromNow } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { render } from "./router.js";
-import { branchField, clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, kindLabels, standingOf, wantedEvents, watchHelp, watchTags, webhookBody } from "./webhookdata.js";
+import { branchField, clock, copyLabel, copySources, deliveryLine, eventKinds, eventTags, isRepositoryPath, kindLabels, standingOf, wantedEvents, watchHelp, watchTags, webhookBody } from "./webhookdata.js";
 
 // maxHeaders is the most headers a webhook's posts carry, as the API holds them.
 const maxHeaders = 4;
@@ -54,7 +54,7 @@ function lastDelivery(d) {
 // one's newest delivery, for a page that follows them.
 export async function webhooksSections(org, path, { actions, description, fail, follow }) {
   const item = (w) => "/orgs/" + org.slug + "/webhooks/" + w.id;
-  const inRepository = path.includes("/repos/");
+  const inRepository = isRepositoryPath(path);
   const answer = await readTagged(path);
   const list = answer.data.webhooks;
   const newest = (w) => item(w) + "/deliveries?limit=1";
