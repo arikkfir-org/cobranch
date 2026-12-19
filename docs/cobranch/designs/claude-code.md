@@ -117,7 +117,10 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
 - **A band above the prompt,** one line, when the session's directory is a clone of a repository on the configured
   installation: the branch, its runs, its review, open threads and its delivery. Elsewhere the band draws nothing. The
   mod knows a clone, and where the Console is, from the installation's own addresses, which `get_installation` answers.
-- **The session's branches:** the branch the session's folder checks out, and each branch Claude pushes from it.
+- **The session's branches:** the branch the session's folder checks out, and each branch Claude pushes from it. The mod
+  looks at the folder's branch after each of Claude's git commands, at the end of each turn, after each read of events
+  and every 15 seconds, so a new branch or upstream shows within seconds. The Mac app's sessions were seen not to run
+  the 15-second clock, and a clock the host stopped starts again at the next turn.
 - **A pane, opened with `/cobranch`,** with three tabs: **Branches** (a card for each of the session's branches, each
   run and thread a row, and the last event), **Attention** (branches that wait for you, from
   `list_branches_needing_attention`) and **Issues** (open issues assigned to you). Each row links to its page in the

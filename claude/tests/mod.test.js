@@ -110,7 +110,7 @@ async function session({ replies = answers(), git = clone, connect = connected, 
       },
     },
     clock: {
-      every: (ms, fn) => { s.timers.push({ ms, fn }); return { cancel: () => undefined }; },
+      every: (ms, fn) => { const timer = { ms, fn, cancelled: false }; s.timers.push(timer); return { cancel: () => { timer.cancelled = true; } }; },
       after: (ms, fn) => { const timer = { ms, fn, at: s.now + ms, cancelled: false }; s.afters.push(timer); return { cancel: () => { timer.cancelled = true; } }; },
       now: async () => s.now,
     },
@@ -160,7 +160,7 @@ async function session({ replies = answers(), git = clone, connect = connected, 
   // tick moves the clock by 15 seconds and runs the mod's clock, but not the timers that fall due meanwhile.
   s.tick = async () => {
     s.now += 15000;
-    for (const timer of s.timers) await timer.fn();
+    for (const timer of s.timers.filter((t) => !t.cancelled)) await timer.fn();
     await settle();
   };
   // advance moves the clock by ms and runs each timer that falls due, those its timers start included.
@@ -216,6 +216,18 @@ function clone(argv) {
     case "for-each-ref": return argv[argv.length - 1] === "refs/heads" ? out(SHA_OWN + "\n") : out("origin\trefs/heads/fix-footer\n");
     default: return { exitCode: 1, stdout: "", stderr: "unexpected" };
   }
+}
+
+// worktree is a worktree of acme/website on a branch of its own, which tracks nothing until the test sets its
+// upstream, as a session of the Mac app starts: its git answers Git.
+function worktree() {
+  const w = { upstream: "" };
+  w.git = (argv) => {
+    if (argv[1] === "symbolic-ref") return { exitCode: 0, stdout: "claude/wright\n", stderr: "" };
+    if (argv[1] === "for-each-ref" && argv[argv.length - 1] !== "refs/heads") return { exitCode: 0, stdout: w.upstream, stderr: "" };
+    return clone(argv);
+  };
+  return w;
 }
 
 // connected answers the plugin's server as connected.
@@ -288,6 +300,8 @@ test("the band says a branch Cobranch doesn't have is not on it", async () => {
 test("nothing reads in a session without a surface, as in claude -p", async () => {
   const s = await session();
   await s.start(null);
+  await s.tool({ tool: "Bash", command: "git status" }, { stdout: "" });
+  await s.turnEnd();
   assert.deepEqual(s.calls, []);
   assert.deepEqual(s.timers, []);
   assert.deepEqual(s.registered.map((c) => c.name), ["cobranch"], "/cobranch is still there");
@@ -344,6 +358,42 @@ test("the clock reads nothing until 5 minutes pass, then the session's branches 
   assert.equal(again[2].args.updatesCursor, "c1");
   assert.equal(again[3].args.ifNoneMatch, '"e1"');
   assert.equal(textOf(await s.band()), " website · fix-footer · runs 1/2 ✗ lint · changes requested · 2 threads · not delivered", "an unchanged answer keeps what was read");
+});
+
+test("a git command of Claude's that makes the folder track a branch reads that branch at once, without the clock", async () => {
+  const w = worktree();
+  const s = await session({ git: w.git });
+  await s.start();
+  assert.ok(s.calls.some((c) => c.tool === "get_branch" && c.args.branch === "claude/wright"), "it reads the worktree's own branch first");
+  w.upstream = "origin\trefs/heads/fix-footer\n";
+  const before = s.calls.length;
+  await s.tool({ tool: "Bash", command: "git branch --set-upstream-to=origin/fix-footer" }, { stdout: "" });
+  assert.deepEqual(s.calls.slice(before).filter((c) => c.tool === "get_branch").map((c) => c.args.branch), ["fix-footer"]);
+  assert.match(textOf(await s.band()), /^ website · fix-footer · /);
+});
+
+test("the end of a turn reads the branch the folder tracks now, without the clock", async () => {
+  const w = worktree();
+  const s = await session({ git: w.git });
+  await s.start();
+  w.upstream = "origin\trefs/heads/fix-footer\n";
+  const before = s.calls.length;
+  await s.turnStart();
+  await s.turnEnd();
+  assert.deepEqual(s.calls.slice(before).filter((c) => c.tool === "get_branch").map((c) => c.args.branch), ["fix-footer"]);
+});
+
+test("a clock that missed two ticks starts again at the end of a turn, and one that ticks is left as it is", async () => {
+  const s = await session();
+  await s.start();
+  await s.tick();
+  await s.turnEnd();
+  assert.equal(s.timers.length, 1, "a clock that ticks is left as it is");
+  s.now += 31_000;
+  await s.turnEnd();
+  assert.equal(s.timers.length, 2);
+  assert.ok(s.timers[0].cancelled, "the stopped clock is cancelled");
+  assert.equal(s.timers[1].ms, 15000);
 });
 
 test("/cobranch opens the pane, which lists the branch, what waits for you and your issues", async () => {
@@ -476,6 +526,20 @@ test("the mod follows the repository's events with one read that waits, each fro
   assert.equal(events.reads[1].waitSeconds, 15);
   assert.equal(events.reads[2].cursor, "cur-2");
   assert.equal(s.store.get("session:session-1").cursors["acme/website"], "cur-3", "the store keeps the cursor");
+});
+
+test("each read of events looks at the branch the folder tracks, so a branch set outside Claude gets its events without the clock", async () => {
+  const w = worktree();
+  const { s, events } = await following({ git: w.git });
+  w.upstream = "origin\trefs/heads/fix-footer\n";
+  const before = s.calls.length;
+  await s.advance(1);
+  assert.ok(s.calls.slice(before).some((c) => c.tool === "get_branch" && c.args.branch === "fix-footer"));
+  events.queue.push(event("message.posted", { thread: { id: "t1" }, message: { id: "m-9" }, branch: { name: "fix-footer" } }));
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  assert.match(s.prompts[0], /acme\/website · fix-footer: Ada wrote in thread t1/);
 });
 
 test("an event on the session's branch reads that branch again and shows it as the last event", async () => {
