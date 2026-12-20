@@ -37,12 +37,16 @@ const (
 )
 
 // Context is what a delivery's variables name besides its target: the branch it delivers, the commit, and the
-// repository's and its organization's slugs, which may be empty where nothing names them.
+// repository's and its organization's slugs, which may be empty where nothing names them. MainRoots are the roots
+// the default branch's /cobranch.yaml declares, whose Terraform roots name the only secrets a delivery's may
+// (ungranted); a plan of the default branch's own file, or of a checkout nobody hands a secret, passes the roots it
+// plans.
 type Context struct {
 	Branch       string
 	Commit       string
 	Repository   string
 	Organization string
+	MainRoots    []code.Root
 }
 
 // Plan is what a delivery does for one environment, with every variable expanded: the Terraform roots it plans and
@@ -218,8 +222,13 @@ func planFor(served []servedRoot, target code.Target, c Context) (Plan, error) {
 	}
 	vars["namespace"] = namespace
 	plan := Plan{Namespace: namespace, Variables: vars}
+	granted := secretsOf(rootsOf(c.MainRoots, target))
 	for _, r := range served {
-		if err := plan.add(r, target, c.Branch, vars); err != nil {
+		err := ungranted(r.Root, granted)
+		if err == nil {
+			err = plan.add(r, target, c.Branch, vars)
+		}
+		if err != nil {
 			return Plan{Namespace: namespace, Variables: vars}, fmt.Errorf("%w: root %s: %w", ErrInvalid, r.label, err)
 		}
 	}

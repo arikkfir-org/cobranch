@@ -313,6 +313,12 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
   HCL and keeps no state: the root's own backend does.
 - **`vars`** become `-var` arguments, with variables expanded; **`env`** sets the root's environment, a literal or a
   secret the environment's principal reads. A root's process sees only its own.
+- **`main`'s file says which secrets a delivery hands out.** A root's `env` may name a secret only when a Terraform
+  root of `main`'s file names that secret too, in any root and under any variable. A branch declares its own roots and
+  writes the Terraform code they run, while their secrets are read as the environment's principal: without this, a
+  branch could name any secret that principal reads, such as its cluster's kubeconfig, and be handed it. A delivery
+  whose root names another secret fails as it is queued, saying which, and applies nothing; a branch that needs a new
+  secret gets it once `main`'s file names it ([ENG-487](https://linear.app/arikkfir/issue/ENG-487)).
 - **The apply applies the saved plan,** the one shown: no second plan runs between.
 - **The pod reports a summary, never the plan,** with the delivery's own token, as each root is planned, starts to apply
   and ends (`POST …/deliveries/{number}/terraform-roots`; `GET` lists them for whoever reads the delivery): each
@@ -400,6 +406,7 @@ An environment on main uses workspace `default`; any other uses its branch’s s
 | A failed Terraform apply is retried into worse | It never retries: error until a person presses Sync now |
 | A Kubernetes root that never heals loops for ever | Five retries with backoff, then error |
 | A branch's resources outlive it | Deleting the branch destroys its environment, Terraform roots included; a destroy that fails leaves the environment in error, naming what remains |
+| A branch names a secret its environment's principal reads, and its own Terraform code receives it | A root's `env` gets only the secrets a Terraform root of `main`'s file names; a delivery that names another fails before any pod starts ([above](#terraform-roots)) |
 | Sensitive values leak through Cobranch | The full plan never leaves the pod; visitors read no reasons or summaries, as today |
 | A provider runs in the controller | Never: the controller only starts pods and records what they upload |
 | Two controllers step one delivery, each starting the same roots | A step keeps its lease while it works and stops once another controller holds the delivery; a root is marked running once, before its pod starts; a root's pod is never removed to start it again |
@@ -428,6 +435,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
 | Plan-only environments | Per environment: one with `dryRun: true` observes and applies nothing; any other applies, and its delivery's log shows the plan and the apply |
 | Dry mode | A setting on the environment, `dryRun`, so each environment observes or applies by itself |
+| Which secrets a branch's roots get | Those `main`'s file names in a Terraform root's `env`, and no other (2026-12-20, [ENG-487](https://linear.app/arikkfir/issue/ENG-487)). Matched by the secret alone: a branch that reads a secret in one root can pass it to any other, so matching the root or the variable would protect nothing. Rejected: a list of secrets under each environment's `terraform` settings, which would break every repository that names secrets today until its file changed; resolving secrets as whoever pushed the commit, which would stop an environment working when a person leaves; and leaving it to the grants, since an environment's principal must read its cluster's kubeconfig, which no root should |
 | Jobs and delivery | Per commit, all jobs must run and succeed before any delivery is applied: commit, push, jobs, delivery, and a failed step stops the chain |
 
 ## Open questions

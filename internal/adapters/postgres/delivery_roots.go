@@ -182,7 +182,7 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 		// A target that is gone delivers what the commit declares for it, rendered together, until its teardown.
 		return []plannedRoot{{name: deliverer.EveryRoot}}, nil
 	}
-	plan, ok, err := planTip(ctx, q, d, target)
+	plan, ok, err := planTip(ctx, q, d, target, main.Delivery.Roots)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -211,8 +211,9 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 }
 
 // planTip plans claimed delivery d of a commit for target from its branch's tip, which must be d's commit, and answers
-// false, with d's Problem set, when the branch no longer holds the commit or its file or roots don't plan.
-func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, target code.Target) (delivery.Plan, bool, error) {
+// false, with d's Problem set, when the branch no longer holds the commit or its file or roots don't plan: a root
+// that names a secret none of mainRoots, the default branch's roots, names among them.
+func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, target code.Target, mainRoots []code.Root) (delivery.Plan, bool, error) {
 	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
 	switch {
 	case err != nil:
@@ -224,7 +225,8 @@ func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, tar
 		d.Problem = "/cobranch.yaml: " + tip.settingsProblem
 		return delivery.Plan{}, false, nil
 	}
-	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
+	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug,
+		MainRoots: mainRoots})
 	if err != nil {
 		d.Problem = err.Error()
 		return delivery.Plan{}, false, nil

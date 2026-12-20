@@ -429,6 +429,69 @@ func TestDeliveryStoreClaimsWhatCantBePlanned(t *testing.T) {
 	}
 }
 
+// TestDeliveryStoreGrantsSecrets has a branch's delivery plan a Terraform root whose env names a secret only when a
+// Terraform root of main's file names it too: one that names another fails as it is queued, and says why when a
+// member redelivers it, so a branch can't be handed whichever secret its environment's principal reads.
+func TestDeliveryStoreGrantsSecrets(t *testing.T) {
+	t.Parallel()
+	const granted, kubeconfig = "0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63", "0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f64"
+	const path, branch = "        path: infra/network\n", "feature/login"
+	mainFile := strings.Replace(terraformFile, path, path+"        env:\n          API_TOKEN: {secret: "+granted+"}\n", 1)
+	tests := []struct {
+		name        string
+		file        string
+		wantProblem string
+	}{
+		{name: "a branch that names the secret main's file names", file: mainFile},
+		{name: "a branch that names another secret", file: strings.Replace(mainFile, "{secret: "+granted+"}\n",
+			"{secret: "+granted+"}\n          LEAK: {secret: "+kubeconfig+"}\n", 1),
+			wantProblem: "root network: env LEAK names secret " + kubeconfig + ", which no Terraform root of the default branch's /cobranch.yaml names"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			repo := f.website.ID
+			f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+				commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", mainFile))
+			f.applyTerraform(t)
+			f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/" + branch, Old: git.ZeroSHA, New: shaB}},
+				commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, branch, "blob-2", tt.file))
+			if tt.wantProblem == "" {
+				d := f.claim(t)
+				tf := d.Terraform
+				if d.Problem != "" || tf == nil || len(tf.Roots) != 2 || tf.Roots[0].Env["API_TOKEN"].SecretID == nil ||
+					tf.Roots[0].Env["API_TOKEN"].SecretID.String() != granted {
+					t.Errorf("Claim() = %+v with %+v, want network planned with the secret main's file names", d, tf)
+				}
+				return
+			}
+			f.checkRefused(t, branch, tt.wantProblem)
+		})
+	}
+}
+
+// checkRefused checks that the delivery of branch's push failed as it was queued, and that a member's redelivery of
+// it is claimed with wantProblem and no Terraform roots.
+func (f *deliveryFixture) checkRefused(t *testing.T, branch, wantProblem string) {
+	t.Helper()
+	ctx := context.Background()
+	repo := f.website.ID
+	if d, ok, err := f.d.Claim(ctx, time.Now().Add(time.Minute)); ok || err != nil {
+		t.Fatalf("Claim() of a push that names another secret = %+v, %t, %v, want none: it failed as it was queued", d, ok, err)
+	}
+	envs, err := f.c.Environments(ctx, repo, branch)
+	if err != nil || len(envs) != 1 {
+		t.Fatalf("Environments(%s) = %+v, %v, want its preview", branch, envs, err)
+	}
+	if _, err := f.c.Redeliver(ctx, f.olivia, repo, envs[0].ID); err != nil {
+		t.Fatalf("Redeliver() = %v", err)
+	}
+	if d := f.claim(t); !strings.Contains(d.Problem, wantProblem) || d.Terraform != nil {
+		t.Errorf("Claim() = %+v with %+v, want %q, and no Terraform roots", d, d.Terraform, wantProblem)
+	}
+}
+
 // TestDeliveryStoreIssuesIDTokens issues a delivery that runs Terraform roots its ID tokens, said as its rows have
 // it, counts them against the limit, and finds none for a delivery that ended.
 func TestDeliveryStoreIssuesIDTokens(t *testing.T) {

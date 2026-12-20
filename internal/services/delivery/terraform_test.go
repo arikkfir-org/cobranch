@@ -69,7 +69,7 @@ func TestPlanForTerraform(t *testing.T) {
 				roots = append(roots, declared[name])
 			}
 			tt.target.EveryRoot = true
-			got, err := delivery.PlanFor(roots, tt.target, delivery.Context{Branch: tt.branch, Commit: "3b7d0c4e9f"})
+			got, err := delivery.PlanFor(roots, tt.target, delivery.Context{Branch: tt.branch, Commit: "3b7d0c4e9f", MainRoots: roots})
 			if tt.wantErr != "" {
 				if !errors.Is(err, delivery.ErrInvalid) || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("PlanFor() = %v, want ErrInvalid %q", err, tt.wantErr)

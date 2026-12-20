@@ -18,7 +18,8 @@ type TerraformRoot struct {
 }
 
 // EnvValue is the value of an environment variable of a Terraform root: Value, which may name Variables, or the
-// secret SecretID names, which the environment's principal must be able to read.
+// secret SecretID names, which the environment's principal must be able to read, and which a Terraform root of the
+// default branch's file must name too.
 type EnvValue struct {
 	Value    string     `json:"value,omitempty"`
 	SecretID *uuid.UUID `json:"secretID,omitempty"`

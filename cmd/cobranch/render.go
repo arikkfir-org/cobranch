@@ -90,7 +90,8 @@ func renderCheckout(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return fmt.Errorf("planning: %w", err)
 	}
-	c := delivery.Context{Branch: f.branch, Commit: f.commit, Repository: f.repository, Organization: f.organization}
+	// A render reads no secret, so the checkout's own roots stand for the default branch's.
+	c := delivery.Context{Branch: f.branch, Commit: f.commit, Repository: f.repository, Organization: f.organization, MainRoots: d.Roots}
 	plan, err := delivery.PlanFor(d.Roots, target, c)
 	if f.root != "" {
 		plan, err = delivery.PlanRoot(d.Roots, target, c, f.root)

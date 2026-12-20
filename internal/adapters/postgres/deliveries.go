@@ -59,15 +59,16 @@ func queueDeliveries(ctx context.Context, q *queries.Queries, e jobs.Event) erro
 	if err != nil {
 		return err
 	}
-	if err := queueBranch(ctx, q, e, branch, tip, targets, wait); err != nil {
+	if err := queueBranch(ctx, q, e, branch, tip, targets, main.Delivery.Roots, wait); err != nil {
 		return err
 	}
 	return restatusAt(ctx, q, e.RepoID, e.SHA)
 }
 
 // queueBranch queues a delivery of branch's tip, e's commit, to each of targets, waiting for a member when wait is
-// true.
-func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch string, tip branchTip, targets []code.Target, wait bool) error {
+// true. One whose roots name a secret that none of mainRoots, the default branch's roots, names fails as it is queued.
+func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch string, tip branchTip, targets []code.Target,
+	mainRoots []code.Root, wait bool) error {
 	orgID, err := q.CommitOrg(ctx, e.RepoID, e.SHA)
 	if err != nil {
 		return fmt.Errorf("finding commit %s: %w", e.SHA, err)
@@ -78,7 +79,7 @@ func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch s
 	}
 	for _, t := range targets {
 		plan, planErr := delivery.PlanFor(tip.roots, t, delivery.Context{Branch: branch, Commit: e.SHA,
-			Repository: slugs.RepoSlug, Organization: slugs.OrgSlug})
+			Repository: slugs.RepoSlug, Organization: slugs.OrgSlug, MainRoots: mainRoots})
 		if tip.settingsProblem != "" {
 			planErr = errors.New(tip.settingsProblem)
 		}
@@ -120,7 +121,7 @@ func retarget(ctx context.Context, q *queries.Queries, e jobs.Event, main code.S
 		if len(targets) == 0 {
 			continue
 		}
-		if err := queueHead(ctx, q, e, b.Name, b.Head, targets); err != nil {
+		if err := queueHead(ctx, q, e, b.Name, b.Head, targets, main.Delivery.Roots); err != nil {
 			return err
 		}
 	}
@@ -149,8 +150,8 @@ func tearDownUnwanted(ctx context.Context, q *queries.Queries, e jobs.Event, mai
 }
 
 // queueHead queues a delivery of branch's head to each of targets, for the push into the default branch e that gave
-// them the branch.
-func queueHead(ctx context.Context, q *queries.Queries, e jobs.Event, branch, head string, targets []code.Target) error {
+// them the branch and declares mainRoots.
+func queueHead(ctx context.Context, q *queries.Queries, e jobs.Event, branch, head string, targets []code.Target, mainRoots []code.Root) error {
 	tip, err := tipOf(ctx, q, e.RepoID, branch)
 	if err != nil {
 		return err
@@ -161,7 +162,7 @@ func queueHead(ctx context.Context, q *queries.Queries, e jobs.Event, branch, he
 		return err
 	}
 	at := jobs.Event{Kind: jobs.EventPush, RepoID: e.RepoID, PushID: e.PushID, ActorID: e.ActorID, Ref: ref, SHA: head}
-	if err := queueBranch(ctx, q, at, branch, tip, targets, wait); err != nil {
+	if err := queueBranch(ctx, q, at, branch, tip, targets, mainRoots, wait); err != nil {
 		return err
 	}
 	return restatusAt(ctx, q, e.RepoID, head)
