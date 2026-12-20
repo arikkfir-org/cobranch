@@ -524,8 +524,8 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
   ([building an image in a job](../guides/building-images.md)). A flaw in the kernel or the container runtime is then
   easier to turn into an escape onto the node, which the namespace's NetworkPolicies don't hold: an installation whose
   organizations don't trust each other gives jobs nodes of their own (`jobs.nodeSelector`) or a sandboxed runtime, or
-  raises `jobs.podSecurity` to `restricted` and goes without such jobs. Cobranch's own pods in the namespace run as
-  `restricted` asks at either level.
+  raises `jobs.podSecurity` to `restricted` and goes without such jobs. Cobranch's own pods in the namespace (a delivery's, an agent's) run as
+  `restricted` asks at either level; a run's checkout container runs as the user its job's pod names.
 - **Recreating the controller's ClusterRole deletes the job namespaces,** since they name the role they were made under:
   runs then in progress fail when their pods vanish, and each organization's next run makes its namespace again. Only an
   uninstall deletes the role.
