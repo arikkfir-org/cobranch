@@ -45,12 +45,7 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()+"/deliveries"), &deliveries)
 		var env Environment
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()), &env)
-		// The reports of a delivery's image roots are closed to visitors, who are answered none rather than refused.
-		var images struct{ Roots []DeliveryImageRoot }
-		decodeInto(t, s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/image-roots", websitePath, delivery)), &images)
-		if images.Roots == nil || len(images.Roots) != 0 {
-			t.Errorf("%s: image roots %+v, want an empty list", caller, images.Roots)
-		}
+		s.checkImageRoots(t, caller, delivery)
 		var annotations struct{ Annotations []Annotation }
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/commits/"+stacktest.SHA("a")+"/annotations"), &annotations)
 		var commit Commit
@@ -73,6 +68,25 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		for _, list := range [][]Annotation{annotations.Annotations, commit.Annotations, branch.Commit.Annotations} {
 			checkSummaries(t, caller, list, want)
 		}
+	}
+}
+
+// checkImageRoots checks that caller lists none of delivery's image roots, whose reports are closed to visitors: anyone
+// without a credential is asked to sign in, as for its Terraform roots, and someone signed in who visits is answered
+// an empty list rather than a failure.
+func (s *leakStack) checkImageRoots(t *testing.T, caller string, delivery int64) {
+	t.Helper()
+	rec := s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/image-roots", websitePath, delivery))
+	if caller == "anyone" {
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("anyone: image roots answered %d, want 401", rec.Code)
+		}
+		return
+	}
+	var images struct{ Roots []DeliveryImageRoot }
+	decodeInto(t, rec, &images)
+	if images.Roots == nil || len(images.Roots) != 0 {
+		t.Errorf("%s: image roots %+v, want an empty list", caller, images.Roots)
 	}
 }
 
