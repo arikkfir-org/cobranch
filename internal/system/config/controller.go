@@ -169,7 +169,7 @@ type Namespaces struct {
 	NamespacePrefix string `envconfig:"JOBS_NAMESPACE_PREFIX" required:"true"`
 	Installation    string `envconfig:"JOBS_INSTALLATION" required:"true"`
 	// PodSecurity is the Pod Security Standard level they enforce.
-	PodSecurity     string                  `envconfig:"JOBS_POD_SECURITY" default:"restricted"`
+	PodSecurity     string                  `envconfig:"JOBS_POD_SECURITY" default:"baseline"`
 	NamespaceLabels JSON[map[string]string] `envconfig:"JOBS_NAMESPACE_LABELS"`
 	// Home is the installation's namespace, ServiceAccount the controller's there, Release the chart's release, whose
 	// servers runs may reach, RunnerRole the ClusterRole the controller binds itself to in each namespace, and

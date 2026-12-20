@@ -1,0 +1,104 @@
+# Building a container image in a job
+
+A job can build the repository's Dockerfile, to check that it builds, and push the image to a registry for later use. This guide shows both with [kaniko](https://github.com/GoogleContainerTools/kaniko), which builds inside its own container without a Docker daemon. The [jobs design](../designs/jobs.md) says what a job's pod may hold.
+
+```mermaid
+flowchart LR
+  P["A push"] --> J["The job's pod"]
+  J --> C["Checkout<br/>into /workspace"]
+  C --> B["kaniko builds<br/>the Dockerfile, as root"]
+  B --> V{"Push?"}
+  V -- "--no-push" --> D["The run succeeds:<br/>the Dockerfile builds"]
+  V -- "--destination" --> R["The registry"]
+```
+
+## What the installation must allow
+
+A build runs the Dockerfile's `RUN` steps as root inside the job's container. The job namespaces' Pod Security level, the chart's `jobs.podSecurity`, decides whether a pod may:
+
+| `jobs.podSecurity` | A build |
+| --- | --- |
+| `baseline`, the default | Runs |
+| `restricted` | Is refused: the run fails as its pod is made, with Kubernetes's own message, `violates PodSecurity "restricted:latest"` |
+| `privileged` | Runs |
+
+No job's container may be `privileged: true` at any level, so builders that need it, such as Docker in Docker, don't run.
+
+## Checking that the Dockerfile builds
+
+```yaml
+# /cobranch.yaml
+jobs:
+  ci/image:
+    on:
+      push: {}
+    pod:
+      containers:
+        - name: build
+          image: gcr.io/kaniko-project/executor:v1.23.2
+          args: [--context=dir:///workspace, --dockerfile=Dockerfile, --no-push]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            capabilities:
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 4Gi}
+```
+
+- **`runAsUser: 0` and `runAsNonRoot: false`** on the container: Cobranch runs a job's containers as user 65532 and refuses root unless the job says otherwise. Set on this container alone, the checkout before it stays unprivileged.
+- **`capabilities`**: Cobranch drops every capability from a container that names none. A container that names some keeps its runtime's default set, which holds the five here, and a build needs them to write files as the users its image declares.
+- **The context** is `/workspace`, where the run's commit is checked out.
+
+## Pushing the image
+
+kaniko reads a registry's credentials from `/kaniko/.docker/config.json`. Its image has no shell, so an init container writes that file from a [secret](../designs/jobs.md) into a volume both share:
+
+```yaml
+jobs:
+  ci/image:
+    on:
+      push: {}
+    secrets:
+      REGISTRY_USERNAME: 0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90
+      REGISTRY_PASSWORD: 0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63
+    pod:
+      volumes:
+        - name: docker-config
+          emptyDir: {}
+      initContainers:
+        - name: sign-in
+          image: busybox:1.37.0
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              auth="$(printf '%s:%s' "$REGISTRY_USERNAME" "$REGISTRY_PASSWORD" | base64 | tr -d '\n')"
+              printf '{"auths":{"registry.example.com":{"auth":"%s"}}}' "$auth" > /docker-config/config.json
+          volumeMounts:
+            - {name: docker-config, mountPath: /docker-config}
+      containers:
+        - name: build
+          image: gcr.io/kaniko-project/executor:v1.23.2
+          args:
+            - --context=dir:///workspace
+            - --dockerfile=Dockerfile
+            - --destination=registry.example.com/acme/api:$(COBRANCH_SHA)
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            capabilities:
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+          volumeMounts:
+            - {name: docker-config, mountPath: /kaniko/.docker}
+```
+
+- **The tag** is the commit, so every push publishes an image of its own and a later step can name it exactly.
+- **A cloud's registry** needs no stored password: the job trades its [ID token](run-id-tokens.md) for the cloud's credentials and writes those in place of the secrets.
+- **The registry must be on the internet.** A job reaches DNS, the internet and this installation's own servers, and nothing else of the cluster's network (`jobs.egress.except`).
+
+## What the Dockerfile can reach
+
+A `RUN` step runs in the job's container, so it has what the job has: the same network, and the run's own token in its environment. That is the trust the job's script already holds, since both come from the commit. A base image's `ONBUILD` steps run there too, so build from base images you trust, pinned by digest.

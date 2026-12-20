@@ -31,7 +31,7 @@ func TestLoadController(t *testing.T) {
 	checkControllers(t, []controllerCase{
 		{name: "defaults", env: controllerEnv(nil), check: func(c Controller) bool {
 			return c.PollInterval == 5*time.Second && c.SweepInterval == 5*time.Minute && c.PodsEnabled && c.Lease == 2*time.Minute &&
-				c.Timeout == time.Hour && c.MaxTimeout == 24*time.Hour && c.LogsMaxBytes == 10<<20 && c.PodSecurity == "restricted" &&
+				c.Timeout == time.Hour && c.MaxTimeout == 24*time.Hour && c.LogsMaxBytes == 10<<20 && c.PodSecurity == "baseline" &&
 				c.Quota.Value == nil && c.Affinity.Value == nil && c.OwnerRole == "cobranch-cobranch-controller" && c.Agents.Image == "cobranch:v1" &&
 				c.Agents.Timeout == 24*time.Hour && c.Agents.IdleTimeout == 30*time.Minute && c.Agents.MaxTurns == 200 && c.Agents.ShellTimeout == 10*time.Minute &&
 				c.Agents.MaxTokens == 8192 && c.Agents.Resources.Value.Limits == nil && len(c.InClusterRepositories.Value) == 0 &&
@@ -81,7 +81,7 @@ func TestLoadControllerDelivery(t *testing.T) {
 	checkControllers(t, []controllerCase{
 		{name: "renders' settings", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDER_TIMEOUT": "5m", "COBRANCH_DELIVERY_RENDER_RESOURCES": `{"limits":{"memory":"512Mi"}}`}),
 			check: func(c Controller) bool {
-				return c.RenderTimeout == 5*time.Minute && c.RenderResources.Value.Limits.Memory().String() == "512Mi" && c.PodSecurity == "restricted"
+				return c.RenderTimeout == 5*time.Minute && c.RenderResources.Value.Limits.Memory().String() == "512Mi" && c.PodSecurity == "baseline"
 			}},
 		{name: "repositories that deliver into this cluster", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER_REPOSITORIES": `[{"id":"0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"}]`,
 			"COBRANCH_DELIVERY_IN_CLUSTER_IMPERSONATION_ROLE": "cobranch-cobranch-delivery-impersonation"}),

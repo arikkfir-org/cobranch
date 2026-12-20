@@ -411,8 +411,10 @@ jobs:
   # Labels for every job namespace, beside Cobranch's own and its Pod Security level's: your cluster's policies may
   # look for some.
   namespaceLabels: {}
-  # The Pod Security Standard the job namespaces enforce: restricted, baseline or privileged.
-  podSecurity: restricted
+  # The Pod Security Standard the job namespaces enforce: restricted, baseline or privileged. Under baseline a job's
+  # pod may run as root, which building a container image takes; restricted refuses it. Cobranch's own pods there
+  # (checkouts, renders, agents) run as restricted asks whatever this is.
+  podSecurity: baseline
   egress:
     # The address ranges jobs may not reach: private, loopback, link-local (cloud metadata servers among them) and
     # shared ones. They reach the rest of the internet, DNS, and this installation's REST, GraphQL and Git servers.
