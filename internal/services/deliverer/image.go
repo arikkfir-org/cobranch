@@ -1,0 +1,131 @@
+package deliverer
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/delivery"
+	"cobranch.dev/internal/services/secrets"
+)
+
+// Images are the image roots a delivery's pods copy, as its claim planned them: the commit whose roots these are,
+// and the roots, in order
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
+type Images struct {
+	Commit string               `json:"commit"`
+	Roots  []delivery.ImageRoot `json:"roots"`
+}
+
+// The variables of an image root's pod, which config.Image reads.
+const (
+	envImageRun       = "COBRANCH_IMAGE"
+	envImageReportURL = "COBRANCH_IMAGE_REPORT_URL"
+)
+
+// imageRoot is the root named name of images; false without it.
+func imageRoot(images *Images, name string) (delivery.ImageRoot, bool) {
+	if images == nil {
+		return delivery.ImageRoot{}, false
+	}
+	i := slices.IndexFunc(images.Roots, func(r delivery.ImageRoot) bool { return r.Name == name })
+	if i < 0 {
+		return delivery.ImageRoot{}, false
+	}
+	return images.Roots[i], true
+}
+
+// imagePod is what the pod of d's image root gets, as imageEnv answers it: it copies for a delivery, and only looks
+// for a dry one.
+func (s *Service) imagePod(ctx context.Context, d Delivery, root Root, deliveryURL string) (map[string]string, []string, string, error) {
+	planned, ok := imageRoot(d.Images, root.Name)
+	if !ok {
+		return nil, nil, "the delivery planned no image root of that name", nil
+	}
+	action := delivery.ImagePublish
+	if d.DryRun {
+		action = delivery.ImageLook
+	}
+	return s.imageEnv(ctx, d.environment(), planned, action, deliveryURL)
+}
+
+// imageEnv is what the pod that does action with root gets for env's target, reporting to deliveryURL, one of the
+// REST API's deliveries, with the values its logs must mask: the passwords it signs in with, whose secrets the target
+// reads as a run's job reads its own. It answers why it can't when the root should fail for it: a secret that is
+// gone, or that the target may not read.
+func (s *Service) imageEnv(ctx context.Context, env Environment, root delivery.ImageRoot, action delivery.ImageAction, deliveryURL string) (map[string]string, []string, string, error) {
+	values, why, err := s.imageSecrets(ctx, env, root)
+	if err != nil || why != "" {
+		return nil, nil, why, err
+	}
+	run := delivery.ImageRun{Action: action, Name: root.Name, Source: root.Source, Destinations: root.Destinations,
+		SourceCredentials: registryLogin(root.SourceCredentials, values), DestinationCredentials: registryLogin(root.DestinationCredentials, values)}
+	var masked []string
+	for _, login := range []*delivery.RegistryLogin{run.SourceCredentials, run.DestinationCredentials} {
+		if login != nil {
+			masked = append(masked, login.Password)
+		}
+	}
+	encoded, err := json.Marshal(run)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("encoding environment %s's image root %s: %w", env.ID, root.Name, err)
+	}
+	return map[string]string{envImageRun: string(encoded), envImageReportURL: deliveryURL + "/image-roots"}, masked, "", nil
+}
+
+// registryLogin is credentials as a pod sends them, each secret's value from values; nil without credentials.
+func registryLogin(credentials *code.RegistryCredentials, values map[uuid.UUID]secrets.Received) *delivery.RegistryLogin {
+	if credentials == nil {
+		return nil
+	}
+	read := func(v code.EnvValue) string {
+		if v.SecretID != nil {
+			return string(values[*v.SecretID].Value)
+		}
+		return v.Value
+	}
+	return &delivery.RegistryLogin{Username: read(credentials.Username), Password: read(credentials.Password)}
+}
+
+// imageSecrets reads the secrets root's credentials name, as env's target: none without any. It answers why it can't
+// when the root should fail for it.
+func (s *Service) imageSecrets(ctx context.Context, env Environment, root delivery.ImageRoot) (map[uuid.UUID]secrets.Received, string, error) {
+	var ids []uuid.UUID
+	for _, credentials := range []*code.RegistryCredentials{root.SourceCredentials, root.DestinationCredentials} {
+		if credentials == nil {
+			continue
+		}
+		for _, value := range []code.EnvValue{credentials.Username, credentials.Password} {
+			if value.SecretID != nil && !slices.Contains(ids, *value.SecretID) {
+				ids = append(ids, *value.SecretID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil, "", nil
+	}
+	if s.secrets == nil {
+		return nil, noKey, nil
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	values, err := s.secrets.Receive(ctx, env.TargetID, ids)
+	var refused *secrets.RefusedError
+	switch {
+	case errors.As(err, &refused) && refused.Missing:
+		return nil, fmt.Sprintf("%s, which image root %s's credentials name for target %s, isn't there", refused.Label, root.Name, env.Target), nil
+	case errors.As(err, &refused):
+		return nil, fmt.Sprintf("target %s may not read %s, which image root %s's credentials name: grant it Secret reader on the secret",
+			env.Target, refused.Label, root.Name), nil
+	case errors.Is(err, secrets.ErrNoSecretsKey):
+		return nil, noKey, nil
+	case err != nil:
+		return nil, "", fmt.Errorf("reading target %s's image root %s's secrets: %w", env.Target, root.Name, err)
+	}
+	return values, "", nil
+}

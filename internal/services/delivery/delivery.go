@@ -46,13 +46,15 @@ type Context struct {
 }
 
 // Plan is what a delivery does for one environment, with every variable expanded: the Terraform roots it plans and
-// applies, in Workspace, which is empty without one, the roots it renders into its namespace, which is empty for an
-// environment of Terraform roots alone, and the variables' values, which roots with Substitute expand in their files.
-// Each root names the roots that end before it starts, of either kind; the roots of each kind are in the file's order.
+// applies, in Workspace, which is empty without one, the images it copies, the roots it renders into its namespace,
+// which is empty for an environment that renders none, and the variables' values, which roots with Substitute expand
+// in their files. Each root names the roots that end before it starts, of any kind; the roots of each kind are in the
+// file's order.
 type Plan struct {
 	Namespace string
 	Roots     []PlannedRoot
 	Terraform []TerraformRoot
+	Images    []ImageRoot
 	Workspace string
 	Variables map[string]string
 }
@@ -248,8 +250,30 @@ func namespaceOf(target code.Target, vars map[string]string) (string, error) {
 	return namespace, nil
 }
 
+// addImage adds image root r to what p copies for target, refusing one whose environment names no registry, or that
+// publishes a destination another of p's image roots does.
+func (p *Plan) addImage(r code.Root, target code.Target, vars map[string]string) error {
+	if target.Image == nil {
+		return fmt.Errorf("it is an image root, and environment %s names no registry to publish it to", target.Name)
+	}
+	planned, err := planImage(r, target, vars)
+	if err != nil {
+		return err
+	}
+	for _, other := range p.Images {
+		for _, destination := range planned.Destinations {
+			if slices.Contains(other.Destinations, destination) {
+				return fmt.Errorf("it publishes %s, which is root %s's too: give one of them a repository or tags of its own", destination, other.Name)
+			}
+		}
+	}
+	p.Images = append(p.Images, planned)
+	return nil
+}
+
 // add plans one root target delivers of branch into p: a Terraform root, which target must say how to run, and which
-// gives p its workspace, or a root to render, which needs p's namespace.
+// gives p its workspace, an image root, which target must name a registry for, or a root to render, which needs p's
+// namespace.
 func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[string]string) error {
 	if r.Terraform != nil {
 		if target.Terraform == nil {
@@ -264,6 +288,9 @@ func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[str
 		}
 		p.Terraform, p.Workspace = append(p.Terraform, planned), Workspace(branch)
 		return nil
+	}
+	if r.Image != nil {
+		return p.addImage(r.Root, target, vars)
 	}
 	if p.Namespace == "" {
 		return fmt.Errorf("environment %s has no namespace to deliver it to", target.Name)

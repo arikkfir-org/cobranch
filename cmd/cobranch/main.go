@@ -15,7 +15,7 @@ import (
 	"cobranch.dev/internal/system/buildinfo"
 )
 
-const usage = "usage: cobranch version | migrate | auth-server | rest-server | graphql-server | admin-server | git-server | push-worker | mirror-worker | git-hook | controller | checkout | maintenance | backup | agent | model-proxy | mcp-server | render | release | terraform | install"
+const usage = "usage: cobranch version | migrate | auth-server | rest-server | graphql-server | admin-server | git-server | push-worker | mirror-worker | git-hook | controller | checkout | maintenance | backup | agent | model-proxy | mcp-server | render | release | terraform | image | install"
 
 // telemetryFlushTimeout bounds how long a workload waits, as it exits, for its last spans to be exported.
 const telemetryFlushTimeout = 5 * time.Second
@@ -31,14 +31,8 @@ func main() {
 // when the subcommand fails, 2 on a command line it does not know. Only render and release, one-off commands, and
 // tunnel, which the mirror worker's SSH client runs, take arguments.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "render" {
-		return runRender(ctx, args[1:], stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "release" {
-		return runRelease(ctx, args[1:], stdout, stderr)
-	}
-	if len(args) > 0 && args[0] == "tunnel" {
-		return runTunnel(ctx, args[1:], os.Stdin, stdout, stderr)
+	if code, ran := runWithArguments(ctx, args, stdout, stderr); ran {
+		return code
 	}
 	if len(args) != 1 {
 		_, _ = fmt.Fprintln(stderr, usage) // stderr is gone; nothing to tell
@@ -70,6 +64,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = runCheckout(ctx, stderr)
 	case "terraform":
 		err = runTerraform(ctx, stdout, stderr)
+	case "image":
+		err = runImage(ctx, stdout)
 	case "install":
 		err = runInstall(stdout)
 	case "agent":
@@ -96,6 +92,23 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// runWithArguments runs the subcommand args name when it is one of those that take arguments, render, release or
+// tunnel, and answers its exit code; false for any other.
+func runWithArguments(ctx context.Context, args []string, stdout, stderr io.Writer) (int, bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch args[0] {
+	case "render":
+		return runRender(ctx, args[1:], stdout, stderr), true
+	case "release":
+		return runRelease(ctx, args[1:], stdout, stderr), true
+	case "tunnel":
+		return runTunnel(ctx, args[1:], os.Stdin, stdout, stderr), true
+	}
+	return 0, false
 }
 
 // flushTelemetry exports the spans still buffered, giving up after telemetryFlushTimeout even when ctx, which a

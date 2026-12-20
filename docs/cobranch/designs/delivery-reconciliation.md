@@ -8,7 +8,7 @@
 tokens](run-id-tokens.md) · Six slices
 
 An environment names the branches it serves and runs every root the file declares, of any kind, Terraform, Kustomize,
-Helm or plain manifests, each after the roots it depends on. It is always in one of four states, sync, drift, error or
+Helm, plain manifests or [an image](image-delivery.md), each after the roots it depends on. It is always in one of four states, sync, drift, error or
 paused: the controller keeps observing it, applies a drift, retries with backoff and gives up in error, and a member can
 Sync now or Pause. Terraform runs in a sandboxed pod through an optional adapter, in a workspace per environment.
 

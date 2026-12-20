@@ -548,7 +548,7 @@ func (a archive) Put(_ context.Context, _, deliveryID uuid.UUID, container strin
 
 var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, Timeout: 10 * time.Minute,
 	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
-	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute, TerraformTimeout: time.Hour}
+	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute, TerraformTimeout: time.Hour, ImageTimeout: 30 * time.Minute}
 
 // service is a Service over w, at now, whose operator listed every repository for its own cluster, or, when
 // noCluster, only w's listed ones, and which delivers into others.

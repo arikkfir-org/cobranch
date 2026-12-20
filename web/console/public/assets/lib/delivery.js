@@ -28,7 +28,7 @@ const rootStates = {
   failed: { word: "Failed", icon: "circle-x", tone: "danger" },
   skipped: { word: "Skipped", icon: "circle-dashed", quiet: true },
 };
-const rootKinds = { terraform: "Terraform", kubernetes: "Kubernetes", helm: "Helm" };
+const rootKinds = { terraform: "Terraform", kubernetes: "Kubernetes", helm: "Helm", image: "Image" };
 // rootName is a root's name as the page says it: a delivery to a target that lists no roots has one, named *.
 const rootName = (r) => (r.name === "*" ? "All roots" : r.name);
 // causes are what queued a delivery, as its line says it.

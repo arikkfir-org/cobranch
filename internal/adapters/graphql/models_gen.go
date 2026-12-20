@@ -4405,17 +4405,20 @@ const (
 	DeliveryRootKindKubernetes DeliveryRootKind = "KUBERNETES"
 	// Helm, which installs the root's chart as a release.
 	DeliveryRootKindHelm DeliveryRootKind = "HELM"
+	// A copy of an image to the environment's registry.
+	DeliveryRootKindImage DeliveryRootKind = "IMAGE"
 )
 
 var AllDeliveryRootKind = []DeliveryRootKind{
 	DeliveryRootKindTerraform,
 	DeliveryRootKindKubernetes,
 	DeliveryRootKindHelm,
+	DeliveryRootKindImage,
 }
 
 func (e DeliveryRootKind) IsValid() bool {
 	switch e {
-	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes, DeliveryRootKindHelm:
+	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes, DeliveryRootKindHelm, DeliveryRootKindImage:
 		return true
 	}
 	return false

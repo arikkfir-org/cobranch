@@ -39,7 +39,7 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images
 `
 
 type ClaimDeliveryRow struct {
@@ -60,6 +60,7 @@ type ClaimDeliveryRow struct {
 	OrgSlug         string
 	Terraform       []byte
 	DryRun          bool
+	Images          []byte
 }
 
 // ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
@@ -87,6 +88,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.OrgSlug,
 		&i.Terraform,
 		&i.DryRun,
+		&i.Images,
 	)
 	return i, err
 }
@@ -740,7 +742,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images
 `
 
 type HoldDeliveryRootsRow struct {
@@ -761,6 +763,7 @@ type HoldDeliveryRootsRow struct {
 	OrgSlug         string
 	Terraform       []byte
 	DryRun          bool
+	Images          []byte
 }
 
 // HoldDeliveryRoots holds a rendering delivery whose roots are planned for a controller until lease_until, once no
@@ -786,8 +789,44 @@ func (q *Queries) HoldDeliveryRoots(ctx context.Context, leaseUntil time.Time, i
 		&i.OrgSlug,
 		&i.Terraform,
 		&i.DryRun,
+		&i.Images,
 	)
 	return i, err
+}
+
+const imageRoots = `-- name: ImageRoots :many
+SELECT delivery_id, org_id, name, position, state, source, source_digest, destinations, reported_at FROM delivery_image_roots WHERE delivery_id = $1 ORDER BY position
+`
+
+// ImageRoots lists what a delivery's pods reported of its image roots, in the order it planned them.
+func (q *Queries) ImageRoots(ctx context.Context, deliveryID uuid.UUID) ([]DeliveryImageRoot, error) {
+	rows, err := q.db.Query(ctx, imageRoots, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeliveryImageRoot
+	for rows.Next() {
+		var i DeliveryImageRoot
+		if err := rows.Scan(
+			&i.DeliveryID,
+			&i.OrgID,
+			&i.Name,
+			&i.Position,
+			&i.State,
+			&i.Source,
+			&i.SourceDigest,
+			&i.Destinations,
+			&i.ReportedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertDeliveryRender = `-- name: InsertDeliveryRender :execrows
@@ -1251,6 +1290,16 @@ UPDATE deliveries SET dry_run = true WHERE id = $1
 // SetDeliveryDryRun marks a claimed delivery dry: it observes its environment's roots and applies nothing.
 func (q *Queries) SetDeliveryDryRun(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setDeliveryDryRun, id)
+	return err
+}
+
+const setDeliveryImages = `-- name: SetDeliveryImages :exec
+UPDATE deliveries SET images = $1 WHERE id = $2
+`
+
+// SetDeliveryImages keeps the image roots a claimed delivery of a commit copies, as its claim planned them.
+func (q *Queries) SetDeliveryImages(ctx context.Context, images []byte, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDeliveryImages, images, iD)
 	return err
 }
 
@@ -1749,6 +1798,42 @@ func (q *Queries) UpsertEnvironmentRelease(ctx context.Context, arg UpsertEnviro
 		arg.SourceVersion,
 	)
 	return err
+}
+
+const upsertImageRoot = `-- name: UpsertImageRoot :execrows
+INSERT INTO delivery_image_roots (delivery_id, org_id, name, position, state, source, source_digest, destinations)
+SELECT d.id, d.org_id, r.name, r.position, $1, $2, $3, $4
+FROM deliveries d JOIN delivery_roots r ON r.delivery_id = d.id
+WHERE d.id = $5 AND d.state = 'rendering' AND r.name = $6 AND r.kind = 'image'
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, source_digest = excluded.source_digest,
+    destinations = excluded.destinations, reported_at = now()
+`
+
+type UpsertImageRootParams struct {
+	State        string
+	Source       string
+	SourceDigest string
+	Destinations []byte
+	DeliveryID   uuid.UUID
+	Name         string
+}
+
+// UpsertImageRoot keeps what a delivery's pod reported of one of its image roots, over what it reported before, at
+// the place the delivery planned the root; no row for a delivery that doesn't render, or that planned no image root of
+// that name.
+func (q *Queries) UpsertImageRoot(ctx context.Context, arg UpsertImageRootParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertImageRoot,
+		arg.State,
+		arg.Source,
+		arg.SourceDigest,
+		arg.Destinations,
+		arg.DeliveryID,
+		arg.Name,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertTerraformRoot = `-- name: UpsertTerraformRoot :exec

@@ -112,6 +112,7 @@ func TestLoadControllerDelivery(t *testing.T) {
 			wantErr: "COBRANCH_JOBS_PODS_ENABLED"},
 		{name: "no render timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDER_TIMEOUT": "0s"}), wantErr: "must be positive"},
 		{name: "no Terraform timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_TERRAFORM_TIMEOUT": "0s"}), wantErr: "must be positive"},
+		{name: "no image timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IMAGE_TIMEOUT": "0s"}), wantErr: "must be positive"},
 		{name: "other clusters", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_DRIFT_INTERVAL": "1h", "COBRANCH_DELIVERY_TEARDOWN_TIMEOUT": "30m",
 			"COBRANCH_DELIVERY_CLUSTERS_ALLOWED_CIDRS": "10.20.0.0/16,fd00:20::/64"}),
 			check: func(c Controller) bool {
@@ -153,5 +154,27 @@ func TestLoadCheckout(t *testing.T) {
 	clean(t, map[string]string{"COBRANCH_GIT_URL": "http://git/acme/api.git", "COBRANCH_SHA": "abc"})
 	if _, err := LoadCheckout(); err == nil {
 		t.Error("LoadCheckout() without a token succeeded")
+	}
+}
+
+func TestLoadImage(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    Image
+		wantErr bool
+	}{
+		{name: "the pod's variables", env: map[string]string{"COBRANCH_IMAGE": `{"action":"publish"}`, "COBRANCH_IMAGE_REPORT_URL": "http://rest/image-roots", "COBRANCH_TOKEN": "cbd_t"},
+			want: Image{Run: `{"action":"publish"}`, ReportURL: "http://rest/image-roots", Token: "cbd_t"}},
+		{name: "no run", env: map[string]string{"COBRANCH_IMAGE_REPORT_URL": "http://rest/image-roots", "COBRANCH_TOKEN": "cbd_t"}, wantErr: true},
+		{name: "no token", env: map[string]string{"COBRANCH_IMAGE": `{}`, "COBRANCH_IMAGE_REPORT_URL": "http://rest/image-roots"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			if got, err := LoadImage(); (err != nil) != tt.wantErr || got != tt.want {
+				t.Errorf("LoadImage() = %+v, %v, want %+v, error %t", got, err, tt.want, tt.wantErr)
+			}
+		})
 	}
 }

@@ -283,6 +283,8 @@ enum DeliveryRootKind {
   KUBERNETES
   "Helm, which installs the root's chart as a release."
   HELM
+  "A copy of an image to the environment's registry."
+  IMAGE
 }
 
 "Where a delivery's root stands."

@@ -45,6 +45,7 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()+"/deliveries"), &deliveries)
 		var env Environment
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()), &env)
+		s.checkImageRoots(t, caller, delivery)
 		var annotations struct{ Annotations []Annotation }
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/commits/"+stacktest.SHA("a")+"/annotations"), &annotations)
 		var commit Commit
@@ -67,6 +68,18 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		for _, list := range [][]Annotation{annotations.Annotations, commit.Annotations, branch.Commit.Annotations} {
 			checkSummaries(t, caller, list, want)
 		}
+	}
+}
+
+// checkImageRoots checks that only a member lists delivery's image roots, whose route is closed to visitors as its
+// Terraform roots' is: anyone without a credential is asked to sign in, and someone signed in who visits is answered
+// as for a repository that isn't there.
+func (s *leakStack) checkImageRoots(t *testing.T, caller string, delivery int64) {
+	t.Helper()
+	rec := s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/image-roots", websitePath, delivery))
+	want := map[string]int{"anyone": http.StatusUnauthorized, "nia": http.StatusNotFound, "max": http.StatusOK}[caller]
+	if rec.Code != want {
+		t.Errorf("%s: image roots answered %d, want %d: %s", caller, rec.Code, want, rec.Body)
 	}
 }
 

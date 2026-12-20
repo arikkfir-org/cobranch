@@ -1,0 +1,157 @@
+// Package images copies container images between registries for a delivery's image roots: `cobranch image` runs it in
+// the root's pod, where it reads the source, copies it to each destination that lacks it and reports where the root
+// stands. It builds nothing, and runs no code of the image's
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
+package images
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"oras.land/oras-go/v2"
+	"oras.land/oras-go/v2/errdef"
+
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/delivery"
+)
+
+var tracer = otel.Tracer("cobranch.dev/internal/adapters/images")
+
+// Opener opens the repository an image's reference names, signed in with login, nil for nobody: the repository, and
+// the tag or digest the reference names within it.
+type Opener func(reference string, login *delivery.RegistryLogin) (oras.Target, string, error)
+
+// Copier does what a delivery's pod does with one image root.
+type Copier struct {
+	// Open opens a reference's repository: Remote for registries.
+	Open Opener
+	// Report tells Cobranch where the root stands.
+	Report func(ctx context.Context, report code.ImageRootReport) error
+	// Stdout takes what the root's log says.
+	Stdout io.Writer
+}
+
+// Do does run: it reads the source's digest, then for each destination finds what it holds and, unless run only
+// looks, copies the source there when it holds another digest or none. It reports the root as it starts copying and
+// as it ends, failed with what it had done when it fails.
+func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
+	ctx, span := tracer.Start(ctx, "images.Copier.Do")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.image.root", run.Name), attribute.String("cobranch.image.action", string(run.Action)),
+		attribute.String("cobranch.image.source", run.Source))
+	report := code.ImageRootReport{Name: run.Name, State: code.ImageCopying, Source: run.Source}
+	defer func() {
+		if err == nil {
+			return
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		report.State = code.ImageFailed
+		// The pod's failure says why; a report that fails too adds only that the delivery's page lacks it.
+		err = errors.Join(err, wrapIf(c.Report(context.WithoutCancel(ctx), report), "reporting that root "+run.Name+" failed"))
+	}()
+	source, sourceRef, err := c.Open(run.Source, run.SourceCredentials)
+	if err != nil {
+		return fmt.Errorf("opening source %s: %w", run.Source, err)
+	}
+	found, err := source.Resolve(ctx, sourceRef)
+	switch {
+	case errors.Is(err, errdef.ErrNotFound):
+		return fmt.Errorf("source %s isn't there: its registry holds no such image", run.Source)
+	case err != nil:
+		return fmt.Errorf("reading source %s: %w", run.Source, err)
+	}
+	report.SourceDigest = found.Digest.String()
+	if err := c.say("Source %s is %s.\n", run.Source, report.SourceDigest); err != nil {
+		return err
+	}
+	if run.Action == delivery.ImagePublish {
+		if err := c.Report(ctx, report); err != nil {
+			return fmt.Errorf("reporting root %s: %w", run.Name, err)
+		}
+	}
+	for _, reference := range run.Destinations {
+		destination, err := c.deliver(ctx, run, source, reference, found)
+		if err != nil {
+			return err
+		}
+		report.Destinations = append(report.Destinations, destination)
+	}
+	report.State = stateOf(report.Destinations)
+	return wrapIf(c.Report(ctx, report), "reporting root "+run.Name)
+}
+
+// deliver brings one destination of run, reference, to hold the source, which its registry resolved to found, and
+// answers what it did there: nothing where the destination holds that digest, and nothing but a look when run only
+// looks. It copies what found names and then tags it, never resolving the source's tag again: a tag that moved since
+// would give destinations different images.
+func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, source oras.ReadOnlyTarget, reference string, found ocispec.Descriptor) (code.ImageDestination, error) {
+	sourceDigest := found.Digest.String()
+	d := code.ImageDestination{Reference: reference}
+	target, tag, err := c.Open(reference, run.DestinationCredentials)
+	if err != nil {
+		return d, fmt.Errorf("opening destination %s: %w", reference, err)
+	}
+	held, err := target.Resolve(ctx, tag)
+	switch {
+	case errors.Is(err, errdef.ErrNotFound):
+		d.State = code.ImageMissing
+	case err != nil:
+		return d, fmt.Errorf("reading destination %s: %w", reference, err)
+	case held.Digest.String() == sourceDigest:
+		d.Digest, d.State = sourceDigest, code.ImagePresent
+		return d, c.say("%s holds it already.\n", reference)
+	default:
+		d.Digest, d.State = held.Digest.String(), code.ImageDiffers
+	}
+	if run.Action != delivery.ImagePublish {
+		if d.State == code.ImageMissing {
+			return d, c.say("%s holds no image: a delivery would copy the source there.\n", reference)
+		}
+		return d, c.say("%s holds %s: a delivery would copy the source over it.\n", reference, d.Digest)
+	}
+	if err := oras.CopyGraph(ctx, source, target, found, oras.DefaultCopyGraphOptions); err != nil {
+		return d, fmt.Errorf("copying %s to %s: %w", run.Source, reference, err)
+	}
+	if err := target.Tag(ctx, found, tag); err != nil {
+		return d, fmt.Errorf("tagging %s: %w", reference, err)
+	}
+	d.Digest, d.State = sourceDigest, code.ImageCopied
+	return d, c.say("Copied %s to %s.\n", run.Source, reference)
+}
+
+// stateOf is where a root whose pod ended with destinations stands: pending when a look found one that lacks the
+// source, published when a copy reached one, and unchanged when every one held the source already.
+func stateOf(destinations []code.ImageDestination) code.ImageRootState {
+	state := code.ImageUnchanged
+	for _, d := range destinations {
+		switch d.State {
+		case code.ImageMissing, code.ImageDiffers:
+			return code.ImagePending
+		case code.ImageCopied:
+			state = code.ImagePublished
+		case code.ImagePresent:
+		}
+	}
+	return state
+}
+
+// say writes a line of the root's log.
+func (c Copier) say(format string, args ...any) error {
+	_, err := fmt.Fprintf(c.Stdout, format, args...)
+	return wrapIf(err, "writing the root's log")
+}
+
+// wrapIf wraps err with what was being done, if it failed.
+func wrapIf(err error, what string) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}

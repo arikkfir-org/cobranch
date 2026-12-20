@@ -47,6 +47,8 @@ type Delivery struct {
 	// Terraform is what its pods run of Terraform: a commit's Terraform roots, each planned and applied in a pod of
 	// its own; for a resync, a look at them; for a teardown, what its pods destroy. Nil without any.
 	Terraform *Terraform
+	// Images are the image roots its pods copy, each in a pod of its own. Nil without any.
+	Images *Images
 	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
 	// a commit that a push would have failed as it queued it. Empty otherwise.
 	Problem string
@@ -238,6 +240,8 @@ type Root struct {
 	ID        uuid.UUID
 	Name      string
 	Terraform bool
+	// Image is whether it is an image root, whose pod copies an image to its environment's registry.
+	Image     bool
 	DependsOn []string
 	State     RootState
 	Reason    string
@@ -392,7 +396,7 @@ type Store interface {
 // the root it runs, or of the teardown whose Terraform roots it destroys.
 type Render struct {
 	ID, OrgID uuid.UUID
-	// Args are Cobranch's command line, its subcommand first: `render` or `release`.
+	// Args are Cobranch's command line, its subcommand first: `render`, `release` or `image`.
 	Args     []string
 	Checkout bool
 	// Env is what the pod's containers get: the token among them. The cluster keeps it in the pod's Secret.
@@ -508,8 +512,9 @@ type Settings struct {
 	// it.
 	Lease time.Duration
 	// Timeout is how long a root's render may take, and TerraformTimeout how long one Terraform root may, in its
-	// pod: to plan and apply for a delivery, or to be destroyed for a teardown.
-	Timeout, TerraformTimeout time.Duration
+	// pod: to plan and apply for a delivery, or to be destroyed for a teardown. ImageTimeout is how long an image
+	// root's copy may take.
+	Timeout, TerraformTimeout, ImageTimeout time.Duration
 	// RESTURL is the REST API's URL, as render pods reach it; GitURL the Git server's; ClusterRouteURL the cluster
 	// route's, through which a Helm root's pod reaches its environment's cluster, empty where the installation serves
 	// none.
