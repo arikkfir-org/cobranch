@@ -11,13 +11,14 @@ import (
 
 // GrantedSecrets are the secrets main, the default branch's delivery settings, grants the roots of the target named
 // target: those its Terraform roots that the target delivers name in their env. A target main no longer declares
-// gets those of every Terraform root, for the teardown of an environment that outlived it. The controller asks
+// gets those of the Terraform roots that name no target, or name it, for the teardown of an environment that outlived
+// it: what any target the file declares gets, and never a secret of a root kept to other targets. The controller asks
 // before it reads a root's secrets, whatever planned the root, so that a plan an environment kept from before main's
 // file dropped a secret is handed it no more.
 func GrantedSecrets(main code.DeliverySettings, target string) []uuid.UUID {
 	t, err := Target(main, target)
 	if err != nil {
-		t = code.Target{Name: target, EveryRoot: true}
+		t = code.Target{Name: target}
 	}
 	return secretsOf(rootsOf(main.Roots, t))
 }
