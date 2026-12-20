@@ -124,3 +124,47 @@ func TestRootImageSecrets(t *testing.T) {
 		})
 	}
 }
+
+// TestRootImageIDToken starts the pod of an image root whose destination takes an ID token with no password to
+// read or mask for it, and the delivery's own route to ask for the token; a root that signs in with passwords gets
+// no such route.
+func TestRootImageIDToken(t *testing.T) {
+	idToken := &code.RegistryIDToken{Audience: "https://pool.example.com/providers/cobranch",
+		Exchange: code.TokenExchange{URL: "https://sts.example.com/v1/token", Audience: "//pool.example.com/providers/cobranch"}}
+	tests := []struct {
+		name        string
+		destination *code.RegistryCredentials
+		wantLogin   *plans.RegistryLogin
+		wantURL     string
+	}{
+		{name: "an ID token", destination: &code.RegistryCredentials{Username: code.EnvValue{Value: "oauth2accesstoken"}, IDToken: idToken},
+			wantLogin: &plans.RegistryLogin{Username: "oauth2accesstoken", IDToken: idToken}, wantURL: deliveryURL + "/id-token"},
+		{name: "a password", destination: &code.RegistryCredentials{Username: code.EnvValue{Value: "robot"}, Password: code.EnvValue{Value: "pass"}},
+			wantLogin: &plans.RegistryLogin{Username: "robot", Password: "pass"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w, d := newWorld(), delivery()
+			d.Images = &deliverer.Images{Commit: strings.Repeat("a", 40), Roots: []plans.ImageRoot{{Name: "api", Source: "ci.example.com/acme/api:aaaaaaa",
+				Destinations: []string{"prod.example.com/acme/api:latest"}, DestinationCredentials: tt.destination}}}
+			hold(w, d, deliverer.Root{ID: uuid.New(), Name: "api", Image: true})
+			if err := service(w, settings, true).Follow(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if len(w.started) != 1 {
+				t.Fatalf("started %+v, want root api's pod; events %q", w.started, w.events)
+			}
+			r := w.started[0]
+			var run plans.ImageRun
+			if err := json.Unmarshal([]byte(r.Env["COBRANCH_IMAGE"]), &run); err != nil {
+				t.Fatalf("its run %q: %v", r.Env["COBRANCH_IMAGE"], err)
+			}
+			if !reflect.DeepEqual(run.DestinationCredentials, tt.wantLogin) || r.Env["COBRANCH_ID_TOKEN_URL"] != tt.wantURL {
+				t.Errorf("signs in with %+v, asking %q for tokens, want %+v and %q", run.DestinationCredentials, r.Env["COBRANCH_ID_TOKEN_URL"], tt.wantLogin, tt.wantURL)
+			}
+			if slices.Contains(r.MaskedValues, "") {
+				t.Errorf("masked %q, want no empty value, which would mask everything", r.MaskedValues)
+			}
+		})
+	}
+}

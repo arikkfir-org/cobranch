@@ -10668,13 +10668,14 @@ paths:
   /orgs/{org}/repos/{repo}/deliveries/{number}/id-token:
     get:
       operationId: getDeliveryIDToken
-      summary: Issues a delivery that runs Terraform roots a short-lived ID token that says what it is, for an audience; takes that delivery's own token.
+      summary: Issues a delivery that runs Terraform roots or image roots a short-lived ID token that says what it is, for an audience; takes that delivery's own token.
       description: >-
         A JSON Web Token signed by the installation, from the issuer of the delivery's organization, which says the
         delivery's organization, repository, branch, commit, environment, Terraform workspace and action (plan, apply
         or destroy), and is valid for ten minutes: what the delivery's Terraform roots prove themselves with to a
-        system outside Cobranch that was told to trust that issuer. Only the delivery itself may ask, with its
-        delivery token, while it runs Terraform roots: any other caller, a member who reads the delivery included, is
+        system outside Cobranch that was told to trust that issuer, and what its image roots exchange for a
+        registry's password. Only the delivery itself may ask, with its
+        delivery token, while it runs Terraform roots or image roots: any other caller, a member who reads the delivery included, is
         answered 404. A delivery is issued at most 60 an hour, and 429 past them. An installation whose REST API has
         no public URL answers 404 issuer.not_found, one without a secrets key 409 secrets_key.missing, and one whose
         first signing key isn't made yet 409 id_token.no_key.

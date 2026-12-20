@@ -1,5 +1,7 @@
 package delivery
 
+import "cobranch.dev/internal/services/code"
+
 // ImageAction is what a delivery's pod does with its image root.
 type ImageAction string
 
@@ -21,8 +23,10 @@ type ImageRun struct {
 	DestinationCredentials *RegistryLogin `json:"destinationCredentials,omitempty"`
 }
 
-// RegistryLogin signs in to a container registry: a username and a password, as they are sent.
+// RegistryLogin signs in to a container registry: a username and a password, as they are sent, or IDToken in the
+// password's place, which says how the pod gets one.
 type RegistryLogin struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username string                `json:"username"`
+	Password string                `json:"password,omitempty"`
+	IDToken  *code.RegistryIDToken `json:"idToken,omitempty"`
 }

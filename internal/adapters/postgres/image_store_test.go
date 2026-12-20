@@ -8,9 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/idtokens"
+	"cobranch.dev/internal/services/repos"
 )
 
 // imageFile declares image roots alone, worker after api, for an environment of main, prod, whose registry signs in.
@@ -91,9 +95,33 @@ func TestDeliveryStorePlansImages(t *testing.T) {
 		reports[1].Name != "worker" || reports[1].State != code.ImageUnchanged || reports[1].Destinations == nil {
 		t.Fatalf("ImageRoots() = %+v, %v, want api published to both, then worker unchanged", reports, err)
 	}
+	f.checkImageIDToken(t, d, nil)
 	f.endImages(t, d, roots)
 	if e := f.state(t, d.EnvironmentID); e.Sync != code.Synced || e.Revision != shaA {
 		t.Errorf("prod once its images are copied = %+v, want synced at a", e)
+	}
+	f.checkImageIDToken(t, d, repos.ErrNotFound)
+}
+
+// checkImageIDToken checks that delivery d, which runs image roots alone, is issued an ID token that says prod, the
+// commit and no Terraform workspace, for its pods to sign in to a registry with, or wantErr once it ended.
+func (f *deliveryFixture) checkImageIDToken(t *testing.T, d deliverer.Delivery, wantErr error) {
+	t.Helper()
+	var got idtokens.Delivery
+	err := f.c.IssueDeliveryIDToken(context.Background(), d.RepoID, d.Number, "registry.example", 2, time.Now().Add(-time.Hour),
+		func(d idtokens.Delivery) (uuid.UUID, error) {
+			got = d
+			return uuid.New(), nil
+		})
+	if wantErr != nil {
+		if !errors.Is(err, wantErr) {
+			t.Errorf("IssueDeliveryIDToken() of a delivery of images that ended = %v, want %v", err, wantErr)
+		}
+		return
+	}
+	if err != nil || got.ID != d.ID || got.Environment != "prod" || got.EnvironmentID != d.EnvironmentID || got.Ref != "refs/heads/main" ||
+		got.SHA != shaA || got.Workspace != "" || got.Action != idtokens.ActionApply || got.Number != d.Number {
+		t.Errorf("IssueDeliveryIDToken() of a delivery of images = %+v, %v, want prod's delivery of a, applying, in no workspace", got, err)
 	}
 }
 

@@ -2,9 +2,12 @@ package code
 
 import (
 	"fmt"
+	"net/url"
 	"regexp"
 
 	"go.yaml.in/yaml/v3"
+
+	"cobranch.dev/internal/services/idtokens"
 )
 
 // ImageRoot is what an image root sets: Source, the image a job pushed, as a reference with a tag or a digest;
@@ -18,11 +21,31 @@ type ImageRoot struct {
 	Tags       []string `json:"tags"`
 }
 
-// RegistryCredentials sign in to a container registry: a username and a password, each a value or the secret its
-// SecretID names, which the environment's principal must be able to read.
+// RegistryCredentials sign in to a container registry: a username, and a password or, in its place, IDToken, which
+// says how the root's pod gets one. The username and the password are each a value or the secret its SecretID names,
+// which the environment's principal must be able to read.
 type RegistryCredentials struct {
-	Username EnvValue `json:"username"`
-	Password EnvValue `json:"password"`
+	Username EnvValue         `json:"username"`
+	Password EnvValue         `json:"password"`
+	IDToken  *RegistryIDToken `json:"idToken,omitempty"`
+}
+
+// RegistryIDToken is how an image root's pod gets a registry's password without Cobranch storing one: it asks
+// Cobranch for the delivery's ID token for Audience, as a delivery's Terraform roots do, and exchanges it at Exchange
+// for an access token, which is the password
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md#id-tokens).
+type RegistryIDToken struct {
+	Audience string        `json:"audience"`
+	Exchange TokenExchange `json:"exchange"`
+}
+
+// TokenExchange is an OAuth 2.0 token exchange (RFC 8693) that takes an ID token and answers an access token: URL,
+// the token endpoint, over HTTPS; Audience, whom the access token is for, as the endpoint names it; and Scope, the
+// scopes asked for, empty for none.
+type TokenExchange struct {
+	URL      string `json:"url"`
+	Audience string `json:"audience"`
+	Scope    string `json:"scope,omitempty"`
 }
 
 // ImageOptions are where an environment publishes its image roots: Registry, a registry's host, with a port and a
@@ -137,47 +160,134 @@ func imageRoot(name string, node *yaml.Node) (*ImageRoot, error) {
 	return r, nil
 }
 
-// registryCredentials reads a registry's credentials from node, the mapping of key: a username and a password, each a
-// string or {secret: <ID>}.
+// registryCredentials reads a registry's credentials from node, the mapping of key: a username, and a password or an
+// idToken in its place. The username and the password are each a string or {secret: <ID>}.
 func registryCredentials(key string, node *yaml.Node) (*RegistryCredentials, error) {
-	if err := onlyKeys(node, key, "username", "password"); err != nil {
+	if err := onlyKeys(node, key, "username", "password", "idToken"); err != nil {
 		return nil, err
 	}
 	c := &RegistryCredentials{}
-	for _, field := range []struct {
-		name string
-		into *EnvValue
-	}{{"username", &c.Username}, {"password", &c.Password}} {
-		n := valueOf(node, field.name)
-		if n == nil || isNull(n) {
-			return nil, &SettingsError{Line: node.Line, Message: key + " needs a username and a password"}
-		}
-		message := fmt.Sprintf("%s's %s must be a string, or {secret: <a secret's ID>}", key, field.name)
-		switch n.Kind {
-		case yaml.ScalarNode:
-			if n.Tag != "!!str" || n.Value == "" {
-				return nil, &SettingsError{Line: n.Line, Message: message}
-			}
-			// Literal: a password may hold ${, and no variable belongs in either.
-			field.into.Value = n.Value
-		case yaml.MappingNode:
-			if err := onlyKeys(n, key+"'s "+field.name, "secret"); err != nil {
-				return nil, err
-			}
-			secret := valueOf(n, "secret")
-			if secret == nil {
-				return nil, &SettingsError{Line: n.Line, Message: message}
-			}
-			id, err := uuidOf(secret, "a secret is named by its ID")
-			if err != nil {
-				return nil, err
-			}
-			field.into.SecretID = &id
-		default:
-			return nil, &SettingsError{Line: n.Line, Message: message}
-		}
+	password, idToken := valueOf(node, "password"), valueOf(node, "idToken")
+	needs := &SettingsError{Line: node.Line, Message: key + " needs a username, and a password or an idToken"}
+	username := valueOf(node, "username")
+	if username == nil || isNull(username) {
+		return nil, needs
+	}
+	var err error
+	if c.Username, err = registryValue(key+"'s username", username); err != nil {
+		return nil, err
+	}
+	hasPassword, hasIDToken := password != nil && !isNull(password), idToken != nil && !isNull(idToken)
+	switch {
+	case hasPassword && hasIDToken:
+		return nil, &SettingsError{Line: idToken.Line, Message: key + " takes a password or an idToken, not both"}
+	case hasPassword:
+		c.Password, err = registryValue(key+"'s password", password)
+	case hasIDToken:
+		c.IDToken, err = registryIDToken(key, idToken)
+	default:
+		return nil, needs
+	}
+	if err != nil {
+		return nil, err
 	}
 	return c, nil
+}
+
+// registryValue reads what, a registry's username or password, from node: a string or {secret: <ID>}.
+func registryValue(what string, node *yaml.Node) (EnvValue, error) {
+	message := what + " must be a string, or {secret: <a secret's ID>}"
+	switch node.Kind {
+	case yaml.ScalarNode:
+		if node.Tag != "!!str" || node.Value == "" {
+			return EnvValue{}, &SettingsError{Line: node.Line, Message: message}
+		}
+		// Literal: a password may hold ${, and no variable belongs in either.
+		return EnvValue{Value: node.Value}, nil
+	case yaml.MappingNode:
+		if err := onlyKeys(node, what, "secret"); err != nil {
+			return EnvValue{}, err
+		}
+		secret := valueOf(node, "secret")
+		if secret == nil {
+			return EnvValue{}, &SettingsError{Line: node.Line, Message: message}
+		}
+		id, err := uuidOf(secret, "a secret is named by its ID")
+		if err != nil {
+			return EnvValue{}, err
+		}
+		return EnvValue{SecretID: &id}, nil
+	}
+	return EnvValue{}, &SettingsError{Line: node.Line, Message: message}
+}
+
+// registryIDToken reads how key's registry takes an ID token in place of a password, from node, an idToken key's
+// mapping: the token's audience, and the exchange that turns it into the password.
+func registryIDToken(key string, node *yaml.Node) (*RegistryIDToken, error) {
+	what := key + "'s idToken"
+	if err := onlyKeys(node, what, "audience", "exchange"); err != nil {
+		return nil, err
+	}
+	audience, exchange := valueOf(node, "audience"), valueOf(node, "exchange")
+	if audience == nil || isNull(audience) || exchange == nil || isNull(exchange) {
+		return nil, &SettingsError{Line: node.Line, Message: what + " needs an audience and an exchange"}
+	}
+	t := &RegistryIDToken{}
+	var err error
+	if t.Audience, err = audienceOf(audience, what+"'s audience"); err != nil {
+		return nil, err
+	}
+	if err := onlyKeys(exchange, what+"'s exchange", "url", "audience", "scope"); err != nil {
+		return nil, err
+	}
+	endpoint := valueOf(exchange, "url")
+	if endpoint == nil || isNull(endpoint) {
+		return nil, &SettingsError{Line: exchange.Line, Message: what + "'s exchange needs a url"}
+	}
+	if t.Exchange.URL, err = exchangeURL(endpoint, what); err != nil {
+		return nil, err
+	}
+	// The endpoint often names the token's audience another way, so it may differ; the token's own otherwise.
+	t.Exchange.Audience = t.Audience
+	if n := valueOf(exchange, "audience"); n != nil && !isNull(n) {
+		if t.Exchange.Audience, err = audienceOf(n, what+"'s exchange's audience"); err != nil {
+			return nil, err
+		}
+	}
+	if n := valueOf(exchange, "scope"); n != nil && !isNull(n) {
+		if t.Exchange.Scope, err = stringOf(n, what+"'s exchange's scope must be a string of scopes"); err != nil {
+			return nil, err
+		}
+	}
+	return t, nil
+}
+
+// audienceOf reads what, an audience, from node: a string of idtokens.MaxAudience characters at most.
+func audienceOf(node *yaml.Node, what string) (string, error) {
+	message := fmt.Sprintf("%s must be a string of %d characters at most", what, idtokens.MaxAudience)
+	audience, err := stringOf(node, message)
+	if err != nil {
+		return "", err
+	}
+	if len([]rune(audience)) > idtokens.MaxAudience {
+		return "", &SettingsError{Line: node.Line, Message: message}
+	}
+	return audience, nil
+}
+
+// exchangeURL reads the token endpoint of what's exchange from node: an https URL with a host and nothing a request
+// would leak or drop, so neither credentials nor a fragment.
+func exchangeURL(node *yaml.Node, what string) (string, error) {
+	message := what + "'s exchange's url must be an https URL, such as https://sts.example.com/v1/token"
+	raw, err := stringOf(node, message)
+	if err != nil {
+		return "", err
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" {
+		return "", &SettingsError{Line: node.Line, Message: message}
+	}
+	return raw, nil
 }
 
 // kubernetesRootCount is how many of roots a cluster takes: all but the Terraform roots and the image roots.

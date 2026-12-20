@@ -19,11 +19,13 @@ const (
 	imageReportTries = 5
 	imageReportWait  = 2 * time.Second
 	imageReportLimit = time.Minute
+	// imageSignInLimit is how long asking for an ID token, or exchanging one, may take.
+	imageSignInLimit = 30 * time.Second
 )
 
 // runImage does what a delivery's pod does with its image root, as the controller's run says: it copies the source
 // to each destination that lacks it, or only looks for a dry delivery, reporting the root to the REST API with the
-// delivery's token.
+// delivery's token. A registry that takes an ID token gets one of the delivery's, exchanged for its password.
 func runImage(ctx context.Context, stdout io.Writer) error {
 	cfg, err := config.LoadImage()
 	if err != nil {
@@ -35,7 +37,9 @@ func runImage(ctx context.Context, stdout io.Writer) error {
 	}
 	reporter := images.Reporter{Poster: podreport.Poster{URL: cfg.ReportURL, Token: cfg.Token, Client: &http.Client{Timeout: imageReportLimit},
 		Tries: imageReportTries, Wait: imageReportWait}}
-	copier := images.Copier{Open: images.Remote, Report: reporter.Report, Stdout: stdout}
+	exchanger := images.Exchanger{IDTokenURL: cfg.IDTokenURL, Token: cfg.Token,
+		Client: &http.Client{Timeout: imageSignInLimit, CheckRedirect: images.NoRedirects}}
+	copier := images.Copier{Open: images.Remote, SignIn: exchanger.SignIn, Report: reporter.Report, Stdout: stdout}
 	if err := copier.Do(ctx, run); err != nil {
 		return fmt.Errorf("copying: %w", err)
 	}

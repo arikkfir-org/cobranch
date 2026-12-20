@@ -69,7 +69,7 @@ func imageCases() []imageCase {
 		{name: "sources as a list", settings: imageFile("    image:\n      registry: dev.example.com\n      sources: [ci.example.com]\n", imageRoots, imageEnvironments),
 			wantErr: "/cobranch.yaml: line 5: sources must map registries' hosts to their credentials"},
 		{name: "a source without a password", settings: imageFile("    image:\n      registry: dev.example.com\n      sources:\n        ci.example.com: {username: a}\n", imageRoots, imageEnvironments),
-			wantErr: "/cobranch.yaml: line 6: ci.example.com needs a username and a password"},
+			wantErr: "/cobranch.yaml: line 6: ci.example.com needs a username, and a password or an idToken"},
 	}
 }
 
@@ -99,7 +99,7 @@ func imageRefusals() []imageCase {
 		{name: "a tag's unknown variable", settings: imageFile(imageOptions, "    image:\n      api:\n        source: a.example.com/api:1\n        repository: api\n        tags: [\"${sha}\"]\n", imageEnvironments),
 			wantErr: "/cobranch.yaml: line 10: ${sha} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
 		{name: "credentials without a password", settings: imageFile("    image:\n      registry: dev.example.com\n      credentials: {username: robot}\n", imageRoots, imageEnvironments),
-			wantErr: "/cobranch.yaml: line 5: credentials needs a username and a password"},
+			wantErr: "/cobranch.yaml: line 5: credentials needs a username, and a password or an idToken"},
 		{name: "a password that is a number", settings: imageFile("    image:\n      registry: dev.example.com\n      credentials: {username: robot, password: 12}\n", imageRoots, imageEnvironments),
 			wantErr: "/cobranch.yaml: line 5: credentials's password must be a string, or {secret: <a secret's ID>}"},
 		{name: "a secret that is no ID", settings: imageFile("    image:\n      registry: dev.example.com\n      credentials: {username: robot, password: {secret: mine}}\n", imageRoots, imageEnvironments),
@@ -108,7 +108,7 @@ func imageRefusals() []imageCase {
 }
 
 func TestParseSettingsImage(t *testing.T) {
-	for _, tt := range slices.Concat(imageCases(), imageRefusals()) {
+	for _, tt := range slices.Concat(imageCases(), imageRefusals(), imageIDTokenCases()) {
 		t.Run(tt.name, func(t *testing.T) {
 			settings, err := code.ParseSettings([]byte(tt.settings))
 			if tt.wantErr != "" {

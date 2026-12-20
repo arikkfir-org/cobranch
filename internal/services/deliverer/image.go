@@ -23,7 +23,8 @@ type Images struct {
 	Roots  []delivery.ImageRoot `json:"roots"`
 }
 
-// The variables of an image root's pod, which config.Image reads.
+// The variables of an image root's pod, which config.Image reads. envIDTokenURL is among them when a registry takes
+// an ID token.
 const (
 	envImageRun       = "COBRANCH_IMAGE"
 	envImageReportURL = "COBRANCH_IMAGE_REPORT_URL"
@@ -57,8 +58,9 @@ func (s *Service) imagePod(ctx context.Context, d Delivery, root Root, deliveryU
 
 // imageEnv is what the pod that does action with root gets for env's target, reporting to deliveryURL, one of the
 // REST API's deliveries, with the values its logs must mask: the passwords it signs in with, whose secrets the target
-// reads as a run's job reads its own. It answers why it can't when the root should fail for it: a secret that is
-// gone, or that the target may not read.
+// reads as a run's job reads its own. A registry that takes an ID token has no password here: the pod asks
+// deliveryURL for the token. It answers why it can't when the root should fail for it: a secret that is gone, or
+// that the target may not read.
 func (s *Service) imageEnv(ctx context.Context, env Environment, root delivery.ImageRoot, action delivery.ImageAction, deliveryURL string) (map[string]string, []string, string, error) {
 	values, why, err := s.imageSecrets(ctx, env, root)
 	if err != nil || why != "" {
@@ -66,17 +68,22 @@ func (s *Service) imageEnv(ctx context.Context, env Environment, root delivery.I
 	}
 	run := delivery.ImageRun{Action: action, Name: root.Name, Source: root.Source, Destinations: root.Destinations,
 		SourceCredentials: registryLogin(root.SourceCredentials, values), DestinationCredentials: registryLogin(root.DestinationCredentials, values)}
-	var masked []string
-	for _, login := range []*delivery.RegistryLogin{run.SourceCredentials, run.DestinationCredentials} {
-		if login != nil {
-			masked = append(masked, login.Password)
-		}
-	}
 	encoded, err := json.Marshal(run)
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("encoding environment %s's image root %s: %w", env.ID, root.Name, err)
 	}
-	return map[string]string{envImageRun: string(encoded), envImageReportURL: deliveryURL + "/image-roots"}, masked, "", nil
+	podEnv := map[string]string{envImageRun: string(encoded), envImageReportURL: deliveryURL + "/image-roots"}
+	var masked []string
+	for _, login := range []*delivery.RegistryLogin{run.SourceCredentials, run.DestinationCredentials} {
+		switch {
+		case login == nil:
+		case login.IDToken != nil:
+			podEnv[envIDTokenURL] = deliveryURL + "/id-token"
+		default:
+			masked = append(masked, login.Password)
+		}
+	}
+	return podEnv, masked, "", nil
 }
 
 // registryLogin is credentials as a pod sends them, each secret's value from values; nil without credentials.
@@ -89,6 +96,9 @@ func registryLogin(credentials *code.RegistryCredentials, values map[uuid.UUID]s
 			return string(values[*v.SecretID].Value)
 		}
 		return v.Value
+	}
+	if credentials.IDToken != nil {
+		return &delivery.RegistryLogin{Username: read(credentials.Username), IDToken: credentials.IDToken}
 	}
 	return &delivery.RegistryLogin{Username: read(credentials.Username), Password: read(credentials.Password)}
 }

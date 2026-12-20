@@ -34,11 +34,12 @@ func (q *Queries) DeliveryIDTokensSince(ctx context.Context, deliveryID uuid.UUI
 }
 
 const deliveryIdentity = `-- name: DeliveryIdentity :one
-SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.environment_id, d.terraform, e.branch, e.target_id, t.name AS target_name,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.environment_id, d.terraform, d.images, e.branch, e.target_id, t.name AS target_name,
     o.slug AS org_slug, p.slug AS repo_slug, d.dry_run
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     JOIN organizations o ON o.id = d.org_id JOIN repositories p ON p.id = d.repo_id
-WHERE d.repo_id = $1 AND d.number = $2 AND d.terraform IS NOT NULL AND d.state IN ('queued', 'rendering', 'deleting')
+WHERE d.repo_id = $1 AND d.number = $2 AND (d.terraform IS NOT NULL OR d.images IS NOT NULL)
+    AND d.state IN ('queued', 'rendering', 'deleting')
 FOR UPDATE OF d
 `
 
@@ -50,6 +51,7 @@ type DeliveryIdentityRow struct {
 	Kind          string
 	EnvironmentID uuid.UUID
 	Terraform     []byte
+	Images        []byte
 	Branch        string
 	TargetID      uuid.UUID
 	TargetName    string
@@ -59,8 +61,8 @@ type DeliveryIdentityRow struct {
 }
 
 // DeliveryIdentity finds what a delivery's ID token says of it, by the delivery's number, while it runs Terraform
-// roots, and locks the delivery until the transaction ends, so that its tokens are counted one at a time; no row for
-// one that ended or runs none.
+// roots or image roots, and locks the delivery until the transaction ends, so that its tokens are counted one at a
+// time; no row for one that ended or runs neither.
 func (q *Queries) DeliveryIdentity(ctx context.Context, repoID uuid.UUID, number int64) (DeliveryIdentityRow, error) {
 	row := q.db.QueryRow(ctx, deliveryIdentity, repoID, number)
 	var i DeliveryIdentityRow
@@ -72,6 +74,7 @@ func (q *Queries) DeliveryIdentity(ctx context.Context, repoID uuid.UUID, number
 		&i.Kind,
 		&i.EnvironmentID,
 		&i.Terraform,
+		&i.Images,
 		&i.Branch,
 		&i.TargetID,
 		&i.TargetName,
