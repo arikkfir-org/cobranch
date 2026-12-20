@@ -166,6 +166,9 @@ func TestLoadImage(t *testing.T) {
 	}{
 		{name: "the pod's variables", env: map[string]string{"COBRANCH_IMAGE": `{"action":"publish"}`, "COBRANCH_IMAGE_REPORT_URL": "http://rest/image-roots", "COBRANCH_TOKEN": "cbd_t"},
 			want: Image{Run: `{"action":"publish"}`, ReportURL: "http://rest/image-roots", Token: "cbd_t"}},
+		{name: "a registry that takes an ID token", env: map[string]string{"COBRANCH_IMAGE": `{}`, "COBRANCH_IMAGE_REPORT_URL": "http://rest/image-roots", "COBRANCH_TOKEN": "cbd_t",
+			"COBRANCH_ID_TOKEN_URL": "http://rest/id-token"},
+			want: Image{Run: `{}`, ReportURL: "http://rest/image-roots", Token: "cbd_t", IDTokenURL: "http://rest/id-token"}},
 		{name: "no run", env: map[string]string{"COBRANCH_IMAGE_REPORT_URL": "http://rest/image-roots", "COBRANCH_TOKEN": "cbd_t"}, wantErr: true},
 		{name: "no token", env: map[string]string{"COBRANCH_IMAGE": `{}`, "COBRANCH_IMAGE_REPORT_URL": "http://rest/image-roots"}, wantErr: true},
 	}

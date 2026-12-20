@@ -327,15 +327,19 @@ func (s *Store) TerraformRoots(_ context.Context, deliveryID uuid.UUID) ([]code.
 }
 
 // IssueDeliveryIDToken issues a delivery an ID token as code.Store does: one that hasn't ended and whose Terraform
-// roots TerraformRootNames lists, in workspace default.
+// roots TerraformRootNames lists, in workspace default, or whose image roots ImageRootNames lists, in no workspace.
 func (s *Store) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
 	sign func(d idtokens.Delivery) (uuid.UUID, error)) error {
 	d, err := s.Delivery(ctx, repoID, number)
 	if err != nil {
 		return err
 	}
-	if d.EndedAt != nil || len(s.TerraformRootNames[d.ID]) == 0 {
+	workspace := "default"
+	switch {
+	case d.EndedAt != nil, len(s.TerraformRootNames[d.ID]) == 0 && len(s.ImageRootNames[d.ID]) == 0:
 		return repos.ErrNotFound
+	case len(s.TerraformRootNames[d.ID]) == 0:
+		workspace = ""
 	}
 	issuedCount := 0
 	for _, t := range s.IDTokens[d.ID] {
@@ -347,7 +351,7 @@ func (s *Store) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, numb
 		return code.ErrIDTokenLimit
 	}
 	tokenID, err := sign(idtokens.Delivery{ID: d.ID, RepoID: repoID, EnvironmentID: d.EnvironmentID, OrgSlug: s.SlugList[repoID][0],
-		RepoSlug: s.SlugList[repoID][1], Environment: d.Target, Ref: "refs/heads/" + d.Branch, SHA: d.SHA, Workspace: "default",
+		RepoSlug: s.SlugList[repoID][1], Environment: d.Target, Ref: "refs/heads/" + d.Branch, SHA: d.SHA, Workspace: workspace,
 		Action: code.IDTokenAction(d.Kind, false), Number: d.Number})
 	if err != nil {
 		return err

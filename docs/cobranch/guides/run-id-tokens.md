@@ -68,6 +68,8 @@ A delivery that runs Terraform roots gets ID tokens the same way: the container 
 | `ref`, `ref_type`, `sha` | The environment's branch as a full ref, `branch`, and the commit whose roots run |
 | `delivery_id`, `delivery_number` | The delivery |
 
+A delivery's image roots ask for the same token, to sign in to a registry that takes one in a password's place ([signing in to a registry with an ID token](image-registry-id-tokens.md)); `workspace` is empty in a delivery that runs no Terraform root.
+
 It carries `iss`, `aud`, `org_id`, `org`, `repo_id` and `repo` as a run's token does, and none of `job`, `job_id`, `definition_ref`, `event`, `run_id`, `run_number`, `attempt` or `outside_push`. Grant an identity that may change production only where `ref` is `refs/heads/main`; an identity that only reads can be held to `action` `plan`.
 
 ## Google Cloud

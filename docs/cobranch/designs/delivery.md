@@ -612,7 +612,7 @@ completions) and when its cluster created it, which the Console shows as its Rea
 - **Its token** `cbd_…` reads its repository, to check the commit out, uploads its delivery's manifests, once, and
   reports a Helm root's release; while
   the delivery runs [Terraform roots](delivery-reconciliation.md#terraform-roots) it also reports them and fetches the
-  delivery's [ID tokens](delivery-reconciliation.md#id-tokens). Each of a delivery's pods holds a token of its own,
+  delivery's [ID tokens](delivery-reconciliation.md#id-tokens), which a delivery's image roots fetch too. Each of a delivery's pods holds a token of its own,
   which names its root, and a Helm root's opens [the cluster route](#the-cluster-route) while that root runs. The pod
   can't set annotations, read another repository or call any other API.
 
@@ -807,7 +807,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `POST /deliveries/{n}/start` | `startDelivery` | `delivery.run` |
 | `POST /deliveries/{n}/manifests` | None | The delivery's own `cbd_…` token, while it renders |
 | `POST /deliveries/{n}/releases` | None | The delivery's own `cbd_…` token, while its [Helm root](#helm-releases) runs |
-| `GET /deliveries/{n}/id-token` | None | The delivery's own `cbd_…` token, while it runs Terraform roots ([ID tokens](delivery-reconciliation.md#id-tokens)) |
+| `GET /deliveries/{n}/id-token` | None | The delivery's own `cbd_…` token, while it runs Terraform roots or image roots ([ID tokens](delivery-reconciliation.md#id-tokens)) |
 | `GET /deliveries/{n}/terraform-roots` | None yet | `repo.read`, for members: closed to visitors |
 | `POST /deliveries/{n}/terraform-roots` | None | The delivery's own `cbd_…` token, while it runs its [Terraform roots](delivery-reconciliation.md#terraform-roots) |
 | `GET /deliveries/{n}/image-roots` | None yet | `repo.read`, for members: closed to visitors |

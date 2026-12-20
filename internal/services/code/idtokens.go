@@ -87,9 +87,9 @@ func (s *Service) RunIDToken(ctx context.Context, repoID uuid.UUID, number int64
 
 // DeliveryIDToken issues one of the repository's deliveries an ID token for audience, which says what the delivery is
 // to whoever trusts its organization's issuer: its environment, its Terraform workspace and whether it plans, applies
-// or destroys. It takes that delivery's own token, while the delivery runs Terraform roots: any other caller, a
-// member who reads the delivery included, is told repos.ErrNotFound, as for a delivery that isn't there, one that
-// ended, or one without Terraform roots. More than IDTokenLimit within IDTokenLimitWindow is ErrIDTokenLimit; the
+// or destroys. It takes that delivery's own token, while the delivery runs Terraform roots or image roots, whose
+// pods ask for it to sign in to a registry: any other caller, a member who reads the delivery included, is told
+// repos.ErrNotFound, as for a delivery that isn't there, one that ended, or one with neither kind of root. More than IDTokenLimit within IDTokenLimitWindow is ErrIDTokenLimit; the
 // rest are idtokens.Service.SignDelivery's.
 func (s *Service) DeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.DeliveryIDToken")

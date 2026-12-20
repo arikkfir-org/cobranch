@@ -31,6 +31,9 @@ type Opener func(reference string, login *delivery.RegistryLogin) (oras.Target, 
 type Copier struct {
 	// Open opens a reference's repository: Remote for registries.
 	Open Opener
+	// SignIn answers a login as a registry takes it, when it names an ID token in a password's place:
+	// Exchanger.SignIn. Without it such a root fails.
+	SignIn func(ctx context.Context, login *delivery.RegistryLogin) (*delivery.RegistryLogin, error)
 	// Report tells Cobranch where the root stands.
 	Report func(ctx context.Context, report code.ImageRootReport) error
 	// Stdout takes what the root's log says.
@@ -56,6 +59,9 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 		// The pod's failure says why; a report that fails too adds only that the delivery's page lacks it.
 		err = errors.Join(err, wrapIf(c.Report(context.WithoutCancel(ctx), report), "reporting that root "+run.Name+" failed"))
 	}()
+	if run, err = c.signedIn(ctx, run); err != nil {
+		return err
+	}
 	source, sourceRef, err := c.Open(run.Source, run.SourceCredentials)
 	if err != nil {
 		return fmt.Errorf("opening source %s: %w", run.Source, err)
@@ -85,6 +91,31 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 	}
 	report.State = stateOf(report.Destinations)
 	return wrapIf(c.Report(ctx, report), "reporting root "+run.Name)
+}
+
+// signedIn is run with the passwords of the registries that take an ID token in one's place: SignIn gets them, once
+// for each side, before anything is read.
+func (c Copier) signedIn(ctx context.Context, run delivery.ImageRun) (delivery.ImageRun, error) {
+	for _, side := range []struct {
+		name  string
+		login **delivery.RegistryLogin
+	}{{"the source's registry", &run.SourceCredentials}, {"the destinations' registry", &run.DestinationCredentials}} {
+		if *side.login == nil || (*side.login).IDToken == nil {
+			continue
+		}
+		if c.SignIn == nil {
+			return run, fmt.Errorf("signing in to %s: it takes an ID token, and this pod can't ask for one", side.name)
+		}
+		if err := c.say("Signing in to %s with an ID token for %s.\n", side.name, (*side.login).IDToken.Audience); err != nil {
+			return run, err
+		}
+		login, err := c.SignIn(ctx, *side.login)
+		if err != nil {
+			return run, fmt.Errorf("signing in to %s: %w", side.name, err)
+		}
+		*side.login = login
+	}
+	return run, nil
 }
 
 // deliver brings one destination of run, reference, to hold the source, which its registry resolved to found, and

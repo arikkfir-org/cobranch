@@ -348,8 +348,9 @@ trades it for its own credentials.
   60 an hour, each an event, `delivery.id_token_issued`, by the environment's principal. The Terraform container has
   `COBRANCH_ID_TOKEN_URL` and `COBRANCH_TOKEN`, as a run's containers do, so a cloud's credential file that names the
   URL refreshes by itself through a long apply.
-- **Only while the delivery runs Terraform roots:** any other caller, a delivery that ended, or one without Terraform
-  roots, is answered 404.
+- **Only while the delivery runs Terraform roots or image roots:** any other caller, a delivery that ended, or one with
+  neither, is answered 404. An image root's pod asks for one to sign in to a registry that takes it in a password's
+  place ([image delivery](image-delivery.md#id-tokens)).
 - **The claims say the environment, not a job:**
 
 | Claim | Holds | Example |

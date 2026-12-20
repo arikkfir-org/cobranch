@@ -85,8 +85,8 @@ func (s *CodeStore) RunIDTokenAudiences(ctx context.Context, repoID, runID uuid.
 
 // IssueDeliveryIDToken issues a delivery an ID token for audience, in one transaction that holds the delivery, so
 // that its tokens are counted one at a time: sign signs the token of the delivery it finds, which is then appended
-// as event delivery.id_token_issued, by the delivery's target (code.Store). A delivery that ended, or runs no
-// Terraform root, is repos.ErrNotFound. Cobranch counts it, so the transaction names nobody.
+// as event delivery.id_token_issued, by the delivery's target (code.Store). A delivery that ended, or runs neither a
+// Terraform root nor an image root, is repos.ErrNotFound. Cobranch counts it, so the transaction names nobody.
 func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
 	sign func(d idtokens.Delivery) (uuid.UUID, error)) error {
 	return s.db.Of(Repositories, repoID).Transact(ctx, "issuing the delivery an ID token", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -97,11 +97,11 @@ func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, 
 		if err != nil {
 			return fmt.Errorf("finding delivery #%d: %w", number, err)
 		}
-		terraform, err := terraformOf(row.Terraform)
+		commit, workspace, err := tokenRoots(row.Terraform, row.Images)
 		if err != nil {
-			return fmt.Errorf("reading delivery #%d's Terraform roots: %w", number, err)
+			return fmt.Errorf("reading delivery #%d's roots: %w", number, err)
 		}
-		if terraform == nil {
+		if commit == "" {
 			return repos.ErrNotFound
 		}
 		issuedCount, err := q.DeliveryIDTokensSince(ctx, row.ID, since)
@@ -112,12 +112,30 @@ func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, 
 			return code.ErrIDTokenLimit
 		}
 		tokenID, err := sign(idtokens.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID,
-			OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, Environment: row.TargetName, Ref: "refs/heads/" + row.Branch, SHA: terraform.Commit,
-			Workspace: terraform.Workspace, Action: code.IDTokenAction(code.DeliveryKind(row.Kind), row.DryRun), Number: row.Number})
+			OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, Environment: row.TargetName, Ref: "refs/heads/" + row.Branch, SHA: commit,
+			Workspace: workspace, Action: code.IDTokenAction(code.DeliveryKind(row.Kind), row.DryRun), Number: row.Number})
 		if err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &row.OrgID, row.TargetID, "delivery.id_token_issued", row.ID,
 			map[string]any{"repo": repoID, "number": number, "audience": audience, "token": tokenID})
 	})
+}
+
+// tokenRoots is what a delivery's ID token says of the roots that may ask for one, from the Terraform roots and the
+// image roots it keeps: the commit whose roots they are, and the Terraform workspace, empty for a delivery that runs
+// image roots alone. No commit for a delivery that keeps neither.
+func tokenRoots(encodedTerraform, encodedImages []byte) (commit, workspace string, err error) {
+	terraform, err := terraformOf(encodedTerraform)
+	if err != nil {
+		return "", "", err
+	}
+	if terraform != nil {
+		return terraform.Commit, terraform.Workspace, nil
+	}
+	images, err := imagesOf(encodedImages)
+	if err != nil || images == nil {
+		return "", "", err
+	}
+	return images.Commit, "", nil
 }

@@ -353,6 +353,8 @@ type Image struct {
 	Run       string `envconfig:"IMAGE" required:"true"`
 	ReportURL string `envconfig:"IMAGE_REPORT_URL" required:"true"`
 	Token     string `envconfig:"TOKEN" required:"true"`
+	// IDTokenURL is where the pod asks for the delivery's ID tokens, set when a registry takes one.
+	IDTokenURL string `envconfig:"ID_TOKEN_URL"`
 }
 
 // LoadImage reads image's configuration from the environment, the variables an image root's pod's container gets.

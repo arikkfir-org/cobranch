@@ -222,7 +222,7 @@ func TestDeliveryIDToken(t *testing.T) {
 		{name: "a member who reads the delivery finds none", kind: code.DeliverCommit, caller: "a member", wantErr: repos.ErrNotFound},
 		{name: "a request with no credential finds none", kind: code.DeliverCommit, caller: "nobody", wantErr: repos.ErrNotFound},
 		{name: "a delivery that ended finds none", kind: code.DeliverCommit, ended: true, wantErr: repos.ErrNotFound},
-		{name: "a delivery without Terraform roots finds none", kind: code.DeliverCommit, noTerraform: true, wantErr: repos.ErrNotFound},
+		{name: "a delivery with neither Terraform roots nor image roots finds none", kind: code.DeliverCommit, noTerraform: true, wantErr: repos.ErrNotFound},
 		{name: "a service that signs none has no issuers", kind: code.DeliverCommit, noSigner: true, wantErr: idtokens.ErrNoIssuers},
 		{name: "what the signer refuses", kind: code.DeliverCommit, fail: idtokens.ErrAudience, wantErr: idtokens.ErrAudience},
 		{name: "the signer's failure", kind: code.DeliverCommit, fail: down, wantErr: down},
@@ -249,6 +249,22 @@ func TestDeliveryIDToken(t *testing.T) {
 			}
 			checkDeliveryIssued(t, f, s, env, d, token, tt.wantAction, tt.issuedSoFar)
 		})
+	}
+}
+
+// TestDeliveryIDTokenForImages issues a delivery that runs image roots alone its ID token, which says no Terraform
+// workspace: its pods sign in to a registry with it.
+func TestDeliveryIDTokenForImages(t *testing.T) {
+	f := newFixture()
+	env, d := terraformDelivery(f, code.DeliverCommit, false, false, 0)
+	f.store.ImageRootNames[d.ID] = []string{"api"}
+	s := &signer{}
+	f.service.WithIDTokens(s)
+	token, err := f.service.DeliveryIDToken(deliveryCallerContext(t, f, env, d, ""), f.repo, d.Number, "registry.example")
+	want := idtokens.Delivery{ID: d.ID, RepoID: f.repo, EnvironmentID: env.ID, OrgSlug: "acme", RepoSlug: "website", Environment: "production",
+		Ref: "refs/heads/main", SHA: sha(6), Action: idtokens.ActionApply, Number: d.Number}
+	if err != nil || token.Signed != "signed for registry.example" || len(s.deliveries) != 1 || s.deliveries[0] != want {
+		t.Errorf("DeliveryIDToken() = %q, %v, signed for %+v, want delivery %+v", token.Signed, err, s.deliveries, want)
 	}
 }
 
