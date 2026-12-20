@@ -355,7 +355,7 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   | `delivery.ended` | The environment's branch. On main, also each branch whose merge the delivery carries |
 
   A branch's merge makes a commit on main: the branch's head after a fast-forward, or a merge commit with the branch's head as a parent. So a thread that watches its branch also learns when main ran and delivered its merge.
-- **A delivery of main names the branches it delivers.** Its event lists, in `delivery.branches`, the branches whose merges it carries, each with its ID, name and the head merged; `delivery.dryRun` says it applied nothing; and the event's actor is the target. Whoever follows a branch, a webhook that watches it or a read of events narrowed to it, then gets the delivery by the branch's name and learns how it ended, with no need to know which commit of main holds the merge.
+- **A delivery of main names the branches it delivers** ([#396](https://github.com/arikkfir-org/cobranch/pull/396)). Its event lists, in `delivery.branches`, the branches whose merges it carries, each with its ID, name and the head merged; `delivery.dryRun` says it applied nothing; and the event's actor is the target. Whoever follows a branch, a webhook that watches it or a read of events narrowed to it, then gets the delivery by the branch's name and learns how it ended, with no need to know which commit of main holds the merge.
 
   ```mermaid
   flowchart LR
