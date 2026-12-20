@@ -71,22 +71,15 @@ func (s *leakStack) checkFailures(t *testing.T) {
 	}
 }
 
-// checkImageRoots checks that caller lists none of delivery's image roots, whose reports are closed to visitors: anyone
-// without a credential is asked to sign in, as for its Terraform roots, and someone signed in who visits is answered
-// an empty list rather than a failure.
+// checkImageRoots checks that only a member lists delivery's image roots, whose route is closed to visitors as its
+// Terraform roots' is: anyone without a credential is asked to sign in, and someone signed in who visits is answered
+// as for a repository that isn't there.
 func (s *leakStack) checkImageRoots(t *testing.T, caller string, delivery int64) {
 	t.Helper()
 	rec := s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/image-roots", websitePath, delivery))
-	if caller == "anyone" {
-		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("anyone: image roots answered %d, want 401", rec.Code)
-		}
-		return
-	}
-	var images struct{ Roots []DeliveryImageRoot }
-	decodeInto(t, rec, &images)
-	if images.Roots == nil || len(images.Roots) != 0 {
-		t.Errorf("%s: image roots %+v, want an empty list", caller, images.Roots)
+	want := map[string]int{"anyone": http.StatusUnauthorized, "nia": http.StatusNotFound, "max": http.StatusOK}[caller]
+	if rec.Code != want {
+		t.Errorf("%s: image roots answered %d, want %d: %s", caller, rec.Code, want, rec.Body)
 	}
 }
 

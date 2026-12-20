@@ -135,7 +135,7 @@ Each destination says `copied`, `present`, `missing` or `differs`, with the dige
 
 - A password is read as the environment's target, at the pod's start; a secret the target may not read, or that is gone, fails the root and says which.
 - A branch can name any `source`. It reaches only the environment's registry, under `repository` and `tags`, so an environment that must not take a branch's image doesn't list that branch. The source's host gets credentials only when `main` names that host.
-- The reports name registries, so their table is closed to visitors: a visitor of a public repository lists none.
+- The reports name registries, so their table and their route are closed to visitors: a visitor of a public repository is asked to sign in, or answered as for a repository that isn't there, as for a delivery's Terraform roots.
 - A pod that dies mid-copy leaves layers without a tag; the next delivery copies again, and the tag moves only once the manifest is written.
 - A source tag that moves between two environments' deliveries gives them different digests. Name the commit in the tag (`${commit.short}`), or a digest.
 
