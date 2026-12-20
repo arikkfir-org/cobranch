@@ -9,6 +9,19 @@ import (
 	"cobranch.dev/internal/services/code"
 )
 
+// GrantedSecrets are the secrets main, the default branch's delivery settings, grants the roots of the target named
+// target: those its Terraform roots that the target delivers name in their env. A target main no longer declares
+// gets those of every Terraform root, for the teardown of an environment that outlived it. The controller asks
+// before it reads a root's secrets, whatever planned the root, so that a plan an environment kept from before main's
+// file dropped a secret is handed it no more.
+func GrantedSecrets(main code.DeliverySettings, target string) []uuid.UUID {
+	t, err := Target(main, target)
+	if err != nil {
+		t = code.Target{Name: target, EveryRoot: true}
+	}
+	return secretsOf(rootsOf(main.Roots, t))
+}
+
 // secretsOf are the secrets the Terraform roots among served name in their env: what the default branch's file
 // grants an environment's roots, when served are the roots that file declares for it.
 func secretsOf(served []servedRoot) []uuid.UUID {

@@ -279,6 +279,9 @@ type Store interface {
 	// applying or deleting another, until leaseUntil, or answers false when none waits. It plans the roots of a
 	// delivery of a commit, and of a look at Terraform roots, and keeps them.
 	Claim(ctx context.Context, leaseUntil time.Time) (Delivery, bool, error)
+	// GrantedSecrets answers the secrets the default branch's /cobranch.yaml of a repository grants the Terraform
+	// roots of its target named target: the only ones a delivery reads for a root (delivery.GrantedSecrets).
+	GrantedSecrets(ctx context.Context, repoID uuid.UUID, target string) ([]uuid.UUID, error)
 	// MoveToOwnCluster has an environment that delivers through a cluster secret deliver into this installation's own
 	// cluster from now on, in the namespace it has, and forgets the secret. It answers why it can't, moving nothing,
 	// when another live environment holds that namespace there.

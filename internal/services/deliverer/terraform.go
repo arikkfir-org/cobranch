@@ -82,7 +82,9 @@ func (s *Service) terraformPod(ctx context.Context, env Environment, t Terraform
 }
 
 // terraformSecrets reads the secrets t's roots name in their environments, as env's target: none without any. It
-// answers why it can't when the delivery should fail for it.
+// answers why it can't when the delivery should fail for it: a secret the default branch's file doesn't grant the
+// target's roots among them, whichever commit, look or teardown planned t, since a branch writes both its roots and
+// the code they run.
 func (s *Service) terraformSecrets(ctx context.Context, env Environment, t Terraform) (map[uuid.UUID]secrets.Received, string, error) {
 	var ids []uuid.UUID
 	for _, root := range t.Roots {
@@ -99,6 +101,16 @@ func (s *Service) terraformSecrets(ctx context.Context, env Environment, t Terra
 		return nil, noKey, nil
 	}
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	granted, err := s.store.GrantedSecrets(ctx, env.RepoID, env.Target)
+	if err != nil {
+		return nil, "", fmt.Errorf("reading the secrets target %s's Terraform roots are granted: %w", env.Target, err)
+	}
+	for _, id := range ids {
+		if !slices.Contains(granted, id) {
+			return nil, fmt.Sprintf("a Terraform root of target %s names secret %s in its env, which no Terraform root of the default branch's "+
+				"/cobranch.yaml names: a delivery hands its roots only the secrets that file names", env.Target, id), nil
+		}
+	}
 	values, err := s.secrets.Receive(ctx, env.TargetID, ids)
 	var refused *secrets.RefusedError
 	switch {

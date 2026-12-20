@@ -2,6 +2,7 @@ package delivery_test
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,6 +59,41 @@ func TestPlanForSecrets(t *testing.T) {
 			}
 			if err != nil {
 				t.Errorf("PlanFor() = %v, want its roots planned", err)
+			}
+		})
+	}
+}
+
+// TestGrantedSecrets answers the secrets the default branch's file names in the env of the Terraform roots a target
+// delivers, once each, and those of every Terraform root for a target the file no longer declares.
+func TestGrantedSecrets(t *testing.T) {
+	other := uuid.MustParse("0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f65")
+	env := func(ids ...*uuid.UUID) *code.TerraformRoot {
+		r := &code.TerraformRoot{Env: map[string]code.EnvValue{"REGION": {Value: "west"}}}
+		for i, id := range ids {
+			r.Env[strings.Repeat("K", i+1)] = code.EnvValue{SecretID: id}
+		}
+		return r
+	}
+	main := code.DeliverySettings{
+		Roots: []code.Root{{Name: "cloud", Terraform: env(&token)}, {Name: "dns", Terraform: env(&token)}, {Name: "app", Path: "deploy"},
+			{Name: "edge", Terraform: env(&other), Targets: []string{"production"}}},
+		Targets: []code.Target{{Name: "preview", EveryRoot: true}, {Name: "legacy"}, {Name: "production"}},
+	}
+	tests := []struct {
+		name   string
+		target string
+		want   []uuid.UUID
+	}{
+		{name: "an environment, which delivers every root", target: "preview", want: []uuid.UUID{token, other}},
+		{name: "a target that lists none, without the roots that name others", target: "legacy", want: []uuid.UUID{token}},
+		{name: "a target a root names", target: "production", want: []uuid.UUID{token, other}},
+		{name: "a target the file no longer declares", target: "gone", want: []uuid.UUID{token, other}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := delivery.GrantedSecrets(main, tt.target); !slices.Equal(got, tt.want) {
+				t.Errorf("GrantedSecrets(%s) = %v, want %v", tt.target, got, tt.want)
 			}
 		})
 	}

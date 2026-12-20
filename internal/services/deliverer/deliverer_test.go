@@ -30,6 +30,8 @@ type world struct {
 	listedRepositoryIDs []uuid.UUID
 	// moveRefusal is why MoveToOwnCluster moves no environment, empty when it does.
 	moveRefusal string
+	// ungranted is whether the default branch's file grants Terraform roots no secret, rather than stateKeyID.
+	ungranted bool
 	// The store's: the queued deliveries, those that work, the applies TakeApply answers, where each stands, the
 	// tokens, the Progressing environments and their objects, and what was recorded.
 	queued   []deliverer.Delivery
@@ -237,6 +239,13 @@ func (s store) RecordRoot(_ context.Context, rootID uuid.UUID, _ deliverer.RootA
 func (s store) JoinRenders(context.Context, uuid.UUID) (string, error) {
 	s.log("joined the roots' renders")
 	return s.joinWhy, nil
+}
+
+func (s store) GrantedSecrets(context.Context, uuid.UUID, string) ([]uuid.UUID, error) {
+	if s.ungranted {
+		return nil, nil
+	}
+	return []uuid.UUID{stateKeyID}, nil
 }
 
 func (s store) MoveToOwnCluster(context.Context, uuid.UUID) (string, error) {

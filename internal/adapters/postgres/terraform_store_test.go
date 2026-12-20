@@ -471,6 +471,30 @@ func TestDeliveryStoreGrantsSecrets(t *testing.T) {
 	}
 }
 
+// TestDeliveryStoreGrantedSecrets answers the secrets main's file names in its Terraform roots' env for a target, for
+// one the file no longer declares too, and none once main's file drops them.
+func TestDeliveryStoreGrantedSecrets(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	const granted, path = "0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63", "        path: infra/network\n"
+	mainFile := strings.Replace(terraformFile, path, path+"        env:\n          API_TOKEN: {secret: "+granted+"}\n", 1)
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", mainFile))
+	for _, target := range []string{"previews", "a-target-that-is-gone"} {
+		got, err := f.d.GrantedSecrets(ctx, repo, target)
+		if err != nil || len(got) != 1 || got[0].String() != granted {
+			t.Errorf("GrantedSecrets(%s) = %v, %v, want the secret main's file names", target, got, err)
+		}
+	}
+	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-2", terraformFile))
+	if got, err := f.d.GrantedSecrets(ctx, repo, "previews"); err != nil || len(got) != 0 {
+		t.Errorf("GrantedSecrets() once main's file names none = %v, %v, want none", got, err)
+	}
+}
+
 // checkRefused checks that the delivery of branch's push failed as it was queued, and that a member's redelivery of
 // it is claimed with wantProblem and no Terraform roots.
 func (f *deliveryFixture) checkRefused(t *testing.T, branch, wantProblem string) {

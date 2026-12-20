@@ -111,10 +111,13 @@ func checkTerraformPod(t *testing.T, w *world, d deliverer.Delivery, r deliverer
 func TestRootTerraformSecrets(t *testing.T) {
 	label := secrets.Label{ID: stateKeyID, Name: "state-key", Repo: "site"}
 	tests := []struct {
-		name string
-		err  error
-		want string
+		name      string
+		err       error
+		ungranted bool
+		want      string
 	}{
+		{name: "not one the default branch's file names", ungranted: true, want: "failed: root network: a Terraform root of target preview names secret " +
+			stateKeyID.String() + " in its env, which no Terraform root of the default branch's /cobranch.yaml names"},
 		{name: "gone", err: &secrets.RefusedError{Label: label, Missing: true}, want: ", which a Terraform root of target preview names in its env, isn't there"},
 		{name: "not the target's to read", err: &secrets.RefusedError{Label: label}, want: "failed: root network: target preview may not read "},
 		{name: "no secrets key", err: secrets.ErrNoSecretsKey, want: "failed: root network: this installation has no secrets key to open its secrets with"},
@@ -122,7 +125,7 @@ func TestRootTerraformSecrets(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w, d := newWorld(), delivery()
-			d.Terraform, w.secretErr = terraform(), tt.err
+			d.Terraform, w.secretErr, w.ungranted = terraform(), tt.err, tt.ungranted
 			hold(w, d, deliverer.Root{ID: uuid.New(), Name: "network", Terraform: true},
 				deliverer.Root{ID: uuid.New(), Name: "dns", Terraform: true, DependsOn: []string{"network"}})
 			if err := service(w, settings, false).Follow(context.Background()); err != nil {

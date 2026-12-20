@@ -318,7 +318,11 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
   writes the Terraform code they run, while their secrets are read as the environment's principal: without this, a
   branch could name any secret that principal reads, such as its cluster's kubeconfig, and be handed it. A delivery
   whose root names another secret fails as it is queued, saying which, and applies nothing; a branch that needs a new
-  secret gets it once `main`'s file names it ([ENG-487](https://linear.app/arikkfir/issue/ENG-487)).
+  secret gets it once `main`'s file names it. The controller asks again each time it reads a root's secrets, for a
+  drift look and a teardown too, which run the plan the environment kept: a secret `main`'s file drops is handed out
+  no more, and a teardown that needs it fails until the file names it again, so drop a secret only once the
+  environments that use it are gone or delivered without it
+  ([ENG-487](https://linear.app/arikkfir/issue/ENG-487), [pull request 393](https://github.com/arikkfir-org/cobranch/pull/393)).
 - **The apply applies the saved plan,** the one shown: no second plan runs between.
 - **The pod reports a summary, never the plan,** with the delivery's own token, as each root is planned, starts to apply
   and ends (`POST …/deliveries/{number}/terraform-roots`; `GET` lists them for whoever reads the delivery): each
@@ -406,7 +410,7 @@ An environment on main uses workspace `default`; any other uses its branch’s s
 | A failed Terraform apply is retried into worse | It never retries: error until a person presses Sync now |
 | A Kubernetes root that never heals loops for ever | Five retries with backoff, then error |
 | A branch's resources outlive it | Deleting the branch destroys its environment, Terraform roots included; a destroy that fails leaves the environment in error, naming what remains |
-| A branch names a secret its environment's principal reads, and its own Terraform code receives it | A root's `env` gets only the secrets a Terraform root of `main`'s file names; a delivery that names another fails before any pod starts ([above](#terraform-roots)) |
+| A branch names a secret its environment's principal reads, and its own Terraform code receives it | A root's `env` gets only the secrets a Terraform root of `main`'s file names; a delivery that names another fails before any pod starts, a look or a teardown of a kept plan included ([above](#terraform-roots)) |
 | Sensitive values leak through Cobranch | The full plan never leaves the pod; visitors read no reasons or summaries, as today |
 | A provider runs in the controller | Never: the controller only starts pods and records what they upload |
 | Two controllers step one delivery, each starting the same roots | A step keeps its lease while it works and stops once another controller holds the delivery; a root is marked running once, before its pod starts; a root's pod is never removed to start it again |

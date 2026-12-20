@@ -15,6 +15,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/delivery"
 )
 
 // DeliveryStore keeps the deliveries the controller delivers (db/migrations/00029_environments.sql), their tokens,
@@ -119,6 +120,16 @@ func (s *DeliveryStore) RouteOpen(ctx context.Context, orgID, rootID uuid.UUID) 
 		return false, fmt.Errorf("checking that root %s runs: %w", rootID, err)
 	}
 	return open, nil
+}
+
+// GrantedSecrets answers the secrets the default branch's /cobranch.yaml of repository repoID grants the Terraform
+// roots of its target named target (deliverer.Store).
+func (s *DeliveryStore) GrantedSecrets(ctx context.Context, repoID uuid.UUID, target string) ([]uuid.UUID, error) {
+	main, err := mainSettings(ctx, s.db.Of(Repositories, repoID).Queries, repoID)
+	if err != nil {
+		return nil, err
+	}
+	return delivery.GrantedSecrets(main.Delivery, target), nil
 }
 
 // MoveToOwnCluster has an environment that delivers through a cluster secret deliver into the installation's own
