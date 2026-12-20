@@ -47,7 +47,9 @@ type Delivery struct {
 	// Terraform is what its pods run of Terraform: a commit's Terraform roots, each planned and applied in a pod of
 	// its own; for a resync, a look at them; for a teardown, what its pods destroy. Nil without any.
 	Terraform *Terraform
-	// Images are the image roots its pods copy, each in a pod of its own. Nil without any.
+	// Images are the image roots its pods copy, each in a pod of its own; for a resync, a look at the tags its
+	// environment published, each held to the digest recorded for it and copied again where it lacks it. Nil
+	// without any.
 	Images *Images
 	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
 	// a commit that a push would have failed as it queued it. Empty otherwise.
@@ -76,18 +78,20 @@ type Working struct {
 	StartedAt         time.Time
 	// Rendered is whether its render pod uploaded its render.
 	Rendered bool
-	// Terraform is whether its pod runs Terraform roots, which may take longer than a render, and Namespace its
-	// environment's, empty for one that renders nothing.
+	// Terraform is whether its pod runs Terraform roots, which may take longer than a render, Images whether its
+	// pods copy images, and Namespace its environment's, empty for one that renders nothing.
 	Terraform bool
+	Images    bool
 	Namespace string
 	// RootsPlanned is whether its claim planned its roots, each of which runs in a pod of its own. One a controller
 	// of an older version claimed has one pod for all of them.
 	RootsPlanned bool
 }
 
-// looks reports whether w is a look at an environment's Terraform roots: a resync whose pod plans them, and applies
-// what drifted, where any other resync applies the environment's last render again without a pod.
-func (w Working) looks() bool { return w.Kind == code.Resync && w.Terraform }
+// looks reports whether w is a look at an environment's Terraform roots or at the images it published: a resync
+// whose pods plan the first and hold the second to their digests, where any other resync applies the environment's
+// last render again without a pod.
+func (w Working) looks() bool { return w.Kind == code.Resync && (w.Terraform || w.Images) }
 
 // Object is an object an environment holds, as its inventory records it, with its health as last read: how much of it
 // is ready, as 2/2 (empty for a kind that counts none), and when its cluster created it (nil until a read finds it).
@@ -132,11 +136,12 @@ type Apply struct {
 	Inventory []Object
 	Releases  []Release
 	// DryRun is whether the delivery is dry: its render is compared with the cluster and nothing is applied.
-	// PlannedTerraformRoots then names its Terraform roots whose plans hold changes, and ReleaseChanges says what
-	// its Helm roots' dry runs would change.
+	// PlannedTerraformRoots then names its Terraform roots whose plans hold changes, ReleaseChanges says what
+	// its Helm roots' dry runs would change, and ImageChanges which tags its image roots would copy to.
 	DryRun                bool
 	PlannedTerraformRoots []string
 	ReleaseChanges        []string
+	ImageChanges          []string
 }
 
 // environment is the environment a applies to.
@@ -172,10 +177,11 @@ type Outcome struct {
 	State     code.DeliveryState
 	Reason    string
 	Report    code.AnnotationInput
-	// TerraformDrifted and KubernetesDrifted are what a dry delivery found: whether a Terraform root's plan holds
-	// changes, and whether the cluster differs from the render.
+	// TerraformDrifted, KubernetesDrifted and ImagesDrifted are what a dry delivery found: whether a Terraform
+	// root's plan holds changes, whether the cluster differs from the render, and whether a tag lacks its image.
 	TerraformDrifted  bool
 	KubernetesDrifted bool
+	ImagesDrifted     bool
 }
 
 // Environment is a live environment: where it is, and whose.
@@ -281,7 +287,7 @@ type Standing struct {
 type Store interface {
 	// Claim claims the queued delivery that waited longest, that no controller holds and whose environment isn't
 	// applying or deleting another, until leaseUntil, or answers false when none waits. It plans the roots of a
-	// delivery of a commit, and of a look at Terraform roots, and keeps them.
+	// delivery of a commit, and of a look at Terraform roots or published images, and keeps them.
 	Claim(ctx context.Context, leaseUntil time.Time) (Delivery, bool, error)
 	// MoveToOwnCluster has an environment that delivers through a cluster secret deliver into this installation's own
 	// cluster from now on, in the namespace it has, and forgets the secret. It answers why it can't, moving nothing,

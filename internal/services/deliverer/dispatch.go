@@ -31,7 +31,7 @@ const (
 )
 
 // Dispatch claims the queued delivery that waited longest and starts it, and reports whether one waited: a commit's
-// roots, a resync's apply, or the roots of one that looks at Terraform roots, or a teardown's deleting. A delivery that can't render fails, naming why; one that
+// roots, a resync's apply, or the roots of one that looks at Terraform roots or published images, or a teardown's deleting. A delivery that can't render fails, naming why; one that
 // fails on the way is taken again once its claim lapses.
 func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.Dispatch")
@@ -55,7 +55,7 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 		return true, s.fail(ctx, d.ID, d.Problem)
 	case d.Awaits != "":
 		return true, nil
-	case d.Kind == code.Resync && d.Terraform == nil:
+	case d.Kind == code.Resync && d.Terraform == nil && d.Images == nil:
 		_, err := s.apply(ctx, Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind, State: code.DeliveryQueued})
 		return true, err
 	case d.Kind == code.Teardown:
@@ -88,7 +88,7 @@ func (s *Service) leaveCluster(ctx context.Context, d *Delivery) error {
 	return nil
 }
 
-// start starts a claimed delivery of a commit, or a look at an environment's Terraform roots: it makes the
+// start starts a claimed delivery of a commit, or a look at an environment's Terraform roots or images: it makes the
 // organization's job namespace ready and marks the delivery rendering. Follow then starts each of its roots' pods, as
 // the roots it depends on succeed.
 func (s *Service) start(ctx context.Context, d Delivery) error {
@@ -108,7 +108,7 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 }
 
 // rootPod makes the pod of one of d's roots, with a token of its own: a Terraform root's, which plans and applies
-// it, or only plans it for a look; an image root's, which copies its image, or only looks for a dry delivery; a Helm
+// it, or only plans it for a look; an image root's, which copies its image where a tag lacks it, or only looks for a dry delivery; a Helm
 // root's, which installs, upgrades or uninstalls its release through the
 // cluster route; or a Kubernetes root's, which renders it for what the environment's cluster serves by now and
 // uploads the render as that root's. It answers why it can't when the root should fail for it.

@@ -40,8 +40,8 @@ type plannedRoot struct {
 
 // Claim claims the queued delivery that waited longest, that no controller holds and whose environment isn't applying
 // or deleting another, until leaseUntil, and plans its roots: those of a delivery of a commit, from the commit's
-// /cobranch.yaml and what the default branch's has its target deliver, and those of a look at Terraform roots
-// (deliverer.Store).
+// /cobranch.yaml and what the default branch's has its target deliver, and those of a look at Terraform roots or
+// published images (deliverer.Store).
 func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (deliverer.Delivery, bool, error) {
 	var d deliverer.Delivery
 	claimed := false
@@ -67,11 +67,10 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 			if roots, err = planCommit(ctx, q, &d); err != nil || d.Problem != "" {
 				return err
 			}
-		case d.Kind == code.Resync && row.Terraform != nil:
-			if d.Terraform, err = terraformOf(row.Terraform); err != nil {
-				return fmt.Errorf("reading delivery %s's Terraform roots: %w", row.ID, err)
+		case d.Kind == code.Resync && looks(row):
+			if roots, err = planLook(row, &d); err != nil {
+				return err
 			}
-			roots = lookRoots(d.Terraform)
 		default:
 			d.Terraform, err = terraformOf(row.Terraform)
 			return wrapIf(err, "reading delivery "+row.ID.String()+"'s Terraform roots")
@@ -404,17 +403,84 @@ func imagesOf(encoded []byte) (*deliverer.Images, error) {
 	return &images, nil
 }
 
-// lookRoots plans the roots of a look at t's Terraform roots: each depends on those of them it names, and on no
-// root of another kind, which a look doesn't run.
-func lookRoots(t *deliverer.Terraform) []plannedRoot {
-	roots := make([]plannedRoot, 0, len(t.Roots))
-	for _, r := range t.Roots {
-		dependsOn := slices.DeleteFunc(slices.Clone(r.DependsOn), func(name string) bool {
-			return !slices.ContainsFunc(t.Roots, func(other delivery.TerraformRoot) bool { return other.Name == name })
-		})
-		roots = append(roots, plannedRoot{name: r.Name, terraform: true, dependsOn: dependsOn})
+// looks reports whether the resync claimed as row is a look, at Terraform roots or at published images, where any
+// other applies a render again.
+func looks(row queries.ClaimDeliveryRow) bool { return row.Terraform != nil || row.Images != nil }
+
+// planLook reads what the look d, claimed as row, looks at, its Terraform roots and its image roots, into d, and
+// plans its roots.
+func planLook(row queries.ClaimDeliveryRow, d *deliverer.Delivery) ([]plannedRoot, error) {
+	var err error
+	if d.Terraform, err = terraformOf(row.Terraform); err != nil {
+		return nil, fmt.Errorf("reading delivery %s's Terraform roots: %w", row.ID, err)
 	}
-	return roots
+	if d.Images, err = imagesOf(row.Images); err != nil {
+		return nil, fmt.Errorf("reading delivery %s's image roots: %w", row.ID, err)
+	}
+	return lookRoots(d.Terraform, d.Images), nil
+}
+
+// lookRoots plans the roots of a look at t's Terraform roots and at images' image roots, either nil for a look
+// without them: each depends on those of the look's roots it names, and on no other root, which a look doesn't run.
+func lookRoots(t *deliverer.Terraform, images *deliverer.Images) []plannedRoot {
+	var roots []plannedRoot
+	if t != nil {
+		for _, r := range t.Roots {
+			roots = append(roots, plannedRoot{name: r.Name, terraform: true, dependsOn: slices.Clone(r.DependsOn)})
+		}
+	}
+	if images != nil {
+		for _, r := range images.Roots {
+			roots = append(roots, plannedRoot{name: r.Name, image: true, dependsOn: slices.Clone(r.DependsOn)})
+		}
+	}
+	names := make([]string, 0, len(roots))
+	for _, r := range roots {
+		names = append(names, r.name)
+	}
+	for i := range roots {
+		roots[i].dependsOn = slices.DeleteFunc(roots[i].dependsOn, func(name string) bool { return !slices.Contains(names, name) })
+	}
+	return inDependencyOrder(roots)
+}
+
+// lookImages is what a look at environment env's published images copies, encoded as a delivery keeps it: the image
+// roots the delivery of a commit that last published them planned, each held to the digest that delivery's pods
+// recorded for it. Nil when the environment holds none, or that delivery recorded no digest.
+func lookImages(ctx context.Context, q *queries.Queries, env queries.Environment) ([]byte, error) {
+	if env.ImagesDeliveryID == nil {
+		return nil, nil
+	}
+	encoded, err := q.EnvironmentImages(ctx, *env.ImagesDeliveryID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading environment %s's image roots: %w", env.ID, err)
+	}
+	images, err := imagesOf(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("reading environment %s's image roots: %w", env.ID, err)
+	}
+	rows, err := q.RecordedImageDigests(ctx, *env.ImagesDeliveryID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the digests environment %s's images were published at: %w", env.ID, err)
+	}
+	digests := make(map[string]string, len(rows))
+	for _, r := range rows {
+		digests[r.Name] = r.SourceDigest
+	}
+	recorded := deliverer.Images{Commit: images.Commit}
+	for _, root := range images.Roots {
+		if digest, ok := digests[root.Name]; ok {
+			recorded.Roots = append(recorded.Roots, delivery.Recorded(root, digest))
+		}
+	}
+	if len(recorded.Roots) == 0 {
+		return nil, nil
+	}
+	encoded, err = json.Marshal(recorded)
+	return encoded, wrapIf(err, "writing environment "+env.ID.String()+"'s image roots")
 }
 
 // keepRoots records the roots a claim planned for d, in order, in place of those an earlier claim of it planned.

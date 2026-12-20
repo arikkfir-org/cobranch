@@ -40,15 +40,16 @@ type Copier struct {
 	Stdout io.Writer
 }
 
-// Do does run: it reads the source's digest, then for each destination finds what it holds and, unless run only
-// looks, copies the source there when it holds another digest or none. It reports the root as it starts copying and
-// as it ends, failed with what it had done when it fails.
+// Do does run: it reads the source's digest, or takes the one a delivery recorded, then for each destination finds
+// what it holds and, unless run only looks, copies the source there when it holds another digest or none. A run
+// with a recorded digest reaches the source only to copy, so a look at tags that still hold their image needs no
+// source. It reports the root as it starts copying and as it ends, failed with what it had done when it fails.
 func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 	ctx, span := tracer.Start(ctx, "images.Copier.Do")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.image.root", run.Name), attribute.String("cobranch.image.action", string(run.Action)),
 		attribute.String("cobranch.image.source", run.Source))
-	report := code.ImageRootReport{Name: run.Name, State: code.ImageCopying, Source: run.Source}
+	report := code.ImageRootReport{Name: run.Name, State: code.ImageCopying, Source: run.Source, SourceDigest: run.Digest}
 	defer func() {
 		if err == nil {
 			return
@@ -62,18 +63,14 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 	if run, err = c.signedIn(ctx, run); err != nil {
 		return err
 	}
-	source, sourceRef, err := c.Open(run.Source, run.SourceCredentials)
-	if err != nil {
-		return fmt.Errorf("opening source %s: %w", run.Source, err)
+	from := &source{open: c.Open, run: run}
+	if run.Digest == "" {
+		_, found, err := from.read(ctx)
+		if err != nil {
+			return err
+		}
+		report.SourceDigest = found.Digest.String()
 	}
-	found, err := source.Resolve(ctx, sourceRef)
-	switch {
-	case errors.Is(err, errdef.ErrNotFound):
-		return fmt.Errorf("source %s isn't there: its registry holds no such image", run.Source)
-	case err != nil:
-		return fmt.Errorf("reading source %s: %w", run.Source, err)
-	}
-	report.SourceDigest = found.Digest.String()
 	if err := c.say("Source %s is %s.\n", run.Source, report.SourceDigest); err != nil {
 		return err
 	}
@@ -83,7 +80,7 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 		}
 	}
 	for _, reference := range run.Destinations {
-		destination, err := c.deliver(ctx, run, source, reference, found)
+		destination, err := c.deliver(ctx, run, from, reference, report.SourceDigest)
 		if err != nil {
 			return err
 		}
@@ -118,12 +115,40 @@ func (c Copier) signedIn(ctx context.Context, run delivery.ImageRun) (delivery.I
 	return run, nil
 }
 
-// deliver brings one destination of run, reference, to hold the source, which its registry resolved to found, and
-// answers what it did there: nothing where the destination holds that digest, and nothing but a look when run only
-// looks. It copies what found names and then tags it, never resolving the source's tag again: a tag that moved since
-// would give destinations different images.
-func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, source oras.ReadOnlyTarget, reference string, found ocispec.Descriptor) (code.ImageDestination, error) {
-	sourceDigest := found.Digest.String()
+// source is a run's source, read from its registry once, when something first needs it.
+type source struct {
+	open   Opener
+	run    delivery.ImageRun
+	target oras.ReadOnlyTarget
+	found  ocispec.Descriptor
+}
+
+// read opens the source's repository and resolves the source there, the first time, and answers both. A source a
+// delivery recorded a digest for is named by that digest, so its registry answers that image or none.
+func (s *source) read(ctx context.Context) (oras.ReadOnlyTarget, ocispec.Descriptor, error) {
+	if s.target != nil {
+		return s.target, s.found, nil
+	}
+	target, reference, err := s.open(s.run.Source, s.run.SourceCredentials)
+	if err != nil {
+		return nil, ocispec.Descriptor{}, fmt.Errorf("opening source %s: %w", s.run.Source, err)
+	}
+	found, err := target.Resolve(ctx, reference)
+	switch {
+	case errors.Is(err, errdef.ErrNotFound):
+		return nil, ocispec.Descriptor{}, fmt.Errorf("source %s isn't there: its registry holds no such image", s.run.Source)
+	case err != nil:
+		return nil, ocispec.Descriptor{}, fmt.Errorf("reading source %s: %w", s.run.Source, err)
+	}
+	s.target, s.found = target, found
+	return target, found, nil
+}
+
+// deliver brings one destination of run, reference, to hold the image sourceDigest names, and answers what it did
+// there: nothing where the destination holds that digest, and nothing but a look when run only looks. It copies what
+// the source's registry resolved once and then tags it, never resolving the source's tag again: a tag that moved
+// since would give destinations different images.
+func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, from *source, reference, sourceDigest string) (code.ImageDestination, error) {
 	d := code.ImageDestination{Reference: reference}
 	target, tag, err := c.Open(reference, run.DestinationCredentials)
 	if err != nil {
@@ -147,13 +172,17 @@ func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, source oras.
 		}
 		return d, c.say("%s holds %s: a delivery would copy the source over it.\n", reference, d.Digest)
 	}
+	source, found, err := from.read(ctx)
+	if err != nil {
+		return d, err
+	}
 	if err := oras.CopyGraph(ctx, source, target, found, oras.DefaultCopyGraphOptions); err != nil {
 		return d, fmt.Errorf("copying %s to %s: %w", run.Source, reference, err)
 	}
 	if err := target.Tag(ctx, found, tag); err != nil {
 		return d, fmt.Errorf("tagging %s: %w", reference, err)
 	}
-	d.Digest, d.State = sourceDigest, code.ImageCopied
+	d.Replaced, d.Digest, d.State = d.Digest, sourceDigest, code.ImageCopied
 	return d, c.say("Copied %s to %s.\n", run.Source, reference)
 }
 

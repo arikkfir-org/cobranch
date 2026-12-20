@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -53,11 +54,13 @@ type TokenExchange struct {
 // that takes pushes from anyone; and Sources, the credentials that sign in to the registries its roots copy from, by
 // each registry's host, with its port if it has one. A source on a host Sources doesn't name is read as anyone. They
 // count at the default branch's tip only, as the target that holds them does, so a branch can neither publish to
-// another environment's registry nor send a registry's credentials to a host of its choosing.
+// another environment's registry nor send a registry's credentials to a host of its choosing. DriftInterval is how
+// often the tags they published are looked at again; zero leaves it to the installation.
 type ImageOptions struct {
-	Registry    string                         `json:"registry"`
-	Credentials *RegistryCredentials           `json:"credentials,omitempty"`
-	Sources     map[string]RegistryCredentials `json:"sources,omitempty"`
+	Registry      string                         `json:"registry"`
+	Credentials   *RegistryCredentials           `json:"credentials,omitempty"`
+	Sources       map[string]RegistryCredentials `json:"sources,omitempty"`
+	DriftInterval time.Duration                  `json:"driftInterval,omitempty"`
 }
 
 // MaxImageTags is the most tags an image root publishes.
@@ -69,18 +72,22 @@ var imageRegistry = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[
 // imageHost is a registry's host, with its port if it has one, lower-case.
 var imageHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
 
-// imageSettings reads the registry, its credentials and the sources' credentials node, an image key's mapping, sets,
-// over defaults: a source's host it names replaces defaults' of that host, and the others stay.
+// imageSettings reads the registry, its credentials, the sources' credentials and the drift interval node, an image
+// key's mapping, sets, over defaults: a source's host it names replaces defaults' of that host, and the others stay.
 func imageSettings(node *yaml.Node, defaults ImageOptions) (ImageOptions, error) {
 	o := defaults
-	if err := onlyKeys(node, "image", "registry", "credentials", "sources"); err != nil {
+	var err error
+	if err := onlyKeys(node, "image", "registry", "credentials", "sources", "driftInterval"); err != nil {
 		return o, err
 	}
-	sources, err := imageSources(valueOf(node, "sources"), defaults.Sources)
-	if err != nil {
+	if n := valueOf(node, "driftInterval"); n != nil && !isNull(n) {
+		if o.DriftInterval, err = driftInterval(n); err != nil {
+			return o, err
+		}
+	}
+	if o.Sources, err = imageSources(valueOf(node, "sources"), defaults.Sources); err != nil {
 		return o, err
 	}
-	o.Sources = sources
 	if n := valueOf(node, "registry"); n != nil && !isNull(n) {
 		if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || !imageRegistry.MatchString(n.Value) {
 			return o, &SettingsError{Line: n.Line, Message: "registry must be a registry's host, with its port and a path if it has them, such as registry.example.com/acme"}

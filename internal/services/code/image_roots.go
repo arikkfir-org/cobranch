@@ -47,11 +47,13 @@ const (
 var imageDestinationStates = []ImageDestinationState{ImageCopied, ImagePresent, ImageMissing, ImageDiffers}
 
 // ImageDestination is one destination of an image root, as its pod reported it: its reference, the digest it holds
-// now, empty for one that holds no image, and what the pod did or found there.
+// now, empty for one that holds no image, and what the pod did or found there. Replaced is the digest a copy found
+// there and wrote over, empty when it found no image or copied nothing: what a tag that drifted held.
 type ImageDestination struct {
 	Reference string                `json:"reference"`
 	Digest    string                `json:"digest"`
 	State     ImageDestinationState `json:"state"`
+	Replaced  string                `json:"replaced,omitempty"`
 }
 
 // ImageRootReport is what a delivery's pod reports of one of its image roots: where it stands, the source it copies,
@@ -154,7 +156,8 @@ func checkImageReport(r ImageRootReport) error {
 		return &orgs.ValidationError{Field: "destinations", Code: "destinations.invalid", Message: fmt.Sprintf("A report names at most %d destinations.", MaxImageTags)}
 	}
 	for _, d := range r.Destinations {
-		if d.Reference == "" || len(d.Reference) > maxImageReferenceLength || !digest(d.Digest) || !slices.Contains(imageDestinationStates, d.State) {
+		if d.Reference == "" || len(d.Reference) > maxImageReferenceLength || !digest(d.Digest) || !digest(d.Replaced) ||
+			!slices.Contains(imageDestinationStates, d.State) {
 			return &orgs.ValidationError{Field: "destinations", Code: "destinations.invalid",
 				Message: "A destination has a reference of at most 512 bytes, a digest or none, and a state: copied, present, missing or differs."}
 		}

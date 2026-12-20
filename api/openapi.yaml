@@ -14815,6 +14815,9 @@ components:
           type: string
           description: What the pod did or found there. copied, it copied the source there; present, the source's digest was there already; missing, a dry delivery found no image; differs, a dry delivery found another digest.
           enum: [copied, present, missing, differs]
+        replaced:
+          type: string
+          description: The digest a copy found there and wrote over, sha256 and 64 hexadecimal digits; left out when it found no image, or copied nothing.
     DeliveryImageRootInput:
       type: object
       description: What a delivery's pod reports of one of its image roots.

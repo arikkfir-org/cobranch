@@ -22,6 +22,7 @@ const imageFile = `delivery:
   options:
     image:
       registry: dev.example.com/acme
+      driftInterval: 1h
   roots:
     image:
       worker:

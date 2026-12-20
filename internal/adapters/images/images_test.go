@@ -30,9 +30,12 @@ type registries struct {
 	logins       map[string]*delivery.RegistryLogin
 }
 
-// open is the images.Opener over r: a reference's repository is everything before its tag.
+// open is the images.Opener over r: a reference's repository is everything before its tag, or its digest.
 func (r *registries) open(reference string, login *delivery.RegistryLogin) (oras.Target, string, error) {
-	name, tag, ok := strings.Cut(reference, ":")
+	name, tag, ok := strings.Cut(reference, "@")
+	if !ok {
+		name, tag, ok = strings.Cut(reference, ":")
+	}
 	if !ok {
 		return nil, "", errors.New("no tag")
 	}
@@ -69,6 +72,10 @@ func (r *registries) push(t *testing.T, name, tag, content string) string {
 	if _, err := oras.Copy(ctx, built, tag, store, tag, oras.DefaultCopyOptions); err != nil {
 		t.Fatal(err)
 	}
+	// A registry answers an image by its digest too, which a store in memory does only for a tag.
+	if err := store.Tag(ctx, manifest, manifest.Digest.String()); err != nil {
+		t.Fatal(err)
+	}
 	return manifest.Digest.String()
 }
 
@@ -77,23 +84,28 @@ const (
 	prod   = "prod.example.com/api"
 )
 
+// copyCase is a run of the copier against registries stocked one way, and what it must report and leave.
+type copyCase struct {
+	name   string
+	action delivery.ImageAction
+	// held is what each of prod's tags holds before: "same" for the source's image, "other" for another, none
+	// without the tag.
+	held     map[string]string
+	noSource bool
+	// recorded is whether the run names the digest a delivery recorded, and its source by it.
+	recorded   bool
+	wantStates []code.ImageRootState
+	wantTags   []code.ImageDestinationState
+	// wantHeld is whether each tag holds the source's image after.
+	wantHeld []bool
+	wantErr  string
+}
+
 // TestCopierDo copies a root's source to each destination that lacks it, leaves one that holds it, only looks for a
-// dry delivery, and reports the root as it starts and ends, failed when its source isn't there.
+// dry delivery, and reports the root as it starts and ends, failed when its source isn't there. With the digest a
+// delivery recorded, it holds each destination to that digest and reaches the source only to copy.
 func TestCopierDo(t *testing.T) {
-	destinations := []string{prod + ":1", prod + ":latest"}
-	tests := []struct {
-		name   string
-		action delivery.ImageAction
-		// held is what each of prod's tags holds before: "same" for the source's image, "other" for another, none
-		// without the tag.
-		held       map[string]string
-		noSource   bool
-		wantStates []code.ImageRootState
-		wantTags   []code.ImageDestinationState
-		// wantHeld is whether each tag holds the source's image after.
-		wantHeld []bool
-		wantErr  string
-	}{
+	tests := []copyCase{
 		{name: "copies to a registry that holds nothing", action: delivery.ImagePublish,
 			wantStates: []code.ImageRootState{code.ImageCopying, code.ImagePublished},
 			wantTags:   []code.ImageDestinationState{code.ImageCopied, code.ImageCopied}, wantHeld: []bool{true, true}},
@@ -113,34 +125,66 @@ func TestCopierDo(t *testing.T) {
 		{name: "a source that isn't there", action: delivery.ImagePublish, noSource: true,
 			wantStates: []code.ImageRootState{code.ImageFailed}, wantHeld: []bool{false, false},
 			wantErr: "source ci.example.com/api:3b7d0c4 isn't there"},
+		{name: "recorded tags that are in place need no source", action: delivery.ImagePublish, recorded: true, noSource: true,
+			held:       map[string]string{"1": "same", "latest": "same"},
+			wantStates: []code.ImageRootState{code.ImageCopying, code.ImageUnchanged},
+			wantTags:   []code.ImageDestinationState{code.ImagePresent, code.ImagePresent}, wantHeld: []bool{true, true}},
+		{name: "a recorded image is copied again over a tag that moved, and to one that is gone", action: delivery.ImagePublish, recorded: true,
+			held:       map[string]string{"latest": "other"},
+			wantStates: []code.ImageRootState{code.ImageCopying, code.ImagePublished},
+			wantTags:   []code.ImageDestinationState{code.ImageCopied, code.ImageCopied}, wantHeld: []bool{true, true}},
+		{name: "a recorded image whose source is gone can't be copied again", action: delivery.ImagePublish, recorded: true, noSource: true,
+			held:       map[string]string{"1": "same"},
+			wantStates: []code.ImageRootState{code.ImageCopying, code.ImageFailed},
+			wantTags:   []code.ImageDestinationState{code.ImagePresent}, wantHeld: []bool{true, false},
+			wantErr: "isn't there"},
+		{name: "a dry look at recorded tags copies nothing and needs no source", action: delivery.ImageLook, recorded: true, noSource: true,
+			held:       map[string]string{"latest": "other"},
+			wantStates: []code.ImageRootState{code.ImagePending},
+			wantTags:   []code.ImageDestinationState{code.ImageMissing, code.ImageDiffers}, wantHeld: []bool{false, false}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			r, digest := stocked(t, tt.noSource, tt.held)
-			var reports []code.ImageRootReport
-			var log bytes.Buffer
-			copier := images.Copier{Open: r.open, Stdout: &log, Report: func(_ context.Context, report code.ImageRootReport) error {
-				reports = append(reports, report)
-				return nil
-			}}
-			in, out := &delivery.RegistryLogin{Username: "ci", Password: "a"}, &delivery.RegistryLogin{Username: "robot", Password: "b"}
-			err := copier.Do(context.Background(), delivery.ImageRun{Action: tt.action, Name: "api", Source: source + ":3b7d0c4",
-				Destinations: destinations, SourceCredentials: in, DestinationCredentials: out})
-			if (tt.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
-				t.Fatalf("Do() = %v, want error %q", err, tt.wantErr)
-			}
-			checkReports(t, reports, tt.wantStates, tt.wantTags, digest)
-			checkHeld(t, r, digest, tt.wantHeld)
-			if err != nil {
-				return
-			}
-			if r.logins[source] != in || r.logins[prod] != out {
-				t.Errorf("signed in as %+v and %+v, want each side's own credentials", r.logins[source], r.logins[prod])
-			}
-			if !strings.Contains(log.String(), "Source "+source+":3b7d0c4 is "+digest) {
-				t.Errorf("log = %q, want it to name the source's digest", log.String())
-			}
-		})
+		t.Run(tt.name, tt.run)
+	}
+}
+
+// run does the case's run against registries stocked as it says, and checks what the copier reported, copied and
+// reached.
+func (tt copyCase) run(t *testing.T) {
+	destinations := []string{prod + ":1", prod + ":latest"}
+	r, digest := stocked(t, tt.noSource, tt.held)
+	run := delivery.ImageRun{Action: tt.action, Name: "api", Source: source + ":3b7d0c4", Destinations: destinations}
+	if tt.recorded {
+		// The image's digest is its content's, whichever registry holds it.
+		digest = r.push(t, "elsewhere.example.com/api", "1", "the image")
+		run.Source, run.Digest = source+"@"+digest, digest
+	}
+	var reports []code.ImageRootReport
+	var log bytes.Buffer
+	copier := images.Copier{Open: r.open, Stdout: &log, Report: func(_ context.Context, report code.ImageRootReport) error {
+		reports = append(reports, report)
+		return nil
+	}}
+	in, out := &delivery.RegistryLogin{Username: "ci", Password: "a"}, &delivery.RegistryLogin{Username: "robot", Password: "b"}
+	run.SourceCredentials, run.DestinationCredentials = in, out
+	err := copier.Do(context.Background(), run)
+	if (tt.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+		t.Fatalf("Do() = %v, want error %q", err, tt.wantErr)
+	}
+	checkReports(t, reports, tt.wantStates, tt.wantTags, run.Source, digest)
+	checkHeld(t, r, digest, tt.wantHeld)
+	checkReplaced(t, r, reports[len(reports)-1], tt.held)
+	if err != nil {
+		return
+	}
+	if reached := r.logins[source] != nil; reached != !tt.noSource {
+		t.Errorf("reached the source: %t, want %t: a run with a recorded digest reaches it only to copy", reached, !tt.noSource)
+	}
+	if (!tt.noSource && r.logins[source] != in) || r.logins[prod] != out {
+		t.Errorf("signed in as %+v and %+v, want each side's own credentials", r.logins[source], r.logins[prod])
+	}
+	if !strings.Contains(log.String(), "Source "+run.Source+" is "+digest) {
+		t.Errorf("log = %q, want it to name the source's digest", log.String())
 	}
 }
 
@@ -171,14 +215,30 @@ func checkHeld(t *testing.T, r *registries, digest string, wantHeld []bool) {
 	}
 }
 
+// checkReplaced checks that each destination of report a copy wrote over says what it held, another image's digest
+// where held says its tag held another, and that no other destination says any.
+func checkReplaced(t *testing.T, r *registries, report code.ImageRootReport, held map[string]string) {
+	t.Helper()
+	other := r.push(t, "elsewhere.example.com/other", "1", "another image")
+	for _, d := range report.Destinations {
+		want := ""
+		if d.State == code.ImageCopied && held[strings.TrimPrefix(d.Reference, prod+":")] == "other" {
+			want = other
+		}
+		if d.Replaced != want {
+			t.Errorf("destination %+v replaced %q, want %q", d, d.Replaced, want)
+		}
+	}
+}
+
 // checkReports checks that reports are the root's in wantStates, the last with wantTags for its destinations, each
-// naming the source's digest.
-func checkReports(t *testing.T, reports []code.ImageRootReport, wantStates []code.ImageRootState, wantTags []code.ImageDestinationState, digest string) {
+// naming its source, wantSource, and the source's digest.
+func checkReports(t *testing.T, reports []code.ImageRootReport, wantStates []code.ImageRootState, wantTags []code.ImageDestinationState, wantSource, digest string) {
 	t.Helper()
 	var states []code.ImageRootState
 	for _, report := range reports {
 		states = append(states, report.State)
-		if report.Name != "api" || report.Source != source+":3b7d0c4" || report.SourceDigest != digest {
+		if report.Name != "api" || report.Source != wantSource || report.SourceDigest != digest {
 			t.Errorf("report = %+v, want root api's, of its source at %s", report, digest)
 		}
 	}

@@ -259,7 +259,7 @@ delivery apply.
   or in sync when nothing would change. Nothing is queued to apply the difference.
 - **The timers still look,** in sync and in drift alike. Drift a look finds queues one more dry delivery, which lists
   it, as the environment leaves sync; while it stays in drift, later looks queue nothing. Once a look at its Terraform
-  roots plans no changes and its cluster matches its render, the environment is in sync again.
+  roots plans no changes, a look at its images finds every tag in place and its cluster matches its render, the environment is in sync again.
 - **A teardown destroys nothing,** since the environment applied nothing: deleting its branch removes the environment
   and leaves its target as it was.
 - **The Console says a delivery was dry.** A dry environment reads Dry run beside its state, and a dry delivery reads
@@ -323,6 +323,9 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 - **Observing is a delivery that only plans,** every `options.terraform.driftInterval`: a root whose plan holds changes
   puts the environment in drift, and the delivery the schedule queues next, listed as found drift, plans again and
   applies. A look applies nothing.
+- **The same look holds an environment's published images to their digests,** every `options.image.driftInterval`, and
+  copies again where a tag lacks its image ([image delivery](image-delivery.md#drift)): an image root's look repairs in
+  the pod that looks, where a Terraform root's waits for the delivery that follows.
 - **A delivery whose pod runs Terraform roots is never cancelled:** a newer push queues its own delivery, which waits
   until the running one ends, since stopping a pod could stop an apply midway.
 - **An environment of Terraform roots alone** needs no namespace and no cluster.

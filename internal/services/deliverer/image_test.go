@@ -30,22 +30,33 @@ func images() *deliverer.Images {
 		{Name: "worker", Source: "ci.example.com/acme/worker:aaaaaaa", Destinations: []string{"prod.example.com/acme/worker:aaaaaaa"}}}}
 }
 
+// recordedDigest is the digest a delivery recorded for root api's source.
+var recordedDigest = "sha256:" + strings.Repeat("c", 64)
+
 // TestRootImage starts an image root in a pod of its own, which copies its image for a delivery of a commit and only
 // looks for a dry delivery, signed in with its credentials, their secrets read and masked,
-// reporting to the delivery's own URL; the root after it waits.
+// reporting to the delivery's own URL; the root after it waits. A look at what a delivery published does the same
+// with the digest that delivery recorded, where a resync without image roots would apply a render.
 func TestRootImage(t *testing.T) {
 	tests := []struct {
 		name       string
+		kind       code.DeliveryKind
 		dry        bool
 		wantAction plans.ImageAction
+		wantDigest string
 	}{
-		{name: "a delivery of a commit copies", wantAction: plans.ImagePublish},
-		{name: "a dry delivery of a commit only looks", dry: true, wantAction: plans.ImageLook},
+		{name: "a delivery of a commit copies", kind: code.DeliverCommit, wantAction: plans.ImagePublish},
+		{name: "a dry delivery of a commit only looks", kind: code.DeliverCommit, dry: true, wantAction: plans.ImageLook},
+		{name: "a look copies where a tag lacks the recorded digest", kind: code.Resync, wantAction: plans.ImagePublish, wantDigest: recordedDigest},
+		{name: "a dry look only looks", kind: code.Resync, dry: true, wantAction: plans.ImageLook, wantDigest: recordedDigest},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w, d := newWorld(), delivery()
-			d.Images, d.DryRun = images(), tt.dry
+			d.Images, d.DryRun, d.Kind = images(), tt.dry, tt.kind
+			if tt.wantDigest != "" {
+				d.Images.Roots[0] = plans.Recorded(d.Images.Roots[0], tt.wantDigest)
+			}
 			w.kubeconfigs[registryPasswordID] = []byte("s3cret")
 			api := deliverer.Root{ID: uuid.New(), Name: "api", Image: true}
 			hold(w, d, api, deliverer.Root{ID: uuid.New(), Name: "worker", Image: true, DependsOn: []string{"api"}})
@@ -56,7 +67,7 @@ func TestRootImage(t *testing.T) {
 			if len(w.started) != 1 {
 				t.Fatalf("started %+v, want root api's pod alone; events %q", w.started, w.events)
 			}
-			checkImagePod(t, w.started[0], api.ID, tt.wantAction)
+			checkImagePod(t, w.started[0], api.ID, tt.wantAction, tt.wantDigest)
 			if expires := w.tokens[d.ID]; !expires.Equal(now.Add(45 * time.Minute)) {
 				t.Errorf("token expires %s, want it to outlive the pod's 30m", expires)
 			}
@@ -65,8 +76,9 @@ func TestRootImage(t *testing.T) {
 }
 
 // checkImagePod checks that pod r does wantAction with root api alone under key rootID: signed in to each side, its
-// passwords and its token masked, without a checkout, reporting to the delivery, within the images' timeout.
-func checkImagePod(t *testing.T, r deliverer.Render, rootID uuid.UUID, wantAction plans.ImageAction) {
+// passwords and its token masked, without a checkout, reporting to the delivery, within the images' timeout. With
+// wantDigest, a recorded digest, its run names it and its source by it.
+func checkImagePod(t *testing.T, r deliverer.Render, rootID uuid.UUID, wantAction plans.ImageAction, wantDigest string) {
 	t.Helper()
 	var run plans.ImageRun
 	if err := json.Unmarshal([]byte(r.Env["COBRANCH_IMAGE"]), &run); err != nil {
@@ -76,6 +88,9 @@ func checkImagePod(t *testing.T, r deliverer.Render, rootID uuid.UUID, wantActio
 		Destinations:           []string{"prod.example.com/acme/api:aaaaaaa", "prod.example.com/acme/api:latest"},
 		SourceCredentials:      &plans.RegistryLogin{Username: "ci", Password: "ci-pass"},
 		DestinationCredentials: &plans.RegistryLogin{Username: "robot", Password: "s3cret"}}
+	if wantDigest != "" {
+		want.Source, want.Digest = "ci.example.com/acme/api@"+wantDigest, wantDigest
+	}
 	if !reflect.DeepEqual(run, want) {
 		t.Errorf("run = %+v, want %+v", run, want)
 	}
@@ -122,6 +137,80 @@ func TestRootImageSecrets(t *testing.T) {
 				t.Errorf("events = %q, want it failed with %q, worker skipped, and no pod", w.events, tt.want)
 			}
 		})
+	}
+}
+
+// TestDispatchLook starts a claimed look at what an environment published as it starts a delivery of a commit, for
+// Follow to run its image roots, where a resync without them applies a render at once.
+func TestDispatchLook(t *testing.T) {
+	w, d := newWorld(), delivery()
+	d.Kind, d.Images, d.Namespace = code.Resync, images(), ""
+	w.queued = []deliverer.Delivery{d}
+	started, err := service(w, settings, true).Dispatch(context.Background())
+	if err != nil || !started {
+		t.Fatalf("Dispatch() = %t, %v", started, err)
+	}
+	if got, want := trimmed(w.events), []string{"claimed #7 until 09:02:00", "prepared job namespace", "rendering"}; !slices.Equal(got, want) {
+		t.Errorf("events = %q, want %q", got, want)
+	}
+}
+
+// TestImageDrift lists each tag that lacks its image, with what it holds, and each a look copied to again, with what
+// it held; tags in place, and those of a first copy that found the image there, say nothing.
+func TestImageDrift(t *testing.T) {
+	const tag = "prod.example.com/acme/api:"
+	other := "sha256:" + strings.Repeat("d", 64)
+	destination := func(name string, state code.ImageDestinationState, digest, replaced string) code.ImageDestination {
+		return code.ImageDestination{Reference: tag + name, Digest: digest, State: state, Replaced: replaced}
+	}
+	tests := []struct {
+		name       string
+		reports    []code.ImageRootReport
+		want       []string
+		wantReason string
+	}{
+		{name: "nothing reported"},
+		{name: "every tag in place", reports: []code.ImageRootReport{{Name: "api", State: code.ImageUnchanged,
+			Destinations: []code.ImageDestination{destination("1", code.ImagePresent, recordedDigest, ""), destination("latest", code.ImagePresent, recordedDigest, "")}}}},
+		{name: "a dry look's tags, one gone and one moved", reports: []code.ImageRootReport{{Name: "api", State: code.ImagePending,
+			Destinations: []code.ImageDestination{destination("1", code.ImageMissing, "", ""), destination("latest", code.ImageDiffers, other, "")}}},
+			want:       []string{"image " + tag + "1 is missing", "image " + tag + "latest holds " + other},
+			wantReason: "drift: image " + tag + "1 is missing; image " + tag + "latest holds " + other},
+		{name: "tags a look copied to again, across roots", reports: []code.ImageRootReport{
+			{Name: "api", State: code.ImagePublished, Destinations: []code.ImageDestination{
+				destination("1", code.ImageCopied, recordedDigest, ""), destination("latest", code.ImagePresent, recordedDigest, "")}},
+			{Name: "worker", State: code.ImagePublished, Destinations: []code.ImageDestination{destination("worker", code.ImageCopied, recordedDigest, other)}}},
+			want:       []string{"image " + tag + "1 was missing, and is copied again", "image " + tag + "worker held " + other + ", and is copied again"},
+			wantReason: "drift: image " + tag + "1 was missing, and is copied again; image " + tag + "worker held " + other + ", and is copied again"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := deliverer.ImageDrift(tt.reports)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("ImageDrift() = %q, want %q", got, tt.want)
+			}
+			if reason := deliverer.DriftReason(got); reason != tt.wantReason {
+				t.Errorf("DriftReason() = %q, want %q", reason, tt.wantReason)
+			}
+		})
+	}
+}
+
+// TestDryRunImages has a dry delivery's outcome say which tags its image roots would copy to, and that its images
+// drifted.
+func TestDryRunImages(t *testing.T) {
+	w, d := newWorld(), delivery()
+	w.applies[d.ID] = deliverer.Apply{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, EnvironmentID: d.EnvironmentID, Number: 7,
+		Kind: code.DeliverCommit, Target: "preview", SHA: d.SHA, Rendered: true, DryRun: true,
+		ImageChanges: []string{"image prod.example.com/acme/api:latest is missing"}}
+	w.working = []deliverer.Working{{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: 7, Kind: code.DeliverCommit,
+		State: code.DeliveryRendering, Rendered: true, Images: true, StartedAt: now}}
+	if err := service(w, settings, true).Follow(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.recorded) != 1 || w.recorded[0].Reason != "dry run: image prod.example.com/acme/api:latest is missing" || !w.recorded[0].ImagesDrifted ||
+		w.recorded[0].TerraformDrifted || w.recorded[0].KubernetesDrifted {
+		t.Errorf("recorded %+v, want the dry run's outcome to name the tag, its images drifted and nothing else; events %q", w.recorded, w.events)
 	}
 }
 

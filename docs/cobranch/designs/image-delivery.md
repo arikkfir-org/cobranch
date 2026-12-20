@@ -1,6 +1,6 @@
 # Cobranch image delivery
 
-**Status**: Agreed 2026-12-20 · v3 · Pull requests [391](https://github.com/arikkfir-org/cobranch/pull/391) and [394](https://github.com/arikkfir-org/cobranch/pull/394) · Adds a kind of root to [delivery reconciliation](delivery-reconciliation.md) · Uses [jobs](jobs.md) to build · Three slices, the first and the third built
+**Status**: Agreed 2026-12-20 · v4 · Pull requests [391](https://github.com/arikkfir-org/cobranch/pull/391), [394](https://github.com/arikkfir-org/cobranch/pull/394) and [395](https://github.com/arikkfir-org/cobranch/pull/395) · Adds a kind of root to [delivery reconciliation](delivery-reconciliation.md) · Uses [jobs](jobs.md) to build · Three slices, all built
 
 A job builds an image and pushes it to a registry; an **image root** copies that image to the registry of each environment that delivers it. Delivery builds nothing: the image that reaches production is, digest for digest, the one the commit's jobs built and tested.
 
@@ -30,6 +30,7 @@ delivery:
   options:                                   # per kind, for every environment; from main only
     image:
       registry: dev.example.com/acme         # where image roots publish
+      driftInterval: 1h                      # how often published tags are looked at again
       sources:                               # how to sign in to the registries roots copy from, by host
         ci.example.com:
           username: ci
@@ -82,6 +83,7 @@ A registry that takes short-lived tokens names an [ID token](#id-tokens) in the 
 | `…idToken.exchange.url`         | `main`              | The token endpoint that trades the ID token for the registry's password, an `https` URL without credentials                          |
 | `…idToken.exchange.audience`    | `main`              | The audience the endpoint is asked for. The token's own when left out                                                                |
 | `…idToken.exchange.scope`       | `main`              | The scopes the endpoint is asked for. None when left out                                                                             |
+| `image.driftInterval`           | `main`              | How often the tags an environment published are looked at again, one minute to 24 hours. Without it, the installation's `delivery.driftInterval` |
 
 A username or a password is a string, or `{secret: <ID>}`: an organization or repository secret the environment's target reads, with Secret reader on it, as a Terraform root's `env` does. A string is taken as written, without variables. An environment needs `image.registry` exactly when the file declares an image root, and the check that refuses a file says which is missing.
 
@@ -122,6 +124,42 @@ sequenceDiagram
 - **A teardown leaves images.** A registry's tags outlive the environment that published them; nothing deletes them.
 - **`delivery.image.timeout`** (30 minutes) bounds one root's copy.
 
+## Drift
+
+A tag is a name anyone with the registry's credentials can move or delete. Between deliveries, an environment's published tags are looked at again, and one that lacks its image is copied again.
+
+```mermaid
+sequenceDiagram
+  participant C as Controller
+  participant P as Root's pod<br/>cobranch image
+  participant D as Destination registry
+  participant S as Source registry
+  participant A as REST API
+  C->>C: Images due a look: queue a resync with the roots<br/>of the last delivery that published, each at its recorded digest
+  C->>P: Start, with the run, the digest and a token of the resync
+  loop each tag
+    P->>D: Resolve tag
+    alt holds the recorded digest
+      D-->>P: present
+    else holds another, or none
+      P->>S: Read the image, by its digest
+      P->>D: Write it, then the tag
+    end
+  end
+  P->>A: published or unchanged, with each destination and what a copy replaced
+  C->>C: Resync succeeded: in sync, its reason the drift it repaired
+```
+
+- **What is recorded.** An environment keeps which delivery of a commit last succeeded with image roots (`environments.images_delivery_id`). That delivery's plan (`deliveries.images`) says where its tags are and how to sign in, and its reports (`delivery_image_roots`) the digest each root's source had. Nothing is copied onto the environment.
+- **When.** The schedule queues a look once the images were last looked at `image.driftInterval` ago or longer, for an environment in sync, or in drift in dry mode; never for a paused one, nor while a delivery of it works or waits. A look is a resync, as a [look at Terraform roots](delivery-reconciliation.md#drift) is, and one resync looks at both when both are due.
+- **The digest, not the source's tag.** The look's roots name their source as `repository@sha256:…`, the recorded digest, and their pod holds every tag to it. A source tag that moved since changes nothing: what was delivered is what is restored.
+- **The pod reaches the source only to copy.** With a recorded digest it asks the source's registry nothing until a tag lacks its image, so a look at tags that are in place needs no source, and a source its registry has since deleted fails only a repair.
+- **Looking and repairing are one pod.** The pod that finds a tag without its image copies it there and then; the resync ends `Succeeded` and the environment is in sync again. The resync's reason names each tag that had drifted and what it held (`drift: image prod.example.com/acme/api:latest held sha256:…, and is copied again`), and each destination's report has `replaced`, the digest the copy wrote over.
+- **A copy that fails** fails its root and the resync. The environment then retries with backoff, each try a delivery of its branch's head, and ends in `Error` once they run out, as for any root.
+- **Dry mode** looks and copies nothing: the look's roots end `pending`, the environment is Out of sync, and a dry delivery of its branch's head lists each tag (`image … is missing`, `image … holds sha256:…`). It is in sync again once a look finds every tag in place.
+- **A look signs in as its delivery did,** with a password or with an [ID token](#id-tokens). The token is the look's own, and says `action: plan`, as every resync's does, whether or not its pod copies: a cloud that lets an environment push holds its trust to `environment_id` and `ref`, not to `action`, or a repair is refused and the look fails.
+- **A dry delivery records too.** Its pods read each source's digest and copy nothing, so the looks that follow hold the tags to those digests, and say so while they lack them.
+
 ### What a root reports
 
 | Root's state | When                                                        |
@@ -129,10 +167,10 @@ sequenceDiagram
 | `copying`    | The pod read the source's digest and started                |
 | `published`  | It copied to at least one tag                               |
 | `unchanged`  | Every tag held the source's digest already                  |
-| `pending`    | A dry delivery found a tag that lacks it                    |
+| `pending`    | A dry delivery, or a dry look, found a tag that lacks it    |
 | `failed`     | The source isn't there, a registry refused, or a copy broke |
 
-Each destination says `copied`, `present`, `missing` or `differs`, with the digest it holds. `GET /v1/orgs/{org}/repos/{repo}/deliveries/{number}/image-roots` lists them, the MCP server's `list_delivery_image_roots` reads it, and a root's kind is `image` wherever roots are listed. The pod reports with the delivery's token to `POST` of the same path.
+Each destination says `copied`, `present`, `missing` or `differs`, with the digest it holds, and `replaced`, the digest a copy wrote over, when it wrote over one. `GET /v1/orgs/{org}/repos/{repo}/deliveries/{number}/image-roots` lists them, the MCP server's `list_delivery_image_roots` reads it, and a root's kind is `image` wherever roots are listed. The pod reports with the delivery's token to `POST` of the same path.
 
 ## ID tokens
 
@@ -177,6 +215,10 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 | The pod exchanges, not the controller         | The controller reaches no registry or cloud, and the access token never leaves the pod that uses it         | The controller exchanging and handing the pod a password                                   |
 | `idToken` beside `username`, in `main`'s file | A branch names neither an audience nor an endpoint, so it can't have a token sent to a host of its own      | An audience on the root                                                                    |
 | One exchange, no refresh                      | A copy is bounded by `delivery.image.timeout`, shorter than a cloud's tokens live                           | Refreshing mid-copy                                                                        |
+| A look repairs in the pod that looks          | The pod that resolves a tag holds everything a copy needs; a second delivery would only resolve it again    | Terraform's two steps: a look that marks drift, then a delivery of the branch's head, which copies whatever the source's tag holds by then |
+| A look holds tags to the recorded digest      | Drift is a registry that no longer holds what was delivered; a source tag that moved is a new push's to deliver | Resolving the source's tag again at each look                                              |
+| The environment points at its last delivery   | The plan holds credentials' secret IDs and literals: one copy of them, and one place the digests are        | Copying the roots and digests onto the environment                                         |
+| The source is read only to copy               | CI registries expire what they hold; a look must not fail because an image nobody needs again is gone       | Resolving the source first, as a delivery does                                             |
 
 ## Security and failure modes
 
@@ -187,6 +229,10 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 - A token endpoint that refuses, or a cloud that grants the environment nothing, fails the root with the endpoint's own `error` and `error_description`.
 - A pod that dies mid-copy leaves layers without a tag; the next delivery copies again, and the tag moves only once the manifest is written.
 - A source tag that moves between two environments' deliveries gives them different digests. Name the commit in the tag (`${commit.short}`), or a digest.
+- A tag two environments publish with different images is drift to each in turn: each look copies its own over the other's. Publish a moving tag (`latest`) from one environment.
+- A repair needs the image at its source, or at least there by digest. Once the source's registry has deleted it, the look fails, the retries deliver the branch's head, whose source is gone too, and the environment ends in `Error`, which is true: it can no longer be restored. A push delivers a new image.
+- A look signs in as its delivery planned: with the secrets `main` named then, read again at each look, so a rotated secret's value is picked up and a renamed one waits for the next delivery.
+- A delivery deleted with its record (none is today) leaves the environment without looks until the next delivery of a commit publishes.
 
 ## Rollout and manual steps
 
@@ -194,6 +240,7 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 - No manual steps for an installation. A repository that wants image roots gives its environments' targets Secret reader on the secrets its credentials name.
 - `delivery.image.timeout` defaults to 30 minutes.
 - ID tokens add no migration. They need what a run's ID tokens need of the installation, a public REST URL and a secrets key ([run ID tokens](run-id-tokens.md)), and the cloud's side as [the guide](../guides/image-registry-id-tokens.md) sets it up.
+- Migration `00140` adds `environments.images_delivery_id`, `images_drift_interval_seconds`, `images_observed_at` and `images_drifted`; its Down removes them, and the looks stop. An environment delivered before it is looked at from its next delivery of a commit on.
 - Rolling back to a version without image roots fails the check of a `/cobranch.yaml` that declares one.
 
 ## Slices
@@ -201,12 +248,12 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 | Slice | What                                                                                                                             | State   |
 |-------|----------------------------------------------------------------------------------------------------------------------------------|---------|
 | 1     | A push's delivery copies the image: the file's keys, planning, the pod, `cobranch image`, reports, the APIs and the Console's row | Built   |
-| 2     | Drift: a tag that is missing, or no longer the digest last recorded, is copied again every `driftInterval`; dry mode says so     | Planned |
+| 2     | Drift: a tag that is missing, or no longer the digest last recorded, is copied again every `driftInterval`; dry mode says so     | Built   |
 | 3     | ID tokens for registries that take them, in place of a password                                                                  | Built   |
 
 ## Open questions
 
-1. Whether a resync should also notice a `source` tag that moved, or only the destinations.
-2. Registries that speak plain HTTP inside a cluster: refused today.
-3. Registries whose cloud doesn't speak RFC 8693 for this: AWS's (`AssumeRoleWithWebIdentity`, then ECR's own token) and Azure's (a client assertion, then ACR's exchange). Each needs an exchange of its own, or a broker that speaks RFC 8693 in front of it.
-4. Google Artifact Registry behind a service account: impersonation is a second call after the exchange, which the pod doesn't make. Needed only if the federated token turns out not to be enough.
+1. Registries that speak plain HTTP inside a cluster: refused today.
+2. Registries whose cloud doesn't speak RFC 8693 for this: AWS's (`AssumeRoleWithWebIdentity`, then ECR's own token) and Azure's (a client assertion, then ACR's exchange). Each needs an exchange of its own, or a broker that speaks RFC 8693 in front of it.
+3. Google Artifact Registry behind a service account: impersonation is a second call after the exchange, which the pod doesn't make. Needed only if the federated token turns out not to be enough.
+4. A look's ID token says `action: plan`, as every resync's does, though its pod copies where a tag lacks its image. Whether a look that isn't dry should say `apply`, which needs a look at images apart from a look at Terraform roots, whose token must keep saying `plan`.
