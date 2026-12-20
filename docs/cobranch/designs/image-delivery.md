@@ -1,6 +1,6 @@
 # Cobranch image delivery
 
-**Status**: Agreed 2026-12-20 · v3 · Pull requests [391](https://github.com/arikkfir-org/cobranch/pull/391) and PULL_REQUEST_3 · Adds a kind of root to [delivery reconciliation](delivery-reconciliation.md) · Uses [jobs](jobs.md) to build · Three slices, the first and the third built
+**Status**: Agreed 2026-12-20 · v3 · Pull requests [391](https://github.com/arikkfir-org/cobranch/pull/391) and [394](https://github.com/arikkfir-org/cobranch/pull/394) · Adds a kind of root to [delivery reconciliation](delivery-reconciliation.md) · Uses [jobs](jobs.md) to build · Three slices, the first and the third built
 
 A job builds an image and pushes it to a registry; an **image root** copies that image to the registry of each environment that delivers it. Delivery builds nothing: the image that reaches production is, digest for digest, the one the commit's jobs built and tested.
 
