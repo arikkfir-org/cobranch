@@ -130,9 +130,10 @@ func TestDeliveryStoreLooksAtImages(t *testing.T) {
 	f.scheduleNothing(t, time.Nanosecond, "the look is queued")
 	repaired := imageReports(code.ImagePresent)
 	repaired[0].State = code.ImagePublished
-	repaired[0].Destinations[1].State, repaired[0].Destinations[1].Replaced = code.ImageCopied, otherDigest
+	repaired[0].Destinations[1].State, repaired[0].Destinations[1].ReplacedDigest = code.ImageCopied, otherDigest
 	look, _ := f.runImages(t, repaired)
 	f.checkLook(t, look, d)
+	f.wantState(t, d.EnvironmentID, code.InSync, "while a look at its images runs")
 	working, err := f.d.Working(ctx)
 	if err != nil || len(working) != 1 || !working[0].Images || working[0].Terraform || working[0].Kind != code.Resync {
 		t.Fatalf("Working() = %+v, %v, want the look, which copies images", working, err)

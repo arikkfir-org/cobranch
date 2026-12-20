@@ -53,7 +53,7 @@ func (a api) ReportDeliveryImageRoot(ctx context.Context, req ReportDeliveryImag
 	if req.Body.Destinations != nil {
 		report.Destinations = mapAll(*req.Body.Destinations, func(d DeliveryImageDestination) code.ImageDestination {
 			return code.ImageDestination{Reference: d.Reference, Digest: d.Digest, State: code.ImageDestinationState(d.State),
-				Replaced: deref(d.Replaced)}
+				ReplacedDigest: deref(d.ReplacedDigest)}
 		})
 	}
 	if err := a.code.ReportImageRoot(ctx, v, repo.ID, req.Number, report); err != nil {
@@ -67,8 +67,8 @@ func (a api) ReportDeliveryImageRoot(ctx context.Context, req ReportDeliveryImag
 func deliveryImageRoot(r code.ImageRootReport) DeliveryImageRoot {
 	destinations := mapAll(r.Destinations, func(d code.ImageDestination) DeliveryImageDestination {
 		destination := DeliveryImageDestination{Reference: d.Reference, Digest: d.Digest, State: DeliveryImageDestinationState(d.State)}
-		if d.Replaced != "" {
-			destination.Replaced = &d.Replaced
+		if d.ReplacedDigest != "" {
+			destination.ReplacedDigest = &d.ReplacedDigest
 		}
 		return destination
 	})

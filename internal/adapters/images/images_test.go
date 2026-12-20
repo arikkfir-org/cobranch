@@ -225,8 +225,8 @@ func checkReplaced(t *testing.T, r *registries, report code.ImageRootReport, hel
 		if d.State == code.ImageCopied && held[strings.TrimPrefix(d.Reference, prod+":")] == "other" {
 			want = other
 		}
-		if d.Replaced != want {
-			t.Errorf("destination %+v replaced %q, want %q", d, d.Replaced, want)
+		if d.ReplacedDigest != want {
+			t.Errorf("destination %+v replaced %q, want %q", d, d.ReplacedDigest, want)
 		}
 	}
 }

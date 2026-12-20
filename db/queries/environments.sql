@@ -67,9 +67,13 @@ WHERE target_id = @target_id AND deleted_at IS NULL
 -- name: SetEnvironmentTerraform :exec
 UPDATE environments SET terraform = @terraform WHERE id = @id;
 
--- MarkTerraformObserved records that a look at an environment's Terraform roots was just queued.
--- name: MarkTerraformObserved :exec
-UPDATE environments SET terraform_observed_at = now() WHERE id = @id;
+-- MarkLookQueued records that a look at an environment was just queued: at its Terraform roots, at the images it
+-- published, or at both.
+-- name: MarkLookQueued :exec
+UPDATE environments SET
+    terraform_observed_at = CASE WHEN @runs_terraform::boolean THEN now() ELSE terraform_observed_at END,
+    images_observed_at = CASE WHEN @copies_images::boolean THEN now() ELSE images_observed_at END
+WHERE id = @id;
 
 -- NamespaceHolder finds the live environment, of any organization, in a cluster's namespace: the installation's own
 -- cluster with a null cluster.

@@ -153,10 +153,10 @@ func ImageDrift(reports []code.ImageRootReport) []string {
 				differences = append(differences, "image "+d.Reference+" is missing")
 			case d.State == code.ImageDiffers:
 				differences = append(differences, "image "+d.Reference+" holds "+d.Digest)
-			case d.State == code.ImageCopied && d.Replaced == "":
+			case d.State == code.ImageCopied && d.ReplacedDigest == "":
 				differences = append(differences, "image "+d.Reference+" was missing, and is copied again")
 			case d.State == code.ImageCopied:
-				differences = append(differences, "image "+d.Reference+" held "+d.Replaced+", and is copied again")
+				differences = append(differences, "image "+d.Reference+" held "+d.ReplacedDigest+", and is copied again")
 			}
 		}
 	}

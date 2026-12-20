@@ -801,6 +801,9 @@ type queuedDelivery struct {
 	images    []byte
 }
 
+// looks reports whether d, a resync, is a look at its environment's Terraform roots or published images.
+func (d queuedDelivery) looks() bool { return d.terraform != nil || d.images != nil }
+
 // enqueue numbers and records a delivery, superseding the environment's deliveries that haven't started applying. A
 // commit's sets the target's annotation on the commit, failing it, and the delivery, when another principal holds it
 // there. The environment turns Out of sync, or is in error when the delivery failed as it was queued (reconciling). It
@@ -851,7 +854,7 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 	return number, reconciling(ctx, q, d)
 }
 
-// reconciling records on d's environment that d was queued for it: Out of sync, which leaves error, with the failures
+// reconciling records on d's environment that d was queued for it: nothing but its time for a look; otherwise Out of sync, which leaves error, with the failures
 // before it forgotten unless d is the next try after them; or in error at once, when d failed as it was queued, for
 // what no retry changes.
 func reconciling(ctx context.Context, q *queries.Queries, d queuedDelivery) error {
@@ -859,9 +862,10 @@ func reconciling(ctx context.Context, q *queries.Queries, d queuedDelivery) erro
 	switch {
 	case d.kind == code.Teardown:
 		err = q.MarkOutOfSync(ctx, d.env.ID)
-	case d.kind == code.Resync && d.terraform != nil:
-		// A look at its Terraform roots leaves the environment as it stands until its pod reports a plan with changes.
-		err = q.MarkTerraformObserved(ctx, d.env.ID)
+	case d.kind == code.Resync && d.looks():
+		// A look at its Terraform roots leaves the environment as it stands until its pod reports a plan with changes,
+		// and one at its images until it ends.
+		err = q.MarkLookQueued(ctx, d.terraform != nil, d.images != nil, d.env.ID)
 	case d.state == code.DeliveryFailed:
 		err = q.MarkEnvironmentError(ctx, d.reason, d.env.ID)
 	default:

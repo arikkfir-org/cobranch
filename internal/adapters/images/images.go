@@ -182,7 +182,7 @@ func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, from *source
 	if err := target.Tag(ctx, found, tag); err != nil {
 		return d, fmt.Errorf("tagging %s: %w", reference, err)
 	}
-	d.Replaced, d.Digest, d.State = d.Digest, sourceDigest, code.ImageCopied
+	d.ReplacedDigest, d.Digest, d.State = d.Digest, sourceDigest, code.ImageCopied
 	return d, c.say("Copied %s to %s.\n", run.Source, reference)
 }
 

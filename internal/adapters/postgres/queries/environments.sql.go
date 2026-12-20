@@ -1046,6 +1046,20 @@ func (q *Queries) MarkEnvironmentError(ctx context.Context, reason string, iD uu
 	return err
 }
 
+const markLookQueued = `-- name: MarkLookQueued :exec
+UPDATE environments SET
+    terraform_observed_at = CASE WHEN $1::boolean THEN now() ELSE terraform_observed_at END,
+    images_observed_at = CASE WHEN $2::boolean THEN now() ELSE images_observed_at END
+WHERE id = $3
+`
+
+// MarkLookQueued records that a look at an environment was just queued: at its Terraform roots, at the images it
+// published, or at both.
+func (q *Queries) MarkLookQueued(ctx context.Context, runsTerraform bool, copiesImages bool, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markLookQueued, runsTerraform, copiesImages, iD)
+	return err
+}
+
 const markObserved = `-- name: MarkObserved :exec
 UPDATE environments SET observed_at = now() WHERE id = $1
 `
@@ -1063,16 +1077,6 @@ UPDATE environments SET sync_status = 'out_of_sync' WHERE id = $1 AND sync_statu
 // MarkOutOfSync turns a paused environment Out of sync while a newer commit waits.
 func (q *Queries) MarkOutOfSync(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, markOutOfSync, id)
-	return err
-}
-
-const markTerraformObserved = `-- name: MarkTerraformObserved :exec
-UPDATE environments SET terraform_observed_at = now() WHERE id = $1
-`
-
-// MarkTerraformObserved records that a look at an environment's Terraform roots was just queued.
-func (q *Queries) MarkTerraformObserved(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markTerraformObserved, id)
 	return err
 }
 

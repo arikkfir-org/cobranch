@@ -161,7 +161,7 @@ func TestImageDrift(t *testing.T) {
 	const tag = "prod.example.com/acme/api:"
 	other := "sha256:" + strings.Repeat("d", 64)
 	destination := func(name string, state code.ImageDestinationState, digest, replaced string) code.ImageDestination {
-		return code.ImageDestination{Reference: tag + name, Digest: digest, State: state, Replaced: replaced}
+		return code.ImageDestination{Reference: tag + name, Digest: digest, State: state, ReplacedDigest: replaced}
 	}
 	tests := []struct {
 		name       string
