@@ -666,8 +666,13 @@ async function flush($) {
   state.burstTimer = null
   if (state.muted) return dropQueued()
   const own = await machineOwn($)
+  // A delivery of main that carries a branch's merge touches that branch and main: when both are the session's, the
+  // branch's line says it, and main's is left out.
+  const deliveriesTold = new Set()
   for (const { event, org, repo, branch } of state.burst.splice(0)) {
+    if (event.kind === 'delivery.ended' && deliveriesTold.has(event.id)) continue
     let line = turnFor(event, branch, own)
+    if (line && event.kind === 'delivery.ended') deliveriesTold.add(event.id)
     if (line === 'message') {
       const thread = await readThread($, org, repo, branch, event)
       const message = (thread?.messages || []).find((m) => m.id === event.message?.id) || null

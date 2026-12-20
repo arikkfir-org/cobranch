@@ -92,8 +92,11 @@ Cobranch. You don't paste it again.
 - **A webhook can copy a header from another webhook.** The value is copied inside Cobranch and never shown. That is how
   a second organization gets the token without you.
 - **A run or a delivery on main of a watched branch's merge counts as that branch's event** (your pick, 2026-12-19). The
-  webhook sends it without main in its list. The line names main and the commit, and the coordinator matches the commit
-  to the merge commit on the thread's row.
+  webhook sends it without main in its list. A run's line names main and the commit, and the coordinator matches the
+  commit to the merge commit on the thread's row. A delivery's event names the branches whose merges it carries
+  ([Events](mcp-server.md#events)), so its line names the thread's branch and how the delivery ended, also when a later
+  merge's delivery brings the merge. A task made before that keeps its prompt, whose line names main alone, and still
+  matches the delivery of the merge commit itself.
 
 The first two changes keep a header's value when a webhook changes without naming it, as webhooks do today.
 

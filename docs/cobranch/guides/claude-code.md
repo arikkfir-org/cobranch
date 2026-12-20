@@ -114,10 +114,11 @@ This works only in sessions on your own computer: in the Mac app's Code tab and 
   | A run failed | Read its log, fix the cause and push |
   | A review came in | Read it and answer it. An approval says to merge only a branch you asked Claude to ship |
   | A message in the branch's chat | Answer it in its thread. The prompt quotes it and says the words are the writer's, not yours |
-  | The branch merged | Say so, and follow its delivery |
+  | The branch merged | Say so, and not to poll for its delivery, whose end gives a turn |
+  | A delivery succeeded | Say that the change is live in its target, and check it works |
   | A delivery failed | Read why, and say what went wrong |
 
-  A run that passed, a status or an auto-merge that changed give no turn. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
+  A delivery gives a turn when it delivered a commit of one of the session's branches, or of `main` when it carries the merge of one: the delivery of the merge's own commit, or a later one that brings it. A run that passed, a status or an auto-merge that changed, a delivery that was cancelled or ran dry, and a teardown give no turn. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
 
 ```mermaid
 flowchart LR

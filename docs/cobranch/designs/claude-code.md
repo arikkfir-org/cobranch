@@ -129,8 +129,11 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   next read starts as soon as it answers, so an event reaches the session in about a second. An event makes the mod read
   only what it touched, each read with its last `etag`. Every 5 minutes it reads the session's branches in full, for
   anything an event missed. An idle hour costs under 300 small reads.
-- **It gives Claude a turn** for someone else's push, a failed run, a review, a message in the branch's chat, a merge
-  and a failed delivery. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
+- **It gives Claude a turn** for someone else's push, a failed run, a review, a message in the branch's chat, a merge,
+  and a delivery that failed or that succeeded in delivering a commit. A delivery is one of the session's when it
+  delivered one of its branches, or `main` with the merge of one: its event names the branches whose merges it carries
+  ([Events](mcp-server.md#events)), so the session that merged a branch is told when its change is live, and where,
+  without polling. A delivery that was cancelled or ran dry, and a teardown, give no turn. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
   only a branch the person asked Claude to ship. Claude's own pushes, messages and reviews, its review's comments
   included, give no turn, nor do those of the other sessions on the same computer.
 - **It reads, and acts only by starting turns.** The mod calls read tools only, through the session's connection
@@ -187,9 +190,9 @@ whole design, tested on 2026-12-19.
   watches the event's branch or issue. The message wakes the thread, and reopens it if it was resolved. About 15 seconds
   from event to thread, measured.
 - **A branch can have several watching threads, and a resolved thread stays listed for 30 days,** so a reopened issue, a
-  new message or a failed delivery of its merge reaches the thread that did the work. A thread writes its branch's merge
-  commit on its row, so a run or a delivery of that merge is matched too. Cobranch sends those events on main as the
-  merged branch's, so the webhook needs no main.
+  new message or a delivery of its merge reaches the thread that did the work. A thread writes its branch's merge
+  commit on its row, so a run of that merge is matched too. Cobranch sends main's run of the merge as the merged
+  branch's, and a delivery of main names the branches whose merges it carries, so the webhook needs no main.
 - **The list lives in the project, not in Cobranch.** A thread ID is Claude's, and the product names no client. The
   webhook's branches and issues follow the list, so unwatched events never start the task.
 - **The plugin sets it up.** The first thread of a project that works on a Cobranch branch creates the task, the webhook
