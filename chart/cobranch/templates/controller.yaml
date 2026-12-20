@@ -44,13 +44,13 @@ controller's defaults stand in for what is unset. */}}
 {{- $delivery := .Values.delivery | default dict }}
 {{- $render := $delivery.render | default dict }}
 {{- $terraform := $delivery.terraform | default dict }}
-{{- $image := $delivery.image | default dict }}
+{{- $deliveryImage := $delivery.image | default dict }}
 {{- $deliveryEnv := dict
   "RENDER_TIMEOUT" $render.timeout
   "RENDER_RESOURCES" (toJson $render.resources)
   "TERRAFORM_TIMEOUT" $terraform.timeout
   "TERRAFORM_RESOURCES" (toJson $terraform.resources)
-  "IMAGE_TIMEOUT" $image.timeout
+  "IMAGE_TIMEOUT" $deliveryImage.timeout
   "HEALTH_INTERVAL" $delivery.healthInterval
   "RENDERS_MAX_KEPT" ($delivery.renders | default dict).maxKept
   "DRIFT_INTERVAL" $delivery.driftInterval
