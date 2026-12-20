@@ -40,6 +40,8 @@ export function eventBranches(event) {
       names.push(branchName(event.run?.ref))
       break
     case 'delivery.ended':
+      // A delivery of main names the branches whose merges it carries, before its environment's own.
+      for (const branch of event.delivery?.branches || []) names.push(branch.name)
       names.push(event.delivery?.environment?.branch)
       break
     default:
@@ -70,9 +72,39 @@ function who(event) {
   return event.actor?.name || 'Someone'
 }
 
+// carriesMerge reports whether a delivery's event names branch among the branches whose merges it carries.
+export function carriesMerge(event, branch) {
+  return (event.delivery?.branches || []).some((b) => b.name === branch)
+}
+
+// deliveryName names a delivery by what it did: a delivery of a commit, a dry one, which applies nothing, or a
+// teardown, which has no commit. The event's actor is the target delivered to.
+function deliveryName(event) {
+  const delivery = event.delivery || {}
+  const target = event.actor?.name || 'its target'
+  if (delivery.kind === 'teardown') return `Teardown #${delivery.number} of ${target}`
+  return `${delivery.dryRun ? 'Dry delivery' : 'Delivery'} #${delivery.number} of ${short(delivery.sha)} to ${target}`
+}
+
+// deliveryTurn is what Claude is told of a delivery that ended on branch: one that failed, whatever it was, and one of
+// a commit that succeeded, which says the change is live. A delivery that carries the branch's merge says so. One that
+// was cancelled, and one that succeeded in tearing its environment down or in a dry run, which applied nothing, give
+// no turn.
+function deliveryTurn(event, branch) {
+  const delivery = event.delivery || {}
+  const merged = carriesMerge(event, branch)
+  const what = deliveryName(event)
+  if (delivery.state === 'failed') {
+    return `${what} failed${merged ? ', and it carries this branch’s merge' : ''}. Read why with read_delivery_logs and say what went wrong.`
+  }
+  if (delivery.state !== 'succeeded' || delivery.kind !== 'deliver' || delivery.dryRun) return ''
+  const live = merged ? 'this branch’s change is live there' : `${short(delivery.sha)} is live there`
+  return `${what} succeeded: ${live}. Say so, and check it works if you can.`
+}
+
 // turnFor is what Claude is told of an event on one of the session's branches when it gets a turn for it, or '' when
-// the event gives no turn: a run that passed, a status or an auto-merge that changed, and Claude's own pushes and
-// messages. own holds the commits the session's clone holds (ownSHAs) and the IDs of what Claude posted (ownIDs).
+// the event gives no turn: a run that passed, a status or an auto-merge that changed, a delivery that changed nothing,
+// and Claude's own pushes and messages. own holds the commits the session's clone holds (ownSHAs) and the IDs of what Claude posted (ownIDs).
 // A message's text comes later, read with its thread: see messageLine and reviewComment.
 export function turnFor(event, branch, own) {
   switch (event.kind) {
@@ -101,12 +133,9 @@ export function turnFor(event, branch, own) {
       return own.ownIDs.has(message.id) ? '' : 'message'
     }
     case 'branch.merged':
-      return `${who(event)} merged it at ${short(event.branch?.head)}. Say so, then follow its delivery.`
-    case 'delivery.ended': {
-      const delivery = event.delivery || {}
-      if (delivery.state !== 'failed') return ''
-      return `Delivery #${delivery.number} of ${short(delivery.sha)} failed. Read why with read_delivery_logs and say what went wrong.`
-    }
+      return `${who(event)} merged it at ${short(event.branch?.head)}. Say so. Don’t poll for its delivery: where the repository delivers main, you get a turn when the delivery that carries the merge ends.`
+    case 'delivery.ended':
+      return deliveryTurn(event, branch)
     default:
       return ''
   }

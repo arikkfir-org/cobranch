@@ -31,7 +31,7 @@ Write the description with `set_branch_description`, as you would a pull request
 | Blocked | Read what holds it back in the requirements and checks: a failed run, a missing review, changes requested |
 | Empty | Nothing to merge: the branch is at `main`'s commit |
 | Ready | Merge it, below |
-| Merged | Done; follow its delivery |
+| Merged | Done. The delivery that carries the merge reaches you as an event when it ends, as `follow-a-delivery` says: don't poll for it |
 
 **A failed run:**
 

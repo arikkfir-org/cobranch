@@ -79,6 +79,11 @@ function event(kind, fields) {
   return { id: "e-" + kind + Math.random(), kind, at: "2026-12-18T19:59:58Z", actor: { id: "u-2", name: "Ada", kind: "user" }, organization: { slug: "acme" }, repository: { slug: "website" }, ...fields };
 }
 
+// delivered is the end of a delivery of acme/website, by the target it delivered to, production.
+function delivered(delivery) {
+  return event("delivery.ended", { actor: { id: "t-1", name: "production", kind: "target" }, delivery });
+}
+
 // pushOf is a push that moves branch to sha.
 function pushOf(branch, sha) {
   return event("push", { push: { refs: [{ name: "refs/heads/" + branch, old: "0".repeat(40), new: sha }] } });
@@ -722,7 +727,7 @@ test("someone else's push, a review, a merge and a failed delivery each give Cla
     pushOf("fix-footer", SHA_THEIRS),
     event("review.submitted", { review: { id: "r-1", sha: SHA_THEIRS, state: "changes_requested", branches: [{ name: "fix-footer" }] } }),
     event("branch.merged", { branch: { name: "fix-footer", head: SHA_THEIRS } }),
-    event("delivery.ended", { delivery: { number: 4, state: "failed", sha: SHA_THEIRS, environment: { branch: "fix-footer" } } }),
+    delivered({ number: 4, kind: "deliver", state: "failed", sha: SHA_THEIRS, environment: { branch: "fix-footer" } }),
     event("run.ended", { run: { number: 9, state: "succeeded", sha: SHA_THEIRS, ref: "refs/heads/fix-footer" } }),
   );
   await s.advance(1);
@@ -732,9 +737,85 @@ test("someone else's push, a review, a merge and a failed delivery each give Cla
   assert.deepEqual(lines, [
     "1. acme/website · fix-footer: Ada pushed 2222222 to it. Pull before you go on.",
     "2. acme/website · fix-footer: Ada submitted a review, changes requested, of 2222222 (review r-1). Read it with get_review and answer it.",
-    "3. acme/website · fix-footer: Ada merged it at 2222222. Say so, then follow its delivery.",
-    "4. acme/website · fix-footer: Delivery #4 of 2222222 failed. Read why with read_delivery_logs and say what went wrong.",
+    "3. acme/website · fix-footer: Ada merged it at 2222222. Say so. Don’t poll for its delivery: where the repository delivers main, you get a turn when the delivery that carries the merge ends.",
+    "4. acme/website · fix-footer: Delivery #4 of 2222222 to production failed. Read why with read_delivery_logs and say what went wrong.",
   ]);
+});
+
+test("a delivery that ended gives Claude a turn when it put a session's branch live or failed, and none when it changed nothing", async () => {
+  const { s, events } = await following();
+  const merged = [{ name: "other" }, { name: "fix-footer" }];
+  const main = { branch: "main" };
+  events.queue.push(
+    delivered({ number: 5, kind: "deliver", state: "succeeded", sha: SHA_THEIRS, environment: main, branches: merged }),
+    delivered({ number: 6, kind: "deliver", state: "failed", sha: SHA_THEIRS, environment: main, branches: merged }),
+    delivered({ number: 7, kind: "deliver", state: "succeeded", sha: SHA_THEIRS, environment: { branch: "fix-footer" } }),
+    delivered({ number: 8, kind: "deliver", state: "succeeded", sha: SHA_THEIRS, environment: main, branches: [{ name: "other" }] }),
+    delivered({ number: 9, kind: "deliver", state: "succeeded", sha: SHA_THEIRS, environment: main }),
+    delivered({ number: 10, kind: "deliver", state: "succeeded", sha: SHA_THEIRS, dryRun: true, environment: main, branches: merged }),
+    delivered({ number: 11, kind: "deliver", state: "cancelled", sha: SHA_THEIRS, environment: main, branches: merged }),
+    delivered({ number: 12, kind: "teardown", state: "succeeded", environment: { branch: "fix-footer" } }),
+    delivered({ number: 13, kind: "teardown", state: "failed", environment: { branch: "fix-footer" } }),
+    delivered({ number: 14, kind: "deliver", state: "failed", sha: SHA_THEIRS, dryRun: true, environment: main, branches: merged }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.deepEqual(lines, [
+    "1. acme/website · fix-footer: Delivery #5 of 2222222 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
+    "2. acme/website · fix-footer: Delivery #6 of 2222222 to production failed, and it carries this branch’s merge. Read why with read_delivery_logs and say what went wrong.",
+    "3. acme/website · fix-footer: Delivery #7 of 2222222 to production succeeded: 2222222 is live there. Say so, and check it works if you can.",
+    "4. acme/website · fix-footer: Teardown #13 of production failed. Read why with read_delivery_logs and say what went wrong.",
+    "5. acme/website · fix-footer: Dry delivery #14 of 2222222 to production failed, and it carries this branch’s merge. Read why with read_delivery_logs and say what went wrong.",
+  ]);
+});
+
+test("a delivery of main that carries two of the session's branches gives each its line", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "Bash", command: "git push origin main feature-x" }, { stdout: "" });
+  events.queue.push(
+    pushOf("main", SHA_OWN),
+    pushOf("feature-x", SHA_OWN),
+    delivered({ number: 5, kind: "deliver", state: "succeeded", sha: SHA_OWN, environment: { branch: "main" }, branches: [{ name: "feature-x" }, { name: "fix-footer" }] }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.deepEqual(lines, [
+    "1. acme/website · feature-x: Delivery #5 of 1111111 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
+    "2. acme/website · fix-footer: Delivery #5 of 1111111 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
+  ]);
+});
+
+test("a delivery of main that carries a session's branch gives one turn, the branch's, when main is the session's too", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "Bash", command: "git push origin main" }, { stdout: "" });
+  events.queue.push(
+    pushOf("main", SHA_OWN),
+    delivered({ number: 5, kind: "deliver", state: "succeeded", sha: SHA_OWN, environment: { branch: "main" }, branches: [{ name: "fix-footer" }] }),
+    delivered({ number: 6, kind: "deliver", state: "succeeded", sha: SHA_OWN, environment: { branch: "main" } }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.deepEqual(lines, [
+    "1. acme/website · fix-footer: Delivery #5 of 1111111 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
+    "2. acme/website · main: Delivery #6 of 1111111 to production succeeded: 1111111 is live there. Say so, and check it works if you can.",
+  ]);
+});
+
+test("eventBranches names the branches a delivery carries, then its environment's", async () => {
+  const { eventBranches } = await import("../plugin/hooks/live.js");
+  const cases = [
+    { name: "main's delivery of two merges", delivery: { environment: { branch: "main" }, branches: [{ name: "a" }, { name: "b" }] }, want: ["a", "b", "main"] },
+    { name: "a branch's own delivery", delivery: { environment: { branch: "a" } }, want: ["a"] },
+    { name: "a delivery that names its environment's branch twice", delivery: { environment: { branch: "a" }, branches: [{ name: "a" }] }, want: ["a"] },
+    { name: "a delivery with no environment", delivery: {}, want: [] },
+  ];
+  for (const c of cases) assert.deepEqual(eventBranches({ kind: "delivery.ended", delivery: c.delivery }), c.want, c.name);
 });
 
 test("an approval says to merge only a branch Claude was asked to ship", async () => {

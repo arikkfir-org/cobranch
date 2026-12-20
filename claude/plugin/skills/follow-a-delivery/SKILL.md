@@ -17,6 +17,14 @@ This skill is written for Cobranch built from `main` at commit a48cd3a or later;
 2. `list_environments`, for the branch: each environment's state, health and newest delivery.
 3. `list_deliveries` for an environment, newest first, and `get_delivery` for one: its commit, state and why it ended. After a merge, look for the delivery of the commit `main` moved to.
 
+**After a merge, wait to be told.** The end of a delivery is an event, `delivery.ended`, and a delivery of `main` names the branches whose merges it carries (`delivery.branches`): the delivery of your merge's own commit, or a later one that brings it when a newer merge passed yours by. So you don't poll for it:
+
+- In a session on your own computer, the plugin's mod gives you a turn when a delivery that carries your branch's merge succeeds or fails, and when your branch's own environment is delivered. The line names the delivery, its commit and its target.
+- In a thread of a claude.ai project, the project's webhook sends the same event, and its line names your branch, as `working-in-cobranch` says under project threads.
+- Any other client reads `list_repository_webhook_events` with `kind` `delivery.ended` and `branch` your branch's name, from a cursor, with `waitSeconds`.
+
+A succeeded delivery of a commit means the change is live in that target: say so, and check it works if you can. A dry delivery, which the mod names so and the thread's line marks `dry`, applied nothing: its change is not live, whatever its state. An installation older than this gives no such turn for a merged branch, and a repository that delivers nothing gives none: then find the delivery as above.
+
 `get_delivery` answers at once and doesn't wait. To wait for the newest delivery to end, pass `get_environment`'s `etag` as `ifNoneMatch` with `waitSeconds` 50: it answers when the environment changes, its newest delivery included, and you ask again until that delivery has ended. `list_deliveries` waits the same way for the rest of the environment's deliveries.
 
 ## 2. When it failed, find out why

@@ -14,7 +14,7 @@
 // $.store.
 
 import { bandLine, pane } from './draw.js'
-import { Counter, KINDS, WAIT_SECONDS, backoffMs, catchUpText, eventBranches, eventText, isPush, messageLine, ownPush, promptText, reviewComment, turnFor, uuidsIn } from './live.js'
+import { Counter, KINDS, WAIT_SECONDS, backoffMs, carriesMerge, catchUpText, eventBranches, eventText, isPush, messageLine, ownPush, promptText, reviewComment, turnFor, uuidsIn } from './live.js'
 import { answerOf, cloneOf, latestRuns, openThreads, withETag } from './summary.js'
 
 // PANE is the pane's ID, and the command that opens it.
@@ -666,8 +666,14 @@ async function flush($) {
   state.burstTimer = null
   if (state.muted) return dropQueued()
   const own = await machineOwn($)
+  // A delivery of main that carries a branch's merge touches that branch and main, in that order: when both are the
+  // session's, each such branch gets its line, and main's is left out.
+  const deliveriesTold = new Set()
   for (const { event, org, repo, branch } of state.burst.splice(0)) {
+    const carried = event.kind === 'delivery.ended' && carriesMerge(event, branch)
+    if (event.kind === 'delivery.ended' && !carried && deliveriesTold.has(event.id)) continue
     let line = turnFor(event, branch, own)
+    if (line && carried) deliveriesTold.add(event.id)
     if (line === 'message') {
       const thread = await readThread($, org, repo, branch, event)
       const message = (thread?.messages || []).find((m) => m.id === event.message?.id) || null
