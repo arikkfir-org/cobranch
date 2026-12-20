@@ -116,7 +116,7 @@ Cobranch event · <kind> · <where> · <what> · by <actor> · <at>
   - issue.changed: "issue " and issue.number
   - run.ended: "branch " and run.ref without refs/heads/, then " · commit " and run.sha
   - delivery.ended: "branch " and each name in delivery.branches, when the event has any, then
-    delivery.environment.branch, joined by ", ", then " · " and delivery.state, then " · commit " and delivery.sha
+    delivery.environment.branch, joined by ", ", then " · " and delivery.state, then " dry" when delivery.dryRun is true, then " · commit " and delivery.sha
     when the event has one. A teardown has none: leave the commit out.
 - <actor> is actor.name, or actor.kind when it has no name.
 - <at> is the event's at, as it is.

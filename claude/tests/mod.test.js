@@ -755,6 +755,8 @@ test("a delivery that ended gives Claude a turn when it put a session's branch l
     delivered({ number: 10, kind: "deliver", state: "succeeded", sha: SHA_THEIRS, dryRun: true, environment: main, branches: merged }),
     delivered({ number: 11, kind: "deliver", state: "cancelled", sha: SHA_THEIRS, environment: main, branches: merged }),
     delivered({ number: 12, kind: "teardown", state: "succeeded", environment: { branch: "fix-footer" } }),
+    delivered({ number: 13, kind: "teardown", state: "failed", environment: { branch: "fix-footer" } }),
+    delivered({ number: 14, kind: "deliver", state: "failed", sha: SHA_THEIRS, dryRun: true, environment: main, branches: merged }),
   );
   await s.advance(1);
   await s.advance(3000);
@@ -764,6 +766,26 @@ test("a delivery that ended gives Claude a turn when it put a session's branch l
     "1. acme/website · fix-footer: Delivery #5 of 2222222 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
     "2. acme/website · fix-footer: Delivery #6 of 2222222 to production failed, and it carries this branch’s merge. Read why with read_delivery_logs and say what went wrong.",
     "3. acme/website · fix-footer: Delivery #7 of 2222222 to production succeeded: 2222222 is live there. Say so, and check it works if you can.",
+    "4. acme/website · fix-footer: Teardown #13 of production failed. Read why with read_delivery_logs and say what went wrong.",
+    "5. acme/website · fix-footer: Dry delivery #14 of 2222222 to production failed, and it carries this branch’s merge. Read why with read_delivery_logs and say what went wrong.",
+  ]);
+});
+
+test("a delivery of main that carries two of the session's branches gives each its line", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "Bash", command: "git push origin main feature-x" }, { stdout: "" });
+  events.queue.push(
+    pushOf("main", SHA_OWN),
+    pushOf("feature-x", SHA_OWN),
+    delivered({ number: 5, kind: "deliver", state: "succeeded", sha: SHA_OWN, environment: { branch: "main" }, branches: [{ name: "feature-x" }, { name: "fix-footer" }] }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.deepEqual(lines, [
+    "1. acme/website · feature-x: Delivery #5 of 1111111 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
+    "2. acme/website · fix-footer: Delivery #5 of 1111111 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
   ]);
 });
 

@@ -77,14 +77,23 @@ export function carriesMerge(event, branch) {
   return (event.delivery?.branches || []).some((b) => b.name === branch)
 }
 
-// deliveryTurn is what Claude is told of a delivery that ended on branch: one that failed, and one of a commit that
-// succeeded, which says the change is live. A delivery that carries the branch's merge says so. One that was
-// cancelled, that tore its environment down, or that ran dry and so applied nothing, gives no turn. The event's actor
-// is the target delivered to.
+// deliveryName names a delivery by what it did: a delivery of a commit, a dry one, which applies nothing, or a
+// teardown, which has no commit. The event's actor is the target delivered to.
+function deliveryName(event) {
+  const delivery = event.delivery || {}
+  const target = event.actor?.name || 'its target'
+  if (delivery.kind === 'teardown') return `Teardown #${delivery.number} of ${target}`
+  return `${delivery.dryRun ? 'Dry delivery' : 'Delivery'} #${delivery.number} of ${short(delivery.sha)} to ${target}`
+}
+
+// deliveryTurn is what Claude is told of a delivery that ended on branch: one that failed, whatever it was, and one of
+// a commit that succeeded, which says the change is live. A delivery that carries the branch's merge says so. One that
+// was cancelled, and one that succeeded in tearing its environment down or in a dry run, which applied nothing, give
+// no turn.
 function deliveryTurn(event, branch) {
   const delivery = event.delivery || {}
   const merged = carriesMerge(event, branch)
-  const what = `Delivery #${delivery.number} of ${short(delivery.sha)} to ${event.actor?.name || 'its target'}`
+  const what = deliveryName(event)
   if (delivery.state === 'failed') {
     return `${what} failed${merged ? ', and it carries this branch’s merge' : ''}. Read why with read_delivery_logs and say what went wrong.`
   }

@@ -133,7 +133,8 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   and a delivery that failed or that succeeded in delivering a commit. A delivery is one of the session's when it
   delivered one of its branches, or `main` with the merge of one: its event names the branches whose merges it carries
   ([Events](mcp-server.md#events)), so the session that merged a branch is told when its change is live, and where,
-  without polling. A delivery that was cancelled or ran dry, and a teardown, give no turn. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
+  without polling. A delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn; a failed one does, named as
+  what it was. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
   only a branch the person asked Claude to ship. Claude's own pushes, messages and reviews, its review's comments
   included, give no turn, nor do those of the other sessions on the same computer.
 - **It reads, and acts only by starting turns.** The mod calls read tools only, through the session's connection

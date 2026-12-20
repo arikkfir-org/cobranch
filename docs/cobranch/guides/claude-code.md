@@ -118,7 +118,7 @@ This works only in sessions on your own computer: in the Mac app's Code tab and 
   | A delivery succeeded | Say that the change is live in its target, and check it works |
   | A delivery failed | Read why, and say what went wrong |
 
-  A delivery gives a turn when it delivered a commit of one of the session's branches, or of `main` when it carries the merge of one: the delivery of the merge's own commit, or a later one that brings it. A run that passed, a status or an auto-merge that changed, a delivery that was cancelled or ran dry, and a teardown give no turn. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
+  A delivery gives a turn when it delivered a commit of one of the session's branches, or of `main` when it carries the merge of one: the delivery of the merge's own commit, or a later one that brings it. A run that passed, a status or an auto-merge that changed, a delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn: a failed one does, named as what it was. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
 
 ```mermaid
 flowchart LR
