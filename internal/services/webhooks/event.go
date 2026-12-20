@@ -140,14 +140,19 @@ type Job struct {
 	Name string    `json:"name"`
 }
 
-// EventDelivery is a delivery into an environment, by its number in its repository, and how it ended.
+// EventDelivery is a delivery into an environment, by its number in its repository, and how it ended. DryRun says
+// it applied nothing. Branches are the branches whose merges into main it carries since the environment's delivery
+// that last succeeded, each with the head merged, the 50 merged last at most: a delivery of main's commit names them,
+// so whoever follows a branch learns when its merge is delivered.
 type EventDelivery struct {
 	ID          uuid.UUID   `json:"id"`
 	Number      int64       `json:"number"`
 	Kind        string      `json:"kind"`
 	State       string      `json:"state"`
 	SHA         string      `json:"sha,omitempty"`
+	DryRun      bool        `json:"dryRun,omitempty"`
 	Environment Environment `json:"environment"`
+	Branches    []Branch    `json:"branches,omitempty"`
 	URL         string      `json:"url,omitempty"`
 }
 
@@ -214,6 +219,9 @@ func (e *Event) addURLs(api string) {
 	}
 	if e.Delivery != nil {
 		e.Delivery.URL = repo + "/deliveries/" + strconv.FormatInt(e.Delivery.Number, 10)
+		for i := range e.Delivery.Branches {
+			branchURL(&e.Delivery.Branches[i])
+		}
 	}
 	e.addChatURLs(chat)
 }

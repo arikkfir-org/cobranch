@@ -352,9 +352,26 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   | `message.posted` | The branch or issue whose chat it is in |
   | `issue.changed` | The issue |
   | `run.ended` | The run's branch. On main, also the branch whose merge made the run's commit |
-  | `delivery.ended` | The environment's branch. On main, also the branch whose merge made the delivered commit |
+  | `delivery.ended` | The environment's branch. On main, also each branch whose merge the delivery carries |
 
-  A branch's merge makes a commit on main: the branch's head after a fast-forward, or a merge commit with the branch's head as a parent. So a thread that watches its branch also learns when main ran and delivered its merge. Branch names have no repository part. An organization's webhook matches a name in every repository, and a repository's webhook watches its own repository only. A watcher that needs one repository's branch adds its webhook to that repository. This keeps the filter one list of names, which survives a repository's rename.
+  A branch's merge makes a commit on main: the branch's head after a fast-forward, or a merge commit with the branch's head as a parent. So a thread that watches its branch also learns when main ran and delivered its merge.
+- **A delivery of main names the branches it delivers.** Its event lists, in `delivery.branches`, the branches whose merges it carries, each with its ID, name and the head merged; `delivery.dryRun` says it applied nothing; and the event's actor is the target. Whoever follows a branch, a webhook that watches it or a read of events narrowed to it, then gets the delivery by the branch's name and learns how it ended, with no need to know which commit of main holds the merge.
+
+  ```mermaid
+  flowchart LR
+    P["Delivery #6 succeeded<br/>at commit A"] --> M1["feature merges<br/>commit C"]
+    M1 --> D7["Delivery #7 of C<br/>fails or is passed by"]
+    D7 --> M2["topic merges<br/>commit E"]
+    M2 --> D8["Delivery #8 of E succeeds"]
+    D7 -. "names feature" .-> F([Followers of feature])
+    D8 -. "names feature and topic" .-> F
+    D8 -. "names feature and topic" .-> T([Followers of topic])
+  ```
+
+  - **It carries what main gained since the environment's last delivery that succeeded:** the delivered commit and its first parents back to that delivery's commit. A merge whose own delivery failed, was cancelled, or was passed by a later merge's is named by the delivery that brings it. A dry delivery counts as the last one only for another dry one.
+  - **Bounds.** The walk looks back 200 commits. When the last delivery's commit isn't among them (none succeeded yet, main is delivered behind it, or it is further back), the event names the delivered commit's own merge alone. It lists the 50 branches merged last at most. A resync's end is no event, and a delivery of the same commit again carries nothing new, so it names none.
+  - **Rejected: matching by commit in each client.** A client would have to know the merge commit and still miss a delivery that a later merge brought. Rejected too: an event per branch delivered, which multiplies events for one fact; the one event names them all.
+  - Webhooks keep the older rule beside it: main's run or delivery of the commit a watched branch's merge made concerns that branch, so a redelivery of that very commit still reaches its watcher. Branch names have no repository part. An organization's webhook matches a name in every repository, and a repository's webhook watches its own repository only. A watcher that needs one repository's branch adds its webhook to that repository. This keeps the filter one list of names, which survives a repository's rename.
 - **A header can copy its value from another webhook.** Instead of a value, the header names a webhook whose header of the same name holds the value. Cobranch copies the value inside, seals it again, and never shows it. The other webhook may live in any organization of the installation, and the caller needs `webhooks.manage` where each webhook lives. So a person enters a routine's token once, and agents add more webhooks with it without seeing it. The copy is taken when the webhook is added or changed: a later change to the other webhook doesn't follow.
 - **Events** are the ones Cobranch already records as activity: `push`; `branch.status_changed`, a status Cobranch
   worked out anew, never Processing, which only says it is working it out; `branch.merged`; `run.ended`;

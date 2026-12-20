@@ -6352,8 +6352,8 @@ paths:
           in: query
           description: >-
             Only the events of the branch by this name: a push that moved it, its merge, its status, a review of its
-            head, a message in its chat, a run on it, a delivery of it and its auto-merge. An issue's events name no
-            branch, so none of them.
+            head, a message in its chat, a run on it, a delivery of it, a delivery of main that carries its merge (the
+            delivery's branches) and its auto-merge. An issue's events name no branch, so none of them.
           schema:
             type: string
             minLength: 1
@@ -16647,8 +16647,9 @@ components:
             The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events
             about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of
             its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main
-            of the commit that the branch's merge made is about the branch too. An organization's webhook matches the name
-            in every repository; a repository's webhook watches its own repository only.
+            of the commit that the branch's merge made is about the branch too, and so is a delivery of main that carries
+            the branch's merge, as the delivery's branches name it. An organization's webhook matches the name in every
+            repository; a repository's webhook watches its own repository only.
           items:
             type: string
         issues:
@@ -17022,6 +17023,9 @@ components:
               type: string
         delivery:
           type: object
+          description: >-
+            The delivery of a delivery.ended event: its number, kind (deliver or teardown; a resync's end is no event),
+            the state it ended in and its commit. The event's actor is the target it delivered to.
           required: [id, number, kind, state, environment]
           properties:
             id:
@@ -17036,6 +17040,9 @@ components:
               type: string
             sha:
               type: string
+            dryRun:
+              type: boolean
+              description: Present and true when the delivery ran dry, so it applied nothing.
             environment:
               type: object
               required: [id, branch]
@@ -17045,6 +17052,18 @@ components:
                   format: uuid
                 branch:
                   type: string
+            branches:
+              type: array
+              description: >-
+                The branches whose merges into main the delivery carries, each with the head merged, in the order they
+                merged; absent when it carries none. A delivery of main's commit carries the merges made since the
+                commit of its environment's delivery that last succeeded, so a merge whose own delivery failed, or that a
+                later merge's delivery passed by, is named by the delivery that brings it. It looks back 200 of main's
+                commits at most, names the commit's own merge alone when that last delivery isn't among them, and
+                lists the 50 branches merged last at most.
+              maxItems: 50
+              items:
+                $ref: "#/components/schemas/WebhookEventBranch"
             url:
               type: string
     WebhookEventPage:

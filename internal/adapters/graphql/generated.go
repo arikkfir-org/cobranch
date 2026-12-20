@@ -16552,7 +16552,7 @@ type Webhook {
   url: String!
   "The kinds of event it gets."
   events: [WebhookEventKind!]!
-  "The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main of the commit that the branch's merge made is about the branch too. An organization's webhook matches the name in every repository; a repository's webhook watches its own repository only."
+  "The branches it watches, by exact name. When branches or issues names any, the webhook gets only the events about one of them. An event is about a branch when it is a push to the branch, the branch's merge, a change of its status or auto-merge, a review of it, a message on it, or a run or delivery of it. A run or delivery on main of the commit that the branch's merge made is about the branch too. So is a delivery of main that carries the branch's merge, as the delivery's event names it among its branches. An organization's webhook matches the name in every repository; a repository's webhook watches its own repository only."
   branches: [String!]!
   "The issues it watches, by number. An event is about an issue when it is a change of the issue or a message on it."
   issues: [Int!]!

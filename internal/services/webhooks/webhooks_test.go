@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -222,5 +223,44 @@ func TestBody(t *testing.T) {
 	var text struct{ Text string }
 	if err != nil || json.Unmarshal(body, &text) != nil || text.Text != string(event) {
 		t.Errorf("Body(text) = %s, %v; want the event as text", body, err)
+	}
+}
+
+// TestWithURLsOfDelivery checks that a delivery's end keeps what the transaction that recorded it wrote, the branches
+// whose merges it carries and that it ran dry, and gains the delivery's URL and each of those branches'.
+func TestWithURLsOfDelivery(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, delivery string
+		want           webhooks.EventDelivery
+	}{
+		{name: "main's delivery of two merges", delivery: `{"number": 7, "kind": "deliver", "state": "succeeded", "sha": "abc", "environment": {"branch": "main"},
+			"branches": [{"name": "feature/login", "head": "def"}, {"name": "topic", "head": "abc"}]}`,
+			want: webhooks.EventDelivery{Number: 7, Kind: "deliver", State: "succeeded", SHA: "abc", Environment: webhooks.Environment{Branch: "main"},
+				URL: "https://api.example.com/v1/orgs/acme/repos/website/deliveries/7",
+				Branches: []webhooks.Branch{
+					{Name: "feature/login", Head: "def", URL: "https://api.example.com/v1/orgs/acme/repos/website/branches/feature%2Flogin"},
+					{Name: "topic", Head: "abc", URL: "https://api.example.com/v1/orgs/acme/repos/website/branches/topic"},
+				}}},
+		{name: "a dry delivery that carries none", delivery: `{"number": 8, "kind": "deliver", "state": "succeeded", "dryRun": true, "environment": {"branch": "main"}}`,
+			want: webhooks.EventDelivery{Number: 8, Kind: "deliver", State: "succeeded", DryRun: true, Environment: webhooks.Environment{Branch: "main"},
+				URL: "https://api.example.com/v1/orgs/acme/repos/website/deliveries/8"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			event := `{"kind": "delivery.ended", "organization": {"slug": "acme"}, "repository": {"slug": "website"}, "delivery": ` + tt.delivery + `}`
+			out, err := webhooks.WithURLs(json.RawMessage(event), "https://api.example.com")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got webhooks.Event
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Delivery == nil || !reflect.DeepEqual(*got.Delivery, tt.want) {
+				t.Errorf("WithURLs() = %s, want delivery %+v", out, tt.want)
+			}
+		})
 	}
 }
