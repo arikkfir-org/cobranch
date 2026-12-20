@@ -254,6 +254,10 @@ type Environment struct {
 	TerraformDrifted              bool
 	KubernetesDrifted             bool
 	ServiceAccount                string
+	ImagesDeliveryID              *uuid.UUID
+	ImagesDriftIntervalSeconds    *int32
+	ImagesObservedAt              *time.Time
+	ImagesDrifted                 bool
 }
 
 type EnvironmentObject struct {

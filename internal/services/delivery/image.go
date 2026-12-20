@@ -11,11 +11,14 @@ import (
 // ImageRoot is an image root ready to copy, with every variable expanded: its name, the names of the roots it depends
 // on, the image it copies, Source, a reference with a tag or a digest, where the image goes, Destinations, each a
 // reference with a tag in the environment's registry, and the credentials that sign in to each side's registry, nil
-// for one that needs none: the source's are those the environment names for the source's host.
+// for one that needs none: the source's are those the environment names for the source's host. Digest is the digest
+// a delivery recorded for the source, which a look at what the delivery published holds every destination to; empty
+// for a delivery of a commit, whose pod asks the source's registry.
 type ImageRoot struct {
 	Name                   string                    `json:"name"`
 	DependsOn              []string                  `json:"dependsOn,omitempty"`
 	Source                 string                    `json:"source"`
+	Digest                 string                    `json:"digest,omitempty"`
 	Destinations           []string                  `json:"destinations"`
 	SourceCredentials      *code.RegistryCredentials `json:"sourceCredentials,omitempty"`
 	DestinationCredentials *code.RegistryCredentials `json:"destinationCredentials,omitempty"`
@@ -69,4 +72,16 @@ func planImage(r code.Root, target code.Target, vars map[string]string) (ImageRo
 		p.Destinations = append(p.Destinations, destination)
 	}
 	return p, nil
+}
+
+// Recorded is root as a look at what a delivery published takes it: its destinations held to digest, the digest that
+// delivery's pod recorded for the source, and its source named by that digest, whatever its tag holds by now, so a
+// copy that repairs a destination brings the image the delivery published.
+func Recorded(root ImageRoot, digest string) ImageRoot {
+	repository, _, _ := strings.Cut(root.Source, "@")
+	if slash := strings.LastIndex(repository, "/"); strings.LastIndex(repository, ":") > slash {
+		repository = repository[:strings.LastIndex(repository, ":")]
+	}
+	root.Source, root.Digest = repository+"@"+digest, digest
+	return root
 }

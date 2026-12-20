@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -61,6 +62,15 @@ func imageCases() []imageCase {
 					Image: &code.ImageOptions{Registry: "dev.example.com/acme", Sources: map[string]code.RegistryCredentials{
 						"ci.example.com":         *signedIn,
 						"cache.example.com:5000": {Username: code.EnvValue{Value: "ci"}, Password: code.EnvValue{Value: "b"}}}}}}}},
+		{name: "a drift interval, an environment's over the options'",
+			settings: imageFile(imageOptions+"      driftInterval: 1h\n", imageRoots, imageEnvironments+
+				"    prod:\n      branches: [main]\n      image:\n        driftInterval: 5m\n"),
+			want: code.DeliverySettings{Roots: []code.Root{api}, Targets: []code.Target{
+				{Name: "dev", Branches: []string{"**", "!main"}, EveryRoot: true,
+					Image: &code.ImageOptions{Registry: "dev.example.com/acme", DriftInterval: time.Hour}},
+				{Name: "prod", Branches: []string{"main"}, EveryRoot: true,
+					Image: &code.ImageOptions{Registry: "dev.example.com/acme", DriftInterval: 5 * time.Minute}},
+			}}},
 		{name: "a root that names credentials", settings: imageFile(imageOptions, "    image:\n      api:\n        source: a.example.com/api:1\n        repository: api\n"+
 			"        tags: [latest]\n        sourceCredentials: {username: a, password: b}\n", imageEnvironments),
 			wantErr: `/cobranch.yaml: line 11: api takes no "sourceCredentials"`},
@@ -98,6 +108,11 @@ func imageRefusals() []imageCase {
 			wantErr: `/cobranch.yaml: line 10: tags names "latest" twice`},
 		{name: "a tag's unknown variable", settings: imageFile(imageOptions, "    image:\n      api:\n        source: a.example.com/api:1\n        repository: api\n        tags: [\"${sha}\"]\n", imageEnvironments),
 			wantErr: "/cobranch.yaml: line 10: ${sha} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
+		{name: "a drift interval under a minute", settings: imageFile("    image:\n      registry: dev.example.com\n      driftInterval: 5s\n", imageRoots, imageEnvironments),
+			wantErr: "/cobranch.yaml: line 5: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
+		{name: "a drift interval that is no duration", settings: imageFile(imageOptions, imageRoots,
+			"    dev:\n      branches: [main]\n      image: {driftInterval: often}\n"),
+			wantErr: "/cobranch.yaml: line 14: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
 		{name: "credentials without a password", settings: imageFile("    image:\n      registry: dev.example.com\n      credentials: {username: robot}\n", imageRoots, imageEnvironments),
 			wantErr: "/cobranch.yaml: line 5: credentials needs a username, and a password or an idToken"},
 		{name: "a password that is a number", settings: imageFile("    image:\n      registry: dev.example.com\n      credentials: {username: robot, password: 12}\n", imageRoots, imageEnvironments),

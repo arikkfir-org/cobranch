@@ -86,3 +86,28 @@ func checkPlan(t *testing.T, got delivery.Plan, err error, want delivery.Plan, w
 		t.Errorf("PlanFor() = %+v, %v, want %+v", got, err, want)
 	}
 }
+
+// TestRecorded names a root's source by the digest a delivery recorded for it, whatever named it before, and keeps
+// the rest of the root.
+func TestRecorded(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("b", 64)
+	tests := []struct {
+		name, source, want string
+	}{
+		{name: "a tag", source: "ci.example.com/acme/api:3b7d0c4", want: "ci.example.com/acme/api@" + digest},
+		{name: "a tag on a registry with a port", source: "ci.example.com:5000/acme/api:latest", want: "ci.example.com:5000/acme/api@" + digest},
+		{name: "a digest", source: "ci.example.com:5000/api@sha256:" + strings.Repeat("a", 64), want: "ci.example.com:5000/api@" + digest},
+		{name: "a tag and a digest", source: "ci.example.com/api:1@sha256:" + strings.Repeat("a", 64), want: "ci.example.com/api@" + digest},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := delivery.ImageRoot{Name: "api", DependsOn: []string{"base"}, Source: tt.source, Destinations: []string{"prod.example.com/api:latest"}}
+			got := delivery.Recorded(root, digest)
+			want := root
+			want.Source, want.Digest = tt.want, digest
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("Recorded() = %+v, want %+v", got, want)
+			}
+		})
+	}
+}

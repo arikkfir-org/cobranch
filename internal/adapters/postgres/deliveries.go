@@ -257,7 +257,7 @@ type scheduled struct {
 
 // scheduleEnvironment looks at one environment, as Schedule says, unless it ended or a delivery of it started
 // meanwhile: it queues its teardown, whatever its branch says when its repository or organization is being deleted,
-// or the next try of its failed delivery, or a look at its Terraform roots once they are due one (terraformDue), or answers it to be
+// or the next try of its failed delivery, or a look at its Terraform roots or the images it published once they are due one (queueLook), or answers it to be
 // compared, if it has a namespace, which one that waits for its next try never is: the resync a comparison queues
 // would take the try's place. It holds the repository and organization first, so a deletion either came
 // before and gets the teardown, or waits and cancels what was queued.
@@ -305,11 +305,19 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 		}
 		_, err := deliverHead(ctx, q, row, nil, trigger)
 		return scheduled{queued: err == nil}, err
-	case terraformDue(env, every):
-		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Resync, sha: derefString(env.Revision),
-			trigger: code.TriggeredBySchedule, state: code.DeliveryQueued, terraform: env.Terraform})
-		return scheduled{queued: err == nil}, err
+	case terraformDue(env, every) || imagesDue(env, every):
+		queued, err := queueLook(ctx, q, row, every)
+		if err != nil || queued {
+			return scheduled{queued: queued}, err
+		}
 	}
+	return compared(ctx, q, row)
+}
+
+// compared records that the environment of row was looked at, and answers it to be compared with its cluster when
+// it holds a render in a namespace and neither waits for its next try nor is in error.
+func compared(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow) (scheduled, error) {
+	env := row.Environment
 	if err := q.MarkObserved(ctx, env.ID); err != nil {
 		return scheduled{}, fmt.Errorf("recording that environment %s was looked at: %w", env.ID, err)
 	}
@@ -320,24 +328,63 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	return scheduled{observation: o}, err
 }
 
+// queueLook queues a look at the environment of row: a resync whose pods plan its Terraform roots, when they are due
+// one, and hold the tags it published to their digests, when those are. It answers false, having queued nothing,
+// when only its images are due and it holds none a look can read any more.
+func queueLook(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, every time.Duration) (bool, error) {
+	env := row.Environment
+	look := queuedDelivery{env: env, target: row.TargetName, kind: code.Resync, sha: derefString(env.Revision),
+		trigger: code.TriggeredBySchedule, state: code.DeliveryQueued}
+	if terraformDue(env, every) {
+		look.terraform = env.Terraform
+	}
+	if imagesDue(env, every) {
+		var err error
+		if look.images, err = lookImages(ctx, q, env); err != nil {
+			return false, err
+		}
+	}
+	if look.terraform == nil && look.images == nil {
+		// Nothing left to look at: it is looked at no more, until a delivery publishes again.
+		return false, wrapIf(q.ForgetEnvironmentImages(ctx, env.ID), "forgetting environment "+env.ID.String()+"'s image roots")
+	}
+	_, err := enqueue(ctx, q, look)
+	return err == nil, err
+}
+
+// looksDue reports whether an environment that holds a revision stands where its looks run: in sync, or in drift in
+// dry mode, where nothing applies the drift, so it is looked at while it lasts.
+func looksDue(env queries.Environment) bool {
+	dryDrift := env.DryRun && code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt == nil
+	return env.Revision != nil && (code.Sync(env.SyncStatus) == code.Synced || dryDrift)
+}
+
+// dueSince reports whether what was last looked at at last, or never since env was made, is due a look: seconds ago
+// or longer, every where its target sets none.
+func dueSince(env queries.Environment, last *time.Time, seconds *int32, every time.Duration) bool {
+	interval := every
+	if seconds != nil {
+		interval = time.Duration(*seconds) * time.Second
+	}
+	at := env.CreatedAt
+	if last != nil {
+		at = *last
+	}
+	return !at.Add(interval).After(time.Now())
+}
+
 // terraformDue reports whether env's Terraform roots are due a look: it holds some at a revision, it is in sync, or in
 // drift in dry mode, and they were last planned its Terraform drift interval ago or longer, every where its target sets
 // none.
 func terraformDue(env queries.Environment, every time.Duration) bool {
-	// Nothing applies the drift of an environment in dry mode, so its roots are looked at while it is in drift too.
-	dryDrift := env.DryRun && code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt == nil
-	if env.Terraform == nil || env.Revision == nil || (code.Sync(env.SyncStatus) != code.Synced && !dryDrift) {
-		return false
-	}
-	interval := every
-	if env.TerraformDriftIntervalSeconds != nil {
-		interval = time.Duration(*env.TerraformDriftIntervalSeconds) * time.Second
-	}
-	last := env.CreatedAt
-	if env.TerraformObservedAt != nil {
-		last = *env.TerraformObservedAt
-	}
-	return !last.Add(interval).After(time.Now())
+	return env.Terraform != nil && looksDue(env) && dueSince(env, env.TerraformObservedAt, env.TerraformDriftIntervalSeconds, every)
+}
+
+// imagesDue reports whether the images env published are due a look: it holds some at a revision, it is in sync, or
+// in drift in dry mode, and they were last looked at its images' drift interval ago or longer, every where its
+// target sets none.
+func imagesDue(env queries.Environment, every time.Duration) bool {
+	return env.ImagesDeliveryID != nil && looksDue(env) && dueSince(env, env.ImagesObservedAt, env.ImagesDriftIntervalSeconds, every)
 }
 
 // stillWanted reports whether the environment of row still has a branch to deliver: its organization lives, its
@@ -411,7 +458,7 @@ func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, di
 		if row.Environment.DryRun {
 			// Its deliveries apply nothing: one of its branch's head lists what differs, once.
 			kubernetesDrifted := true
-			queued, err = q.SetEnvironmentDryObserved(ctx, nil, &kubernetesDrifted, env.ID)
+			queued, err = q.SetEnvironmentDryObserved(ctx, queries.SetEnvironmentDryObservedParams{KubernetesDrifted: &kubernetesDrifted, ID: env.ID})
 			return wrapIf(err, "recording environment "+env.ID.String()+"'s drift")
 		}
 		kind := code.Resync
@@ -451,7 +498,7 @@ func (s *DeliveryStore) Matched(ctx context.Context, o deliverer.Observation) er
 			return nil
 		}
 		kubernetesDrifted := false
-		_, err = q.SetEnvironmentDryObserved(ctx, nil, &kubernetesDrifted, env.ID)
+		_, err = q.SetEnvironmentDryObserved(ctx, queries.SetEnvironmentDryObservedParams{KubernetesDrifted: &kubernetesDrifted, ID: env.ID})
 		return wrapIf(err, "recording that environment "+env.ID.String()+" matches its render")
 	})
 }
@@ -602,7 +649,8 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	}
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
 		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels, ServiceAccount: d.account,
-		DriftIntervalSeconds: driftIntervalSeconds(d.target), TerraformDriftIntervalSeconds: terraformIntervalSeconds(d.target)})
+		DriftIntervalSeconds: driftIntervalSeconds(d.target), TerraformDriftIntervalSeconds: terraformIntervalSeconds(d.target),
+		ImagesDriftIntervalSeconds: imagesIntervalSeconds(d.target)})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
 }
 
@@ -664,8 +712,18 @@ func terraformIntervalSeconds(target code.Target) *int32 {
 	return &seconds
 }
 
-// keepTargetSettings sets how often each of the default branch's targets has its live environments compared, and
-// their Terraform roots planned, and the account they deliver as in this installation's own cluster, as its
+// imagesIntervalSeconds is how often target has the images its environments published looked at, in seconds, as an
+// environment keeps it; nil when it leaves that to the installation, or publishes none.
+func imagesIntervalSeconds(target code.Target) *int32 {
+	if target.Image == nil || target.Image.DriftInterval <= 0 {
+		return nil
+	}
+	seconds := int32(target.Image.DriftInterval / time.Second)
+	return &seconds
+}
+
+// keepTargetSettings sets how often each of the default branch's targets has its live environments compared, their
+// Terraform roots planned and their images looked at, and the account they deliver as in this installation's own cluster, as its
 // /cobranch.yaml, main, now says; a target no environment was made for yet has nothing to keep.
 func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUID, main code.Settings) error {
 	slugs, err := q.Slugs(ctx, repoID)
@@ -680,7 +738,8 @@ func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUI
 		if err != nil {
 			return fmt.Errorf("finding target %s: %w", t.Name, err)
 		}
-		if err := q.SetDriftIntervals(ctx, driftIntervalSeconds(t), terraformIntervalSeconds(t), targetID); err != nil {
+		if err := q.SetDriftIntervals(ctx, queries.SetDriftIntervalsParams{DriftIntervalSeconds: driftIntervalSeconds(t),
+			TerraformDriftIntervalSeconds: terraformIntervalSeconds(t), ImagesDriftIntervalSeconds: imagesIntervalSeconds(t), TargetID: targetID}); err != nil {
 			return fmt.Errorf("keeping target %s's drift interval: %w", t.Name, err)
 		}
 		if err := q.SetServiceAccounts(ctx, delivery.ServiceAccountOf(t, slugs.RepoSlug), targetID); err != nil {
@@ -726,8 +785,8 @@ func targetPrincipal(ctx context.Context, q *queries.Queries, orgID, repoID uuid
 
 // queuedDelivery is a delivery enqueue records: of kind, to env, its target's name, of commit sha (none for a
 // teardown), for trigger, from a push or started by someone, in state for reason. terraform is what a resync that
-// looks at the environment's Terraform roots plans; a teardown takes the environment's own, and a commit's delivery
-// gets its own as it is claimed.
+// looks at the environment's Terraform roots plans, and images what one that looks at the images it published
+// copies; a teardown takes the environment's own Terraform, and a commit's delivery gets its own as it is claimed.
 type queuedDelivery struct {
 	env       queries.Environment
 	target    string
@@ -739,7 +798,11 @@ type queuedDelivery struct {
 	state     code.DeliveryState
 	reason    string
 	terraform []byte
+	images    []byte
 }
+
+// looks reports whether d, a resync, is a look at its environment's Terraform roots or published images.
+func (d queuedDelivery) looks() bool { return d.terraform != nil || d.images != nil }
 
 // enqueue numbers and records a delivery, superseding the environment's deliveries that haven't started applying. A
 // commit's sets the target's annotation on the commit, failing it, and the delivery, when another principal holds it
@@ -785,13 +848,13 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 	}
 	if err := q.InsertDelivery(ctx, queries.InsertDeliveryParams{ID: id, OrgID: d.env.OrgID, RepoID: d.env.RepoID, Number: number,
 		EnvironmentID: d.env.ID, Kind: string(d.kind), Sha: sha, Trigger: string(d.trigger), PushID: d.pushID,
-		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy, Terraform: d.terraform}); err != nil {
+		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy, Terraform: d.terraform, Images: d.images}); err != nil {
 		return 0, fmt.Errorf("queueing delivery #%d of %s: %w", number, d.target, err)
 	}
 	return number, reconciling(ctx, q, d)
 }
 
-// reconciling records on d's environment that d was queued for it: Out of sync, which leaves error, with the failures
+// reconciling records on d's environment that d was queued for it: nothing but its time for a look; otherwise Out of sync, which leaves error, with the failures
 // before it forgotten unless d is the next try after them; or in error at once, when d failed as it was queued, for
 // what no retry changes.
 func reconciling(ctx context.Context, q *queries.Queries, d queuedDelivery) error {
@@ -799,9 +862,10 @@ func reconciling(ctx context.Context, q *queries.Queries, d queuedDelivery) erro
 	switch {
 	case d.kind == code.Teardown:
 		err = q.MarkOutOfSync(ctx, d.env.ID)
-	case d.kind == code.Resync && d.terraform != nil:
-		// A look at its Terraform roots leaves the environment as it stands until its pod reports a plan with changes.
-		err = q.MarkTerraformObserved(ctx, d.env.ID)
+	case d.kind == code.Resync && d.looks():
+		// A look at its Terraform roots leaves the environment as it stands until its pod reports a plan with changes,
+		// and one at its images until it ends.
+		err = q.MarkLookQueued(ctx, d.terraform != nil, d.images != nil, d.env.ID)
 	case d.state == code.DeliveryFailed:
 		err = q.MarkEnvironmentError(ctx, d.reason, d.env.ID)
 	default:

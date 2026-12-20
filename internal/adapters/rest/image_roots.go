@@ -52,7 +52,8 @@ func (a api) ReportDeliveryImageRoot(ctx context.Context, req ReportDeliveryImag
 	}
 	if req.Body.Destinations != nil {
 		report.Destinations = mapAll(*req.Body.Destinations, func(d DeliveryImageDestination) code.ImageDestination {
-			return code.ImageDestination{Reference: d.Reference, Digest: d.Digest, State: code.ImageDestinationState(d.State)}
+			return code.ImageDestination{Reference: d.Reference, Digest: d.Digest, State: code.ImageDestinationState(d.State),
+				ReplacedDigest: deref(d.ReplacedDigest)}
 		})
 	}
 	if err := a.code.ReportImageRoot(ctx, v, repo.ID, req.Number, report); err != nil {
@@ -65,7 +66,11 @@ func (a api) ReportDeliveryImageRoot(ctx context.Context, req ReportDeliveryImag
 // deliveryImageRoot is a report of an image root as the API answers it, its list never null.
 func deliveryImageRoot(r code.ImageRootReport) DeliveryImageRoot {
 	destinations := mapAll(r.Destinations, func(d code.ImageDestination) DeliveryImageDestination {
-		return DeliveryImageDestination{Reference: d.Reference, Digest: d.Digest, State: DeliveryImageDestinationState(d.State)}
+		destination := DeliveryImageDestination{Reference: d.Reference, Digest: d.Digest, State: DeliveryImageDestinationState(d.State)}
+		if d.ReplacedDigest != "" {
+			destination.ReplacedDigest = &d.ReplacedDigest
+		}
+		return destination
 	})
 	return DeliveryImageRoot{Name: r.Name, State: DeliveryImageRootState(r.State), Source: r.Source, SourceDigest: r.SourceDigest,
 		Destinations: destinations, ReportedAt: r.ReportedAt}

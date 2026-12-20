@@ -16,7 +16,8 @@ import (
 )
 
 // Images are the image roots a delivery's pods copy, as its claim planned them: the commit whose roots these are,
-// and the roots, in order
+// and the roots, in order. A look at what an environment published has the same, each root with the digest the
+// delivery that published it recorded
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
 type Images struct {
 	Commit string               `json:"commit"`
@@ -42,8 +43,8 @@ func imageRoot(images *Images, name string) (delivery.ImageRoot, bool) {
 	return images.Roots[i], true
 }
 
-// imagePod is what the pod of d's image root gets, as imageEnv answers it: it copies for a delivery, and only looks
-// for a dry one.
+// imagePod is what the pod of d's image root gets, as imageEnv answers it: it copies for a delivery, and for a look
+// at what one published, where a tag lacks its image, and only looks for a dry one.
 func (s *Service) imagePod(ctx context.Context, d Delivery, root Root, deliveryURL string) (map[string]string, []string, string, error) {
 	planned, ok := imageRoot(d.Images, root.Name)
 	if !ok {
@@ -66,7 +67,7 @@ func (s *Service) imageEnv(ctx context.Context, env Environment, root delivery.I
 	if err != nil || why != "" {
 		return nil, nil, why, err
 	}
-	run := delivery.ImageRun{Action: action, Name: root.Name, Source: root.Source, Destinations: root.Destinations,
+	run := delivery.ImageRun{Action: action, Name: root.Name, Source: root.Source, Digest: root.Digest, Destinations: root.Destinations,
 		SourceCredentials: registryLogin(root.SourceCredentials, values), DestinationCredentials: registryLogin(root.DestinationCredentials, values)}
 	encoded, err := json.Marshal(run)
 	if err != nil {
@@ -138,4 +139,35 @@ func (s *Service) imageSecrets(ctx context.Context, env Environment, root delive
 		return nil, "", fmt.Errorf("reading target %s's image root %s's secrets: %w", env.Target, root.Name, err)
 	}
 	return values, "", nil
+}
+
+// ImageDrift lists how the tags of image roots differ from what their delivery published, as their pods reported
+// them: each tag a look found without its image, and each a look copied to again, with what it held. Nothing when
+// every tag held its image.
+func ImageDrift(reports []code.ImageRootReport) []string {
+	var differences []string
+	for _, r := range reports {
+		for _, d := range r.Destinations {
+			switch {
+			case d.State == code.ImageMissing:
+				differences = append(differences, "image "+d.Reference+" is missing")
+			case d.State == code.ImageDiffers:
+				differences = append(differences, "image "+d.Reference+" holds "+d.Digest)
+			case d.State == code.ImageCopied && d.ReplacedDigest == "":
+				differences = append(differences, "image "+d.Reference+" was missing, and is copied again")
+			case d.State == code.ImageCopied:
+				differences = append(differences, "image "+d.Reference+" held "+d.ReplacedDigest+", and is copied again")
+			}
+		}
+	}
+	return differences
+}
+
+// DriftReason says how an environment drifted: its first differences, and how many more there are; empty without
+// any.
+func DriftReason(differences []string) string {
+	if len(differences) == 0 {
+		return ""
+	}
+	return driftReason(differences)
 }

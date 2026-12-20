@@ -187,7 +187,8 @@ func (s *DeliveryStore) Working(ctx context.Context) ([]deliverer.Working, error
 	out := make([]deliverer.Working, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deliverer.Working{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, Number: r.Number, Kind: code.DeliveryKind(r.Kind),
-			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered, Terraform: r.RunsTerraform, Namespace: r.Namespace,
+			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered, Terraform: r.RunsTerraform, Images: r.CopiesImages,
+			Namespace:    r.Namespace,
 			RootsPlanned: r.RootsPlanned})
 	}
 	return out, nil
@@ -237,8 +238,8 @@ func (s *DeliveryStore) TakeApply(ctx context.Context, deliveryID uuid.UUID, lea
 	return a, taken, err
 }
 
-// addReleases adds to a the Helm releases its environment holds and, when a is dry, what its Terraform roots and its
-// Helm roots' releases would change.
+// addReleases adds to a the Helm releases its environment holds and, when a is dry, what its Terraform roots, its
+// image roots and its Helm roots' releases would change.
 func addReleases(ctx context.Context, q *queries.Queries, a *deliverer.Apply) error {
 	var err error
 	if a.Releases, err = releasesOf(ctx, q, a.EnvironmentID); err != nil || !a.DryRun {
@@ -247,8 +248,31 @@ func addReleases(ctx context.Context, q *queries.Queries, a *deliverer.Apply) er
 	if a.PlannedTerraformRoots, err = q.PlannedTerraformRoots(ctx, a.ID); err != nil {
 		return fmt.Errorf("listing delivery %s's Terraform roots that would change: %w", a.ID, err)
 	}
+	if a.ImageChanges, _, err = imageDrift(ctx, q, a.ID); err != nil {
+		return err
+	}
 	a.ReleaseChanges, err = releaseChanges(ctx, q, a.ID)
 	return err
+}
+
+// imageDrift lists how the tags of a delivery's image roots differ from the images they should hold, as its pods
+// reported them (deliverer.ImageDrift), and whether any still lacks its image, its pod having only looked: none for
+// a delivery without image roots.
+func imageDrift(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) (differences []string, pending bool, err error) {
+	rows, err := q.ImageRoots(ctx, deliveryID)
+	if err != nil {
+		return nil, false, fmt.Errorf("listing delivery %s's image roots: %w", deliveryID, err)
+	}
+	reports := make([]code.ImageRootReport, 0, len(rows))
+	for _, row := range rows {
+		report := code.ImageRootReport{Name: row.Name, State: code.ImageRootState(row.State)}
+		if err := json.Unmarshal(row.Destinations, &report.Destinations); err != nil {
+			return nil, false, fmt.Errorf("decoding image root %s's destinations: %w", row.Name, err)
+		}
+		pending = pending || report.State == code.ImagePending
+		reports = append(reports, report)
+	}
+	return deliverer.ImageDrift(reports), pending, nil
 }
 
 // renderOf is what a delivery of kind applies: its own render, or for a resync its environment's last delivery of a
@@ -294,7 +318,7 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 		if o.State == code.DeliverySucceeded {
 			err = q.SetEnvironmentDelivered(ctx, queries.SetEnvironmentDeliveredParams{Revision: a.SHA, Health: string(o.Health),
 				DryRun: a.DryRun, DeliveryID: a.ID, TerraformDrifted: o.TerraformDrifted, KubernetesDrifted: o.KubernetesDrifted,
-				ID: a.EnvironmentID})
+				ImagesDrifted: o.ImagesDrifted, ID: a.EnvironmentID})
 		} else {
 			err = s.failed(ctx, q, a.EnvironmentID, a.ID, o.Reason)
 		}
@@ -453,13 +477,16 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 	return finished, err
 }
 
-// looked records a look at an environment's Terraform roots that ended well: in sync when no root's plan holds
-// changes, and otherwise in drift and due a delivery of its branch's head, which the schedule queues next. One in dry
-// mode is due that delivery only as it leaves sync, and is in sync again only when its cluster matches too.
+// looked records a look at an environment that ended well. A look at Terraform roots leaves it in sync when no
+// root's plan holds changes, and otherwise in drift and due a delivery of its branch's head, which the schedule
+// queues next. A look at published images copied again to each tag that lacked its image, so it leaves the
+// environment in sync; one whose pods only looked, the default branch having put its target in dry mode since,
+// leaves a tag that lacks its image as a plan that holds changes. One in dry mode is in drift while either lasts,
+// due that delivery only as it leaves sync, and in sync again only when its cluster matches too.
 func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID uuid.UUID) error {
-	plannedCount, err := q.TerraformRootsPlanned(ctx, deliveryID)
+	found, err := lookFound(ctx, q, deliveryID)
 	if err != nil {
-		return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
+		return err
 	}
 	dry, err := q.EnvironmentDryRun(ctx, environmentID)
 	switch {
@@ -467,13 +494,52 @@ func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID u
 		return fmt.Errorf("reading environment %s: %w", environmentID, err)
 	case dry:
 		// Nothing applies what a look at an environment in dry mode finds, so the look itself says where it stands.
-		terraformDrifted := plannedCount > 0
-		_, err := q.SetEnvironmentDryObserved(ctx, &terraformDrifted, nil, environmentID)
+		observed := queries.SetEnvironmentDryObservedParams{ID: environmentID}
+		if found.runsTerraform {
+			observed.TerraformDrifted = &found.terraformDrifted
+		}
+		if found.copiesImages {
+			observed.ImagesDrifted = &found.imagesPending
+		}
+		_, err := q.SetEnvironmentDryObserved(ctx, observed)
 		return wrapIf(err, "recording environment "+environmentID.String()+"'s look")
-	case plannedCount > 0:
-		return wrapIf(q.SetEnvironmentTerraformDrifted(ctx, environmentID), "recording environment "+environmentID.String()+"'s drift")
+	case found.terraformDrifted || found.imagesPending:
+		return wrapIf(q.SetEnvironmentLookDrifted(ctx, deliveryID, environmentID), "recording environment "+environmentID.String()+"'s drift")
 	}
 	return wrapIf(q.SetEnvironmentLooked(ctx, deliveryID, environmentID), "recording environment "+environmentID.String()+"'s look")
+}
+
+// lookResult is what a look found: which sides it had, whether a Terraform root's plan holds changes, and whether a
+// tag still lacks its image, its pod having copied nothing.
+type lookResult struct {
+	runsTerraform, copiesImages     bool
+	terraformDrifted, imagesPending bool
+}
+
+// lookFound reads what the look deliveryID found, and says on it how its environment's images had drifted: each tag
+// that lacked its image, what it held, and whether it is copied again.
+func lookFound(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) (lookResult, error) {
+	look, err := q.DeliveryLook(ctx, deliveryID)
+	if err != nil {
+		return lookResult{}, fmt.Errorf("reading delivery %s: %w", deliveryID, err)
+	}
+	found := lookResult{runsTerraform: look.RunsTerraform, copiesImages: look.CopiesImages}
+	plannedCount, err := q.TerraformRootsPlanned(ctx, deliveryID)
+	if err != nil {
+		return found, fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
+	}
+	found.terraformDrifted = plannedCount > 0
+	differences, pending, err := imageDrift(ctx, q, deliveryID)
+	if err != nil {
+		return found, err
+	}
+	found.imagesPending = pending
+	if reason := deliverer.DriftReason(differences); reason != "" {
+		if err := q.SetDeliveryReason(ctx, reason, deliveryID); err != nil {
+			return found, fmt.Errorf("saying how delivery %s found its environment's images: %w", deliveryID, err)
+		}
+	}
+	return found, nil
 }
 
 // Deliveries finds those of ids that are deliveries: where each stands, and its repository (deliverer.Store).

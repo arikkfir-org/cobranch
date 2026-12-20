@@ -27,9 +27,9 @@ SELECT * FROM environments WHERE target_id = @target_id AND branch = @branch AND
 
 -- name: InsertEnvironment :one
 INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, service_account,
-    drift_interval_seconds, terraform_drift_interval_seconds)
+    drift_interval_seconds, terraform_drift_interval_seconds, images_drift_interval_seconds)
 VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels, @service_account,
-    sqlc.narg(drift_interval_seconds), sqlc.narg(terraform_drift_interval_seconds))
+    sqlc.narg(drift_interval_seconds), sqlc.narg(terraform_drift_interval_seconds), sqlc.narg(images_drift_interval_seconds))
 RETURNING *;
 
 -- SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
@@ -50,23 +50,30 @@ RETURNING *;
 UPDATE environments SET service_account = @service_account
 WHERE target_id = @target_id AND deleted_at IS NULL AND service_account <> @service_account;
 
--- SetDriftIntervals keeps how often a target's live environments are compared with their clusters, and their
--- Terraform roots planned for drift, as the default branch now sets them: null leaves either to the installation.
+-- SetDriftIntervals keeps how often a target's live environments are compared with their clusters, their
+-- Terraform roots planned for drift, and their published images looked at, as the default branch now sets them: null
+-- leaves any to the installation.
 -- name: SetDriftIntervals :exec
 UPDATE environments SET drift_interval_seconds = sqlc.narg(drift_interval_seconds),
-    terraform_drift_interval_seconds = sqlc.narg(terraform_drift_interval_seconds)
+    terraform_drift_interval_seconds = sqlc.narg(terraform_drift_interval_seconds),
+    images_drift_interval_seconds = sqlc.narg(images_drift_interval_seconds)
 WHERE target_id = @target_id AND deleted_at IS NULL
   AND (drift_interval_seconds IS DISTINCT FROM sqlc.narg(drift_interval_seconds)
-    OR terraform_drift_interval_seconds IS DISTINCT FROM sqlc.narg(terraform_drift_interval_seconds));
+    OR terraform_drift_interval_seconds IS DISTINCT FROM sqlc.narg(terraform_drift_interval_seconds)
+    OR images_drift_interval_seconds IS DISTINCT FROM sqlc.narg(images_drift_interval_seconds));
 
 -- SetEnvironmentTerraform keeps what a delivery that may apply an environment's Terraform roots runs: what its drift
 -- looks plan again and its teardown destroys.
 -- name: SetEnvironmentTerraform :exec
 UPDATE environments SET terraform = @terraform WHERE id = @id;
 
--- MarkTerraformObserved records that a look at an environment's Terraform roots was just queued.
--- name: MarkTerraformObserved :exec
-UPDATE environments SET terraform_observed_at = now() WHERE id = @id;
+-- MarkLookQueued records that a look at an environment was just queued: at its Terraform roots, at the images it
+-- published, or at both.
+-- name: MarkLookQueued :exec
+UPDATE environments SET
+    terraform_observed_at = CASE WHEN @runs_terraform::boolean THEN now() ELSE terraform_observed_at END,
+    images_observed_at = CASE WHEN @copies_images::boolean THEN now() ELSE images_observed_at END
+WHERE id = @id;
 
 -- NamespaceHolder finds the live environment, of any organization, in a cluster's namespace: the installation's own
 -- cluster with a null cluster.
@@ -161,9 +168,9 @@ SELECT name, head FROM branches WHERE repo_id = @repo_id AND archived_at IS NULL
 
 -- name: InsertDelivery :exec
 INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, push_id, state, reason, started_by, ended_at,
-    terraform)
+    terraform, images)
 VALUES (@id, @org_id, @repo_id, @number, @environment_id, @kind, @sha, @trigger, @push_id, @state, @reason, @started_by,
-        CASE WHEN @state::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, sqlc.narg(terraform));
+        CASE WHEN @state::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, sqlc.narg(terraform), sqlc.narg(images));
 
 -- EnvironmentsOf lists a repository's live environments, by target and then branch, of one branch when it is named,
 -- with their targets' names.
