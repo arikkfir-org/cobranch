@@ -296,7 +296,7 @@ namespace names the installation’s controller ClusterRole as its owner, so uni
   changes, unlike a slug.
 - **The controller creates it** with the organization's first run, labelled with the installation
   (`cobranch.dev/installation`, the release's namespace and name) and the organization, enforcing the chart's Pod
-  Security level (`restricted` by default), and in it: the two NetworkPolicies (deny all ingress; allow egress to DNS on
+  Security level (`baseline` by default), and in it: the two NetworkPolicies (deny all ingress; allow egress to DNS on
   port 53, at the peers `jobs.egress.dns` names or any address, to the installation's REST, GraphQL and Git servers, to
   the controller's [cluster route](delivery.md#the-cluster-route) on its port alone, and to every address outside
   `jobs.egress.except`, which lists the private, link-local and shared ranges, cloud metadata
@@ -434,7 +434,7 @@ pods and scripts don’t run.
 | `jobs.podsEnabled` | `true` | Whether runs execute pods at all |
 | `jobs.namespacePrefix` | `<namespace>-jobs-` | Job namespaces' names |
 | `jobs.namespaceLabels` | None | More labels on job namespaces, for the cluster's own policies |
-| `jobs.podSecurity` | `restricted` | The Pod Security level job namespaces enforce |
+| `jobs.podSecurity` | `baseline` | The Pod Security level job namespaces enforce |
 | `jobs.egress.except` | Private, link-local and shared ranges | Where jobs and webhooks may not connect |
 | `jobs.egress.dns` | Any address, on port 53 | What the DNS policy admits |
 | `jobs.resources` | Requests 250m, 512Mi; memory limit 2Gi | The LimitRange's defaults |
@@ -520,8 +520,12 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
   logs and Secrets, the runs' tokens among them, which a compromised server could use for their lifetimes.
 - **Job pods are the operator's capacity.** Without `jobs.quota`, one organization's runs can fill the nodes
   `jobs.nodeSelector` names.
-- **Pod Security `restricted` refuses images that need root;** an operator who wants them lowers `jobs.podSecurity` to
-  `baseline`.
+- **Pod Security `baseline` lets a job run as root,** which building a container image takes
+  ([building an image in a job](../guides/building-images.md)). A flaw in the kernel or the container runtime is then
+  easier to turn into an escape onto the node, which the namespace's NetworkPolicies don't hold: an installation whose
+  organizations don't trust each other gives jobs nodes of their own (`jobs.nodeSelector`) or a sandboxed runtime, or
+  raises `jobs.podSecurity` to `restricted` and goes without such jobs. Cobranch's own pods in the namespace (a delivery's, an agent's) run as
+  `restricted` asks at either level; a run's checkout container runs as the user its job's pod names.
 - **Recreating the controller's ClusterRole deletes the job namespaces,** since they name the role they were made under:
   runs then in progress fail when their pods vanish, and each organization's next run makes its namespace again. Only an
   uninstall deletes the role.
@@ -550,7 +554,7 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
 | Runs reach the installation's REST, GraphQL and Git servers in the cluster, through an egress rule for those pods alone | Inside a cluster, its public URL may not resolve or may route through a gateway runs can't reach | Changed |
 | The LimitRange sets containers' defaults only; the quota bounds an organization | A maximum would refuse a job that declares more; the quota already caps the whole | Changed |
 | The controller binds itself per job namespace, held there by an admission policy the chart ships; `jobs.podsEnabled: false` turns pods off | The narrowest RBAC Kubernetes can express for namespaces made at run time | Proposed |
-| Job namespaces enforce Pod Security `restricted` by default | Least privilege by default; the operator may lower it | Proposed |
+| Job namespaces enforce Pod Security `baseline` by default | A job builds its image, which takes root; the operator may raise it to `restricted` (the owner, 2026-12-20; `restricted` before) | Changed |
 | Job namespaces name the installation's controller ClusterRole as their owner | Uninstalling deletes them and their runs through Kubernetes's garbage collector; a cleanup the controller ran would never run once it is uninstalled | Changed |
 | A script is a pod of one container; the checkout is an init container; secrets come as environment variables | One way to run code; scripts need the code | Proposed |
 | Webhooks are signed with a secret the job may read, delivered by the controller, refused inside the cluster, and report back through the API | The architecture's signed, retried webhooks; no SSRF into Cobranch | Proposed |
@@ -568,8 +572,9 @@ revisited.
 1. **Should a branch's own file decide its jobs whole?** Taken: yes. The alternative, `main`'s jobs merged with the
    branch's, makes dropping a job impossible and reading a branch's jobs harder, and buys nothing a requirement doesn't
    already hold.
-2. **Pod Security `restricted` by default for job namespaces?** Taken: yes, with `baseline` one value away. Many CI
-   images run as root and fail under `restricted`; an installation that runs such images lowers it knowingly.
+2. **Pod Security `restricted` by default for job namespaces?** Taken first: yes, with `baseline` one value away.
+   Changed 2026-12-20: `baseline` by default, with `restricted` one value away. Building a container image in a job is
+   what any developer looks for, and no builder runs under `restricted`.
 3. **Do webhooks report only through the API?** Taken: yes. A receiver that answers with a verdict in its response would
    need a second path, and the run's token already lets it report, as any CI system reports annotations today.
 

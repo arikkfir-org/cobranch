@@ -286,8 +286,8 @@ Every arrow into REST / GraphQL or Git carries the task token, so each is checke
 - **The harness runs in the agent's image.** An agent's own image, named on its settings page, or the installation's
   `agents.image` without one, Cobranch's own by default: any image with `sh`, `git` and the tools the agent uses
   ([organization and repository agents](repo-agents.md#the-image)). An init container copies the `cobranch` binary from Cobranch's image into an
-  `emptyDir`, and the `harness` container runs `cobranch agent` from there, as user 65532 under Pod Security
-  `restricted`, with `/workspace` and its home on `emptyDir`s, `agents.resources`, and in its environment the REST
+  `emptyDir`, and the `harness` container runs `cobranch agent` from there, as user 65532, as Pod Security
+  `restricted` asks, with `/workspace` and its home on `emptyDir`s, `agents.resources`, and in its environment the REST
   server's URL (`COBRANCH_REST_URL`), the Git server's (`COBRANCH_GIT_URL`), the token's file (`COBRANCH_TOKEN_FILE`),
   the agent's provider and model (`COBRANCH_MODEL_PROVIDER`, `COBRANCH_MODEL`), the model proxy's address
   (`COBRANCH_MODEL_URL`), the operator's limits (`COBRANCH_MAX_TURNS`, `COBRANCH_SHELL_TIMEOUT`,
@@ -585,7 +585,7 @@ land.
   within a turn, and `agents.maxTurns`, the timeout and [ENG-238](https://linear.app/arikkfir/issue/ENG-238)'s quotas
   bound the rest. A model the catalog prices at nothing records tokens and costs nothing, so its cap never trips.
 - **A shell in the pod runs what the model asks.** The pod's bounds are the namespace's: no ingress, egress to DNS, the
-  internet and the installation's REST, GraphQL and Git servers, Pod Security `restricted`, no Kubernetes token, and a
+  internet and the installation's REST, GraphQL and Git servers, a pod that runs as Pod Security `restricted` asks, no Kubernetes token, and a
   token capped by the assigner.
 - **The shell runs as the harness does,** so a command can read what the harness reads: the task token and the agent's
   secrets, which are the agent's to use anyway, capped by its assigner. The provider's key isn't among them: it lives in
