@@ -810,6 +810,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `GET /deliveries/{n}/id-token` | None | The delivery's own `cbd_…` token, while it runs Terraform roots ([ID tokens](delivery-reconciliation.md#id-tokens)) |
 | `GET /deliveries/{n}/terraform-roots` | None yet | `repo.read`, for members: closed to visitors |
 | `POST /deliveries/{n}/terraform-roots` | None | The delivery's own `cbd_…` token, while it runs its [Terraform roots](delivery-reconciliation.md#terraform-roots) |
+| `GET /deliveries/{n}/image-roots` | None yet | `repo.read`, for members: closed to visitors |
+| `POST /deliveries/{n}/image-roots` | None | The delivery's own `cbd_…` token, while it copies its [image roots](image-delivery.md) |
 
 - **`delivery.run`** is a new permission, held by the built-in roles that hold `jobs.run`.
 - **An environment reads as the Console draws it:** its URL, the roots its branch's head renders in the namespace it keeps (`helm deploy/chart`,
@@ -856,6 +858,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `delivery.backoff.retries` | 5 | How many such tries fail before the environment is in error |
 | `delivery.terraform.timeout` | 1h | How long one Terraform root may run, in its pod, before it fails, and its delivery with it |
 | `delivery.terraform.resources` | 100m and 512Mi requested, 2Gi at most | What the container that runs Terraform roots requests and may use |
+| `delivery.image.timeout` | 30m | How long one [image root](image-delivery.md)'s copy may run, in its pod, before it fails, and its delivery with it |
 | `delivery.teardownTimeout` | 10m | How long a teardown waits for objects to go |
 | `delivery.clusters.allowedCIDRs` | None | Ranges of `jobs.egress.except` where other clusters' API servers may be all the same |
 | `delivery.renders.maxKept` | 10 per environment | Renders kept; the controller deletes older ones, but those of deliveries still working and the environment's last to succeed |

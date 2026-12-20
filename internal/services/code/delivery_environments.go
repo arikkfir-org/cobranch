@@ -19,7 +19,7 @@ const (
 )
 
 // rootKinds are the kinds roots are declared by, in the order their roots are read.
-var rootKinds = []string{"terraform", "kustomize", "manifests", "helm"}
+var rootKinds = []string{"terraform", "image", "kustomize", "manifests", "helm"}
 
 // rootName is a root's name, as an environment's too: 1 to 40 lowercase letters, digits and '-', starting with a
 // letter.
@@ -57,11 +57,12 @@ type kubernetesOptions struct {
 	driftInterval   time.Duration
 }
 
-// options are what delivery.options sets for every environment, by kind, and an environment's own kubernetes and
-// terraform keys for itself.
+// options are what delivery.options sets for every environment, by kind, and an environment's own kubernetes,
+// terraform and image keys for itself.
 type options struct {
 	kubernetes kubernetesOptions
 	terraform  TerraformOptions
+	image      ImageOptions
 }
 
 // parseEnvironmentsShape reads a delivery key that declares environments: options per kind, roots by kind and name,
@@ -91,7 +92,7 @@ func parseOptions(node *yaml.Node) (options, error) {
 	if node == nil || isNull(node) {
 		return o, nil
 	}
-	if err := onlyKeys(node, "options", "kubernetes", "terraform"); err != nil {
+	if err := onlyKeys(node, "options", "kubernetes", "terraform", "image"); err != nil {
 		return o, err
 	}
 	var err error
@@ -105,6 +106,11 @@ func parseOptions(node *yaml.Node) (options, error) {
 	}
 	if n := valueOf(node, "terraform"); n != nil && !isNull(n) {
 		if o.terraform, err = terraformSettings(n, o.terraform); err != nil {
+			return o, err
+		}
+	}
+	if n := valueOf(node, "image"); n != nil && !isNull(n) {
+		if o.image, err = imageSettings(n, o.image); err != nil {
 			return o, err
 		}
 	}
@@ -247,6 +253,9 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 		needs = name + " needs a path, or a chart"
 	case "terraform":
 		keys = []string{"path", "dependsOn", "env", "vars"}
+	case "image":
+		keys = []string{"dependsOn", "source", "repository", "tags", "sourceCredentials"}
+		needs = name + " needs a source, a repository and tags"
 	}
 	if isNull(node) {
 		return r, &SettingsError{Line: node.Line, Message: needs}
@@ -265,7 +274,7 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 		if r.Path, err = templated(path, "path", nil); err != nil {
 			return r, err
 		}
-	} else if r.Helm == nil || r.Helm.Chart == "" {
+	} else if kind != "image" && (r.Helm == nil || r.Helm.Chart == "") {
 		return r, &SettingsError{Line: node.Line, Message: needs}
 	}
 	if r.DependsOn, err = dependsOn(name, valueOf(node, "dependsOn")); err != nil {
@@ -274,6 +283,9 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	switch kind {
 	case "terraform":
 		r.Terraform, err = terraformRoot(node)
+		return r, err
+	case "image":
+		r.Image, err = imageRoot(name, node)
 		return r, err
 	case "kustomize":
 		r.Kustomize = &KustomizeRoot{}
@@ -315,7 +327,8 @@ func parseEnvironments(node *yaml.Node, defaults options, roots []Root) ([]Targe
 }
 
 // parseEnvironment reads one environment's settings: its branches, under kubernetes where it delivers the Kubernetes
-// roots among roots, and under terraform how it runs the Terraform ones. It delivers every root, so it lists none.
+// roots among roots, under terraform how it runs the Terraform ones, and under image where it publishes the image
+// ones. It delivers every root, so it lists none.
 func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Root) (Target, error) {
 	t := Target{Name: name, EveryRoot: true}
 	if isNull(node) {
@@ -324,7 +337,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Ro
 	if listed := valueOf(node, "roots"); listed != nil {
 		return t, &SettingsError{Line: listed.Line, Message: name + " lists roots, and an environment delivers every root: order them with their dependsOn"}
 	}
-	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform"); err != nil {
+	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform", "image"); err != nil {
 		return t, err
 	}
 	if dry := valueOf(node, "dryRun"); dry != nil {
@@ -343,16 +356,15 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Ro
 	if t.Branches, err = patternList(branches, "branches", "branches must list one or more branch patterns"); err != nil {
 		return t, err
 	}
-	terraformCount := 0
-	for _, r := range roots {
-		if r.Terraform != nil {
-			terraformCount++
-		}
-	}
-	if err := environmentTerraform(name, node, defaults.terraform, terraformCount > 0, &t); err != nil {
+	declaresTerraform := slices.ContainsFunc(roots, func(r Root) bool { return r.Terraform != nil })
+	if err := environmentTerraform(name, node, defaults.terraform, declaresTerraform, &t); err != nil {
 		return t, err
 	}
-	return t, environmentKubernetes(name, node, defaults.kubernetes, terraformCount < len(roots), &t)
+	declaresImage := slices.ContainsFunc(roots, func(r Root) bool { return r.Image != nil })
+	if err := environmentImage(name, node, defaults.image, declaresImage, &t); err != nil {
+		return t, err
+	}
+	return t, environmentKubernetes(name, node, defaults.kubernetes, kubernetesRootCount(roots) > 0, &t)
 }
 
 // environmentTerraform reads how the environment named name runs the file's Terraform roots, from its terraform key

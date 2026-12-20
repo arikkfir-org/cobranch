@@ -196,6 +196,19 @@ type Delivery struct {
 	Terraform     []byte
 	RootsPlanned  bool
 	DryRun        bool
+	Images        []byte
+}
+
+type DeliveryImageRoot struct {
+	DeliveryID   uuid.UUID
+	OrgID        uuid.UUID
+	Name         string
+	Position     int32
+	State        string
+	Source       string
+	SourceDigest string
+	Destinations []byte
+	ReportedAt   time.Time
 }
 
 type DeliveryTerraformRoot struct {

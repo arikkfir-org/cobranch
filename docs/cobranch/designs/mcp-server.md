@@ -277,7 +277,7 @@ that guesses.
 | `list_delivery_targets` | The targets main's `/cobranch.yaml` declares | `repo.read` |
 | `list_deliveries`, `get_delivery` | An environment's deliveries; one | `repo.read` |
 | `list_archived_branch_deliveries` | An archived branch's deliveries | `repo.read` |
-| `list_delivery_roots`, `list_delivery_terraform_roots` | A delivery's roots, with how each ended and a Helm root's release; what its Terraform roots change | `repo.read` |
+| `list_delivery_roots`, `list_delivery_terraform_roots`, `list_delivery_image_roots` | A delivery's roots, with how each ended and a Helm root's release; what its Terraform roots change; what its image roots copied | `repo.read` |
 | `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or each one's: its last 200 lines unless a range is asked for | `repo.read` |
 | `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the head of the environment's branch again; pauses or resumes it | `delivery.run` |
 | `start_delivery` | Starts a delivery that waits for a member, its commit pushed from outside the organization | `delivery.run` |

@@ -23,14 +23,16 @@ const (
 	rootKindTerraform  = "terraform"
 	rootKindKubernetes = "kubernetes"
 	rootKindHelm       = "helm"
+	rootKindImage      = "image"
 )
 
-// plannedRoot is a root a claim plans for its delivery: its name, whether Terraform runs it, the names of the roots
-// it depends on, and for a Helm root its release and whether the commit dropped it, so that the delivery uninstalls
-// it.
+// plannedRoot is a root a claim plans for its delivery: its name, whether Terraform runs it, whether it copies an
+// image, the names of the roots it depends on, and for a Helm root its release and whether the commit dropped it, so
+// that the delivery uninstalls it.
 type plannedRoot struct {
 	name      string
 	terraform bool
+	image     bool
 	dependsOn []string
 	release   *deliverer.Release
 	dropped   bool
@@ -207,6 +209,11 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 			return nil, err
 		}
 	}
+	if len(plan.Images) > 0 {
+		if err := keepImages(ctx, q, d, plan); err != nil {
+			return nil, err
+		}
+	}
 	return roots, nil
 }
 
@@ -235,9 +242,12 @@ func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, tar
 // environmentRoots are the roots of an environment's plan: every root the commit declares, each depending on the
 // roots the file says it does.
 func environmentRoots(plan delivery.Plan) []plannedRoot {
-	roots := make([]plannedRoot, 0, len(plan.Terraform)+len(plan.Roots))
+	roots := make([]plannedRoot, 0, len(plan.Terraform)+len(plan.Images)+len(plan.Roots))
 	for _, r := range plan.Terraform {
 		roots = append(roots, plannedRoot{name: r.Name, terraform: true, dependsOn: r.DependsOn})
+	}
+	for _, r := range plan.Images {
+		roots = append(roots, plannedRoot{name: r.Name, image: true, dependsOn: r.DependsOn})
 	}
 	for _, r := range plan.Roots {
 		roots = append(roots, plannedRoot{name: r.Name, dependsOn: r.DependsOn, release: releaseOf(r)})
@@ -340,7 +350,7 @@ func rootsOf(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]d
 	}
 	roots := make([]deliverer.Root, 0, len(rows))
 	for _, r := range rows {
-		root := deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, DependsOn: r.DependsOn,
+		root := deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, Image: r.Kind == rootKindImage, DependsOn: r.DependsOn,
 			State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt}
 		if r.Kind == rootKindHelm {
 			root.Helm, root.Dropped = true, r.Dropped
@@ -370,6 +380,28 @@ func keepTerraform(ctx context.Context, q *queries.Queries, d *deliverer.Deliver
 		return fmt.Errorf("writing delivery %s's Terraform roots: %w", d.ID, err)
 	}
 	return wrapIf(q.SetDeliveryTerraform(ctx, encoded, d.ID), "keeping delivery "+d.ID.String()+"'s Terraform roots")
+}
+
+// keepImages keeps the image roots delivery d copies, as plan has them, on d and on its row.
+func keepImages(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, plan delivery.Plan) error {
+	d.Images = &deliverer.Images{Commit: d.SHA, Roots: plan.Images}
+	encoded, err := json.Marshal(d.Images)
+	if err != nil {
+		return fmt.Errorf("writing delivery %s's image roots: %w", d.ID, err)
+	}
+	return wrapIf(q.SetDeliveryImages(ctx, encoded, d.ID), "keeping delivery "+d.ID.String()+"'s image roots")
+}
+
+// imagesOf reads the image roots a delivery keeps: nil without any.
+func imagesOf(encoded []byte) (*deliverer.Images, error) {
+	if encoded == nil {
+		return nil, nil
+	}
+	var images deliverer.Images
+	if err := json.Unmarshal(encoded, &images); err != nil {
+		return nil, fmt.Errorf("decoding image roots: %w", err)
+	}
+	return &images, nil
 }
 
 // lookRoots plans the roots of a look at t's Terraform roots: each depends on those of them it names, and on no
@@ -404,6 +436,8 @@ func keepRoots(ctx context.Context, q *queries.Queries, d deliverer.Delivery, ro
 		switch {
 		case r.terraform:
 			p.Kind = rootKindTerraform
+		case r.image:
+			p.Kind = rootKindImage
 		case r.release != nil:
 			timeout := seconds(r.release.Timeout)
 			p.Kind, p.ReleaseName, p.ReleaseNamespace, p.TimeoutSeconds = rootKindHelm, &r.release.Name, &r.release.Namespace, &timeout
@@ -432,6 +466,9 @@ func (s *DeliveryStore) HoldRoots(ctx context.Context, deliveryID uuid.UUID, lea
 		held.Delivery = claimedDelivery(queries.ClaimDeliveryRow(row))
 		if held.Delivery.Terraform, err = terraformOf(row.Terraform); err != nil {
 			return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
+		}
+		if held.Delivery.Images, err = imagesOf(row.Images); err != nil {
+			return fmt.Errorf("reading delivery %s's image roots: %w", deliveryID, err)
 		}
 		if held.Roots, err = rootsOf(ctx, q, deliveryID); err != nil {
 			return err

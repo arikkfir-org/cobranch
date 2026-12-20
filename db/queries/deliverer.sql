@@ -17,7 +17,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images;
 
 -- CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
 -- a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
@@ -78,6 +78,10 @@ SELECT dry_run FROM environments WHERE id = @id;
 -- name: SetDeliveryTerraform :exec
 UPDATE deliveries SET terraform = @terraform WHERE id = @id;
 
+-- SetDeliveryImages keeps the image roots a claimed delivery of a commit copies, as its claim planned them.
+-- name: SetDeliveryImages :exec
+UPDATE deliveries SET images = @images WHERE id = @id;
+
 -- PlanDeliveryRoots records that a claimed delivery's roots are planned.
 -- name: PlanDeliveryRoots :exec
 UPDATE deliveries SET roots_planned = true WHERE id = @id;
@@ -103,7 +107,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images;
 
 -- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots until held_until: no row
 -- once another controller holds it.
@@ -530,3 +534,18 @@ LIMIT @lim;
 -- DeliveryOfRoot answers the delivery a delivery root is of.
 -- name: DeliveryOfRoot :one
 SELECT delivery_id FROM delivery_roots WHERE id = $1;
+
+-- UpsertImageRoot keeps what a delivery's pod reported of one of its image roots, over what it reported before, at
+-- the place the delivery planned the root; no row for a delivery that doesn't render, or that planned no image root of
+-- that name.
+-- name: UpsertImageRoot :execrows
+INSERT INTO delivery_image_roots (delivery_id, org_id, name, position, state, source, source_digest, destinations)
+SELECT d.id, d.org_id, r.name, r.position, @state, @source, @source_digest, @destinations
+FROM deliveries d JOIN delivery_roots r ON r.delivery_id = d.id
+WHERE d.id = @delivery_id AND d.state = 'rendering' AND r.name = @name AND r.kind = 'image'
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, source_digest = excluded.source_digest,
+    destinations = excluded.destinations, reported_at = now();
+
+-- ImageRoots lists what a delivery's pods reported of its image roots, in the order it planned them.
+-- name: ImageRoots :many
+SELECT * FROM delivery_image_roots WHERE delivery_id = $1 ORDER BY position;

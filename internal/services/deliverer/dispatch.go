@@ -108,11 +108,13 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 }
 
 // rootPod makes the pod of one of d's roots, with a token of its own: a Terraform root's, which plans and applies
-// it, or only plans it for a look; a Helm root's, which installs, upgrades or uninstalls its release through the
+// it, or only plans it for a look; an image root's, which copies its image, or only looks for a dry delivery; a Helm
+// root's, which installs, upgrades or uninstalls its release through the
 // cluster route; or a Kubernetes root's, which renders it for what the environment's cluster serves by now and
 // uploads the render as that root's. It answers why it can't when the root should fail for it.
 func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, string, error) {
 	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root), Checkout: true}
+	var copyEnv map[string]string
 	sha := d.SHA
 	deliveryURL := s.deliveryURL(d.OrgSlug, d.RepoSlug, d.Number)
 	switch {
@@ -139,6 +141,13 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 			return Render{}, why, err
 		}
 		r.Terraform, r.MaskedValues = pod, masked
+	case root.Image:
+		env, masked, why, err := s.imagePod(ctx, d, root, deliveryURL)
+		if err != nil || why != "" {
+			return Render{}, why, err
+		}
+		// It copies between registries and reads nothing of the commit.
+		r.Args, r.Checkout, r.MaskedValues, copyEnv = []string{"image"}, false, masked, env
 	default:
 		args, why, err := s.renderArgs(ctx, d, root)
 		if err != nil || why != "" {
@@ -154,6 +163,8 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 	switch {
 	case root.Helm:
 		maps.Copy(r.Env, s.helmEnv(deliveryURL))
+	case root.Image:
+		maps.Copy(r.Env, copyEnv)
 	case !root.Terraform:
 		r.Env["COBRANCH_UPLOAD_URL"] = deliveryURL + "/manifests?root=" + url.QueryEscape(root.Name)
 	}
@@ -186,12 +197,14 @@ func (s *Service) token(ctx context.Context, deliveryID, rootID uuid.UUID, timeo
 	return token, nil
 }
 
-// rootTimeout is how long a root's pod may run: TerraformTimeout for a Terraform root, Timeout for one that renders,
-// and Timeout and as long again as Helm waits for its release for a Helm root.
+// rootTimeout is how long a root's pod may run: TerraformTimeout for a Terraform root, ImageTimeout for an image
+// root, Timeout for one that renders, and Timeout and as long again as Helm waits for its release for a Helm root.
 func (s *Service) rootTimeout(root Root) time.Duration {
 	switch {
 	case root.Terraform:
 		return s.settings.TerraformTimeout
+	case root.Image:
+		return s.settings.ImageTimeout
 	case root.Helm:
 		return s.settings.Timeout + root.Release.Timeout
 	}

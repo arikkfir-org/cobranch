@@ -49,6 +49,8 @@ type Target struct {
 	EveryRoot        bool              `json:"everyRoot,omitempty"`
 	DriftInterval    time.Duration     `json:"driftInterval,omitempty"`
 	Terraform        *TerraformOptions `json:"terraform,omitempty"`
+	// Image is where its environments publish the file's image roots; nil in a file that declares none.
+	Image *ImageOptions `json:"image,omitempty"`
 	// DryRun is whether the environment is in dry mode: its deliveries observe its roots and apply nothing.
 	DryRun bool `json:"dryRun,omitempty"`
 }
@@ -76,15 +78,17 @@ func (t *Target) UnmarshalJSON(data []byte) error {
 // limits it to those targets, in a file that declares targets; Substitute replaces Variables in its files too, and
 // Adopt lets it take objects that already exist in the cluster and aren't any environment's.
 type Root struct {
-	Name       string         `json:"name,omitempty"`
-	DependsOn  []string       `json:"dependsOn,omitempty"`
-	Path       string         `json:"path"`
-	Helm       *HelmRoot      `json:"helm,omitempty"`
-	Kustomize  *KustomizeRoot `json:"kustomize,omitempty"`
-	Terraform  *TerraformRoot `json:"terraform,omitempty"`
-	Targets    []string       `json:"targets,omitempty"`
-	Substitute bool           `json:"substitute,omitempty"`
-	Adopt      bool           `json:"adopt,omitempty"`
+	Name      string         `json:"name,omitempty"`
+	DependsOn []string       `json:"dependsOn,omitempty"`
+	Path      string         `json:"path"`
+	Helm      *HelmRoot      `json:"helm,omitempty"`
+	Kustomize *KustomizeRoot `json:"kustomize,omitempty"`
+	Terraform *TerraformRoot `json:"terraform,omitempty"`
+	// Image, when set, makes it an image root, which copies an image to its environment's registry and has no path.
+	Image      *ImageRoot `json:"image,omitempty"`
+	Targets    []string   `json:"targets,omitempty"`
+	Substitute bool       `json:"substitute,omitempty"`
+	Adopt      bool       `json:"adopt,omitempty"`
 }
 
 // HelmRoot installs a chart as a Helm release: its release's name (the root directory's own name when empty), the

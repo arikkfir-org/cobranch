@@ -115,6 +115,8 @@ type Delivery struct {
 	// TerraformResources the requests and limits of the container that runs them.
 	TerraformTimeout   time.Duration                     `envconfig:"DELIVERY_TERRAFORM_TIMEOUT" default:"1h"`
 	TerraformResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_TERRAFORM_RESOURCES"`
+	// ImageTimeout is how long one image root's copy may take, in its pod.
+	ImageTimeout time.Duration `envconfig:"DELIVERY_IMAGE_TIMEOUT" default:"30m"`
 	// HealthInterval is how often a Progressing environment's health is read again.
 	HealthInterval time.Duration `envconfig:"DELIVERY_HEALTH_INTERVAL" default:"15s"`
 	// RendersKeep is how many renders each environment keeps; the controller's sweep deletes older ones.
@@ -215,9 +217,9 @@ func LoadController() (Controller, error) {
 	case c.Agents.Timeout <= 0 || c.Agents.IdleTimeout <= 0 || c.Agents.MaxTurns <= 0 || c.Agents.ShellTimeout <= 0 || c.Agents.MaxTokens <= 0:
 		return Controller{}, errors.New("COBRANCH_AGENTS_TIMEOUT, COBRANCH_AGENTS_IDLE_TIMEOUT, COBRANCH_AGENTS_MAX_TURNS, COBRANCH_AGENTS_SHELL_TIMEOUT and COBRANCH_AGENTS_MODEL_MAX_TOKENS must be positive")
 	case c.RenderTimeout <= 0 || c.HealthInterval <= 0 || c.DriftInterval <= 0 || c.TeardownTimeout <= 0 || c.BackoffInitial <= 0 ||
-		c.TerraformTimeout <= 0:
+		c.TerraformTimeout <= 0 || c.ImageTimeout <= 0:
 		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDER_TIMEOUT, COBRANCH_DELIVERY_HEALTH_INTERVAL, COBRANCH_DELIVERY_DRIFT_INTERVAL, " +
-			"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT, COBRANCH_DELIVERY_BACKOFF_INITIAL and COBRANCH_DELIVERY_TERRAFORM_TIMEOUT must be positive")
+			"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT, COBRANCH_DELIVERY_BACKOFF_INITIAL, COBRANCH_DELIVERY_TERRAFORM_TIMEOUT and COBRANCH_DELIVERY_IMAGE_TIMEOUT must be positive")
 	case c.BackoffRetries < 0:
 		return Controller{}, errors.New("COBRANCH_DELIVERY_BACKOFF_RETRIES must not be negative: 0 puts an environment in error on its first failed delivery")
 	case c.MaxKeptRenders < 1:
@@ -342,6 +344,24 @@ func LoadTerraform() (Terraform, error) {
 		return Terraform{}, fmt.Errorf("reading terraform's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return t, nil
+}
+
+// Image configures `cobranch image` in the pod of a delivery's image root: what it copies, where it reports the root,
+// and the delivery's token it reports with.
+type Image struct {
+	// Run is the run, a JSON document: what to do, the source, the destinations and how to sign in to each side.
+	Run       string `envconfig:"IMAGE" required:"true"`
+	ReportURL string `envconfig:"IMAGE_REPORT_URL" required:"true"`
+	Token     string `envconfig:"TOKEN" required:"true"`
+}
+
+// LoadImage reads image's configuration from the environment, the variables an image root's pod's container gets.
+func LoadImage() (Image, error) {
+	var i Image
+	if err := envconfig.Process(Prefix, &i); err != nil {
+		return Image{}, fmt.Errorf("reading image's configuration from the COBRANCH_ variables: %w", err)
+	}
+	return i, nil
 }
 
 // Install configures `cobranch install`, which copies Cobranch's own binary into ToolsDir, a volume a delivery's pod

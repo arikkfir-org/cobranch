@@ -101,6 +101,7 @@ type Store interface {
 	RunStore
 	EnvironmentStore
 	TerraformStore
+	ImageStore
 	ReleaseStore
 	ViewedStore
 	DescriptionStore

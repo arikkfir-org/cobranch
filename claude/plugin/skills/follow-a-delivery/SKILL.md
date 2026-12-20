@@ -22,8 +22,8 @@ This skill is written for Cobranch built from `main` at commit a48cd3a or later;
 ## 2. When it failed, find out why
 
 1. `list_delivery_roots`: each root, in the order it ran, with its state and why it ended. A root waits for the roots it depends on, so look at the first that failed.
-2. `read_delivery_logs` reads every root's logs, last lines first; `read_delivery_log` reads one root's container, `render` for a Kubernetes root's render and `terraform` for a Terraform root's command.
-3. `list_delivery_terraform_roots`: what each Terraform root planned to add, change and destroy.
+2. `read_delivery_logs` reads every root's logs, last lines first; `read_delivery_log` reads one root's container, `render` for a Kubernetes root's render and an image root's copy, and `terraform` for a Terraform root's command.
+3. `list_delivery_terraform_roots`: what each Terraform root planned to add, change and destroy. `list_delivery_image_roots`: what each image root copied, with the digest at its source and at each destination.
 4. `get_environment`, `list_environment_objects` and `list_environment_releases`: what the environment holds now, each object's health and each Helm release's status.
 
 ## 3. Act on it

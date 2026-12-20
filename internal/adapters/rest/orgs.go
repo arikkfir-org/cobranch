@@ -141,6 +141,7 @@ var conflicts = map[error]string{
 	code.ErrDeliveryNotWaiting:   "delivery.not_waiting",
 	code.ErrDeliveryNotRendering: "delivery.not_rendering",
 	code.ErrNotRunningTerraform:  "delivery.not_running_terraform",
+	code.ErrNotCopyingImage:      "delivery.not_copying_image",
 	code.ErrNotRunningRelease:    "delivery.not_running_release",
 	code.ErrRunActive:            "run.active",
 	code.ErrNotManual:            "job.not_manual",

@@ -296,6 +296,21 @@ func (s *Store) ReportTerraformRoot(_ context.Context, deliveryID uuid.UUID, rep
 	return nil
 }
 
+// ReportImageRoot keeps a report of one of a delivery's image roots over the one before, as code.Store does.
+func (s *Store) ReportImageRoot(_ context.Context, deliveryID uuid.UUID, report code.ImageRootReport) error {
+	if !slices.Contains(s.ImageRootNames[deliveryID], report.Name) {
+		return code.ErrNotCopyingImage
+	}
+	reports := slices.DeleteFunc(s.ImageReports[deliveryID], func(r code.ImageRootReport) bool { return r.Name == report.Name })
+	s.ImageReports[deliveryID] = append(reports, report)
+	return nil
+}
+
+// ImageRoots lists what a delivery's pods reported of its image roots, as code.Store does.
+func (s *Store) ImageRoots(_ context.Context, deliveryID uuid.UUID) ([]code.ImageRootReport, error) {
+	return s.ImageReports[deliveryID], nil
+}
+
 // ReportRelease keeps a report of one of a delivery's Helm roots' releases over the one before, as code.Store does.
 func (s *Store) ReportRelease(_ context.Context, deliveryID uuid.UUID, report code.ReleaseReport) error {
 	if !slices.Contains(s.HelmRootNames[deliveryID], report.Root) {
