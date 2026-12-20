@@ -63,7 +63,7 @@ A delivery that runs Terraform roots gets ID tokens the same way: the container 
 | --- | --- |
 | `sub` | `repo:<repository ID>:ref:<ref>:environment:<environment name>` |
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID |
-| `workspace` | The Terraform workspace the roots run in: `default` on `main`, the branch's slug otherwise |
+| `workspace` | The Terraform workspace the roots run in: `default` on `main`, the branch's slug otherwise; empty in a delivery that runs no Terraform root |
 | `action` | `plan` when the delivery only looks for drift, `apply` when it delivers a commit, `destroy` when it tears the environment down |
 | `ref`, `ref_type`, `sha` | The environment's branch as a full ref, `branch`, and the commit whose roots run |
 | `delivery_id`, `delivery_number` | The delivery |

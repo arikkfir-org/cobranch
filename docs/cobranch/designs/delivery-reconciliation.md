@@ -357,7 +357,7 @@ trades it for its own credentials.
 | --- | --- | --- |
 | `sub` | The repository's ID, the ref and the environment | `repo:0193b7…:ref:refs/heads/main:environment:production` |
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID | `production`, `0193e2…` |
-| `workspace` | The Terraform workspace the roots run in | `default` |
+| `workspace` | The Terraform workspace the roots run in; empty in a delivery that runs no Terraform root, only [image roots](image-delivery.md#id-tokens) | `default` |
 | `action` | `plan` for a look for drift and for a delivery in [dry mode](#dry-mode), `apply` for any other delivery of a commit, `destroy` for a teardown | `apply` |
 | `ref`, `ref_type`, `sha` | The environment's branch, `branch`, and the commit whose roots run | `refs/heads/main`, `branch`, `4f2a…` |
 | `delivery_id`, `delivery_number` | The delivery | `0193d4…`, `42` |
@@ -414,7 +414,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | --- | --- |
 | 1 · Environments and the state machine | The new file shape (`options`, named roots, `environments`) with today's `targets` still read; states sync, drift, error, paused; the reconcile loop with backoff and error; Sync now; Kubernetes observing by dry-run; `driftInterval`; the Console's states and controls |
 | 2 · Terraform roots | The driver; the pod; workspaces; destroy on branch deletion; `vars`, `env`; plan summaries |
-| 3 · ID tokens for deliveries | Tokens with `environment`, `workspace` and `action` for a delivery's Terraform roots ([above](#id-tokens)) |
+| 3 · ID tokens for deliveries | Tokens with `environment`, `workspace` and `action` for a delivery's Terraform roots ([above](#id-tokens)); its image roots ask for them too, since [image delivery](image-delivery.md#id-tokens) |
 | 4 · Roots as a graph | `dependsOn` across kinds; roots in any order; independent roots in parallel, a pod per root; a failure stops only its dependents; destroy in reverse |
 | 5 · A commit's jobs come first | A delivery of a commit waits for the commit's jobs and fails when one failed or was cancelled ([above](#a-commits-jobs-come-first)) |
 | 6 · Dry mode | An environment with `dryRun: true` observes its roots and applies nothing ([above](#dry-mode)) |
