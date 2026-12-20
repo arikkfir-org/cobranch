@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -76,7 +77,7 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 		}
 	}
 	for _, reference := range run.Destinations {
-		destination, err := c.deliver(ctx, run, source, sourceRef, reference, report.SourceDigest)
+		destination, err := c.deliver(ctx, run, source, reference, found)
 		if err != nil {
 			return err
 		}
@@ -86,9 +87,12 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 	return wrapIf(c.Report(ctx, report), "reporting root "+run.Name)
 }
 
-// deliver brings one destination of run, reference, to hold the source, whose digest is sourceDigest, and answers
-// what it did there: nothing where the destination holds that digest, and nothing but a look when run only looks.
-func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, source oras.ReadOnlyTarget, sourceRef, reference, sourceDigest string) (code.ImageDestination, error) {
+// deliver brings one destination of run, reference, to hold the source, which its registry resolved to found, and
+// answers what it did there: nothing where the destination holds that digest, and nothing but a look when run only
+// looks. It copies what found names and then tags it, never resolving the source's tag again: a tag that moved since
+// would give destinations different images.
+func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, source oras.ReadOnlyTarget, reference string, found ocispec.Descriptor) (code.ImageDestination, error) {
+	sourceDigest := found.Digest.String()
 	d := code.ImageDestination{Reference: reference}
 	target, tag, err := c.Open(reference, run.DestinationCredentials)
 	if err != nil {
@@ -112,11 +116,13 @@ func (c Copier) deliver(ctx context.Context, run delivery.ImageRun, source oras.
 		}
 		return d, c.say("%s holds %s: a delivery would copy the source over it.\n", reference, d.Digest)
 	}
-	copied, err := oras.Copy(ctx, source, sourceRef, target, tag, oras.DefaultCopyOptions)
-	if err != nil {
+	if err := oras.CopyGraph(ctx, source, target, found, oras.DefaultCopyGraphOptions); err != nil {
 		return d, fmt.Errorf("copying %s to %s: %w", run.Source, reference, err)
 	}
-	d.Digest, d.State = copied.Digest.String(), code.ImageCopied
+	if err := target.Tag(ctx, found, tag); err != nil {
+		return d, fmt.Errorf("tagging %s: %w", reference, err)
+	}
+	d.Digest, d.State = sourceDigest, code.ImageCopied
 	return d, c.say("Copied %s to %s.\n", run.Source, reference)
 }
 

@@ -19,6 +19,8 @@ func TestPlanForImage(t *testing.T) {
 	}
 	api := image("ci.example.com/acme/api:${commit.short}", "${repository}/api", "${commit.short}", "${environment}")
 	registry := &code.ImageOptions{Registry: "prod.example.com:5000/acme/", Credentials: signedIn}
+	ci := code.RegistryCredentials{Username: code.EnvValue{Value: "ci"}, Password: code.EnvValue{Value: "ci-pass"}}
+	sources := map[string]code.RegistryCredentials{"ci.example.com": ci}
 	tests := []struct {
 		name          string
 		target        code.Target
@@ -34,11 +36,18 @@ func TestPlanForImage(t *testing.T) {
 				Destinations:           []string{"prod.example.com:5000/acme/site/api:3b7d0c4", "prod.example.com:5000/acme/site/api:prod"},
 				DestinationCredentials: signedIn}},
 			wantRoots: []delivery.PlannedRoot{{Name: "app", DependsOn: []string{"api"}, Path: "deploy", Kind: delivery.Manifests}}, wantNamespace: "shop"},
-		{name: "a source by digest that signs in, to a registry that doesn't", target: code.Target{Name: "dev", Image: &code.ImageOptions{Registry: "dev.example.com"}},
+		{name: "a source by digest that signs in, to a registry that doesn't",
+			target: code.Target{Name: "dev", Image: &code.ImageOptions{Registry: "dev.example.com", Sources: sources}},
 			roots: []code.Root{{Name: "api", DependsOn: []string{"base"}, Image: &code.ImageRoot{Source: "ci.example.com/api@sha256:" + strings.Repeat("a", 64),
-				Repository: "api", Tags: []string{"latest"}, SourceCredentials: signedIn}}},
+				Repository: "api", Tags: []string{"latest"}}}},
 			wantImages: []delivery.ImageRoot{{Name: "api", DependsOn: []string{"base"}, Source: "ci.example.com/api@sha256:" + strings.Repeat("a", 64),
-				Destinations: []string{"dev.example.com/api:latest"}, SourceCredentials: signedIn}}},
+				Destinations: []string{"dev.example.com/api:latest"}, SourceCredentials: &ci}}},
+		{name: "a source on a host the environment names no credentials for is read as anyone",
+			target: code.Target{Name: "dev", Image: &code.ImageOptions{Registry: "dev.example.com", Sources: sources}},
+			roots:  []code.Root{image("ci.example.com.attacker.test/api:1", "api", "latest"), {Name: "port", Image: &code.ImageRoot{Source: "ci.example.com:8443/api:1", Repository: "port", Tags: []string{"1"}}}},
+			wantImages: []delivery.ImageRoot{
+				{Name: "api", Source: "ci.example.com.attacker.test/api:1", Destinations: []string{"dev.example.com/api:latest"}},
+				{Name: "port", Source: "ci.example.com:8443/api:1", Destinations: []string{"dev.example.com/port:1"}}}},
 		{name: "an environment with no registry", target: code.Target{Name: "prod"}, roots: []code.Root{api},
 			wantErr: "root api: it is an image root, and environment prod names no registry to publish it to"},
 		{name: "a source without a tag", target: code.Target{Name: "prod", Image: registry}, roots: []code.Root{image("ci.example.com/acme/api", "api", "latest")},
@@ -58,16 +67,22 @@ func TestPlanForImage(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tt.target.EveryRoot = true
 			got, err := delivery.PlanFor(tt.roots, tt.target, delivery.Context{Branch: "feature/login", Commit: "3b7d0c4e9f", Repository: "site"})
-			if tt.wantErr != "" {
-				if !errors.Is(err, delivery.ErrInvalid) || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("PlanFor() = %v, want ErrInvalid %q", err, tt.wantErr)
-				}
-				return
-			}
 			want := delivery.Plan{Namespace: tt.wantNamespace, Roots: tt.wantRoots, Images: tt.wantImages, Variables: got.Variables}
-			if err != nil || !reflect.DeepEqual(got, want) {
-				t.Errorf("PlanFor() = %+v, %v, want %+v", got, err, want)
-			}
+			checkPlan(t, got, err, want, tt.wantErr)
 		})
+	}
+}
+
+// checkPlan checks that PlanFor answered want, or refused with wantErr when it names why.
+func checkPlan(t *testing.T, got delivery.Plan, err error, want delivery.Plan, wantErr string) {
+	t.Helper()
+	if wantErr != "" {
+		if !errors.Is(err, delivery.ErrInvalid) || !strings.Contains(err.Error(), wantErr) {
+			t.Fatalf("PlanFor() = %v, want ErrInvalid %q", err, wantErr)
+		}
+		return
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("PlanFor() = %+v, %v, want %+v", got, err, want)
 	}
 }

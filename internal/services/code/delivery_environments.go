@@ -254,7 +254,7 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	case "terraform":
 		keys = []string{"path", "dependsOn", "env", "vars"}
 	case "image":
-		keys = []string{"dependsOn", "source", "repository", "tags", "sourceCredentials"}
+		keys = []string{"dependsOn", "source", "repository", "tags"}
 		needs = name + " needs a source, a repository and tags"
 	}
 	if isNull(node) {

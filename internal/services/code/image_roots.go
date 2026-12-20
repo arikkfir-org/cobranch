@@ -113,17 +113,22 @@ func (s *Service) ReportImageRoot(ctx context.Context, v Viewer, repoID uuid.UUI
 }
 
 // ImageRoots lists what the pods of one of the repository's deliveries reported of its image roots, in the order it
-// planned them; it takes repo.read, as reading the delivery does.
+// planned them; it takes repo.read, as reading the delivery does. A visitor reads none: the reports name registries,
+// and their table is closed to visitors.
 func (s *Service) ImageRoots(ctx context.Context, v Viewer, repoID uuid.UUID, number int64) ([]ImageRootReport, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.ImageRoots")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return nil, recordFailure(span, "listing the delivery's image roots", err)
 	}
 	d, err := s.store.Delivery(ctx, repoID, number)
 	if err != nil {
 		return nil, recordFailure(span, "listing the delivery's image roots", err)
+	}
+	if visiting {
+		return nil, nil
 	}
 	reports, err := s.store.ImageRoots(ctx, d.ID)
 	if err != nil {

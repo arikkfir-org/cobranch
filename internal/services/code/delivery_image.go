@@ -8,15 +8,14 @@ import (
 )
 
 // ImageRoot is what an image root sets: Source, the image a job pushed, as a reference with a tag or a digest;
-// Repository, where it goes within the environment's registry; Tags, the tags it takes there; and SourceCredentials,
-// which sign in to the source's registry, nil for one anyone reads. Source, Repository and Tags may name Variables. A
-// delivery copies the image, it builds nothing
+// Repository, where it goes within the environment's registry; and Tags, the tags it takes there. Each may name
+// Variables. It names no credentials: a branch declares it, and a branch must not say which secret goes to which
+// host. A delivery copies the image, it builds nothing
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
 type ImageRoot struct {
-	Source            string               `json:"source"`
-	Repository        string               `json:"repository"`
-	Tags              []string             `json:"tags"`
-	SourceCredentials *RegistryCredentials `json:"sourceCredentials,omitempty"`
+	Source     string   `json:"source"`
+	Repository string   `json:"repository"`
+	Tags       []string `json:"tags"`
 }
 
 // RegistryCredentials sign in to a container registry: a username and a password, each a value or the secret its
@@ -28,11 +27,14 @@ type RegistryCredentials struct {
 
 // ImageOptions are where an environment publishes its image roots: Registry, a registry's host, with a port and a
 // path under which the roots' repositories go when it has them, and the Credentials that sign in to it, nil for one
-// that takes pushes from anyone. They count at the default branch's tip only, as the target that holds them does, so a
-// branch can't publish to another environment's registry.
+// that takes pushes from anyone; and Sources, the credentials that sign in to the registries its roots copy from, by
+// each registry's host, with its port if it has one. A source on a host Sources doesn't name is read as anyone. They
+// count at the default branch's tip only, as the target that holds them does, so a branch can neither publish to
+// another environment's registry nor send a registry's credentials to a host of its choosing.
 type ImageOptions struct {
-	Registry    string               `json:"registry"`
-	Credentials *RegistryCredentials `json:"credentials,omitempty"`
+	Registry    string                         `json:"registry"`
+	Credentials *RegistryCredentials           `json:"credentials,omitempty"`
+	Sources     map[string]RegistryCredentials `json:"sources,omitempty"`
 }
 
 // MaxImageTags is the most tags an image root publishes.
@@ -41,12 +43,21 @@ const MaxImageTags = 20
 // imageRegistry is a registry an environment publishes to: a host, a port and a path, lower-case, without a scheme.
 var imageRegistry = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]+([._-]+[a-z0-9]+)*)*$`)
 
-// imageSettings reads the registry and the credentials node, an image key's mapping, sets, over defaults.
+// imageHost is a registry's host, with its port if it has one, lower-case.
+var imageHost = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+
+// imageSettings reads the registry, its credentials and the sources' credentials node, an image key's mapping, sets,
+// over defaults: a source's host it names replaces defaults' of that host, and the others stay.
 func imageSettings(node *yaml.Node, defaults ImageOptions) (ImageOptions, error) {
 	o := defaults
-	if err := onlyKeys(node, "image", "registry", "credentials"); err != nil {
+	if err := onlyKeys(node, "image", "registry", "credentials", "sources"); err != nil {
 		return o, err
 	}
+	sources, err := imageSources(valueOf(node, "sources"), defaults.Sources)
+	if err != nil {
+		return o, err
+	}
+	o.Sources = sources
 	if n := valueOf(node, "registry"); n != nil && !isNull(n) {
 		if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || !imageRegistry.MatchString(n.Value) {
 			return o, &SettingsError{Line: n.Line, Message: "registry must be a registry's host, with its port and a path if it has them, such as registry.example.com/acme"}
@@ -63,8 +74,35 @@ func imageSettings(node *yaml.Node, defaults ImageOptions) (ImageOptions, error)
 	return o, nil
 }
 
-// imageRoot reads what an image root named name sets in its mapping, node: its source, its repository, its tags and
-// the credentials of its source's registry.
+// imageSources reads the credentials of the registries image roots copy from, by host, from node, a sources key's
+// mapping, over defaults; defaults alone without one.
+func imageSources(node *yaml.Node, defaults map[string]RegistryCredentials) (map[string]RegistryCredentials, error) {
+	if node == nil || isNull(node) {
+		return defaults, nil
+	}
+	if node.Kind != yaml.MappingNode {
+		return nil, &SettingsError{Line: node.Line, Message: "sources must map registries' hosts to their credentials"}
+	}
+	sources := map[string]RegistryCredentials{}
+	for host, credentials := range defaults {
+		sources[host] = credentials
+	}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		host := node.Content[i]
+		if !imageHost.MatchString(host.Value) {
+			return nil, &SettingsError{Line: host.Line, Message: "a source is named by its registry's host, with its port if it has one, such as registry.example.com"}
+		}
+		credentials, err := registryCredentials(host.Value, node.Content[i+1])
+		if err != nil {
+			return nil, err
+		}
+		sources[host.Value] = *credentials
+	}
+	return sources, nil
+}
+
+// imageRoot reads what an image root named name sets in its mapping, node: its source, its repository and its
+// tags.
 func imageRoot(name string, node *yaml.Node) (*ImageRoot, error) {
 	r := &ImageRoot{}
 	for _, field := range []struct {
@@ -94,11 +132,6 @@ func imageRoot(name string, node *yaml.Node) (*ImageRoot, error) {
 	for i, tag := range r.Tags {
 		if err := checkVariables(tag, "tag", nil); err != nil {
 			return nil, &SettingsError{Line: tags.Content[i].Line, Message: err.Error()}
-		}
-	}
-	if n := valueOf(node, "sourceCredentials"); n != nil && !isNull(n) {
-		if r.SourceCredentials, err = registryCredentials("sourceCredentials", n); err != nil {
-			return nil, err
 		}
 	}
 	return r, nil

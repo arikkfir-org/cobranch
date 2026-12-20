@@ -45,6 +45,12 @@ func (s *leakStack) checkFailures(t *testing.T) {
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()+"/deliveries"), &deliveries)
 		var env Environment
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()), &env)
+		// The reports of a delivery's image roots are closed to visitors, who are answered none rather than refused.
+		var images struct{ Roots []DeliveryImageRoot }
+		decodeInto(t, s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/image-roots", websitePath, delivery)), &images)
+		if images.Roots == nil || len(images.Roots) != 0 {
+			t.Errorf("%s: image roots %+v, want an empty list", caller, images.Roots)
+		}
 		var annotations struct{ Annotations []Annotation }
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/commits/"+stacktest.SHA("a")+"/annotations"), &annotations)
 		var commit Commit

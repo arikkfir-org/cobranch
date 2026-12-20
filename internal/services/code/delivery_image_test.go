@@ -3,6 +3,7 @@ package code_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -47,17 +48,34 @@ func imageCases() []imageCase {
 				{Name: "prod", Branches: []string{"main"}, EveryRoot: true,
 					Image: &code.ImageOptions{Registry: "prod.example.com:5000/acme", Credentials: signedIn}},
 			}}},
-		{name: "a source that signs in, beside a Kubernetes root that waits for it",
-			settings: imageFile(imageOptions, "    image:\n      api:\n        source: ci.example.com/acme/api:${commit.short}\n        repository: api\n"+
-				"        tags: [latest]\n        sourceCredentials:\n          username: robot\n          password: {secret: 0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63}\n"+
-				"    manifests:\n      app: {path: deploy, dependsOn: [api]}\n",
-				"    dev:\n      branches: [main]\n      kubernetes: {namespace: shop}\n"),
+		{name: "sources that sign in, an environment's over the options', beside a Kubernetes root that waits for the image",
+			settings: imageFile(imageOptions+"      sources:\n        ci.example.com: {username: ci, password: a}\n        cache.example.com:5000: {username: ci, password: b}\n",
+				"    image:\n      api:\n        source: ci.example.com/acme/api:${commit.short}\n        repository: api\n        tags: [latest]\n"+
+					"    manifests:\n      app: {path: deploy, dependsOn: [api]}\n",
+				"    dev:\n      branches: [main]\n      kubernetes: {namespace: shop}\n      image:\n        sources:\n"+
+					"          ci.example.com:\n            username: robot\n            password: {secret: 0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63}\n"),
 			want: code.DeliverySettings{Roots: []code.Root{
-				{Name: "api", Image: &code.ImageRoot{Source: "ci.example.com/acme/api:${commit.short}", Repository: "api", Tags: []string{"latest"},
-					SourceCredentials: signedIn}},
+				{Name: "api", Image: &code.ImageRoot{Source: "ci.example.com/acme/api:${commit.short}", Repository: "api", Tags: []string{"latest"}}},
 				{Name: "app", Path: "deploy", DependsOn: []string{"api"}}},
 				Targets: []code.Target{{Name: "dev", Branches: []string{"main"}, Namespace: "shop", EveryRoot: true,
-					Image: &code.ImageOptions{Registry: "dev.example.com/acme"}}}}},
+					Image: &code.ImageOptions{Registry: "dev.example.com/acme", Sources: map[string]code.RegistryCredentials{
+						"ci.example.com":         *signedIn,
+						"cache.example.com:5000": {Username: code.EnvValue{Value: "ci"}, Password: code.EnvValue{Value: "b"}}}}}}}},
+		{name: "a root that names credentials", settings: imageFile(imageOptions, "    image:\n      api:\n        source: a.example.com/api:1\n        repository: api\n"+
+			"        tags: [latest]\n        sourceCredentials: {username: a, password: b}\n", imageEnvironments),
+			wantErr: `/cobranch.yaml: line 11: api takes no "sourceCredentials"`},
+		{name: "a source named by more than its host", settings: imageFile("    image:\n      registry: dev.example.com\n      sources:\n        ci.example.com/acme: {username: a, password: b}\n", imageRoots, imageEnvironments),
+			wantErr: "/cobranch.yaml: line 6: a source is named by its registry's host, with its port if it has one, such as registry.example.com"},
+		{name: "sources as a list", settings: imageFile("    image:\n      registry: dev.example.com\n      sources: [ci.example.com]\n", imageRoots, imageEnvironments),
+			wantErr: "/cobranch.yaml: line 5: sources must map registries' hosts to their credentials"},
+		{name: "a source without a password", settings: imageFile("    image:\n      registry: dev.example.com\n      sources:\n        ci.example.com: {username: a}\n", imageRoots, imageEnvironments),
+			wantErr: "/cobranch.yaml: line 6: ci.example.com needs a username and a password"},
+	}
+}
+
+// imageRefusals are the files TestParseSettingsImage expects refused, each with why.
+func imageRefusals() []imageCase {
+	return []imageCase{
 		{name: "no registry", settings: imageFile("", imageRoots, imageEnvironments),
 			wantErr: "/cobranch.yaml: line 11: roots declares an image root, so dev needs image's registry, its own or options'"},
 		{name: "image without an image root", settings: imageFile("", "    manifests:\n      app: {path: deploy}\n",
@@ -90,7 +108,7 @@ func imageCases() []imageCase {
 }
 
 func TestParseSettingsImage(t *testing.T) {
-	for _, tt := range imageCases() {
+	for _, tt := range slices.Concat(imageCases(), imageRefusals()) {
 		t.Run(tt.name, func(t *testing.T) {
 			settings, err := code.ParseSettings([]byte(tt.settings))
 			if tt.wantErr != "" {

@@ -265,3 +265,47 @@ func TestReporter(t *testing.T) {
 		})
 	}
 }
+
+// movingSource is a source whose tag moves to another image as soon as it is resolved, as a job's next push moves
+// one.
+type movingSource struct {
+	*memory.Store
+	move func()
+}
+
+// Resolve answers what reference names, then moves the tag.
+func (s movingSource) Resolve(ctx context.Context, reference string) (ocispec.Descriptor, error) {
+	found, err := s.Store.Resolve(ctx, reference)
+	s.move()
+	return found, err //nolint:wrapcheck // the store's own answer, as a registry gives it
+}
+
+// TestCopierDoCopiesTheDigestItResolved gives every destination the image the source's tag named when the root
+// started, though the tag moves under it.
+func TestCopierDoCopiesTheDigestItResolved(t *testing.T) {
+	r, digest := stocked(t, false, nil)
+	moved := false
+	open := func(reference string, login *delivery.RegistryLogin) (oras.Target, string, error) {
+		target, tag, err := r.open(reference, login)
+		if strings.HasPrefix(reference, source+":") {
+			return movingSource{Store: r.repositories[source], move: func() {
+				if !moved {
+					moved = true
+					r.push(t, source, "3b7d0c4", "the next push's image")
+				}
+			}}, tag, err
+		}
+		return target, tag, err
+	}
+	var last code.ImageRootReport
+	copier := images.Copier{Open: open, Stdout: io.Discard, Report: func(_ context.Context, report code.ImageRootReport) error {
+		last = report
+		return nil
+	}}
+	err := copier.Do(context.Background(), delivery.ImageRun{Action: delivery.ImagePublish, Name: "api", Source: source + ":3b7d0c4",
+		Destinations: []string{prod + ":1", prod + ":latest"}})
+	if err != nil || !moved || last.State != code.ImagePublished || last.SourceDigest != digest {
+		t.Fatalf("Do() = %v with %+v, moved %t, want it published at %s", err, last, moved, digest)
+	}
+	checkHeld(t, r, digest, []bool{true, true})
+}

@@ -11,7 +11,7 @@ import (
 // ImageRoot is an image root ready to copy, with every variable expanded: its name, the names of the roots it depends
 // on, the image it copies, Source, a reference with a tag or a digest, where the image goes, Destinations, each a
 // reference with a tag in the environment's registry, and the credentials that sign in to each side's registry, nil
-// for one that needs none.
+// for one that needs none: the source's are those the environment names for the source's host.
 type ImageRoot struct {
 	Name                   string                    `json:"name"`
 	DependsOn              []string                  `json:"dependsOn,omitempty"`
@@ -34,13 +34,18 @@ const maxImageReference = 512
 // planImage expands one image root's variables, in its source, its repository and its tags, checks each, and joins
 // the repository and the tags to the registry target publishes to.
 func planImage(r code.Root, target code.Target, vars map[string]string) (ImageRoot, error) {
-	p := ImageRoot{Name: r.Name, DependsOn: r.DependsOn, SourceCredentials: r.Image.SourceCredentials, DestinationCredentials: target.Image.Credentials}
+	p := ImageRoot{Name: r.Name, DependsOn: r.DependsOn, DestinationCredentials: target.Image.Credentials}
 	var err error
 	if p.Source, err = code.Expand(r.Image.Source, vars); err != nil {
 		return ImageRoot{}, fmt.Errorf("source: %w", err)
 	}
 	if len(p.Source) > maxImageReference || !imageSource.MatchString(p.Source) {
 		return ImageRoot{}, fmt.Errorf("source %q is no image: name its registry, its repository and a tag or a digest, such as registry.example.com/acme/api:1.2.3", p.Source)
+	}
+	// Only the host the environment names gets its credentials, whatever source the branch wrote.
+	host, _, _ := strings.Cut(p.Source, "/")
+	if credentials, ok := target.Image.Sources[host]; ok {
+		p.SourceCredentials = &credentials
 	}
 	repository, err := code.Expand(r.Image.Repository, vars)
 	if err != nil {
