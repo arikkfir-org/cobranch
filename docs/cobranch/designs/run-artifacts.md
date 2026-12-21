@@ -64,7 +64,7 @@ jobs:
 | `target` | Required with `artifactName` | As `source`; not in another item's `source` or `target` of the job, nor around one |
 | `required` (taking) | `true` | `true` or `false` |
 
-Only a pod's or a script's job has artifacts. A job keeps some and takes others. Two more checks cover the file's jobs together, each naming its line: a job that takes needs permission `repo.read`, which its run's token downloads with, and no job may wait for itself through what jobs take (`a` takes from `b`, `b` from `a`).
+Only a pod's or a script's job has artifacts. A job keeps some and takes others. A job takes an artifact once. Two more checks cover the file's jobs together, each naming the line of a take: a job that takes needs permission `repo.read`, which its run's token downloads with, and no job may wait for itself through what jobs take (`a` takes from `b`, `b` from `a`).
 
 ## Keeping: the pod
 
@@ -89,7 +89,7 @@ sequenceDiagram
 ```
 
 - **A volume per artifact.** A generic ephemeral volume of the artifact's size, of StorageClass `jobs.artifacts.storageClass`, mounted at `source` in every container of the job, and read-only at `/cobranch-artifacts/<name>` in the sidecar. Kubernetes makes its claim with the pod and deletes it with the pod. The pod's `fsGroup` lets the job's user write there.
-- **The check** is init container `cobranch-artifacts-check`, first in the pod, when an artifact is required. It registers that artifact with a size of one byte, which the sidecar registers again with the real one, and connects to the host of the upload URL it is answered. It tries for 30 seconds, since a pod can start a moment before its run is `running`, and uploads nothing: it proves the network path from a job pod, not the store's permissions.
+- **The check** is init container `cobranch-artifacts-check`, after the checkout, in the pod of every job that keeps an artifact; it does nothing when none is required. It registers the first required artifact with a size of one byte, which the sidecar registers again with the real one, and connects to the host of the upload URL it is answered. It tries for 30 seconds, since a pod can start a moment before its run is `running`, and uploads nothing: it proves the network path from a job pod, not the store's permissions.
 - **The sidecar** is `cobranch-artifacts`, a native sidecar (an init container that restarts) of Cobranch's own image, and so a step of the run with its own log. It waits for TERM, which Kubernetes sends once the job's containers end, whether they succeeded or failed.
 - **Two passes.** Registration takes the archive's exact size, so the sidecar tars each directory into a counter, then again into the upload: no archive is held in memory or on disk. It follows no symlink: a link is archived as a link.
 - **The grace period** is the run's timeout: Kubernetes kills a sidecar that outlives it, and nothing shorter is known to be enough for an upload. Cobranch deletes a pod with the usual 30 seconds, so a cancelled run's pod doesn't linger.

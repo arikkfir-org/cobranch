@@ -80,7 +80,9 @@ func TestParseSettingsTakenArtifacts(t *testing.T) {
 			"  ci/first:\n    on: {push: }\n    script: f\n    artifacts: [{artifactName: z, target: /in}, {source: /first}]\n" +
 			"  y:\n    on: {push: }\n    script: y\n    artifacts: [{artifactName: first, target: /a}, {artifactName: y2, target: /b}, {source: /y}]\n" +
 			"  y2:\n    on: {push: }\n    script: y\n    artifacts: [{artifactName: y, target: /a}, {source: /y2}]\n",
-			wantErr: "/cobranch.yaml: line 2: job y waits for itself, through the artifacts jobs take"},
+			wantErr: "/cobranch.yaml: line 26: job y waits for itself, through the artifacts jobs take"},
+		{name: "one twice", settings: taker + "      - artifactName: dist\n        target: /a\n      - artifactName: dist\n        target: /b\n",
+			wantErr: "/cobranch.yaml: line 14: job e2e takes artifact dist twice"},
 		{name: "without a target", settings: taker + "      - artifactName: dist\n",
 			wantErr: "/cobranch.yaml: line 12: target must be a directory's absolute path, such as /app/dist"},
 		{name: "a target in the run's files", settings: taker + "      - artifactName: dist\n        target: /cobranch\n",

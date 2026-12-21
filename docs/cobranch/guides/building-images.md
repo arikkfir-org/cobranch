@@ -135,6 +135,21 @@ jobs:
 - **`--destination`** only names the image inside the tar here: `--no-push` sends nothing.
 - **The artifact** is `image`, an archive that holds `image.tar`, which `docker load` or `crane push` takes.
 
+Another job of the file [takes the image](run-artifacts.md#taking-another-jobs-artifact) by the artifact's name. Its run waits for `ci/image`'s run of the same commit, and starts with `image.tar` in its `target`:
+
+```yaml
+jobs:
+  ci/scan:
+    on:
+      push: {}
+    artifacts:
+      - artifactName: image
+        target: /image
+    script: tar -tf /image/image.tar
+```
+
+- **It fails without starting** when `ci/image`'s run failed or kept no image, saying so.
+
 ## What the Dockerfile can reach
 
 A `RUN` step runs in the job's container, so it has what the job has: the same network, and the run's own token in its environment. That is the trust the job's script already holds, since both come from the commit. A base image's `ONBUILD` steps run there too, so build from base images you trust, pinned by digest.

@@ -1,5 +1,5 @@
 // Tests of a run's artifacts on its page (lib/run.js): the Artifacts card, a row per artifact that downloads its
-// archive, and the artifacts a job keeps in its definition as /cobranch.yaml writes them. Run
+// archive, and the artifacts a job keeps and takes in its definition as /cobranch.yaml writes them. Run
 // with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -46,7 +46,7 @@ test("artifactsCard links each artifact's archive", () => {
   }
 });
 
-test("jobYAML writes the artifacts a job keeps", () => {
+test("jobYAML writes the artifacts a job keeps and takes", () => {
   const job = { name: "ci/build", kind: "script", on: { push: {} }, permissions: ["repo.read"], checkout: true, script: "make" };
   const cases = [
     { name: "none", artifacts: undefined, want: [] },
@@ -55,9 +55,14 @@ test("jobYAML writes the artifacts a job keeps", () => {
       want: ["  artifacts:", "    - name: dist", "      source: /app/dist"] },
     { name: "every key", artifacts: [{ name: "report", source: "/report", sizeBytes: 1048576, saveOnFailures: true, required: false }],
       want: ["  artifacts:", "    - name: report", "      source: /report", "      size: 1048576", "      saveOnFailures: true", "      required: false"] },
+    { name: "one it takes", takes: [{ name: "image", job: "ci/image", target: "/in", required: true }],
+      want: ["  artifacts:", "    - artifactName: image", "      target: /in"] },
+    { name: "one it keeps, then one it takes, not required", artifacts: [{ name: "dist", source: "/app/dist", required: true }],
+      takes: [{ name: "image", job: "ci/image", target: "/in", required: false }],
+      want: ["  artifacts:", "    - name: dist", "      source: /app/dist", "    - artifactName: image", "      target: /in", "      required: false"] },
   ];
   for (const c of cases) {
-    const lines = jobYAML({ ...job, artifacts: c.artifacts });
+    const lines = jobYAML({ ...job, artifacts: c.artifacts, takes: c.takes });
     const from = lines.indexOf("  artifacts:");
     assert.deepEqual(from < 0 ? [] : lines.slice(from, from + c.want.length), c.want, c.name + ": " + lines.join("\n"));
   }

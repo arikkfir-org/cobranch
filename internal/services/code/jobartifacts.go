@@ -183,6 +183,8 @@ func resolveTakes(node *yaml.Node, all []jobs.Job) error {
 				return &SettingsError{Line: line, Message: fmt.Sprintf("no job keeps artifact %s", t.Name)}
 			case from == job.Name:
 				return &SettingsError{Line: line, Message: fmt.Sprintf("job %s keeps artifact %s itself", job.Name, t.Name)}
+			case slices.ContainsFunc(job.Takes[:j], func(other jobs.TakenArtifact) bool { return other.Name == t.Name }):
+				return &SettingsError{Line: line, Message: fmt.Sprintf("job %s takes artifact %s twice", job.Name, t.Name)}
 			case !slices.Contains(job.Permissions, "repo.read"):
 				return &SettingsError{Line: line, Message: fmt.Sprintf("job %s needs permission repo.read to take artifacts", job.Name)}
 			default:
@@ -192,8 +194,11 @@ func resolveTakes(node *yaml.Node, all []jobs.Job) error {
 		}
 	}
 	for _, job := range all {
-		if reaches(takesFrom, job.Name, job.Name, map[string]bool{}) {
-			return &SettingsError{Line: node.Line, Message: fmt.Sprintf("job %s waits for itself, through the artifacts jobs take", job.Name)}
+		for j, t := range job.Takes {
+			if reaches(takesFrom, t.Job, job.Name, map[string]bool{}) {
+				return &SettingsError{Line: takeLine(node, job.Name, j),
+					Message: fmt.Sprintf("job %s waits for itself, through the artifacts jobs take", job.Name)}
+			}
 		}
 	}
 	return nil

@@ -206,7 +206,7 @@ type DeferRunRow struct {
 	JobName string
 }
 
-// DeferRun puts a queued run off until a time, with why: it waits for room. It answers the run's commit and its job's
+// DeferRun puts a queued run off until a time, with why: it waits for room, or for a run. It answers the run's commit and its job's
 // name; no row when the run is no longer queued.
 func (q *Queries) DeferRun(ctx context.Context, until time.Time, reason string, iD uuid.UUID) (DeferRunRow, error) {
 	row := q.db.QueryRow(ctx, deferRun, until, reason, iD)
