@@ -243,7 +243,7 @@ func TestCheck(t *testing.T) {
 			t.Parallel()
 			api := httptest.NewServer(&tt.server)
 			defer api.Close()
-			keeper := Keeper{URL: api.URL + "/runs/7/artifacts", Token: "cbr_token", Client: api.Client(), Patience: 150 * time.Millisecond}
+			keeper := Keeper{URL: api.URL + "/runs/7/artifacts", Token: "cbr_token", Client: api.Client(), Patience: time.Second}
 			err := keeper.Check(context.Background(), tt.artifacts)
 			if tt.wantErr != "" {
 				if err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) {

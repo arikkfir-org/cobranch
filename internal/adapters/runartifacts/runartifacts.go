@@ -68,14 +68,19 @@ func (k Keeper) Check(ctx context.Context, artifacts []jobs.Artifact) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, k.Patience)
 	defer cancel()
+	var reason error
 	for {
 		err := k.reach(ctx, artifacts[i])
 		if err == nil {
 			return nil
 		}
+		// An attempt the deadline cut short says nothing of why the ones before it failed.
+		if reason == nil || ctx.Err() == nil {
+			reason = err
+		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("this run can't keep its artifacts: %w", err)
+			return fmt.Errorf("this run can't keep its artifacts: %w", reason)
 		case <-time.After(k.Patience / 15):
 		}
 	}
