@@ -339,23 +339,22 @@ func queueLook(ctx context.Context, q *queries.Queries, row queries.EnvironmentF
 	if terraformDue(env, every) {
 		look.terraform = env.Terraform
 	}
+	var err error
 	if imagesDue(env, every) {
-		var err error
 		if look.images, err = lookImages(ctx, q, env); err != nil {
 			return false, err
 		}
 	}
 	if bucketsDue(env, every) {
-		var err error
 		if look.buckets, err = lookBuckets(ctx, q, env); err != nil {
 			return false, err
 		}
 	}
-	if !look.looks() {
-		// Nothing left to look at: it is looked at no more, until a delivery publishes again.
-		return false, forgetPublished(ctx, q, env)
+	// What was due and can be read no more is looked at no more, until a delivery publishes again.
+	if err := forgetPublished(ctx, q, env.ID, imagesDue(env, every) && look.images == nil, bucketsDue(env, every) && look.buckets == nil); err != nil || !look.looks() {
+		return false, err
 	}
-	_, err := enqueue(ctx, q, look)
+	_, err = enqueue(ctx, q, look)
 	return err == nil, err
 }
 
@@ -399,16 +398,17 @@ func bucketsDue(env queries.Environment, every time.Duration) bool {
 	return env.BucketsDeliveryID != nil && looksDue(env) && dueSince(env, env.BucketsObservedAt, env.BucketsDriftIntervalSeconds, every)
 }
 
-// forgetPublished records that env holds no image roots and no bucket roots a look can read, whichever it held.
-func forgetPublished(ctx context.Context, q *queries.Queries, env queries.Environment) error {
-	if env.ImagesDeliveryID != nil {
-		if err := q.ForgetEnvironmentImages(ctx, env.ID); err != nil {
-			return fmt.Errorf("forgetting environment %s's image roots: %w", env.ID, err)
+// forgetPublished records that an environment holds no image roots a look can read, when images is true, and no
+// bucket roots, when buckets is.
+func forgetPublished(ctx context.Context, q *queries.Queries, environmentID uuid.UUID, images, buckets bool) error {
+	if images {
+		if err := q.ForgetEnvironmentImages(ctx, environmentID); err != nil {
+			return fmt.Errorf("forgetting environment %s's image roots: %w", environmentID, err)
 		}
 	}
-	if env.BucketsDeliveryID != nil {
-		if err := q.ForgetEnvironmentBuckets(ctx, env.ID); err != nil {
-			return fmt.Errorf("forgetting environment %s's bucket roots: %w", env.ID, err)
+	if buckets {
+		if err := q.ForgetEnvironmentBuckets(ctx, environmentID); err != nil {
+			return fmt.Errorf("forgetting environment %s's bucket roots: %w", environmentID, err)
 		}
 	}
 	return nil

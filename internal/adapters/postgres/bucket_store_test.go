@@ -270,6 +270,14 @@ func TestDeliveryStoreLooksAtBuckets(t *testing.T) {
 			t.Errorf("ExpiredArtifacts() after a look = %v, want none: prod's files are still the delivery's", got)
 		}
 	}
+	// A delivery that recorded no run leaves nothing a look can write from: its files are looked at no more.
+	exec(ctx, t, f.pool, `UPDATE deliveries SET buckets = jsonb_set(buckets, '{roots,0,artifact,runNumber}', '0') WHERE id = $1`, d.ID)
+	exec(ctx, t, f.pool, "UPDATE environments SET buckets_observed_at = now() - interval '2 hours' WHERE id = $1", d.EnvironmentID)
+	f.scheduleNothing(t, 24*time.Hour, "its files can be read no more")
+	var held bool
+	if err := f.pool.QueryRow(ctx, "SELECT buckets_delivery_id IS NOT NULL FROM environments WHERE id = $1", d.EnvironmentID).Scan(&held); err != nil || held {
+		t.Errorf("prod still holds its bucket roots = %t, %v, want them forgotten", held, err)
+	}
 }
 
 // checkBucketIDToken checks that delivery d, which runs a bucket root alone, is issued an ID token that says prod,
