@@ -59,7 +59,7 @@ func (q *Queries) DeleteRunArtifact(ctx context.Context, runID uuid.UUID, name s
 const expiredRunArtifacts = `-- name: ExpiredRunArtifacts :many
 SELECT r.repo_id, a.run_id, a.name FROM run_artifacts a JOIN job_runs r ON r.id = a.run_id
 WHERE a.kept AND a.created_at < $1::timestamptz AND NOT EXISTS (
-    SELECT 1 FROM deliveries d, jsonb_array_elements(d.images -> 'roots') root
+    SELECT 1 FROM deliveries d, jsonb_path_query(d.images, '$.roots[*]') root
     WHERE d.repo_id = r.repo_id AND root -> 'artifact' ->> 'name' = a.name AND (root -> 'artifact' ->> 'runNumber')::bigint = r.number
         AND (d.ended_at IS NULL OR EXISTS (SELECT 1 FROM environments e WHERE e.images_delivery_id = d.id AND e.deleted_at IS NULL)))
 `

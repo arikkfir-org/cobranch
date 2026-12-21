@@ -47,7 +47,7 @@ func runImage(ctx context.Context, stdout io.Writer) error {
 		restorer := runartifacts.Restorer{RunsURL: run.RunsURL, Token: cfg.Token, Dir: delivery.ImageLayoutsDir, Client: &http.Client{}, Stdout: stdout,
 			Patience: artifactsCheckPatience}
 		// Downloaded only when the pod reads the source: a look at tags that hold their image doesn't.
-		copier.Source = images.Layout(a.Target, func() error {
+		copier.Source = images.Layout(a.Target, func(ctx context.Context) error {
 			if err := restorer.Restore(ctx, []jobs.TakenArtifact{*a}); err != nil {
 				return fmt.Errorf("taking the image's artifact: %w", err)
 			}

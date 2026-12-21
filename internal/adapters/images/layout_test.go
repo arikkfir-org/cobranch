@@ -64,22 +64,40 @@ func layout(t *testing.T, imageCount int, indexed bool) (string, string) {
 	return dir, index.Digest.String()
 }
 
+// linkOut moves the layout's file name, if any, out of dir and leaves a link to it there, as a hostile artifact would
+// to have the pod read another file of its own.
+func linkOut(t *testing.T, dir, name string) {
+	t.Helper()
+	if name == "" {
+		return
+	}
+	outside := filepath.Join(t.TempDir(), filepath.Base(name))
+	if err := errors.Join(os.Rename(filepath.Join(dir, name), outside), os.Symlink(outside, filepath.Join(dir, name))); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestLayout opens an artifact's OCI image layout, once it is restored, as the one image or image index it lists,
-// which a Copier publishes whole, and refuses an artifact that isn't a layout, lists several images, or can't be
-// restored.
+// which a Copier publishes whole, and refuses an artifact that isn't a layout, lists several images, can't be
+// restored, or reaches out of its directory through a link.
 func TestLayout(t *testing.T) {
 	tests := []struct {
 		name       string
 		imageCount int
 		indexed    bool
 		restoreErr error
-		wantErr    string
+		// linked is a file of the layout that is a link to one outside it.
+		linked  string
+		wantErr string
 	}{
 		{name: "one image", imageCount: 1},
 		{name: "one index of two images", imageCount: 2, indexed: true},
 		{name: "two images", imageCount: 2, wantErr: "the artifact's layout lists 2 images, and a root publishes one image or one image index"},
 		{name: "no layout", wantErr: "the artifact is no OCI image layout: "},
 		{name: "an artifact that can't be restored", imageCount: 1, restoreErr: errors.New("404 Not Found"), wantErr: "404 Not Found"},
+		{name: "an index.json that links out of the artifact", imageCount: 1, linked: "index.json", wantErr: "the artifact is no OCI image layout: "},
+		{name: "an oci-layout that links out of the artifact", imageCount: 1, linked: "oci-layout", wantErr: "opening the artifact's layout: "},
+		{name: "blobs that link out of the artifact", imageCount: 1, linked: "blobs", wantErr: "path escapes from parent"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,8 +105,9 @@ func TestLayout(t *testing.T) {
 			if tt.imageCount > 0 {
 				dir, digest = layout(t, tt.imageCount, tt.indexed)
 			}
+			linkOut(t, dir, tt.linked)
 			restored := 0
-			open := images.Layout(dir, func() error { restored++; return tt.restoreErr })
+			open := images.Layout(dir, func(context.Context) error { restored++; return tt.restoreErr })
 			prod := &registries{repositories: map[string]*memory.Store{}, logins: map[string]*delivery.RegistryLogin{}}
 			var report code.ImageRootReport
 			copier := images.Copier{Open: prod.open, Source: open, Stdout: &bytes.Buffer{},
@@ -130,7 +149,7 @@ func TestLayoutLook(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			prod := &registries{repositories: map[string]*memory.Store{}, logins: map[string]*delivery.RegistryLogin{}}
-			first := images.Copier{Open: prod.open, Source: images.Layout(dir, func() error { return nil }), Stdout: &bytes.Buffer{},
+			first := images.Copier{Open: prod.open, Source: images.Layout(dir, func(context.Context) error { return nil }), Stdout: &bytes.Buffer{},
 				Report: func(context.Context, code.ImageRootReport) error { return nil }}
 			run := delivery.ImageRun{Action: delivery.ImagePublish, Name: "api", Source: "artifact image of run #4", Destinations: []string{"prod.example.com/acme/api:latest"}}
 			if err := first.Do(context.Background(), run); err != nil {
@@ -138,7 +157,7 @@ func TestLayoutLook(t *testing.T) {
 			}
 			restored := 0
 			look := first
-			look.Source = images.Layout(dir, func() error { restored++; return nil })
+			look.Source = images.Layout(dir, func(context.Context) error { restored++; return nil })
 			run.Digest = tt.recorded
 			err := look.Do(context.Background(), run)
 			if restored != tt.wantRestored || (tt.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {

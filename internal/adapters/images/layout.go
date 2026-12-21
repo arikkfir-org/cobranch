@@ -1,10 +1,11 @@
 package images
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
-	"path/filepath"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"oras.land/oras-go/v2"
@@ -13,15 +14,21 @@ import (
 	"cobranch.dev/internal/services/delivery"
 )
 
-// Layout is an Opener of the OCI image layout in dir, an artifact a job kept, which restore puts there first: it
-// answers the layout and the digest of the one image, or image index, its index.json lists. A layout that lists none
-// or several is refused, since nothing says which a root publishes.
-func Layout(dir string, restore func() error) Opener {
-	return func(string, *delivery.RegistryLogin) (oras.Target, string, error) {
-		if err := restore(); err != nil {
+// Layout is a SourceOpener of the OCI image layout in dir, an artifact a job kept, which restore puts there first: it
+// answers the layout, to read alone, and the digest of the one image, or image index, its index.json lists. A layout
+// that lists none or several is refused, since nothing says which a root publishes. The artifact is a job's to
+// write, links included, so the layout is read through an os.Root of dir: a link that leaves it is refused.
+func Layout(dir string, restore func(ctx context.Context) error) SourceOpener {
+	return func(ctx context.Context, _ string, _ *delivery.RegistryLogin) (oras.ReadOnlyTarget, string, error) {
+		if err := restore(ctx); err != nil {
 			return nil, "", err
 		}
-		content, err := os.ReadFile(filepath.Join(dir, "index.json")) //nolint:gosec // the pod's own volume
+		// Open until the pod ends: the copy reads through it.
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			return nil, "", fmt.Errorf("opening the artifact's directory: %w", err)
+		}
+		content, err := fs.ReadFile(root.FS(), "index.json")
 		if err != nil {
 			return nil, "", fmt.Errorf("the artifact is no OCI image layout: %w", err)
 		}
@@ -32,7 +39,7 @@ func Layout(dir string, restore func() error) Opener {
 		if len(index.Manifests) != 1 {
 			return nil, "", fmt.Errorf("the artifact's layout lists %d images, and a root publishes one image or one image index", len(index.Manifests))
 		}
-		store, err := oci.New(dir)
+		store, err := oci.NewFromFS(ctx, root.FS())
 		if err != nil {
 			return nil, "", fmt.Errorf("opening the artifact's layout: %w", err)
 		}
