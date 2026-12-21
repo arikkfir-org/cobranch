@@ -52,6 +52,8 @@ type Delivery struct {
 	// environment published, each held to the digest recorded for it and copied again where it lacks it. Nil
 	// without any.
 	Images *Images
+	// Buckets are the bucket roots its pods publish, each in a pod of its own. Nil without any.
+	Buckets *Buckets
 	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
 	// a commit that a push would have failed as it queued it. Empty otherwise.
 	Problem string
@@ -138,11 +140,13 @@ type Apply struct {
 	Releases  []Release
 	// DryRun is whether the delivery is dry: its render is compared with the cluster and nothing is applied.
 	// PlannedTerraformRoots then names its Terraform roots whose plans hold changes, ReleaseChanges says what
-	// its Helm roots' dry runs would change, and ImageChanges which tags its image roots would copy to.
+	// its Helm roots' dry runs would change, ImageChanges which tags its image roots would copy to, and
+	// BucketChanges which objects its bucket roots would write.
 	DryRun                bool
 	PlannedTerraformRoots []string
 	ReleaseChanges        []string
 	ImageChanges          []string
+	BucketChanges         []string
 }
 
 // environment is the environment a applies to.
@@ -178,11 +182,13 @@ type Outcome struct {
 	State     code.DeliveryState
 	Reason    string
 	Report    code.AnnotationInput
-	// TerraformDrifted, KubernetesDrifted and ImagesDrifted are what a dry delivery found: whether a Terraform
-	// root's plan holds changes, whether the cluster differs from the render, and whether a tag lacks its image.
+	// TerraformDrifted, KubernetesDrifted, ImagesDrifted and BucketsDrifted are what a dry delivery found: whether
+	// a Terraform root's plan holds changes, whether the cluster differs from the render, whether a tag lacks its
+	// image, and whether a bucket lacks an object.
 	TerraformDrifted  bool
 	KubernetesDrifted bool
 	ImagesDrifted     bool
+	BucketsDrifted    bool
 }
 
 // Environment is a live environment: where it is, and whose.
@@ -248,7 +254,9 @@ type Root struct {
 	Name      string
 	Terraform bool
 	// Image is whether it is an image root, whose pod copies an image to its environment's registry.
-	Image     bool
+	Image bool
+	// Bucket is whether it is a bucket root, whose pod publishes an artifact's files to its environment's bucket.
+	Bucket    bool
 	DependsOn []string
 	State     RootState
 	Reason    string
@@ -314,6 +322,8 @@ type Store interface {
 	// KeepImages keeps a delivery's image roots over those its claim planned: with the run a root takes its
 	// artifact from.
 	KeepImages(ctx context.Context, deliveryID uuid.UUID, images Images) error
+	// KeepBuckets keeps a delivery's bucket roots over those its claim planned, as KeepImages does its image roots.
+	KeepBuckets(ctx context.Context, deliveryID uuid.UUID, buckets Buckets) error
 	// ReleaseRoutesClosed answers when the cluster route last served an environment's Helm root of release, other than
 	// root rootID, which no longer runs, nor its delivery: the newest of when each such root, or its delivery, ended.
 	// False when one of them may still reach the cluster, and when none ran.
@@ -408,7 +418,7 @@ type Store interface {
 // the root it runs, or of the teardown whose Terraform roots it destroys.
 type Render struct {
 	ID, OrgID uuid.UUID
-	// Args are Cobranch's command line, its subcommand first: `render`, `release` or `image`.
+	// Args are Cobranch's command line, its subcommand first: `render`, `release`, `image` or `bucket`.
 	Args     []string
 	Checkout bool
 	// Env is what the pod's containers get: the token among them. The cluster keeps it in the pod's Secret.
@@ -419,7 +429,7 @@ type Render struct {
 	Timeout      time.Duration
 	// Terraform is what the pod runs of Terraform; nil for one that renders.
 	Terraform *TerraformPod
-	// Artifact is the artifact an image root's pod unpacks, which gets a volume of its size at its Target; nil
+	// Artifact is the artifact an image root's or a bucket root's pod unpacks, which gets a volume of its size at its Target; nil
 	// without one.
 	Artifact *jobs.TakenArtifact
 }
@@ -528,7 +538,7 @@ type Settings struct {
 	Lease time.Duration
 	// Timeout is how long a root's render may take, and TerraformTimeout how long one Terraform root may, in its
 	// pod: to plan and apply for a delivery, or to be destroyed for a teardown. ImageTimeout is how long an image
-	// root's copy may take.
+	// root's copy, or a bucket root's upload, may take.
 	Timeout, TerraformTimeout, ImageTimeout time.Duration
 	// RESTURL is the REST API's URL, as render pods reach it; GitURL the Git server's; ClusterRouteURL the cluster
 	// route's, through which a Helm root's pod reaches its environment's cluster, empty where the installation serves

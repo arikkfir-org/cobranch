@@ -17,7 +17,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets;
 
 -- CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
 -- a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
@@ -67,13 +67,14 @@ UPDATE environments e SET
     images_drifted = coalesce(sqlc.narg(images_drifted)::boolean, e.images_drifted),
     terraform_observed_at = CASE WHEN sqlc.narg(terraform_drifted)::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
     images_observed_at = CASE WHEN sqlc.narg(images_drifted)::boolean IS NULL THEN e.images_observed_at ELSE now() END,
-    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted)
+    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted OR e.buckets_drifted)
             AND (coalesce(sqlc.narg(terraform_drifted)::boolean, false) OR coalesce(sqlc.narg(kubernetes_drifted)::boolean, false)
                 OR coalesce(sqlc.narg(images_drifted)::boolean, false))
         THEN now() ELSE e.retry_at END,
     sync_status = CASE WHEN NOT coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted)
             AND NOT coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted)
             AND NOT coalesce(sqlc.narg(images_drifted)::boolean, e.images_drifted)
+            AND NOT e.buckets_drifted
             AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
                 AND b.head = e.revision)
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
@@ -92,6 +93,10 @@ UPDATE deliveries SET terraform = @terraform WHERE id = @id;
 -- SetDeliveryImages keeps the image roots a claimed delivery of a commit copies, as its claim planned them.
 -- name: SetDeliveryImages :exec
 UPDATE deliveries SET images = @images WHERE id = @id;
+
+-- SetDeliveryBuckets keeps the bucket roots a claimed delivery of a commit publishes, as its claim planned them.
+-- name: SetDeliveryBuckets :exec
+UPDATE deliveries SET buckets = @buckets WHERE id = @id;
 
 -- PlanDeliveryRoots records that a claimed delivery's roots are planned.
 -- name: PlanDeliveryRoots :exec
@@ -118,7 +123,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets;
 
 -- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots until held_until: no row
 -- once another controller holds it.
@@ -429,7 +434,7 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
 -- than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
 -- A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
--- (terraform_drifted, kubernetes_drifted, images_drifted) leaves the environment Out of sync when any differs. A
+-- (terraform_drifted, kubernetes_drifted, images_drifted, buckets_drifted) leaves the environment Out of sync when any differs. A
 -- delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at.
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
@@ -442,8 +447,9 @@ UPDATE environments e SET revision = @revision::text, synced_at = now(), health 
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.images IS NOT NULL)
         THEN now() ELSE e.images_observed_at END,
     terraform_drifted = @terraform_drifted::boolean, kubernetes_drifted = @kubernetes_drifted::boolean,
-    images_drifted = @images_drifted::boolean,
-    sync_status = CASE WHEN NOT (@terraform_drifted::boolean OR @kubernetes_drifted::boolean OR @images_drifted::boolean)
+    images_drifted = @images_drifted::boolean, buckets_drifted = @buckets_drifted::boolean,
+    sync_status = CASE WHEN NOT (@terraform_drifted::boolean OR @kubernetes_drifted::boolean OR @images_drifted::boolean
+            OR @buckets_drifted::boolean)
         AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = @revision::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
@@ -587,6 +593,21 @@ ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = e
 -- ImageRoots lists what a delivery's pods reported of its image roots, in the order it planned them.
 -- name: ImageRoots :many
 SELECT * FROM delivery_image_roots WHERE delivery_id = $1 ORDER BY position;
+
+-- UpsertBucketRoot keeps what a delivery's pod reported of one of its bucket roots, over what it reported before, at
+-- the place the delivery planned the root; no row for a delivery that doesn't render, or that planned no bucket root
+-- of that name.
+-- name: UpsertBucketRoot :execrows
+INSERT INTO delivery_bucket_roots (delivery_id, org_id, name, position, state, source, destination, counts, objects)
+SELECT d.id, d.org_id, r.name, r.position, @state, @source, @destination, @counts, @objects
+FROM deliveries d JOIN delivery_roots r ON r.delivery_id = d.id
+WHERE d.id = @delivery_id AND d.state = 'rendering' AND r.name = @name AND r.kind = 'bucket'
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, destination = excluded.destination,
+    counts = excluded.counts, objects = excluded.objects, reported_at = now();
+
+-- BucketRoots lists what a delivery's pods reported of its bucket roots, in the order it planned them.
+-- name: BucketRoots :many
+SELECT * FROM delivery_bucket_roots WHERE delivery_id = $1 ORDER BY position;
 
 -- EnvironmentImages reads the image roots an environment holds, as the delivery of a commit that last published them
 -- planned them; no row when that delivery is gone.

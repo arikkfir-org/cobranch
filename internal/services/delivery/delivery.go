@@ -46,7 +46,7 @@ type Context struct {
 }
 
 // Plan is what a delivery does for one environment, with every variable expanded: the Terraform roots it plans and
-// applies, in Workspace, which is empty without one, the images it copies, the roots it renders into its namespace,
+// applies, in Workspace, which is empty without one, the images it copies, the buckets it publishes to, the roots it renders into its namespace,
 // which is empty for an environment that renders none, and the variables' values, which roots with Substitute expand
 // in their files. Each root names the roots that end before it starts, of any kind; the roots of each kind are in the
 // file's order.
@@ -55,6 +55,7 @@ type Plan struct {
 	Roots     []PlannedRoot
 	Terraform []TerraformRoot
 	Images    []ImageRoot
+	Buckets   []BucketRoot
 	Workspace string
 	Variables map[string]string
 }
@@ -272,7 +273,7 @@ func (p *Plan) addImage(r code.Root, target code.Target, vars map[string]string)
 }
 
 // add plans one root target delivers of branch into p: a Terraform root, which target must say how to run, and which
-// gives p its workspace, an image root, which target must name a registry for, or a root to render, which needs p's
+// gives p its workspace, an image root, which target must name a registry for, a bucket root, which it must name a bucket for, or a root to render, which needs p's
 // namespace.
 func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[string]string) error {
 	if r.Terraform != nil {
@@ -291,6 +292,9 @@ func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[str
 	}
 	if r.Image != nil {
 		return p.addImage(r.Root, target, vars)
+	}
+	if r.Bucket != nil {
+		return p.addBucket(r.Root, target, vars)
 	}
 	if p.Namespace == "" {
 		return fmt.Errorf("environment %s has no namespace to deliver it to", target.Name)

@@ -24,6 +24,42 @@ func (q *Queries) AwaitDeliveryJobs(ctx context.Context, waitSeconds float64, re
 	return err
 }
 
+const bucketRoots = `-- name: BucketRoots :many
+SELECT delivery_id, org_id, name, position, state, source, destination, counts, objects, reported_at FROM delivery_bucket_roots WHERE delivery_id = $1 ORDER BY position
+`
+
+// BucketRoots lists what a delivery's pods reported of its bucket roots, in the order it planned them.
+func (q *Queries) BucketRoots(ctx context.Context, deliveryID uuid.UUID) ([]DeliveryBucketRoot, error) {
+	rows, err := q.db.Query(ctx, bucketRoots, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeliveryBucketRoot
+	for rows.Next() {
+		var i DeliveryBucketRoot
+		if err := rows.Scan(
+			&i.DeliveryID,
+			&i.OrgID,
+			&i.Name,
+			&i.Position,
+			&i.State,
+			&i.Source,
+			&i.Destination,
+			&i.Counts,
+			&i.Objects,
+			&i.ReportedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const claimDelivery = `-- name: ClaimDelivery :one
 WITH claimed AS (
     SELECT d.id FROM deliveries d
@@ -39,7 +75,7 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets
 `
 
 type ClaimDeliveryRow struct {
@@ -61,6 +97,7 @@ type ClaimDeliveryRow struct {
 	Terraform       []byte
 	DryRun          bool
 	Images          []byte
+	Buckets         []byte
 }
 
 // ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
@@ -89,6 +126,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.Terraform,
 		&i.DryRun,
 		&i.Images,
+		&i.Buckets,
 	)
 	return i, err
 }
@@ -802,7 +840,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets
 `
 
 type HoldDeliveryRootsRow struct {
@@ -824,6 +862,7 @@ type HoldDeliveryRootsRow struct {
 	Terraform       []byte
 	DryRun          bool
 	Images          []byte
+	Buckets         []byte
 }
 
 // HoldDeliveryRoots holds a rendering delivery whose roots are planned for a controller until lease_until, once no
@@ -850,6 +889,7 @@ func (q *Queries) HoldDeliveryRoots(ctx context.Context, leaseUntil time.Time, i
 		&i.Terraform,
 		&i.DryRun,
 		&i.Images,
+		&i.Buckets,
 	)
 	return i, err
 }
@@ -1374,6 +1414,16 @@ func (q *Queries) RootRendersLength(ctx context.Context, deliveryID uuid.UUID) (
 	return column_1, err
 }
 
+const setDeliveryBuckets = `-- name: SetDeliveryBuckets :exec
+UPDATE deliveries SET buckets = $1 WHERE id = $2
+`
+
+// SetDeliveryBuckets keeps the bucket roots a claimed delivery of a commit publishes, as its claim planned them.
+func (q *Queries) SetDeliveryBuckets(ctx context.Context, buckets []byte, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDeliveryBuckets, buckets, iD)
+	return err
+}
+
 const setDeliveryDryRun = `-- name: SetDeliveryDryRun :exec
 UPDATE deliveries SET dry_run = true WHERE id = $1
 `
@@ -1425,13 +1475,14 @@ UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::t
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.images IS NOT NULL)
         THEN now() ELSE e.images_observed_at END,
     terraform_drifted = $5::boolean, kubernetes_drifted = $6::boolean,
-    images_drifted = $7::boolean,
-    sync_status = CASE WHEN NOT ($5::boolean OR $6::boolean OR $7::boolean)
+    images_drifted = $7::boolean, buckets_drifted = $8::boolean,
+    sync_status = CASE WHEN NOT ($5::boolean OR $6::boolean OR $7::boolean
+            OR $8::boolean)
         AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = $1::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $4
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
-WHERE e.id = $8
+WHERE e.id = $9
 `
 
 type SetEnvironmentDeliveredParams struct {
@@ -1442,6 +1493,7 @@ type SetEnvironmentDeliveredParams struct {
 	TerraformDrifted  bool
 	KubernetesDrifted bool
 	ImagesDrifted     bool
+	BucketsDrifted    bool
 	ID                uuid.UUID
 }
 
@@ -1449,7 +1501,7 @@ type SetEnvironmentDeliveredParams struct {
 // health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
 // than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
 // A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
-// (terraform_drifted, kubernetes_drifted, images_drifted) leaves the environment Out of sync when any differs. A
+// (terraform_drifted, kubernetes_drifted, images_drifted, buckets_drifted) leaves the environment Out of sync when any differs. A
 // delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at.
 func (q *Queries) SetEnvironmentDelivered(ctx context.Context, arg SetEnvironmentDeliveredParams) error {
 	_, err := q.db.Exec(ctx, setEnvironmentDelivered,
@@ -1460,6 +1512,7 @@ func (q *Queries) SetEnvironmentDelivered(ctx context.Context, arg SetEnvironmen
 		arg.TerraformDrifted,
 		arg.KubernetesDrifted,
 		arg.ImagesDrifted,
+		arg.BucketsDrifted,
 		arg.ID,
 	)
 	return err
@@ -1472,13 +1525,14 @@ UPDATE environments e SET
     images_drifted = coalesce($3::boolean, e.images_drifted),
     terraform_observed_at = CASE WHEN $1::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
     images_observed_at = CASE WHEN $3::boolean IS NULL THEN e.images_observed_at ELSE now() END,
-    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted)
+    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted OR e.buckets_drifted)
             AND (coalesce($1::boolean, false) OR coalesce($2::boolean, false)
                 OR coalesce($3::boolean, false))
         THEN now() ELSE e.retry_at END,
     sync_status = CASE WHEN NOT coalesce($1::boolean, e.terraform_drifted)
             AND NOT coalesce($2::boolean, e.kubernetes_drifted)
             AND NOT coalesce($3::boolean, e.images_drifted)
+            AND NOT e.buckets_drifted
             AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
                 AND b.head = e.revision)
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
@@ -1880,6 +1934,44 @@ UPDATE delivery_roots SET state = 'waiting', started_at = NULL WHERE id = $1 AND
 func (q *Queries) UnstartDeliveryRoot(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, unstartDeliveryRoot, id)
 	return err
+}
+
+const upsertBucketRoot = `-- name: UpsertBucketRoot :execrows
+INSERT INTO delivery_bucket_roots (delivery_id, org_id, name, position, state, source, destination, counts, objects)
+SELECT d.id, d.org_id, r.name, r.position, $1, $2, $3, $4, $5
+FROM deliveries d JOIN delivery_roots r ON r.delivery_id = d.id
+WHERE d.id = $6 AND d.state = 'rendering' AND r.name = $7 AND r.kind = 'bucket'
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state, source = excluded.source, destination = excluded.destination,
+    counts = excluded.counts, objects = excluded.objects, reported_at = now()
+`
+
+type UpsertBucketRootParams struct {
+	State       string
+	Source      string
+	Destination string
+	Counts      []byte
+	Objects     []byte
+	DeliveryID  uuid.UUID
+	Name        string
+}
+
+// UpsertBucketRoot keeps what a delivery's pod reported of one of its bucket roots, over what it reported before, at
+// the place the delivery planned the root; no row for a delivery that doesn't render, or that planned no bucket root
+// of that name.
+func (q *Queries) UpsertBucketRoot(ctx context.Context, arg UpsertBucketRootParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertBucketRoot,
+		arg.State,
+		arg.Source,
+		arg.Destination,
+		arg.Counts,
+		arg.Objects,
+		arg.DeliveryID,
+		arg.Name,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertEnvironmentRelease = `-- name: UpsertEnvironmentRelease :exec

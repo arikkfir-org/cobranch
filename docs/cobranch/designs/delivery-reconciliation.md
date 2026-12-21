@@ -8,7 +8,7 @@
 tokens](run-id-tokens.md) · Six slices
 
 An environment names the branches it serves and runs every root the file declares, of any kind, Terraform, Kustomize,
-Helm, plain manifests or [an image](image-delivery.md), each after the roots it depends on. It is always in one of four states, sync, drift, error or
+Helm, plain manifests, [an image](image-delivery.md) or [files for a bucket](bucket-delivery.md), each after the roots it depends on. It is always in one of four states, sync, drift, error or
 paused: the controller keeps observing it, applies a drift, retries with backoff and gives up in error, and a member can
 Sync now or Pause. Terraform runs in a sandboxed pod through an optional adapter, in a workspace per environment.
 
@@ -355,16 +355,17 @@ trades it for its own credentials.
   60 an hour, each an event, `delivery.id_token_issued`, by the environment's principal. The Terraform container has
   `COBRANCH_ID_TOKEN_URL` and `COBRANCH_TOKEN`, as a run's containers do, so a cloud's credential file that names the
   URL refreshes by itself through a long apply.
-- **Only while the delivery runs Terraform roots or image roots:** any other caller, a delivery that ended, or one with
-  neither, is answered 404. An image root's pod asks for one to sign in to a registry that takes it in a password's
-  place ([image delivery](image-delivery.md#id-tokens)).
+- **Only while the delivery runs Terraform roots, image roots or bucket roots:** any other caller, a delivery that ended, or one with
+  none of them, is answered 404. An image root's pod asks for one to sign in to a registry that takes it in a password's
+  place ([image delivery](image-delivery.md#id-tokens)), and a bucket root's to sign in to its bucket
+  ([bucket delivery](bucket-delivery.md#id-tokens)).
 - **The claims say the environment, not a job:**
 
 | Claim | Holds | Example |
 | --- | --- | --- |
 | `sub` | The repository's ID, the ref and the environment | `repo:0193b7…:ref:refs/heads/main:environment:production` |
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID | `production`, `0193e2…` |
-| `workspace` | The Terraform workspace the roots run in; empty in a delivery that runs no Terraform root, only [image roots](image-delivery.md#id-tokens) | `default` |
+| `workspace` | The Terraform workspace the roots run in; empty in a delivery that runs no Terraform root, only [image roots](image-delivery.md#id-tokens) or [bucket roots](bucket-delivery.md#id-tokens) | `default` |
 | `action` | `plan` for a look for drift and for a delivery in [dry mode](#dry-mode), `apply` for any other delivery of a commit, `destroy` for a teardown | `apply` |
 | `ref`, `ref_type`, `sha` | The environment's branch, `branch`, and the commit whose roots run | `refs/heads/main`, `branch`, `4f2a…` |
 | `delivery_id`, `delivery_number` | The delivery | `0193d4…`, `42` |

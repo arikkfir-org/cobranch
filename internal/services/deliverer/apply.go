@@ -78,17 +78,17 @@ func (s *Service) outcome(ctx context.Context, a Apply) (Outcome, error) {
 
 // observed is the outcome of a dry delivery, which applies nothing: it compares a's render with its environment's
 // cluster, as the schedule does, and succeeds saying what an apply would change, with the Terraform roots whose plans
-// hold changes, the tags its image roots would copy to and what its Helm roots' dry runs would change; the
+// hold changes, the tags its image roots would copy to, the objects its bucket roots would write and what its Helm roots' dry runs would change; the
 // environment then keeps what it held. A cluster it can't open or compare with fails it.
 func (s *Service) observed(ctx context.Context, a Apply) (Outcome, error) {
-	differences := make([]string, 0, len(a.PlannedTerraformRoots)+len(a.ImageChanges))
+	differences := make([]string, 0, len(a.PlannedTerraformRoots)+len(a.ImageChanges)+len(a.BucketChanges))
 	for _, name := range a.PlannedTerraformRoots {
 		differences = append(differences, "Terraform root "+name+" would change")
 	}
 	o := Outcome{Apply: a, Inventory: a.Inventory, Health: code.Healthy, State: code.DeliverySucceeded, TerraformDrifted: len(differences) > 0,
-		ImagesDrifted: len(a.ImageChanges) > 0,
-		Report:        code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run: nothing would change"}}
-	differences = append(differences, a.ImageChanges...)
+		ImagesDrifted: len(a.ImageChanges) > 0, BucketsDrifted: len(a.BucketChanges) > 0,
+		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run: nothing would change"}}
+	differences = append(append(differences, a.ImageChanges...), a.BucketChanges...)
 	if a.Namespace != "" {
 		o.Health = a.Health
 		target, why, err := s.open(ctx, a.environment())

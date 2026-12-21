@@ -197,6 +197,20 @@ type Delivery struct {
 	RootsPlanned  bool
 	DryRun        bool
 	Images        []byte
+	Buckets       []byte
+}
+
+type DeliveryBucketRoot struct {
+	DeliveryID  uuid.UUID
+	OrgID       uuid.UUID
+	Name        string
+	Position    int32
+	State       string
+	Source      string
+	Destination string
+	Counts      []byte
+	Objects     []byte
+	ReportedAt  time.Time
 }
 
 type DeliveryImageRoot struct {
@@ -258,6 +272,7 @@ type Environment struct {
 	ImagesDriftIntervalSeconds    *int32
 	ImagesObservedAt              *time.Time
 	ImagesDrifted                 bool
+	BucketsDrifted                bool
 }
 
 type EnvironmentObject struct {

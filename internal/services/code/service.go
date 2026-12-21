@@ -103,6 +103,7 @@ type Store interface {
 	EnvironmentStore
 	TerraformStore
 	ImageStore
+	BucketStore
 	ReleaseStore
 	ViewedStore
 	DescriptionStore

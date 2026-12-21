@@ -24,6 +24,7 @@ const (
 	rootKindKubernetes = "kubernetes"
 	rootKindHelm       = "helm"
 	rootKindImage      = "image"
+	rootKindBucket     = "bucket"
 )
 
 // plannedRoot is a root a claim plans for its delivery: its name, whether Terraform runs it, whether it copies an
@@ -33,6 +34,7 @@ type plannedRoot struct {
 	name      string
 	terraform bool
 	image     bool
+	bucket    bool
 	dependsOn []string
 	release   *deliverer.Release
 	dropped   bool
@@ -221,6 +223,12 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 			return nil, err
 		}
 	}
+	if len(plan.Buckets) > 0 {
+		d.Buckets = &deliverer.Buckets{Commit: d.SHA, Roots: plan.Buckets}
+		if err := keepBuckets(ctx, q, d.ID, *d.Buckets); err != nil {
+			return nil, err
+		}
+	}
 	return roots, nil
 }
 
@@ -249,12 +257,15 @@ func planTip(ctx context.Context, q *queries.Queries, d *deliverer.Delivery, tar
 // environmentRoots are the roots of an environment's plan: every root the commit declares, each depending on the
 // roots the file says it does.
 func environmentRoots(plan delivery.Plan) []plannedRoot {
-	roots := make([]plannedRoot, 0, len(plan.Terraform)+len(plan.Images)+len(plan.Roots))
+	roots := make([]plannedRoot, 0, len(plan.Terraform)+len(plan.Images)+len(plan.Buckets)+len(plan.Roots))
 	for _, r := range plan.Terraform {
 		roots = append(roots, plannedRoot{name: r.Name, terraform: true, dependsOn: r.DependsOn})
 	}
 	for _, r := range plan.Images {
 		roots = append(roots, plannedRoot{name: r.Name, image: true, dependsOn: r.DependsOn})
+	}
+	for _, r := range plan.Buckets {
+		roots = append(roots, plannedRoot{name: r.Name, bucket: true, dependsOn: r.DependsOn})
 	}
 	for _, r := range plan.Roots {
 		roots = append(roots, plannedRoot{name: r.Name, dependsOn: r.DependsOn, release: releaseOf(r)})
@@ -357,8 +368,9 @@ func rootsOf(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]d
 	}
 	roots := make([]deliverer.Root, 0, len(rows))
 	for _, r := range rows {
-		root := deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, Image: r.Kind == rootKindImage, DependsOn: r.DependsOn,
-			State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt}
+		root := deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, Image: r.Kind == rootKindImage, Bucket: r.Kind == rootKindBucket,
+			DependsOn: r.DependsOn,
+			State:     deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt}
 		if r.Kind == rootKindHelm {
 			root.Helm, root.Dropped = true, r.Dropped
 			root.Release = deliverer.Release{Root: r.Name, Name: derefString(r.ReleaseName), Namespace: derefString(r.ReleaseNamespace),
@@ -512,6 +524,8 @@ func keepRoots(ctx context.Context, q *queries.Queries, d deliverer.Delivery, ro
 			p.Kind = rootKindTerraform
 		case r.image:
 			p.Kind = rootKindImage
+		case r.bucket:
+			p.Kind = rootKindBucket
 		case r.release != nil:
 			timeout := seconds(r.release.Timeout)
 			p.Kind, p.ReleaseName, p.ReleaseNamespace, p.TimeoutSeconds = rootKindHelm, &r.release.Name, &r.release.Namespace, &timeout
@@ -543,6 +557,9 @@ func (s *DeliveryStore) HoldRoots(ctx context.Context, deliveryID uuid.UUID, lea
 		}
 		if held.Delivery.Images, err = imagesOf(row.Images); err != nil {
 			return fmt.Errorf("reading delivery %s's image roots: %w", deliveryID, err)
+		}
+		if held.Delivery.Buckets, err = bucketsOf(row.Buckets); err != nil {
+			return fmt.Errorf("reading delivery %s's bucket roots: %w", deliveryID, err)
 		}
 		if held.Roots, err = rootsOf(ctx, q, deliveryID); err != nil {
 			return err

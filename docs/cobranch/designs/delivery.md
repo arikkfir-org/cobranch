@@ -183,7 +183,7 @@ A deleted branch, a target that no longer matches, a member’s Redeliver, a ret
 same way; a resync re-applies the last render without rendering again
 ([reconciliation](delivery-reconciliation.md)).
 
-An environment runs every root the commit declares, each after the roots it depends on and in [a pod of its own](delivery-reconciliation.md#roots-as-a-graph), its [Terraform roots](delivery-reconciliation.md#terraform-roots) in a container of the image `/cobranch.yaml` names, and the controller applies each Kubernetes root as its render comes in; an environment of Terraform roots alone renders nothing and
+An environment runs every root the commit declares, each after the roots it depends on and in [a pod of its own](delivery-reconciliation.md#roots-as-a-graph), its [Terraform roots](delivery-reconciliation.md#terraform-roots) in a container of the image `/cobranch.yaml` names, its [image roots](image-delivery.md) and [bucket roots](bucket-delivery.md) in Cobranch's own, and the controller applies each Kubernetes root as its render comes in; an environment of Terraform roots alone renders nothing and
 needs no namespace.
 
 - **Rendered in a pod, never in the controller.** A chart's templates and a kustomization are the repository's code:
@@ -615,7 +615,7 @@ completions) and when its cluster created it, which the Console shows as its Rea
 - **Its token** `cbd_…` reads its repository, to check the commit out, uploads its delivery's manifests, once, and
   reports a Helm root's release; while
   the delivery runs [Terraform roots](delivery-reconciliation.md#terraform-roots) it also reports them and fetches the
-  delivery's [ID tokens](delivery-reconciliation.md#id-tokens), which a delivery's image roots fetch too. Each of a delivery's pods holds a token of its own,
+  delivery's [ID tokens](delivery-reconciliation.md#id-tokens), which a delivery's image roots and bucket roots fetch too. Each of a delivery's pods holds a token of its own,
   which names its root, and a Helm root's opens [the cluster route](#the-cluster-route) while that root runs. The pod
   can't set annotations, read another repository or call any other API.
 
@@ -810,11 +810,13 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `POST /deliveries/{n}/start` | `startDelivery` | `delivery.run` |
 | `POST /deliveries/{n}/manifests` | None | The delivery's own `cbd_…` token, while it renders |
 | `POST /deliveries/{n}/releases` | None | The delivery's own `cbd_…` token, while its [Helm root](#helm-releases) runs |
-| `GET /deliveries/{n}/id-token` | None | The delivery's own `cbd_…` token, while it runs Terraform roots or image roots ([ID tokens](delivery-reconciliation.md#id-tokens)) |
+| `GET /deliveries/{n}/id-token` | None | The delivery's own `cbd_…` token, while it runs Terraform roots, image roots or bucket roots ([ID tokens](delivery-reconciliation.md#id-tokens)) |
 | `GET /deliveries/{n}/terraform-roots` | None yet | `repo.read`, for members: closed to visitors |
 | `POST /deliveries/{n}/terraform-roots` | None | The delivery's own `cbd_…` token, while it runs its [Terraform roots](delivery-reconciliation.md#terraform-roots) |
 | `GET /deliveries/{n}/image-roots` | None yet | `repo.read`, for members: closed to visitors |
 | `POST /deliveries/{n}/image-roots` | None | The delivery's own `cbd_…` token, while it copies its [image roots](image-delivery.md) |
+| `GET /deliveries/{n}/bucket-roots` | None yet | `repo.read`, for members: closed to visitors |
+| `POST /deliveries/{n}/bucket-roots` | None | The delivery's own `cbd_…` token, while it publishes its [bucket roots](bucket-delivery.md) |
 
 - **`delivery.run`** is a new permission, held by the built-in roles that hold `jobs.run`.
 - **An environment reads as the Console draws it:** its URL, the roots its branch's head renders in the namespace it keeps (`helm deploy/chart`,
@@ -861,7 +863,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `delivery.backoff.retries` | 5 | How many such tries fail before the environment is in error |
 | `delivery.terraform.timeout` | 1h | How long one Terraform root may run, in its pod, before it fails, and its delivery with it |
 | `delivery.terraform.resources` | 100m and 512Mi requested, 2Gi at most | What the container that runs Terraform roots requests and may use |
-| `delivery.image.timeout` | 30m | How long one [image root](image-delivery.md)'s copy may run, in its pod, before it fails, and its delivery with it |
+| `delivery.image.timeout` | 30m | How long one [image root](image-delivery.md)'s copy, or one [bucket root](bucket-delivery.md)'s upload, may run, in its pod, before it fails, and its delivery with it |
 | `delivery.teardownTimeout` | 10m | How long a teardown waits for objects to go |
 | `delivery.clusters.allowedCIDRs` | None | Ranges of `jobs.egress.except` where other clusters' API servers may be all the same |
 | `delivery.renders.maxKept` | 10 per environment | Renders kept; the controller deletes older ones, but those of deliveries still working and the environment's last to succeed |

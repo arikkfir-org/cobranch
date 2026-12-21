@@ -51,6 +51,8 @@ type Target struct {
 	Terraform        *TerraformOptions `json:"terraform,omitempty"`
 	// Image is where its environments publish the file's image roots; nil in a file that declares none.
 	Image *ImageOptions `json:"image,omitempty"`
+	// Bucket is where its environments publish the file's bucket roots; nil in a file that declares none.
+	Bucket *BucketOptions `json:"bucket,omitempty"`
 	// DryRun is whether the environment is in dry mode: its deliveries observe its roots and apply nothing.
 	DryRun bool `json:"dryRun,omitempty"`
 }
@@ -85,10 +87,13 @@ type Root struct {
 	Kustomize *KustomizeRoot `json:"kustomize,omitempty"`
 	Terraform *TerraformRoot `json:"terraform,omitempty"`
 	// Image, when set, makes it an image root, which copies an image to its environment's registry and has no path.
-	Image      *ImageRoot `json:"image,omitempty"`
-	Targets    []string   `json:"targets,omitempty"`
-	Substitute bool       `json:"substitute,omitempty"`
-	Adopt      bool       `json:"adopt,omitempty"`
+	Image *ImageRoot `json:"image,omitempty"`
+	// Bucket, when set, makes it a bucket root, which publishes an artifact's files to its environment's bucket and
+	// has no path.
+	Bucket     *BucketRoot `json:"bucket,omitempty"`
+	Targets    []string    `json:"targets,omitempty"`
+	Substitute bool        `json:"substitute,omitempty"`
+	Adopt      bool        `json:"adopt,omitempty"`
 }
 
 // HelmRoot installs a chart as a Helm release: its release's name (the root directory's own name when empty), the

@@ -119,6 +119,8 @@ type Code interface {
 	TerraformRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.TerraformRootReport, error)
 	ReportImageRoot(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.ImageRootReport) error
 	ImageRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.ImageRootReport, error)
+	ReportBucketRoot(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.BucketRootReport) error
+	BucketRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.BucketRootReport, error)
 	ReportRelease(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.ReleaseReport) error
 	RerunRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	RunJob(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, job string) (code.Run, error)

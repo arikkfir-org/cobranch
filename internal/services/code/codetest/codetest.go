@@ -77,6 +77,9 @@ type Store struct {
 	// image roots each delivery copies: a report of any other is refused.
 	ImageReports   map[uuid.UUID][]code.ImageRootReport
 	ImageRootNames map[uuid.UUID][]string
+	// BucketReports and BucketRootNames are the same of their bucket roots.
+	BucketReports   map[uuid.UUID][]code.BucketRootReport
+	BucketRootNames map[uuid.UUID][]string
 	// ReleaseReports holds what deliveries' pods reported of their Helm roots' releases, by delivery ID, and
 	// HelmRootNames the Helm roots each delivery runs: a report of any other is refused.
 	ReleaseReports map[uuid.UUID][]code.ReleaseReport
@@ -135,7 +138,7 @@ func NewStore() *Store {
 		RootList:           map[uuid.UUID][]code.DeliveryRoot{},
 		TerraformReports:   map[uuid.UUID][]code.TerraformRootReport{},
 		TerraformRootNames: map[uuid.UUID][]string{}, ImageReports: map[uuid.UUID][]code.ImageRootReport{},
-		ImageRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
+		ImageRootNames: map[uuid.UUID][]string{}, BucketReports: map[uuid.UUID][]code.BucketRootReport{}, BucketRootNames: map[uuid.UUID][]string{}, Objects: map[uuid.UUID][]code.EnvironmentObject{},
 		Releases:       map[uuid.UUID][]code.EnvironmentRelease{},
 		ReleaseReports: map[uuid.UUID][]code.ReleaseReport{}, HelmRootNames: map[uuid.UUID][]string{},
 		Targets: map[uuid.UUID][]code.Target{},

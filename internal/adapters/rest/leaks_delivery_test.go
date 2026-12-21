@@ -71,15 +71,17 @@ func (s *leakStack) checkFailures(t *testing.T) {
 	}
 }
 
-// checkImageRoots checks that only a member lists delivery's image roots, whose route is closed to visitors as its
-// Terraform roots' is: anyone without a credential is asked to sign in, and someone signed in who visits is answered
-// as for a repository that isn't there.
+// checkImageRoots checks that only a member lists delivery's image roots and its bucket roots, whose routes are
+// closed to visitors as its Terraform roots' is: anyone without a credential is asked to sign in, and someone signed
+// in who visits is answered as for a repository that isn't there.
 func (s *leakStack) checkImageRoots(t *testing.T, caller string, delivery int64) {
 	t.Helper()
-	rec := s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/image-roots", websitePath, delivery))
-	want := map[string]int{"anyone": http.StatusUnauthorized, "nia": http.StatusNotFound, "max": http.StatusOK}[caller]
-	if rec.Code != want {
-		t.Errorf("%s: image roots answered %d, want %d: %s", caller, rec.Code, want, rec.Body)
+	for _, roots := range []string{"image-roots", "bucket-roots"} {
+		rec := s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d/%s", websitePath, delivery, roots))
+		want := map[string]int{"anyone": http.StatusUnauthorized, "nia": http.StatusNotFound, "max": http.StatusOK}[caller]
+		if rec.Code != want {
+			t.Errorf("%s: %s answered %d, want %d: %s", caller, roots, rec.Code, want, rec.Body)
+		}
 	}
 }
 

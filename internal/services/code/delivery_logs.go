@@ -18,12 +18,13 @@ import (
 type DeliveryRootKind string
 
 // What runs a root: Terraform, in the root's directory, a render of Kubernetes manifests, Helm, which installs
-// the root's chart as a release, or a copy of an image to the environment's registry.
+// the root's chart as a release, a copy of an image to the environment's registry, or an upload of an artifact's files to its bucket.
 const (
 	RootTerraform  DeliveryRootKind = "terraform"
 	RootKubernetes DeliveryRootKind = "kubernetes"
 	RootHelm       DeliveryRootKind = "helm"
 	RootImage      DeliveryRootKind = "image"
+	RootBucket     DeliveryRootKind = "bucket"
 )
 
 // DeliveryRootState is where one of a delivery's roots stands.

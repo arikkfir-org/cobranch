@@ -103,6 +103,10 @@ flowchart LR
 
 A delivery's image root takes an artifact too, when it holds an OCI image layout: `source: {artifact: image}` publishes it to the environment's registry ([building images](building-images.md#delivering-the-image-from-the-artifact)). The root waits for the keeping job's run of the delivered commit, as a taker job does, and the artifact isn't expired while an environment publishes from it.
 
+## Publishing an artifact's files to a bucket
+
+A delivery's bucket root takes an artifact too, and writes its files to the environment's bucket: `source: {artifact: dist}` ([publishing files to a bucket](publishing-files.md)). It waits for the keeping job's run of the delivered commit, and the artifact isn't expired while that delivery runs.
+
 ## Downloading
 
 The run's page lists its artifacts in an Artifacts card under its steps, each a link that downloads its archive, a tar of the directory. From a shell:

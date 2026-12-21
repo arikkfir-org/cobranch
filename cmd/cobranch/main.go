@@ -15,7 +15,7 @@ import (
 	"cobranch.dev/internal/system/buildinfo"
 )
 
-const usage = "usage: cobranch version | migrate | auth-server | rest-server | graphql-server | admin-server | git-server | push-worker | mirror-worker | git-hook | controller | checkout | artifacts | artifacts-check | artifacts-restore | maintenance | backup | agent | model-proxy | mcp-server | render | release | terraform | image | install"
+const usage = "usage: cobranch version | migrate | auth-server | rest-server | graphql-server | admin-server | git-server | push-worker | mirror-worker | git-hook | controller | checkout | artifacts | artifacts-check | artifacts-restore | maintenance | backup | agent | model-proxy | mcp-server | render | release | terraform | image | bucket | install"
 
 // telemetryFlushTimeout bounds how long a workload waits, as it exits, for its last spans to be exported.
 const telemetryFlushTimeout = 5 * time.Second
@@ -68,6 +68,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		err = runTerraform(ctx, stdout, stderr)
 	case "image":
 		err = runImage(ctx, stdout)
+	case "bucket":
+		err = runBucket(ctx, stdout)
 	case "install":
 		err = runInstall(stdout)
 	case "agent":
