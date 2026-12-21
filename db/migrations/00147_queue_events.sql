@@ -4,6 +4,24 @@
 -- (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md, "APIs").
 
 -- +goose StatementBegin
+-- stamp_queued_at sets when an auto-merge's merge was queued: the moment it is queued at a head it wasn't queued at,
+-- and NULL once it isn't queued. It queues one branch of a repository at a time, holding the others until its
+-- transaction ends, and stamps the clock's time rather than the transaction's, so the queue's order is the order the
+-- branches joined in and each sees those before it when it counts its place.
+CREATE OR REPLACE FUNCTION stamp_queued_at() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.queued_head IS NULL THEN
+        NEW.queued_at := NULL;
+    ELSIF TG_OP = 'INSERT' OR OLD.queued_head IS DISTINCT FROM NEW.queued_head THEN
+        PERFORM pg_advisory_xact_lock(hashtext('merge_queue'), hashtext(NEW.repo_id::text));
+        NEW.queued_at := clock_timestamp();
+    END IF;
+    RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
 -- record_queue_changes records event auto_merge.changed, by Cobranch, when an auto-merge's merge is queued at a head
 -- (queued, with the head and the branch's place in its repository's queue) or dropped while the auto-merge stays on
 -- (unqueued, with the head it was queued at). An auto-merge that goes off says so itself, with why.
@@ -55,6 +73,18 @@ $$;
 -- +goose Down
 DROP TRIGGER record_queue_changes ON auto_merges;
 DROP FUNCTION record_queue_changes();
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION stamp_queued_at() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.queued_head IS NULL THEN
+        NEW.queued_at := NULL;
+    ELSIF TG_OP = 'INSERT' OR OLD.queued_head IS DISTINCT FROM NEW.queued_head THEN
+        NEW.queued_at := now();
+    END IF;
+    RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION queue_auto_merge_webhooks() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
