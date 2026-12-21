@@ -11072,6 +11072,155 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/runs/{number}/artifacts:
+    get:
+      operationId: listRunArtifacts
+      x-visitor: true
+      summary: The artifacts one of the repository's runs kept, by name, each a directory of its job's as one tar archive; takes repo.read. A run keeps them as it ends, so a running run lists none.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/runNumber"
+      responses:
+        "200":
+          description: The run's artifacts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunArtifacts"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: registerRunArtifact
+      summary: Registers an artifact a running run is about to upload, or again with another size, and answers where to put its archive; takes that run's own token.
+      description: >-
+        The answer's uploadURL is a short-lived URL of the installation's object store, which takes the archive in one
+        PUT. An installation whose store signs no URLs answers none, and takes the archive at Location's content,
+        with the same token. The run keeps the artifact as it ends, when the archive is there at the size registered. Any caller but
+        the run itself, while it runs, is answered 404, and an artifact the run kept already 409 artifact.kept.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/runNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewRunArtifact"
+      responses:
+        "201":
+          description: The artifact is registered.
+          headers:
+            Location:
+              description: The artifact.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunArtifactUpload"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/runs/{number}/artifacts/{artifact}:
+    get:
+      operationId: getRunArtifact
+      x-visitor: true
+      summary: An artifact one of the repository's runs kept, and where to download its archive; takes repo.read.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/runNumber"
+        - $ref: "#/components/parameters/runArtifactName"
+      responses:
+        "200":
+          description: The artifact.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunArtifact"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/runs/{number}/artifacts/{artifact}/content:
+    get:
+      operationId: getRunArtifactContent
+      x-visitor: true
+      summary: The tar archive of an artifact one of the repository's runs kept; takes repo.read. An installation whose object store signs URLs redirects to one, and any other answers the archive.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/runNumber"
+        - $ref: "#/components/parameters/runArtifactName"
+      responses:
+        "200":
+          description: The archive.
+          headers:
+            Content-Disposition:
+              description: attachment, named after the artifact.
+              required: true
+              schema:
+                type: string
+          content:
+            application/x-tar:
+              schema:
+                type: string
+                format: binary
+        "302":
+          description: The archive is at Location, a short-lived URL of the object store.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    put:
+      operationId: uploadRunArtifact
+      summary: Takes the tar archive of an artifact a running run registered, in an installation whose object store signs no URLs; takes that run's own token. A body that isn't the size registered answers 409 artifact.size_mismatch, and nothing is kept.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/runNumber"
+        - $ref: "#/components/parameters/runArtifactName"
+      requestBody:
+        required: true
+        content:
+          application/x-tar:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: The archive is written.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/branches/{branch}/jobs/{job}/runs:
     post:
       operationId: runJob
@@ -11572,6 +11721,14 @@ components:
         type: integer
         format: int64
         minimum: 1
+    runArtifactName:
+      name: artifact
+      in: path
+      required: true
+      description: The artifact's name among its run's.
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
     fromLine:
       name: fromLine
       in: query
@@ -14414,6 +14571,54 @@ components:
           type: string
           format: date-time
           description: When it stops being valid.
+    RunArtifacts:
+      type: object
+      required: [artifacts]
+      properties:
+        artifacts:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunArtifact"
+    RunArtifact:
+      type: object
+      description: A directory a run kept, as one tar archive.
+      required: [name, sizeBytes, createdAt]
+      properties:
+        name:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+          description: The archive's size.
+        createdAt:
+          type: string
+          format: date-time
+        downloadURL:
+          type: string
+          description: A short-lived URL that answers the archive, with no credential; only getRunArtifact answers one, and only where the object store signs URLs. getRunArtifactContent answers the archive anywhere.
+    NewRunArtifact:
+      type: object
+      required: [name, sizeBytes]
+      properties:
+        name:
+          type: string
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+          description: Its name among the run's artifacts, a plain file name.
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: The size of the archive the run is about to upload, within the installation's largest.
+        saveOnFailures:
+          type: boolean
+          default: false
+          description: Whether the run keeps it when it fails too.
+    RunArtifactUpload:
+      type: object
+      properties:
+        uploadURL:
+          type: string
+          description: A short-lived URL that takes the archive in one PUT, with no credential; absent where uploadRunArtifact takes it.
     RunIDToken:
       type: object
       description: An ID token issued to a run.

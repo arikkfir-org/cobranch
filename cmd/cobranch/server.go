@@ -245,13 +245,14 @@ func objects(cfg config.Server) code.Objects {
 }
 
 // withRunLogs has svc read ended runs' logs from the object store and, where runs execute pods, running runs' from the
-// cluster the server runs in, and answers what closes the store.
+// cluster the server runs in, and answers what closes the store. svc keeps runs' artifacts in that store too.
 func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, pool *pgxpool.Pool) (func(), error) {
 	bucket, err := blob.Open(ctx, cfg.BlobURL, pool)
 	if err != nil {
 		return nil, fmt.Errorf("opening the object store: %w", err)
 	}
-	closeBucket := func() { _ = bucket.Close() } // the servers only read it: nothing to flush
+	closeBucket := func() { _ = bucket.Close() } // every write closed already
+	svc.WithRunArtifacts(blob.Artifacts{Bucket: bucket}, int64(cfg.JobsArtifactsMaxSize))
 	if !cfg.JobsPodsEnabled {
 		svc.WithRunLogs(blob.Logs{Bucket: bucket}, nil, int64(cfg.JobsLogsMaxBytes))
 		return closeBucket, nil

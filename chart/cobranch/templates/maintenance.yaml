@@ -5,7 +5,8 @@
 {{- $fileStore := hasPrefix "file:" .Values.blob.url }}
 {{- $compacts := and .Values.urls.git (not (kindIs "invalid" ($values.compaction | default dict).minPacks)) (not (and $fileStore (hasKey $volume "emptyDir"))) }}
 {{- $expiresLogs := and .Values.jobs.podsEnabled (ne (.Values.jobs.logs.retention | default "0s") "0s") (not (and $fileStore (hasKey $volume "emptyDir"))) }}
-{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFromURL) $expiresLogs }}
+{{- $expiresArtifacts := and .Values.jobs.podsEnabled (ne (.Values.jobs.artifacts.retention | default "0s") "0s") (not (and $fileStore (hasKey $volume "emptyDir"))) }}
+{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFromURL) $expiresLogs $expiresArtifacts }}
 {{- if and .Values.blob.moveFromURL (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" .Values.blob.moveFromURL)) }}
 {{- fail "blob.moveFromURL can't move packs into or out of a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
 {{- end }}
@@ -76,6 +77,10 @@ spec:
                 {{- if $expiresLogs }}
                 - name: COBRANCH_JOBS_LOGS_RETENTION
                   value: {{ .Values.jobs.logs.retention | quote }}
+                {{- end }}
+                {{- if $expiresArtifacts }}
+                - name: COBRANCH_JOBS_ARTIFACTS_RETENTION
+                  value: {{ .Values.jobs.artifacts.retention | quote }}
                 {{- end }}
                 {{- with include "cobranch.modelCatalogEnv" . | trim }}
                 {{- . | nindent 16 }}

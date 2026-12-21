@@ -48,6 +48,9 @@ type Store struct {
 	Outside  map[uuid.UUID]bool
 	// Steps are the steps the controller kept of each ended run, by its ID.
 	Steps map[uuid.UUID][]jobs.Step
+	// Artifacts are each run's artifacts, by its ID, and Kept the names of those kept.
+	Artifacts map[uuid.UUID][]code.RunArtifact
+	Kept      map[uuid.UUID][]string
 	// EnvironmentList and DeliveryList hold each repository's environments and deliveries, in the order added.
 	EnvironmentList map[uuid.UUID][]code.Environment
 	DeliveryList    map[uuid.UUID][]code.Delivery

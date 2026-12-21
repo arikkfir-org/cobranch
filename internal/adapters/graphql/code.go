@@ -51,6 +51,7 @@ type Code interface {
 	DeliveryLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.DeliveryLog, error)
 	FollowDeliveryLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.DeliveryLogEvent, error)
 	RunSteps(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]jobs.Step, error)
+	RunArtifacts(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.RunArtifact, error)
 	CancelRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	StartRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	Environments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.Environment, error)

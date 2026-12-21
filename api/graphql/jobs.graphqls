@@ -90,6 +90,16 @@ type Run {
   a pod, such as a webhook's or an agent's.
   """
   steps: [RunStep!]! @visitor
+  "The artifacts the run kept, by name; none until it ends."
+  artifacts: [RunArtifact!]! @visitor
+}
+
+"A directory a run kept, as one tar archive, which the REST API's getRunArtifactContent answers."
+type RunArtifact {
+  name: String!
+  "The archive's size."
+  sizeBytes: Int64!
+  createdAt: Time!
 }
 
 "One of a run's containers' logs, with the values the run masks hidden."

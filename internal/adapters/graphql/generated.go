@@ -1692,6 +1692,7 @@ type ComplexityRoot struct {
 	}
 
 	Run struct {
+		Artifacts        func(childComplexity int) int
 		Attempt          func(childComplexity int) int
 		Candidate        func(childComplexity int) int
 		CauseRun         func(childComplexity int) int
@@ -1716,6 +1717,12 @@ type ComplexityRoot struct {
 		TaskNumber       func(childComplexity int) int
 		Trigger          func(childComplexity int) int
 		Version          func(childComplexity int) int
+	}
+
+	RunArtifact struct {
+		CreatedAt func(childComplexity int) int
+		Name      func(childComplexity int) int
+		SizeBytes func(childComplexity int) int
 	}
 
 	RunLog struct {
@@ -2265,6 +2272,7 @@ type RepositoryResolver interface {
 type RunResolver interface {
 	Logs(ctx context.Context, obj *Run, fromLine *int, lineCount *int) ([]*RunLog, error)
 	Steps(ctx context.Context, obj *Run) ([]*RunStep, error)
+	Artifacts(ctx context.Context, obj *Run) ([]*RunArtifact, error)
 }
 type SecretResolver interface {
 	Access(ctx context.Context, obj *Secret) ([]*Grantee, error)
@@ -10492,6 +10500,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Role.Permissions(childComplexity), true
 
+	case "Run.artifacts":
+		if e.ComplexityRoot.Run.Artifacts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.Artifacts(childComplexity), true
 	case "Run.attempt":
 		if e.ComplexityRoot.Run.Attempt == nil {
 			break
@@ -10641,6 +10655,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.Version(childComplexity), true
+
+	case "RunArtifact.createdAt":
+		if e.ComplexityRoot.RunArtifact.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunArtifact.CreatedAt(childComplexity), true
+	case "RunArtifact.name":
+		if e.ComplexityRoot.RunArtifact.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunArtifact.Name(childComplexity), true
+	case "RunArtifact.sizeBytes":
+		if e.ComplexityRoot.RunArtifact.SizeBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunArtifact.SizeBytes(childComplexity), true
 
 	case "RunLog.container":
 		if e.ComplexityRoot.RunLog.Container == nil {
@@ -14894,6 +14927,16 @@ type Run {
   a pod, such as a webhook's or an agent's.
   """
   steps: [RunStep!]! @visitor
+  "The artifacts the run kept, by name; none until it ends."
+  artifacts: [RunArtifact!]! @visitor
+}
+
+"A directory a run kept, as one tar archive, which the REST API's getRunArtifactContent answers."
+type RunArtifact {
+  name: String!
+  "The archive's size."
+  sizeBytes: Int64!
+  createdAt: Time!
 }
 
 "One of a run's containers' logs, with the values the run masks hidden."
@@ -19738,8 +19781,22 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_logs(ctx, field)
 	case "steps":
 		return ec.fieldContext_Run_steps(ctx, field)
+	case "artifacts":
+		return ec.fieldContext_Run_artifacts(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Run", field.Name)
+}
+
+func (ec *executionContext) childFields_RunArtifact(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_RunArtifact_name(ctx, field)
+	case "sizeBytes":
+		return ec.fieldContext_RunArtifact_sizeBytes(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_RunArtifact_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RunArtifact", field.Name)
 }
 
 func (ec *executionContext) childFields_RunLog(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -59400,6 +59457,107 @@ func (ec *executionContext) fieldContext_Run_steps(_ context.Context, field grap
 	return fc, nil
 }
 
+func (ec *executionContext) _Run_artifacts(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_artifacts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Run().Artifacts(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*RunArtifact) graphql.Marshaler {
+			return ec.marshalNRunArtifact2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunArtifactᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Run_artifacts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Run",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunArtifact(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RunArtifact_name(ctx context.Context, field graphql.CollectedField, obj *RunArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunArtifact_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunArtifact_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunArtifact", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunArtifact_sizeBytes(ctx context.Context, field graphql.CollectedField, obj *RunArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunArtifact_sizeBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SizeBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunArtifact_sizeBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunArtifact", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _RunArtifact_createdAt(ctx context.Context, field graphql.CollectedField, obj *RunArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunArtifact_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunArtifact_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunArtifact", field, false, false, "Time")
+}
+
 func (ec *executionContext) _RunLog_container(ctx context.Context, field graphql.CollectedField, obj *RunLog) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -78856,6 +79014,55 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Run_steps(ctx, field, obj)
 				})
+		case "artifacts":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Run_artifacts(ctx, field, obj)
+				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var runArtifactImplementors = []string{"RunArtifact"}
+
+func (ec *executionContext) _RunArtifact(ctx context.Context, sel ast.SelectionSet, obj *RunArtifact) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, runArtifactImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RunArtifact")
+		case "name":
+			out.Values[i] = ec._RunArtifact_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sizeBytes":
+			out.Values[i] = ec._RunArtifact_sizeBytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._RunArtifact_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -83884,6 +84091,30 @@ func (ec *executionContext) marshalNRun2ᚖcobranchᚗdevᚋinternalᚋadapters�
 		return graphql.Null
 	}
 	return ec._Run(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNRunArtifact2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunArtifactᚄ(ctx context.Context, sel ast.SelectionSet, v []*RunArtifact) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRunArtifact2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunArtifact(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRunArtifact2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunArtifact(ctx context.Context, sel ast.SelectionSet, v *RunArtifact) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "RunArtifact!")
+		return graphql.Null
+	}
+	return ec._RunArtifact(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNRunLog2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunLogᚄ(ctx context.Context, sel ast.SelectionSet, v []*RunLog) graphql.Marshaler {

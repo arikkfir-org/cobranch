@@ -2693,6 +2693,14 @@ type RoleInput struct {
 	Permissions []string `json:"permissions"`
 }
 
+// A directory a run kept, as one tar archive, which the REST API's getRunArtifactContent answers.
+type RunArtifact struct {
+	Name string `json:"name"`
+	// The archive's size.
+	SizeBytes int64     `json:"sizeBytes"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
 // One of a run's containers' logs, with the values the run masks hidden.
 type RunLog struct {
 	Container string `json:"container"`

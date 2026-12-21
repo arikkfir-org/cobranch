@@ -106,6 +106,8 @@ func viewer(ctx context.Context) (orgs.Viewer, error) {
 
 // conflicts maps the domain's conflicts to their codes.
 var conflicts = map[error]string{
+	code.ErrArtifactKept:         "artifact.kept",
+	code.ErrArtifactSize:         "artifact.size_mismatch",
 	orgs.ErrSlugTaken:            "slug.taken",
 	orgs.ErrInvited:              "invitation.exists",
 	orgs.ErrRequested:            "join_request.exists",

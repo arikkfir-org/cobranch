@@ -72,9 +72,12 @@ func (s *Service) follow(ctx context.Context, r Running, pod Pod, ok bool) error
 }
 
 // end keeps the run's pod's steps and logs, ends the run in state with reason unless it ended already, and removes its
-// pod.
+// pod. It settles the run's artifacts before it ends the run.
 func (s *Service) end(ctx context.Context, r Running, pod Pod, state jobs.State, reason string) error {
 	if err := s.keep(ctx, r.OrgID, r.RepoID, r.ID, pod, s.now()); err != nil {
+		return err
+	}
+	if err := s.keepArtifacts(ctx, r.RepoID, r.ID, state == jobs.StateSucceeded); err != nil {
 		return err
 	}
 	if _, err := s.store.Finish(ctx, r.ID, state, reason); err != nil {
@@ -178,6 +181,10 @@ func (s *Service) sweep(ctx context.Context, orgID uuid.UUID) error {
 			continue
 		case ok:
 			if err := s.keep(ctx, orgID, run.RepoID, id, pods[id], s.endOf(run)); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if err := s.keepArtifacts(ctx, run.RepoID, id, run.State == jobs.StateSucceeded); err != nil {
 				errs = append(errs, err)
 				continue
 			}

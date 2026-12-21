@@ -3,7 +3,9 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -327,5 +329,48 @@ func TestRunStoreEndsNoPodRunItsAnnotationReports(t *testing.T) {
 	}
 	if running, err := f.r.Running(ctx); err != nil || len(running) != 1 || running[0].ID != run.ID {
 		t.Errorf("Running() = %+v, %v, want the script's run, which its pod ends", running, err)
+	}
+}
+
+func TestRunStoreArtifacts(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+	run := f.claim(t)
+	names := func(kept bool) string {
+		artifacts, err := f.c.RunArtifacts(ctx, run.ID, kept)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, a := range artifacts {
+			out = append(out, fmt.Sprintf("%s:%d:%t", a.Name, a.Size, a.SaveOnFailures))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, a := range []code.RunArtifact{{Name: "image", Size: 1}, {Name: "report", Size: 5, SaveOnFailures: true}, {Name: "image", Size: 3}} {
+		if err := f.c.RegisterRunArtifact(ctx, run.ID, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pending, err := f.r.PendingArtifacts(ctx, run.ID); err != nil || len(pending) != 2 || names(false) != "image:3:false report:5:true" || names(true) != "" {
+		t.Fatalf("registered %q, kept %q, pending %+v, %v", names(false), names(true), pending, err)
+	}
+	if err := errors.Join(f.r.SettleArtifact(ctx, run.ID, "image", true), f.r.SettleArtifact(ctx, run.ID, "report", false)); err != nil {
+		t.Fatal(err)
+	}
+	if names(false) != "" || names(true) != "image:3:false" {
+		t.Errorf("after settling, registered %q, kept %q; want image kept and report forgotten", names(false), names(true))
+	}
+	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 9}); !errors.Is(err, code.ErrArtifactKept) {
+		t.Errorf("RegisterRunArtifact() of one kept = %v, want code.ErrArtifactKept", err)
+	}
+	if n, err := f.r.ExpireArtifacts(ctx, time.Now().Add(-time.Hour)); err != nil || n != 0 {
+		t.Errorf("ExpireArtifacts() within the retention = %d, %v, want 0", n, err)
+	}
+	if n, err := f.r.ExpireArtifacts(ctx, time.Now().Add(time.Hour)); err != nil || n != 1 || names(true) != "" {
+		t.Errorf("ExpireArtifacts() past the retention = %d, %v, leaving %q; want 1 and none", n, err, names(true))
 	}
 }

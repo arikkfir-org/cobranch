@@ -1,0 +1,190 @@
+package code
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/repos"
+)
+
+// RunArtifact is a directory a run keeps, as one archive in the object store.
+type RunArtifact struct {
+	Name string
+	// Size is the archive's, in bytes, as the run registered it.
+	Size int64
+	// SaveOnFailures keeps it when its run fails too.
+	SaveOnFailures bool
+	CreatedAt      time.Time
+}
+
+// ErrArtifactKept is an artifact registered again once its run kept it.
+var ErrArtifactKept = errors.New("the run kept this artifact already")
+
+// ErrArtifactSize is an archive that isn't the size its run registered.
+var ErrArtifactSize = errors.New("the archive is not the size the run registered")
+
+// artifactName is a plain file name: no path, no leading dot.
+var artifactName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
+
+// ArtifactStore holds the archives of runs' artifacts: the object store.
+type ArtifactStore interface {
+	// SignedURL signs a short-lived URL that puts or gets an archive with method, or "" in a store that signs none.
+	SignedURL(ctx context.Context, repoID, runID uuid.UUID, name, method string) (string, error)
+	// Write writes an archive of size bytes from body, and refuses a body of another size.
+	Write(ctx context.Context, repoID, runID uuid.UUID, name string, body io.Reader, size int64) error
+	// Open reads an archive.
+	Open(ctx context.Context, repoID, runID uuid.UUID, name string) (io.ReadCloser, error)
+}
+
+// RunArtifactStore keeps the rows of runs' artifacts.
+type RunArtifactStore interface {
+	// RegisterRunArtifact records an artifact its run is about to upload, or again with another size: ErrArtifactKept
+	// once it is kept.
+	RegisterRunArtifact(ctx context.Context, runID uuid.UUID, a RunArtifact) error
+	// RunArtifacts lists a run's artifacts by name: those kept, or those registered and not kept yet.
+	RunArtifacts(ctx context.Context, runID uuid.UUID, kept bool) ([]RunArtifact, error)
+}
+
+// runArtifacts are where the Service keeps runs' artifacts, and the largest it takes.
+type runArtifacts struct {
+	store   ArtifactStore
+	maxSize int64
+}
+
+// WithRunArtifacts has the Service keep runs' artifacts of up to maxSize bytes in store, and answers it. Without one,
+// a run registers none.
+func (s *Service) WithRunArtifacts(store ArtifactStore, maxSize int64) *Service {
+	s.artifacts = runArtifacts{store: store, maxSize: maxSize}
+	return s
+}
+
+// RegisterRunArtifact records an artifact the run is about to upload and answers a signed URL to put its archive at,
+// or "" when the store signs none and the archive goes through WriteRunArtifact. It takes that run's own token while it
+// runs: anyone else is told repos.ErrNotFound.
+func (s *Service) RegisterRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, a RunArtifact) (string, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.RegisterRunArtifact")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
+	runID, err := s.ownRun(ctx, repoID, number)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case !artifactName.MatchString(a.Name):
+		return "", &auth.ValidationError{Field: "name", Code: "artifact.name_invalid", Message: "a file's name of up to 100 letters, digits, dots, dashes and underscores"}
+	case a.Size <= 0 || a.Size > s.artifacts.maxSize:
+		return "", &auth.ValidationError{Field: "sizeBytes", Code: "artifact.size_invalid", Message: fmt.Sprintf("1 to %d bytes", s.artifacts.maxSize)}
+	}
+	if err := s.store.RegisterRunArtifact(ctx, runID, a); err != nil {
+		return "", recordFailure(span, "registering the artifact", err)
+	}
+	url, err := s.artifacts.store.SignedURL(ctx, repoID, runID, a.Name, "PUT")
+	return url, recordFailure(span, "signing the artifact's upload", err)
+}
+
+// WriteRunArtifact writes the archive of an artifact the run registered, from body. It takes that run's own token, as
+// RegisterRunArtifact does; an artifact it didn't register is repos.ErrNotFound.
+func (s *Service) WriteRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, name string, body io.Reader) error {
+	ctx, span := tracer.Start(ctx, "code.Service.WriteRunArtifact")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
+	runID, err := s.ownRun(ctx, repoID, number)
+	if err != nil {
+		return err
+	}
+	a, err := s.runArtifact(ctx, runID, name, false)
+	if err != nil {
+		return recordFailure(span, "finding the artifact", err)
+	}
+	return recordFailure(span, "writing the artifact", s.artifacts.store.Write(ctx, repoID, runID, name, body, a.Size))
+}
+
+// RunArtifacts lists the artifacts one of the repository's runs kept, by name; it takes repo.read.
+func (s *Service) RunArtifacts(ctx context.Context, v Viewer, repoID uuid.UUID, number int64) ([]RunArtifact, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.RunArtifacts")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
+	r, err := s.Run(ctx, v, repoID, number)
+	if err != nil {
+		return nil, err
+	}
+	artifacts, err := s.store.RunArtifacts(ctx, r.ID, true)
+	return artifacts, recordFailure(span, "listing the run's artifacts", err)
+}
+
+// RunArtifact answers an artifact a run kept and a signed URL that reads its archive, or "" when the store signs none
+// and the archive is read through OpenRunArtifact. It takes repo.read; an artifact the run didn't keep is
+// repos.ErrNotFound.
+func (s *Service) RunArtifact(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, name string) (RunArtifact, string, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.RunArtifact")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
+	r, err := s.Run(ctx, v, repoID, number)
+	if err != nil {
+		return RunArtifact{}, "", err
+	}
+	a, err := s.runArtifact(ctx, r.ID, name, true)
+	if err != nil || s.artifacts.store == nil {
+		return RunArtifact{}, "", recordFailure(span, "finding the artifact", cmp.Or(err, repos.ErrNotFound))
+	}
+	url, err := s.artifacts.store.SignedURL(ctx, repoID, r.ID, name, "GET")
+	return a, url, recordFailure(span, "signing the artifact's download", err)
+}
+
+// OpenRunArtifact reads the archive of an artifact a run kept, which the caller closes, as RunArtifact finds it.
+func (s *Service) OpenRunArtifact(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, name string) (RunArtifact, io.ReadCloser, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.OpenRunArtifact")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
+	r, err := s.Run(ctx, v, repoID, number)
+	if err != nil {
+		return RunArtifact{}, nil, err
+	}
+	a, err := s.runArtifact(ctx, r.ID, name, true)
+	if err != nil || s.artifacts.store == nil {
+		return RunArtifact{}, nil, recordFailure(span, "finding the artifact", cmp.Or(err, repos.ErrNotFound))
+	}
+	body, err := s.artifacts.store.Open(ctx, repoID, r.ID, name)
+	return a, body, recordFailure(span, "reading the artifact", err)
+}
+
+// runArtifact finds one of a run's artifacts by name, kept or not yet, or repos.ErrNotFound.
+func (s *Service) runArtifact(ctx context.Context, runID uuid.UUID, name string, kept bool) (RunArtifact, error) {
+	artifacts, err := s.store.RunArtifacts(ctx, runID, kept)
+	if err != nil {
+		return RunArtifact{}, fmt.Errorf("listing run %s's artifacts: %w", runID, err)
+	}
+	i := slices.IndexFunc(artifacts, func(a RunArtifact) bool { return a.Name == name })
+	if i < 0 {
+		return RunArtifact{}, fmt.Errorf("artifact %q: %w", name, repos.ErrNotFound)
+	}
+	return artifacts[i], nil
+}
+
+// ownRun is the ID of the repository's run numbered number when the caller holds that run's own token, the run runs
+// and the installation keeps artifacts; repos.ErrNotFound otherwise.
+func (s *Service) ownRun(ctx context.Context, repoID uuid.UUID, number int64) (uuid.UUID, error) {
+	viewer, ok := auth.Viewer(ctx)
+	if !ok || viewer.Credential.Kind != auth.CredentialRunToken || viewer.Credential.RepoID != repoID || s.artifacts.store == nil {
+		return uuid.Nil, repos.ErrNotFound
+	}
+	r, err := s.store.Run(ctx, repoID, number)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("reading run #%d: %w", number, err)
+	}
+	if r.ID != viewer.Credential.ID || r.State != jobs.StateRunning {
+		return uuid.Nil, repos.ErrNotFound
+	}
+	return r.ID, nil
+}

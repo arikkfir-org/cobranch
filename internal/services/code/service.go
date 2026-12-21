@@ -99,6 +99,7 @@ type Store interface {
 	// from before (the zero cursor for the newest).
 	Activity(ctx context.Context, orgID uuid.UUID, repoIDs []uuid.UUID, before ActivityCursor, limit int) ([]Activity, error)
 	RunStore
+	RunArtifactStore
 	EnvironmentStore
 	TerraformStore
 	ImageStore
@@ -118,6 +119,8 @@ type Service struct {
 	markdown DiffRenderer
 	authz    *auth.Authorizer
 	logs     runLogs
+	// artifacts keeps runs' artifacts; its store is nil in a Service that keeps none.
+	artifacts runArtifacts
 	// rootLogs reads running roots' logs; nil in a Service that reads none.
 	rootLogs LiveRootLogs
 	// objectReaders opens repositories' objects, iconKeys their organizations' providers' keys and iconModels asks
@@ -342,7 +345,7 @@ func recordFailure(span trace.Span, what string, err error) error {
 // answer reports whether err is one of the Git server's answers about a ref or a path, which a viewer's request
 // earns, rather than a failure.
 func answer(err error) bool {
-	for _, a := range []error{ErrRefNotFound, ErrPathNotFound, ErrNotTree, ErrNotBlob, ErrSubmodule} {
+	for _, a := range []error{ErrRefNotFound, ErrPathNotFound, ErrNotTree, ErrNotBlob, ErrSubmodule, ErrArtifactKept, ErrArtifactSize} {
 		if errors.Is(err, a) {
 			return true
 		}
