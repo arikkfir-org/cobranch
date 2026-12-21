@@ -11,7 +11,8 @@ Console. No new workload · Two slices: [ENG-455](https://linear.app/arikkfir/is
 
 Branches don’t merge into `main` directly. They join its merge queue, which every repository has. Cobranch takes them
 one at a time. For each one, it merges `main` into a copy of the branch and runs the branch’s jobs and deliveries on
-that copy. Once they have all ended, and the annotations `main` requires passed, `main` moves to that copy. Only someone
+that copy. Once they have all ended, none failed, and the annotations `main` requires passed, `main` moves to that
+copy. Only someone
 holding `repo.bypass` can still push into `main` directly.
 
 ## Scope
@@ -46,7 +47,7 @@ One branch at a time. Only Ready branches are in the queue, and only the first i
 | Groups of several pull requests, tested side by side | One branch at a time |
 | A temporary branch, `gh-readonly-queue/main/pr-12-…` | A temporary branch, `cobranch/queue/17` |
 | Workflows must listen to `merge_group`, or nothing runs | The branch's own jobs and deliveries run. Nothing to set up |
-| The required checks must pass | The annotations `main` requires must pass, and every other job and delivery must have ended |
+| The required checks must pass | The annotations `main` requires must pass, and every other job and delivery must have ended without failing |
 | The merge group is always tested | The same: the candidate is always tested |
 | A repository turns the queue on | Every repository has it. Nothing turns it off |
 | A check timeout, 60 minutes by default | A timeout, 1 hour by default |
@@ -220,8 +221,8 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 | --- | --- |
 | Someone holding `repo.merge` adds it | Joins at the back if Ready. Otherwise it waits until it is |
 | It reaches the front | Gets a candidate |
-| Every run and delivery on the candidate ended, and the required annotations passed | Merged |
-| A required annotation on the candidate fails, or the timeout passes | Ejected: auto-merge goes off, saying why |
+| Every run and delivery on the candidate ended, none failed, and the required annotations passed | Merged |
+| A job or a delivery on the candidate fails, required or not, or the timeout passes | Ejected: auto-merge goes off, saying why |
 | `main` and the branch conflict | Ejected: auto-merge goes off, naming the files |
 | Someone holding `repo.merge` takes it out | Auto-merge off. Its candidate, if any, is dropped |
 | A push by someone who may merge it | Leaves its place. Joins at the back once Ready again |
@@ -255,7 +256,7 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 - **A branch's `autoMerge` says its place:** `queue: {position, candidate}`, or null while it waits to be Ready.
 - **`main`'s `requirements` always carry the queue:** `mergeQueue: {timeoutSeconds}`.
 - **An ejected branch's `autoMergeEnded`** has reason `ejected` and the message. It also names the candidate,
-  `{number, commit}`, when one was built, and the required annotation that failed, when one did.
+  `{number, commit}`, when one was built, and the annotation that failed, when one did.
 - **A run or an environment of a candidate** has `candidate: {number, branch}`, where `branch` is the queued branch.
 - **`PUT /auto-merge` with method `fast_forward`** answers 400 `method.invalid`, because the queue lands merge commits.
 - **Event `auto_merge.changed`** gets reason `ejected`, with the message. Webhooks deliver it as today.
