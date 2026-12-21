@@ -22,11 +22,13 @@ var exemptOperations = map[string]string{
 	"getIssuerDiscovery":          "clouds read an organization's ID token issuer, signed in as nobody",
 	"getIssuerKeys":               "clouds read an organization's ID token issuer, signed in as nobody",
 	"getMyTask":                   "an agent's harness asks it with its task's token",
+	"getRunArtifactContent":       "an archive is no tool's answer: get_run_artifact says where to download it",
 	"getRunIDToken":               "a run asks it with its own token",
 	"getRunLogStream":             "a stream stays open while a run runs, and a tool answers once: read_run_log reads a log by lines",
 	"getTranscriptStream":         "a stream stays open while a task works, and a tool answers once: list_task_transcript reads its entries after a number",
 	"listBuiltInRoles":            "deprecated: list_roles lists an organization's built-in roles with its own",
 	"recordMyTaskSpend":           "a task's model proxy reports with its task's token",
+	"registerRunArtifact":         "a run registers with its own token",
 	"reportDeliveryRelease":       "a delivery's pod reports with the delivery's own token",
 	"reportDeliveryTerraformRoot": "a delivery's pod reports with the delivery's own token",
 	"reportDeliveryImageRoot":     "a delivery's pod reports with the delivery's own token",
@@ -35,6 +37,7 @@ var exemptOperations = map[string]string{
 	"shareMyArtifacts":            "only a session gives roles on the user",
 	"unshareMyArtifacts":          "only a session takes roles on the user",
 	"uploadManifests":             "a delivery's pod uploads its render with the delivery's own token",
+	"uploadRunArtifact":           "a run uploads with its own token",
 }
 
 // TestEveryOperationIsAccountedFor holds the tools to the REST API: each of its operations is a tool's or exempt,

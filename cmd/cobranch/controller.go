@@ -116,7 +116,8 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 	runService := runner.NewService(postgres.NewRunStore(pool), c.runs, vault, archive, poster, authz, runner.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
 		RoomRetry: j.RoomRetry, DefaultTimeout: j.Timeout, MaxTimeout: j.MaxTimeout, ScriptImage: j.ScriptImage, RESTURL: j.RESTURL,
 		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace}).
-		WithLogScanner(publication.NewLogScanner(postgres.NewRepoStore(pool), vault, postgres.NewPublicationStore(pool)))
+		WithLogScanner(publication.NewLogScanner(postgres.NewRepoStore(pool), vault, postgres.NewPublicationStore(pool))).
+		WithArtifacts(postgres.NewRunStore(pool), blob.Artifacts{Bucket: bucket})
 	a := cfg.Agents
 	taskService := taskrunner.NewService(postgres.NewTaskPodStore(pool), c.tasks, vault, taskrunner.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
 		RoomRetry: j.RoomRetry, Timeout: a.Timeout, IdleTimeout: a.IdleTimeout, VanishGrace: j.VanishGrace, RESTURL: j.RESTURL, GitURL: j.GitURL, MaxTurns: a.MaxTurns,

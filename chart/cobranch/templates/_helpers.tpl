@@ -397,6 +397,9 @@ runs execute pods, their job namespaces', in the cluster, as the servers' Servic
 {{- define "cobranch.runLogsEnv" -}}
 - name: COBRANCH_JOBS_LOGS_MAX_BYTES
   value: {{ .Values.jobs.logs.maxBytes | toString | quote }}
+{{- /* An upgrade with --reuse-values keeps an older version's values, which have no jobs.artifacts. */}}
+- name: COBRANCH_JOBS_ARTIFACTS_MAX_SIZE
+  value: {{ (.Values.jobs.artifacts | default dict).maxSize | default "10Gi" | toString | quote }}
 {{- if .Values.jobs.podsEnabled }}
 - name: COBRANCH_JOBS_PODS_ENABLED
   value: "true"

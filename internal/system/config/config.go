@@ -152,6 +152,8 @@ type RunLogs struct {
 	JobsPodsEnabled     bool   `envconfig:"JOBS_PODS_ENABLED"`
 	JobsNamespacePrefix string `envconfig:"JOBS_NAMESPACE_PREFIX"`
 	JobsLogsMaxBytes    Size   `envconfig:"JOBS_LOGS_MAX_BYTES" default:"10Mi"`
+	// JobsArtifactsMaxSize is the largest artifact a run may keep.
+	JobsArtifactsMaxSize Size `envconfig:"JOBS_ARTIFACTS_MAX_SIZE" default:"10Gi"`
 }
 
 // Limits are the limits the chart's values set: nil where they set none, which leaves it to the Back-office, else to
@@ -348,6 +350,8 @@ type Maintenance struct {
 	CompactMinPacks int `envconfig:"GIT_COMPACT_MIN_PACKS"`
 	// LogsRetention is how long the store keeps runs' logs after the controller archived them; 0, unset, keeps them.
 	LogsRetention time.Duration `envconfig:"JOBS_LOGS_RETENTION"`
+	// ArtifactsRetention is how long the store keeps runs' artifacts; 0, unset, keeps them.
+	ArtifactsRetention time.Duration `envconfig:"JOBS_ARTIFACTS_RETENTION"`
 	// ModelCatalogURL is where each run syncs the model catalog from: LiteLLM's file, by default on GitHub; empty, it
 	// syncs none.
 	ModelCatalogURL URL `envconfig:"MODEL_CATALOG_URL"`
@@ -364,6 +368,9 @@ func LoadMaintenance() (Maintenance, error) {
 	}
 	if c.LogsRetention < 0 {
 		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_LOGS_RETENTION is %s: a retention is 0, to keep the logs, or more", c.LogsRetention)
+	}
+	if c.ArtifactsRetention < 0 {
+		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_RETENTION is %s: a retention is 0, to keep the artifacts, or more", c.ArtifactsRetention)
 	}
 	return c, nil
 }

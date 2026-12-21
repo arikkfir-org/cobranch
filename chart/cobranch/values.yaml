@@ -455,6 +455,13 @@ jobs:
     # How long the object store keeps a run's logs, as a duration such as 720h, 30 days: maintenance deletes them after.
     # Empty or 0s keeps them.
     retention: 720h
+  artifacts:
+    # The largest artifact a run may keep.
+    maxSize: 10Gi
+    # How long the object store keeps a run's artifacts: maintenance deletes them after. A day, since an artifact
+    # carries files from a job to the next job or delivery of its commit; a job copies what must last to lasting
+    # storage. Empty or 0s keeps them.
+    retention: 24h
   # Where runs reach this installation's REST API and Git server. Empty: their Services, in the cluster, over HTTP.
   urls:
     rest: ""

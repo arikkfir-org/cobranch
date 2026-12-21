@@ -287,3 +287,26 @@ func (s *Store) RunIDTokenAudiences(_ context.Context, _, runID uuid.UUID) ([]st
 	slices.Sort(audiences)
 	return audiences, nil
 }
+
+// RegisterRunArtifact records an artifact, or again while it isn't kept, as code.Store does.
+func (s *Store) RegisterRunArtifact(_ context.Context, runID uuid.UUID, a code.RunArtifact) error {
+	if slices.Contains(s.Kept[runID], a.Name) {
+		return code.ErrArtifactKept
+	}
+	if s.Artifacts == nil {
+		s.Artifacts = map[uuid.UUID][]code.RunArtifact{}
+	}
+	s.Artifacts[runID] = append(slices.DeleteFunc(s.Artifacts[runID], func(o code.RunArtifact) bool { return o.Name == a.Name }), a)
+	return nil
+}
+
+// RunArtifacts lists a run's artifacts: those kept, or those not yet, as code.Store does.
+func (s *Store) RunArtifacts(_ context.Context, runID uuid.UUID, kept bool) ([]code.RunArtifact, error) {
+	var out []code.RunArtifact
+	for _, a := range s.Artifacts[runID] {
+		if slices.Contains(s.Kept[runID], a.Name) == kept {
+			out = append(out, a)
+		}
+	}
+	return out, s.Fail
+}

@@ -47,7 +47,7 @@ func mustURL(t *testing.T, s string) URL {
 
 // serverDefaults is the server's configuration when no variable is set.
 func serverDefaults(*testing.T) Server {
-	return Server{HTTPAddr: ":8080", ShutdownTimeout: 20 * time.Second, RunLogs: RunLogs{JobsLogsMaxBytes: 10 << 20},
+	return Server{HTTPAddr: ":8080", ShutdownTimeout: 20 * time.Second, RunLogs: RunLogs{JobsLogsMaxBytes: 10 << 20, JobsArtifactsMaxSize: 10 << 30},
 		Visitors: Visitors{RequestsPerMinute: 300, CostlyReadsPerMinute: 30}}
 }
 
@@ -80,7 +80,7 @@ func TestLoadServer(t *testing.T) {
 				"COBRANCH_BLOB_URL":                 "gs://objects",
 				"COBRANCH_JOBS_PODS_ENABLED":        "true",
 				"COBRANCH_JOBS_NAMESPACE_PREFIX":    "cobranch-jobs-",
-				"COBRANCH_JOBS_LOGS_MAX_BYTES":      "1Mi",
+				"COBRANCH_JOBS_LOGS_MAX_BYTES":      "1Mi", "COBRANCH_JOBS_ARTIFACTS_MAX_SIZE": "2Gi",
 			},
 			want: func(t *testing.T) Server {
 				return Server{
@@ -91,7 +91,7 @@ func TestLoadServer(t *testing.T) {
 					SignUpSettings: SignUpSettings{SignUpPolicy: "domains", SignUpDomains: []string{"example.com"}, SelfServe: &no},
 					Providers:      Providers{{ID: "google", Name: "Google", Preset: "google", ClientID: "c1"}}, SecretsKey: "a secrets key of at least 32 characters",
 					GitInternalURL: mustURL(t, "http://cobranch-git-server-internal"),
-					RunLogs:        RunLogs{BlobURL: "gs://objects", JobsPodsEnabled: true, JobsNamespacePrefix: "cobranch-jobs-", JobsLogsMaxBytes: 1 << 20},
+					RunLogs:        RunLogs{BlobURL: "gs://objects", JobsPodsEnabled: true, JobsNamespacePrefix: "cobranch-jobs-", JobsLogsMaxBytes: 1 << 20, JobsArtifactsMaxSize: 2 << 30},
 					Visitors:       Visitors{RequestsPerMinute: 300, CostlyReadsPerMinute: 30},
 				}
 			},
@@ -419,6 +419,9 @@ func TestLoadMaintenance(t *testing.T) {
 		{name: "logs kept 30 days", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "720h"},
 			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", LogsRetention: 720 * time.Hour}},
 		{name: "a retention below 0", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "-1h"}, wantErr: true},
+		{name: "artifacts kept a day", env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_RETENTION": "24h"},
+			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", ArtifactsRetention: 24 * time.Hour}},
+		{name: "an artifacts' retention below 0", env: map[string]string{"COBRANCH_JOBS_ARTIFACTS_RETENTION": "-1h"}, wantErr: true},
 		{name: "a threshold that compacts nothing", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "1"}, wantErr: true},
 		{name: "a threshold that isn't a number", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "eight"}, wantErr: true},
 		{name: "the model catalog's URL", env: map[string]string{"COBRANCH_MODEL_CATALOG_URL": catalogURL},

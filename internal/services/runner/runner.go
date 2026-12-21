@@ -224,7 +224,10 @@ type Service struct {
 	settings Settings
 	// scanner searches the logs the Service keeps; nil searches none.
 	scanner LogScanner
-	now     func() time.Time
+	// artifactStore and artifactArchive hold the runs' artifacts; nil settles none.
+	artifactStore   ArtifactStore
+	artifactArchive ArtifactArchive
+	now             func() time.Time
 }
 
 // NewService returns a Service that runs store's runs on cluster, with the secrets secrets hands over, keeping their

@@ -106,6 +106,7 @@ Every tool that works in an organization takes its slug as `org`, and one that w
 | `list_annotations`, `set_annotation`, `delete_annotation` | A commit's annotations, its checks; sets or deletes the caller's own |
 | `list_jobs` | A repository's jobs that have run |
 | `list_runs`, `get_run`, `list_run_steps` | A repository's runs, by branch, commit, job or state; one; its steps, with how each ended |
+| `list_run_artifacts`, `get_run_artifact` | The artifacts a run kept; one, with where to download its archive |
 | `read_run_log`, `read_run_logs` | One container's log of a run, or every container's |
 | `run_job`, `start_run` | Starts a job that has a manual trigger, at a branch's head; starts a run that waits for a member |
 | `rerun_run`, `cancel_run` | Runs an ended run again; cancels a run that hasn't ended |

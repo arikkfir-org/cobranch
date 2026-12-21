@@ -52,7 +52,7 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 	defer pool.Close()
 	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), purgeRepositories(ctx, pool), archiveBranches(ctx, pool),
 		checkPublicMirrors(ctx, pool), syncModelCatalog(ctx, cfg.ModelCatalogURL, pool))
-	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 {
+	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 && cfg.ArtifactsRetention == 0 {
 		return expireErr
 	}
 	return errors.Join(expireErr, maintainStore(ctx, cfg, pool))
@@ -176,7 +176,7 @@ func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 
 // maintainStore deletes the packs nobody lists any more and compacts the repositories with cfg.CompactAt active packs or
 // more, given cfg.CompactAt, then copies the store objects move from over, and deletes the runs' logs kept past
-// cfg.LogsRetention, given one, each past the others' failures.
+// cfg.LogsRetention and their artifacts kept past cfg.ArtifactsRetention, given one, each past the others' failures.
 func maintainStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool) error {
 	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFromURL, pool)
 	if err != nil {
@@ -187,7 +187,8 @@ func maintainStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Po
 	if cfg.CompactMinPacks != 0 {
 		compactErr = compactPacks(ctx, cfg, pool, stores.Bucket)
 	}
-	return errors.Join(compactErr, moveObjects(ctx, cfg, stores), expireLogs(ctx, cfg, pool, stores.Bucket))
+	return errors.Join(compactErr, moveObjects(ctx, cfg, stores), expireLogs(ctx, cfg, pool, stores.Bucket),
+		expireArtifacts(ctx, cfg, pool, stores.Bucket))
 }
 
 // expireLogs deletes the runs' logs the store kept longer than cfg.LogsRetention, given one, and those of repositories
@@ -203,6 +204,32 @@ func expireLogs(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool,
 	slog.InfoContext(ctx, "Deleted the runs' logs of repositories that are gone", "logs", gone)
 	if err := errors.Join(expireErr, goneErr); err != nil {
 		return fmt.Errorf("deleting runs' logs: %w", err)
+	}
+	return nil
+}
+
+// expireArtifacts deletes the runs' artifacts kept longer than cfg.ArtifactsRetention, given one, and those of
+// repositories that are gone.
+func expireArtifacts(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool, bucket *gocloudblob.Bucket) error {
+	if cfg.ArtifactsRetention == 0 {
+		return nil
+	}
+	archives, store := blob.Artifacts{Bucket: bucket}, postgres.NewRunStore(pool)
+	expired, err := store.ExpiredArtifacts(ctx, time.Now().Add(-cfg.ArtifactsRetention))
+	errs := []error{err}
+	for _, a := range expired {
+		// The archive first: a row whose archive stays is tried again.
+		if err := archives.Delete(ctx, a.RepoID, a.RunID, a.Name); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		errs = append(errs, store.SettleArtifact(ctx, a.RunID, a.Name, false))
+	}
+	goneCount, err := archives.DropGone(ctx, store.Repositories)
+	slog.InfoContext(ctx, "Deleted the runs' artifacts kept past their retention", "expired", len(expired), "ofGoneRepositories", goneCount,
+		"retention", cfg.ArtifactsRetention.String())
+	if err := errors.Join(append(errs, err)...); err != nil {
+		return fmt.Errorf("deleting runs' artifacts: %w", err)
 	}
 	return nil
 }

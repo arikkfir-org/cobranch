@@ -1,0 +1,123 @@
+package rest
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
+)
+
+// archives is code.ArtifactStore in memory, which signs URLs when signs is set.
+type archives struct {
+	signs   bool
+	written map[string][]byte
+}
+
+func (a archives) SignedURL(_ context.Context, _, _ uuid.UUID, name, method string) (string, error) {
+	if !a.signs {
+		return "", nil
+	}
+	return "https://store.example/" + name + "?" + method, nil
+}
+
+func (a archives) Write(_ context.Context, _, _ uuid.UUID, name string, body io.Reader, size int64) error {
+	b, err := io.ReadAll(body)
+	if err != nil || int64(len(b)) != size {
+		return code.ErrArtifactSize
+	}
+	a.written[name] = b
+	return nil
+}
+
+func (a archives) Open(_ context.Context, _, _ uuid.UUID, name string) (io.ReadCloser, error) {
+	return io.NopCloser(bytes.NewReader(a.written[name])), nil
+}
+
+// withArtifacts has the code service keep artifacts of up to 100 bytes, in a store that signs URLs when signs is set:
+// run #1, which ended, kept image, 3 bytes, and asRunningRun's run #4 registered report, 3 bytes. It answers viewer's
+// caller, or the running run without one.
+func withArtifacts(signs bool, viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		run := asRunningRun(f)
+		first := f.codeStore.RunList[f.website.ID][0].ID
+		f.codeStore.Artifacts = map[uuid.UUID][]code.RunArtifact{
+			first:             {{Name: "image", Size: 3, CreatedAt: time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)}},
+			run.Credential.ID: {{Name: "report", Size: 3}},
+		}
+		f.codeStore.Kept = map[uuid.UUID][]string{first: {"image"}}
+		f.code.WithRunArtifacts(archives{signs: signs, written: map[string][]byte{"image": []byte("tar")}}, 100)
+		if viewer == nil {
+			return run
+		}
+		return viewer(f)
+	}
+}
+
+func TestRunArtifactsAPI(t *testing.T) {
+	const own, kept = runsPath + "/4/artifacts", runsPath + "/1/artifacts"
+	tar := http.Header{"Content-Type": {"application/x-tar"}}
+	runOrgCases(t, []orgCase{
+		{name: "a run registers where the store signs", viewer: withArtifacts(true, nil), method: http.MethodPost, path: fixed(own),
+			body: `{"name":"report","sizeBytes":3,"saveOnFailures":true}`, wantStatus: 201,
+			wantHeader: http.Header{"Location": {own + "/report"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[RunArtifactUpload](t, body); got.UploadURL == nil || *got.UploadURL != "https://store.example/report?PUT" {
+					t.Errorf("upload = %s", body)
+				}
+			}},
+		{name: "a run registers where the store signs none", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(own),
+			body: `{"name":"report","sizeBytes":3}`, wantStatus: 201, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[RunArtifactUpload](t, body); got.UploadURL != nil {
+					t.Errorf("upload = %s, want no URL", body)
+				}
+			}},
+		{name: "past the largest", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(own),
+			body: `{"name":"report","sizeBytes":101}`, wantStatus: 400, wantCode: "artifact.size_invalid"},
+		{name: "a member registers none", viewer: withArtifacts(false, maxDeveloping), method: http.MethodPost, path: fixed(own),
+			body: `{"name":"report","sizeBytes":3}`, wantStatus: 404},
+		{name: "another run's number", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(runsPath + "/3/artifacts"),
+			body: `{"name":"report","sizeBytes":3}`, wantStatus: 404},
+		{name: "a run uploads what it registered", viewer: withArtifacts(false, nil), method: http.MethodPut,
+			path: fixed(own + "/report/content"), body: "tar", header: tar, wantStatus: 204},
+		{name: "a body of another size", viewer: withArtifacts(false, nil), method: http.MethodPut,
+			path: fixed(own + "/report/content"), body: "tarball", header: tar, wantStatus: 409, wantCode: "artifact.size_mismatch"},
+		{name: "an upload of one never registered", viewer: withArtifacts(false, nil), method: http.MethodPut,
+			path: fixed(own + "/other/content"), body: "tar", header: tar, wantStatus: 404},
+		{name: "a member uploads none", viewer: withArtifacts(false, maxDeveloping), method: http.MethodPut,
+			path: fixed(own + "/report/content"), body: "tar", header: tar, wantStatus: 404},
+		{name: "a Reader lists what a run kept", viewer: withArtifacts(false, maxReading), method: http.MethodGet, path: fixed(kept), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[RunArtifacts](t, body).Artifacts
+				if len(got) != 1 || got[0].Name != "image" || got[0].SizeBytes != 3 || got[0].DownloadURL != nil {
+					t.Errorf("artifacts = %s", body)
+				}
+			}},
+		{name: "one, with its URL where the store signs", viewer: withArtifacts(true, maxReading), method: http.MethodGet, path: fixed(kept + "/image"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[RunArtifact](t, body); got.DownloadURL == nil || *got.DownloadURL != "https://store.example/image?GET" {
+					t.Errorf("artifact = %s", body)
+				}
+			}},
+		{name: "its archive, redirected where the store signs", viewer: withArtifacts(true, maxReading), method: http.MethodGet,
+			path: fixed(kept + "/image/content"), wantStatus: 302, wantHeader: http.Header{"Location": {"https://store.example/image?GET"}}},
+		{name: "its archive, answered where the store signs none", viewer: withArtifacts(false, maxReading), method: http.MethodGet,
+			path: fixed(kept + "/image/content"), wantStatus: 200,
+			wantHeader: http.Header{"Content-Type": {"application/x-tar"}, "Content-Length": {"3"}, "Content-Disposition": {`attachment; filename="image.tar"`}},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if string(body) != "tar" {
+					t.Errorf("archive = %q", body)
+				}
+			}},
+		{name: "one the run never kept", viewer: withArtifacts(false, maxReading), method: http.MethodGet, path: fixed(kept + "/report"),
+			wantStatus: 404, wantCode: "artifact.not_found"},
+		{name: "someone who can't read the run", viewer: withArtifacts(false, nia), method: http.MethodGet, path: fixed(kept), wantStatus: 404},
+		{name: "someone who can't read the run asks for an archive", viewer: withArtifacts(false, nia), method: http.MethodGet,
+			path: fixed(kept + "/image/content"), wantStatus: 404},
+	})
+}

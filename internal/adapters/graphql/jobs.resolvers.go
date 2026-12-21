@@ -169,6 +169,23 @@ func (r *runResolver) Steps(ctx context.Context, obj *Run) ([]*RunStep, error) {
 	return runSteps(steps), nil
 }
 
+// Artifacts is the resolver for the artifacts field.
+func (r *runResolver) Artifacts(ctx context.Context, obj *Run) ([]*RunArtifact, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	artifacts, err := r.Code.RunArtifacts(ctx, v.User, obj.repoID, int64(obj.Number))
+	if err != nil {
+		return nil, fail(ctx, err, "run", "reading the run's artifacts")
+	}
+	out := make([]*RunArtifact, len(artifacts))
+	for i, a := range artifacts {
+		out[i] = &RunArtifact{Name: a.Name, SizeBytes: a.Size, CreatedAt: a.CreatedAt.UTC()}
+	}
+	return out, nil
+}
+
 // RunLog is the resolver for the runLog field.
 func (r *subscriptionResolver) RunLog(ctx context.Context, repositoryID string, number int, after *string) (<-chan *RunLogEvent, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)

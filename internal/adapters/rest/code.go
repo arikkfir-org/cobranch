@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -79,6 +80,11 @@ type Code interface {
 	Run(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	RunLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.RunLog, error)
 	RunSteps(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]jobs.Step, error)
+	RunArtifacts(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.RunArtifact, error)
+	RegisterRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, a code.RunArtifact) (string, error)
+	WriteRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, name string, body io.Reader) error
+	RunArtifact(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, name string) (code.RunArtifact, string, error)
+	OpenRunArtifact(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, name string) (code.RunArtifact, io.ReadCloser, error)
 	RunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, container string, lines code.LineRange) (code.RunLog, error)
 	FollowRunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, after code.LineCounts) (<-chan code.RunLogEvent, error)
 	DeliveryRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.DeliveryRoot, error)

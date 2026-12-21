@@ -266,6 +266,7 @@ that guesses.
 | `list_jobs` | The repository's jobs that have run | `repo.read` |
 | `list_runs`, `get_run` | Runs by branch, commit, job or state; one | `repo.read` |
 | `list_run_steps` | A run's steps, its containers, with how each ended | `repo.read` |
+| `list_run_artifacts`, `get_run_artifact` | The artifacts a run kept; one, with where to download its archive ([run artifacts](run-artifacts.md)) | `repo.read` |
 | `read_run_log`, `read_run_logs` | One container's log of a run, or each one's: its last 200 lines unless a range is asked for | `repo.read` |
 | `run_job` | Starts a job that has a manual trigger, at a branch's head | `jobs.run` |
 | `start_run` | Starts a run that waits for a member, its commit pushed from outside the organization | `jobs.run` |

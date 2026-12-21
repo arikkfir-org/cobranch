@@ -3,7 +3,9 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -327,5 +329,74 @@ func TestRunStoreEndsNoPodRunItsAnnotationReports(t *testing.T) {
 	}
 	if running, err := f.r.Running(ctx); err != nil || len(running) != 1 || running[0].ID != run.ID {
 		t.Errorf("Running() = %+v, %v, want the script's run, which its pod ends", running, err)
+	}
+}
+
+func TestRunStoreArtifacts(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+	run := f.claim(t)
+	names := func(kept bool) string {
+		artifacts, err := f.c.RunArtifacts(ctx, run.ID, kept)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, a := range artifacts {
+			out = append(out, fmt.Sprintf("%s:%d:%t", a.Name, a.Size, a.SaveOnFailures))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, a := range []code.RunArtifact{{Name: "image", Size: 1}, {Name: "report", Size: 5, SaveOnFailures: true}, {Name: "image", Size: 3}} {
+		if err := f.c.RegisterRunArtifact(ctx, run.ID, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pending, err := f.r.PendingArtifacts(ctx, run.ID); err != nil || len(pending) != 2 || names(false) != "image:3:false report:5:true" || names(true) != "" {
+		t.Fatalf("registered %q, kept %q, pending %+v, %v", names(false), names(true), pending, err)
+	}
+	if err := errors.Join(f.r.SettleArtifact(ctx, run.ID, "image", true), f.r.SettleArtifact(ctx, run.ID, "report", false)); err != nil {
+		t.Fatal(err)
+	}
+	if names(false) != "" || names(true) != "image:3:false" {
+		t.Errorf("after settling, registered %q, kept %q; want image kept and report forgotten", names(false), names(true))
+	}
+	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 9}); !errors.Is(err, code.ErrArtifactKept) {
+		t.Errorf("RegisterRunArtifact() of one kept = %v, want code.ErrArtifactKept", err)
+	}
+}
+
+// Only what was kept expires, and only an ended run's artifacts wait to be settled.
+func TestRunStoreExpiresArtifacts(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+	run := f.claim(t)
+	err := errors.Join(f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 3}), f.r.SettleArtifact(ctx, run.ID, "image", true),
+		f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 1}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expired, err := f.r.ExpiredArtifacts(ctx, time.Now().Add(-time.Hour)); err != nil || len(expired) != 0 {
+		t.Errorf("ExpiredArtifacts() within the retention = %+v, %v, want none", expired, err)
+	}
+	// late, which its running run has yet to settle, stays.
+	expired, err := f.r.ExpiredArtifacts(ctx, time.Now().Add(time.Hour))
+	if err != nil || len(expired) != 1 || expired[0] != (ExpiredArtifact{RepoID: repo, RunID: run.ID, Name: "image"}) {
+		t.Errorf("ExpiredArtifacts() past the retention = %+v, %v, want image alone", expired, err)
+	}
+	if unsettled, err := f.r.UnsettledRuns(ctx); err != nil || len(unsettled) != 0 {
+		t.Errorf("UnsettledRuns() while the run runs = %+v, %v, want none", unsettled, err)
+	}
+	if _, err := f.r.Finish(ctx, run.ID, jobs.StateFailed, "exit 1"); err != nil {
+		t.Fatal(err)
+	}
+	if unsettled, err := f.r.UnsettledRuns(ctx); err != nil || len(unsettled) != 1 || unsettled[run.ID].RepoID != repo || unsettled[run.ID].State != jobs.StateFailed {
+		t.Errorf("UnsettledRuns() once it failed = %+v, %v, want the run", unsettled, err)
 	}
 }
