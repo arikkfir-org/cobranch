@@ -54,6 +54,8 @@ func TestLoadController(t *testing.T) {
 		{name: "no owner role", env: controllerEnv(map[string]string{"COBRANCH_JOBS_OWNER_ROLE": ""}), wantErr: "JOBS_OWNER_ROLE"},
 		{name: "resources that aren't JSON", env: controllerEnv(map[string]string{"COBRANCH_JOBS_RESOURCES": "cpu=1"}), wantErr: "JOBS_RESOURCES"},
 		{name: "a default beyond the most", env: controllerEnv(map[string]string{"COBRANCH_JOBS_TIMEOUT": "25h"}), wantErr: "within the most"},
+		{name: "an artifact's default size beyond the most", env: controllerEnv(map[string]string{"COBRANCH_JOBS_ARTIFACTS_MAX_SIZE": "500Mi"}),
+			wantErr: "an artifact's default size must be within the most"},
 		{name: "no poll", env: controllerEnv(map[string]string{"COBRANCH_JOBS_POLL_INTERVAL": "0s"}), wantErr: "must be positive"},
 	})
 }

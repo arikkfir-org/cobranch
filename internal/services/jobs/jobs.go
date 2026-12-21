@@ -64,7 +64,7 @@ type Artifact struct {
 	Name string `json:"name"`
 	// Source is the directory, where Cobranch mounts an empty volume of Size bytes: the installation's default when 0.
 	Source string `json:"source"`
-	Size   int64  `json:"size,omitempty"`
+	Size   int64  `json:"sizeBytes,omitempty"`
 	// SaveOnFailures keeps it when the run fails too.
 	SaveOnFailures bool `json:"saveOnFailures,omitempty"`
 	// Required fails the run when it can't be kept: its directory ends empty, or its upload fails.

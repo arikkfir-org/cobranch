@@ -5,6 +5,7 @@ package runartifacts
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"cobranch.dev/internal/services/jobs"
@@ -34,19 +36,24 @@ type Keeper struct {
 	Patience time.Duration
 }
 
-// Keep archives and uploads each artifact. One that can't be kept, its directory empty or its upload failed, fails
-// Keep when it is required, and is only said otherwise.
+// Keep archives and uploads each artifact, and says what became of each. It fails, once it tried them all, when a
+// required one wasn't kept: its directory empty or its upload failed.
 func (k Keeper) Keep(ctx context.Context, artifacts []jobs.Artifact) error {
+	var missing []string
 	for _, a := range artifacts {
 		size, err := k.keep(ctx, a)
 		switch {
 		case err != nil && a.Required:
-			return fmt.Errorf("keeping artifact %s: %w", a.Name, err)
+			k.say("artifact %s wasn't kept: %v", a.Name, err)
+			missing = append(missing, a.Name)
 		case err != nil:
 			k.say("skipped artifact %s: %v", a.Name, err)
 		default:
 			k.say("kept artifact %s, %d bytes", a.Name, size)
 		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("required artifacts weren't kept: %s", strings.Join(missing, ", "))
 	}
 	return nil
 }
@@ -81,13 +88,9 @@ func (k Keeper) reach(ctx context.Context, a jobs.Artifact) error {
 	if err != nil || uploadURL == "" {
 		return err
 	}
-	u, err := url.Parse(uploadURL)
+	address, err := addressOf(uploadURL)
 	if err != nil {
-		return fmt.Errorf("reading the object store's URL: %w", err)
-	}
-	address := u.Host
-	if u.Port() == "" {
-		address = net.JoinHostPort(u.Host, u.Scheme)
+		return err
 	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err != nil {
@@ -95,6 +98,15 @@ func (k Keeper) reach(ctx context.Context, a jobs.Artifact) error {
 	}
 	_ = conn.Close() // it connected, which is all that was asked
 	return nil
+}
+
+// addressOf is the host and port a URL's requests connect to: its scheme's port when it names none.
+func addressOf(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("reading the object store's URL: %w", err)
+	}
+	return net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), map[string]string{"http": "80"}[u.Scheme], "443")), nil
 }
 
 // say tells the run's log what became of an artifact.

@@ -60,10 +60,10 @@ func parseArtifact(node *yaml.Node) (jobs.Artifact, error) {
 		return a, &SettingsError{Line: source.Line, Message: "source can't be /, /workspace or in /cobranch, which every run's pod holds"}
 	}
 	if n := valueOf(node, "name"); n != nil {
-		a.Name = n.Value
+		a.Name, source = n.Value, n
 	}
 	if !artifactName.MatchString(a.Name) {
-		return a, &SettingsError{Line: node.Line, Message: "name must be a file's name of up to 100 letters, digits, dots, dashes and underscores"}
+		return a, &SettingsError{Line: source.Line, Message: "name must be a file's name of up to 100 letters, digits, dots, dashes and underscores"}
 	}
 	if n := valueOf(node, "size"); n != nil {
 		var size config.Size
@@ -85,15 +85,21 @@ func within(dir, parent string) bool {
 	return dir == parent || strings.HasPrefix(dir, strings.TrimSuffix(parent, "/")+"/")
 }
 
-// uniqueArtifacts refuses two of the file's jobs keeping an artifact of one name: a taker names it alone.
+// uniqueArtifacts refuses two of the file's jobs keeping an artifact of one name: a taker names it alone. node is the
+// jobs, whose artifacts are all's, in the file's order.
 func uniqueArtifacts(node *yaml.Node, all []jobs.Job) error {
-	keeper := map[string]string{}
+	kept := map[string][]jobs.Artifact{}
 	for _, job := range all {
-		for _, a := range job.Artifacts {
+		kept[job.Name] = job.Artifacts
+	}
+	keeper := map[string]string{}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		job, items := node.Content[i].Value, valueOf(node.Content[i+1], "artifacts")
+		for j, a := range kept[job] {
 			if other, taken := keeper[a.Name]; taken {
-				return &SettingsError{Line: node.Line, Message: fmt.Sprintf("artifact %s is kept twice, by job %s and job %s", a.Name, other, job.Name)}
+				return &SettingsError{Line: items.Content[j].Line, Message: fmt.Sprintf("artifact %s is kept twice, by job %s and job %s", a.Name, other, job)}
 			}
-			keeper[a.Name] = job.Name
+			keeper[a.Name] = job
 		}
 	}
 	return nil

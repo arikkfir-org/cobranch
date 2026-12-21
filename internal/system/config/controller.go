@@ -217,6 +217,8 @@ func LoadController() (Controller, error) {
 		return Controller{}, errors.New("the controller's intervals, lease and retry must be positive")
 	case c.Timeout <= 0 || c.MaxTimeout < c.Timeout:
 		return Controller{}, fmt.Errorf("COBRANCH_JOBS_TIMEOUT is %s and COBRANCH_JOBS_MAX_TIMEOUT %s: a run's default must be positive and within the most", c.Timeout, c.MaxTimeout)
+	case c.ArtifactsMaxSize < c.ArtifactsDefaultSize:
+		return Controller{}, fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_DEFAULT_SIZE is %d bytes and COBRANCH_JOBS_ARTIFACTS_MAX_SIZE %d: an artifact's default size must be within the most", c.ArtifactsDefaultSize, c.ArtifactsMaxSize)
 	case c.LogsMaxBytes <= 0:
 		return Controller{}, errors.New("COBRANCH_JOBS_LOGS_MAX_BYTES must be positive")
 	case c.Agents.Timeout <= 0 || c.Agents.IdleTimeout <= 0 || c.Agents.MaxTurns <= 0 || c.Agents.ShellTimeout <= 0 || c.Agents.MaxTokens <= 0:

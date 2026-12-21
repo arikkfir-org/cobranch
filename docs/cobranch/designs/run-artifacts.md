@@ -81,7 +81,7 @@ sequenceDiagram
     S->>A: register name and size
     S->>O: tar it again, into the PUT
   end
-  Note over S: exits 1 when a required artifact wasn't kept
+  Note over S: tries them all, then exits 1 when a required one wasn't kept
 ```
 
 - **A volume per artifact.** A generic ephemeral volume of the artifact's size, of StorageClass `jobs.artifacts.storageClass`, mounted at `source` in every container of the job, and read-only at `/cobranch-artifacts/<name>` in the sidecar. Kubernetes makes its claim with the pod and deletes it with the pod. The pod's `fsGroup` lets the job's user write there.

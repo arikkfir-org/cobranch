@@ -127,6 +127,9 @@ jobs:
             runAsNonRoot: false
             capabilities:
               add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 4Gi}
 ```
 
 - **`--destination`** only names the image inside the tar here: `--no-push` sends nothing.

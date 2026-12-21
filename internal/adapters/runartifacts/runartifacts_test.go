@@ -173,11 +173,14 @@ func TestKeep(t *testing.T) {
 		{name: "an empty directory that isn't required", artifacts: []jobs.Artifact{{Name: "empty"}, {Name: "dist"}},
 			wantUploads: []string{"registered dist of 3584 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 3 whole"},
 			wantLog:     "skipped artifact empty: its directory is empty\nkept artifact dist, 3584 bytes\n"},
-		{name: "an empty directory that is required", artifacts: []jobs.Artifact{{Name: "empty", Required: true}, {Name: "dist"}},
-			wantErr: "keeping artifact empty: its directory is empty"},
-		{name: "a directory that isn't there", artifacts: []jobs.Artifact{{Name: "none", Required: true}}, wantErr: "keeping artifact none: opening its directory: "},
-		{name: "refused", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
-			wantErr: `keeping artifact dist: registering it: 404 Not Found: {"title":"Not found"}`},
+		{name: "an empty directory that is required, and the rest kept", artifacts: []jobs.Artifact{{Name: "empty", Required: true}, {Name: "dist"}},
+			wantErr:     "required artifacts weren't kept: empty",
+			wantUploads: []string{"registered dist of 3584 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 3 whole"},
+			wantLog:     "artifact empty wasn't kept: its directory is empty\nkept artifact dist, 3584 bytes\n"},
+		{name: "a directory that isn't there", artifacts: []jobs.Artifact{{Name: "none", Required: true}}, wantErr: "required artifacts weren't kept: none"},
+		{name: "refused", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}, {Name: "empty", Required: true}},
+			wantErr: "required artifacts weren't kept: dist, empty",
+			wantLog: "artifact dist wasn't kept: registering it: 404 Not Found: {\"title\":\"Not found\"}\nartifact empty wasn't kept: its directory is empty\n"},
 		{name: "refused, and not required", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist"}},
 			wantLog: "skipped artifact dist: registering it: 404 Not Found: {\"title\":\"Not found\"}\n"},
 	}
@@ -188,14 +191,27 @@ func TestKeep(t *testing.T) {
 			var log bytes.Buffer
 			keeper := Keeper{URL: api.URL + "/runs/7/artifacts", Token: "cbr_token", Dir: dir, Client: api.Client(), Stdout: &log}
 			err := keeper.Keep(context.Background(), tt.artifacts)
-			if tt.wantErr != "" {
-				if err == nil || !strings.HasPrefix(err.Error(), tt.wantErr) {
-					t.Fatalf("Keep() = %v, want %q", err, tt.wantErr)
-				}
-				return
+			if (err == nil) != (tt.wantErr == "") || (err != nil && err.Error() != tt.wantErr) {
+				t.Fatalf("Keep() = %v, want %q", err, tt.wantErr)
 			}
-			if err != nil || !slices.Equal(tt.server.uploads, tt.wantUploads) || log.String() != tt.wantLog {
+			if !slices.Equal(tt.server.uploads, tt.wantUploads) || (tt.wantLog != "" && log.String() != tt.wantLog) {
 				t.Errorf("Keep() = %v, uploads %q, log %q; want uploads %q, log %q", err, tt.server.uploads, log.String(), tt.wantUploads, tt.wantLog)
+			}
+		})
+	}
+}
+
+func TestAddressOf(t *testing.T) {
+	tests := []struct{ name, url, want string }{
+		{name: "https", url: "https://bucket.s3.amazonaws.com/key?X-Amz-Signature=x", want: "bucket.s3.amazonaws.com:443"},
+		{name: "http", url: "http://minio/key", want: "minio:80"},
+		{name: "its own port", url: "https://store.example.com:9000/key", want: "store.example.com:9000"},
+		{name: "an IPv6 host", url: "https://[::1]/key", want: "[::1]:443"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got, err := addressOf(tt.url); err != nil || got != tt.want {
+				t.Errorf("addressOf(%s) = %s, %v, want %s", tt.url, got, err, tt.want)
 			}
 		})
 	}
