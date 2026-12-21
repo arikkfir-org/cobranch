@@ -422,7 +422,7 @@ type AttentionBranch struct {
 	Need       AttentionNeed `json:"need"`
 }
 
-// A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is READY, as if they merged it, by method.
+// A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is READY, and the queue merges it for its holder.
 type AutoMerge struct {
 	// Who turned it on, or took it over, whose merge it makes.
 	Holder *PrincipalRef `json:"holder"`
@@ -487,7 +487,7 @@ type BranchCheck struct {
 	AgentID *string `json:"agentID,omitempty"`
 	// The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION.
 	Status *AnnotationStatus `json:"status,omitempty"`
-	// For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise.
+	// For APPROVALS, the approvals that count; null otherwise.
 	Count *int `json:"count,omitempty"`
 	// For APPROVALS, how many the base requires; null otherwise.
 	Required *int `json:"required,omitempty"`

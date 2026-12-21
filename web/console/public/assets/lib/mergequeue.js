@@ -1,11 +1,8 @@
 import { plural } from "./format.js";
 
-// mergequeue.js says how a branch stands in its base's merge queue, in the words the Console uses for it. A base that
-// requires the queue carries `requirements.mergeQueue`. A branch joins the queue when someone turns its auto-merge on.
+// mergequeue.js says how a branch stands in its base's merge queue, in the words the Console uses for it. Main
+// carries the queue's timeout in `requirements.mergeQueue`. A branch joins the queue when someone turns its auto-merge on.
 // While it is in the queue, its auto-merge carries `queue`: its place, and its candidate once the queue tests it.
-
-// mergeQueueOf is the merge queue a base's requirements ask for, or null when they ask for none.
-export const mergeQueueOf = (requirements) => (requirements && requirements.mergeQueue) || null;
 
 // ordinal is a place in the queue as words write it: 1st, 2nd, 3rd, 4th, 11th, 21st.
 export function ordinal(position) {

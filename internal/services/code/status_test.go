@@ -13,12 +13,10 @@ import (
 )
 
 func TestEvaluate(t *testing.T) {
-	zero, two := 0, 2
 	build := func(s code.AnnotationStatus) []code.Annotation {
 		return []code.Annotation{{Name: "ci/build", Status: s}}
 	}
 	requireBuild := git.Requirements{Branch: "main", Annotations: []string{"ci/build"}}
-	linear := git.Requirements{Branch: "main", LinearHistory: true}
 	tests := []struct {
 		name       string
 		in         code.Standing
@@ -37,14 +35,6 @@ func TestEvaluate(t *testing.T) {
 			want: code.StatusBlocked, wantChecks: []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build", Status: code.AnnotationFailed}}},
 		{name: "an annotation nothing requires, pending", in: code.Standing{Facts: git.Facts{Ahead: 1}, Annotations: build(code.AnnotationPending)},
 			want: code.StatusReady, wantChecks: []code.Check{}},
-		{name: "merges where linear history is required", in: code.Standing{Requirements: linear, Facts: git.Facts{Ahead: 3, Merges: &two}},
-			want: code.StatusBlocked, wantChecks: []code.Check{{Kind: code.CheckLinearHistory, Count: 2}}},
-		{name: "merges nobody counted where linear history is required", in: code.Standing{Requirements: linear, Facts: git.Facts{Ahead: 1}},
-			want: code.StatusBlocked, wantChecks: []code.Check{{Kind: code.CheckLinearHistory}}},
-		{name: "nothing to merge where linear history is required", in: code.Standing{Requirements: linear},
-			want: code.StatusEmpty, wantChecks: []code.Check{{Kind: code.CheckLinearHistory, Met: true}}},
-		{name: "linear", in: code.Standing{Requirements: linear, Facts: git.Facts{Ahead: 1, Merges: &zero}},
-			want: code.StatusReady, wantChecks: []code.Check{{Kind: code.CheckLinearHistory, Met: true}}},
 		{name: "behind its base, which the merge queue brings in", in: code.Standing{Facts: git.Facts{Ahead: 1, Behind: 4}},
 			want: code.StatusReady, wantChecks: []code.Check{}},
 		{name: "behind with nothing to merge", in: code.Standing{Requirements: requireBuild, Facts: git.Facts{Behind: 4}},

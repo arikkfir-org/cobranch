@@ -13435,12 +13435,12 @@ extend type Mutation {
   disableAutoMerge(repositoryID: ID!, branch: String!, expectedVersion: Int): Boolean!
 }
 
-"A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is READY, as if they merged it, by method."
+"A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is READY, and the queue merges it for its holder."
 type AutoMerge {
   "Who turned it on, or took it over, whose merge it makes."
   holder: PrincipalRef!
   "How it merges; null for a merge commit, the only way the merge queue merges."
-  method: MergeMethod
+  method: MergeMethod @deprecated(reason: "The merge queue merges every branch with a merge commit.")
   "When its holder turned it on, or took it over."
   since: Time!
   "Names it as it is now; enableAutoMerge and disableAutoMerge name it in expectedVersion. Versions never repeat, across an auto-merge turned off and on again."
@@ -13932,7 +13932,7 @@ type BranchCheck {
   agentID: ID
   "The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION."
   status: AnnotationStatus
-  "For LINEAR_HISTORY, the merges among its commits to merge; for APPROVALS, the approvals that count; for UP_TO_DATE, the commits of its base it lacks; null otherwise."
+  "For APPROVALS, the approvals that count; null otherwise."
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int

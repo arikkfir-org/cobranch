@@ -25,8 +25,8 @@ const (
 )
 
 // MergeInput is what a principal asks of a merge: the head they saw, which refuses the merge once the branch moved
-// from it, "" for whatever it is at; the method, "" for its base's: a fast-forward where the base requires linear
-// history, a merge commit otherwise; and whether it skips the base's merge queue, which only repo.bypass may.
+// from it, "" for whatever it is at; the method, "" for a merge commit; and whether it skips the base's merge queue,
+// which only repo.bypass may.
 type MergeInput struct {
 	Head      string
 	Method    MergeMethod

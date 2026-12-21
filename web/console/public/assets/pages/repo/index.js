@@ -8,7 +8,7 @@ import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
-import { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, mergeQueueOf, ordinal, timeoutWords } from "../../lib/mergequeue.js";
+import { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ordinal, timeoutWords } from "../../lib/mergequeue.js";
 import { author as authorPrincipal, authorFace, principal, principalFace } from "../../lib/principal.js";
 import { visiting } from "../../lib/organization.js";
 import { reviewsWords } from "../../lib/reviewerdata.js";
@@ -37,8 +37,7 @@ function listBranches(path) {
 // them what a merge into main needs and the environments branches deliver to. A repository nothing was pushed to says how to push its first commit. It follows the branches,
 // which it draws in the API's order, as they change, and the archived branches' count. With state=archived in its
 // address it shows the archived branches in their place (lib/archived.js).
-// While main requires a merge queue, the queue's card sits between main and the other branches. The page follows the
-// queue too.
+// The merge queue's card sits between main and the other branches. The page follows the queue too.
 export async function repositoryBranches(ctx) {
   const { at, root, path, follow } = ctx;
   const archivedShown = new URLSearchParams(location.search).get("state") === "archived";
@@ -59,17 +58,16 @@ export async function repositoryBranches(ctx) {
         : "Nothing has been pushed to this repository. Clone it and push main: every other branch is then a request to merge into it.")))];
   const main = branches.find((b) => !b.status);
   const others = branches.filter((b) => b.status);
-  const queue = main ? mergeQueueOf(main.requirements) : null;
   // A queue that fails to arrive leaves its card out, and so does a visitor's: the API shows them no queued branch.
-  const queueAnswer = queue && !visiting(ctx.org) ? await readTagged(path + "/merge-queue").catch(() => null) : null;
+  const queueAnswer = main && !visiting(ctx.org) ? await readTagged(path + "/merge-queue").catch(() => null) : null;
   if (queueAnswer) follow(path + "/merge-queue", queueAnswer.tag);
-  const rows = others.map((b) => [b, branchRow(ctx, b, queue)]);
+  const rows = others.map((b) => [b, branchRow(ctx, b)]);
   const none = h("li", { class: "branch-row", hidden: true }, h("span", { class: "row-meta" }, "No branches match."));
   const list = others.length ? h("ul", { class: "list" }, rows.map(([, el]) => el), none)
     : h("div", { class: "card-body" }, h("p", { class: "muted" }, "No branches besides main yet. Push one, and it shows here as a request to merge into main."));
   return [h("div", { class: "branches-page" },
     h("div", { class: "branches-main" }, branchFilters(rows, none, stateSwitch(root, false, others.length, archived.archivedCount)),
-      main ? h("ul", { class: "list" }, branchRow(ctx, main, queue)) : null,
+      main ? h("ul", { class: "list" }, branchRow(ctx, main)) : null,
       queueAnswer ? queueCard(at, main, queueAnswer.data) : null,
       h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Branches"), h("span", { class: "card-meta" }, "Into main")), list)),
     h("div", { class: "branches-side" }, main ? mergeCard(ctx, main) : null, environmentsCard(at, root, environments)))];
@@ -106,12 +104,11 @@ function branchFilters(rows, none, states) {
 }
 
 // branchRow is a branch as a Branch row: its name, over what it would merge, when it moved and by whose head, and
-// where it stands; Auto-merge while it merges by itself once Ready, its status, the avatar of its head's author, and
-// Archive for a viewer who may archive it, which asks as the branch's page does and leaves the repository's branches
-// drawn without it.
-// While main requires a merge queue (queue), the row shows the branch's place in the queue instead of Auto-merge.
+// where it stands; its place in the merge queue while its auto-merge is on, its status, the avatar of its head's
+// author, and Archive for a viewer who may archive it, which asks as the branch's page does and leaves the repository's
+// branches drawn without it.
 // Copy branch name follows the name.
-function branchRow({ org, path, at, can }, b, queue) {
+function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
   const meta = h("span", { class: "row-meta" }, branchMeta(b));
   meta.title = meta.textContent;
@@ -119,21 +116,20 @@ function branchRow({ org, path, at, can }, b, queue) {
   return h("li", { class: "branch-row" }, icon("git-branch"),
     h("div", { class: "row-text" }, h("span", { class: "row-name" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name),
       copyBranchName(b.name)), meta),
-    autoMergeBadge(b, queue),
+    autoMergeBadge(b),
     b.status ? branchBadge(b.status) : null, author ? authorFace(author) : null,
     mayArchive(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
       onclick: () => archiveDialog({ org, path }, b, render) }, icon("archive")) : null);
 }
 
-// autoMergeBadge is the badge a branch's row shows while its auto-merge is on. Without a merge queue, it says the branch
-// merges by itself once Ready. With one, it says the branch's place in the queue, or that it joins the queue once Ready.
-// It is null while the auto-merge is off.
-function autoMergeBadge(b, queue) {
+// autoMergeBadge is the badge a branch's row shows while its auto-merge is on: the branch's place in the merge queue,
+// or that it joins the queue once Ready. It is null while the auto-merge is off.
+function autoMergeBadge(b) {
   const a = b.autoMerge;
   if (!a) return null;
   const badge = (title, label) => h("span", { class: "badge-quiet tone-info", title: title + ", for " + a.holder.displayName }, label);
   if (a.queue) return badge("In the merge queue, " + ordinal(a.queue.position), "Queued " + ordinal(a.queue.position));
-  return queue ? badge("Joins the merge queue once Ready", "Queues once Ready") : badge("Merges by itself once Ready", "Auto-merge");
+  return badge("Joins the merge queue once Ready", "Queues once Ready");
 }
 
 // queueCard is main's merge queue, as Repository · Merge queue draws it: a row for each branch in the queue, in order.
@@ -171,27 +167,25 @@ function branchMeta(b) {
   }
   if (b.ahead === undefined) return ["Pushed " + fromNow(b.updatedAt), by, " · working out what it would merge"];
   if (!b.ahead) return "No commits ahead of " + b.base + " · created " + fromNow(b.createdAt);
-  const notes = { blocked: () => { const c = b.checks.find((c) => !c.met); return c ? checkShort(b, c) : null; }, processing: () => processingWhat(b),
+  const notes = { blocked: () => { const c = b.checks.find((c) => !c.met); return c ? checkShort(c) : null; }, processing: () => processingWhat(b),
     ready: () => { const a = b.checks.find((c) => c.kind === "approvals"); return a && a.count ? plural(a.count, "approval") : null; } };
   const note = notes[b.status] && notes[b.status]();
   return [plural(b.ahead, "commit") + " · updated " + fromNow(b.updatedAt), by, note ? " · " + note : ""];
 }
 
 // mergeCard is what a merge into main needs (Fact rows, until the Patterns page draws them): the annotations main's
-// /cobranch.yaml requires on a branch's head, the reviews, linear history, the merge queue while main requires it, and
+// /cobranch.yaml requires on a branch's head, the reviews, the merge queue's timeout, and
 // where to clone the repository from.
 export function mergeCard({ org, repo }, main) {
   const r = main.requirements;
-  const queue = mergeQueueOf(r);
-  const requires = r && r.annotations.length ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)))
-    : queue ? "Nothing besides the queue" : "Nothing besides being up to date";
-  const reviews = reviewsWords(r && r.reviews);
+  const requires = r.annotations.length ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)))
+    : "Nothing besides the queue";
+  const reviews = reviewsWords(r.reviews);
   const url = config.gitURL ? config.gitURL + "/" + org.slug + "/" + repo.slug + ".git" : config.gitSSHURL ? config.gitSSHURL + "/" + org.slug + "/" + repo.slug + ".git" : null;
   return h("section", { class: "card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Merge into main")),
     h("dl", { class: "fact-rows" }, factRow("Requires", requires), factRow("Reviews", reviews),
-      factRow("History", r && r.linearHistory ? "Linear history required" : "Linear history not required"),
-      queue ? factRow("Queue", "Every merge, " + timeoutWords(queue.timeoutSeconds) + " timeout") : null,
+      factRow("Queue", "Every merge, " + timeoutWords(r.mergeQueue.timeoutSeconds) + " timeout"),
       url ? factRow("Clone", h("code", { class: "fact-row-mono", title: url }, url.replace(/^https?:\/\//, ""))) : null));
 }
 // factRow is a label and its value, as a Fact row.

@@ -20,7 +20,7 @@ import (
 type AutoMerge struct {
 	// Holder is who turned it on, whose merge it makes.
 	Holder Principal
-	// Method is how it merges; "" for the base's at that moment, as a merge asked of Cobranch without one.
+	// Method is how it merges: a merge commit, as the merge queue lands, or "" for the same.
 	Method MergeMethod
 	// Since is when its holder turned it on, or took it over.
 	Since time.Time
@@ -168,8 +168,8 @@ func (s *Service) AutoMergeOf(ctx context.Context, v Viewer, repoID uuid.UUID, n
 	return *am, nil
 }
 
-// EnableAutoMerge turns on the auto-merge of one of the repository's live branches for v, by method ("" for the
-// base's at merge time): a new one for version 0, or one at version (AnyAutoMerge for whichever is on) that v takes
+// EnableAutoMerge turns on the auto-merge of one of the repository's live branches for v, by method ("" for a
+// merge commit): a new one for version 0, or one at version (AnyAutoMerge for whichever is on) that v takes
 // over or changes the method of; it
 // takes repo.merge. The default branch, and a branch with nothing to merge, are a *MergeError; a fast-forward, which
 // the merge queue doesn't make, an *orgs.ValidationError. A branch that is Ready already joins the merge queue.

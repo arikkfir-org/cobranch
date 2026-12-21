@@ -407,9 +407,9 @@ Branch names carry `/`; the Console takes the rest of the path after `branches/`
   deliver to.
 - **A branch's page** says who wants to merge how many commits into `main`, why it is Blocked, requirement by
   requirement, its commits, and the annotations on its head; its tabs show its Files changed, Jobs and Environment
-  (`…/branches/<branch>?tab=…`). Its **Merge** button merges it for a principal with `repo.merge` once it is Ready, and
-  its menu offers a principal with `repo.bypass` to merge it anyway, by a merge commit or a fast-forward, whichever its
-  base allows; it sends the head the page shows, so a branch that moved meanwhile isn't merged.
+  (`…/branches/<branch>?tab=…`). Its **Queue when ready** button adds it to `main`'s [merge queue](merge-queue.md) for a principal with `repo.merge`, and
+  its menu offers a principal with `repo.bypass` to merge it now, skipping the queue, by a merge commit or a fast-forward;
+  that sends the head the page shows, so a branch that moved meanwhile isn't merged.
 - **A branch's description** ([ENG-379](https://linear.app/arikkfir/issue/ENG-379)) says what it changes and why, as a pull
   request's description does: one Markdown document per branch, rendered as an issue's is, in the Description card at the top of
   its Overview tab. Whoever may push to the repository edits it (Edit opens Edit description, which saves from the version

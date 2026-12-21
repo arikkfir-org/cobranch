@@ -1,22 +1,14 @@
 import { shortSHA } from "./format.js";
 import { ejectedWhy } from "./mergequeue.js";
 
-// automerge.js says what a branch's auto-merge is and was, as its page and its row say it: whose it is and how it
-// merges while it is on, why it went off, and whether a merged branch merged by itself. A branch carries `autoMerge`
-// while it is on and `autoMergeEnded` once it went off, both for members only.
+// automerge.js says what a branch's auto-merge was, as its page and its row say it: why it went off, and whether a
+// merged branch merged by itself. A branch carries `autoMerge` while it is on and `autoMergeEnded` once it went off,
+// both for members only.
 
-// methodWords name the methods a branch merges by; an auto-merge that names none merges as its base allows then.
-export const methodWords = { merge: "Merge commit", fast_forward: "Fast-forward" };
-
-// mergeMethods are the methods a branch merges into base by, each its value, its name and what it does, as the Merge
-// dialogs offer them.
-export const mergeMethods = (base) => [["merge", methodWords.merge, "keeps its commits, and records the merge in a commit of its own"],
-  ["fast_forward", methodWords.fast_forward, "moves " + base + " to its head"]];
-
-// autoMergeMethods are the methods a viewer picks between when they turn auto-merge on: a fast-forward alone where base
-// requires linear history (linear), which leaves nothing to pick. Unlike a merge at once, a branch behind base keeps
-// both: it merges only once it is Ready, and auto-merge waits for it to be brought up to date.
-export const autoMergeMethods = (base, linear) => mergeMethods(base).filter(([m]) => !linear || m === "fast_forward");
+// mergeMethods are the methods a merge past the merge queue moves base by, each its value, its name and what it does,
+// as the Merge now dialog offers them.
+export const mergeMethods = (base) => [["merge", "Merge commit", "keeps its commits, and records the merge in a commit of its own"],
+  ["fast_forward", "Fast-forward", "moves " + base + " to its head"]];
 
 // principalName is a principal's name, as words name it.
 const principalName = (p) => p.displayName;
