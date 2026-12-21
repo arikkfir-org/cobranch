@@ -125,7 +125,7 @@ func failureOf(pod *corev1.Pod) string {
 	for _, s := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
 		t := s.State.Terminated
 		switch {
-		case t == nil || t.ExitCode == 0 || s.Name == runner.ArtifactsContainer:
+		case t == nil || t.ExitCode == 0 || s.Name == runner.ArtifactsContainer || s.Name == runner.CloudContainer:
 		case t.Reason != "" && t.Reason != "Error":
 			return fmt.Sprintf("container %s exited %d: %s", s.Name, t.ExitCode, t.Reason)
 		default:

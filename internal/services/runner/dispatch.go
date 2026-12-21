@@ -108,6 +108,9 @@ func (s *Service) launch(ctx context.Context, run Run, taken []jobs.TakenArtifac
 	if job.Checkout && s.settings.GitURL == "" {
 		return Launch{}, "this installation serves no Git over HTTPS to check its commit out from", nil
 	}
+	if job.Cloud != nil && s.settings.RESTURL == "" {
+		return Launch{}, "this installation serves no REST API to ask for the ID tokens it signs in to a cloud with", nil
+	}
 	uses := make(map[uuid.UUID]string, len(job.Secrets))
 	for name, id := range job.Secrets {
 		uses[id] = "takes as " + name
@@ -126,7 +129,7 @@ func (s *Service) launch(ctx context.Context, run Run, taken []jobs.TakenArtifac
 		return Launch{}, "", fmt.Errorf("recording run %s's token: %w", run.ID, err)
 	}
 	l := Launch{Run: run, Pod: job.Pod, Script: job.Script, Image: job.Image, Checkout: job.Checkout, Timeout: timeout,
-		Env: map[string]string{}, MaskedValues: []string{token}, Artifacts: artifacts, Takes: taken}
+		Env: map[string]string{}, MaskedValues: []string{token}, Artifacts: artifacts, Takes: taken, Cloud: job.Cloud}
 	if l.ContainerEnv, err = artifactsEnv(artifacts, taken); err != nil {
 		return Launch{}, "", fmt.Errorf("encoding run %s's artifacts: %w", run.ID, err)
 	}

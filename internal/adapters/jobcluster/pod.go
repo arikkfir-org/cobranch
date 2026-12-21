@@ -16,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kjson "sigs.k8s.io/json"
 
+	"cobranch.dev/internal/adapters/cloudaccess"
 	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/runner"
 )
@@ -46,7 +47,18 @@ const (
 	volumeTake = "cobranch-take-"
 	// volumeImage holds the artifact an image root's or a bucket root's pod unpacks.
 	volumeImage = "cobranch-image"
+	// volumeCloud holds the credential files of the clouds the job names, and volumeCloudState what the clouds' tools
+	// keep of their own.
+	volumeCloud      = "cobranch-cloud"
+	volumeCloudState = "cobranch-cloud-state"
 )
+
+// CloudDir is where a run's containers find the credential files of the clouds its job names, and Cobranch's write them.
+const CloudDir = "/cobranch-cloud"
+
+// cloudStateDir is where the job's containers' cloud tools keep their own state, whoever they run as: a stock image's
+// home is rarely its user's to write, and gcloud runs no command without a directory it can write.
+const cloudStateDir = "/cobranch-cloud-state"
 
 // ArtifactsDir is where the artifacts' container finds each artifact's volume, by the artifact's name.
 const ArtifactsDir = "/cobranch-artifacts"
@@ -186,7 +198,8 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		return nil, err
 	}
 	for _, v := range spec.Volumes {
-		if v.Name == volumeWorkspace || v.Name == volumeRun || strings.HasPrefix(v.Name, volumeArtifact) || strings.HasPrefix(v.Name, volumeTake) {
+		if v.Name == volumeWorkspace || v.Name == volumeRun || v.Name == volumeCloud || v.Name == volumeCloudState || strings.HasPrefix(v.Name, volumeArtifact) ||
+			strings.HasPrefix(v.Name, volumeTake) {
 			return nil, fmt.Errorf("its pod's volume %s takes a name of Cobranch's own", v.Name)
 		}
 	}
@@ -203,12 +216,18 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		corev1.Volume{Name: volumeRun, VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
 			SecretName: w.name(l.Run.ID), DefaultMode: new(int32(0o444)),
 			Items: []corev1.KeyToPath{{Key: keyEvent, Path: "event.json"}, {Key: keyScript, Path: "script"}}}}})
+	cloud, err := c.cloudAccess(&spec, l)
+	if err != nil {
+		return nil, err
+	}
 	restore := c.takeArtifacts(&spec, l)
 	c.keepArtifacts(&spec, l)
 	if restore != nil {
 		// After the check that the run can keep its own, which fails sooner.
 		spec.InitContainers = slices.Insert(spec.InitContainers, min(len(l.Artifacts), 1), *restore)
 	}
+	// Before the job's own init containers, which sign in as its containers do.
+	spec.InitContainers = slices.Concat(cloud, spec.InitContainers)
 	if l.Checkout {
 		checkout := corev1.Container{Name: "cobranch-checkout", Image: c.cfg.CheckoutImage, Args: []string{"checkout"}}
 		spec.InitContainers = append([]corev1.Container{checkout}, spec.InitContainers...)
@@ -225,9 +244,51 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		Labels: map[string]string{labelManagedBy: "cobranch", w.label: l.Run.ID.String()}}, Spec: spec}, nil
 }
 
-// artifactsResources are the artifacts' containers': they stream, so they stay small, and their own keep the
+// cloudAccess gives the pod what signs the job's containers in to the clouds the job names, and answers Cobranch's
+// containers that do it, none for a job that names none: a volume in memory, which the job's containers read at
+// CloudDir, a container that writes each cloud's credential file and the run's ID token there first, and a sidecar that
+// replaces the token before it expires. The job's containers get the variables that point the cloud's tools at the file,
+// and at a directory of their own to write in.
+func (c *Cluster) cloudAccess(spec *corev1.PodSpec, l runner.Launch) ([]corev1.Container, error) {
+	if l.Cloud == nil {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(l.Cloud)
+	if err != nil {
+		return nil, fmt.Errorf("encoding its clouds: %w", err)
+	}
+	spec.Volumes = append(spec.Volumes,
+		corev1.Volume{Name: volumeCloud, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{
+			Medium: corev1.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}},
+		corev1.Volume{Name: volumeCloudState, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}})
+	credentials := CloudDir + "/" + cloudaccess.GoogleCredentials
+	env := []corev1.EnvVar{{Name: "GOOGLE_APPLICATION_CREDENTIALS", Value: credentials},
+		{Name: "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE", Value: credentials}, {Name: "CLOUDSDK_CONFIG", Value: cloudStateDir + "/gcloud"}}
+	for _, containers := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
+		for i := range containers {
+			// A mount of the job's own would let it write the token's volume, or hide it.
+			if slices.ContainsFunc(containers[i].VolumeMounts, func(m corev1.VolumeMount) bool {
+				return m.Name == volumeCloud || m.Name == volumeCloudState || m.MountPath == CloudDir || m.MountPath == cloudStateDir
+			}) {
+				return nil, fmt.Errorf("its pod's container %s mounts a volume or a path of Cobranch's own, for its clouds", containers[i].Name)
+			}
+			// First, so that a value the job set itself wins.
+			containers[i].Env = slices.Concat(env, containers[i].Env)
+			containers[i].VolumeMounts = append(containers[i].VolumeMounts, corev1.VolumeMount{Name: volumeCloud, MountPath: CloudDir, ReadOnly: true},
+				corev1.VolumeMount{Name: volumeCloudState, MountPath: cloudStateDir})
+		}
+	}
+	signIn := corev1.Container{Name: runner.CloudSignInContainer, Image: c.cfg.CheckoutImage, Args: []string{"cloud-sign-in"}, Resources: cobranchResources,
+		Env:          []corev1.EnvVar{{Name: runner.CloudVariable, Value: string(encoded)}},
+		VolumeMounts: []corev1.VolumeMount{{Name: volumeCloud, MountPath: CloudDir}}}
+	sidecar := signIn
+	sidecar.Name, sidecar.Args, sidecar.RestartPolicy = runner.CloudContainer, []string{"cloud"}, new(corev1.ContainerRestartPolicyAlways)
+	return []corev1.Container{signIn, sidecar}, nil
+}
+
+// cobranchResources are the artifacts' and the clouds' containers': they stream, so they stay small, and their own keep the
 // namespace's defaults, sized for a job, from counting twice.
-var artifactsResources = corev1.ResourceRequirements{
+var cobranchResources = corev1.ResourceRequirements{
 	Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("32Mi")},
 	Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")}}
 
@@ -240,13 +301,13 @@ func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
 		return
 	}
 	sidecar := corev1.Container{Name: runner.ArtifactsContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts"},
-		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: artifactsResources, SecurityContext: c.asRoot("DAC_OVERRIDE")}
+		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: cobranchResources, SecurityContext: c.asRoot("DAC_OVERRIDE")}
 	for i, a := range l.Artifacts {
 		name := volumeArtifact + strconv.Itoa(i)
 		c.mountArtifact(spec, name, a.Source, a.Size)
 		sidecar.VolumeMounts = append(sidecar.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: ArtifactsDir + "/" + a.Name, ReadOnly: true})
 	}
-	check := corev1.Container{Name: runner.ArtifactsCheckContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts-check"}, Resources: artifactsResources}
+	check := corev1.Container{Name: runner.ArtifactsCheckContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts-check"}, Resources: cobranchResources}
 	spec.InitContainers = append(slices.Concat([]corev1.Container{check}, spec.InitContainers), sidecar)
 	spec.TerminationGracePeriodSeconds = spec.ActiveDeadlineSeconds
 }
@@ -290,7 +351,7 @@ func (c *Cluster) takeArtifacts(spec *corev1.PodSpec, l runner.Launch) *corev1.C
 		return nil
 	}
 	restore := corev1.Container{Name: runner.ArtifactsRestoreContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts-restore"},
-		Resources: artifactsResources, SecurityContext: c.asRoot("CHOWN", "DAC_OVERRIDE", "FOWNER")}
+		Resources: cobranchResources, SecurityContext: c.asRoot("CHOWN", "DAC_OVERRIDE", "FOWNER")}
 	for i, t := range l.Takes {
 		name := volumeTake + strconv.Itoa(i)
 		c.mountArtifact(spec, name, t.Target, takeSize(t.Size))

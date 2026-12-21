@@ -59,7 +59,26 @@ type Job struct {
 	Artifacts []Artifact `json:"artifacts,omitempty"`
 	// Takes are the artifacts of the file's other jobs a run receives before it starts.
 	Takes []TakenArtifact `json:"takes,omitempty"`
+	// Cloud is the clouds a run's containers find themselves signed in to; nil for none.
+	Cloud *Cloud `json:"cloud,omitempty"`
 }
+
+// Cloud is the clouds a job's runs sign in to, each by the trust its owner gave the installation's ID tokens.
+type Cloud struct {
+	Google *GoogleCloud `json:"google,omitempty"`
+}
+
+// GoogleCloud is the Google Cloud identity a job's runs take, with no key: a workload identity pool's provider that
+// trusts the installation's issuer, and the service account they act as, if any.
+type GoogleCloud struct {
+	// Provider is the provider's resource name: projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
+	Provider string `json:"provider"`
+	// ServiceAccount is the email of the service account the runs impersonate; empty to act as the federated identity.
+	ServiceAccount string `json:"serviceAccount,omitempty"`
+}
+
+// Audience is the audience of the ID token the provider takes, and of its exchange at Google's token service.
+func (g GoogleCloud) Audience() string { return "//iam.googleapis.com/" + g.Provider }
 
 // TakenArtifact is another job's artifact a run receives, unpacked into a directory of its own.
 type TakenArtifact struct {

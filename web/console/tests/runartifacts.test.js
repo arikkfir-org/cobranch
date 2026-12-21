@@ -88,3 +88,19 @@ test("jobYAML writes the artifacts a job keeps and takes", () => {
     assert.deepEqual(from < 0 ? [] : lines.slice(from, from + c.want.length), c.want, c.name + ": " + lines.join("\n"));
   }
 });
+
+test("jobYAML writes the cloud a job signs in to", () => {
+  const job = { name: "ci/build", kind: "script", on: { push: {} }, permissions: ["repo.read"], checkout: true, script: "make" };
+  const provider = "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch";
+  const cases = [
+    { name: "none", cloud: undefined, want: [] },
+    { name: "a provider", cloud: { google: { provider } }, want: ["  cloud:", "    google:", "      provider: " + provider] },
+    { name: "a provider and a service account", cloud: { google: { provider, serviceAccount: "reader@p.iam.gserviceaccount.com" } },
+      want: ["  cloud:", "    google:", "      provider: " + provider, "      serviceAccount: reader@p.iam.gserviceaccount.com"] },
+  ];
+  for (const c of cases) {
+    const lines = jobYAML({ ...job, cloud: c.cloud });
+    const from = lines.indexOf("  cloud:");
+    assert.deepEqual(from < 0 ? [] : lines.slice(from, from + c.want.length), c.want, c.name + ": " + lines.join("\n"));
+  }
+});

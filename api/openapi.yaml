@@ -14898,6 +14898,29 @@ components:
           description: The run artifacts of the file's other jobs a run takes, for a pod or a script.
           items:
             $ref: "#/components/schemas/JobTakenArtifact"
+        cloud:
+          $ref: "#/components/schemas/JobCloud"
+    JobCloud:
+      type: object
+      description: >-
+        The clouds a job's runs find themselves signed in to, for a pod or a script: Cobranch keeps one of the run's ID
+        tokens fresh in its pod, with the cloud's own credential file, which the cloud's tools read.
+      properties:
+        google:
+          $ref: "#/components/schemas/JobGoogleCloud"
+    JobGoogleCloud:
+      type: object
+      description: The Google Cloud identity a job's runs take, with no key.
+      required: [provider]
+      properties:
+        provider:
+          type: string
+          description: >-
+            The workload identity pool provider that trusts the installation's ID tokens, by its resource name:
+            projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.
+        serviceAccount:
+          type: string
+          description: The email of the service account the runs act as; absent to act as the federated identity.
     JobTakenArtifact:
       type: object
       description: >-

@@ -87,7 +87,7 @@ It carries `iss`, `aud`, `org_id`, `org`, `repo_id` and `repo` as a run's token 
 
    `google.subject` is at most 127 bytes, so map it to a short claim such as `run_id` and grant on attributes.
 2. Grant roles to the principals a mapped attribute selects, such as runs on `main`: `principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/cobranch/attribute.ref/refs/heads/main`. To tell jobs apart too, map an attribute that joins them (`attribute.job_ref=assertion.job + '@' + assertion.ref`).
-3. In the job, write a credential configuration that reads the token from Cobranch, and point Google's libraries at it. The audience is the provider's full name:
+3. In a job, name the provider under `cloud.google` and write nothing more: Cobranch [signs the run in](cloud-access.md). Anywhere else that holds `COBRANCH_ID_TOKEN_URL`, such as a delivery's Terraform roots, write a credential configuration that reads the token from Cobranch, and point Google's libraries at it. The audience is the provider's full name:
 
    ```sh
    provider="//iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/cobranch/providers/cobranch"

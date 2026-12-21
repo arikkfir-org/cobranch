@@ -107,6 +107,10 @@ The Git server parses and records each tip’s file in the push’s transaction;
   [run artifacts](run-artifacts.md#in-cobranchyaml), each a `source` with an optional `name`, `size`, `saveOnFailures`, `retention`
   and `required`, and the artifacts of the file's other jobs it takes, each an `artifactName` and a `target` with an
   optional `required`. A run that takes one [waits for the run that keeps it](run-artifacts.md#taking-the-run-waits).
+- **`cloud`,** optional, on a pod or a script: the clouds its run's containers find themselves
+  [signed in to](job-cloud-access.md#in-cobranchyaml), with no script and no stored key. `cloud.google` names a
+  workload identity pool `provider` and, optionally, a `serviceAccount`; Cobranch keeps one of the run's
+  [ID tokens](run-id-tokens.md) fresh in the pod, beside Google's own credential file.
 - **Checked strictly, as the merge requirements are.** Unknown keys, a key named twice, a misspelt trigger, a secret's
   ID that isn't a UUID, a pod spec that names what jobs may not use: a push that brings such a file into `main` is
   refused, naming the line, as a broken `branches` key already is. On any other branch the push is accepted, and the
@@ -218,7 +222,8 @@ A job holds no role but Secret reader; everything else it may do, its definition
 - **The run token** is a credential of its own, `cbr_…`, made when the run starts and kept as the other credentials are,
   hashed, of kind `run_token`, naming the run; valid until the run ends and never longer than its timeout, at most 24
   hours. The REST server, the GraphQL server and the Git server accept it; its scope is the run's repository. It
-  reaches other clouds with an [ID token](run-id-tokens.md) it asks for with this token.
+  reaches other clouds with an [ID token](run-id-tokens.md) it asks for with this token, or that Cobranch keeps in its
+  pod for the [cloud its job names](job-cloud-access.md).
 - **Annotations it reports are its own.** The controller sets the job's annotation as the job: Pending when queued, In
   progress when it starts, Successful or Failed when it ends. The run may also set the job's annotation's summary and
   link, and other annotations of its own, with its token.

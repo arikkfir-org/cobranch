@@ -33,7 +33,7 @@ flowchart LR
 
 | Key | Default | What |
 | --- | --- | --- |
-| `source` | Required | The directory to keep, as an absolute path. Not `/`, `/workspace` itself or anything in `/cobranch`, and not inside another artifact's `source` |
+| `source` | Required | The directory to keep, as an absolute path. Not `/`, `/workspace` itself or a path that starts `/cobranch`, and not inside another artifact's `source` |
 | `name` | The last part of `source` | The artifact's name: up to 100 letters, digits, dots, dashes and underscores. One name per `/cobranch.yaml`, whichever job keeps it |
 | `size` | The installation's (`1Gi`) | The volume's size, such as `2Gi`; at most the installation's (`10Gi`) |
 | `saveOnFailures` | `false` | Keep it when the run fails too: a test report, not a broken build |
