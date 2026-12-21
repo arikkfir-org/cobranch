@@ -266,6 +266,12 @@ func (c *Cluster) cloudAccess(spec *corev1.PodSpec, l runner.Launch) ([]corev1.C
 		{Name: "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE", Value: credentials}, {Name: "CLOUDSDK_CONFIG", Value: cloudStateDir + "/gcloud"}}
 	for _, containers := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
 		for i := range containers {
+			// A mount of the job's own would let it write the token's volume, or hide it.
+			if slices.ContainsFunc(containers[i].VolumeMounts, func(m corev1.VolumeMount) bool {
+				return m.Name == volumeCloud || m.Name == volumeCloudState || m.MountPath == CloudDir || m.MountPath == cloudStateDir
+			}) {
+				return nil, fmt.Errorf("its pod's container %s mounts a volume or a path of Cobranch's own, for its clouds", containers[i].Name)
+			}
 			// First, so that a value the job set itself wins.
 			containers[i].Env = slices.Concat(env, containers[i].Env)
 			containers[i].VolumeMounts = append(containers[i].VolumeMounts, corev1.VolumeMount{Name: volumeCloud, MountPath: CloudDir, ReadOnly: true},

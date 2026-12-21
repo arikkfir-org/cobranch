@@ -628,6 +628,17 @@ func TestStartRefusals(t *testing.T) {
 			launch: launch(func(l *runner.Launch) {
 				l.Pod = json.RawMessage(`{"containers":[{"name":"a","image":"b"}],"volumes":[{"name":"cobranch-cloud","emptyDir":{}}]}`)
 			})},
+		{name: "a mount of the clouds' volume", want: runner.ErrRefused, says: "container a mounts a volume or a path of Cobranch's own, for its clouds",
+			launch: launch(func(l *runner.Launch) {
+				l.Cloud = &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "p"}}
+				l.Pod = json.RawMessage(`{"containers":[{"name":"a","image":"b","volumeMounts":[{"name":"cobranch-cloud","mountPath":"/tmp/x"}]}]}`)
+			})},
+		{name: "a mount at the clouds' path", want: runner.ErrRefused, says: "container a mounts a volume or a path of Cobranch's own, for its clouds",
+			launch: launch(func(l *runner.Launch) {
+				l.Cloud = &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "p"}}
+				l.Pod = json.RawMessage(`{"initContainers":[{"name":"a","image":"b","volumeMounts":[{"name":"mine","mountPath":"/cobranch-cloud-state"}]}],` +
+					`"containers":[{"name":"c","image":"b"}],"volumes":[{"name":"mine","emptyDir":{}}]}`)
+			})},
 		{name: "no room in the quota", launch: launch(nil), create: quota, want: runner.ErrNoRoom, says: "exceeded quota"},
 		{name: "a pod admission refuses", launch: launch(nil), create: security, want: runner.ErrRefused, says: "violates PodSecurity"},
 		{name: "a pod left by an earlier attempt", launch: launch(nil),

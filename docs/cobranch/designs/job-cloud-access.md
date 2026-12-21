@@ -115,7 +115,7 @@ The [guide](../guides/cloud-access.md#what-the-projects-owner-sets-up-once) has 
 - **Pod Security.** Cobranch's two containers run as the pod's user, never root, drop every capability and don't escalate, at `baseline` and at `restricted` alike. The files are readable by every user, since a job's containers run as any.
 - **An installation that issues no tokens** (no public REST URL, no secrets key) fails the run at step `cobranch-cloud-sign-in`, whose log has the API's answer. One with no REST URL at all fails it before its pod is made.
 - **A cloud that refuses the token** is the job's own failure, in its own log, in the cloud's words: the provider doesn't exist, its condition refused the claims, or the identity lacks a role.
-- **A job that mounts its own volume at `/cobranch-cloud`,** or names a volume `cobranch-cloud`, is refused when its run starts.
+- **A job that names a volume `cobranch-cloud` or `cobranch-cloud-state`,** or mounts one of them or anything at their paths itself, is refused when its run starts: the token's volume stays read-only to it.
 
 ## Decisions
 

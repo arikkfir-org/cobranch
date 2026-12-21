@@ -509,7 +509,7 @@ function followAgentRun(runPath, view, refreshTask) {
 }
 
 // jobYAML is a job's definition as /cobranch.yaml declares it, a line each, under its name: its triggers, timeout,
-// permissions, secrets and artifacts, then its work: a pod spec, a script and its image, a webhook, or an agent.
+// permissions, artifacts, secrets and cloud, then its work: a pod spec, a script and its image, a webhook, or an agent.
 export function jobYAML(d) {
   const job = { on: d.on };
   if (d.timeout) job.timeout = d.timeout.replace(/(\d)m0s$/, "$1m").replace(/(\d)h0m$/, "$1h");
@@ -519,7 +519,7 @@ export function jobYAML(d) {
     ...(a.saveOnFailures ? { saveOnFailures: true } : {}), ...(a.required ? {} : { required: false }) }));
   const taken = (d.takes || []).map((t) => ({ artifactName: t.name, target: t.target, ...(t.required ? {} : { required: false }) }));
   if (kept.length || taken.length) job.artifacts = [...kept, ...taken];
-  for (const k of ["secrets", "pod", "script", "image", "webhook", "agent"]) if (d[k]) job[k] = d[k];
+  for (const k of ["secrets", "cloud", "pod", "script", "image", "webhook", "agent"]) if (d[k]) job[k] = d[k];
   if (!d.checkout && d.kind !== "webhook" && d.kind !== "agent") job.checkout = false;
   // The job's own keys keep the order above; yamlLines orders those of the objects in it.
   return [d.name + ":", ...Object.entries(job).flatMap(([k, x]) => yamlEntry("  " + k + ":", x, "    "))];
