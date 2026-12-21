@@ -363,19 +363,22 @@ func (q *Queries) DeliveriesStanding(ctx context.Context, ids []uuid.UUID) ([]De
 }
 
 const deliveryLook = `-- name: DeliveryLook :one
-SELECT (terraform IS NOT NULL)::boolean AS runs_terraform, (images IS NOT NULL)::boolean AS copies_images FROM deliveries WHERE id = $1
+SELECT (terraform IS NOT NULL)::boolean AS runs_terraform, (images IS NOT NULL)::boolean AS copies_images,
+    (buckets IS NOT NULL)::boolean AS publishes_files FROM deliveries WHERE id = $1
 `
 
 type DeliveryLookRow struct {
-	RunsTerraform bool
-	CopiesImages  bool
+	RunsTerraform  bool
+	CopiesImages   bool
+	PublishesFiles bool
 }
 
-// DeliveryLook says what a delivery looks at: whether its pods plan Terraform roots, and whether they copy images.
+// DeliveryLook says what a delivery looks at: whether its pods plan Terraform roots, whether they copy images, and
+// whether they publish files.
 func (q *Queries) DeliveryLook(ctx context.Context, id uuid.UUID) (DeliveryLookRow, error) {
 	row := q.db.QueryRow(ctx, deliveryLook, id)
 	var i DeliveryLookRow
-	err := row.Scan(&i.RunsTerraform, &i.CopiesImages)
+	err := row.Scan(&i.RunsTerraform, &i.CopiesImages, &i.PublishesFiles)
 	return i, err
 }
 
@@ -597,6 +600,10 @@ WHERE e.deleted_at IS NULL
           AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
           AND coalesce(e.images_observed_at, e.created_at)
             <= now() - make_interval(secs => coalesce(e.images_drift_interval_seconds, $1::double precision)))
+        OR (NOT e.paused AND e.buckets_delivery_id IS NOT NULL
+          AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
+          AND coalesce(e.buckets_observed_at, e.created_at)
+            <= now() - make_interval(secs => coalesce(e.buckets_drift_interval_seconds, $1::double precision)))
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
           <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, $1::double precision)))
       END
@@ -613,7 +620,8 @@ type DueEnvironmentsRow struct {
 // deliveries is working or waits: those of repositories or organizations being deleted that had no teardown since,
 // which tears them down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
 // whose Terraform roots were last planned their Terraform drift interval ago or longer, or whose published images
-// were last looked at their images' drift interval ago or longer, unless paused; and the others
+// were last looked at their images' drift interval ago or longer, or whose published files were their buckets'
+// drift interval ago or longer, unless paused; and the others
 // last looked at their drift interval ago or longer. Each interval is the installation's (@interval_seconds) where
 // their target sets none. One that waits for its next try is not looked at before it: a comparison would queue a resync
 // of its last render in the try's place.
@@ -675,6 +683,19 @@ func (q *Queries) EndEnvironment(ctx context.Context, iD uuid.UUID, teardownID u
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const environmentBuckets = `-- name: EnvironmentBuckets :one
+SELECT buckets FROM deliveries WHERE id = $1 AND buckets IS NOT NULL
+`
+
+// EnvironmentBuckets reads the bucket roots an environment holds, as the delivery of a commit that last published
+// them planned them, each with the run it took its artifact from; no row when that delivery is gone.
+func (q *Queries) EnvironmentBuckets(ctx context.Context, bucketsDeliveryID uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, environmentBuckets, bucketsDeliveryID)
+	var buckets []byte
+	err := row.Scan(&buckets)
+	return buckets, err
 }
 
 const environmentDryRun = `-- name: EnvironmentDryRun :one
@@ -821,6 +842,17 @@ func (q *Queries) FinishDelivery(ctx context.Context, state string, reason strin
 		&i.TargetName,
 	)
 	return i, err
+}
+
+const forgetEnvironmentBuckets = `-- name: ForgetEnvironmentBuckets :exec
+UPDATE environments SET buckets_delivery_id = NULL WHERE id = $1
+`
+
+// ForgetEnvironmentBuckets records that an environment holds no bucket roots a look can read: the delivery that
+// published them is gone, or took no artifact.
+func (q *Queries) ForgetEnvironmentBuckets(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetEnvironmentBuckets, id)
+	return err
 }
 
 const forgetEnvironmentImages = `-- name: ForgetEnvironmentImages :exec
@@ -1474,6 +1506,10 @@ UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::t
         THEN (SELECT p.id FROM deliveries p WHERE p.id = $4 AND p.images IS NOT NULL) ELSE e.images_delivery_id END,
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.images IS NOT NULL)
         THEN now() ELSE e.images_observed_at END,
+    buckets_delivery_id = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.kind = 'deliver')
+        THEN (SELECT p.id FROM deliveries p WHERE p.id = $4 AND p.buckets IS NOT NULL) ELSE e.buckets_delivery_id END,
+    buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.buckets IS NOT NULL)
+        THEN now() ELSE e.buckets_observed_at END,
     terraform_drifted = $5::boolean, kubernetes_drifted = $6::boolean,
     images_drifted = $7::boolean, buckets_drifted = $8::boolean,
     sync_status = CASE WHEN NOT ($5::boolean OR $6::boolean OR $7::boolean
@@ -1502,7 +1538,8 @@ type SetEnvironmentDeliveredParams struct {
 // than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
 // A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
 // (terraform_drifted, kubernetes_drifted, images_drifted, buckets_drifted) leaves the environment Out of sync when any differs. A
-// delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at.
+// delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at,
+// and its bucket roots likewise.
 func (q *Queries) SetEnvironmentDelivered(ctx context.Context, arg SetEnvironmentDeliveredParams) error {
 	_, err := q.db.Exec(ctx, setEnvironmentDelivered,
 		arg.Revision,
@@ -1523,21 +1560,23 @@ UPDATE environments e SET
     terraform_drifted = coalesce($1::boolean, e.terraform_drifted),
     kubernetes_drifted = coalesce($2::boolean, e.kubernetes_drifted),
     images_drifted = coalesce($3::boolean, e.images_drifted),
+    buckets_drifted = coalesce($4::boolean, e.buckets_drifted),
     terraform_observed_at = CASE WHEN $1::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
     images_observed_at = CASE WHEN $3::boolean IS NULL THEN e.images_observed_at ELSE now() END,
+    buckets_observed_at = CASE WHEN $4::boolean IS NULL THEN e.buckets_observed_at ELSE now() END,
     retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted OR e.buckets_drifted)
             AND (coalesce($1::boolean, false) OR coalesce($2::boolean, false)
-                OR coalesce($3::boolean, false))
+                OR coalesce($3::boolean, false) OR coalesce($4::boolean, false))
         THEN now() ELSE e.retry_at END,
     sync_status = CASE WHEN NOT coalesce($1::boolean, e.terraform_drifted)
             AND NOT coalesce($2::boolean, e.kubernetes_drifted)
             AND NOT coalesce($3::boolean, e.images_drifted)
-            AND NOT e.buckets_drifted
+            AND NOT coalesce($4::boolean, e.buckets_drifted)
             AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
                 AND b.head = e.revision)
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
                 AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
-WHERE e.id = $4
+WHERE e.id = $5
 RETURNING (e.retry_at IS NOT NULL)::boolean AS due
 `
 
@@ -1545,11 +1584,13 @@ type SetEnvironmentDryObservedParams struct {
 	TerraformDrifted  *bool
 	KubernetesDrifted *bool
 	ImagesDrifted     *bool
+	BucketsDrifted    *bool
 	ID                uuid.UUID
 }
 
 // SetEnvironmentDryObserved records what a look at an environment in dry mode found: whether its Terraform roots'
-// plans hold changes (a look at them), whether a tag it published lacks its image (a look at those), or whether its
+// plans hold changes (a look at them), whether a tag it published lacks its image (a look at those), whether an
+// object it published is missing or changed (a look at those), or whether its
 // cluster differs from its render (a comparison); a side it doesn't name keeps what was last found of it. The
 // environment is in sync when no side drifted, its revision is still its branch's head and no delivery of it works or
 // waits. Drift found while no side had drifted makes a delivery of its branch's head due, which lists what differs
@@ -1559,6 +1600,7 @@ func (q *Queries) SetEnvironmentDryObserved(ctx context.Context, arg SetEnvironm
 		arg.TerraformDrifted,
 		arg.KubernetesDrifted,
 		arg.ImagesDrifted,
+		arg.BucketsDrifted,
 		arg.ID,
 	)
 	var due bool
@@ -1612,7 +1654,9 @@ UPDATE environments e SET sync_status = 'out_of_sync', retry_at = now(),
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $1 AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $1 AND p.images IS NOT NULL)
-        THEN now() ELSE e.images_observed_at END
+        THEN now() ELSE e.images_observed_at END,
+    buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $1 AND p.buckets IS NOT NULL)
+        THEN now() ELSE e.buckets_observed_at END
 WHERE e.id = $2
 `
 
@@ -1630,6 +1674,8 @@ UPDATE environments e SET failure_count = 0, failure_reason = '', retry_at = NUL
         THEN now() ELSE e.terraform_observed_at END,
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $1 AND p.images IS NOT NULL)
         THEN now() ELSE e.images_observed_at END,
+    buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $1 AND p.buckets IS NOT NULL)
+        THEN now() ELSE e.buckets_observed_at END,
     sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = e.revision)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $1
@@ -2118,25 +2164,27 @@ func (q *Queries) WaitDeliveryRoot(ctx context.Context, reason string, iD uuid.U
 const workingDeliveries = `-- name: WorkingDeliveries :many
 SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.state, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
     EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id) AS rendered,
-    (d.terraform IS NOT NULL)::boolean AS runs_terraform, (d.images IS NOT NULL)::boolean AS copies_images, d.roots_planned, e.namespace
+    (d.terraform IS NOT NULL)::boolean AS runs_terraform, (d.images IS NOT NULL)::boolean AS copies_images,
+    (d.buckets IS NOT NULL)::boolean AS publishes_files, d.roots_planned, e.namespace
 FROM deliveries d JOIN environments e ON e.id = d.environment_id
 WHERE d.state = 'rendering' OR (d.state IN ('applying', 'deleting') AND coalesce(d.lease_until, d.queued_at) <= now())
 ORDER BY d.started_at
 `
 
 type WorkingDeliveriesRow struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	RepoID        uuid.UUID
-	Number        int64
-	Kind          string
-	State         string
-	StartedAt     time.Time
-	Rendered      bool
-	RunsTerraform bool
-	CopiesImages  bool
-	RootsPlanned  bool
-	Namespace     string
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	RepoID         uuid.UUID
+	Number         int64
+	Kind           string
+	State          string
+	StartedAt      time.Time
+	Rendered       bool
+	RunsTerraform  bool
+	CopiesImages   bool
+	PublishesFiles bool
+	RootsPlanned   bool
+	Namespace      string
 }
 
 // WorkingDeliveries lists the deliveries the controller follows: those that render, those whose apply a controller
@@ -2163,6 +2211,7 @@ func (q *Queries) WorkingDeliveries(ctx context.Context) ([]WorkingDeliveriesRow
 			&i.Rendered,
 			&i.RunsTerraform,
 			&i.CopiesImages,
+			&i.PublishesFiles,
 			&i.RootsPlanned,
 			&i.Namespace,
 		); err != nil {

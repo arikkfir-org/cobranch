@@ -77,8 +77,8 @@ func (s *Service) bucketPod(ctx context.Context, d Delivery, root Root, delivery
 	return podEnv, masked, "", nil
 }
 
-// BucketDrift lists the objects bucket roots would write, as their pods, which only looked, reported them: each
-// object that is missing, and each that differs. Nothing when every object is as its file is.
+// BucketDrift lists how the objects of bucket roots differ from their files, as their pods reported them: each
+// object a look found missing or changed, and each a look wrote again. Nothing when every object is as its file is.
 func BucketDrift(reports []code.BucketRootReport) []string {
 	var differences []string
 	for _, r := range reports {
@@ -88,6 +88,8 @@ func BucketDrift(reports []code.BucketRootReport) []string {
 				differences = append(differences, "object "+o.Key+" of "+r.Destination+" is missing")
 			case code.ObjectDiffers:
 				differences = append(differences, "object "+o.Key+" of "+r.Destination+" differs")
+			case code.ObjectWritten:
+				differences = append(differences, "object "+o.Key+" of "+r.Destination+" was missing or changed, and is written again")
 			}
 		}
 	}

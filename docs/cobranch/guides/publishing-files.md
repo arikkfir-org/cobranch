@@ -53,6 +53,7 @@ delivery:
 - **The bundle is written before the script that names it,** because its rule comes first. A client that fetches `setup.sh` always finds the bundle it names.
 - **A bundle is never written twice:** it is named by its content, and `overwrite: false` leaves one that is there.
 - **`setup.sh` is written when it changed,** content or `Cache-Control`, and skipped otherwise.
+- **An object someone changed or removed is put back** at the next look, every `bucket.driftInterval` (the installation's drift interval by default), from the files the last delivery published. `overwrite: false` objects that are there are left as they are.
 - **Nothing is deleted.** Old bundles stay; expire them with the bucket's own lifecycle rules.
 - **The root waits for `ci/site`'s run of the delivered commit,** on `main` the merge commit, and fails, saying why, when that run failed or kept nothing.
 
@@ -87,7 +88,7 @@ A stored service account key works too, where federation isn't set up: keep the 
 
 ## Reading what a delivery published
 
-- The delivery's page shows the root with its log, one line per object.
+- The delivery's page shows the root with its log, one line per object. A look that repaired something appears among the environment's deliveries with what had drifted as its reason.
 - `GET /v1/orgs/<org>/repos/<repo>/deliveries/<number>/bucket-roots`, or the MCP tool `list_delivery_bucket_roots`, answers each root's state, its counts and each object with `written`, `unchanged` or `kept`, or for a dry delivery, which writes nothing, `missing` or `differs`.
 
 ## When it fails

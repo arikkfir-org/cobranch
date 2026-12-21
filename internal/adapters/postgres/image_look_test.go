@@ -255,7 +255,7 @@ func TestDeliveryStoreLooksAtDryImages(t *testing.T) {
 	}
 }
 
-// TestLookRoots plans a look's roots, Terraform's and images', each after those of the look it names and no other.
+// TestLookRoots plans a look's roots, Terraform's, images' and buckets', each after those of the look it names and no other.
 func TestLookRoots(t *testing.T) {
 	terraform := &deliverer.Terraform{Roots: []delivery.TerraformRoot{{Name: "network"}, {Name: "dns", DependsOn: []string{"network", "app"}}}}
 	images := &deliverer.Images{Roots: []delivery.ImageRoot{{Name: "worker", DependsOn: []string{"api", "app"}}, {Name: "api", DependsOn: []string{"network"}}}}
@@ -263,6 +263,7 @@ func TestLookRoots(t *testing.T) {
 		name      string
 		terraform *deliverer.Terraform
 		images    *deliverer.Images
+		buckets   *deliverer.Buckets
 		want      []string
 	}{
 		{name: "neither"},
@@ -270,14 +271,20 @@ func TestLookRoots(t *testing.T) {
 		{name: "image roots alone, in the order they depend", images: images, want: []string{"image api", "image worker after api"}},
 		{name: "both, an image root after a Terraform root", terraform: terraform, images: images,
 			want: []string{"terraform network", "terraform dns after network", "image api after network", "image worker after api"}},
+		{name: "a bucket root after an image root", images: images,
+			buckets: &deliverer.Buckets{Roots: []delivery.BucketRoot{{Name: "site", DependsOn: []string{"api", "app"}}}},
+			want:    []string{"image api", "bucket site after api", "image worker after api"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got []string
-			for _, r := range lookRoots(tt.terraform, tt.images) {
+			for _, r := range lookRoots(tt.terraform, tt.images, tt.buckets) {
 				described := "image " + r.name
-				if r.terraform {
+				switch {
+				case r.terraform:
 					described = "terraform " + r.name
+				case r.bucket:
+					described = "bucket " + r.name
 				}
 				if len(r.dependsOn) > 0 {
 					described += " after " + strings.Join(r.dependsOn, ", ")

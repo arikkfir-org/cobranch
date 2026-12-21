@@ -55,7 +55,8 @@ UPDATE environments SET dry_run = @dry_run WHERE id = @id AND dry_run <> @dry_ru
 SELECT name FROM delivery_terraform_roots WHERE delivery_id = @delivery_id AND state = 'planned' ORDER BY name;
 
 -- SetEnvironmentDryObserved records what a look at an environment in dry mode found: whether its Terraform roots'
--- plans hold changes (a look at them), whether a tag it published lacks its image (a look at those), or whether its
+-- plans hold changes (a look at them), whether a tag it published lacks its image (a look at those), whether an
+-- object it published is missing or changed (a look at those), or whether its
 -- cluster differs from its render (a comparison); a side it doesn't name keeps what was last found of it. The
 -- environment is in sync when no side drifted, its revision is still its branch's head and no delivery of it works or
 -- waits. Drift found while no side had drifted makes a delivery of its branch's head due, which lists what differs
@@ -65,16 +66,18 @@ UPDATE environments e SET
     terraform_drifted = coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted),
     kubernetes_drifted = coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted),
     images_drifted = coalesce(sqlc.narg(images_drifted)::boolean, e.images_drifted),
+    buckets_drifted = coalesce(sqlc.narg(buckets_drifted)::boolean, e.buckets_drifted),
     terraform_observed_at = CASE WHEN sqlc.narg(terraform_drifted)::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
     images_observed_at = CASE WHEN sqlc.narg(images_drifted)::boolean IS NULL THEN e.images_observed_at ELSE now() END,
+    buckets_observed_at = CASE WHEN sqlc.narg(buckets_drifted)::boolean IS NULL THEN e.buckets_observed_at ELSE now() END,
     retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted OR e.buckets_drifted)
             AND (coalesce(sqlc.narg(terraform_drifted)::boolean, false) OR coalesce(sqlc.narg(kubernetes_drifted)::boolean, false)
-                OR coalesce(sqlc.narg(images_drifted)::boolean, false))
+                OR coalesce(sqlc.narg(images_drifted)::boolean, false) OR coalesce(sqlc.narg(buckets_drifted)::boolean, false))
         THEN now() ELSE e.retry_at END,
     sync_status = CASE WHEN NOT coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted)
             AND NOT coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted)
             AND NOT coalesce(sqlc.narg(images_drifted)::boolean, e.images_drifted)
-            AND NOT e.buckets_drifted
+            AND NOT coalesce(sqlc.narg(buckets_drifted)::boolean, e.buckets_drifted)
             AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
                 AND b.head = e.revision)
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
@@ -335,7 +338,8 @@ WHERE r.manifests IS NOT NULL AND d.id = r.delivery_id AND d.state NOT IN ('queu
 -- name: WorkingDeliveries :many
 SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.state, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
     EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id) AS rendered,
-    (d.terraform IS NOT NULL)::boolean AS runs_terraform, (d.images IS NOT NULL)::boolean AS copies_images, d.roots_planned, e.namespace
+    (d.terraform IS NOT NULL)::boolean AS runs_terraform, (d.images IS NOT NULL)::boolean AS copies_images,
+    (d.buckets IS NOT NULL)::boolean AS publishes_files, d.roots_planned, e.namespace
 FROM deliveries d JOIN environments e ON e.id = d.environment_id
 WHERE d.state = 'rendering' OR (d.state IN ('applying', 'deleting') AND coalesce(d.lease_until, d.queued_at) <= now())
 ORDER BY d.started_at;
@@ -435,7 +439,8 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
 -- A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
 -- (terraform_drifted, kubernetes_drifted, images_drifted, buckets_drifted) leaves the environment Out of sync when any differs. A
--- delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at.
+-- delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at,
+-- and its bucket roots likewise.
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
     failure_count = 0, failure_reason = '', retry_at = NULL, dry_run = @dry_run::boolean,
@@ -446,6 +451,10 @@ UPDATE environments e SET revision = @revision::text, synced_at = now(), health 
         THEN (SELECT p.id FROM deliveries p WHERE p.id = @delivery_id AND p.images IS NOT NULL) ELSE e.images_delivery_id END,
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.images IS NOT NULL)
         THEN now() ELSE e.images_observed_at END,
+    buckets_delivery_id = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver')
+        THEN (SELECT p.id FROM deliveries p WHERE p.id = @delivery_id AND p.buckets IS NOT NULL) ELSE e.buckets_delivery_id END,
+    buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.buckets IS NOT NULL)
+        THEN now() ELSE e.buckets_observed_at END,
     terraform_drifted = @terraform_drifted::boolean, kubernetes_drifted = @kubernetes_drifted::boolean,
     images_drifted = @images_drifted::boolean, buckets_drifted = @buckets_drifted::boolean,
     sync_status = CASE WHEN NOT (@terraform_drifted::boolean OR @kubernetes_drifted::boolean OR @images_drifted::boolean
@@ -468,7 +477,9 @@ UPDATE environments e SET sync_status = 'out_of_sync', retry_at = now(),
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.images IS NOT NULL)
-        THEN now() ELSE e.images_observed_at END
+        THEN now() ELSE e.images_observed_at END,
+    buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.buckets IS NOT NULL)
+        THEN now() ELSE e.buckets_observed_at END
 WHERE e.id = @id;
 
 -- SetEnvironmentLooked records a look at an environment that left it as its commit says: every Terraform root it
@@ -481,6 +492,8 @@ UPDATE environments e SET failure_count = 0, failure_reason = '', retry_at = NUL
         THEN now() ELSE e.terraform_observed_at END,
     images_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.images IS NOT NULL)
         THEN now() ELSE e.images_observed_at END,
+    buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.buckets IS NOT NULL)
+        THEN now() ELSE e.buckets_observed_at END,
     sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = e.revision)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
@@ -548,7 +561,8 @@ ORDER BY e.id;
 -- deliveries is working or waits: those of repositories or organizations being deleted that had no teardown since,
 -- which tears them down at once; those whose failed delivery is due its next try, unless paused; those in sync, or in drift in dry mode,
 -- whose Terraform roots were last planned their Terraform drift interval ago or longer, or whose published images
--- were last looked at their images' drift interval ago or longer, unless paused; and the others
+-- were last looked at their images' drift interval ago or longer, or whose published files were their buckets'
+-- drift interval ago or longer, unless paused; and the others
 -- last looked at their drift interval ago or longer. Each interval is the installation's (@interval_seconds) where
 -- their target sets none. One that waits for its next try is not looked at before it: a comparison would queue a resync
 -- of its last render in the try's place.
@@ -569,6 +583,10 @@ WHERE e.deleted_at IS NULL
           AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
           AND coalesce(e.images_observed_at, e.created_at)
             <= now() - make_interval(secs => coalesce(e.images_drift_interval_seconds, @interval_seconds::double precision)))
+        OR (NOT e.paused AND e.buckets_delivery_id IS NOT NULL
+          AND (e.sync_status = 'synced' OR (e.dry_run AND e.sync_status = 'out_of_sync' AND e.retry_at IS NULL))
+          AND coalesce(e.buckets_observed_at, e.created_at)
+            <= now() - make_interval(secs => coalesce(e.buckets_drift_interval_seconds, @interval_seconds::double precision)))
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
           <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, @interval_seconds::double precision)))
       END
@@ -619,9 +637,11 @@ SELECT images FROM deliveries WHERE id = @images_delivery_id AND images IS NOT N
 -- name: RecordedImageDigests :many
 SELECT name, source_digest FROM delivery_image_roots WHERE delivery_id = @delivery_id AND source_digest <> '' ORDER BY position;
 
--- DeliveryLook says what a delivery looks at: whether its pods plan Terraform roots, and whether they copy images.
+-- DeliveryLook says what a delivery looks at: whether its pods plan Terraform roots, whether they copy images, and
+-- whether they publish files.
 -- name: DeliveryLook :one
-SELECT (terraform IS NOT NULL)::boolean AS runs_terraform, (images IS NOT NULL)::boolean AS copies_images FROM deliveries WHERE id = $1;
+SELECT (terraform IS NOT NULL)::boolean AS runs_terraform, (images IS NOT NULL)::boolean AS copies_images,
+    (buckets IS NOT NULL)::boolean AS publishes_files FROM deliveries WHERE id = $1;
 
 -- SetDeliveryReason says why an ended look ended as it did: the drift it found, and repaired.
 -- name: SetDeliveryReason :exec
@@ -631,3 +651,13 @@ UPDATE deliveries SET reason = @reason WHERE id = @id;
 -- published them is gone, or recorded no digest.
 -- name: ForgetEnvironmentImages :exec
 UPDATE environments SET images_delivery_id = NULL WHERE id = @id;
+
+-- EnvironmentBuckets reads the bucket roots an environment holds, as the delivery of a commit that last published
+-- them planned them, each with the run it took its artifact from; no row when that delivery is gone.
+-- name: EnvironmentBuckets :one
+SELECT buckets FROM deliveries WHERE id = @buckets_delivery_id AND buckets IS NOT NULL;
+
+-- ForgetEnvironmentBuckets records that an environment holds no bucket roots a look can read: the delivery that
+-- published them is gone, or took no artifact.
+-- name: ForgetEnvironmentBuckets :exec
+UPDATE environments SET buckets_delivery_id = NULL WHERE id = @id;

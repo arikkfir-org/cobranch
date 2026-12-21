@@ -423,12 +423,14 @@ func imagesOf(encoded []byte) (*deliverer.Images, error) {
 	return &images, nil
 }
 
-// looks reports whether the resync claimed as row is a look, at Terraform roots or at published images, where any
-// other applies a render again.
-func looks(row queries.ClaimDeliveryRow) bool { return row.Terraform != nil || row.Images != nil }
+// looks reports whether the resync claimed as row is a look, at Terraform roots or at published images or files,
+// where any other applies a render again.
+func looks(row queries.ClaimDeliveryRow) bool {
+	return row.Terraform != nil || row.Images != nil || row.Buckets != nil
+}
 
-// planLook reads what the look d, claimed as row, looks at, its Terraform roots and its image roots, into d, and
-// plans its roots.
+// planLook reads what the look d, claimed as row, looks at, its Terraform roots, its image roots and its bucket
+// roots, into d, and plans its roots.
 func planLook(row queries.ClaimDeliveryRow, d *deliverer.Delivery) ([]plannedRoot, error) {
 	var err error
 	if d.Terraform, err = terraformOf(row.Terraform); err != nil {
@@ -437,12 +439,15 @@ func planLook(row queries.ClaimDeliveryRow, d *deliverer.Delivery) ([]plannedRoo
 	if d.Images, err = imagesOf(row.Images); err != nil {
 		return nil, fmt.Errorf("reading delivery %s's image roots: %w", row.ID, err)
 	}
-	return lookRoots(d.Terraform, d.Images), nil
+	if d.Buckets, err = bucketsOf(row.Buckets); err != nil {
+		return nil, fmt.Errorf("reading delivery %s's bucket roots: %w", row.ID, err)
+	}
+	return lookRoots(d.Terraform, d.Images, d.Buckets), nil
 }
 
-// lookRoots plans the roots of a look at t's Terraform roots and at images' image roots, either nil for a look
-// without them: each depends on those of the look's roots it names, and on no other root, which a look doesn't run.
-func lookRoots(t *deliverer.Terraform, images *deliverer.Images) []plannedRoot {
+// lookRoots plans the roots of a look at t's Terraform roots, at images' image roots and at buckets' bucket roots,
+// any nil for a look without them: each depends on those of the look's roots it names, and on no other root, which a look doesn't run.
+func lookRoots(t *deliverer.Terraform, images *deliverer.Images, buckets *deliverer.Buckets) []plannedRoot {
 	var roots []plannedRoot
 	if t != nil {
 		for _, r := range t.Roots {
@@ -454,6 +459,11 @@ func lookRoots(t *deliverer.Terraform, images *deliverer.Images) []plannedRoot {
 			roots = append(roots, plannedRoot{name: r.Name, image: true, dependsOn: slices.Clone(r.DependsOn)})
 		}
 	}
+	if buckets != nil {
+		for _, r := range buckets.Roots {
+			roots = append(roots, plannedRoot{name: r.Name, bucket: true, dependsOn: slices.Clone(r.DependsOn)})
+		}
+	}
 	names := make([]string, 0, len(roots))
 	for _, r := range roots {
 		names = append(names, r.name)
@@ -462,6 +472,32 @@ func lookRoots(t *deliverer.Terraform, images *deliverer.Images) []plannedRoot {
 		roots[i].dependsOn = slices.DeleteFunc(roots[i].dependsOn, func(name string) bool { return !slices.Contains(names, name) })
 	}
 	return inDependencyOrder(roots)
+}
+
+// lookBuckets is what a look at environment env's published files publishes again, encoded as a delivery keeps it:
+// the bucket roots the delivery of a commit that last published them planned, each with the run that delivery took
+// its artifact from. Nil when the environment holds none, or that delivery took no artifact.
+func lookBuckets(ctx context.Context, q *queries.Queries, env queries.Environment) ([]byte, error) {
+	if env.BucketsDeliveryID == nil {
+		return nil, nil
+	}
+	encoded, err := q.EnvironmentBuckets(ctx, *env.BucketsDeliveryID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading environment %s's bucket roots: %w", env.ID, err)
+	}
+	buckets, err := bucketsOf(encoded)
+	if err != nil {
+		return nil, fmt.Errorf("reading environment %s's bucket roots: %w", env.ID, err)
+	}
+	buckets.Roots = slices.DeleteFunc(buckets.Roots, func(r delivery.BucketRoot) bool { return r.Artifact == nil || r.Artifact.RunNumber == 0 })
+	if len(buckets.Roots) == 0 {
+		return nil, nil
+	}
+	out, err := json.Marshal(buckets)
+	return out, wrapIf(err, "encoding environment "+env.ID.String()+"'s bucket roots")
 }
 
 // lookImages is what a look at environment env's published images copies, encoded as a delivery keeps it: the image

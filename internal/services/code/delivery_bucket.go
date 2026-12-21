@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v3"
@@ -35,11 +36,13 @@ type ObjectRule struct {
 }
 
 // BucketOptions are where an environment publishes its bucket roots: URL, the bucket's, as Go Cloud names one, and
-// the Credentials that sign in to it. They count at the default branch's tip only, as the target that holds them
+// the Credentials that sign in to it, and DriftInterval, how often the objects its environments published are
+// looked at again; zero leaves it to the installation. They count at the default branch's tip only, as the target that holds them
 // does, so a branch can neither publish to another environment's bucket nor send its credentials elsewhere.
 type BucketOptions struct {
-	URL         string             `json:"url"`
-	Credentials *BucketCredentials `json:"credentials,omitempty"`
+	URL           string             `json:"url"`
+	Credentials   *BucketCredentials `json:"credentials,omitempty"`
+	DriftInterval time.Duration      `json:"driftInterval,omitempty"`
 }
 
 // BucketCredentials sign in to a bucket: KeySecretID, the secret that holds a service account's key, which the
@@ -56,11 +59,17 @@ const MaxObjectRules = 50
 // bucketSchemes are the stores a bucket root publishes to, by their URL's scheme.
 var bucketSchemes = []string{"gs"}
 
-// bucketSettings reads the bucket's URL and its credentials node, a bucket key's mapping, sets, over defaults.
+// bucketSettings reads the bucket's URL, its credentials and the drift interval node, a bucket key's mapping, sets, over defaults.
 func bucketSettings(node *yaml.Node, defaults BucketOptions) (BucketOptions, error) {
 	o := defaults
-	if err := onlyKeys(node, "bucket", "url", "credentials"); err != nil {
+	if err := onlyKeys(node, "bucket", "url", "credentials", "driftInterval"); err != nil {
 		return o, err
+	}
+	if n := valueOf(node, "driftInterval"); n != nil && !isNull(n) {
+		var err error
+		if o.DriftInterval, err = driftInterval(n); err != nil {
+			return o, err
+		}
 	}
 	if n := valueOf(node, "url"); n != nil && !isNull(n) {
 		message := "url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"

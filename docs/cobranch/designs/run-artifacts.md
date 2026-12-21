@@ -167,7 +167,7 @@ flowchart LR
 ```
 
 - **The pod restores it itself.** `cobranch image` downloads and unpacks the archive, with the restore's code, into a volume sized as a taker's, the first time it reads the image: a look at tags that are in place downloads nothing.
-- **The hold.** The expiry query leaves out an artifact that a delivery's plan records (by repository, run number and name) while that delivery hasn't ended, or is the one a living environment's images were last published by. It is computed at each sweep from those rows; the artifact's row carries nothing. An environment that publishes from another delivery, or is torn down, lets go, and the artifact expires `jobs.artifacts.retention` after it was kept, as any other.
+- **The hold.** The expiry query leaves out an artifact that a delivery's plan records (by repository, run number and name) while that delivery hasn't ended, or is the one a living environment's images or files were last published by. It is computed at each sweep from those rows; the artifact's row carries nothing. An environment that publishes from another delivery, or is torn down, lets go, and the artifact expires `jobs.artifacts.retention` after it was kept, as any other.
 
 ## The store and the API
 
@@ -258,7 +258,7 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 - **An archive deleted between the lookup and the download** (expiry in that window): the restore's download fails, and so the run when the artifact is required.
 - **A hostile archive.** An archive is written by a job of the same repository, and still unpacked as untrusted: nothing lands outside `target`.
 - **A volume too small.** An archive of many tiny files can need more than its size, a tenth and 64 MiB: the restore fails with "no space left on device". Sizes aren't measured yet.
-- **Held artifacts.** One a living environment publishes from never expires, whatever the retention: an environment holds one archive per image root that takes an artifact, in the object store, or in the database where the objects are there.
+- **Held artifacts.** One a living environment publishes from never expires, whatever the retention: an environment holds one archive per image root or bucket root that takes an artifact, in the object store, or in the database where the objects are there.
 - **Expiry.** Maintenance deletes only artifacts that were kept, by their rows, the archive first: what a running run registered stays until the controller settles it, however short the retention.
 - **Size.** Registration refuses more than `jobs.artifacts.maxSize`. The streaming route reads no more than the size registered and writes nothing unless the body is exactly that size.
 - **The PostgreSQL store.** An upload is one large object written a chunk at a time in one transaction, and a download reads it a chunk at a time: neither holds the archive in memory, but an upload holds a connection and a transaction for as long as it takes, and the bytes fill the database's volume until they expire.
