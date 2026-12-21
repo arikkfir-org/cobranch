@@ -12,7 +12,7 @@ func quota(q limits.Quota) *Usage {
 
 // organizationUsage is u as the API shows it.
 func organizationUsage(u repos.Usage) *OrganizationUsage {
-	return &OrganizationUsage{Repositories: quota(u.Repositories), GitData: quota(u.GitData),
+	return &OrganizationUsage{Repositories: quota(u.Repositories), GitData: quota(u.GitData), RunArtifacts: quota(u.RunArtifacts),
 		ByRepository: mapAll(u.ByRepository, func(r repos.RepositoryUsage) *RepositoryUsage {
 			return &RepositoryUsage{Repository: repository(r.Repository), GitDataBytes: r.GitData}
 		})}

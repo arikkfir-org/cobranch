@@ -693,9 +693,10 @@ func TestUsage(t *testing.T) {
 		wantErr error
 	}{
 		{name: "an Owner sees every repository's Git data", viewer: func(f *fixture) repos.Viewer { return f.olivia },
-			limits: &orgLimits{Limits: limits.Limits{RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30}},
+			limits: &orgLimits{Limits: limits.Limits{RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 500, RunArtifactsTotal: 9}},
 			want: func(f *fixture) repos.Usage {
 				return repos.Usage{Repositories: limits.Quota{Used: 2, Limit: 100}, GitData: limits.Quota{Used: 3000, Limit: 1 << 30},
+					RunArtifacts: limits.Quota{Used: 70, Limit: 500},
 					ByRepository: []repos.RepositoryUsage{{Repository: f.secret, GitData: 2000}, {Repository: f.website, GitData: 1000}}}
 			}},
 		{name: "a member sees the totals, and only the repositories they read", viewer: func(f *fixture) repos.Viewer { return f.max },
@@ -723,6 +724,9 @@ func TestUsage(t *testing.T) {
 				f.service.WithLimits(*tt.limits)
 			}
 			f.store.GitData[f.website.ID], f.store.GitData[f.secret.ID] = 1000, 2000
+			if tt.limits != nil && tt.limits.RunArtifactsPerOrganization > 0 {
+				f.store.RunArtifacts = map[uuid.UUID]int64{f.acme.ID: 70}
+			}
 			got, err := f.service.Usage(t.Context(), tt.viewer(f), f.acme.ID)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Usage() = %v, want %v", err, tt.wantErr)
@@ -739,7 +743,7 @@ func TestUsage(t *testing.T) {
 
 // sameUsage compares usages by their quotas and their repositories' IDs and Git data.
 func sameUsage(a, b repos.Usage) bool {
-	return a.Repositories == b.Repositories && a.GitData == b.GitData &&
+	return a.Repositories == b.Repositories && a.GitData == b.GitData && a.RunArtifacts == b.RunArtifacts &&
 		slices.EqualFunc(a.ByRepository, b.ByRepository, func(x, y repos.RepositoryUsage) bool {
 			return x.Repository.ID == y.Repository.ID && x.GitData == y.GitData
 		})

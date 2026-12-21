@@ -136,6 +136,7 @@ func TestChangeOrganizationLimits(t *testing.T) {
 		{name: "one set", viewer: ada, ifMatch: same, body: `{"repositories":500}`, wantStatus: 200, want: limits.Overrides{Repositories: of(500)}},
 		{name: "one cleared, the other left", own: admin.OwnLimits{Overrides: limits.Overrides{Repositories: of(500), GitData: of(0)}, Version: 1},
 			viewer: ada, ifMatch: same, body: `{"gitData":null}`, wantStatus: 200, want: limits.Overrides{Repositories: of(500)}},
+		{name: "its run artifacts set", viewer: ada, ifMatch: same, body: `{"runArtifacts":53687091200}`, wantStatus: 200, want: limits.Overrides{RunArtifacts: of(50 << 30)}},
 		{name: "below 0", viewer: ada, ifMatch: same, body: `{"gitData":-1}`, wantStatus: 400, wantCode: "limit.invalid"},
 		{name: "not a number", viewer: ada, ifMatch: same, body: `{"gitData":"1Gi"}`, wantStatus: 400, wantCode: "request.invalid"},
 		{name: "no If-Match", viewer: ada, body: `{"repositories":500}`, wantStatus: 428, wantCode: "precondition.required"},
@@ -174,6 +175,7 @@ func checkChangedLimits(t *testing.T, f *fixture, rec *httptest.ResponseRecorder
 	got, stored := decode[OrganizationLimits](t, rec.Body.Bytes()), f.store.Limits[f.acme.ID]
 	if !sameLimit(got.Repositories, OrganizationLimit{Own: want.Repositories, Installation: 100, Effective: applies(want.Repositories, 100)}) ||
 		!sameLimit(got.GitData, OrganizationLimit{Own: want.GitData, Installation: 1 << 30, Effective: applies(want.GitData, 1<<30)}) ||
+		!sameLimit(got.RunArtifacts, OrganizationLimit{Own: want.RunArtifacts, Effective: applies(want.RunArtifacts, 0)}) ||
 		got.UpdatedBy == nil || *got.UpdatedBy != f.ada.User.ID || stored.Version != version {
 		t.Errorf("limits = %+v, stored %+v; want its own %+v", got, stored, want)
 	}

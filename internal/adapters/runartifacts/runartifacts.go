@@ -189,7 +189,7 @@ func (k Keeper) upload(ctx context.Context, uploadURL, name string, body io.Read
 }
 
 // do sends req and reads its answer into out, when there is one; an answer that isn't a success fails with its status
-// and what the server says.
+// and what the server says: a problem's detail, such as the limit that left the artifact no room.
 func (k Keeper) do(req *http.Request, doing string, out any) error {
 	resp, err := k.Client.Do(req)
 	if err != nil {
@@ -198,6 +198,10 @@ func (k Keeper) do(req *http.Request, doing string, out any) error {
 	defer func() { _ = resp.Body.Close() }() // read to its end or abandoned; nothing to tell
 	if resp.StatusCode >= http.StatusMultipleChoices {
 		said, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10)) // a body that can't be read says nothing more
+		var problem struct{ Detail string }
+		if json.Unmarshal(said, &problem) == nil && problem.Detail != "" {
+			said = []byte(problem.Detail)
+		}
 		return fmt.Errorf("%s: %s: %s", doing, resp.Status, bytes.TrimSpace(said))
 	}
 	if out == nil {

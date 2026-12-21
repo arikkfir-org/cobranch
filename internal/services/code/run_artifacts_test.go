@@ -14,6 +14,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -47,7 +48,7 @@ func (a *archives) Open(_ context.Context, _, _ uuid.UUID, name string) (io.Read
 // another, of two days at most, with a run in state of a script that keeps image, report and old.
 func artifactFixture(signs bool, state jobs.State) (*fixture, *archives, code.Run) {
 	f, store := newFixture(), &archives{signs: signs, written: map[string][]byte{}}
-	f.service.WithRunArtifacts(store, 100, 24*time.Hour, 48*time.Hour)
+	f.service.WithRunArtifacts(store, nil, 100, 24*time.Hour, 48*time.Hour)
 	kept := []jobs.Artifact{{Name: "image"}, {Name: "report", SaveOnFailures: true, Retention: jobs.Duration(36 * time.Hour)},
 		{Name: "old", Retention: jobs.Duration(72 * time.Hour)}}
 	r := f.store.AddRun(f.repo, code.Run{State: state, Definition: jobs.Job{Name: "build", Script: "make", Artifacts: kept}, OrgID: uuid.New(),
@@ -115,6 +116,53 @@ func TestRegisterRunArtifact(t *testing.T) {
 	}
 }
 
+// quotas are every organization's limits, or the failure to read them.
+type quotas struct {
+	limits.Limits
+	err error
+}
+
+func (q quotas) Organization(context.Context, uuid.UUID) (limits.Limits, error) {
+	return q.Limits, q.err
+}
+
+// A run registers within its organization's limit and the installation's: image's 60 bytes are registered already.
+func TestRegisterRunArtifactWithinLimits(t *testing.T) {
+	broken := errors.New("broken")
+	tests := []struct {
+		name     string
+		quotas   quotas
+		wantKind limits.Kind
+		wantErr  error
+	}{
+		{name: "no limits"},
+		{name: "at its organization's", quotas: quotas{Limits: limits.Limits{RunArtifactsPerOrganization: 100, RunArtifactsTotal: 100}}},
+		{name: "over its organization's", quotas: quotas{Limits: limits.Limits{RunArtifactsPerOrganization: 99}}, wantKind: limits.KindRunArtifacts},
+		{name: "over the installation's", quotas: quotas{Limits: limits.Limits{RunArtifactsTotal: 99}}, wantKind: limits.KindRunArtifactsTotal},
+		{name: "limits that can't be read", quotas: quotas{err: broken}, wantErr: broken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, store, r := artifactFixture(false, jobs.StateRunning)
+			f.service.WithRunArtifacts(store, tt.quotas, 100, 24*time.Hour, 0)
+			own := callerContext(t, f, r, "")
+			if _, err := f.service.RegisterRunArtifact(own, f.repo, r.Number, "image", 60); tt.wantErr == nil && err != nil {
+				t.Fatal(err)
+			}
+			_, err := f.service.RegisterRunArtifact(own, f.repo, r.Number, "report", 40)
+			var exceeded *limits.ExceededError
+			switch errors.As(err, &exceeded); {
+			case tt.wantKind != "" && (exceeded == nil || *exceeded != (limits.ExceededError{Kind: tt.wantKind, Limit: 99, Used: 60, Adding: 40})),
+				tt.wantKind == "" && !errors.Is(err, tt.wantErr):
+				t.Fatalf("RegisterRunArtifact() error = %v, want %v or a refusal by %q", err, tt.wantErr, tt.wantKind)
+			}
+			if registered := len(f.store.Artifacts[r.ID]); (registered == 2) != (err == nil) {
+				t.Errorf("%d artifacts registered after error %v", registered, err)
+			}
+		})
+	}
+}
+
 func TestWriteRunArtifact(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -164,7 +212,7 @@ func TestRunArtifactsExpire(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, store, r := artifactFixture(false, jobs.StateSucceeded)
-			f.service.WithRunArtifacts(store, 100, tt.retention, 0)
+			f.service.WithRunArtifacts(store, nil, 100, tt.retention, 0)
 			tt.artifact.CreatedAt = at
 			f.store.Artifacts = map[uuid.UUID][]code.RunArtifact{r.ID: {tt.artifact}}
 			f.store.Kept = map[uuid.UUID][]string{r.ID: {"image"}}

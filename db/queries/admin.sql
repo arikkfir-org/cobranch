@@ -2,13 +2,14 @@
 -- ID, matching a pattern (ILIKE, its wildcards escaped by the caller).
 
 -- AdminOrganizations lists the live organizations whose slug or name matches the pattern, with their member counts, what
--- they take of what their limits cap (their repositories but those being deleted), their own limits, and whether each is public: Anonymous holds a role there.
+-- they take of what their limits cap (their repositories but those being deleted, their runs' artifacts), their own limits, and whether each is public: Anonymous holds a role there.
 -- name: AdminOrganizations :many
 SELECT sqlc.embed(o), (SELECT count(*) FROM memberships m WHERE m.org_id = o.id) AS members,
     (SELECT count(*) FROM repositories r WHERE r.org_id = o.id AND r.deleting_at IS NULL) AS repositories,
     (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = o.id AND p.state = 'active'
         AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data,
-    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data,
+    (SELECT coalesce(sum(a.size_bytes), 0) FROM run_artifacts a JOIN job_runs j ON j.id = a.run_id WHERE j.org_id = o.id)::bigint AS run_artifacts,
+    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data, l.max_run_artifacts_bytes AS own_run_artifacts,
     EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o
 LEFT JOIN organization_limits l ON l.org_id = o.id

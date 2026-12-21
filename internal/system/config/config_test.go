@@ -207,8 +207,9 @@ func TestLoadServerLimits(t *testing.T) {
 	}{
 		{name: "none", env: map[string]string{}},
 		{name: "every limit", env: map[string]string{"COBRANCH_LIMITS_ORGANIZATIONS_PER_USER": "3", "COBRANCH_LIMITS_REPOSITORIES_PER_ORGANIZATION": "0",
-			"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "5Gi"},
-			want: Limits{OrganizationsPerUser: ptr[int64](3), RepositoriesPerOrganization: ptr[int64](0), GitDataPerOrganization: Quota{Bytes: ptr[int64](5 << 30)}}},
+			"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "5Gi", "COBRANCH_LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION": "20Gi", "COBRANCH_LIMITS_RUN_ARTIFACTS_TOTAL": "0"},
+			want: Limits{OrganizationsPerUser: ptr[int64](3), RepositoriesPerOrganization: ptr[int64](0), GitDataPerOrganization: Quota{Bytes: ptr[int64](5 << 30)},
+				RunArtifactsPerOrganization: Quota{Bytes: ptr[int64](20 << 30)}, RunArtifactsTotal: Quota{Bytes: ptr[int64](0)}}},
 		{name: "no Git data limit", env: map[string]string{"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "0"},
 			want: Limits{GitDataPerOrganization: Quota{Bytes: ptr[int64](0)}}},
 		{name: "a limit below 0", env: map[string]string{"COBRANCH_LIMITS_ORGANIZATIONS_PER_USER": "-1"}, wantErr: true},

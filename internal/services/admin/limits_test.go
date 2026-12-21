@@ -70,6 +70,10 @@ func TestChangeSettingsLimits(t *testing.T) {
 		{name: "one the values leave beside one they lock", values: limits.Settings{OrganizationsPerUser: of(2)},
 			change: admin.SettingsChange{GitDataPerOrganization: of(10 << 30)},
 			want:   limits.Limits{OrganizationsPerUser: 2, RepositoriesPerOrganization: 100, GitDataPerOrganization: 10 << 30}},
+		{name: "run artifacts, an organization's and the installation's", change: admin.SettingsChange{RunArtifactsPerOrganization: of(20 << 30), RunArtifactsTotal: of(200 << 30)},
+			want: limits.Limits{OrganizationsPerUser: 5, RepositoriesPerOrganization: 100, GitDataPerOrganization: 1 << 30, RunArtifactsPerOrganization: 20 << 30, RunArtifactsTotal: 200 << 30}},
+		{name: "the installation's run artifacts, which the values lock", values: limits.Settings{RunArtifactsTotal: of(1 << 40)},
+			change: admin.SettingsChange{RunArtifactsTotal: of(0)}, wantErr: admin.ErrLocked},
 		{name: "one the values lock", values: limits.Settings{GitDataPerOrganization: of(1 << 20)},
 			change: admin.SettingsChange{GitDataPerOrganization: of(10 << 30)}, wantErr: admin.ErrLocked},
 		{name: "below 0", change: admin.SettingsChange{RepositoriesPerOrganization: of(-1)}, wantCode: "limit.invalid"},
@@ -151,6 +155,9 @@ func TestChangeOrganizationLimits(t *testing.T) {
 			change: admin.OwnLimitsChange{GitData: cleared}, want: limits.Overrides{Repositories: of(500)}},
 		{name: "none", own: admin.OwnLimits{Overrides: limits.Overrides{GitData: of(1 << 20)}, Version: 1},
 			change: admin.OwnLimitsChange{GitData: set(0)}, want: limits.Overrides{GitData: of(0)}},
+		{name: "its own run artifacts", own: admin.OwnLimits{Overrides: limits.Overrides{Repositories: of(500)}, Version: 1},
+			change: admin.OwnLimitsChange{RunArtifacts: set(50 << 30)}, want: limits.Overrides{Repositories: of(500), RunArtifacts: of(50 << 30)}},
+		{name: "run artifacts below 0", change: admin.OwnLimitsChange{RunArtifacts: set(-1)}, wantCode: "limit.invalid"},
 		{name: "below 0", change: admin.OwnLimitsChange{GitData: set(-1)}, wantCode: "limit.invalid"},
 		{name: "changed meanwhile", stale: true, change: admin.OwnLimitsChange{Repositories: set(500)}, wantErr: admin.ErrStale},
 		{name: "not without installation.manage", viewer: func(f *fixture) auth.User { return f.uma }, change: admin.OwnLimitsChange{Repositories: set(500)},
@@ -194,7 +201,7 @@ func viewerOr(f *fixture, viewer func(*fixture) auth.User) auth.User {
 func checkOwn(t *testing.T, got admin.OrganizationLimits, want limits.Overrides, version int64, who uuid.UUID) {
 	t.Helper()
 	same := func(a, b *int64) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
-	if !same(got.Own.Repositories, want.Repositories) || !same(got.Own.GitData, want.GitData) || got.Own.Version != version ||
+	if !same(got.Own.Repositories, want.Repositories) || !same(got.Own.GitData, want.GitData) || !same(got.Own.RunArtifacts, want.RunArtifacts) || got.Own.Version != version ||
 		got.Own.UpdatedBy != who || !got.Own.UpdatedAt.Equal(now) {
 		t.Errorf("ChangeOrganizationLimits() = %+v, want its own %+v at version %d by %s", got.Own, want, version, who)
 	}

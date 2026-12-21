@@ -11,6 +11,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
@@ -288,10 +289,24 @@ func (s *Store) RunIDTokenAudiences(_ context.Context, _, runID uuid.UUID) ([]st
 	return audiences, nil
 }
 
-// RegisterRunArtifact records an artifact, or again while it isn't kept, as code.Store does.
-func (s *Store) RegisterRunArtifact(_ context.Context, runID uuid.UUID, a code.RunArtifact) error {
+// RegisterRunArtifact records an artifact, or again while it isn't kept, as code.Store does: its runs are one
+// organization's, so l's two limits weigh the same archives.
+func (s *Store) RegisterRunArtifact(_ context.Context, _, runID uuid.UUID, a code.RunArtifact, l limits.Limits) error {
 	if slices.Contains(s.Kept[runID], a.Name) {
 		return code.ErrArtifactKept
+	}
+	var usedBytes int64
+	for id, artifacts := range s.Artifacts {
+		for _, o := range artifacts {
+			if id != runID || o.Name != a.Name {
+				usedBytes += o.Size
+			}
+		}
+	}
+	for kind, limit := range map[limits.Kind]int64{limits.KindRunArtifacts: l.RunArtifactsPerOrganization, limits.KindRunArtifactsTotal: l.RunArtifactsTotal} {
+		if limits.Exceeds(limit, usedBytes, a.Size) {
+			return &limits.ExceededError{Kind: kind, Limit: limit, Used: usedBytes, Adding: a.Size}
+		}
 	}
 	if s.Artifacts == nil {
 		s.Artifacts = map[uuid.UUID][]code.RunArtifact{}

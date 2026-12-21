@@ -12,22 +12,56 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/runner"
 )
 
-// RegisterRunArtifact records an artifact its run is about to upload: code.ErrArtifactKept once it is kept
-// (code.Store).
-func (s *CodeStore) RegisterRunArtifact(ctx context.Context, runID uuid.UUID, a code.RunArtifact) error {
+// RegisterRunArtifact records an artifact its run, of organization orgID, is about to upload: code.ErrArtifactKept
+// once it is kept, and a *limits.ExceededError when l's limits of run artifacts leave it no room (code.Store).
+func (s *CodeStore) RegisterRunArtifact(ctx context.Context, orgID, runID uuid.UUID, a code.RunArtifact, l limits.Limits) error {
 	params := queries.RegisterRunArtifactParams{RunID: runID, Name: a.Name, SizeBytes: a.Size, SaveOnFailures: a.SaveOnFailures}
 	if a.Retention > 0 {
 		params.RetentionSeconds = new(int32(a.Retention / time.Second))
 	}
-	n, err := s.db.Of(JobRuns, runID).RegisterRunArtifact(ctx, params)
-	if err != nil {
-		return fmt.Errorf("registering run %s's artifact %s: %w", runID, a.Name, err)
+	scope := s.db.Of(JobRuns, runID)
+	if l.RunArtifactsTotal > 0 {
+		scope = s.db.Everywhere(artifactsTotal)
 	}
-	if n == 0 {
-		return code.ErrArtifactKept
+	what := fmt.Sprintf("registering run %s's artifact %s", runID, a.Name)
+	return scope.Transact(ctx, what, uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		// The organization's lock first, then the installation's: one order, so no two registrations deadlock.
+		if err := errors.Join(weighArtifact(ctx, q, limits.KindRunArtifacts, &orgID, l.RunArtifactsPerOrganization, params),
+			weighArtifact(ctx, q, limits.KindRunArtifactsTotal, nil, l.RunArtifactsTotal, params)); err != nil {
+			return err
+		}
+		n, err := q.RegisterRunArtifact(ctx, params)
+		if err == nil && n == 0 {
+			err = code.ErrArtifactKept
+		}
+		return err
+	})
+}
+
+// weighArtifact refuses, with a *limits.ExceededError, an archive that would bring those registered over limit, the
+// organization's or with no organization everyone's; 0 caps nothing. It sums them under the limit's lock, which every
+// registration there takes, so two can't both fit on one sum.
+func weighArtifact(ctx context.Context, q *queries.Queries, kind limits.Kind, orgID *uuid.UUID, limit int64, a queries.RegisterRunArtifactParams) error {
+	if limit == 0 {
+		return nil
+	}
+	var subject uuid.UUID
+	if orgID != nil {
+		subject = *orgID
+	}
+	if err := lockLimit(ctx, q, kind, subject); err != nil {
+		return err
+	}
+	usedBytes, err := q.RunArtifactsBytes(ctx, orgID, a.RunID, a.Name)
+	if err != nil {
+		return fmt.Errorf("summing the run artifacts: %w", err)
+	}
+	if limits.Exceeds(limit, usedBytes, a.SizeBytes) {
+		return &limits.ExceededError{Kind: kind, Limit: limit, Used: usedBytes, Adding: a.SizeBytes}
 	}
 	return nil
 }

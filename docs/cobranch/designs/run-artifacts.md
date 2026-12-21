@@ -1,6 +1,6 @@
 # Cobranch run artifacts
 
-**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (built), a job that takes (built) · [ENG-500](https://linear.app/arikkfir/issue/ENG-500): a delivery takes ([400](https://github.com/arikkfir-org/cobranch/pull/400), built) · [ENG-514](https://linear.app/arikkfir/issue/ENG-514): a job names an artifact's retention ([408](https://github.com/arikkfir-org/cobranch/pull/408))
+**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (built), a job that takes (built) · [ENG-500](https://linear.app/arikkfir/issue/ENG-500): a delivery takes ([400](https://github.com/arikkfir-org/cobranch/pull/400), built) · [ENG-514](https://linear.app/arikkfir/issue/ENG-514): a job names an artifact's retention ([408](https://github.com/arikkfir-org/cobranch/pull/408)) · [ENG-506](https://linear.app/arikkfir/issue/ENG-506): [limits](#limits) on what an organization and the installation keep
 
 A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and another job of the same commit takes it by name: its run waits for the run that keeps it. A run artifact carries files from one job to the next: it is kept for a day, or for the [retention its job names](#retention), and a job copies what must last to lasting storage. A delivery's [image root](image-delivery.md#an-image-a-job-kept) takes one too, and holds it for as long as an environment publishes from it.
 
@@ -85,6 +85,45 @@ flowchart LR
 - **The installation's stays the installation's.** An artifact whose job names none records none, and expires by `jobs.artifacts.retention` as it stands at each sweep, so a changed setting reaches the artifacts already kept. With `0s` those are kept for ever, and only the artifacts that name a retention expire.
 - **A delivery's hold comes on top.** An artifact [a delivery uses](#taking-a-delivery) is kept while it does, whatever its retention, and expires by it once the environment lets go.
 - **Shown.** REST's and GraphQL's artifact answers `expiresAt`, absent or null while a delivery holds it and where nothing expires it, and `held`. The MCP tools answer the same, and the run's Artifacts card says "expires in 23 h" or "kept while delivered" on each row.
+
+## Limits
+
+Two optional limits bound the bytes of run artifacts, both among the installation's [quotas](quotas.md): what one organization keeps, and what all of them keep together. Neither is set by default, so an upgrade caps nothing.
+
+```mermaid
+sequenceDiagram
+  participant R as Run (its own token)
+  participant A as REST server
+  participant D as PostgreSQL
+  R->>A: POST …/runs/7/artifacts {name, sizeBytes}
+  A->>D: the limits that apply to the organization
+  A->>D: begin
+  A->>D: lock the organization's limit, then the installation's
+  A->>D: sum run_artifacts, but this run's artifact of that name
+  alt the sum and sizeBytes fit both limits
+    A->>D: insert or replace the row, commit
+    A-->>R: 201 {uploadURL}
+  else over one
+    A->>D: roll back
+    A-->>R: 409 limit.run_artifacts, or limit.run_artifacts_total
+  end
+```
+
+| Limit | Chart value | Back-office | One organization's own | Default |
+| --- | --- | --- | --- | --- |
+| An organization's run artifacts | `limits.runArtifactsPerOrganization`, such as `20Gi` | Settings, "Run artifacts per organization" | Yes: Organizations, Limits, or `PATCH /v1/orgs/{org}/limits` `{"runArtifacts": …}` | None |
+| The installation's run artifacts | `limits.runArtifactsTotal`, such as `200Gi` | Settings, "Run artifacts in all" | No | None |
+
+- **Resolved as every quota is.** An organization's own limit, else the chart's value, which locks the Back-office's setting, else the Back-office's, else none. `0` caps nothing. Each registration reads the limits, so a change applies to the next one.
+- **Checked where the size is declared,** as the run registers the artifact, in the transaction that records it. The transaction takes the organization's lock for the limit, then the installation's, both transaction-scoped advisory locks as the other quotas take, and sums under them, so two registrations at once can't both fit on one sum. It runs in the organization's scope, and in every organization's when the installation has a limit, since that sum spans them.
+- **What counts** is every row of `run_artifacts`: the archives kept, those a delivery holds, and those a running run registered and hasn't settled, each at its registered size. A registration replaces its own row, so the sidecar's real size takes the place of the check's one byte, and a smaller archive registered again is weighed for what it is.
+- **The size is the registered one,** which is the stored one for whatever is kept: the controller deletes an archive that isn't the size its run registered, and its row with it.
+- **Room comes back when a row goes:** when the controller forgets a failed run's artifact, and when maintenance deletes an expired one, each hour. An artifact past its retention counts until that sweep; one a delivery holds counts for as long as it is held.
+- **What exists stays.** A limit lowered below what an organization keeps deletes nothing: it refuses the next registration until enough has expired.
+- **The refusal** is 409 `application/problem+json` with code `limit.run_artifacts` or `limit.run_artifacts_total`, the organization's first when both are crossed, and a detail that says what is kept, what the archive adds and the limit: `This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB. It wasn't kept; artifacts make room as they expire, and an administrator can raise the limit.`
+- **What the job sees.** The sidecar says the detail in its log and, for a `required` artifact, as its termination message, so the run fails with `keeping its artifacts failed: artifact image wasn't kept: registering it: 409 Conflict: This organization keeps …`. The other artifacts of the run are still tried. For `required: false` it is a line in the log.
+- **Before the job runs.** The check's registration of one byte is weighed too, so a run whose organization, or installation, is already at its limit fails in its first half minute, with the same detail as the run's reason: `this run can't keep its artifacts: registering it: 409 Conflict: …`. The check asks with one byte, not with the artifact's `size`: that is its volume's size, the most it could hold, and a run that would have fitted would be refused.
+- **Shown.** `GET /v1/orgs/{org}/usage`, GraphQL's `Organization.usage` and MCP's `get_organization_usage` answer `runArtifacts`, the bytes against the limit that applies, to anyone with `org.read`, and the Console's Settings, Usage shows it as a third meter. The Admin API's organizations each carry `runArtifacts` the same way, `GET /v1/orgs/{org}/limits` the organization's own, the installation's and the one that applies, and `GET /v1/settings` both of the installation's limits. No route answers the bytes all organizations keep together: the refusal says them.
 
 ## Keeping: the pod
 
@@ -220,7 +259,7 @@ sequenceDiagram
 
 | Route under `/v1/orgs/{org}/repos/{repo}/runs/{number}` | What | Who |
 | --- | --- | --- |
-| `POST /artifacts` | Registers an artifact the run's job keeps, with the job's `saveOnFailures` and `retention`, or again with another size; answers `uploadURL` where the store signs | The run's own token, while it runs |
+| `POST /artifacts` | Registers an artifact the run's job keeps, with the job's `saveOnFailures` and `retention`, or again with another size; answers `uploadURL` where the store signs, or 409 when [a limit](#limits) leaves it no room | The run's own token, while it runs |
 | `PUT /artifacts/{name}/content` | Takes the archive where the store signs none | The same |
 | `GET /artifacts` | The artifacts the run kept | `repo.read`, visitors of a public repository included |
 | `GET /artifacts/{name}` | One, with `downloadURL` where the store signs | The same |
@@ -235,6 +274,8 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 | `COBRANCH_JOBS_ARTIFACTS_STORAGE_CLASS` (controller) | `jobs.artifacts.storageClass` | The cluster's default StorageClass |
 | `COBRANCH_JOBS_ARTIFACTS_RETENTION` (maintenance, the REST, GraphQL and Git servers) | `jobs.artifacts.retention` | `24h`; `0s` keeps them |
 | `COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION` (the same) | `jobs.artifacts.maxRetention` | Empty: `jobs.artifacts.retention`. Never shorter than it, and not with `0s` |
+| `COBRANCH_LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION` (the API servers) | `limits.runArtifactsPerOrganization` | Unset: the Back-office's, else none. `0` caps nothing |
+| `COBRANCH_LIMITS_RUN_ARTIFACTS_TOTAL` (the same) | `limits.runArtifactsTotal` | Unset: the Back-office's, else none. `0` caps nothing |
 
 ## Decisions
 
@@ -262,6 +303,12 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 | A taker of a failed keeper fails at once, without a pod | Nothing to run on; the reason names the job and the artifact | Waiting for someone to rerun the keeper: a run queued for ever |
 | An artifact lives for one commit | A taker gets exactly what its commit's keeper built | A cache across commits (`node_modules` of the last build): another feature, with keys, staleness and eviction of its own |
 | An artifact a delivery publishes from is held, by the expiry query | A repair of a tag needs the image for as long as the environment lives; computed, so nothing is left to reset (the owner, 2026-12-21) | Copying the archive aside for the environment: twice the bytes, and a second thing to expire |
+| Limits per organization and for the installation, among the quotas | The organization is who an operator bills, overrides and talks to, and the store is the installation's; the quotas already resolve, lock, override and show a limit ([ENG-506](https://linear.app/arikkfir/issue/ENG-506), the owner, 2026-12-22) | Per repository: one busy repository is its organization's to manage, and a limit per repository bounds nothing while an organization makes more of them |
+| No limit by default | An upgrade changes nothing, and artifacts expire by themselves, unlike Git data | A built-in default such as 10 GiB: runs that kept their artifacts yesterday would fail after the upgrade |
+| Checked at registration, in the row's transaction, under advisory locks | The size is declared there, before a byte is uploaded, and the quotas' locks already serialise such a count | Checking as the run ends: the bytes are stored by then. A counter row per organization: every writer, the controller and maintenance included, would have to keep it right |
+| Every registered row counts, the unsettled too | Parallel runs each reserve their room as they register, so their archives can't together overshoot | Counting only what is kept: ten runs ending together would each fit, and their sum wouldn't |
+| An expired artifact counts until maintenance deletes it | The count is what the store holds, read from the rows alone | Leaving out rows past their retention: the query would need the installation's retention, and the store would hold more than the count says |
+| The check asks with one byte | It refuses a run that could keep nothing, and never one that would have fitted | Asking with `size`, the volume's: a 2 GiB volume holding 10 MiB would be refused |
 | A taker must hold `repo.read` | The route's existing rule; no token reads more than its job declared | A rule letting any run token read its commit's artifacts: a second way in, for one saved line of YAML |
 
 ## Security and failure modes
@@ -287,12 +334,15 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 - **Expiry.** Maintenance deletes only artifacts that were kept, by their rows, the archive first: what a running run registered stays until the controller settles it, however short the retention.
 - **Size.** Registration refuses more than `jobs.artifacts.maxSize`. The streaming route reads no more than the size registered and writes nothing unless the body is exactly that size.
 - **The PostgreSQL store.** An upload is one large object written a chunk at a time in one transaction, and a download reads it a chunk at a time: neither holds the archive in memory, but an upload holds a connection and a transaction for as long as it takes, and the bytes fill the database's volume until they expire.
-- **Space.** Nothing bounds an organization's total yet: [ENG-506](https://linear.app/arikkfir/issue/ENG-506).
+- **Space.** Nothing bounds what is kept until an operator sets [a limit](#limits). With one, a run that registers into a full organization fails, its job's work done: the check catches only an organization already full when the run starts. An upload to a signed URL isn't held to its registered size as it is written, so a run can store more than it registered until its end, when the controller deletes it.
+- **A lock held across registrations.** With the installation's limit set, every registration takes one lock, for the moment its transaction sums and inserts: registrations queue behind each other, never behind an upload.
 - **Deleted repositories.** The rows go with the run. Maintenance deletes the archives of repositories that are gone.
 
 ## Rollout
 
 Migration `00142` adds `run_artifacts`. The chart's new values have defaults, so an upgrade needs nothing. A job keeps artifacts once its `/cobranch.yaml` names them, where the cluster has a StorageClass that provisions on demand. Taking adds no migration and no setting: a file that names `artifactName` was refused before, so no existing file changes its meaning.
+
+Migration `00147` adds `installation_settings.run_artifacts_per_organization` and `run_artifacts_total`, and `organization_limits.max_run_artifacts_bytes`, all empty, and the chart's two values are null: an upgrade caps nothing until an operator sets one, in the values or the Back-office. A sidecar of the version before shows a refusal as the problem's JSON, not its detail.
 
 Migration `00146` adds `run_artifacts.retention_seconds` and function `run_artifact_held`. No file named `retention` before, and `jobs.artifacts.maxRetention` is empty by default, so an upgrade changes nothing: an operator sets it to let jobs keep artifacts for longer than the default. A sidecar of the version before still sends `saveOnFailures`, which the server ignores.
 

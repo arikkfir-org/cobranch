@@ -16,6 +16,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -352,7 +353,7 @@ func TestRunStoreArtifacts(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for _, a := range []code.RunArtifact{{Name: "image", Size: 1}, {Name: "report", Size: 5, SaveOnFailures: true}, {Name: "image", Size: 3}} {
-		if err := f.c.RegisterRunArtifact(ctx, run.ID, a); err != nil {
+		if err := f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, a, limits.Limits{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -365,7 +366,7 @@ func TestRunStoreArtifacts(t *testing.T) {
 	if names(false) != "" || names(true) != "image:3:false" {
 		t.Errorf("after settling, registered %q, kept %q; want image kept and report forgotten", names(false), names(true))
 	}
-	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 9}); !errors.Is(err, code.ErrArtifactKept) {
+	if err := f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "image", Size: 9}, limits.Limits{}); !errors.Is(err, code.ErrArtifactKept) {
 		t.Errorf("RegisterRunArtifact() of one kept = %v, want code.ErrArtifactKept", err)
 	}
 }
@@ -387,7 +388,7 @@ func TestRunStoreKeeper(t *testing.T) {
 	check(t, shaA, run.JobName, "image", queued)
 	check(t, shaB, run.JobName, "image", runner.Keeper{})
 	check(t, shaA, "no-such-job", "image", runner.Keeper{})
-	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 3}); err != nil {
+	if err := f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "image", Size: 3}, limits.Limits{}); err != nil {
 		t.Fatal(err)
 	}
 	// Registered, and not kept yet: none to take.
@@ -412,15 +413,15 @@ func TestRunStoreExpiresArtifacts(t *testing.T) {
 		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
 	run := f.claim(t)
 	// late, which its running run has yet to settle, stays whatever the time.
-	err := errors.Join(f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 3}), f.r.SettleArtifact(ctx, run.ID, "image", true),
-		f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "cache", Size: 3, Retention: 3 * time.Hour}), f.r.SettleArtifact(ctx, run.ID, "cache", true),
-		f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 1, Retention: time.Hour}))
+	err := errors.Join(f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "image", Size: 3}, limits.Limits{}), f.r.SettleArtifact(ctx, run.ID, "image", true),
+		f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "cache", Size: 3, Retention: 3 * time.Hour}, limits.Limits{}), f.r.SettleArtifact(ctx, run.ID, "cache", true),
+		f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "late", Size: 1, Retention: time.Hour}, limits.Limits{}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Registered again as the job's containers end, hours after the check registered it: its retention counts from then.
 	exec(ctx, t, f.pool, "UPDATE run_artifacts SET created_at = now() - interval '5 hours' WHERE run_id = $1 AND name = 'late'", run.ID)
-	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 2, Retention: time.Hour}); err != nil {
+	if err := f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "late", Size: 2, Retention: time.Hour}, limits.Limits{}); err != nil {
 		t.Fatal(err)
 	}
 	if late, err := f.c.RunArtifacts(ctx, run.ID, false); err != nil || len(late) != 1 || time.Since(late[0].CreatedAt) > time.Hour {

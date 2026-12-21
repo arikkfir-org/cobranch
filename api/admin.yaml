@@ -723,7 +723,7 @@ components:
     Organization:
       type: object
       description: An organization as an administrator sees it, never its content.
-      required: [id, slug, name, createdAt, visibility, members, repositories, gitData]
+      required: [id, slug, name, createdAt, visibility, members, repositories, gitData, runArtifacts]
       properties:
         id:
           type: string
@@ -746,6 +746,8 @@ components:
         repositories:
           $ref: "#/components/schemas/Usage"
         gitData:
+          $ref: "#/components/schemas/Usage"
+        runArtifacts:
           $ref: "#/components/schemas/Usage"
     Usage:
       type: object
@@ -819,10 +821,10 @@ components:
       description: >-
         The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else
         its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB
-        of Git data per organization; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub
-        App).
+        of Git data per organization; run artifacts uncapped; mirrors allowed on any host, 5 a repository; public
+        access forbidden; no GitHub App).
       required: [signUp, signUpDomains, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization,
-        mirrors, mirrorHosts, mirrorsPerRepository, publicAccess, locked, updatedAt]
+        runArtifactsPerOrganization, runArtifactsTotal, mirrors, mirrorHosts, mirrorsPerRepository, publicAccess, locked, updatedAt]
       properties:
         signUp:
           $ref: "#/components/schemas/SignUpPolicy"
@@ -846,6 +848,14 @@ components:
           type: integer
           format: int64
           description: The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
+        runArtifactsPerOrganization:
+          type: integer
+          format: int64
+          description: The most bytes of run artifacts an organization without its own limit keeps; 0 caps nothing.
+        runArtifactsTotal:
+          type: integer
+          format: int64
+          description: The most bytes of run artifacts the organizations keep together; 0 caps nothing.
         mirrors:
           $ref: "#/components/schemas/MirrorsPolicy"
         mirrorHosts:
@@ -866,7 +876,8 @@ components:
           description: The settings the chart's values set, which only they change.
           items:
             type: string
-            enum: [signUp, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization]
+            enum: [signUp, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization, runArtifactsPerOrganization,
+              runArtifactsTotal]
         updatedAt:
           type: string
           format: date-time
@@ -900,6 +911,16 @@ components:
           minimum: 0
           description: 0 caps nothing.
         gitDataPerOrganization:
+          type: integer
+          format: int64
+          minimum: 0
+          description: In bytes; 0 caps nothing.
+        runArtifactsPerOrganization:
+          type: integer
+          format: int64
+          minimum: 0
+          description: In bytes; 0 caps nothing.
+        runArtifactsTotal:
           type: integer
           format: int64
           minimum: 0
@@ -978,9 +999,9 @@ components:
     OrganizationLimits:
       type: object
       description: >-
-        An organization's limits: for its repositories and its Git data, its own where an administrator set one, which
+        An organization's limits: for its repositories, its Git data and its run artifacts, its own where an administrator set one, which
         wins over the installation's.
-      required: [orgID, slug, name, repositories, gitData]
+      required: [orgID, slug, name, repositories, gitData, runArtifacts]
       properties:
         orgID:
           type: string
@@ -993,6 +1014,8 @@ components:
           $ref: "#/components/schemas/OrganizationLimit"
         gitData:
           $ref: "#/components/schemas/OrganizationLimit"
+        runArtifacts:
+          $ref: "#/components/schemas/OrganizationLimit"
         updatedAt:
           type: string
           format: date-time
@@ -1003,7 +1026,7 @@ components:
           description: Who last changed them; absent when nobody has, or they're gone.
     OrganizationLimit:
       type: object
-      description: One of an organization's limits, 0 capping nothing; Git data's in bytes.
+      description: One of an organization's limits, 0 capping nothing; Git data's and run artifacts' in bytes.
       required: [installation, effective]
       properties:
         own:
@@ -1032,6 +1055,13 @@ components:
           x-go-type: LimitChange
           x-go-type-skip-optional-pointer: true
         gitData:
+          type: [integer, "null"]
+          format: int64
+          minimum: 0
+          description: In bytes.
+          x-go-type: LimitChange
+          x-go-type-skip-optional-pointer: true
+        runArtifacts:
           type: [integer, "null"]
           format: int64
           minimum: 0

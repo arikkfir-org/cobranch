@@ -94,6 +94,7 @@ const (
 	mirrorStandings  = "the mirror worker's metrics count every organization's mirrors"
 	publicationQueue = "the publication checks' queue holds every organization's checks"
 	maintenance      = "maintenance sweeps every organization"
+	artifactsTotal   = "the installation's limit of run artifacts counts every organization's"
 	sharedUsernames  = "usernames are one namespace across organizations"
 )
 

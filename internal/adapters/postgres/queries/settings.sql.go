@@ -16,13 +16,14 @@ const changeInstallationSettings = `-- name: ChangeInstallationSettings :one
 UPDATE installation_settings
 SET sign_up = $1, sign_up_domains = $2, self_serve = $3,
     organizations_per_user = $4, repositories_per_organization = $5,
-    git_data_per_organization = $6, mirrors = $7, mirror_hosts = $8, public_access = $9,
-    mirrors_per_repository = $10, github_app_id = $11,
-    github_app_slug = $12, github_app_private_key = $13,
-    github_app_client_id = $14, github_app_client_secret = $15,
-    updated_at = $16, updated_by = $17
-WHERE version = $18
-RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access
+    git_data_per_organization = $6,
+    run_artifacts_per_organization = $7, run_artifacts_total = $8, mirrors = $9, mirror_hosts = $10, public_access = $11,
+    mirrors_per_repository = $12, github_app_id = $13,
+    github_app_slug = $14, github_app_private_key = $15,
+    github_app_client_id = $16, github_app_client_secret = $17,
+    updated_at = $18, updated_by = $19
+WHERE version = $20
+RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access, run_artifacts_per_organization, run_artifacts_total
 `
 
 type ChangeInstallationSettingsParams struct {
@@ -32,6 +33,8 @@ type ChangeInstallationSettingsParams struct {
 	OrganizationsPerUser        *int64
 	RepositoriesPerOrganization *int64
 	GitDataPerOrganization      *int64
+	RunArtifactsPerOrganization *int64
+	RunArtifactsTotal           *int64
 	Mirrors                     string
 	MirrorHosts                 []string
 	PublicAccess                string
@@ -56,6 +59,8 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		arg.OrganizationsPerUser,
 		arg.RepositoriesPerOrganization,
 		arg.GitDataPerOrganization,
+		arg.RunArtifactsPerOrganization,
+		arg.RunArtifactsTotal,
 		arg.Mirrors,
 		arg.MirrorHosts,
 		arg.PublicAccess,
@@ -90,13 +95,15 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		&i.GithubAppClientID,
 		&i.GithubAppClientSecret,
 		&i.PublicAccess,
+		&i.RunArtifactsPerOrganization,
+		&i.RunArtifactsTotal,
 	)
 	return i, err
 }
 
 const installationSettings = `-- name: InstallationSettings :one
 
-SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access FROM installation_settings
+SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access, run_artifacts_per_organization, run_artifacts_total FROM installation_settings
 `
 
 // The installation's settings, one row: sign-up reads them, and the Back-office changes them.
@@ -124,6 +131,8 @@ func (q *Queries) InstallationSettings(ctx context.Context) (InstallationSetting
 		&i.GithubAppClientID,
 		&i.GithubAppClientSecret,
 		&i.PublicAccess,
+		&i.RunArtifactsPerOrganization,
+		&i.RunArtifactsTotal,
 	)
 	return i, err
 }

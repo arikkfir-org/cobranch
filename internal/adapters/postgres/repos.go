@@ -195,7 +195,7 @@ func (s *RepoStore) Summaries(ctx context.Context, orgID uuid.UUID, ids []uuid.U
 	return out, nil
 }
 
-// Usage counts the organization's repositories and sums the bytes of their active packs, and lists those of ids that
+// Usage counts the organization's repositories and sums the bytes of their active packs and of its runs' artifacts, and lists those of ids that
 // are its repositories, by slug, each with the bytes of its own.
 func (s *RepoStore) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) (limits.Usage, []repos.RepositoryUsage, error) {
 	usage, err := s.db.In(orgID).OrganizationUsage(ctx, orgID)
@@ -218,7 +218,7 @@ func (s *RepoStore) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID)
 	for _, r := range among {
 		byRepository = append(byRepository, repos.RepositoryUsage{Repository: r, GitData: sizes[r.ID]})
 	}
-	return limits.Usage{Repositories: usage.Repositories, GitData: usage.GitData}, byRepository, nil
+	return limits.Usage{Repositories: usage.Repositories, GitData: usage.GitData, RunArtifacts: usage.RunArtifacts}, byRepository, nil
 }
 
 // Update writes the repository's settings and claims its slug, keeping the old one as a redirect.

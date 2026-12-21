@@ -43,7 +43,8 @@ func (a api) ChangeSettings(ctx context.Context, req ChangeSettingsRequestObject
 	}
 	change := admin.SettingsChange{SignUpDomains: req.Body.SignUpDomains, SelfServe: req.Body.SelfServe,
 		OrganizationsPerUser: req.Body.OrganizationsPerUser, RepositoriesPerOrganization: req.Body.RepositoriesPerOrganization,
-		GitDataPerOrganization: req.Body.GitDataPerOrganization, MirrorHosts: req.Body.MirrorHosts, MirrorsPerRepository: req.Body.MirrorsPerRepository}
+		GitDataPerOrganization: req.Body.GitDataPerOrganization, RunArtifactsPerOrganization: req.Body.RunArtifactsPerOrganization,
+		RunArtifactsTotal: req.Body.RunArtifactsTotal, MirrorHosts: req.Body.MirrorHosts, MirrorsPerRepository: req.Body.MirrorsPerRepository}
 	if req.Body.Mirrors != nil {
 		forbidden := *req.Body.Mirrors == MirrorsForbidden
 		change.MirrorsForbidden = &forbidden
@@ -123,7 +124,8 @@ func matches(header, tag string) bool {
 func settings(s admin.Settings) Settings {
 	out := Settings{SignUp: SignUpPolicy(s.SignUp), SignUpDomains: nonNil(s.SignUpDomains), SelfServe: s.SelfServe,
 		OrganizationsPerUser: s.Limits.OrganizationsPerUser, RepositoriesPerOrganization: s.Limits.RepositoriesPerOrganization,
-		GitDataPerOrganization: s.Limits.GitDataPerOrganization, Locked: make([]SettingsLocked, 0, len(s.Locked)), UpdatedAt: s.UpdatedAt,
+		GitDataPerOrganization: s.Limits.GitDataPerOrganization, RunArtifactsPerOrganization: s.Limits.RunArtifactsPerOrganization,
+		RunArtifactsTotal: s.Limits.RunArtifactsTotal, Locked: make([]SettingsLocked, 0, len(s.Locked)), UpdatedAt: s.UpdatedAt,
 		Mirrors: MirrorsAllowed, MirrorHosts: nonNil(s.Mirrors.Hosts), MirrorsPerRepository: int64(s.Mirrors.MaxPerRepository),
 		PublicAccess: PublicAccessPolicy(s.PublicAccess)}
 	if s.Mirrors.Forbidden {

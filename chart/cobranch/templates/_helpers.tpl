@@ -345,6 +345,14 @@ leave unset are the Back-office's (the built-in defaults until an administrator 
 - name: COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION
   value: {{ .gitDataPerOrganization | toString | quote }}
 {{- end }}
+{{- if not (kindIs "invalid" .runArtifactsPerOrganization) }}
+- name: COBRANCH_LIMITS_RUN_ARTIFACTS_PER_ORGANIZATION
+  value: {{ .runArtifactsPerOrganization | toString | quote }}
+{{- end }}
+{{- if not (kindIs "invalid" .runArtifactsTotal) }}
+- name: COBRANCH_LIMITS_RUN_ARTIFACTS_TOTAL
+  value: {{ .runArtifactsTotal | toString | quote }}
+{{- end }}
 {{- end }}
 {{- end -}}
 
