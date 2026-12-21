@@ -1,9 +1,10 @@
--- RegisterRunArtifact records an artifact a run is about to upload, or again with another size; 0 rows once it is kept.
+-- RegisterRunArtifact records an artifact a run is about to upload, or again with another size, from when its
+-- retention then counts: the check registers it before the job's containers start; 0 rows once it is kept.
 -- name: RegisterRunArtifact :execrows
 INSERT INTO run_artifacts (run_id, name, size_bytes, save_on_failures, retention_seconds)
 VALUES (@run_id, @name, @size_bytes, @save_on_failures, sqlc.narg(retention_seconds))
 ON CONFLICT (run_id, name) DO UPDATE SET size_bytes = excluded.size_bytes, save_on_failures = excluded.save_on_failures,
-    retention_seconds = excluded.retention_seconds
+    retention_seconds = excluded.retention_seconds, created_at = now()
 WHERE NOT run_artifacts.kept;
 
 -- RunArtifacts lists a run's artifacts by name, those kept or those not yet, each with whether a delivery holds it.

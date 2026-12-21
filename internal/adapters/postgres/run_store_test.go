@@ -418,6 +418,14 @@ func TestRunStoreExpiresArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Registered again as the job's containers end, hours after the check registered it: its retention counts from then.
+	exec(ctx, t, f.pool, "UPDATE run_artifacts SET created_at = now() - interval '5 hours' WHERE run_id = $1 AND name = 'late'", run.ID)
+	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 2, Retention: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	if late, err := f.c.RunArtifacts(ctx, run.ID, false); err != nil || len(late) != 1 || time.Since(late[0].CreatedAt) > time.Hour {
+		t.Errorf("RunArtifacts() = %+v, %v, want late registered just now", late, err)
+	}
 	kept, err := f.c.RunArtifacts(ctx, run.ID, true)
 	if err != nil || len(kept) != 2 || kept[0].Retention != 3*time.Hour || kept[1].Retention != 0 || kept[0].Held || kept[1].Held {
 		t.Errorf("RunArtifacts() = %+v, %v, want cache kept 3h and image the installation's, neither held", kept, err)

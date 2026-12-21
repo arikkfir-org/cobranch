@@ -103,7 +103,7 @@ const registerRunArtifact = `-- name: RegisterRunArtifact :execrows
 INSERT INTO run_artifacts (run_id, name, size_bytes, save_on_failures, retention_seconds)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (run_id, name) DO UPDATE SET size_bytes = excluded.size_bytes, save_on_failures = excluded.save_on_failures,
-    retention_seconds = excluded.retention_seconds
+    retention_seconds = excluded.retention_seconds, created_at = now()
 WHERE NOT run_artifacts.kept
 `
 
@@ -115,7 +115,8 @@ type RegisterRunArtifactParams struct {
 	RetentionSeconds *int32
 }
 
-// RegisterRunArtifact records an artifact a run is about to upload, or again with another size; 0 rows once it is kept.
+// RegisterRunArtifact records an artifact a run is about to upload, or again with another size, from when its
+// retention then counts: the check registers it before the job's containers start; 0 rows once it is kept.
 func (q *Queries) RegisterRunArtifact(ctx context.Context, arg RegisterRunArtifactParams) (int64, error) {
 	result, err := q.db.Exec(ctx, registerRunArtifact,
 		arg.RunID,
