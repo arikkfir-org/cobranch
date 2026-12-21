@@ -330,7 +330,8 @@ func TestReviewAgentsMigration(t *testing.T) {
 		exec(ctx, t, pool, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, base, ahead, behind, status, checks)
 			VALUES ($1, $2, $3, $4, $5, now(), now(), 'main', $6, 0, $7, $8)`, ids[i], org, repo, fmt.Sprintf("b%d", i), strings.Repeat("c", 40), tt.ahead, tt.status, tt.checks)
 	}
-	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(ctx); err != nil {
+	// Up to 00116 alone: 00143 retires up_to_date, which these statuses still hold.
+	if err := newSchema(t, pool, migrationsBefore(t, "00117")).Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	for i, tt := range tests {
