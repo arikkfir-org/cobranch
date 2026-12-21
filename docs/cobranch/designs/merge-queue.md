@@ -202,7 +202,7 @@ them.
 - **`repo.bypass` is the permission that already exists:** "Push into or merge a branch whose merge requirements do not
   hold" ([permissions](principals-and-permissions.md#permissions)). The queue is one more requirement, so it needs no
   new permission. A push that bypasses it is recorded with event `branch.bypassed`, as today, naming the merge queue.
-- **The Console says Add to merge queue,** where other products say Merge.
+- **The Console says Queue when ready,** where other products say Merge.
 - **The merge API refuses too,** with 409 `merge.queue_required`. Someone who holds `repo.bypass` may skip the queue,
   but must say so: `{"skipQueue": true}`. Without it, their merge is refused like anyone's. Claude sessions act as their
   owner, who holds `repo.bypass`, so a plain merge call must never skip the queue unnoticed.
@@ -233,7 +233,7 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 
 ## The Console
 
-- **A branch's page,** for someone holding `repo.merge`, has **Add to merge queue**. While the branch is queued, the requirements panel says "In the merge queue, 2nd, for Dana", with **Remove from
+- **A branch's page,** for someone holding `repo.merge`, has **Queue when ready**. While the branch is queued, the requirements panel says "In the merge queue, 2nd, for Dana", with **Remove from
   queue**. While it is tested, the panel says "Being tested as candidate #17" and lists the candidate's jobs and
   deliveries with their status. After an ejection, it says why and links the run that failed.
 - **The requirements panel** shows "Merges through the queue".

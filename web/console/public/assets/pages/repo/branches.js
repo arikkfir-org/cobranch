@@ -170,7 +170,7 @@ function branchTabBar({ path, at }, b, shownTab) {
 // ready, Merge and the branch's menu, for a viewer who may use them: a member, since a visitor reaches its history from
 // its commits. Merge when ready shows while b is Processing or Blocked and its auto-merge is off; required is its
 // base's requirements, when they could be read, which decide how it may merge.
-// While the base requires its merge queue, Add to merge queue takes the place of Merge when ready and Merge, until b is
+// While the base requires its merge queue, Queue when ready takes the place of Merge when ready and Merge, until b is
 // in the queue.
 // Copy branch name follows the name.
 function branchHeader(ctx, b, envs, required) {
@@ -193,11 +193,11 @@ function branchHeader(ctx, b, envs, required) {
   return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title, h("p", { class: "branch-meta" }, branchMeta(ctx, b))), actions);
 }
 
-// addToQueue is Add to merge queue, which turns b's auto-merge on for the viewer. That puts b in its base's merge queue
+// addToQueue is Queue when ready, which turns b's auto-merge on for the viewer. That puts b in its base's merge queue
 // once b is Ready. It turns on only an auto-merge that is off (If-None-Match), as Merge when ready does.
 function addToQueue({ path, fail }, b) {
   const button = h("button", { class: "btn btn-primary", type: "button", title: b.status === "ready" ? null : "It joins the queue once it is Ready" },
-    icon("list-plus"), "Add to merge queue");
+    icon("list-plus"), "Queue when ready");
   button.onclick = () => {
     button.disabled = true;
     api("PUT", path + "/branches/" + encodeURIComponent(b.name) + "/auto-merge", {}, { "If-None-Match": "*" })
