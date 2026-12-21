@@ -18,6 +18,7 @@ import (
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -67,7 +68,7 @@ func (f *deliveryFixture) publishBucket(t *testing.T, runs *RunStore, file strin
 	if err != nil || !ok {
 		t.Fatalf("Claim() of ci/site's run = %t, %v", ok, err)
 	}
-	if err := errors.Join(f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "dist", Size: 3}), runs.SettleArtifact(ctx, run.ID, "dist", true)); err != nil {
+	if err := errors.Join(f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "dist", Size: 3}, limits.Limits{}), runs.SettleArtifact(ctx, run.ID, "dist", true)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := runs.Finish(ctx, run.ID, jobs.StateSucceeded, ""); err != nil {

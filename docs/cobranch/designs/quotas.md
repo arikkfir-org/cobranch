@@ -37,6 +37,7 @@ would cross it.
 | Repositories per organization | The organization's repositories | 100 | Yes |
 | Git data per organization | The bytes of the active packs of the organization's repositories | 1 GiB | Yes |
 
+- **Run artifacts have two more limits,** on the bytes an organization's runs keep and on those every organization's keep together, resolved and set as these are, with no default: [run artifacts, "Limits"](run-artifacts.md#limits) ([ENG-506](https://linear.app/arikkfir/issue/ENG-506)).
 - **A limit of 0 caps nothing,** as Git's own `receive.maxInputSize` reads 0. An administrator who wants no quotas sets
   each default to 0.
 - **Every installation starts capped.** Cobranch's defaults open sign-up and self-serve organizations to anyone, so they

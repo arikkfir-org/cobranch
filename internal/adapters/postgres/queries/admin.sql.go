@@ -18,7 +18,8 @@ SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.pr
     (SELECT count(*) FROM repositories r WHERE r.org_id = o.id AND r.deleting_at IS NULL) AS repositories,
     (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = o.id AND p.state = 'active'
         AND NOT EXISTS (SELECT 1 FROM repositories d WHERE d.id = p.repo_id AND d.deleting_at IS NOT NULL))::bigint AS git_data,
-    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data,
+    (SELECT coalesce(sum(a.size_bytes), 0) FROM run_artifacts a JOIN job_runs j ON j.id = a.run_id WHERE j.org_id = o.id)::bigint AS run_artifacts,
+    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data, l.max_run_artifacts_bytes AS own_run_artifacts,
     EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o
 LEFT JOIN organization_limits l ON l.org_id = o.id
@@ -40,15 +41,17 @@ type AdminOrganizationsRow struct {
 	Members         int64
 	Repositories    int64
 	GitData         int64
+	RunArtifacts    int64
 	OwnRepositories *int64
 	OwnGitData      *int64
+	OwnRunArtifacts *int64
 	Public          bool
 }
 
 // The Back-office's lists: every organization and every user, newest first by ID (a UUIDv7), a page after a cursor's
 // ID, matching a pattern (ILIKE, its wildcards escaped by the caller).
 // AdminOrganizations lists the live organizations whose slug or name matches the pattern, with their member counts, what
-// they take of what their limits cap (their repositories but those being deleted), their own limits, and whether each is public: Anonymous holds a role there.
+// they take of what their limits cap (their repositories but those being deleted, their runs' artifacts), their own limits, and whether each is public: Anonymous holds a role there.
 func (q *Queries) AdminOrganizations(ctx context.Context, arg AdminOrganizationsParams) ([]AdminOrganizationsRow, error) {
 	rows, err := q.db.Query(ctx, adminOrganizations,
 		arg.AnonymousID,
@@ -82,8 +85,10 @@ func (q *Queries) AdminOrganizations(ctx context.Context, arg AdminOrganizations
 			&i.Members,
 			&i.Repositories,
 			&i.GitData,
+			&i.RunArtifacts,
 			&i.OwnRepositories,
 			&i.OwnGitData,
+			&i.OwnRunArtifacts,
 			&i.Public,
 		); err != nil {
 			return nil, err

@@ -51,7 +51,8 @@ async function showUsage(org, main) {
   };
   main.replaceChildren(
     sectionHeader("Limits", "What the organization uses against the limits this installation sets."),
-    h("section", { class: "card" }, gauge("Repositories", usage.repositories, String), gauge("Git data", usage.gitData, bytes)),
+    h("section", { class: "card" }, gauge("Repositories", usage.repositories, String), gauge("Git data", usage.gitData, bytes),
+      gauge("Run artifacts", usage.runArtifacts, bytes)),
     sectionHeader("Git data per repository", "Each repository's packs as the object store keeps them, and its share of the organization's."),
     list.length ? h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Repository"), h("th", { class: "cell-number" }, "Total"), h("th", {}, "Share"))), h("tbody", {}, list.map(row)))
       : h("div", { class: "card" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("folder-git-2")), h("h2", { class: "empty-title" }, "No repositories yet"),

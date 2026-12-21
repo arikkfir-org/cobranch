@@ -658,6 +658,11 @@ func TestStartRefusals(t *testing.T) {
 	}
 }
 
+// left is the status of a container that exited 1 and left message as its termination message.
+func left(name, message string) corev1.ContainerStatus {
+	return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: 1, Reason: "Error", Message: message}}}
+}
+
 func TestPods(t *testing.T) {
 	deadline := int64(600)
 	exited := func(name string, code int32, reason string) corev1.ContainerStatus {
@@ -688,13 +693,14 @@ func TestPods(t *testing.T) {
 		{name: "succeeded, its artifacts not kept", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
 			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")}},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "keeping its artifacts failed: container cobranch-artifacts exited 1"}},
-		{name: "succeeded, its artifacts not kept, for the reason the sidecar left", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
-			InitContainerStatuses: []corev1.ContainerStatus{{Name: runner.ArtifactsContainer, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
-				ExitCode: 1, Reason: "Error", Message: "artifact image wasn't kept: its directory is empty\n"}}}}},
+		{name: "succeeded, its artifacts not kept, for the reason the sidecar left", status: corev1.PodStatus{Phase: corev1.PodSucceeded, InitContainerStatuses: []corev1.ContainerStatus{left(runner.ArtifactsContainer, "artifact image wasn't kept: its directory is empty\n")}},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "keeping its artifacts failed: artifact image wasn't kept: its directory is empty"}},
 		{name: "artifacts it can't keep", status: corev1.PodStatus{Phase: corev1.PodFailed,
 			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsCheckContainer, 1, "Error")}},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "container cobranch-artifacts-check exited 1"}},
+		{name: "artifacts it can't keep, for the reason the check left", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{left(runner.ArtifactsCheckContainer, "this run can't keep its artifacts: no room\n")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "this run can't keep its artifacts: no room"}},
 		{name: "a container that failed, and its artifacts not kept", status: corev1.PodStatus{Phase: corev1.PodFailed,
 			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")},
 			ContainerStatuses:     []corev1.ContainerStatus{exited("main", 2, "Error")}},

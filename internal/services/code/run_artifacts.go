@@ -15,6 +15,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -55,25 +56,35 @@ type ArtifactStore interface {
 
 // RunArtifactStore keeps the rows of runs' artifacts.
 type RunArtifactStore interface {
-	// RegisterRunArtifact records an artifact its run is about to upload, or again with another size: ErrArtifactKept
-	// once it is kept.
-	RegisterRunArtifact(ctx context.Context, runID uuid.UUID, a RunArtifact) error
+	// RegisterRunArtifact records an artifact its run, of organization orgID, is about to upload, or again with another
+	// size: ErrArtifactKept once it is kept. In the same transaction, under the limits' locks, it refuses with a
+	// *limits.ExceededError an archive that would bring those registered, kept or about to be, over l's limits of run
+	// artifacts, the organization's or the installation's.
+	RegisterRunArtifact(ctx context.Context, orgID, runID uuid.UUID, a RunArtifact, l limits.Limits) error
 	// RunArtifacts lists a run's artifacts by name: those kept, or those registered and not kept yet.
 	RunArtifacts(ctx context.Context, runID uuid.UUID, kept bool) ([]RunArtifact, error)
 }
 
+// ArtifactQuotas work out the limits that apply to an organization, its run artifacts' among them.
+type ArtifactQuotas interface {
+	Organization(ctx context.Context, orgID uuid.UUID) (limits.Limits, error)
+}
+
 // runArtifacts are where the Service keeps runs' artifacts, the largest it takes, and how long they are kept: retention
-// where a job names none, 0 for ever, and at most maxRetention, 0 for as long as a job names.
+// where a job names none, 0 for ever, and at most maxRetention, 0 for as long as a job names. quotas cap what an
+// organization and the installation keep; without them, nothing does.
 type runArtifacts struct {
 	store                   ArtifactStore
+	quotas                  ArtifactQuotas
 	maxSize                 int64
 	retention, maxRetention time.Duration
 }
 
 // WithRunArtifacts has the Service keep runs' artifacts of up to maxSize bytes in store, for retention unless their
-// job names another, of maxRetention at most, and answers it. Without one, a run registers none.
-func (s *Service) WithRunArtifacts(store ArtifactStore, maxSize int64, retention, maxRetention time.Duration) *Service {
-	s.artifacts = runArtifacts{store: store, maxSize: maxSize, retention: retention, maxRetention: maxRetention}
+// job names another, of maxRetention at most, within the limits quotas works out, and answers it. Without one, a run
+// registers none.
+func (s *Service) WithRunArtifacts(store ArtifactStore, quotas ArtifactQuotas, maxSize int64, retention, maxRetention time.Duration) *Service {
+	s.artifacts = runArtifacts{store: store, quotas: quotas, maxSize: maxSize, retention: retention, maxRetention: maxRetention}
 	return s
 }
 
@@ -89,7 +100,8 @@ func (r runArtifacts) expiring(artifacts []RunArtifact) []RunArtifact {
 }
 
 // RegisterRunArtifact records an artifact of size bytes the run is about to upload, one its job's file keeps by that
-// name, with what the file says of it, and answers a signed URL to put its archive at, or "" when the store signs none
+// name, with what the file says of it, unless its organization's or the installation's limit of run artifacts leaves
+// it no room (*limits.ExceededError), and answers a signed URL to put its archive at, or "" when the store signs none
 // and the archive goes through WriteRunArtifact. It takes that run's own token while it runs: anyone else is told
 // repos.ErrNotFound.
 func (s *Service) RegisterRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, name string, size int64) (string, error) {
@@ -113,8 +125,14 @@ func (s *Service) RegisterRunArtifact(ctx context.Context, repoID uuid.UUID, num
 	if s.artifacts.maxRetention > 0 {
 		a.Retention = min(a.Retention, s.artifacts.maxRetention)
 	}
+	var l limits.Limits
+	if s.artifacts.quotas != nil {
+		if l, err = s.artifacts.quotas.Organization(ctx, run.OrgID); err != nil {
+			return "", recordFailure(span, "reading the organization's limits", err)
+		}
+	}
 	runID := run.ID
-	if err := s.store.RegisterRunArtifact(ctx, runID, a); err != nil {
+	if err := s.store.RegisterRunArtifact(ctx, run.OrgID, runID, a, l); err != nil {
 		return "", recordFailure(span, "registering the artifact", err)
 	}
 	url, err := s.artifacts.store.SignedURL(ctx, repoID, runID, a.Name, "PUT")

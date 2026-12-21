@@ -126,6 +126,9 @@ func failureOf(pod *corev1.Pod) string {
 		t := s.State.Terminated
 		switch {
 		case t == nil || t.ExitCode == 0 || s.Name == runner.ArtifactsContainer || s.Name == runner.CloudContainer:
+		case s.Name == runner.ArtifactsCheckContainer && strings.TrimSpace(t.Message) != "":
+			// The check left why: the API or the store out of reach, or no room under a limit.
+			return strings.TrimSpace(t.Message)
 		case t.Reason != "" && t.Reason != "Error":
 			return fmt.Sprintf("container %s exited %d: %s", s.Name, t.ExitCode, t.Reason)
 		default:

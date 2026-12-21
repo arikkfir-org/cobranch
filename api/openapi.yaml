@@ -11169,6 +11169,9 @@ paths:
         PUT. An installation whose store signs no URLs answers none, and takes the archive at Location's content,
         with the same token. The run keeps the artifact as it ends, when the archive is there at the size registered. Any caller but
         the run itself, while it runs, is answered 404, and an artifact the run kept already 409 artifact.kept.
+        An archive that would bring the registered archives over the organization's limit of run artifacts is answered
+        409 limit.run_artifacts, and over the installation's 409 limit.run_artifacts_total: the detail says what is kept,
+        what this one adds and the limit.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -12794,7 +12797,7 @@ components:
     OrganizationUsage:
       type: object
       description: What an organization takes of what its limits cap, with the Git data of each of its repositories the viewer reads.
-      required: [repositories, gitData, byRepository]
+      required: [repositories, gitData, runArtifacts, byRepository]
       properties:
         repositories:
           $ref: "#/components/schemas/Usage"
@@ -12802,6 +12805,9 @@ components:
         gitData:
           $ref: "#/components/schemas/Usage"
           description: The bytes of its repositories' active packs, as the object store keeps them.
+        runArtifacts:
+          $ref: "#/components/schemas/Usage"
+          description: The bytes of the archives its runs registered, kept or about to be, until they expire.
         byRepository:
           type: array
           description: The repositories the viewer reads, by slug, each with its Git data.
