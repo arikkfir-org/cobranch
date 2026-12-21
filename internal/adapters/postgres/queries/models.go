@@ -273,6 +273,9 @@ type Environment struct {
 	ImagesObservedAt              *time.Time
 	ImagesDrifted                 bool
 	BucketsDrifted                bool
+	BucketsDeliveryID             *uuid.UUID
+	BucketsDriftIntervalSeconds   *int32
+	BucketsObservedAt             *time.Time
 }
 
 type EnvironmentObject struct {

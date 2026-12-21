@@ -15213,12 +15213,12 @@ components:
           description: When its pod last reported it.
     DeliveryBucketRootState:
       type: string
-      description: Where a delivery stands with one of its bucket roots. publishing, its pod writes the files whose objects are missing or differ; published, it wrote at least one; unchanged, it wrote none; pending, a dry delivery found one it would write; failed, its upload failed, and what it wrote stays.
+      description: Where a delivery stands with one of its bucket roots. publishing, its pod writes the files whose objects are missing or differ, and deletes the objects its artifact lacks where the root says so; published, it wrote or deleted at least one; unchanged, it did neither; pending, a dry delivery found one it would write or delete; failed, its sync failed, and what it wrote stays.
       enum: [publishing, published, unchanged, pending, failed]
     DeliveryBucketObjectState:
       type: string
-      description: What the pod did or found at an object. written, it wrote the file there; unchanged, the object was as the file is, content and headers; kept, an object was there and its rule doesn't overwrite; missing, a dry delivery found none; differs, a dry delivery found another.
-      enum: [written, unchanged, kept, missing, differs]
+      description: What the pod did or found at an object. written, it wrote the file there; unchanged, the object was as the file is, content and headers; deleted, it deleted an object the artifact holds no file for; missing, a dry delivery found none; differs, a dry delivery found another; extra, a dry delivery found one the artifact holds no file for.
+      enum: [written, unchanged, deleted, missing, differs, extra]
     DeliveryBucketObject:
       type: object
       description: One object of a bucket root, as its pod reported it.

@@ -2,9 +2,11 @@ package code
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v3"
@@ -13,33 +15,53 @@ import (
 )
 
 // BucketRoot is what a bucket root sets: Artifact, the artifact a job of the file keeps its files in; Prefix, what
-// each object's key starts with before the file's path, which may name Variables; and Objects, the rules that say
-// how each file is written. It names neither a bucket nor credentials: a branch declares it, and a branch must not
-// say where files go or which secret goes there. A delivery publishes the files, it builds nothing
+// each object's key starts with before the file's path, which may name Variables; DeleteAbsent, whether the objects
+// under Prefix that the artifact holds no file for are deleted; and Headers, the headers its objects carry, by their
+// files' paths. It names neither a bucket nor credentials: a branch declares it, and a branch must not say where
+// files go or which secret goes there. A delivery syncs the files, it builds nothing
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md).
 type BucketRoot struct {
-	Artifact *jobs.TakenArtifact `json:"artifact"`
-	Prefix   string              `json:"prefix,omitempty"`
-	Objects  []ObjectRule        `json:"objects,omitempty"`
+	Artifact     *jobs.TakenArtifact `json:"artifact"`
+	Prefix       string              `json:"prefix,omitempty"`
+	DeleteAbsent bool                `json:"deleteAbsent"`
+	Headers      []HeaderRule        `json:"headers,omitempty"`
 }
 
-// ObjectRule is how a bucket root writes the files whose paths in the artifact match Paths (jobs.MatchList): the
-// Cache-Control and the Content-Type their objects carry, each empty for none and the type its extension names, and
-// Overwrite, whether an object that exists is written again when it differs. A file takes the first rule that
-// matches it, and the rules' order is the order their files are written in.
-type ObjectRule struct {
-	Paths        []string `json:"paths"`
-	CacheControl string   `json:"cacheControl,omitempty"`
-	ContentType  string   `json:"contentType,omitempty"`
-	Overwrite    bool     `json:"overwrite"`
+// HeaderRule gives Headers to the objects of the files whose paths in the artifact match Pattern (jobs.MatchList).
+// A file takes every rule that matches it, in the file's order: a later rule's header replaces an earlier one's.
+type HeaderRule struct {
+	Pattern string        `json:"pattern"`
+	Headers ObjectHeaders `json:"headers"`
+}
+
+// ObjectHeaders are the headers an object carries, those a store takes through Go Cloud; each empty for none.
+type ObjectHeaders struct {
+	CacheControl       string `json:"cacheControl,omitempty"`
+	ContentType        string `json:"contentType,omitempty"`
+	ContentDisposition string `json:"contentDisposition,omitempty"`
+	ContentEncoding    string `json:"contentEncoding,omitempty"`
+	ContentLanguage    string `json:"contentLanguage,omitempty"`
+}
+
+// Over is h with each header that over sets in its place.
+func (h ObjectHeaders) Over(over ObjectHeaders) ObjectHeaders {
+	for _, field := range []struct{ from, into *string }{{&over.CacheControl, &h.CacheControl}, {&over.ContentType, &h.ContentType},
+		{&over.ContentDisposition, &h.ContentDisposition}, {&over.ContentEncoding, &h.ContentEncoding}, {&over.ContentLanguage, &h.ContentLanguage}} {
+		if *field.from != "" {
+			*field.into = *field.from
+		}
+	}
+	return h
 }
 
 // BucketOptions are where an environment publishes its bucket roots: URL, the bucket's, as Go Cloud names one, and
-// the Credentials that sign in to it. They count at the default branch's tip only, as the target that holds them
+// the Credentials that sign in to it, and DriftInterval, how often the objects its environments published are
+// looked at again; zero leaves it to the installation. They count at the default branch's tip only, as the target that holds them
 // does, so a branch can neither publish to another environment's bucket nor send its credentials elsewhere.
 type BucketOptions struct {
-	URL         string             `json:"url"`
-	Credentials *BucketCredentials `json:"credentials,omitempty"`
+	URL           string             `json:"url"`
+	Credentials   *BucketCredentials `json:"credentials,omitempty"`
+	DriftInterval time.Duration      `json:"driftInterval,omitempty"`
 }
 
 // BucketCredentials sign in to a bucket: KeySecretID, the secret that holds a service account's key, which the
@@ -50,17 +72,23 @@ type BucketCredentials struct {
 	IDToken     *RegistryIDToken `json:"idToken,omitempty"`
 }
 
-// MaxObjectRules is the most rules a bucket root lists.
-const MaxObjectRules = 50
+// MaxHeaderRules is the most patterns a bucket root's headers name.
+const MaxHeaderRules = 50
 
 // bucketSchemes are the stores a bucket root publishes to, by their URL's scheme.
 var bucketSchemes = []string{"gs"}
 
-// bucketSettings reads the bucket's URL and its credentials node, a bucket key's mapping, sets, over defaults.
+// bucketSettings reads the bucket's URL, its credentials and the drift interval node, a bucket key's mapping, sets, over defaults.
 func bucketSettings(node *yaml.Node, defaults BucketOptions) (BucketOptions, error) {
 	o := defaults
-	if err := onlyKeys(node, "bucket", "url", "credentials"); err != nil {
+	if err := onlyKeys(node, "bucket", "url", "credentials", "driftInterval"); err != nil {
 		return o, err
+	}
+	if n := valueOf(node, "driftInterval"); n != nil && !isNull(n) {
+		var err error
+		if o.DriftInterval, err = driftInterval(n); err != nil {
+			return o, err
+		}
 	}
 	if n := valueOf(node, "url"); n != nil && !isNull(n) {
 		message := "url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"
@@ -112,78 +140,116 @@ func bucketCredentials(node *yaml.Node) (*BucketCredentials, error) {
 	return c, nil
 }
 
-// bucketRoot reads what a bucket root named name sets in its mapping, node: its source, its prefix and its rules.
+// bucketRoot reads what a bucket root named name sets in its mapping, node: its source, its prefix, whether it
+// deletes what its artifact lacks and its headers. One that deletes says under which prefix, since without one the
+// whole bucket is its own.
 func bucketRoot(name string, node *yaml.Node) (*BucketRoot, error) {
 	source := valueOf(node, "source")
 	if source == nil || isNull(source) {
 		return nil, &SettingsError{Line: node.Line, Message: name + " needs a source"}
 	}
-	r := &BucketRoot{}
+	r := &BucketRoot{DeleteAbsent: true}
 	var err error
 	if r.Artifact, err = artifactSource(source, "source must be artifact: the name of an artifact a job keeps"); err != nil {
 		return nil, err
 	}
-	if n := valueOf(node, "prefix"); n != nil && !isNull(n) {
-		if r.Prefix, err = templated(n, "prefix", nil); err != nil {
+	if n := valueOf(node, "deleteAbsent"); n != nil && !isNull(n) {
+		if r.DeleteAbsent, err = flag(n, "deleteAbsent"); err != nil {
+			return nil, err
+		}
+	}
+	prefix := valueOf(node, "prefix")
+	switch {
+	case (prefix == nil || isNull(prefix)) && r.DeleteAbsent:
+		return nil, &SettingsError{Line: node.Line, Message: name + ` deletes the objects under its prefix that its artifact lacks: write its prefix, "" for the whole bucket, or deleteAbsent: false`}
+	case prefix != nil && prefix.Kind == yaml.ScalarNode && prefix.Tag == "!!str" && prefix.Value == "":
+		// The whole bucket, written so.
+	case prefix != nil && !isNull(prefix):
+		if r.Prefix, err = templated(prefix, "prefix", nil); err != nil {
 			return nil, err
 		}
 		if strings.HasPrefix(r.Prefix, "/") {
-			return nil, &SettingsError{Line: n.Line, Message: "prefix starts an object's key, which starts with no /"}
+			return nil, &SettingsError{Line: prefix.Line, Message: "prefix starts an object's key, which starts with no /"}
 		}
 	}
-	objects := valueOf(node, "objects")
-	if objects == nil || isNull(objects) {
-		return r, nil
+	r.Headers, err = headerRules(valueOf(node, "headers"))
+	return r, err
+}
+
+// headerNames are the headers a bucket root sets, as its file writes them, each with its field of into.
+func headerNames(into *ObjectHeaders) map[string]*string {
+	return map[string]*string{"Cache-Control": &into.CacheControl, "Content-Type": &into.ContentType, "Content-Disposition": &into.ContentDisposition,
+		"Content-Encoding": &into.ContentEncoding, "Content-Language": &into.ContentLanguage}
+}
+
+// headerRules reads a bucket root's headers from node, a mapping of files' patterns to their headers, in the
+// file's order; none without it.
+func headerRules(node *yaml.Node) ([]HeaderRule, error) {
+	if node == nil || isNull(node) {
+		return nil, nil
 	}
-	if objects.Kind != yaml.SequenceNode || len(objects.Content) == 0 || len(objects.Content) > MaxObjectRules {
-		return nil, &SettingsError{Line: objects.Line, Message: fmt.Sprintf("objects must list one to %d rules", MaxObjectRules)}
+	if node.Kind != yaml.MappingNode || len(node.Content) == 0 || len(node.Content)/2 > MaxHeaderRules {
+		return nil, &SettingsError{Line: node.Line, Message: fmt.Sprintf("headers must map one to %d patterns of files' paths, such as bundles/**, to their headers", MaxHeaderRules)}
 	}
-	for _, n := range objects.Content {
-		rule, err := objectRule(n)
+	var rules []HeaderRule
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		rule, err := headerRule(node.Content[i], node.Content[i+1])
 		if err != nil {
 			return nil, err
 		}
-		r.Objects = append(r.Objects, rule)
+		rules = append(rules, rule)
 	}
-	return r, nil
+	return rules, nil
 }
 
-// objectRule reads one of a bucket root's rules from node: the paths it takes, and how their objects are written.
-func objectRule(node *yaml.Node) (ObjectRule, error) {
-	rule := ObjectRule{Overwrite: true}
-	if err := onlyKeys(node, "a rule of objects", "paths", "cacheControl", "contentType", "overwrite"); err != nil {
+// headerRule reads one entry of a bucket root's headers: key, a pattern of files' paths, and value, its headers.
+func headerRule(key, value *yaml.Node) (HeaderRule, error) {
+	if key.Kind != yaml.ScalarNode || key.Value == "" || strings.HasPrefix(key.Value, "!") || strings.HasPrefix(key.Tag, "!") && !strings.HasPrefix(key.Tag, "!!") {
+		return HeaderRule{}, &SettingsError{Line: key.Line, Message: "headers is keyed by a pattern of files' paths, such as bundles/**, which excludes none"}
+	}
+	rule := HeaderRule{Pattern: key.Value}
+	names := headerNames(&rule.Headers)
+	if value.Kind != yaml.MappingNode || len(value.Content) == 0 {
+		return rule, &SettingsError{Line: value.Line, Message: key.Value + " must map headers, such as Cache-Control, to their values"}
+	}
+	if err := onlyKeys(value, key.Value, slices.Sorted(maps.Keys(names))...); err != nil {
 		return rule, err
 	}
-	paths := valueOf(node, "paths")
-	if paths == nil || isNull(paths) {
-		return rule, &SettingsError{Line: node.Line, Message: "a rule of objects needs paths"}
-	}
-	var err error
-	if rule.Paths, err = patternList(paths, "paths", "paths must be a list of files' paths or patterns such as bundles/**"); err != nil {
-		return rule, err
-	}
-	for _, field := range []struct {
-		key  string
-		into *string
-	}{{"cacheControl", &rule.CacheControl}, {"contentType", &rule.ContentType}} {
-		n := valueOf(node, field.key)
+	for name, into := range names {
+		n := valueOf(value, name)
 		if n == nil || isNull(n) {
 			continue
 		}
 		// A header's value: one line of it.
-		if *field.into, err = stringOf(n, field.key+" must be a string"); err != nil {
+		text, err := stringOf(n, name+" must be a string")
+		if err != nil {
 			return rule, err
 		}
-		if strings.ContainsAny(*field.into, "\r\n") {
-			return rule, &SettingsError{Line: n.Line, Message: field.key + " must be one line"}
+		if text == "" || strings.ContainsAny(text, "\r\n") {
+			return rule, &SettingsError{Line: n.Line, Message: name + " must be one line"}
 		}
-	}
-	if n := valueOf(node, "overwrite"); n != nil && !isNull(n) {
-		if rule.Overwrite, err = flag(n, "overwrite"); err != nil {
-			return rule, err
-		}
+		*into = text
 	}
 	return rule, nil
+}
+
+// distinctPrefixes refuses two bucket roots of roots whose prefixes, as written, hold each other: each root's
+// objects are its own, to write and to delete. node is the file's delivery key.
+func distinctPrefixes(node *yaml.Node, roots []Root) error {
+	var seen []Root
+	for _, r := range roots {
+		if r.Bucket == nil {
+			continue
+		}
+		for _, other := range seen {
+			if strings.HasPrefix(r.Bucket.Prefix, other.Bucket.Prefix) || strings.HasPrefix(other.Bucket.Prefix, r.Bucket.Prefix) {
+				return &SettingsError{Line: valueOf(node, "roots").Line, Message: fmt.Sprintf("bucket roots %s and %s publish under one prefix: give each a prefix that holds none of the other's objects",
+					other.Name, r.Name)}
+			}
+		}
+		seen = append(seen, r)
+	}
+	return nil
 }
 
 // environmentBucket reads where the environment named name publishes the file's bucket roots, from its bucket key

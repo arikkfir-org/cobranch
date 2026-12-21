@@ -65,7 +65,7 @@ WHERE a.kept AND a.created_at < $1::timestamptz AND NOT EXISTS (
     AND NOT EXISTS (
     SELECT 1 FROM deliveries d, jsonb_path_query(d.buckets, '$.roots[*]') root
     WHERE d.repo_id = r.repo_id AND root -> 'artifact' ->> 'name' = a.name AND (root -> 'artifact' ->> 'runNumber')::bigint = r.number
-        AND d.ended_at IS NULL)
+        AND (d.ended_at IS NULL OR EXISTS (SELECT 1 FROM environments e WHERE e.buckets_delivery_id = d.id AND e.deleted_at IS NULL)))
 `
 
 type ExpiredRunArtifactsRow struct {
@@ -76,8 +76,7 @@ type ExpiredRunArtifactsRow struct {
 
 // ExpiredRunArtifacts lists the artifacts kept since before a time, each with its repository, but those a delivery
 // holds: an image root's artifact, by the run its delivery recorded in images, while that delivery runs or is the one
-// a living environment's images were last published by; and a bucket root's, by the run recorded in buckets, while
-// its delivery runs.
+// a living environment's images were last published by; and a bucket root's, by the run recorded in buckets, likewise.
 func (q *Queries) ExpiredRunArtifacts(ctx context.Context, before time.Time) ([]ExpiredRunArtifactsRow, error) {
 	rows, err := q.db.Query(ctx, expiredRunArtifacts, before)
 	if err != nil {

@@ -20,10 +20,12 @@ import (
 	"cobranch.dev/internal/services/jobs"
 )
 
-// rules write bundles first, never over what is there, then setup.sh, never cached.
-var rules = []code.ObjectRule{
-	{Paths: []string{"bundles/**"}, CacheControl: "public, max-age=31536000, immutable"},
-	{Paths: []string{"setup.sh"}, CacheControl: "no-cache", ContentType: "text/x-shellscript", Overwrite: true},
+const immutable = "public, max-age=31536000, immutable"
+
+// headers cache bundles for good and setup.sh never, as a shell script.
+var headers = []code.HeaderRule{
+	{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: immutable}},
+	{Pattern: "setup.sh", Headers: code.ObjectHeaders{CacheControl: "no-cache", ContentType: "text/x-shellscript", ContentLanguage: "en"}},
 }
 
 // world is a bucket root's pod's world: the directory its artifact is unpacked in, the directory that stands for
@@ -92,16 +94,97 @@ func (w *world) held(t *testing.T) map[string][3]string {
 	return out
 }
 
-// do runs the pod's publisher on the world's files, with action, and answers its failure.
-func (w *world) do(action delivery.BucketAction, restoreErr error) error {
+// do runs the pod's publisher on the world's files, with action, deleting what the artifact lacks under site/ when
+// deleteAbsent, and answers its failure.
+func (w *world) do(action delivery.BucketAction, deleteAbsent bool, restoreErr error) error {
 	w.log.Reset()
 	publisher := buckets.Publisher{Open: w.open, Stdout: &w.log, Restore: func(context.Context) error { return restoreErr },
 		Report: func(_ context.Context, r code.BucketRootReport) error { w.reports = append(w.reports, r); return nil }}
 	if err := publisher.Do(context.Background(), delivery.BucketRun{Action: action, Name: "site", Source: "artifact dist of run #4",
-		Artifact: jobs.TakenArtifact{Name: "dist", Target: w.files}, URL: "gs://example-bucket", Prefix: "site/", Objects: rules}); err != nil {
+		Artifact: jobs.TakenArtifact{Name: "dist", Target: w.files}, URL: "gs://example-bucket", Prefix: "site/", DeleteAbsent: deleteAbsent,
+		Headers: headers}); err != nil {
 		return fmt.Errorf("publishing: %w", err)
 	}
 	return nil
+}
+
+// last is the world's last report.
+func (w *world) last() code.BucketRootReport { return w.reports[len(w.reports)-1] }
+
+var artifact = map[string]string{"setup.sh": "#!/bin/sh\n", "bundles/b": "bundle b", "bundles/a": "bundle a", "index.html": "<p>hi</p>"}
+
+// published is what the bucket holds once artifact is synced under site/.
+var published = map[string][3]string{
+	"site/bundles/a": {"bundle a", immutable, "text/plain; charset=utf-8"}, "site/bundles/b": {"bundle b", immutable, "text/plain; charset=utf-8"},
+	"site/setup.sh": {"#!/bin/sh\n", "no-cache", "text/x-shellscript"}, "site/index.html": {"<p>hi</p>", "", "text/html; charset=utf-8"}}
+
+// with is published and more.
+func with(more map[string][3]string) map[string][3]string {
+	out := map[string][3]string{}
+	for _, objects := range []map[string][3]string{published, more} {
+		for key, object := range objects {
+			out[key] = object
+		}
+	}
+	return out
+}
+
+func object(key string, state code.ObjectState) code.BucketObject {
+	return code.BucketObject{Key: key, State: state}
+}
+
+// TestSync writes a root's files by path, each with its patterns' headers, skips the objects that are as their
+// files are, and then deletes the objects under its prefix that the artifact lacks, unless the root keeps them: it
+// reports each object, those it changed first, and touches nothing outside its prefix.
+func TestSync(t *testing.T) {
+	type put struct{ key, content, cacheControl string }
+	stray := [3]string{"old", "", "text/plain; charset=utf-8"}
+	wrote := []code.BucketObject{object("site/bundles/a", code.ObjectWritten), object("site/bundles/b", code.ObjectWritten),
+		object("site/index.html", code.ObjectWritten), object("site/setup.sh", code.ObjectWritten)}
+	tests := []struct {
+		name         string
+		held         []put
+		twice        bool
+		deleteAbsent bool
+		wantState    code.BucketRootState
+		wantObjects  []code.BucketObject
+		wantHeld     map[string][3]string
+		wantLog      []string
+	}{
+		{name: "an empty bucket takes every file, by path", deleteAbsent: true, wantState: code.BucketPublished, wantHeld: published, wantObjects: wrote,
+			wantLog: []string{"artifact dist of run #4 holds 4 files.", "Wrote site/bundles/a (8 bytes).", "Wrote site/bundles/b (8 bytes).",
+				"Wrote site/index.html (9 bytes).", "Wrote site/setup.sh (10 bytes)."}},
+		{name: "a second sync changes nothing", twice: true, deleteAbsent: true, wantState: code.BucketUnchanged, wantHeld: published,
+			wantObjects: []code.BucketObject{object("site/bundles/a", code.ObjectUnchanged), object("site/bundles/b", code.ObjectUnchanged),
+				object("site/index.html", code.ObjectUnchanged), object("site/setup.sh", code.ObjectUnchanged)}},
+		{name: "another content, or another header, is written over", held: []put{{"site/setup.sh", "#!/bin/bash\n", "no-cache"}, {"site/bundles/a", "bundle a", "no-store"}},
+			deleteAbsent: true, wantState: code.BucketPublished, wantHeld: published, wantObjects: wrote},
+		{name: "what the artifact lacks is deleted, after the writes, under the prefix alone",
+			held: []put{{"site/old.html", "old", ""}, {"site/bundles/z", "old", ""}, {"other/keep", "old", ""}, {"site.txt", "old", ""}}, deleteAbsent: true,
+			wantState: code.BucketPublished, wantHeld: with(map[string][3]string{"other/keep": stray, "site.txt": stray}),
+			wantObjects: append(append([]code.BucketObject{}, wrote...), object("site/bundles/z", code.ObjectDeleted), object("site/old.html", code.ObjectDeleted)),
+			wantLog: []string{"artifact dist of run #4 holds 4 files.", "Wrote site/bundles/a (8 bytes).", "Wrote site/bundles/b (8 bytes).",
+				"Wrote site/index.html (9 bytes).", "Wrote site/setup.sh (10 bytes).", "Deleted site/bundles/z.", "Deleted site/old.html."}},
+		{name: "a root that deletes nothing leaves what the artifact lacks", held: []put{{"site/old.html", "old", ""}},
+			wantState: code.BucketPublished, wantHeld: with(map[string][3]string{"site/old.html": stray}), wantObjects: wrote},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld(t, artifact)
+			for _, p := range tt.held {
+				w.put(t, p.key, p.content, p.cacheControl)
+			}
+			if tt.twice {
+				if err := w.do(delivery.BucketPublish, tt.deleteAbsent, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := w.do(delivery.BucketPublish, tt.deleteAbsent, nil); err != nil {
+				t.Fatal(err)
+			}
+			w.check(t, tt.wantState, tt.wantObjects, tt.wantHeld, tt.wantLog)
+		})
+	}
 }
 
 // check checks the world's last report, what its bucket holds and, when wantLog names it, the pod's log.
@@ -120,154 +203,132 @@ func (w *world) check(t *testing.T, wantState code.BucketRootState, wantObjects 
 	}
 }
 
-// last is the world's last report.
-func (w *world) last() code.BucketRootReport { return w.reports[len(w.reports)-1] }
-
-var artifact = map[string]string{"setup.sh": "#!/bin/sh\n", "bundles/b": "bundle b", "bundles/a": "bundle a", "index.html": "<p>hi</p>"}
-
-const immutable = "public, max-age=31536000, immutable"
-
-// TestPublish writes a root's files rule by rule and by path within each, each with its rule's headers, and
-// reports each object: written where the bucket held none or another, unchanged where it held the file as it is,
-// and kept where its rule doesn't overwrite what is there.
-func TestPublish(t *testing.T) {
-	type put struct{ key, content, cacheControl string }
-	published := map[string][3]string{
-		"site/bundles/a": {"bundle a", immutable, "text/plain; charset=utf-8"}, "site/bundles/b": {"bundle b", immutable, "text/plain; charset=utf-8"},
-		"site/setup.sh": {"#!/bin/sh\n", "no-cache", "text/x-shellscript"}, "site/index.html": {"<p>hi</p>", "", "text/html; charset=utf-8"}}
-	with := func(key string, object [3]string) map[string][3]string {
-		out := map[string][3]string{}
-		for k, v := range published {
-			out[k] = v
-		}
-		out[key] = object
-		return out
+// TestSyncReport counts every object by what the pod did there, and lists those it changed first.
+func TestSyncReport(t *testing.T) {
+	w := newWorld(t, artifact)
+	if err := w.do(delivery.BucketPublish, true, nil); err != nil {
+		t.Fatal(err)
 	}
-	object := func(key string, state code.ObjectState) code.BucketObject {
-		return code.BucketObject{Key: key, State: state}
+	w.put(t, "site/setup.sh", "#!/bin/sh\n", "max-age=60")
+	w.put(t, "site/zz", "old", "")
+	if err := w.do(delivery.BucketPublish, true, nil); err != nil {
+		t.Fatal(err)
 	}
-	tests := []struct {
-		name        string
-		held        []put
-		twice       bool
-		wantState   code.BucketRootState
-		wantObjects []code.BucketObject
-		wantHeld    map[string][3]string
-		wantLog     []string
+	want := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Destination: "gs://example-bucket/site/",
+		Counts: map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectUnchanged: 3, code.ObjectDeleted: 1},
+		Objects: []code.BucketObject{object("site/setup.sh", code.ObjectWritten), object("site/zz", code.ObjectDeleted), object("site/bundles/a", code.ObjectUnchanged),
+			object("site/bundles/b", code.ObjectUnchanged), object("site/index.html", code.ObjectUnchanged)}}
+	if last := w.last(); !reflect.DeepEqual(last, want) {
+		t.Errorf("reported %+v, want %+v", last, want)
+	}
+}
+
+// TestLook has a dry delivery's pod say which objects a delivery would write and which it would delete, and change
+// none; a root that deletes nothing says nothing of the objects the artifact lacks.
+func TestLook(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		deleteAbsent bool
+		want         code.BucketRootReport
 	}{
-		{name: "an empty bucket takes every file, in the rules' order", wantState: code.BucketPublished, wantHeld: published,
-			wantObjects: []code.BucketObject{object("site/bundles/a", code.ObjectWritten), object("site/bundles/b", code.ObjectWritten),
-				object("site/setup.sh", code.ObjectWritten), object("site/index.html", code.ObjectWritten)},
-			wantLog: []string{"artifact dist of run #4 holds 4 files.", "Wrote site/bundles/a (8 bytes).", "Wrote site/bundles/b (8 bytes).",
-				"Wrote site/setup.sh (10 bytes).", "Wrote site/index.html (9 bytes)."}},
-		{name: "a second delivery writes nothing", twice: true, wantState: code.BucketUnchanged, wantHeld: published,
-			wantObjects: []code.BucketObject{object("site/bundles/a", code.ObjectKept), object("site/bundles/b", code.ObjectKept),
-				object("site/setup.sh", code.ObjectUnchanged), object("site/index.html", code.ObjectUnchanged)}},
-		{name: "an object its rule doesn't overwrite is kept, whatever it holds", held: []put{{"site/bundles/a", "another", "no-store"}},
-			wantState: code.BucketPublished, wantHeld: with("site/bundles/a", [3]string{"another", "no-store", "text/plain; charset=utf-8"}),
-			wantObjects: []code.BucketObject{object("site/bundles/b", code.ObjectWritten), object("site/setup.sh", code.ObjectWritten),
-				object("site/index.html", code.ObjectWritten), object("site/bundles/a", code.ObjectKept)}},
-		{name: "another content is written over", held: []put{{"site/setup.sh", "#!/bin/bash\n", "no-cache"}}, wantState: code.BucketPublished, wantHeld: published,
-			wantObjects: []code.BucketObject{object("site/bundles/a", code.ObjectWritten), object("site/bundles/b", code.ObjectWritten),
-				object("site/setup.sh", code.ObjectWritten), object("site/index.html", code.ObjectWritten)}},
-	}
-	for _, tt := range tests {
+		{name: "a root that deletes", deleteAbsent: true, want: code.BucketRootReport{State: code.BucketPending,
+			Counts: map[code.ObjectState]int{code.ObjectUnchanged: 1, code.ObjectMissing: 2, code.ObjectDiffers: 1, code.ObjectExtra: 1},
+			Objects: []code.BucketObject{object("site/bundles/b", code.ObjectMissing), object("site/index.html", code.ObjectMissing),
+				object("site/setup.sh", code.ObjectDiffers), object("site/old.html", code.ObjectExtra), object("site/bundles/a", code.ObjectUnchanged)}}},
+		{name: "a root that deletes nothing", want: code.BucketRootReport{State: code.BucketPending,
+			Counts: map[code.ObjectState]int{code.ObjectUnchanged: 1, code.ObjectMissing: 2, code.ObjectDiffers: 1},
+			Objects: []code.BucketObject{object("site/bundles/b", code.ObjectMissing), object("site/index.html", code.ObjectMissing),
+				object("site/setup.sh", code.ObjectDiffers), object("site/bundles/a", code.ObjectUnchanged)}}},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newWorld(t, artifact)
-			for _, p := range tt.held {
-				w.put(t, p.key, p.content, p.cacheControl)
-			}
-			if tt.twice {
-				if err := w.do(delivery.BucketPublish, nil); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := w.do(delivery.BucketPublish, nil); err != nil {
+			w.put(t, "site/setup.sh", "#!/bin/bash\n", "no-cache")
+			w.put(t, "site/bundles/a", "bundle a", immutable)
+			w.put(t, "site/old.html", "old", "")
+			before := w.held(t)
+			if err := w.do(delivery.BucketLook, tt.deleteAbsent, nil); err != nil {
 				t.Fatal(err)
 			}
-			w.check(t, tt.wantState, tt.wantObjects, tt.wantHeld, tt.wantLog)
+			tt.want.Name, tt.want.Source, tt.want.Destination = "site", "artifact dist of run #4", "gs://example-bucket/site/"
+			if len(w.reports) != 1 || !reflect.DeepEqual(w.last(), tt.want) {
+				t.Errorf("reported %+v, want once, %+v", w.reports, tt.want)
+			}
+			if got := w.held(t); !reflect.DeepEqual(got, before) {
+				t.Errorf("the bucket holds %q after a look, want it as it was, %q", got, before)
+			}
 		})
 	}
 }
 
-// TestPublishHeaders writes a file again when only its Cache-Control or its named Content-Type differs from its
-// object's, and counts every object by what it did there.
-func TestPublishHeaders(t *testing.T) {
-	w := newWorld(t, artifact)
-	if err := w.do(delivery.BucketPublish, nil); err != nil {
-		t.Fatal(err)
-	}
-	w.put(t, "site/setup.sh", "#!/bin/sh\n", "max-age=60")
-	if err := w.do(delivery.BucketPublish, nil); err != nil {
-		t.Fatal(err)
-	}
-	want := map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectUnchanged: 1, code.ObjectKept: 2}
-	if last := w.last(); last.State != code.BucketPublished || !reflect.DeepEqual(last.Counts, want) || last.Objects[0].Key != "site/setup.sh" {
-		t.Errorf("reported %+v, want setup.sh written again, first, and counts %v", last, want)
-	}
-	if got := w.held(t)["site/setup.sh"]; got != [3]string{"#!/bin/sh\n", "no-cache", "text/x-shellscript"} {
-		t.Errorf("setup.sh holds %q, want its rule's headers again", got)
-	}
-}
-
-// TestLook has a dry delivery's pod say which objects a delivery would write, and write none.
-func TestLook(t *testing.T) {
-	w := newWorld(t, artifact)
-	w.put(t, "site/setup.sh", "#!/bin/bash\n", "no-cache")
-	w.put(t, "site/bundles/a", "another", "")
-	before := w.held(t)
-	if err := w.do(delivery.BucketLook, nil); err != nil {
-		t.Fatal(err)
-	}
-	want := code.BucketRootReport{Name: "site", State: code.BucketPending, Source: "artifact dist of run #4", Destination: "gs://example-bucket/site/",
-		Counts: map[code.ObjectState]int{code.ObjectKept: 1, code.ObjectMissing: 2, code.ObjectDiffers: 1},
-		Objects: []code.BucketObject{{Key: "site/bundles/b", State: code.ObjectMissing}, {Key: "site/setup.sh", State: code.ObjectDiffers},
-			{Key: "site/index.html", State: code.ObjectMissing}, {Key: "site/bundles/a", State: code.ObjectKept}}}
-	if len(w.reports) != 1 || !reflect.DeepEqual(w.last(), want) {
-		t.Errorf("reported %+v, want once, %+v", w.reports, want)
-	}
-	if got := w.held(t); !reflect.DeepEqual(got, before) {
-		t.Errorf("the bucket holds %q after a look, want it as it was, %q", got, before)
-	}
-}
-
-// TestPublishFails reports a root failed, with what it had written, when its artifact can't be taken or one of its
-// files can't be read, and leaves what it wrote.
-func TestPublishFails(t *testing.T) {
+// TestSyncFails reports a root failed, with what it had written, when its artifact can't be taken, holds no file,
+// or one of its files can't be read: it leaves what it wrote, and deletes nothing.
+func TestSyncFails(t *testing.T) {
 	t.Run("its artifact can't be taken", func(t *testing.T) {
 		w := newWorld(t, artifact)
-		err := w.do(delivery.BucketPublish, errors.New("run #4 kept none"))
+		err := w.do(delivery.BucketPublish, true, errors.New("run #4 kept none"))
 		if err == nil || !strings.Contains(err.Error(), "taking the root's artifact: run #4 kept none") || w.last().State != code.BucketFailed || len(w.held(t)) != 0 {
 			t.Errorf("Do() = %v, reported %+v, want it failed, with nothing written", err, w.last())
 		}
 	})
-	t.Run("a file it can't read stops it", func(t *testing.T) {
+	t.Run("an artifact without files empties no prefix", func(t *testing.T) {
+		w := newWorld(t, nil)
+		w.put(t, "site/old.html", "old", "")
+		err := w.do(delivery.BucketPublish, true, nil)
+		if err == nil || !strings.Contains(err.Error(), "artifact dist of run #4 holds no files") || w.last().State != code.BucketFailed || len(w.held(t)) != 1 {
+			t.Errorf("Do() = %v, reported %+v, want it failed, with what was there left", err, w.last())
+		}
+	})
+	t.Run("a file it can't read stops it before it deletes", func(t *testing.T) {
 		if os.Getuid() == 0 {
 			t.Skip("root reads a file whatever its mode")
 		}
 		w := newWorld(t, artifact)
-		if err := os.Chmod(filepath.Join(w.files, "setup.sh"), 0); err != nil {
+		w.put(t, "site/old.html", "old", "")
+		if err := os.Chmod(filepath.Join(w.files, "index.html"), 0); err != nil {
 			t.Fatal(err)
 		}
-		err := w.do(delivery.BucketPublish, nil)
-		last := w.last()
-		if err == nil || !strings.Contains(err.Error(), "opening setup.sh") || last.State != code.BucketFailed || last.Counts[code.ObjectWritten] != 2 ||
-			len(w.held(t)) != 2 {
-			t.Errorf("Do() = %v, reported %+v, want it failed after writing the two bundles, which stay", err, last)
+		err := w.do(delivery.BucketPublish, true, nil)
+		last, held := w.last(), w.held(t)
+		if err == nil || !strings.Contains(err.Error(), "opening index.html") || last.State != code.BucketFailed || last.Counts[code.ObjectWritten] != 2 ||
+			len(held) != 3 || held["site/old.html"][0] != "old" {
+			t.Errorf("Do() = %v, reported %+v, bucket %q, want it failed after writing the two bundles, which stay, with nothing deleted", err, last, held)
 		}
 	})
 }
 
-// TestPublishSkips leaves out what is no regular file, and the volume's own lost+found.
-func TestPublishSkips(t *testing.T) {
+// TestSyncSkips leaves out what is no regular file, and the volume's own lost+found.
+func TestSyncSkips(t *testing.T) {
 	w := newWorld(t, map[string]string{"setup.sh": "#!/bin/sh\n", "lost+found/x": "x"})
 	if err := os.Symlink("/etc/passwd", filepath.Join(w.files, "passwd")); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.do(delivery.BucketPublish, nil); err != nil {
+	if err := w.do(delivery.BucketPublish, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := w.held(t); len(got) != 1 || got["site/setup.sh"][0] != "#!/bin/sh\n" || !strings.Contains(w.log.String(), "Skipping passwd: it is no regular file.") {
 		t.Errorf("the bucket holds %q, log %q, want setup.sh alone, and the link skipped", got, w.log.String())
+	}
+}
+
+// TestSyncStoresAsIs stores a compressed archive byte for byte, as application/gzip with no Content-Encoding, and an
+// SVG and a Markdown file as what they are, not what their bytes look like.
+func TestSyncStoresAsIs(t *testing.T) {
+	gz := "\x1f\x8b\x08\x00bundle"
+	w := newWorld(t, map[string]string{"bundles/3b7d.tar.gz": gz, "logo.svg": `<?xml version="1.0"?><svg/>`, "README.md": "# Read me\n"})
+	if err := w.do(delivery.BucketPublish, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][3]string{"site/bundles/3b7d.tar.gz": {gz, immutable, "application/gzip"},
+		"site/logo.svg": {`<?xml version="1.0"?><svg/>`, "", "image/svg+xml"}, "site/README.md": {"# Read me\n", "", "text/markdown; charset=utf-8"}}
+	if got := w.held(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("the bucket holds %q, want %q", got, want)
+	}
+	bucket, err := w.open(context.Background(), "", delivery.BucketLogin{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = bucket.Close() }()
+	if attributes, err := bucket.Attributes(context.Background(), "site/bundles/3b7d.tar.gz"); err != nil || attributes.ContentEncoding != "" {
+		t.Errorf("the archive's Content-Encoding = %q, %v, want none", attributes.ContentEncoding, err)
 	}
 }

@@ -601,8 +601,8 @@ func hold(w *world, d deliverer.Delivery, roots ...deliverer.Root) {
 		}
 	}
 	w.working = append(w.working, deliverer.Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind,
-		State: code.DeliveryRendering, StartedAt: now, Terraform: d.Terraform != nil, Images: d.Images != nil, Namespace: d.Namespace,
-		RootsPlanned: true})
+		State: code.DeliveryRendering, StartedAt: now, Terraform: d.Terraform != nil, Images: d.Images != nil, Buckets: d.Buckets != nil,
+		Namespace: d.Namespace, RootsPlanned: true})
 	w.held[d.ID] = &deliverer.Held{Delivery: d, Roots: roots}
 }
 

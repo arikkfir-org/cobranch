@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -187,7 +188,7 @@ func (s *DeliveryStore) Working(ctx context.Context) ([]deliverer.Working, error
 	out := make([]deliverer.Working, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deliverer.Working{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, Number: r.Number, Kind: code.DeliveryKind(r.Kind),
-			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered, Terraform: r.RunsTerraform, Images: r.CopiesImages,
+			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered, Terraform: r.RunsTerraform, Images: r.CopiesImages, Buckets: r.PublishesFiles,
 			Namespace:    r.Namespace,
 			RootsPlanned: r.RootsPlanned})
 	}
@@ -506,29 +507,33 @@ func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID u
 		if found.copiesImages {
 			observed.ImagesDrifted = &found.imagesPending
 		}
+		if found.publishesFiles {
+			observed.BucketsDrifted = &found.bucketsPending
+		}
 		_, err := q.SetEnvironmentDryObserved(ctx, observed)
 		return wrapIf(err, "recording environment "+environmentID.String()+"'s look")
-	case found.terraformDrifted || found.imagesPending:
+	case found.terraformDrifted || found.imagesPending || found.bucketsPending:
 		return wrapIf(q.SetEnvironmentLookDrifted(ctx, deliveryID, environmentID), "recording environment "+environmentID.String()+"'s drift")
 	}
 	return wrapIf(q.SetEnvironmentLooked(ctx, deliveryID, environmentID), "recording environment "+environmentID.String()+"'s look")
 }
 
 // lookResult is what a look found: which sides it had, whether a Terraform root's plan holds changes, and whether a
-// tag still lacks its image, its pod having copied nothing.
+// tag still lacks its image or an object its file, its pod having only looked.
 type lookResult struct {
-	runsTerraform, copiesImages     bool
-	terraformDrifted, imagesPending bool
+	runsTerraform, copiesImages, publishesFiles     bool
+	terraformDrifted, imagesPending, bucketsPending bool
 }
 
-// lookFound reads what the look deliveryID found, and says on it how its environment's images had drifted: each tag
-// that lacked its image, what it held, and whether it is copied again.
+// lookFound reads what the look deliveryID found, and says on it how its environment's images and files had
+// drifted: each tag that lacked its image, what it held, and whether it is copied again, and each object that was
+// missing or changed.
 func lookFound(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) (lookResult, error) {
 	look, err := q.DeliveryLook(ctx, deliveryID)
 	if err != nil {
 		return lookResult{}, fmt.Errorf("reading delivery %s: %w", deliveryID, err)
 	}
-	found := lookResult{runsTerraform: look.RunsTerraform, copiesImages: look.CopiesImages}
+	found := lookResult{runsTerraform: look.RunsTerraform, copiesImages: look.CopiesImages, publishesFiles: look.PublishesFiles}
 	plannedCount, err := q.TerraformRootsPlanned(ctx, deliveryID)
 	if err != nil {
 		return found, fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
@@ -539,9 +544,15 @@ func lookFound(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) (l
 		return found, err
 	}
 	found.imagesPending = pending
+	reports, err := bucketReports(ctx, q, deliveryID)
+	if err != nil {
+		return found, err
+	}
+	found.bucketsPending = slices.ContainsFunc(reports, func(r code.BucketRootReport) bool { return r.State == code.BucketPending })
+	differences = append(differences, deliverer.BucketDrift(reports)...)
 	if reason := deliverer.DriftReason(differences); reason != "" {
 		if err := q.SetDeliveryReason(ctx, reason, deliveryID); err != nil {
-			return found, fmt.Errorf("saying how delivery %s found its environment's images: %w", deliveryID, err)
+			return found, fmt.Errorf("saying how delivery %s found what its environment published: %w", deliveryID, err)
 		}
 	}
 	return found, nil

@@ -53,7 +53,8 @@ func (s *Service) bucketPod(ctx context.Context, d Delivery, root Root, delivery
 	run := delivery.BucketRun{Action: delivery.BucketPublish, Name: planned.Name, Source: planned.Source, Artifact: *planned.Artifact,
 		// The repository's runs are beside its deliveries.
 		RunsURL: deliveryURL[:strings.LastIndex(deliveryURL, "/deliveries/")] + "/runs",
-		URL:     planned.URL, Prefix: planned.Prefix, Objects: planned.Objects, Credentials: delivery.BucketLogin{IDToken: planned.Credentials.IDToken}}
+		URL:     planned.URL, Prefix: planned.Prefix, DeleteAbsent: planned.DeleteAbsent, Headers: planned.Headers,
+		Credentials: delivery.BucketLogin{IDToken: planned.Credentials.IDToken}}
 	if d.DryRun {
 		run.Action = delivery.BucketLook
 	}
@@ -77,8 +78,9 @@ func (s *Service) bucketPod(ctx context.Context, d Delivery, root Root, delivery
 	return podEnv, masked, "", nil
 }
 
-// BucketDrift lists the objects bucket roots would write, as their pods, which only looked, reported them: each
-// object that is missing, and each that differs. Nothing when every object is as its file is.
+// BucketDrift lists how the objects of bucket roots differ from their files, as their pods reported them: each
+// object a look found missing, changed or without a file, and each a look wrote again or deleted. Nothing when
+// every object is as its file is.
 func BucketDrift(reports []code.BucketRootReport) []string {
 	var differences []string
 	for _, r := range reports {
@@ -88,6 +90,12 @@ func BucketDrift(reports []code.BucketRootReport) []string {
 				differences = append(differences, "object "+o.Key+" of "+r.Destination+" is missing")
 			case code.ObjectDiffers:
 				differences = append(differences, "object "+o.Key+" of "+r.Destination+" differs")
+			case code.ObjectExtra:
+				differences = append(differences, "object "+o.Key+" of "+r.Destination+" has no file")
+			case code.ObjectDeleted:
+				differences = append(differences, "object "+o.Key+" of "+r.Destination+" had no file, and is deleted")
+			case code.ObjectWritten:
+				differences = append(differences, "object "+o.Key+" of "+r.Destination+" was missing or changed, and is written again")
 			}
 		}
 	}

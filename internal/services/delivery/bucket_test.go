@@ -11,16 +11,16 @@ import (
 )
 
 // TestPlanForBucket plans an environment's bucket roots apart from those it renders, each with its artifact where
-// its pod unpacks it, the environment's bucket and credentials, its prefix expanded, and its rules as they are.
+// its pod unpacks it, the environment's bucket and credentials, its prefix expanded, and whether it deletes and its headers as they are.
 func TestPlanForBucket(t *testing.T) {
 	credentials := &code.BucketCredentials{KeySecretID: &token}
 	bucket := &code.BucketOptions{URL: "gs://example-bucket", Credentials: credentials}
-	rules := []code.ObjectRule{{Paths: []string{"bundles/**"}, CacheControl: "immutable"}}
+	rules := []code.HeaderRule{{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "immutable"}}}
 	root := func(name, prefix string) code.Root {
-		return code.Root{Name: name, Bucket: &code.BucketRoot{Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Required: true}, Prefix: prefix, Objects: rules}}
+		return code.Root{Name: name, Bucket: &code.BucketRoot{Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Required: true}, Prefix: prefix, DeleteAbsent: true, Headers: rules}}
 	}
 	planned := func(name, prefix string) delivery.BucketRoot {
-		return delivery.BucketRoot{Name: name, URL: "gs://example-bucket", Prefix: prefix, Objects: rules, Credentials: credentials,
+		return delivery.BucketRoot{Name: name, URL: "gs://example-bucket", Prefix: prefix, DeleteAbsent: true, Headers: rules, Credentials: credentials,
 			Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Required: true, Target: "/cobranch-bucket/dist"}}
 	}
 	tests := []struct {
@@ -53,41 +53,35 @@ func TestPlanForBucket(t *testing.T) {
 	}
 }
 
-// TestPlanObjects orders a bucket root's files by its rules, then by path, each with the first rule that matches
-// it; a file no rule matches is written last, over what is there, with the type its extension names. The files'
-// extensions are those Go names a type for by itself, whatever the machine's own tables say.
+// TestPlanObjects orders a bucket root's files by path, each with the headers of every pattern that matches it, a
+// later one's over an earlier one's, and the type its extension names where none sets one.
 func TestPlanObjects(t *testing.T) {
-	rules := []code.ObjectRule{
-		{Paths: []string{"bundles/**"}, CacheControl: "public, max-age=31536000, immutable"},
-		{Paths: []string{"setup.sh", "*.json"}, CacheControl: "no-cache", ContentType: "text/plain", Overwrite: true},
-		{Paths: []string{"**"}, CacheControl: "max-age=60", Overwrite: true},
+	rules := []code.HeaderRule{
+		{Pattern: "**", Headers: code.ObjectHeaders{CacheControl: "max-age=60", ContentLanguage: "en"}},
+		{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "public, max-age=31536000, immutable"}},
+		{Pattern: "*.json", Headers: code.ObjectHeaders{ContentType: "text/plain", ContentDisposition: "attachment", ContentEncoding: "gzip"}},
 	}
 	tests := []struct {
 		name    string
 		paths   []string
 		prefix  string
-		rules   []code.ObjectRule
+		rules   []code.HeaderRule
 		want    []delivery.PlannedObject
 		wantErr string
 	}{
-		{name: "rule by rule, then by path", paths: []string{"setup.sh", "index.html", "bundles/b", "a.json", "bundles/a"}, prefix: "site/",
-			rules: rules, want: []delivery.PlannedObject{
-				{Path: "bundles/a", Key: "site/bundles/a", CacheControl: "public, max-age=31536000, immutable"},
-				{Path: "bundles/b", Key: "site/bundles/b", CacheControl: "public, max-age=31536000, immutable"},
-				{Path: "a.json", Key: "site/a.json", CacheControl: "no-cache", ContentType: "text/plain", Overwrite: true},
-				{Path: "setup.sh", Key: "site/setup.sh", CacheControl: "no-cache", ContentType: "text/plain", Overwrite: true},
-				{Path: "index.html", Key: "site/index.html", CacheControl: "max-age=60", ContentType: "text/html; charset=utf-8", Overwrite: true}}},
-		{name: "files no rule matches come last, written over", paths: []string{"a.json", "bundles/a"}, rules: rules[:1],
-			want: []delivery.PlannedObject{
-				{Path: "bundles/a", Key: "bundles/a", CacheControl: "public, max-age=31536000, immutable"},
-				{Path: "a.json", Key: "a.json", ContentType: "application/json", Overwrite: true}}},
-		{name: "no rules, by path", paths: []string{"b", "a"},
-			want: []delivery.PlannedObject{{Path: "a", Key: "a", Overwrite: true}, {Path: "b", Key: "b", Overwrite: true}}},
-		{name: "an exclusion leaves a file to a later rule", paths: []string{"a.css", "a.html"},
-			rules: []code.ObjectRule{{Paths: []string{"a.*", "!*.css"}, CacheControl: "first"}, {Paths: []string{"**"}, CacheControl: "second"}},
-			want: []delivery.PlannedObject{{Path: "a.html", Key: "a.html", CacheControl: "first", ContentType: "text/html; charset=utf-8"},
-				{Path: "a.css", Key: "a.css", CacheControl: "second", ContentType: "text/css; charset=utf-8"}}},
-		{name: "no files", want: nil},
+		{name: "by path, every matching pattern's headers, the later over the earlier", paths: []string{"index.html", "bundles/b", "a.json", "bundles/a"},
+			prefix: "site/", rules: rules, want: []delivery.PlannedObject{
+				{Path: "a.json", Key: "site/a.json", Headers: code.ObjectHeaders{CacheControl: "max-age=60", ContentLanguage: "en", ContentType: "text/plain",
+					ContentDisposition: "attachment", ContentEncoding: "gzip"}},
+				{Path: "bundles/a", Key: "site/bundles/a", Headers: code.ObjectHeaders{CacheControl: "public, max-age=31536000, immutable", ContentLanguage: "en"}},
+				{Path: "bundles/b", Key: "site/bundles/b", Headers: code.ObjectHeaders{CacheControl: "public, max-age=31536000, immutable", ContentLanguage: "en"}},
+				{Path: "index.html", Key: "site/index.html", Headers: code.ObjectHeaders{CacheControl: "max-age=60", ContentLanguage: "en",
+					ContentType: "text/html; charset=utf-8"}}}},
+		{name: "a file no pattern matches carries its type alone", paths: []string{"a.css", "bundles/a"}, rules: rules[1:2],
+			want: []delivery.PlannedObject{{Path: "a.css", Key: "a.css", Headers: code.ObjectHeaders{ContentType: "text/css; charset=utf-8"}},
+				{Path: "bundles/a", Key: "bundles/a", Headers: code.ObjectHeaders{CacheControl: "public, max-age=31536000, immutable"}}}},
+		{name: "no headers, by path", paths: []string{"b", "a"}, want: []delivery.PlannedObject{{Path: "a", Key: "a"}, {Path: "b", Key: "b"}}},
+		{name: "no files", want: []delivery.PlannedObject{}},
 		{name: "a key too long", paths: []string{strings.Repeat("a", 1000)}, prefix: strings.Repeat("p", 25), wantErr: "is longer than a key may be, 1024 bytes"},
 	}
 	for _, tt := range tests {
@@ -103,5 +97,33 @@ func TestPlanObjects(t *testing.T) {
 				t.Errorf("PlanObjects() = %+v, %v, want %+v", got, err, tt.want)
 			}
 		})
+	}
+}
+
+// TestPlanObjectsContentTypes names each file's type by its extension, from Cobranch's own table, whatever the case
+// and whatever the machine's tables say, leaves an unknown extension to the store, and gives a compressed archive
+// its own type and no Content-Encoding, so it is stored byte for byte.
+func TestPlanObjectsContentTypes(t *testing.T) {
+	want := map[string]string{
+		"index.html": "text/html; charset=utf-8", "a.htm": "text/html; charset=utf-8", "site.css": "text/css; charset=utf-8",
+		"app.js": "text/javascript; charset=utf-8", "app.mjs": "text/javascript; charset=utf-8", "data.json": "application/json",
+		"logo.svg": "image/svg+xml", "a.png": "image/png", "a.jpg": "image/jpeg", "a.jpeg": "image/jpeg", "a.gif": "image/gif",
+		"a.webp": "image/webp", "favicon.ico": "image/x-icon", "font.woff2": "font/woff2", "notes.txt": "text/plain; charset=utf-8",
+		"README.md": "text/markdown; charset=utf-8", "feed.xml": "application/xml", "paper.pdf": "application/pdf", "app.wasm": "application/wasm",
+		"setup.sh": "text/x-shellscript; charset=utf-8", "bundles/3b7d.tar.gz": "application/gzip", "a.tgz": "application/gzip",
+		"LOGO.SVG": "image/svg+xml", "Makefile": "", "a.unknown": "",
+	}
+	paths := make([]string, 0, len(want))
+	for path := range want {
+		paths = append(paths, path)
+	}
+	planned, err := delivery.PlanObjects(paths, "", nil)
+	if err != nil || len(planned) != len(want) {
+		t.Fatalf("PlanObjects() = %d objects, %v, want %d", len(planned), err, len(want))
+	}
+	for _, o := range planned {
+		if o.Headers != (code.ObjectHeaders{ContentType: want[o.Path]}) {
+			t.Errorf("%s carries %+v, want Content-Type %q alone", o.Path, o.Headers, want[o.Path])
+		}
 	}
 }

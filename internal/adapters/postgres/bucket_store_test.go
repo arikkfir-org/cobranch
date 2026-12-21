@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 	plans "cobranch.dev/internal/services/delivery"
@@ -33,15 +34,14 @@ delivery:
       site:
         source: {artifact: dist}
         prefix: ${environment}/
-        objects:
-          - paths: ["bundles/**"]
-            cacheControl: immutable
-            overwrite: false
+        headers:
+          "bundles/**": {Cache-Control: immutable}
   environments:
     prod:
       branches: [main]
       bucket:
         url: gs://example-bucket
+        driftInterval: 1h
         credentials:
           idToken:
             audience: //iam.example.com/pool
@@ -75,7 +75,7 @@ func (f *deliveryFixture) publishBucket(t *testing.T, runs *RunStore, file strin
 	}
 	d := f.claim(t)
 	want := deliverer.Buckets{Commit: shaA, Roots: []plans.BucketRoot{{Name: "site", URL: "gs://example-bucket", Prefix: "prod/",
-		Objects:  []code.ObjectRule{{Paths: []string{"bundles/**"}, CacheControl: "immutable"}},
+		DeleteAbsent: true, Headers: []code.HeaderRule{{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "immutable"}}},
 		Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Target: "/cobranch-bucket/dist", Required: true},
 		Credentials: &code.BucketCredentials{IDToken: &code.RegistryIDToken{Audience: "//iam.example.com/pool",
 			Exchange: code.TokenExchange{URL: "https://sts.example.com/v1/token", Audience: "//iam.example.com/pool"}}}}}}
@@ -148,8 +148,8 @@ func TestDeliveryStorePublishesBuckets(t *testing.T) {
 		t.Errorf("ExpiredArtifacts() while the delivery that takes it runs = %v, want none", got)
 	}
 	published := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run", Destination: "gs://example-bucket/prod/",
-		Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectKept: 1},
-		Objects: []code.BucketObject{{Key: "prod/setup.sh", State: code.ObjectWritten}, {Key: "prod/bundles/a", State: code.ObjectKept}}}
+		Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectDeleted: 1},
+		Objects: []code.BucketObject{{Key: "prod/setup.sh", State: code.ObjectWritten}, {Key: "prod/old.html", State: code.ObjectDeleted}}}
 	for _, report := range []code.BucketRootReport{{Name: "site", State: code.BucketPublishing, Source: published.Source, Destination: published.Destination}, published} {
 		if err := f.c.ReportBucketRoot(ctx, d.ID, report); err != nil {
 			t.Fatalf("ReportBucketRoot(%s) = %v", report.State, err)
@@ -175,8 +175,108 @@ func TestDeliveryStorePublishesBuckets(t *testing.T) {
 		t.Errorf("prod once its files are published = %+v, want synced at a", e)
 	}
 	f.checkBucketIDToken(t, d.Delivery, repos.ErrNotFound)
+	if got := expiredRuns(t, runs); len(got) != 0 {
+		t.Errorf("ExpiredArtifacts() while prod's files are that delivery's = %v, want none: a look writes from it", got)
+	}
+	exec(ctx, t, f.pool, "UPDATE environments SET deleted_at = now() WHERE id = $1", d.EnvironmentID)
 	if got := expiredRuns(t, runs); !slices.Equal(got, []uuid.UUID{d.RunID}) {
-		t.Errorf("ExpiredArtifacts() once the delivery ended = %v, want run %s's", got, d.RunID)
+		t.Errorf("ExpiredArtifacts() once prod is gone = %v, want run %s's", got, d.RunID)
+	}
+}
+
+// lookAtBucket makes prod's files due a look, has the schedule queue it, and runs it: a resync at d's commit whose
+// bucket root is d's, with the run d took its artifact from, whose pod reports report.
+func (f *deliveryFixture) lookAtBucket(t *testing.T, d publishing, report code.BucketRootReport) deliverer.Delivery {
+	t.Helper()
+	ctx := context.Background()
+	exec(ctx, t, f.pool, "UPDATE environments SET buckets_observed_at = now() - interval '2 hours' WHERE id = $1", d.EnvironmentID)
+	if n, observations := f.schedule(t, 24*time.Hour); n != 1 || len(observations) != 0 {
+		t.Fatalf("Schedule() = %d, %+v, want a look at prod's files, an hour after the last as its file says", n, observations)
+	}
+	f.scheduleNothing(t, time.Nanosecond, "the look is queued")
+	look := f.claim(t)
+	if look.Kind != code.Resync || look.SHA != shaA || look.Terraform != nil || look.Images != nil || !reflect.DeepEqual(look.Buckets, d.Buckets) {
+		t.Fatalf("Claim() = %+v with %+v, want a look at a's bucket root, %+v", look, look.Buckets, d.Buckets)
+	}
+	if planned := f.plannedRoots(t, look.ID); !slices.Equal(planned, []string{"site"}) {
+		t.Fatalf("Claim() planned roots %v, want site", planned)
+	}
+	if marked, err := f.d.MarkRendering(ctx, look.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	working, err := f.d.Working(ctx)
+	if err != nil || len(working) != 1 || !working[0].Buckets || working[0].Images || working[0].Kind != code.Resync {
+		t.Fatalf("Working() = %+v, %v, want the look, which publishes files", working, err)
+	}
+	site := f.hold(t, look.ID)["site"]
+	if started, err := f.d.StartRoot(ctx, site.ID); !started || err != nil {
+		t.Fatalf("StartRoot() = %t, %v", started, err)
+	}
+	if err := errors.Join(f.c.ReportBucketRoot(ctx, look.ID, report), f.d.EndRoot(ctx, site.ID, deliverer.RootSucceeded, "")); err != nil {
+		t.Fatal(err)
+	}
+	if finished, err := f.d.Finish(ctx, look.ID, code.DeliverySucceeded, ""); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	return look
+}
+
+// siteReport is root site's report in state, of objects.
+func siteReport(state code.BucketRootState, objects ...code.BucketObject) code.BucketRootReport {
+	counts := map[code.ObjectState]int{}
+	for _, o := range objects {
+		counts[o.State]++
+	}
+	return code.BucketRootReport{Name: "site", State: state, Source: "artifact dist of run", Destination: "gs://example-bucket/prod/",
+		Counts: counts, Objects: objects}
+}
+
+// TestDeliveryStoreLooksAtBuckets has the schedule queue a look at the files an environment published once their
+// drift interval passed: a resync whose bucket root is the delivery's, taking the artifact that delivery took. A
+// look whose pod wrote an object again ends with the environment in sync and says what had drifted, and one that
+// found every object as its file is says nothing.
+func TestDeliveryStoreLooksAtBuckets(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx, runs := context.Background(), NewRunStore(f.pool)
+	d := f.publishBucket(t, runs, bucketFile)
+	if err := f.c.ReportBucketRoot(ctx, d.ID, siteReport(code.BucketPublished, code.BucketObject{Key: "prod/setup.sh", State: code.ObjectWritten})); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.d.Record(ctx, deliverer.Outcome{Apply: f.applyBucket(t, d), Health: code.Healthy, State: code.DeliverySucceeded,
+		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Applied"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.scheduleNothing(t, 24*time.Hour, "its files were published just now")
+	for _, tt := range []struct {
+		name       string
+		report     code.BucketRootReport
+		wantReason string
+	}{
+		{name: "an object that was changed", report: siteReport(code.BucketPublished, code.BucketObject{Key: "prod/setup.sh", State: code.ObjectWritten},
+			code.BucketObject{Key: "prod/bundles/a", State: code.ObjectUnchanged}),
+			wantReason: "drift: object prod/setup.sh of gs://example-bucket/prod/ was missing or changed, and is written again"},
+		{name: "an object without a file", report: siteReport(code.BucketPublished, code.BucketObject{Key: "prod/stray", State: code.ObjectDeleted}),
+			wantReason: "drift: object prod/stray of gs://example-bucket/prod/ had no file, and is deleted"},
+		{name: "every object as its file is", report: siteReport(code.BucketUnchanged, code.BucketObject{Key: "prod/setup.sh", State: code.ObjectUnchanged})},
+	} {
+		look := f.lookAtBucket(t, d, tt.report)
+		f.wantState(t, d.EnvironmentID, code.InSync, "after a look that found "+tt.name)
+		if ended, err := f.c.Delivery(ctx, f.website.ID, look.Number); err != nil || ended.Trigger != code.TriggeredBySchedule || ended.Reason != tt.wantReason {
+			t.Errorf("Delivery(#%d) = %+v, %v, want the schedule's look, saying %q", look.Number, ended, err, tt.wantReason)
+		}
+		f.scheduleNothing(t, 24*time.Hour, "its files were looked at just now")
+		if got := expiredRuns(t, runs); len(got) != 0 {
+			t.Errorf("ExpiredArtifacts() after a look = %v, want none: prod's files are still the delivery's", got)
+		}
+	}
+	// A delivery that recorded no run leaves nothing a look can write from: its files are looked at no more.
+	exec(ctx, t, f.pool, `UPDATE deliveries SET buckets = jsonb_set(buckets, '{roots,0,artifact,runNumber}', '0') WHERE id = $1`, d.ID)
+	exec(ctx, t, f.pool, "UPDATE environments SET buckets_observed_at = now() - interval '2 hours' WHERE id = $1", d.EnvironmentID)
+	f.scheduleNothing(t, 24*time.Hour, "its files can be read no more")
+	var held bool
+	if err := f.pool.QueryRow(ctx, "SELECT buckets_delivery_id IS NOT NULL FROM environments WHERE id = $1", d.EnvironmentID).Scan(&held); err != nil || held {
+		t.Errorf("prod still holds its bucket roots = %t, %v, want them forgotten", held, err)
 	}
 }
 
@@ -210,16 +310,17 @@ func TestDeliveryStoreDryBuckets(t *testing.T) {
 	ctx, runs := context.Background(), NewRunStore(f.pool)
 	d := f.publishBucket(t, runs, strings.Replace(bucketFile, "branches: [main]", "branches: [main]\n      dryRun: true", 1))
 	pending := code.BucketRootReport{Name: "site", State: code.BucketPending, Source: "artifact dist of run", Destination: "gs://example-bucket/prod/",
-		Counts: map[code.ObjectState]int{code.ObjectMissing: 1, code.ObjectDiffers: 1, code.ObjectUnchanged: 1},
+		Counts: map[code.ObjectState]int{code.ObjectMissing: 1, code.ObjectDiffers: 1, code.ObjectUnchanged: 1, code.ObjectExtra: 1},
 		Objects: []code.BucketObject{{Key: "prod/setup.sh", State: code.ObjectDiffers}, {Key: "prod/bundles/a", State: code.ObjectMissing},
-			{Key: "prod/index.html", State: code.ObjectUnchanged}}}
+			{Key: "prod/index.html", State: code.ObjectUnchanged}, {Key: "prod/old.html", State: code.ObjectExtra}}}
 	if err := f.c.ReportBucketRoot(ctx, d.ID, pending); err != nil {
 		t.Fatal(err)
 	}
 	a := f.applyBucket(t, d)
-	wantChanges := []string{"object prod/setup.sh of gs://example-bucket/prod/ differs", "object prod/bundles/a of gs://example-bucket/prod/ is missing"}
+	wantChanges := []string{"object prod/setup.sh of gs://example-bucket/prod/ differs", "object prod/bundles/a of gs://example-bucket/prod/ is missing",
+		"object prod/old.html of gs://example-bucket/prod/ has no file"}
 	if !a.DryRun || !slices.Equal(a.BucketChanges, wantChanges) {
-		t.Fatalf("TakeApply() = %+v, want a dry apply whose bucket root would write %q", a, wantChanges)
+		t.Fatalf("TakeApply() = %+v, want a dry apply whose bucket root would write or delete %q", a, wantChanges)
 	}
 	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Health: code.Healthy, State: code.DeliverySucceeded, BucketsDrifted: true,
 		Reason: "dry run: " + wantChanges[0], Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run"}}); err != nil {
@@ -231,4 +332,61 @@ func TestDeliveryStoreDryBuckets(t *testing.T) {
 		t.Fatalf("Matched() = %v", err)
 	}
 	f.wantState(t, d.EnvironmentID, code.Drift, "while its bucket root would still write, whatever its cluster matches")
+	missing := code.BucketObject{Key: "prod/bundles/a", State: code.ObjectMissing}
+	for _, tt := range []struct {
+		report code.BucketRootReport
+		want   code.State
+		when   string
+	}{
+		{report: siteReport(code.BucketPending, missing), want: code.Drift, when: "after a dry look that found an object still missing"},
+		{report: siteReport(code.BucketUnchanged, code.BucketObject{Key: "prod/bundles/a", State: code.ObjectUnchanged}), want: code.InSync,
+			when: "after a dry look that found every object in place"},
+		{report: siteReport(code.BucketPending, missing), want: code.Drift, when: "after a dry look that found an object gone again"},
+	} {
+		if look := f.lookAtBucket(t, d, tt.report); !look.DryRun {
+			t.Fatalf("Claim() = %+v, want a dry look", look)
+		}
+		f.wantState(t, d.EnvironmentID, tt.want, tt.when)
+	}
+	if n, _ := f.schedule(t, 24*time.Hour); n != 1 {
+		t.Fatalf("Schedule() queued %d deliveries, want the dry delivery that lists what the look found as it left sync", n)
+	}
+}
+
+// TestBucketsDue has an environment's files due a look as its images are: once it holds some, stands where looks
+// run, and they were last looked at its interval ago.
+func TestBucketsDue(t *testing.T) {
+	deliveryID, revision := uuid.New(), shaA
+	ago := func(d time.Duration) *time.Time {
+		at := time.Now().Add(-d)
+		return &at
+	}
+	short := int32(600)
+	synced := queries.Environment{BucketsDeliveryID: &deliveryID, Revision: &revision, SyncStatus: string(code.Synced), CreatedAt: time.Now().Add(-48 * time.Hour)}
+	with := func(change func(*queries.Environment)) queries.Environment {
+		env := synced
+		change(&env)
+		return env
+	}
+	tests := []struct {
+		name string
+		env  queries.Environment
+		want bool
+	}{
+		{name: "never looked at, made long ago", env: synced, want: true},
+		{name: "looked at within the installation's interval", env: with(func(e *queries.Environment) { e.BucketsObservedAt = ago(30 * time.Minute) })},
+		{name: "its target's shorter interval", env: with(func(e *queries.Environment) {
+			e.BucketsObservedAt, e.BucketsDriftIntervalSeconds = ago(30*time.Minute), &short
+		}), want: true},
+		{name: "no files", env: with(func(e *queries.Environment) { e.BucketsDeliveryID = nil })},
+		{name: "out of sync", env: with(func(e *queries.Environment) { e.SyncStatus = string(code.OutOfSync) })},
+		{name: "in drift in dry mode", env: with(func(e *queries.Environment) { e.SyncStatus, e.DryRun = string(code.OutOfSync), true }), want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := bucketsDue(tt.env, time.Hour); got != tt.want {
+				t.Errorf("bucketsDue() = %t, want %t", got, tt.want)
+			}
+		})
+	}
 }

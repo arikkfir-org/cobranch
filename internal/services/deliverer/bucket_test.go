@@ -22,19 +22,20 @@ import (
 // bucketKeyID is the secret root site's credentials name.
 var bucketKeyID = uuid.MustParse("0195d3c4-0000-7000-8000-0000000000f2")
 
-// bucketRules are the rules root site writes its files by.
-var bucketRules = []code.ObjectRule{{Paths: []string{"bundles/**"}, CacheControl: "immutable"}, {Paths: []string{"setup.sh"}, CacheControl: "no-cache", Overwrite: true}}
+// bucketHeaders are the headers root site's objects carry.
+var bucketHeaders = []code.HeaderRule{{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "immutable"}},
+	{Pattern: "setup.sh", Headers: code.ObjectHeaders{CacheControl: "no-cache"}}}
 
 // buckets is what a delivery publishes: root site, the artifact dist that job ci/site keeps, signed in with
 // credentials.
 func buckets(credentials *code.BucketCredentials) *deliverer.Buckets {
 	return &deliverer.Buckets{Commit: strings.Repeat("a", 40), Roots: []plans.BucketRoot{{Name: "site", URL: "gs://example-bucket", Prefix: "site/",
-		Objects: bucketRules, Credentials: credentials,
+		DeleteAbsent: true, Headers: bucketHeaders, Credentials: credentials,
 		Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Target: plans.BucketFilesDir + "/dist", Required: true}}}}
 }
 
 // TestRootBucket starts a bucket root in a pod of its own once the run that keeps its artifact kept it: the pod
-// publishes for a delivery and only looks for a dry one, with the artifact's volume, signed in with the key its
+// publishes for a delivery and for a look at what one published, and only looks for a dry one, with the artifact's volume, signed in with the key its
 // secret holds, masked, or told where to ask for an ID token, and reports to the delivery's own URL. The delivery
 // keeps the run the root took.
 func TestRootBucket(t *testing.T) {
@@ -43,17 +44,23 @@ func TestRootBucket(t *testing.T) {
 		name        string
 		credentials *code.BucketCredentials
 		dry         bool
+		look        bool
 		wantLogin   plans.BucketLogin
 	}{
 		{name: "a stored key", credentials: &code.BucketCredentials{KeySecretID: &bucketKeyID}, wantLogin: plans.BucketLogin{Key: `{"type":"service_account"}`}},
 		{name: "an ID token", credentials: &code.BucketCredentials{IDToken: idToken}, wantLogin: plans.BucketLogin{IDToken: idToken}},
 		{name: "a dry delivery only looks", credentials: &code.BucketCredentials{IDToken: idToken}, dry: true, wantLogin: plans.BucketLogin{IDToken: idToken}},
+		{name: "a look publishes again what is missing or changed", credentials: &code.BucketCredentials{IDToken: idToken}, look: true,
+			wantLogin: plans.BucketLogin{IDToken: idToken}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w, d := newWorld(), delivery()
 			d.Buckets, d.DryRun, w.keeper = buckets(tt.credentials), tt.dry, runner.Keeper{Number: 4, State: jobs.StateSucceeded, Size: 1 << 20}
 			w.kubeconfigs[bucketKeyID] = []byte(`{"type":"service_account"}`)
+			if tt.look {
+				d.Kind = code.Resync
+			}
 			site := deliverer.Root{ID: uuid.New(), Name: "site", Bucket: true}
 			hold(w, d, site)
 			// Bucket roots need no cluster of the installation's own.
@@ -76,7 +83,8 @@ func checkBucketPod(t *testing.T, w *world, d deliverer.Delivery, rootID uuid.UU
 	r := w.started[0]
 	taken := jobs.TakenArtifact{Name: "dist", Job: "ci/site", Target: "/cobranch-bucket/dist", Required: true, RunNumber: 4, Size: 1 << 20}
 	want := plans.BucketRun{Action: plans.BucketPublish, Name: "site", Source: "artifact dist of run #4", Artifact: taken,
-		RunsURL: "http://rest/v1/orgs/acme/repos/site/runs", URL: "gs://example-bucket", Prefix: "site/", Objects: bucketRules, Credentials: wantLogin}
+		RunsURL: "http://rest/v1/orgs/acme/repos/site/runs", URL: "gs://example-bucket", Prefix: "site/", DeleteAbsent: true, Headers: bucketHeaders,
+		Credentials: wantLogin}
 	if dry {
 		want.Action = plans.BucketLook
 	}
@@ -139,13 +147,15 @@ func TestRootBucketWaits(t *testing.T) {
 	}
 }
 
-// TestBucketDrift lists the objects a look found missing or other than their files, and none of those it wrote,
-// kept or found as they are.
+// TestBucketDrift lists the objects a look found missing, other than their files or without a file, and those it
+// wrote again or deleted, and none of those it found as they are.
 func TestBucketDrift(t *testing.T) {
 	reports := []code.BucketRootReport{{Name: "site", Destination: "gs://example-bucket/site/", Objects: []code.BucketObject{
 		{Key: "site/a", State: code.ObjectMissing}, {Key: "site/b", State: code.ObjectDiffers}, {Key: "site/c", State: code.ObjectUnchanged},
-		{Key: "site/d", State: code.ObjectKept}, {Key: "site/e", State: code.ObjectWritten}}}}
-	want := []string{"object site/a of gs://example-bucket/site/ is missing", "object site/b of gs://example-bucket/site/ differs"}
+		{Key: "site/d", State: code.ObjectExtra}, {Key: "site/e", State: code.ObjectWritten}, {Key: "site/f", State: code.ObjectDeleted}}}}
+	want := []string{"object site/a of gs://example-bucket/site/ is missing", "object site/b of gs://example-bucket/site/ differs",
+		"object site/d of gs://example-bucket/site/ has no file", "object site/e of gs://example-bucket/site/ was missing or changed, and is written again",
+		"object site/f of gs://example-bucket/site/ had no file, and is deleted"}
 	if got := deliverer.BucketDrift(reports); !slices.Equal(got, want) {
 		t.Errorf("BucketDrift() = %q, want %q", got, want)
 	}

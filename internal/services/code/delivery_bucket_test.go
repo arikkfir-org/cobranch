@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -28,37 +29,51 @@ func bucketFile(root, bucket string) string {
 	return file
 }
 
-// TestParseSettingsBucketRoot reads a bucket root: its artifact, with the job that keeps it, its prefix and its
-// rules, in order, and refuses one that names no artifact a job keeps, or a rule that says what no rule may.
+// TestParseSettingsBucketRoot reads a bucket root: its artifact, with the job that keeps it, its prefix, whether it
+// deletes what the artifact lacks and its headers, in the file's order, and refuses one that names no artifact a
+// job keeps, one that deletes without saying under which prefix, and headers no object carries.
 func TestParseSettingsBucketRoot(t *testing.T) {
 	const source = "        source: {artifact: dist}\n"
+	const kept = source + "        deleteAbsent: false\n"
 	taken := &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Required: true}
 	tests := []struct {
 		name, root, wantErr string
 		want                *code.BucketRoot
 	}{
-		{name: "an artifact alone", root: source, want: &code.BucketRoot{Artifact: taken}},
-		{name: "a prefix and rules, in order", root: source + "        prefix: site/${branch}/\n        objects:\n" +
-			"          - paths: [\"bundles/**\"]\n            cacheControl: \"public, max-age=31536000, immutable\"\n            overwrite: false\n" +
-			"          - paths: [setup.sh, \"!*.md\"]\n            cacheControl: no-cache\n            contentType: text/x-shellscript\n",
-			want: &code.BucketRoot{Artifact: taken, Prefix: "site/${branch}/", Objects: []code.ObjectRule{
-				{Paths: []string{"bundles/**"}, CacheControl: "public, max-age=31536000, immutable"},
-				{Paths: []string{"setup.sh", "!*.md"}, CacheControl: "no-cache", ContentType: "text/x-shellscript", Overwrite: true}}}},
+		{name: "an artifact under a prefix", root: source + "        prefix: docs/\n", want: &code.BucketRoot{Artifact: taken, Prefix: "docs/", DeleteAbsent: true}},
+		{name: "the whole bucket, written so", root: source + "        prefix: \"\"\n", want: &code.BucketRoot{Artifact: taken, DeleteAbsent: true}},
+		{name: "no prefix, deleting nothing", root: kept, want: &code.BucketRoot{Artifact: taken}},
+		{name: "a prefix and headers, in the file's order", root: kept + "        prefix: site/${branch}/\n        headers:\n" +
+			"          \"**\": {Cache-Control: no-cache}\n" +
+			"          \"bundles/**\":\n            Cache-Control: \"public, max-age=31536000, immutable\"\n            Content-Type: application/gzip\n" +
+			"          \"*.txt\": {Content-Disposition: attachment, Content-Encoding: gzip, Content-Language: en}\n",
+			want: &code.BucketRoot{Artifact: taken, Prefix: "site/${branch}/", Headers: []code.HeaderRule{
+				{Pattern: "**", Headers: code.ObjectHeaders{CacheControl: "no-cache"}},
+				{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "public, max-age=31536000, immutable", ContentType: "application/gzip"}},
+				{Pattern: "*.txt", Headers: code.ObjectHeaders{ContentDisposition: "attachment", ContentEncoding: "gzip", ContentLanguage: "en"}}}}},
 		{name: "no source", root: "        prefix: site/\n", wantErr: "line 11: site needs a source"},
 		{name: "a source that is a reference", root: "        source: ci.example.com/site:1\n",
 			wantErr: "line 11: source must be artifact: the name of an artifact a job keeps"},
-		{name: "an artifact no job keeps", root: "        source: {artifact: image}\n", wantErr: "line 11: no job keeps artifact image"},
-		{name: "a path", root: source + "        path: dist\n", wantErr: `line 12: site takes no "path"`},
+		{name: "an artifact no job keeps", root: "        source: {artifact: image}\n        prefix: a/\n", wantErr: "line 11: no job keeps artifact image"},
+		{name: "deletion without a prefix", root: source,
+			wantErr: `line 11: site deletes the objects under its prefix that its artifact lacks: write its prefix, "" for the whole bucket, or deleteAbsent: false`},
+		{name: "deletion under a prefix left empty", root: source + "        prefix:\n",
+			wantErr: `line 11: site deletes the objects under its prefix that its artifact lacks: write its prefix, "" for the whole bucket, or deleteAbsent: false`},
+		{name: "deleteAbsent that is no flag", root: source + "        deleteAbsent: sometimes\n", wantErr: "line 12: deleteAbsent must be true or false"},
+		{name: "a path", root: kept + "        path: dist\n", wantErr: `line 13: site takes no "path"`},
+		{name: "the rules it once took", root: kept + "        objects: []\n", wantErr: `line 13: site takes no "objects"`},
 		{name: "a prefix that starts with a slash", root: source + "        prefix: /site/\n", wantErr: "line 12: prefix starts an object's key, which starts with no /"},
 		{name: "a prefix with an unknown variable", root: source + "        prefix: ${tag}/\n", wantErr: "line 12: ${tag} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
-		{name: "rules that are no list", root: source + "        objects: {}\n", wantErr: "line 12: objects must list one to 50 rules"},
-		{name: "a rule without paths", root: source + "        objects:\n          - cacheControl: no-cache\n", wantErr: "line 13: a rule of objects needs paths"},
-		{name: "a rule with an unknown key", root: source + "        objects:\n          - paths: [a]\n            prune: true\n",
-			wantErr: `line 14: a rule of objects takes no "prune"`},
-		{name: "a rule whose overwrite is no flag", root: source + "        objects:\n          - paths: [a]\n            overwrite: never\n",
-			wantErr: "line 14: overwrite must be true or false"},
-		{name: "a header of two lines", root: source + "        objects:\n          - paths: [a]\n            cacheControl: \"no-cache\\nX-Evil: 1\"\n",
-			wantErr: "line 14: cacheControl must be one line"},
+		{name: "headers that are a list", root: kept + "        headers: []\n",
+			wantErr: "line 13: headers must map one to 50 patterns of files' paths, such as bundles/**, to their headers"},
+		{name: "a pattern that excludes", root: kept + "        headers:\n          \"!*.md\": {Cache-Control: no-cache}\n",
+			wantErr: "line 14: headers is keyed by a pattern of files' paths, such as bundles/**, which excludes none"},
+		{name: "a pattern with no headers", root: kept + "        headers:\n          \"**\": {}\n",
+			wantErr: "line 14: ** must map headers, such as Cache-Control, to their values"},
+		{name: "a header no object carries", root: kept + "        headers:\n          \"**\": {X-Robots-Tag: noindex}\n",
+			wantErr: `line 14: ** takes no "X-Robots-Tag"`},
+		{name: "a header of two lines", root: kept + "        headers:\n          \"**\": {Cache-Control: \"no-cache\\nX-Evil: 1\"}\n",
+			wantErr: "line 14: Cache-Control must be one line"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,22 +112,27 @@ func TestParseSettingsBucketEnvironment(t *testing.T) {
 		{name: "options' credentials under its own URL", bucket: "{url: gs://other-bucket}",
 			options: "  options:\n    bucket: " + bucketKey + "\n",
 			want:    &code.BucketOptions{URL: "gs://other-bucket", Credentials: &code.BucketCredentials{KeySecretID: &secret}}},
-		{name: "no bucket", wantErr: "line 14: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},
+		{name: "a drift interval, its own over options'", bucket: "{driftInterval: 5m}",
+			options: "  options:\n    bucket: " + strings.Replace(bucketKey, "{url", "{driftInterval: 1h, url", 1) + "\n",
+			want:    &code.BucketOptions{URL: "gs://example-bucket", Credentials: &code.BucketCredentials{KeySecretID: &secret}, DriftInterval: 5 * time.Minute}},
+		{name: "a drift interval too short", bucket: "{url: gs://example-bucket, driftInterval: 10s}",
+			wantErr: "line 16: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
+		{name: "no bucket", wantErr: "line 15: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},
 		{name: "no credentials", bucket: "{url: gs://example-bucket}",
-			wantErr: "line 14: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},
+			wantErr: "line 15: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},
 		{name: "another store", bucket: "{url: s3://example-bucket}",
-			wantErr: "line 15: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
+			wantErr: "line 16: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
 		{name: "a path in the URL", bucket: "{url: gs://example-bucket/site}",
-			wantErr: "line 15: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
+			wantErr: "line 16: url must be a bucket's, such as gs://example-bucket: Google Cloud Storage is the one store a bucket root publishes to"},
 		{name: "a key in the file", bucket: "{url: gs://example-bucket, credentials: {key: '{\"type\": \"service_account\"}'}}",
-			wantErr: "line 15: credentials's key must be {secret: <a secret's ID>}"},
+			wantErr: "line 16: credentials's key must be {secret: <a secret's ID>}"},
 		{name: "a key and an ID token", bucket: "{url: gs://example-bucket, credentials: {key: {secret: " + bucketSecret + "}, idToken: {}}}",
-			wantErr: "line 15: credentials needs a key or an idToken, and not both"},
-		{name: "an unknown key", bucket: "{url: gs://example-bucket, prune: true}", wantErr: `line 15: bucket takes no "prune"`},
+			wantErr: "line 16: credentials needs a key or an idToken, and not both"},
+		{name: "an unknown key", bucket: "{url: gs://example-bucket, prune: true}", wantErr: `line 16: bucket takes no "prune"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			file := bucketFile("        source: {artifact: dist}\n", tt.bucket)
+			file := bucketFile("        source: {artifact: dist}\n        deleteAbsent: false\n", tt.bucket)
 			if tt.options != "" {
 				file = strings.Replace(file, "delivery:\n", "delivery:\n"+tt.options, 1)
 			}
@@ -141,5 +161,26 @@ func TestParseSettingsBucketUndeclared(t *testing.T) {
 	_, err := code.ParseSettings([]byte(file))
 	if want := "/cobranch.yaml: line 9: roots declares no bucket root, so production takes no bucket"; err == nil || err.Error() != want {
 		t.Errorf("ParseSettings() = %v, want %q", err, want)
+	}
+}
+
+// TestParseSettingsBucketPrefixes refuses two bucket roots whose prefixes hold each other, so each root's objects
+// are its own to write and to delete.
+func TestParseSettingsBucketPrefixes(t *testing.T) {
+	tests := []struct {
+		name, site, docs, wantErr string
+	}{
+		{name: "prefixes of their own", site: "site/", docs: "docs/"},
+		{name: "one prefix", site: "a/", docs: "a/", wantErr: "line 9: bucket roots site and docs publish under one prefix: give each a prefix that holds none of the other's objects"},
+		{name: "one under the other", site: "", docs: "docs/", wantErr: "line 9: bucket roots site and docs publish under one prefix: give each a prefix that holds none of the other's objects"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := "        source: {artifact: dist}\n        prefix: \"" + tt.site + "\"\n      docs:\n        source: {artifact: dist}\n        prefix: \"" + tt.docs + "\"\n"
+			_, err := code.ParseSettings([]byte(bucketFile(root, bucketKey)))
+			if (tt.wantErr == "") != (err == nil) || err != nil && err.Error() != "/cobranch.yaml: "+tt.wantErr {
+				t.Errorf("ParseSettings() = %v, want %q", err, tt.wantErr)
+			}
+		})
 	}
 }
