@@ -1082,12 +1082,13 @@ type ArtifactVersion struct {
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 }
 
-// AutoMerge A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is Ready, as if they pressed Merge, by method. Left out of a branch while it is off, and of every branch a visitor reads.
+// AutoMerge A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is Ready, and the queue merges it for its holder. Left out of a branch while it is off, and of every branch a visitor reads.
 type AutoMerge struct {
 	// Holder Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Holder Principal `json:"holder"`
 
-	// Method How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing, and which only a merge past the merge queue makes. Left out, a merge commit.
+	// Method Deprecated. The merge queue merges every branch with a merge commit, so it is merge or left out.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Method *MergeMethod `json:"method,omitempty"`
 
 	// Queue A branch's place in its base's merge queue, while the base requires one and the branch stands Ready; left out otherwise.
@@ -1137,7 +1138,7 @@ type Branch struct {
 	// ArchivePolicy When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never, and a policy that archives nothing leaves both out. A branch the policy doesn't apply to leaves it out: main, one main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task works on waits for the task.
 	ArchivePolicy *ArchivePolicy `json:"archivePolicy,omitempty"`
 
-	// AutoMerge A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is Ready, as if they pressed Merge, by method. Left out of a branch while it is off, and of every branch a visitor reads.
+	// AutoMerge A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is Ready, and the queue merges it for its holder. Left out of a branch while it is off, and of every branch a visitor reads.
 	AutoMerge *AutoMerge `json:"autoMerge,omitempty"`
 
 	// AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
@@ -1202,7 +1203,7 @@ type BranchCheck struct {
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	AiState *AICheckState `json:"aiState,omitempty"`
 
-	// Count For linear_history, the merges among its commits to merge; for approvals, the approvals that count; for up_to_date, the commits of its base it lacks.
+	// Count For approvals, the approvals that count.
 	Count *int `json:"count,omitempty"`
 
 	// Kind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.

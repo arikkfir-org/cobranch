@@ -116,7 +116,7 @@ func TestBranchReviewerCheckAPI(t *testing.T) {
 				{Kind: code.CheckReviewer, Name: "Docs", Reviewer: code.ReviewerMissing},
 				{Kind: code.CheckReviewer, Name: "alice", PrincipalID: alice, ReviewerKind: auth.KindUser, Reviewer: code.ReviewerCannotApprove,
 					Reason: code.BarredSuspended},
-				{Kind: code.CheckUpToDate}}
+				{Kind: code.CheckAnnotation, Name: "ci/build"}}
 		})
 		return &f.olivia
 	}
@@ -150,7 +150,7 @@ func TestBranchReviewerCheckAPI(t *testing.T) {
 func TestBranchRetiredChecksAPI(t *testing.T) {
 	stored := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
-			b.Checks = []code.Check{{Kind: checkRetiredAI}, {Kind: checkRetired, Name: "Alice"}, {Kind: code.CheckUpToDate, Met: true}}
+			b.Checks = []code.Check{{Kind: checkRetiredAI}, {Kind: checkRetired, Name: "Alice"}}
 		})
 		return &f.olivia
 	}
@@ -158,7 +158,7 @@ func TestBranchRetiredChecksAPI(t *testing.T) {
 		{name: "checks of the kinds Cobranch no longer works out", viewer: stored, method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				c := decode[Branch](t, body).Checks
-				if len(c) != 3 || c[0].Kind != BranchCheckKindAi || c[0].Count != nil || c[0].Name != nil ||
+				if len(c) != 2 || c[0].Kind != BranchCheckKindAi || c[0].Count != nil || c[0].Name != nil ||
 					c[1].Kind != BranchCheckKindChangesRequested || c[1].Name == nil || *c[1].Name != "Alice" {
 					t.Errorf("checks = %s", body)
 				}
@@ -170,7 +170,7 @@ func TestBranchApprovalsWaitAPI(t *testing.T) {
 	reviewing := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 			b.Status = code.StatusProcessing
-			b.Checks = []code.Check{{Kind: code.CheckApprovals, Required: 1, Reviewer: code.ReviewerRunning}, {Kind: code.CheckUpToDate, Met: true}}
+			b.Checks = []code.Check{{Kind: code.CheckApprovals, Required: 1, Reviewer: code.ReviewerRunning}, {Kind: code.CheckAnnotation, Name: "ci/build"}}
 		})
 		return &f.olivia
 	}

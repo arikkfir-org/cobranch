@@ -27,12 +27,10 @@ export function branchBadge(status) {
 }
 
 // checkShort names an unmet check in a few words, as a merge card's title and a branch row say it.
-export function checkShort(b, c) {
+export function checkShort(c) {
   if (c.kind === "annotation") return c.name + (c.status ? " " + annotationStatuses[c.status].word.toLowerCase() : " missing");
-  if (c.kind === "linear_history") return "merge commits in its history";
   if (c.kind === "approvals") return c.count + " of " + plural(c.required, "approval");
-  if (c.kind === "reviewer") return reviewerState(c.reviewerState).short(c.name);
-  return plural(c.count, "commit") + " behind " + b.base;
+  return reviewerState(c.reviewerState).short(c.name);
 }
 
 // reviewingCheck is b's check that waits for an agent's review of its head: a required reviewer's approval, first, or

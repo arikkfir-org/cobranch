@@ -13237,14 +13237,16 @@ components:
     AutoMerge:
       type: object
       description: >-
-        A branch's auto-merge while it is on: Cobranch merges the branch for its holder the moment it is Ready, as if they
-        pressed Merge, by method. Left out of a branch while it is off, and of every branch a visitor reads.
+        A branch's auto-merge while it is on: the branch joins main's merge queue the moment it is Ready, and the queue
+        merges it for its holder. Left out of a branch while it is off, and of every branch a visitor reads.
       required: [holder, since, version]
       properties:
         holder:
           $ref: "#/components/schemas/Principal"
         method:
           $ref: "#/components/schemas/MergeMethod"
+          deprecated: true
+          description: Deprecated. The merge queue merges every branch with a merge commit, so it is merge or left out.
         since:
           type: string
           format: date-time
@@ -13358,10 +13360,12 @@ components:
             $ref: "#/components/schemas/Annotation"
     AutoMergeInput:
       type: object
-      description: How an auto-merge merges.
+      description: Nothing an auto-merge still needs.
       properties:
         method:
           $ref: "#/components/schemas/MergeMethod"
+          deprecated: true
+          description: Deprecated. The merge queue merges every branch with a merge commit, so leave it out; fast_forward is refused.
     AutoMergeEnded:
       type: object
       description: >-
@@ -13765,7 +13769,7 @@ components:
           $ref: "#/components/schemas/AnnotationStatus"
         count:
           type: integer
-          description: For linear_history, the merges among its commits to merge; for approvals, the approvals that count; for up_to_date, the commits of its base it lacks.
+          description: For approvals, the approvals that count.
         required:
           type: integer
           description: For approvals, how many the base requires.
@@ -17388,6 +17392,8 @@ components:
                   type: string
             method:
               $ref: "#/components/schemas/MergeMethod"
+              deprecated: true
+              description: Deprecated. The merge queue merges every branch with a merge commit, so it is merge or left out.
             reason:
               type: string
               description: Why it went off, as the branch's autoMergeEnded says; absent while it is on.

@@ -5,19 +5,10 @@ import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ejectedWhy, mergeQueueOf, newestRuns, ordinal, queueStanding, timeoutWords } =
+const { branchCount, candidateAnnotations, candidateFor, candidateName, candidateWords, ejectedWhy, newestRuns, ordinal, queueStanding, timeoutWords } =
   await import("../public/assets/lib/mergequeue.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
-
-test("mergeQueueOf answers the queue a base's requirements ask for", () => {
-  const cases = [
-    { name: "no requirements read", requirements: null, want: null },
-    { name: "no queue", requirements: { annotations: [], linearHistory: false }, want: null },
-    { name: "a queue", requirements: { annotations: [], mergeQueue: { timeoutSeconds: 3600 } }, want: { timeoutSeconds: 3600 } },
-  ];
-  for (const c of cases) assert.deepEqual(mergeQueueOf(c.requirements), c.want, c.name);
-});
 
 test("ordinal writes a place in the queue", () => {
   const cases = [[1, "1st"], [2, "2nd"], [3, "3rd"], [4, "4th"], [10, "10th"], [11, "11th"], [12, "12th"], [13, "13th"], [21, "21st"],

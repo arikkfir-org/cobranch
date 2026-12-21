@@ -269,9 +269,6 @@ func check(c code.Check) BranchCheck {
 		}
 	case checkRetired:
 		out.Name = &c.Name
-	case checkRetiredAI:
-	default:
-		out.Count = &c.Count
 	}
 	return out
 }

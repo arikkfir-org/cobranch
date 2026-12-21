@@ -259,6 +259,7 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
   `{number, commit}`, when one was built, and the annotation that failed, when one did.
 - **A run or an environment of a candidate** has `candidate: {number, branch}`, where `branch` is the queued branch.
 - **`PUT /auto-merge` with method `fast_forward`** answers 400 `method.invalid`, because the queue lands merge commits.
+- **What the API keeps only as deprecated,** since `v1` changes by addition alone ([API conventions](architecture.md#api-conventions)): an auto-merge's `method`, which is `merge` or left out, and the check kinds `linear_history` and `up_to_date` (`LINEAR_HISTORY` and `UP_TO_DATE` in GraphQL), which no branch has any more. A merge past the queue still takes `method`, a merge commit or a fast-forward.
 - **Event `auto_merge.changed`** gets reason `ejected`, with the message. Webhooks deliver it as today.
 - **MCP clients** get a tool for `GET /merge-queue`, and `merge_branch` takes `skipQueue`, as every REST operation
   becomes a tool.
