@@ -10,6 +10,9 @@
 {{- $pullSecrets = append $pullSecrets .name }}
 {{- end }}
 {{- $git := $jobs.urls.git | default (ternary (printf "http://%s-git-server.%s.svc" (include "cobranch.fullname" .) .Release.Namespace) "" (not (empty .Values.urls.git))) }}
+{{- /* An upgrade with --reuse-values keeps an older version's values, which have no artifacts: the controller's
+defaults stand in. */}}
+{{- $artifacts := $jobs.artifacts | default dict }}
 {{- $env := dict
   "PODS_ENABLED" (toString $jobs.podsEnabled)
   "SCRIPT_IMAGE" ($jobs.script.image | default $image)
@@ -19,6 +22,7 @@
   "TIMEOUT" $jobs.timeout.default
   "MAX_TIMEOUT" $jobs.timeout.max
   "LOGS_MAX_BYTES" (toString $jobs.logs.maxBytes)
+  "ARTIFACTS_STORAGE_CLASS" ($artifacts.storageClass | default "")
   "NAMESPACE_PREFIX" (include "cobranch.jobsPrefix" .)
   "INSTALLATION" $installation
   "POD_SECURITY" $jobs.podSecurity
@@ -78,6 +82,11 @@ controller's defaults stand in for what is unset. */}}
   "SHELL_TIMEOUT" $agents.shellTimeout
   "MODEL_MAX_TOKENS" (toString $agents.maxTokens)
   "PROVIDER_URLS" (toJson $agents.providerURLs) }}
+{{- range $name, $size := dict "ARTIFACTS_DEFAULT_SIZE" $artifacts.defaultSize "ARTIFACTS_MAX_SIZE" $artifacts.maxSize }}
+{{- with $size }}
+{{- $_ := set $env $name (toString .) }}
+{{- end }}
+{{- end }}
 {{- $vars := list }}
 {{- range $name, $value := $env }}
 {{- $vars = append $vars (printf "- name: COBRANCH_JOBS_%s\n  value: %s" $name (quote $value)) }}

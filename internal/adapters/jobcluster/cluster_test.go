@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,7 @@ import (
 	k8stesting "k8s.io/client-go/testing"
 
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -303,6 +305,73 @@ func TestStart(t *testing.T) {
 	}
 }
 
+func TestStartKeepsArtifacts(t *testing.T) {
+	tests := []struct {
+		name      string
+		class     string
+		wantClass *string
+	}{
+		{name: "the cluster's storage class"},
+		{name: "the installation's storage class", class: "fast", wantClass: new("fast")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := fake.NewClientset()
+			cfg := config()
+			cfg.ArtifactStorageClass = tt.class
+			l := launch(func(l *runner.Launch) {
+				l.Artifacts = []jobs.Artifact{{Name: "dist", Source: "/app/dist", Size: 2 << 30}, {Name: "report", Source: "/report", Size: 1 << 20}}
+				l.ContainerEnv = map[string]map[string]string{runner.ArtifactsContainer: {runner.ArtifactsVariable: "[]"}}
+			})
+			if err := New(client, cfg).Start(ctx, l); err != nil {
+				t.Fatalf("Start() = %v", err)
+			}
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, "run-"+run.String(), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkArtifactsPod(t, pod.Spec, tt.wantClass)
+		})
+	}
+}
+
+// checkArtifactsPod checks the pod of a run that keeps /app/dist as dist, in 2Gi of class, and /report as report: its
+// sidecar after the checkout, each artifact's volume where the job and the sidecar find it, and the list for the
+// sidecar alone.
+func checkArtifactsPod(t *testing.T, s corev1.PodSpec, class *string) {
+	t.Helper()
+	if check := s.InitContainers[1]; len(s.InitContainers) != 3 || s.InitContainers[0].Name != "cobranch-checkout" ||
+		check.Name != runner.ArtifactsCheckContainer || !slices.Equal(check.Args, []string{"artifacts-check"}) || check.RestartPolicy != nil {
+		t.Fatalf("init containers = %+v, want the checkout, the artifacts' check, then their sidecar", s.InitContainers)
+	}
+	sidecar := s.InitContainers[2]
+	if sidecar.Name != runner.ArtifactsContainer || sidecar.Image != "cobranch:v1" || !slices.Equal(sidecar.Args, []string{"artifacts"}) ||
+		*sidecar.RestartPolicy != corev1.ContainerRestartPolicyAlways || *s.TerminationGracePeriodSeconds != 3600 {
+		t.Errorf("sidecar = %+v, grace %v", sidecar, s.TerminationGracePeriodSeconds)
+	}
+	mounted := func(c corev1.Container, volume, path string) bool {
+		return slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == volume && m.MountPath == path })
+	}
+	if !mounted(s.Containers[0], "cobranch-artifact-0", "/app/dist") || !mounted(s.Containers[0], "cobranch-artifact-1", "/report") ||
+		!mounted(sidecar, "cobranch-artifact-0", "/cobranch-artifacts/dist") || !mounted(sidecar, "cobranch-artifact-1", "/cobranch-artifacts/report") ||
+		mounted(s.InitContainers[0], "cobranch-artifact-0", "/app/dist") {
+		t.Errorf("mounts: main %+v, sidecar %+v, checkout %+v", s.Containers[0].VolumeMounts, sidecar.VolumeMounts, s.InitContainers[0].VolumeMounts)
+	}
+	if !slices.ContainsFunc(sidecar.Env, func(e corev1.EnvVar) bool { return e.Name == runner.ArtifactsVariable }) ||
+		slices.ContainsFunc(s.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == runner.ArtifactsVariable }) {
+		t.Errorf("only the sidecar gets %s: sidecar %+v, main %+v", runner.ArtifactsVariable, sidecar.Env, s.Containers[0].Env)
+	}
+	i := slices.IndexFunc(s.Volumes, func(v corev1.Volume) bool { return v.Name == "cobranch-artifact-0" })
+	if i < 0 || s.Volumes[i].Ephemeral == nil {
+		t.Fatalf("volumes = %+v, want an ephemeral one per artifact", s.Volumes)
+	}
+	claim := s.Volumes[i].Ephemeral.VolumeClaimTemplate.Spec
+	if size := claim.Resources.Requests[corev1.ResourceStorage]; size.Value() != 2<<30 || !reflect.DeepEqual(claim.StorageClassName, class) {
+		t.Errorf("claim = %+v, want 2Gi of class %v", claim, class)
+	}
+}
+
 func TestStartWithoutPullSecrets(t *testing.T) {
 	ctx := context.Background()
 	client := fake.NewClientset()
@@ -387,6 +456,19 @@ func TestPods(t *testing.T) {
 			want: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 137: OOMKilled"}},
 		{name: "evicted", status: corev1.PodStatus{Phase: corev1.PodFailed, Reason: "Evicted", Message: "The node was low on resource: memory."},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "its pod failed: The node was low on resource: memory."}},
+		{name: "succeeded, its artifacts kept", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 0, "Completed")}},
+			want: runner.Pod{Outcome: runner.Succeeded}},
+		{name: "succeeded, its artifacts not kept", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "keeping its artifacts failed: container cobranch-artifacts exited 1"}},
+		{name: "artifacts it can't keep", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsCheckContainer, 1, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container cobranch-artifacts-check exited 1"}},
+		{name: "a container that failed, and its artifacts not kept", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")},
+			ContainerStatuses:     []corev1.ContainerStatus{exited("main", 2, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

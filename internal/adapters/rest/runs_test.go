@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"bytes"
 	"net/http"
 	"slices"
 	"strings"
@@ -19,7 +20,8 @@ import (
 func withRuns(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
 		job := code.Principal{ID: uuid.New(), DisplayName: "ci/build"}
-		def := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions}
+		def := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
+			Artifacts: []jobs.Artifact{{Name: "report", Source: "/report", Size: 3 << 30, SaveOnFailures: true}}}
 		at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		for _, r := range []code.Run{
 			{SHA: shaOf("b"), State: jobs.StateSucceeded},
@@ -161,8 +163,12 @@ func TestRunAPI(t *testing.T) {
 			}},
 		{name: "a script's run names no task", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if r := decode[Run](t, body); r.TaskNumber != nil || r.Definition.Agent != nil {
+				r := decode[Run](t, body)
+				if r.TaskNumber != nil || r.Definition.Agent != nil {
 					t.Errorf("run = %s, want no task and no agent", body)
+				}
+				if !bytes.Contains(body, []byte(`"artifacts":[{"name":"report","required":false,"saveOnFailures":true,"sizeBytes":3221225472,"source":"/report"}]`)) {
+					t.Errorf("run = %s, want the artifact its job keeps", body)
 				}
 			}},
 		{name: "one by number", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/2"), wantStatus: 200,

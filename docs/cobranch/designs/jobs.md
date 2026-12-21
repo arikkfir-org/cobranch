@@ -103,6 +103,9 @@ The Git server parses and records each tip’s file in the push’s transaction;
   whose run is one task of an agent ([jobs that name an agent](repo-agents.md#jobs-that-name-an-agent)).
 - **`permissions`,** optional: what the run's token may do, within the ceiling; `[repo.read, annotations.write]` by
   default ([Who a run is](#who-a-run-is)).
+- **`artifacts`,** optional, on a pod or a script: the directories its run keeps as
+  [run artifacts](run-artifacts.md#in-cobranchyaml), each a `source` with an optional `name`, `size`, `saveOnFailures`
+  and `required`.
 - **Checked strictly, as the merge requirements are.** Unknown keys, a key named twice, a misspelt trigger, a secret's
   ID that isn't a UUID, a pod spec that names what jobs may not use: a push that brings such a file into `main` is
   refused, naming the line, as a broken `branches` key already is. On any other branch the push is accepted, and the
@@ -444,7 +447,7 @@ pods and scripts don’t run.
 | `jobs.urls.rest`, `git` | The Services in the cluster | Where runs reach the REST API and the Git server |
 | `jobs.timeout.default`, `max` | 1h, 24h | Runs' timeouts |
 | `jobs.logs.maxBytes`, `retention` | 10 MiB, `720h` (30 days) | The most of each container's log kept or read live; how long maintenance keeps them |
-| `jobs.artifacts.maxSize`, `retention` | 10 GiB, `24h` | The largest [run artifact](run-artifacts.md); how long maintenance keeps them |
+| `jobs.artifacts.defaultSize`, `maxSize`, `storageClass`, `retention` | 1 GiB, 10 GiB, the cluster's default, `24h` | A [run artifact](run-artifacts.md)'s volume: its size when the job names none, the largest, and its StorageClass; how long maintenance keeps artifacts |
 | `jobs.webhooks.allowedCIDRs` | None | Private ranges a webhook may reach |
 | `jobs.admissionPoliciesEnabled` | `true` | Whether the chart ships its admission policy |
 

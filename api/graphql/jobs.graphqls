@@ -245,4 +245,20 @@ type Job {
   timeout: String
   "Whether a run's pod fetches its commit into /workspace first."
   checkout: Boolean!
+  "The directories a run keeps as run artifacts, for a pod or a script."
+  artifacts: [JobArtifact!]!
+}
+
+"A directory a job's run keeps as one archive, a run artifact."
+type JobArtifact {
+  "Its name, one among its repository's jobs' artifacts."
+  name: String!
+  "The directory, an absolute path, where the run's pod mounts an empty volume."
+  source: String!
+  "The volume's size; null for the installation's default."
+  sizeBytes: Int64
+  "Whether it is kept when the run fails too."
+  saveOnFailures: Boolean!
+  "Whether the run fails when it can't be kept, its directory empty or its upload failed."
+  required: Boolean!
 }

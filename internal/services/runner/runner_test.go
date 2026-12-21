@@ -287,7 +287,7 @@ func (a archive) Put(_ context.Context, _, runID uuid.UUID, container string, lo
 
 var settings = runner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, DefaultTimeout: time.Hour,
 	MaxTimeout: 6 * time.Hour, ScriptImage: "bash:5", RESTURL: "https://api.example.com", GitURL: "https://git.example.com",
-	LogLimit: 1024, VanishGrace: time.Minute}
+	LogLimit: 1024, VanishGrace: time.Minute, ArtifactSize: 1 << 30, MaxArtifactSize: 10 << 30}
 
 // id is a UUID that starts with prefix, a 4-character hex string, so the events name it.
 func id(prefix string) uuid.UUID {
@@ -360,6 +360,51 @@ func TestDispatch(t *testing.T) {
 				t.Fatalf("Dispatch() = %t, %v, want %t, %q", ok, err, tt.wantOK, tt.wantErr)
 			}
 			checkDispatched(t, s, c, tt.wantEvents, tt.wantImage, tt.wantRemove)
+		})
+	}
+}
+
+// TestDispatchArtifacts gives a run's launch its job's artifacts, each with its volume's size, and its artifacts'
+// container alone their list; a run whose job asks for more than the installation allows fails.
+func TestDispatchArtifacts(t *testing.T) {
+	claimed := "claimed #7 until 09:02:00"
+	tests := []struct {
+		name       string
+		artifacts  []jobs.Artifact
+		want       []jobs.Artifact
+		wantEvents []string
+	}{
+		{name: "none", wantEvents: []string{claimed, "running"}},
+		{name: "the installation's size, and its own", wantEvents: []string{claimed, "running"},
+			artifacts: []jobs.Artifact{{Name: "dist", Source: "/dist", Required: true}, {Name: "site", Source: "/site", Size: 2 << 30}},
+			want:      []jobs.Artifact{{Name: "dist", Source: "/dist", Size: 1 << 30, Required: true}, {Name: "site", Source: "/site", Size: 2 << 30}}},
+		{name: "more than the installation allows", artifacts: []jobs.Artifact{{Name: "dist", Source: "/dist", Size: 11 << 30}},
+			wantEvents: []string{claimed, "failed: artifact dist asks for 11811160064 bytes, and this installation allows 10737418240"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{queued: []runner.Run{scriptRun(func(j *jobs.Job) { j.Artifacts = tt.artifacts })}, tokens: map[uuid.UUID]time.Time{}}
+			c := &cluster{}
+			svc := runner.NewService(s, c, vault{values: map[uuid.UUID][]byte{id("5ec1"): []byte("s3cret")}}, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if _, err := svc.Dispatch(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(s.events, tt.wantEvents) {
+				t.Fatalf("events = %q, want %q", s.events, tt.wantEvents)
+			}
+			if len(c.started) == 0 {
+				return
+			}
+			l := c.started[0]
+			listed, _ := json.Marshal(tt.want)
+			if tt.want == nil {
+				listed = nil
+			}
+			if got := l.ContainerEnv[runner.ArtifactsContainer][runner.ArtifactsVariable]; !slices.Equal(l.Artifacts, tt.want) || got != string(listed) ||
+				l.ContainerEnv[runner.ArtifactsCheckContainer][runner.ArtifactsVariable] != got {
+				t.Errorf("launch keeps %+v, its container %s, want %+v", l.Artifacts, got, tt.want)
+			}
 		})
 	}
 }

@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kjson "sigs.k8s.io/json"
 
@@ -38,7 +40,12 @@ const (
 const (
 	volumeWorkspace = "cobranch-workspace"
 	volumeRun       = "cobranch-run"
+	// volumeArtifact starts the name of each volume a run keeps an artifact in, which its number among them ends.
+	volumeArtifact = "cobranch-artifact-"
 )
+
+// ArtifactsDir is where the artifacts' container finds each artifact's volume, by the artifact's name.
+const ArtifactsDir = "/cobranch-artifacts"
 
 // Start creates the run's pod in its organization's namespace, then its Secret, which the pod owns and waits for
 // (runner.Cluster). A pod left by an earlier attempt, which may have started with an older token, is removed instead,
@@ -169,7 +176,7 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		return nil, err
 	}
 	for _, v := range spec.Volumes {
-		if v.Name == volumeWorkspace || v.Name == volumeRun {
+		if v.Name == volumeWorkspace || v.Name == volumeRun || strings.HasPrefix(v.Name, volumeArtifact) {
 			return nil, fmt.Errorf("its pod's volume %s takes a name of Cobranch's own", v.Name)
 		}
 	}
@@ -186,6 +193,7 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		corev1.Volume{Name: volumeRun, VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
 			SecretName: w.name(l.Run.ID), DefaultMode: new(int32(0o444)),
 			Items: []corev1.KeyToPath{{Key: keyEvent, Path: "event.json"}, {Key: keyScript, Path: "script"}}}}})
+	c.keepArtifacts(&spec, l)
 	if l.Checkout {
 		checkout := corev1.Container{Name: "cobranch-checkout", Image: c.cfg.CheckoutImage, Args: []string{"checkout"}}
 		spec.InitContainers = append([]corev1.Container{checkout}, spec.InitContainers...)
@@ -200,6 +208,44 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 	}
 	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: w.name(l.Run.ID), Namespace: c.namespace(l.Run.OrgID),
 		Labels: map[string]string{labelManagedBy: "cobranch", w.label: l.Run.ID.String()}}, Spec: spec}, nil
+}
+
+// artifactsResources are the artifacts' containers': they stream, so they stay small, and their own keep the
+// namespace's defaults, sized for a job, from counting twice.
+var artifactsResources = corev1.ResourceRequirements{
+	Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("32Mi")},
+	Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")}}
+
+// keepArtifacts gives the pod what keeps the run's artifacts: for each, a volume of its size mounted at its source in
+// the job's containers, a container that checks first that the run can keep them, and a sidecar of Cobranch's that
+// archives and uploads them once the job's containers end. The pod's grace period is the run's timeout, since
+// Kubernetes gives the sidecar no longer to upload.
+func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
+	if len(l.Artifacts) == 0 {
+		return
+	}
+	sidecar := corev1.Container{Name: runner.ArtifactsContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts"},
+		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: artifactsResources}
+	var class *string
+	if c.cfg.ArtifactStorageClass != "" {
+		class = &c.cfg.ArtifactStorageClass
+	}
+	for i, a := range l.Artifacts {
+		name := volumeArtifact + strconv.Itoa(i)
+		claim := corev1.PersistentVolumeClaimSpec{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, StorageClassName: class,
+			Resources: corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: *resource.NewQuantity(a.Size, resource.BinarySI)}}}
+		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{
+			Ephemeral: &corev1.EphemeralVolumeSource{VolumeClaimTemplate: &corev1.PersistentVolumeClaimTemplate{Spec: claim}}}})
+		for _, containers := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
+			for j := range containers {
+				containers[j].VolumeMounts = append(containers[j].VolumeMounts, corev1.VolumeMount{Name: name, MountPath: a.Source})
+			}
+		}
+		sidecar.VolumeMounts = append(sidecar.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: ArtifactsDir + "/" + a.Name, ReadOnly: true})
+	}
+	check := corev1.Container{Name: runner.ArtifactsCheckContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts-check"}, Resources: artifactsResources}
+	spec.InitContainers = append(slices.Concat([]corev1.Container{check}, spec.InitContainers), sidecar)
+	spec.TerminationGracePeriodSeconds = spec.ActiveDeadlineSeconds
 }
 
 // specOf is the run's job's pod spec, or a pod of one container that runs the script in the image.

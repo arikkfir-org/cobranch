@@ -1383,6 +1383,22 @@ type Job struct {
 	Timeout *string `json:"timeout,omitempty"`
 	// Whether a run's pod fetches its commit into /workspace first.
 	Checkout bool `json:"checkout"`
+	// The directories a run keeps as run artifacts, for a pod or a script.
+	Artifacts []*JobArtifact `json:"artifacts"`
+}
+
+// A directory a job's run keeps as one archive, a run artifact.
+type JobArtifact struct {
+	// Its name, one among its repository's jobs' artifacts.
+	Name string `json:"name"`
+	// The directory, an absolute path, where the run's pod mounts an empty volume.
+	Source string `json:"source"`
+	// The volume's size; null for the installation's default.
+	SizeBytes *int64 `json:"sizeBytes,omitempty"`
+	// Whether it is kept when the run fails too.
+	SaveOnFailures bool `json:"saveOnFailures"`
+	// Whether the run fails when it can't be kept, its directory empty or its upload failed.
+	Required bool `json:"required"`
 }
 
 // A user's request to join an organization, waiting for one of its member managers.

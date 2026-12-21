@@ -1,6 +1,6 @@
 # Building a container image in a job
 
-A job can build the repository's Dockerfile, to check that it builds, and push the image to a registry for later use. This guide shows both with [kaniko](https://github.com/GoogleContainerTools/kaniko), which builds inside its own container without a Docker daemon. The [jobs design](../designs/jobs.md) says what a job's pod may hold.
+A job can build the repository's Dockerfile, to check that it builds, keep the image as a run artifact, and push it to a registry for later use. This guide shows each with [kaniko](https://github.com/GoogleContainerTools/kaniko), which builds inside its own container without a Docker daemon. The [jobs design](../designs/jobs.md) says what a job's pod may hold.
 
 ```mermaid
 flowchart LR
@@ -9,6 +9,7 @@ flowchart LR
   C --> B["kaniko builds<br/>the Dockerfile, as root"]
   B --> V{"Push?"}
   V -- "--no-push" --> D["The run succeeds:<br/>the Dockerfile builds"]
+  V -- "--tar-path" --> A["A run artifact"]
   V -- "--destination" --> R["The registry"]
 ```
 
@@ -98,6 +99,41 @@ jobs:
 - **The tag** is the commit, so every push publishes an image of its own and a later step can name it exactly.
 - **A cloud's registry** needs no stored password: the job trades its [ID token](run-id-tokens.md) for the cloud's credentials and writes those in place of the secrets.
 - **The registry must be on the internet.** A job reaches DNS, the internet and this installation's own servers, and nothing else of the cluster's network (`jobs.egress.except`).
+
+## Keeping the image as an artifact
+
+A job that builds without pushing can keep the image as a [run artifact](run-artifacts.md), to download or to load elsewhere: kaniko writes the image as a tar into a directory the job keeps.
+
+```yaml
+jobs:
+  ci/image:
+    on:
+      push: {}
+    artifacts:
+      - source: /image
+        size: 2Gi
+    pod:
+      containers:
+        - name: build
+          image: gcr.io/kaniko-project/executor:v1.23.2
+          args:
+            - --context=dir:///workspace
+            - --dockerfile=Dockerfile
+            - --no-push
+            - --tar-path=/image/image.tar
+            - --destination=acme/api:$(COBRANCH_SHA)
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            capabilities:
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 4Gi}
+```
+
+- **`--destination`** only names the image inside the tar here: `--no-push` sends nothing.
+- **The artifact** is `image`, an archive that holds `image.tar`, which `docker load` or `crane push` takes.
 
 ## What the Dockerfile can reach
 

@@ -866,6 +866,7 @@ type ComplexityRoot struct {
 	Job struct {
 		Agent             func(childComplexity int) int
 		AgentInstructions func(childComplexity int) int
+		Artifacts         func(childComplexity int) int
 		Checkout          func(childComplexity int) int
 		Image             func(childComplexity int) int
 		Kind              func(childComplexity int) int
@@ -877,6 +878,14 @@ type ComplexityRoot struct {
 		Secrets           func(childComplexity int) int
 		Timeout           func(childComplexity int) int
 		WebhookURL        func(childComplexity int) int
+	}
+
+	JobArtifact struct {
+		Name           func(childComplexity int) int
+		Required       func(childComplexity int) int
+		SaveOnFailures func(childComplexity int) int
+		SizeBytes      func(childComplexity int) int
+		Source         func(childComplexity int) int
 	}
 
 	JoinRequest struct {
@@ -5743,6 +5752,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.AgentInstructions(childComplexity), true
+	case "Job.artifacts":
+		if e.ComplexityRoot.Job.Artifacts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Job.Artifacts(childComplexity), true
 	case "Job.checkout":
 		if e.ComplexityRoot.Job.Checkout == nil {
 			break
@@ -5809,6 +5824,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.WebhookURL(childComplexity), true
+
+	case "JobArtifact.name":
+		if e.ComplexityRoot.JobArtifact.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobArtifact.Name(childComplexity), true
+	case "JobArtifact.required":
+		if e.ComplexityRoot.JobArtifact.Required == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobArtifact.Required(childComplexity), true
+	case "JobArtifact.saveOnFailures":
+		if e.ComplexityRoot.JobArtifact.SaveOnFailures == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobArtifact.SaveOnFailures(childComplexity), true
+	case "JobArtifact.sizeBytes":
+		if e.ComplexityRoot.JobArtifact.SizeBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobArtifact.SizeBytes(childComplexity), true
+	case "JobArtifact.source":
+		if e.ComplexityRoot.JobArtifact.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobArtifact.Source(childComplexity), true
 
 	case "JoinRequest.createdAt":
 		if e.ComplexityRoot.JoinRequest.CreatedAt == nil {
@@ -15082,6 +15128,22 @@ type Job {
   timeout: String
   "Whether a run's pod fetches its commit into /workspace first."
   checkout: Boolean!
+  "The directories a run keeps as run artifacts, for a pod or a script."
+  artifacts: [JobArtifact!]!
+}
+
+"A directory a job's run keeps as one archive, a run artifact."
+type JobArtifact {
+  "Its name, one among its repository's jobs' artifacts."
+  name: String!
+  "The directory, an absolute path, where the run's pod mounts an empty volume."
+  source: String!
+  "The volume's size; null for the installation's default."
+  sizeBytes: Int64
+  "Whether it is kept when the run fails too."
+  saveOnFailures: Boolean!
+  "Whether the run fails when it can't be kept, its directory empty or its upload failed."
+  required: Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/mirrors.graphqls", Input: `# A repository's remote mirrors: the exact, read-only copies it keeps of itself on other Git hosts, which Cobranch alone
@@ -18387,8 +18449,26 @@ func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.C
 		return ec.fieldContext_Job_timeout(ctx, field)
 	case "checkout":
 		return ec.fieldContext_Job_checkout(ctx, field)
+	case "artifacts":
+		return ec.fieldContext_Job_artifacts(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Job", field.Name)
+}
+
+func (ec *executionContext) childFields_JobArtifact(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_JobArtifact_name(ctx, field)
+	case "source":
+		return ec.fieldContext_JobArtifact_source(ctx, field)
+	case "sizeBytes":
+		return ec.fieldContext_JobArtifact_sizeBytes(ctx, field)
+	case "saveOnFailures":
+		return ec.fieldContext_JobArtifact_saveOnFailures(ctx, field)
+	case "required":
+		return ec.fieldContext_JobArtifact_required(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type JobArtifact", field.Name)
 }
 
 func (ec *executionContext) childFields_JoinRequest(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -40001,6 +40081,153 @@ func (ec *executionContext) _Job_checkout(ctx context.Context, field graphql.Col
 }
 func (ec *executionContext) fieldContext_Job_checkout(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Job", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Job_artifacts(ctx context.Context, field graphql.CollectedField, obj *Job) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Job_artifacts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Artifacts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*JobArtifact) graphql.Marshaler {
+			return ec.marshalNJobArtifact2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobArtifactᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Job_artifacts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Job",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_JobArtifact(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _JobArtifact_name(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobArtifact_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_JobArtifact_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "String")
+}
+
+func (ec *executionContext) _JobArtifact_source(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobArtifact_source(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Source, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_JobArtifact_source(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "String")
+}
+
+func (ec *executionContext) _JobArtifact_sizeBytes(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobArtifact_sizeBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SizeBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int64) graphql.Marshaler {
+			return ec.marshalOInt642ᚖint64(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_JobArtifact_sizeBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _JobArtifact_saveOnFailures(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobArtifact_saveOnFailures(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SaveOnFailures, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_JobArtifact_saveOnFailures(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _JobArtifact_required(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobArtifact_required(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Required, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_JobArtifact_required(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _JoinRequest_id(ctx context.Context, field graphql.CollectedField, obj *JoinRequest) (ret graphql.Marshaler) {
@@ -73598,6 +73825,64 @@ func (ec *executionContext) _Job(ctx context.Context, sel ast.SelectionSet, obj 
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "artifacts":
+			out.Values[i] = ec._Job_artifacts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var jobArtifactImplementors = []string{"JobArtifact"}
+
+func (ec *executionContext) _JobArtifact(ctx context.Context, sel ast.SelectionSet, obj *JobArtifact) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, jobArtifactImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("JobArtifact")
+		case "name":
+			out.Values[i] = ec._JobArtifact_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "source":
+			out.Values[i] = ec._JobArtifact_source(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sizeBytes":
+			out.Values[i] = ec._JobArtifact_sizeBytes(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "saveOnFailures":
+			out.Values[i] = ec._JobArtifact_saveOnFailures(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "required":
+			out.Values[i] = ec._JobArtifact_required(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -82773,6 +83058,30 @@ func (ec *executionContext) marshalNJob2ᚖcobranchᚗdevᚋinternalᚋadapters�
 		return graphql.Null
 	}
 	return ec._Job(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNJobArtifact2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobArtifactᚄ(ctx context.Context, sel ast.SelectionSet, v []*JobArtifact) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNJobArtifact2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobArtifact(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNJobArtifact2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobArtifact(ctx context.Context, sel ast.SelectionSet, v *JobArtifact) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "JobArtifact!")
+		return graphql.Null
+	}
+	return ec._JobArtifact(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNJoinRequest2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJoinRequestᚄ(ctx context.Context, sel ast.SelectionSet, v []*JoinRequest) graphql.Marshaler {

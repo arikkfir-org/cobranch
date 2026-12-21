@@ -93,6 +93,8 @@ type Config struct {
 	// a delivery's: Cobranch's own. An agent task's pod copies the cobranch binary from it, and runs its model proxy in
 	// it.
 	CheckoutImage string
+	// ArtifactStorageClass is the StorageClass of the volumes runs keep artifacts in; the cluster's default when empty.
+	ArtifactStorageClass string
 	// RenderResources are a render pod's container's requests and limits.
 	RenderResources corev1.ResourceRequirements
 	// TerraformResources are the requests and limits of the container of a delivery's pod that runs its Terraform

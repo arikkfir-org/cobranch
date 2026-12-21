@@ -4,7 +4,7 @@ import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
-import { capitalized, fromNow, shortSHA, subject, whenExactly } from "./format.js";
+import { capitalized, fromNow, shortSHA, size, subject, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
@@ -59,14 +59,16 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   const searched = ran && !active.includes(r.state) && repo.visibility === "public" && can("repo.manage");
   // A run that hasn't ended, but an agent's, has its steps and logs from its stream.
   const streamed = r.definition.kind !== "agent" && active.includes(r.state);
-  const [commit, first, steps, logs, found] = await Promise.all([
+  const [commit, first, steps, logs, found, artifacts] = await Promise.all([
     api("GET", path + "/commits/" + r.sha).catch(() => null),
     r.rerunOf ? api("GET", path + "/runs/" + r.rerunOf).catch(() => null) : r,
     ran && !streamed ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
     ran && !streamed ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
     searched ? api("GET", logFindingsPath(org, repo) + "?run=" + r.number).then((d) => d.findings.filter((f) => !f.decision), () => []) : [],
+    // Artifacts that can't be read leave their card out.
+    ran && !streamed ? api("GET", runPath + "/artifacts").then((d) => d.artifacts, () => []) : [],
   ]);
-  const view = { r, commit, first, steps, logs, task: await runTask(org, r), live: streamed ? new Map() : null };
+  const view = { r, commit, first, steps, logs, artifacts, task: await runTask(org, r), live: streamed ? new Map() : null };
   const meta = h("div", { class: "run-meta-slot" });
   const body = h("div", { class: "run-body" });
   const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.r, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
@@ -184,7 +186,8 @@ function failure(r, can) {
 }
 
 // runBody is what a run's page shows under its header: a webhook's card; an agent's task; an Empty state while it has
-// no steps; or its Steps card beside the selected step's log, or its definition. It keeps in view.shown the step whose
+// no steps; or its Steps card, over its Artifacts card when it kept any, beside the selected step's log, or its
+// definition. It keeps in view.shown the step whose
 // log it shows: null for the definition.
 function runBody(org, path, view, select) {
   const { r, steps, logs } = view;
@@ -199,7 +202,17 @@ function runBody(org, path, view, select) {
   if (!shownSteps.length) return [notStarted(r)];
   const picked = shownStep(shownSteps);
   view.shown = picked && picked.name;
-  return [h("div", { class: "run-columns" }, stepsCard(r, shownSteps, picked, select), picked ? stepLog(path, r, picked, logs, view.live) : definition(r))];
+  const card = stepsCard(r, shownSteps, picked, select);
+  const side = view.artifacts.length ? h("div", { class: "run-side" }, card, artifactsCard(path, r, view.artifacts)) : card;
+  return [h("div", { class: "run-columns" }, side, picked ? stepLog(path, r, picked, logs, view.live) : definition(r))];
+}
+
+// artifactsCard is a run's Artifacts card: a row for each artifact it kept, a link that downloads its archive.
+export function artifactsCard(path, r, artifacts) {
+  const rows = artifacts.map((a) => h("a", { class: "step-row step-row-quiet", download: a.name + ".tar", title: "Download " + a.name + ", a tar of " + size(a.sizeBytes),
+    href: config.restURL + "/v1" + path + "/runs/" + r.number + "/artifacts/" + encodeURIComponent(a.name) + "/content" },
+  icon("archive"), h("span", { class: "step-row-name" }, a.name)));
+  return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Artifacts")), h("nav", { "aria-label": "Artifacts" }, rows));
 }
 
 // shownStep is the step whose log a run's page shows: the one the address names, else pick's; null while the page
@@ -496,11 +509,16 @@ function followAgentRun(runPath, view, refreshTask) {
 }
 
 // jobYAML is a job's definition as /cobranch.yaml declares it, a line each, under its name: its triggers, timeout,
-// permissions and secrets, then its work: a pod spec, a script and its image, a webhook, or an agent.
+// permissions, secrets and artifacts, then its work: a pod spec, a script and its image, a webhook, or an agent.
 export function jobYAML(d) {
   const job = { on: d.on };
   if (d.timeout) job.timeout = d.timeout.replace(/(\d)m0s$/, "$1m").replace(/(\d)h0m$/, "$1h");
   job.permissions = d.permissions;
+  // An artifact as the file writes it: its size as a number of bytes, and the keys that differ from their defaults.
+  if (d.artifacts && d.artifacts.length) {
+    job.artifacts = d.artifacts.map((a) => ({ source: a.source, name: a.name, ...(a.sizeBytes ? { size: a.sizeBytes } : {}),
+      ...(a.saveOnFailures ? { saveOnFailures: true } : {}), ...(a.required ? {} : { required: false }) }));
+  }
   for (const k of ["secrets", "pod", "script", "image", "webhook", "agent"]) if (d[k]) job[k] = d[k];
   if (!d.checkout && d.kind !== "webhook" && d.kind !== "agent") job.checkout = false;
   // The job's own keys keep the order above; yamlLines orders those of the objects in it.

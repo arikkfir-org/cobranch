@@ -133,7 +133,19 @@ type Launch struct {
 	MaskedValues []string
 	Checkout     bool
 	Timeout      time.Duration
+	// Artifacts are the directories the run keeps, each with the size of its volume.
+	Artifacts []jobs.Artifact
 }
+
+// ArtifactsContainer is the container of a run's pod that keeps its artifacts once the job's own end: Cobranch's.
+const ArtifactsContainer = "cobranch-artifacts"
+
+// ArtifactsCheckContainer is the container of a run's pod that checks, before the job's own start, that the run can
+// keep its artifacts: a run that can't reach the API or the object store fails there.
+const ArtifactsCheckContainer = "cobranch-artifacts-check"
+
+// ArtifactsVariable holds the run's artifacts, as JSON, for ArtifactsContainer and ArtifactsCheckContainer alone.
+const ArtifactsVariable = "COBRANCH_ARTIFACTS"
 
 // Outcome is how a run's pod stands.
 type Outcome int
@@ -211,6 +223,8 @@ type Settings struct {
 	LogLimit int64
 	// VanishGrace is how long a running run may show no pod before it fails: a new pod takes a moment to show.
 	VanishGrace time.Duration
+	// ArtifactSize is an artifact's volume's size, in bytes, when its job names none; MaxArtifactSize the most one may ask.
+	ArtifactSize, MaxArtifactSize int64
 }
 
 // Service runs the runs.

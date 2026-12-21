@@ -14813,6 +14813,32 @@ components:
           description: How long a run may take, such as 30m0s; the installation's default when absent.
         checkout:
           type: boolean
+        artifacts:
+          type: array
+          description: The directories a run keeps as run artifacts, for a pod or a script.
+          items:
+            $ref: "#/components/schemas/JobArtifact"
+    JobArtifact:
+      type: object
+      description: A directory a job's run keeps as one archive, a run artifact.
+      required: [name, source, required]
+      properties:
+        name:
+          type: string
+          description: The artifact's name, one among its repository's jobs' artifacts.
+        source:
+          type: string
+          description: The directory, an absolute path, where the run's pod mounts an empty volume.
+        sizeBytes:
+          type: integer
+          format: int64
+          description: The volume's size; the installation's default when absent.
+        saveOnFailures:
+          type: boolean
+          description: Whether it is kept when the run fails too.
+        required:
+          type: boolean
+          description: Whether the run fails when it can't be kept, its directory empty or its upload failed.
     JobAgent:
       type: object
       description: >-

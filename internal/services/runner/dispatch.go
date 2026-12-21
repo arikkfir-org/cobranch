@@ -107,13 +107,25 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 	if err != nil || refusal != "" {
 		return Launch{}, refusal, err
 	}
+	artifacts, refusal := s.artifactsOf(job)
+	if refusal != "" {
+		return Launch{}, refusal, nil
+	}
 	timeout := s.timeout(job)
 	token := auth.NewSecret(auth.PrefixRunToken)
 	if err := s.store.Token(ctx, run.ID, auth.Hash(token), auth.Hint(token), s.now().Add(timeout+tokenSlack)); err != nil {
 		return Launch{}, "", fmt.Errorf("recording run %s's token: %w", run.ID, err)
 	}
 	l := Launch{Run: run, Pod: job.Pod, Script: job.Script, Image: job.Image, Checkout: job.Checkout, Timeout: timeout,
-		Env: map[string]string{}, MaskedValues: []string{token}}
+		Env: map[string]string{}, MaskedValues: []string{token}, Artifacts: artifacts}
+	if len(artifacts) > 0 {
+		encoded, err := json.Marshal(artifacts)
+		if err != nil {
+			return Launch{}, "", fmt.Errorf("encoding run %s's artifacts: %w", run.ID, err)
+		}
+		list := map[string]string{ArtifactsVariable: string(encoded)}
+		l.ContainerEnv = map[string]map[string]string{ArtifactsContainer: list, ArtifactsCheckContainer: list}
+	}
 	if job.Kind() == jobs.KindScript && l.Image == "" {
 		l.Image = s.settings.ScriptImage
 	}
@@ -127,6 +139,21 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 		l.Env[name] = value
 	}
 	return l, "", nil
+}
+
+// artifactsOf is the job's artifacts, each with the installation's size where it names none, or why one may not be
+// kept: it asks for more than the installation allows.
+func (s *Service) artifactsOf(job jobs.Job) ([]jobs.Artifact, string) {
+	artifacts := slices.Clone(job.Artifacts)
+	for i, a := range artifacts {
+		if a.Size == 0 {
+			artifacts[i].Size = s.settings.ArtifactSize
+		}
+		if a.Size > s.settings.MaxArtifactSize {
+			return nil, fmt.Sprintf("artifact %s asks for %d bytes, and this installation allows %d", a.Name, a.Size, s.settings.MaxArtifactSize)
+		}
+	}
+	return artifacts, ""
 }
 
 // checkPod checks a pod's job's spec again, as the controller builds its pod from it: why it may not run, or "".
