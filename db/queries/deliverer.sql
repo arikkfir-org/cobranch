@@ -29,6 +29,12 @@ WHERE r.repo_id = @repo_id AND r.sha = @sha
   AND NOT EXISTS (SELECT 1 FROM environments e WHERE e.id = @environment_id AND e.revision = @sha)
 ORDER BY r.job_id, r.number DESC;
 
+-- CommitPushWaiting reports whether a push that moved a ref to a commit has yet to be processed: the commit's runs
+-- aren't queued until it is.
+-- name: CommitPushWaiting :one
+SELECT EXISTS (SELECT 1 FROM pushes WHERE repo_id = @repo_id AND processed_at IS NULL
+    AND ref_updates @> jsonb_build_array(jsonb_build_object('new', @sha::text)));
+
 -- AwaitDeliveryJobs puts a claimed delivery back in the queue for wait_seconds, saying which of its commit's jobs it
 -- waits for.
 -- name: AwaitDeliveryJobs :exec

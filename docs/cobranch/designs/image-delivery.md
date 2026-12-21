@@ -179,7 +179,7 @@ sequenceDiagram
   | Succeeded, and kept the artifact | Starts. The run is recorded on the delivery (`deliveries.images`), and the source reads "artifact image of run #4" from then on |
   | Succeeded, and kept none (or it expired) | Fails: "it takes artifact image, and run #4 of job ci/image kept none (`<commit>`): a delivery takes the artifact kept for the commit it delivers, on main the merge commit" |
   | Failed or cancelled | Fails, the same way: "… run #4 of job ci/image failed …" |
-  | None at the commit | Fails: "… job ci/image has no run of this commit …" |
+  | None at the commit | Fails: "… job ci/image has no run of this commit …". The commit's runs are all queued by then: a delivery isn't started before its commit's push is processed, which queues them ([a commit's jobs come first](delivery-reconciliation.md#a-commits-jobs-come-first)) |
 
 - **The commit is the delivery's.** A delivery of `main` delivers the merge commit, so the job must run for it: a job that runs on every push does. The artifact of the branch's last commit is another commit's, and isn't taken.
 - **The pod.** It gets one more volume, ephemeral and sized as the archive, a tenth more and 64 MiB, as a run's taken artifact does. `cobranch image` downloads the archive from the run's read route with the delivery's token and unpacks it there, with the code a run's restore uses, the first time it reads the source. The delivery's token reads its own repository, as it does to check a commit out, and so that repository's runs' artifacts and no other's.

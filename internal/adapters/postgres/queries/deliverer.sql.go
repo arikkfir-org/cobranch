@@ -202,6 +202,20 @@ func (q *Queries) CommitJobRuns(ctx context.Context, repoID uuid.UUID, sha strin
 	return items, nil
 }
 
+const commitPushWaiting = `-- name: CommitPushWaiting :one
+SELECT EXISTS (SELECT 1 FROM pushes WHERE repo_id = $1 AND processed_at IS NULL
+    AND ref_updates @> jsonb_build_array(jsonb_build_object('new', $2::text)))
+`
+
+// CommitPushWaiting reports whether a push that moved a ref to a commit has yet to be processed: the commit's runs
+// aren't queued until it is.
+func (q *Queries) CommitPushWaiting(ctx context.Context, repoID uuid.UUID, sha string) (bool, error) {
+	row := q.db.QueryRow(ctx, commitPushWaiting, repoID, sha)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const deleteDeadDeliveryTokens = `-- name: DeleteDeadDeliveryTokens :execrows
 DELETE FROM delivery_tokens t USING deliveries d
 WHERE d.id = t.delivery_id AND (d.state NOT IN ('queued', 'rendering', 'deleting') OR t.expires_at <= now())

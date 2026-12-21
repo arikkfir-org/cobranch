@@ -87,8 +87,14 @@ const jobsWaitSeconds = 10
 // awaitJobs holds claimed delivery d of a commit to its commit's jobs (deliverer.CommitJobs): it sets d's Problem
 // when one failed or was cancelled, which fails it, and while one has yet to end it sets d's Awaits and puts the
 // delivery back in the queue, saying what it waits for. A commit the environment already holds isn't held: a
-// redelivery or found drift delivers what its jobs once let through.
+// redelivery or found drift delivers what its jobs once let through. A commit whose push the push worker has yet to
+// process waits for it: a branch's head moves when its push is recorded, its runs are queued when it is processed,
+// and a redelivery in between would find no job to wait for.
 func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) error {
+	pushWaiting, err := q.CommitPushWaiting(ctx, d.RepoID, d.SHA)
+	if err != nil {
+		return fmt.Errorf("finding the unprocessed pushes of delivery %s's commit: %w", d.ID, err)
+	}
 	rows, err := q.CommitJobRuns(ctx, d.RepoID, d.SHA, d.EnvironmentID)
 	if err != nil {
 		return fmt.Errorf("listing the job runs of delivery %s's commit: %w", d.ID, err)
@@ -97,7 +103,9 @@ func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) e
 	for _, r := range rows {
 		runs = append(runs, deliverer.JobRun{Job: r.Name, State: jobs.State(r.State)})
 	}
-	d.Awaits, d.Problem = deliverer.CommitJobs(runs)
+	if d.Awaits, d.Problem = deliverer.CommitJobs(runs); pushWaiting {
+		d.Awaits, d.Problem = "waits for its commit's push to be processed", ""
+	}
 	if d.Awaits == "" {
 		return nil
 	}
