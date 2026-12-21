@@ -49,6 +49,7 @@ delivery:
       branches: [main]
       bucket:
         url: gs://example-bucket
+        driftInterval: 1h                    # how often its objects are looked at again
         credentials:
           idToken:
             audience: //iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
@@ -66,6 +67,7 @@ delivery:
 | `objects[].overwrite` | The delivered branch | `false` leaves an object that is there as it is, whatever it holds. `true` by default |
 | `roots.bucket.<name>.dependsOn` | The delivered branch | The roots that succeed before it starts, of any kind |
 | `environments.<name>.bucket.url`, `options.bucket.url` | `main` | The bucket, as [Go Cloud](https://gocloud.dev/howto/blob/) names it: `gs://<bucket>`. Google Cloud Storage is the one store today, and any other scheme is refused with its line |
+| `…bucket.driftInterval` | `main` | How often the objects an environment published are [looked at again](#drift), from `1m` to `24h`. The installation's `delivery.driftInterval` by default |
 | `…bucket.credentials` | `main` | `idToken`, [as a registry's](image-delivery.md#id-tokens), or `key: {secret: <ID>}`, a secret that holds a service account's key, which the environment's principal reads. A key is never written in the file |
 
 Two bucket roots of one file write under prefixes of their own: a root whose prefix starts another's is refused when the delivery is planned, so no two roots answer for one key.
@@ -106,13 +108,33 @@ The pod is Cobranch's own image, in the organization's job namespace, for at mos
 
 ## The artifact
 
-A bucket root takes its artifact exactly as [an image root does](image-delivery.md#an-image-a-job-kept), by the same code: the latest run of the keeping job at the delivered commit, which on `main` is the merge commit. It waits, saying for which run, while that run runs, and fails with the reason when the run failed or kept none. The delivery records the run, and the artifact isn't expired while that delivery runs.
+A bucket root takes its artifact exactly as [an image root does](image-delivery.md#an-image-a-job-kept), by the same code: the latest run of the keeping job at the delivered commit, which on `main` is the merge commit. It waits, saying for which run, while that run runs, and fails with the reason when the run failed or kept none. The delivery records the run, and the artifact isn't expired while that delivery runs, or while it is the one a living environment's files were last published by: [a look](#drift) writes from it.
 
 Only regular files are published. Links and other special files in the artifact are skipped, and the log says so.
 
 ## Drift
 
-A look at the files the last delivery published finds objects that are missing or changed, content or headers, and writes them again from the artifact that delivery took, which the hold keeps for as long as the environment's files are that delivery's. `overwrite: false` objects are never drift. `options.bucket.driftInterval` and an environment's own say how often, as [image's](image-delivery.md#drift) does. This is slice 2 below.
+```mermaid
+flowchart LR
+  D["Delivery of a commit<br/>succeeds"] -->|"the environment holds its bucket roots"| E[("Environment<br/>buckets_delivery_id")]
+  E -->|"every driftInterval, while in sync"| L["Look: a resync<br/>with that delivery's roots and runs"]
+  L --> P["Root's pod<br/>publishes again"]
+  A[("The artifact that delivery took<br/>held while the environment lives")] --> P
+  P -->|"writes what is missing or changed"| B[("Bucket")]
+  P -->|"reports each object"| R["The look's reason:<br/>what had drifted"]
+```
+
+Between deliveries, the objects an environment published are looked at again, every `bucket.driftInterval`, by the same schedule that [looks at its images and its Terraform roots](delivery-reconciliation.md#terraform-roots).
+
+- **A look is the delivery's publish, run again.** It is a resync whose bucket roots are those the last delivery of a commit to succeed planned, each with the run that delivery took its artifact from. Its pod does what a delivery's does: an object that is missing, or whose content or headers changed, is written again from the artifact, and the rest are skipped. There is one code path, so a look and a delivery can't disagree on what an object should hold.
+- **It repairs in place.** The environment stays in sync while a look runs and after it wrote. The look's reason says what had drifted: `drift: object site/setup.sh of gs://example-bucket/site/ was missing or changed, and is written again`.
+- **`overwrite: false` objects are never drift:** one that is there is kept whatever it holds, and one that is gone is written again.
+- **Objects the delivery didn't publish aren't looked at.** A look reads the keys of the artifact's files and nothing else in the bucket.
+- **The artifact is held.** It isn't expired while the environment lives and its files are that delivery's. The next delivery of a commit takes its own artifact and releases the last one.
+- **In dry mode a look only looks:** an object that is missing or changed leaves the environment in drift, and one look that finds every object in place brings it back.
+- **A look that fails** is retried by a delivery of the branch's head, with the backoff every failed delivery gets.
+- **Paused environments aren't looked at.**
+- **A look's ID token says `action: plan`,** as a look at images does, though it writes. Grant on the environment, not on the action.
 
 ## What a root reports
 
@@ -142,6 +164,7 @@ A bucket's `idToken` is [a registry's](image-delivery.md#id-tokens), parsed and 
 | Compare by size, MD5 and headers, as the store reports them | One read of metadata per object, and no download | Comparing by a manifest Cobranch keeps: it says what was written, not what the bucket holds |
 | Google Cloud Storage alone, through Go Cloud | It is the case that asked. Go Cloud opens the others by URL too, but each signs in its own way | S3 and Azure with static keys: they would work for writes, but nobody has run them, and their `IfNotExist` and MD5 behave differently enough to need tests against the real stores |
 | A stored key is a secret's ID, never a value | A service account's key in Git is leaked | A literal, as a registry's password may be |
+| A look runs the publish again, from the held artifact | One code path decides what an object should hold, and the files are there to write from | **Recording each object's MD5 on the delivery and only comparing:** it finds drift but can't repair it without the artifact, and keeps a second copy of what the artifact already says. **Queueing a delivery of the head to repair:** it would wait for the keeper's run again, and can publish another commit's files than the one that drifted |
 | One timeout with image roots | Same kind of work, one bound for the operator | A `delivery.bucket.timeout` of its own: a knob nobody asked for |
 | Teardown leaves the objects | As for images | Deleting the prefix on teardown: the same risk as prune |
 
@@ -156,14 +179,14 @@ A bucket's `idToken` is [a registry's](image-delivery.md#id-tokens), parsed and 
 
 ## Rollout
 
-Migration `00144_bucket_roots.sql` adds the root kind, `deliveries.buckets` and table `delivery_bucket_roots`. Nothing changes for a file that declares no bucket root. The chart is unchanged: the pod is the image the installation already runs, and it reaches the store as an image root's pod reaches a registry.
+Migration `00144_bucket_roots.sql` adds the root kind, `deliveries.buckets` and table `delivery_bucket_roots`, and `00145_bucket_drift.sql` what an environment keeps for its looks. An environment that published before `00145` is looked at from its next delivery of a commit on. Nothing changes for a file that declares no bucket root. The chart is unchanged: the pod is the image the installation already runs, and it reaches the store as an image root's pod reaches a registry.
 
 ## Slices
 
 | Slice | Holds |
 | --- | --- |
 | 1 | The keys, planning, the pod and `cobranch bucket`, uploads by rule, reports through REST and MCP, dry mode, and the hold on the artifact while a delivery runs |
-| 2 | Drift: looks at what the last delivery published, `driftInterval`, and the hold while the environment's files are that delivery's |
+| 2 | [Drift](#drift): looks at what the last delivery published, `driftInterval`, and the hold while the environment's files are that delivery's |
 
 ## Open questions
 

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -97,6 +98,11 @@ func TestParseSettingsBucketEnvironment(t *testing.T) {
 		{name: "options' credentials under its own URL", bucket: "{url: gs://other-bucket}",
 			options: "  options:\n    bucket: " + bucketKey + "\n",
 			want:    &code.BucketOptions{URL: "gs://other-bucket", Credentials: &code.BucketCredentials{KeySecretID: &secret}}},
+		{name: "a drift interval, its own over options'", bucket: "{driftInterval: 5m}",
+			options: "  options:\n    bucket: " + strings.Replace(bucketKey, "{url", "{driftInterval: 1h, url", 1) + "\n",
+			want:    &code.BucketOptions{URL: "gs://example-bucket", Credentials: &code.BucketCredentials{KeySecretID: &secret}, DriftInterval: 5 * time.Minute}},
+		{name: "a drift interval too short", bucket: "{url: gs://example-bucket, driftInterval: 10s}",
+			wantErr: "line 15: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
 		{name: "no bucket", wantErr: "line 14: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},
 		{name: "no credentials", bucket: "{url: gs://example-bucket}",
 			wantErr: "line 14: roots declares a bucket root, so production needs bucket's url and credentials, its own or options'"},

@@ -305,7 +305,7 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 		}
 		_, err := deliverHead(ctx, q, row, nil, trigger)
 		return scheduled{queued: err == nil}, err
-	case terraformDue(env, every) || imagesDue(env, every):
+	case terraformDue(env, every) || imagesDue(env, every) || bucketsDue(env, every):
 		queued, err := queueLook(ctx, q, row, every)
 		if err != nil || queued {
 			return scheduled{queued: queued}, err
@@ -329,8 +329,9 @@ func compared(ctx context.Context, q *queries.Queries, row queries.EnvironmentFo
 }
 
 // queueLook queues a look at the environment of row: a resync whose pods plan its Terraform roots, when they are due
-// one, and hold the tags it published to their digests, when those are. It answers false, having queued nothing,
-// when only its images are due and it holds none a look can read any more.
+// one, hold the tags it published to their digests, when those are, and the objects it published to their files,
+// when those are. It answers false, having queued nothing, when what is due is images or files a look can read no
+// more.
 func queueLook(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, every time.Duration) (bool, error) {
 	env := row.Environment
 	look := queuedDelivery{env: env, target: row.TargetName, kind: code.Resync, sha: derefString(env.Revision),
@@ -344,9 +345,15 @@ func queueLook(ctx context.Context, q *queries.Queries, row queries.EnvironmentF
 			return false, err
 		}
 	}
-	if look.terraform == nil && look.images == nil {
+	if bucketsDue(env, every) {
+		var err error
+		if look.buckets, err = lookBuckets(ctx, q, env); err != nil {
+			return false, err
+		}
+	}
+	if !look.looks() {
 		// Nothing left to look at: it is looked at no more, until a delivery publishes again.
-		return false, wrapIf(q.ForgetEnvironmentImages(ctx, env.ID), "forgetting environment "+env.ID.String()+"'s image roots")
+		return false, forgetPublished(ctx, q, env)
 	}
 	_, err := enqueue(ctx, q, look)
 	return err == nil, err
@@ -385,6 +392,26 @@ func terraformDue(env queries.Environment, every time.Duration) bool {
 // target sets none.
 func imagesDue(env queries.Environment, every time.Duration) bool {
 	return env.ImagesDeliveryID != nil && looksDue(env) && dueSince(env, env.ImagesObservedAt, env.ImagesDriftIntervalSeconds, every)
+}
+
+// bucketsDue reports whether the files env published are due a look, as imagesDue does of its images.
+func bucketsDue(env queries.Environment, every time.Duration) bool {
+	return env.BucketsDeliveryID != nil && looksDue(env) && dueSince(env, env.BucketsObservedAt, env.BucketsDriftIntervalSeconds, every)
+}
+
+// forgetPublished records that env holds no image roots and no bucket roots a look can read, whichever it held.
+func forgetPublished(ctx context.Context, q *queries.Queries, env queries.Environment) error {
+	if env.ImagesDeliveryID != nil {
+		if err := q.ForgetEnvironmentImages(ctx, env.ID); err != nil {
+			return fmt.Errorf("forgetting environment %s's image roots: %w", env.ID, err)
+		}
+	}
+	if env.BucketsDeliveryID != nil {
+		if err := q.ForgetEnvironmentBuckets(ctx, env.ID); err != nil {
+			return fmt.Errorf("forgetting environment %s's bucket roots: %w", env.ID, err)
+		}
+	}
+	return nil
 }
 
 // stillWanted reports whether the environment of row still has a branch to deliver: its organization lives, its
@@ -650,7 +677,7 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
 		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels, ServiceAccount: d.account,
 		DriftIntervalSeconds: driftIntervalSeconds(d.target), TerraformDriftIntervalSeconds: terraformIntervalSeconds(d.target),
-		ImagesDriftIntervalSeconds: imagesIntervalSeconds(d.target)})
+		ImagesDriftIntervalSeconds: imagesIntervalSeconds(d.target), BucketsDriftIntervalSeconds: bucketsIntervalSeconds(d.target)})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
 }
 
@@ -722,6 +749,16 @@ func imagesIntervalSeconds(target code.Target) *int32 {
 	return &seconds
 }
 
+// bucketsIntervalSeconds is how often target has the files its environments published looked at, in seconds, as an
+// environment keeps it; nil when it leaves that to the installation, or publishes none.
+func bucketsIntervalSeconds(target code.Target) *int32 {
+	if target.Bucket == nil || target.Bucket.DriftInterval <= 0 {
+		return nil
+	}
+	seconds := int32(target.Bucket.DriftInterval / time.Second)
+	return &seconds
+}
+
 // keepTargetSettings sets how often each of the default branch's targets has its live environments compared, their
 // Terraform roots planned and their images looked at, and the account they deliver as in this installation's own cluster, as its
 // /cobranch.yaml, main, now says; a target no environment was made for yet has nothing to keep.
@@ -739,7 +776,8 @@ func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUI
 			return fmt.Errorf("finding target %s: %w", t.Name, err)
 		}
 		if err := q.SetDriftIntervals(ctx, queries.SetDriftIntervalsParams{DriftIntervalSeconds: driftIntervalSeconds(t),
-			TerraformDriftIntervalSeconds: terraformIntervalSeconds(t), ImagesDriftIntervalSeconds: imagesIntervalSeconds(t), TargetID: targetID}); err != nil {
+			TerraformDriftIntervalSeconds: terraformIntervalSeconds(t), ImagesDriftIntervalSeconds: imagesIntervalSeconds(t),
+			BucketsDriftIntervalSeconds: bucketsIntervalSeconds(t), TargetID: targetID}); err != nil {
 			return fmt.Errorf("keeping target %s's drift interval: %w", t.Name, err)
 		}
 		if err := q.SetServiceAccounts(ctx, delivery.ServiceAccountOf(t, slugs.RepoSlug), targetID); err != nil {
@@ -799,10 +837,14 @@ type queuedDelivery struct {
 	reason    string
 	terraform []byte
 	images    []byte
+	buckets   []byte
 }
 
-// looks reports whether d, a resync, is a look at its environment's Terraform roots or published images.
-func (d queuedDelivery) looks() bool { return d.terraform != nil || d.images != nil }
+// looks reports whether d, a resync, is a look at its environment's Terraform roots, published images or published
+// files.
+func (d queuedDelivery) looks() bool {
+	return d.terraform != nil || d.images != nil || d.buckets != nil
+}
 
 // enqueue numbers and records a delivery, superseding the environment's deliveries that haven't started applying. A
 // commit's sets the target's annotation on the commit, failing it, and the delivery, when another principal holds it
@@ -848,7 +890,7 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 	}
 	if err := q.InsertDelivery(ctx, queries.InsertDeliveryParams{ID: id, OrgID: d.env.OrgID, RepoID: d.env.RepoID, Number: number,
 		EnvironmentID: d.env.ID, Kind: string(d.kind), Sha: sha, Trigger: string(d.trigger), PushID: d.pushID,
-		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy, Terraform: d.terraform, Images: d.images}); err != nil {
+		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy, Terraform: d.terraform, Images: d.images, Buckets: d.buckets}); err != nil {
 		return 0, fmt.Errorf("queueing delivery #%d of %s: %w", number, d.target, err)
 	}
 	return number, reconciling(ctx, q, d)
@@ -864,8 +906,9 @@ func reconciling(ctx context.Context, q *queries.Queries, d queuedDelivery) erro
 		err = q.MarkOutOfSync(ctx, d.env.ID)
 	case d.kind == code.Resync && d.looks():
 		// A look at its Terraform roots leaves the environment as it stands until its pod reports a plan with changes,
-		// and one at its images until it ends.
-		err = q.MarkLookQueued(ctx, d.terraform != nil, d.images != nil, d.env.ID)
+		// and one at its images or its files until it ends.
+		err = q.MarkLookQueued(ctx, queries.MarkLookQueuedParams{RunsTerraform: d.terraform != nil, CopiesImages: d.images != nil,
+			PublishesFiles: d.buckets != nil, ID: d.env.ID})
 	case d.state == code.DeliveryFailed:
 		err = q.MarkEnvironmentError(ctx, d.reason, d.env.ID)
 	default:

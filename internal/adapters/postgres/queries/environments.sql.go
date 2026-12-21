@@ -414,7 +414,7 @@ func (q *Queries) EndDelivery(ctx context.Context, state string, reason string, 
 }
 
 const environmentByID = `-- name: EnvironmentByID :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 `
@@ -461,13 +461,16 @@ func (q *Queries) EnvironmentByID(ctx context.Context, repoID uuid.UUID, iD uuid
 		&i.Environment.ImagesObservedAt,
 		&i.Environment.ImagesDrifted,
 		&i.Environment.BucketsDrifted,
+		&i.Environment.BucketsDeliveryID,
+		&i.Environment.BucketsDriftIntervalSeconds,
+		&i.Environment.BucketsObservedAt,
 		&i.TargetName,
 	)
 	return i, err
 }
 
 const environmentForUpdate = `-- name: EnvironmentForUpdate :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 FOR UPDATE OF e
@@ -516,6 +519,9 @@ func (q *Queries) EnvironmentForUpdate(ctx context.Context, repoID uuid.UUID, iD
 		&i.Environment.ImagesObservedAt,
 		&i.Environment.ImagesDrifted,
 		&i.Environment.BucketsDrifted,
+		&i.Environment.BucketsDeliveryID,
+		&i.Environment.BucketsDriftIntervalSeconds,
+		&i.Environment.BucketsObservedAt,
 		&i.TargetName,
 	)
 	return i, err
@@ -539,7 +545,7 @@ func (q *Queries) EnvironmentNamespace(ctx context.Context, id uuid.UUID) (Envir
 }
 
 const environmentsOf = `-- name: EnvironmentsOf :many
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, e.terraform, e.terraform_drift_interval_seconds, e.terraform_observed_at, e.dry_run, e.terraform_drifted, e.kubernetes_drifted, e.service_account, e.images_delivery_id, e.images_drift_interval_seconds, e.images_observed_at, e.images_drifted, e.buckets_drifted, e.buckets_delivery_id, e.buckets_drift_interval_seconds, e.buckets_observed_at, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND ($2::text = '' OR e.branch = $2::text)
 ORDER BY t.name, e.branch
@@ -595,6 +601,9 @@ func (q *Queries) EnvironmentsOf(ctx context.Context, repoID uuid.UUID, branch s
 			&i.Environment.ImagesObservedAt,
 			&i.Environment.ImagesDrifted,
 			&i.Environment.BucketsDrifted,
+			&i.Environment.BucketsDeliveryID,
+			&i.Environment.BucketsDriftIntervalSeconds,
+			&i.Environment.BucketsObservedAt,
 			&i.TargetName,
 		); err != nil {
 			return nil, err
@@ -691,9 +700,9 @@ func (q *Queries) HasLiveEnvironments(ctx context.Context, repoID uuid.UUID) (bo
 
 const insertDelivery = `-- name: InsertDelivery :exec
 INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, push_id, state, reason, started_by, ended_at,
-    terraform, images)
+    terraform, images, buckets)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-        CASE WHEN $10::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, $13, $14)
+        CASE WHEN $10::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, $13, $14, $15)
 `
 
 type InsertDeliveryParams struct {
@@ -711,6 +720,7 @@ type InsertDeliveryParams struct {
 	StartedBy     *uuid.UUID
 	Terraform     []byte
 	Images        []byte
+	Buckets       []byte
 }
 
 func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) error {
@@ -729,16 +739,18 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 		arg.StartedBy,
 		arg.Terraform,
 		arg.Images,
+		arg.Buckets,
 	)
 	return err
 }
 
 const insertEnvironment = `-- name: InsertEnvironment :one
 INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, service_account,
-    drift_interval_seconds, terraform_drift_interval_seconds, images_drift_interval_seconds)
+    drift_interval_seconds, terraform_drift_interval_seconds, images_drift_interval_seconds, buckets_drift_interval_seconds)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10, $11, $12)
-RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted
+    $10, $11, $12,
+    $13)
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at
 `
 
 type InsertEnvironmentParams struct {
@@ -754,6 +766,7 @@ type InsertEnvironmentParams struct {
 	DriftIntervalSeconds          *int32
 	TerraformDriftIntervalSeconds *int32
 	ImagesDriftIntervalSeconds    *int32
+	BucketsDriftIntervalSeconds   *int32
 }
 
 func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentParams) (Environment, error) {
@@ -770,6 +783,7 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		arg.DriftIntervalSeconds,
 		arg.TerraformDriftIntervalSeconds,
 		arg.ImagesDriftIntervalSeconds,
+		arg.BucketsDriftIntervalSeconds,
 	)
 	var i Environment
 	err := row.Scan(
@@ -806,6 +820,9 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		&i.ImagesObservedAt,
 		&i.ImagesDrifted,
 		&i.BucketsDrifted,
+		&i.BucketsDeliveryID,
+		&i.BucketsDriftIntervalSeconds,
+		&i.BucketsObservedAt,
 	)
 	return i, err
 }
@@ -987,7 +1004,7 @@ func (q *Queries) LiveBranchHeads(ctx context.Context, repoID uuid.UUID) ([]Live
 }
 
 const liveEnvironment = `-- name: LiveEnvironment :one
-SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
+SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
 `
 
 // LiveEnvironment finds a target's live environment of a branch.
@@ -1028,6 +1045,9 @@ func (q *Queries) LiveEnvironment(ctx context.Context, targetID uuid.UUID, branc
 		&i.ImagesObservedAt,
 		&i.ImagesDrifted,
 		&i.BucketsDrifted,
+		&i.BucketsDeliveryID,
+		&i.BucketsDriftIntervalSeconds,
+		&i.BucketsObservedAt,
 	)
 	return i, err
 }
@@ -1059,14 +1079,27 @@ func (q *Queries) MarkEnvironmentError(ctx context.Context, reason string, iD uu
 const markLookQueued = `-- name: MarkLookQueued :exec
 UPDATE environments SET
     terraform_observed_at = CASE WHEN $1::boolean THEN now() ELSE terraform_observed_at END,
-    images_observed_at = CASE WHEN $2::boolean THEN now() ELSE images_observed_at END
-WHERE id = $3
+    images_observed_at = CASE WHEN $2::boolean THEN now() ELSE images_observed_at END,
+    buckets_observed_at = CASE WHEN $3::boolean THEN now() ELSE buckets_observed_at END
+WHERE id = $4
 `
 
+type MarkLookQueuedParams struct {
+	RunsTerraform  bool
+	CopiesImages   bool
+	PublishesFiles bool
+	ID             uuid.UUID
+}
+
 // MarkLookQueued records that a look at an environment was just queued: at its Terraform roots, at the images it
-// published, or at both.
-func (q *Queries) MarkLookQueued(ctx context.Context, runsTerraform bool, copiesImages bool, iD uuid.UUID) error {
-	_, err := q.db.Exec(ctx, markLookQueued, runsTerraform, copiesImages, iD)
+// published, at the files it published, or at several of them.
+func (q *Queries) MarkLookQueued(ctx context.Context, arg MarkLookQueuedParams) error {
+	_, err := q.db.Exec(ctx, markLookQueued,
+		arg.RunsTerraform,
+		arg.CopiesImages,
+		arg.PublishesFiles,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1185,28 +1218,32 @@ func (q *Queries) ReleasesOf(ctx context.Context, environmentID uuid.UUID) ([]Re
 const setDriftIntervals = `-- name: SetDriftIntervals :exec
 UPDATE environments SET drift_interval_seconds = $1,
     terraform_drift_interval_seconds = $2,
-    images_drift_interval_seconds = $3
-WHERE target_id = $4 AND deleted_at IS NULL
+    images_drift_interval_seconds = $3,
+    buckets_drift_interval_seconds = $4
+WHERE target_id = $5 AND deleted_at IS NULL
   AND (drift_interval_seconds IS DISTINCT FROM $1
     OR terraform_drift_interval_seconds IS DISTINCT FROM $2
-    OR images_drift_interval_seconds IS DISTINCT FROM $3)
+    OR images_drift_interval_seconds IS DISTINCT FROM $3
+    OR buckets_drift_interval_seconds IS DISTINCT FROM $4)
 `
 
 type SetDriftIntervalsParams struct {
 	DriftIntervalSeconds          *int32
 	TerraformDriftIntervalSeconds *int32
 	ImagesDriftIntervalSeconds    *int32
+	BucketsDriftIntervalSeconds   *int32
 	TargetID                      uuid.UUID
 }
 
 // SetDriftIntervals keeps how often a target's live environments are compared with their clusters, their
-// Terraform roots planned for drift, and their published images looked at, as the default branch now sets them: null
+// Terraform roots planned for drift, and their published images and files looked at, as the default branch now sets them: null
 // leaves any to the installation.
 func (q *Queries) SetDriftIntervals(ctx context.Context, arg SetDriftIntervalsParams) error {
 	_, err := q.db.Exec(ctx, setDriftIntervals,
 		arg.DriftIntervalSeconds,
 		arg.TerraformDriftIntervalSeconds,
 		arg.ImagesDriftIntervalSeconds,
+		arg.BucketsDriftIntervalSeconds,
 		arg.TargetID,
 	)
 	return err
@@ -1215,7 +1252,7 @@ func (q *Queries) SetDriftIntervals(ctx context.Context, arg SetDriftIntervalsPa
 const setEnvironmentNamespace = `-- name: SetEnvironmentNamespace :one
 UPDATE environments SET cluster_secret_id = $1, namespace = $2
 WHERE id = $3 AND namespace = '' AND deleted_at IS NULL
-RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds, terraform, terraform_drift_interval_seconds, terraform_observed_at, dry_run, terraform_drifted, kubernetes_drifted, service_account, images_delivery_id, images_drift_interval_seconds, images_observed_at, images_drifted, buckets_drifted, buckets_delivery_id, buckets_drift_interval_seconds, buckets_observed_at
 `
 
 // SetEnvironmentNamespace gives an environment that has no namespace, made while its target had Terraform roots alone,
@@ -1258,6 +1295,9 @@ func (q *Queries) SetEnvironmentNamespace(ctx context.Context, clusterSecretID *
 		&i.ImagesObservedAt,
 		&i.ImagesDrifted,
 		&i.BucketsDrifted,
+		&i.BucketsDeliveryID,
+		&i.BucketsDriftIntervalSeconds,
+		&i.BucketsObservedAt,
 	)
 	return i, err
 }

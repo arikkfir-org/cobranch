@@ -82,19 +82,21 @@ type Working struct {
 	// Rendered is whether its render pod uploaded its render.
 	Rendered bool
 	// Terraform is whether its pod runs Terraform roots, which may take longer than a render, Images whether its
-	// pods copy images, and Namespace its environment's, empty for one that renders nothing.
+	// pods copy images, Buckets whether they publish files, and Namespace its environment's, empty for one that
+	// renders nothing.
 	Terraform bool
 	Images    bool
+	Buckets   bool
 	Namespace string
 	// RootsPlanned is whether its claim planned its roots, each of which runs in a pod of its own. One a controller
 	// of an older version claimed has one pod for all of them.
 	RootsPlanned bool
 }
 
-// looks reports whether w is a look at an environment's Terraform roots or at the images it published: a resync
-// whose pods plan the first and hold the second to their digests, where any other resync applies the environment's
-// last render again without a pod.
-func (w Working) looks() bool { return w.Kind == code.Resync && (w.Terraform || w.Images) }
+// looks reports whether w is a look at an environment's Terraform roots, or at the images or the files it published:
+// a resync whose pods plan the first, hold the second to their digests and the third to their artifact, where any
+// other resync applies the environment's last render again without a pod.
+func (w Working) looks() bool { return w.Kind == code.Resync && (w.Terraform || w.Images || w.Buckets) }
 
 // Object is an object an environment holds, as its inventory records it, with its health as last read: how much of it
 // is ready, as 2/2 (empty for a kind that counts none), and when its cluster created it (nil until a read finds it).
