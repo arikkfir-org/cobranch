@@ -293,6 +293,7 @@ var visitorReads = map[string]string{
 	"jobs":                "repo_id = $2",
 	"job_runs":            "repo_id = $2",
 	"job_run_steps":       "run_id IN (SELECT id FROM job_runs WHERE repo_id = $2)",
+	"run_artifacts":       "run_id IN (SELECT id FROM job_runs WHERE repo_id = $2)",
 	"delivery_targets":    "repo_id = $2",
 	"environments":        "repo_id = $2",
 	"environment_objects": "environment_id IN (SELECT id FROM environments WHERE repo_id = $2)",

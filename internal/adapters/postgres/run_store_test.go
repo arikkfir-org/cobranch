@@ -367,10 +367,36 @@ func TestRunStoreArtifacts(t *testing.T) {
 	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 9}); !errors.Is(err, code.ErrArtifactKept) {
 		t.Errorf("RegisterRunArtifact() of one kept = %v, want code.ErrArtifactKept", err)
 	}
-	if n, err := f.r.ExpireArtifacts(ctx, time.Now().Add(-time.Hour)); err != nil || n != 0 {
-		t.Errorf("ExpireArtifacts() within the retention = %d, %v, want 0", n, err)
+}
+
+// Only what was kept expires, and only an ended run's artifacts wait to be settled.
+func TestRunStoreExpiresArtifacts(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+	run := f.claim(t)
+	err := errors.Join(f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 3}), f.r.SettleArtifact(ctx, run.ID, "image", true),
+		f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 1}))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if n, err := f.r.ExpireArtifacts(ctx, time.Now().Add(time.Hour)); err != nil || n != 1 || names(true) != "" {
-		t.Errorf("ExpireArtifacts() past the retention = %d, %v, leaving %q; want 1 and none", n, err, names(true))
+	if expired, err := f.r.ExpiredArtifacts(ctx, time.Now().Add(-time.Hour)); err != nil || len(expired) != 0 {
+		t.Errorf("ExpiredArtifacts() within the retention = %+v, %v, want none", expired, err)
+	}
+	// late, which its running run has yet to settle, stays.
+	expired, err := f.r.ExpiredArtifacts(ctx, time.Now().Add(time.Hour))
+	if err != nil || len(expired) != 1 || expired[0] != (ExpiredArtifact{RepoID: repo, RunID: run.ID, Name: "image"}) {
+		t.Errorf("ExpiredArtifacts() past the retention = %+v, %v, want image alone", expired, err)
+	}
+	if unsettled, err := f.r.UnsettledRuns(ctx); err != nil || len(unsettled) != 0 {
+		t.Errorf("UnsettledRuns() while the run runs = %+v, %v, want none", unsettled, err)
+	}
+	if _, err := f.r.Finish(ctx, run.ID, jobs.StateFailed, "exit 1"); err != nil {
+		t.Fatal(err)
+	}
+	if unsettled, err := f.r.UnsettledRuns(ctx); err != nil || len(unsettled) != 1 || unsettled[run.ID].RepoID != repo || unsettled[run.ID].State != jobs.StateFailed {
+		t.Errorf("UnsettledRuns() once it failed = %+v, %v, want the run", unsettled, err)
 	}
 }

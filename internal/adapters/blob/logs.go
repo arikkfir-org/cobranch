@@ -107,27 +107,21 @@ func (l Logs) Walk(ctx context.Context, repoID uuid.UUID, maxSize int64, visit f
 // Expire deletes the logs written before before, past the failures to delete some, and counts those it deleted:
 // maintenance keeps them for the chart's jobs.logs.retention.
 func (l Logs) Expire(ctx context.Context, before time.Time) (int, error) {
-	return expire(ctx, l.Bucket, logsPrefix, before)
-}
-
-// expire deletes the objects under prefix written before before, past the failures to delete some, and counts those it
-// deleted.
-func expire(ctx context.Context, bucket *blob.Bucket, prefix string, before time.Time) (int, error) {
 	deletedCount := 0
 	var errs []error
-	it := bucket.List(&blob.ListOptions{Prefix: prefix})
+	it := l.Bucket.List(&blob.ListOptions{Prefix: logsPrefix})
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
 			return deletedCount, errors.Join(errs...)
 		}
 		if err != nil {
-			return deletedCount, errors.Join(append(errs, fmt.Errorf("listing %s: %w", prefix, err))...)
+			return deletedCount, errors.Join(append(errs, fmt.Errorf("listing %s: %w", logsPrefix, err))...)
 		}
 		if obj.IsDir || !obj.ModTime.Before(before) {
 			continue
 		}
-		if err := bucket.Delete(ctx, obj.Key); err != nil {
+		if err := l.Bucket.Delete(ctx, obj.Key); err != nil {
 			errs = append(errs, fmt.Errorf("deleting %s: %w", obj.Key, err))
 			continue
 		}

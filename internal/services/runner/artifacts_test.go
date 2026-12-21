@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -15,12 +16,17 @@ import (
 // object store holds, and what was settled and deleted.
 type artifacts struct {
 	registered []runner.Artifact
+	unsettled  map[uuid.UUID]runner.Standing
 	sizes      map[string]int64
 	events     []string
 }
 
 func (a *artifacts) PendingArtifacts(context.Context, uuid.UUID) ([]runner.Artifact, error) {
 	return a.registered, nil
+}
+
+func (a *artifacts) UnsettledRuns(context.Context) (map[uuid.UUID]runner.Standing, error) {
+	return a.unsettled, nil
 }
 
 func (a *artifacts) SettleArtifact(_ context.Context, _ uuid.UUID, name string, kept bool) error {
@@ -71,5 +77,20 @@ func TestFollowKeepsArtifacts(t *testing.T) {
 				t.Errorf("artifacts %q, want %q", a.events, tt.want)
 			}
 		})
+	}
+}
+
+// A run that ended without the controller, its pod gone, has its artifacts settled by the sweep.
+func TestSweepSettlesArtifacts(t *testing.T) {
+	a := &artifacts{registered: []runner.Artifact{{Name: "image", Size: 3}, {Name: "report", Size: 3, SaveOnFailures: true}},
+		sizes:     map[string]int64{"image": 3, "report": 3},
+		unsettled: map[uuid.UUID]runner.Standing{id("aaaa"): {RepoID: id("0002"), State: jobs.StateCancelled}}}
+	svc := runner.NewService(&store{}, &cluster{}, vault{}, archive{}, &poster{}, authz{}, settings).WithArtifacts(a, a)
+	svc.SetClock(func() time.Time { return now })
+	if err := svc.Sweep(context.Background()); err != nil {
+		t.Fatalf("Sweep() = %v", err)
+	}
+	if want := []string{"deleted image", "forgot image", "kept report"}; !slices.Equal(a.events, want) {
+		t.Errorf("artifacts %q, want %q", a.events, want)
 	}
 }

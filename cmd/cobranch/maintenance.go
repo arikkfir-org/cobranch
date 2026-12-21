@@ -214,13 +214,21 @@ func expireArtifacts(ctx context.Context, cfg config.Maintenance, pool *pgxpool.
 	if cfg.ArtifactsRetention == 0 {
 		return nil
 	}
-	artifacts, store, before := blob.Artifacts{Bucket: bucket}, postgres.NewRunStore(pool), time.Now().Add(-cfg.ArtifactsRetention)
-	forgotten, forgetErr := store.ExpireArtifacts(ctx, before)
-	deletedCount, expireErr := artifacts.Expire(ctx, before)
-	gone, goneErr := artifacts.DropGone(ctx, store.Repositories)
-	slog.InfoContext(ctx, "Deleted the runs' artifacts kept past their retention", "artifacts", forgotten, "archives", deletedCount+gone,
+	archives, store := blob.Artifacts{Bucket: bucket}, postgres.NewRunStore(pool)
+	expired, err := store.ExpiredArtifacts(ctx, time.Now().Add(-cfg.ArtifactsRetention))
+	errs := []error{err}
+	for _, a := range expired {
+		// The archive first: a row whose archive stays is tried again.
+		if err := archives.Delete(ctx, a.RepoID, a.RunID, a.Name); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		errs = append(errs, store.SettleArtifact(ctx, a.RunID, a.Name, false))
+	}
+	goneCount, err := archives.DropGone(ctx, store.Repositories)
+	slog.InfoContext(ctx, "Deleted the runs' artifacts kept past their retention", "expired", len(expired), "ofGoneRepositories", goneCount,
 		"retention", cfg.ArtifactsRetention.String())
-	if err := errors.Join(forgetErr, expireErr, goneErr); err != nil {
+	if err := errors.Join(append(errs, err)...); err != nil {
 		return fmt.Errorf("deleting runs' artifacts: %w", err)
 	}
 	return nil

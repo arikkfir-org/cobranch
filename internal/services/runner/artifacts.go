@@ -2,9 +2,12 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/jobs"
 )
 
 // Artifact is one a run registered that the controller hasn't settled yet.
@@ -19,6 +22,9 @@ type Artifact struct {
 type ArtifactStore interface {
 	// PendingArtifacts lists the artifacts a run registered that aren't kept.
 	PendingArtifacts(ctx context.Context, runID uuid.UUID) ([]Artifact, error)
+	// UnsettledRuns finds the runs that ended with artifacts neither kept nor forgotten: where each stands, and its
+	// repository.
+	UnsettledRuns(ctx context.Context) (map[uuid.UUID]Standing, error)
 	// SettleArtifact keeps a run's artifact, or forgets it.
 	SettleArtifact(ctx context.Context, runID uuid.UUID, name string, kept bool) error
 }
@@ -35,6 +41,23 @@ type ArtifactArchive interface {
 func (s *Service) WithArtifacts(store ArtifactStore, archive ArtifactArchive) *Service {
 	s.artifactStore, s.artifactArchive = store, archive
 	return s
+}
+
+// settleArtifacts settles the artifacts of the runs that ended without the controller, such as a cancelled run's,
+// whether or not their pods are left.
+func (s *Service) settleArtifacts(ctx context.Context) error {
+	if s.artifactStore == nil {
+		return nil
+	}
+	runs, err := s.artifactStore.UnsettledRuns(ctx)
+	if err != nil {
+		return fmt.Errorf("finding the runs with artifacts to settle: %w", err)
+	}
+	var errs []error
+	for id, run := range runs {
+		errs = append(errs, s.keepArtifacts(ctx, run.RepoID, id, run.State == jobs.StateSucceeded))
+	}
+	return errors.Join(errs...)
 }
 
 // keepArtifacts settles what an ended run registered: it keeps an artifact whose archive is whole when the run

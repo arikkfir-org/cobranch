@@ -9,6 +9,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -61,8 +62,35 @@ func (s *RunStore) SettleArtifact(ctx context.Context, runID uuid.UUID, name str
 	return wrapIf(q.DeleteRunArtifact(ctx, runID, name), "forgetting the artifact")
 }
 
-// ExpireArtifacts forgets the artifacts registered before before, and counts them: maintenance deletes their archives.
-func (s *RunStore) ExpireArtifacts(ctx context.Context, before time.Time) (int64, error) {
-	n, err := s.db.Everywhere(maintenance).DeleteRunArtifactsBefore(ctx, before)
-	return n, wrapIf(err, "forgetting the expired artifacts")
+// UnsettledRuns finds the runs that ended with artifacts neither kept nor forgotten (runner.ArtifactStore).
+func (s *RunStore) UnsettledRuns(ctx context.Context) (map[uuid.UUID]runner.Standing, error) {
+	rows, err := s.db.Everywhere(controllerQueues).UnsettledRuns(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("finding the runs with artifacts to settle: %w", err)
+	}
+	out := make(map[uuid.UUID]runner.Standing, len(rows))
+	for _, r := range rows {
+		out[r.ID] = runner.Standing{RepoID: r.RepoID, State: jobs.State(r.State)}
+	}
+	return out, nil
+}
+
+// ExpiredArtifact is an artifact kept past its retention.
+type ExpiredArtifact struct {
+	RepoID, RunID uuid.UUID
+	Name          string
+}
+
+// ExpiredArtifacts lists the artifacts kept since before before: maintenance deletes their archives, then forgets
+// them with SettleArtifact.
+func (s *RunStore) ExpiredArtifacts(ctx context.Context, before time.Time) ([]ExpiredArtifact, error) {
+	rows, err := s.db.Everywhere(maintenance).ExpiredRunArtifacts(ctx, before)
+	if err != nil {
+		return nil, fmt.Errorf("listing the expired artifacts: %w", err)
+	}
+	out := make([]ExpiredArtifact, len(rows))
+	for i, r := range rows {
+		out[i] = ExpiredArtifact(r)
+	}
+	return out, nil
 }

@@ -444,6 +444,7 @@ pods and scripts don’t run.
 | `jobs.urls.rest`, `git` | The Services in the cluster | Where runs reach the REST API and the Git server |
 | `jobs.timeout.default`, `max` | 1h, 24h | Runs' timeouts |
 | `jobs.logs.maxBytes`, `retention` | 10 MiB, `720h` (30 days) | The most of each container's log kept or read live; how long maintenance keeps them |
+| `jobs.artifacts.maxSize`, `retention` | 10 GiB, `24h` | The largest [run artifact](run-artifacts.md); how long maintenance keeps them |
 | `jobs.webhooks.allowedCIDRs` | None | Private ranges a webhook may reach |
 | `jobs.admissionPoliciesEnabled` | `true` | Whether the chart ships its admission policy |
 
@@ -460,6 +461,8 @@ A waiting run’s Start button says whose push it would run, so a member reads t
 | `GET /repos/{repo}/runs?sha=&job=&branch=&branchID=&state=&q=`, `GET …/runs/{n}` | `Repository.runs(sha:, job:, branch:, branchID:, states:, query:)`, `Repository.run` | `repo.read` |
 | `GET …/runs/{n}/logs`, `GET …/runs/{n}/logs/{container}` (text), `GET …/runs/{n}/steps` | `Run.logs`, `Run.steps` | `repo.read` |
 | `GET …/runs/{n}/log-stream` (server-sent events: the run, its steps and its logs' new lines; `Last-Event-ID` carries on) | `subscription { runLog }` | `repo.read`; at most 10 streams per caller |
+| `GET …/runs/{n}/artifacts`, `GET …/artifacts/{name}`, `GET …/artifacts/{name}/content` (the archive) | `Run.artifacts` | `repo.read` |
+| `POST …/runs/{n}/artifacts`, `PUT …/artifacts/{name}/content` ([run artifacts](run-artifacts.md)) | None | The run's own token |
 | `POST …/runs/{n}/start`, `/cancel`, `/rerun` | `startRun`, `cancelRun`, `rerunRun` | `jobs.run` |
 | `POST /repos/{repo}/branches/{branch}/jobs/{job}/runs` | `runJob` | `jobs.run`, the job declaring `manual` |
 | `POST /repos/{repo}/events` | `postEvent` | `jobs.run` |

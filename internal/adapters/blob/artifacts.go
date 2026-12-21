@@ -107,12 +107,6 @@ func (a Artifacts) Delete(ctx context.Context, repoID, runID uuid.UUID, name str
 	return nil
 }
 
-// Expire deletes the archives written before before, and counts them: maintenance keeps them for the chart's
-// jobs.artifacts.retention.
-func (a Artifacts) Expire(ctx context.Context, before time.Time) (int, error) {
-	return expire(ctx, a.Bucket, artifactsPrefix, before)
-}
-
 // DropGone deletes the archives of the repositories that are gone, as Logs.DropGone does logs.
 func (a Artifacts) DropGone(ctx context.Context, live func(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)) (int, error) {
 	return dropGone(ctx, a.Bucket, artifactsPrefix, live)

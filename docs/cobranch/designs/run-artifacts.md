@@ -1,6 +1,6 @@
 # Cobranch run artifacts
 
-**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API (built), keeping (planned), taking (planned)
+**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (planned), taking (planned)
 
 A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and a later job or delivery of the same commit takes it by name. A run artifact carries files from one job to the next: it is kept for a day, and a job copies what must last to lasting storage.
 
@@ -19,7 +19,7 @@ flowchart LR
   ctrl -- keeps or deletes --> rows[(run_artifacts)]
   taker[Run of job e2e<br/>same commit] -- 5 takes node_modules --> api
   person[Person, agent, Console] -- downloads --> api
-  maint[Maintenance] -- 6 deletes after a day --> store
+  maint[Maintenance] -- 6 deletes what was kept a day ago --> store
 ```
 
 | Step | Part | State |
@@ -115,7 +115,8 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 - **Who reads.** Whoever reads the run: `repo.read`, and so a public repository's visitors. The [publication check](publication-check.md) doesn't scan archives: an artifact of a public repository is as public as its logs.
 - **A failed or short upload.** The archive is missing or of another size at the run's end, so the controller deletes it and its row. Nothing lists it and no job takes it.
 - **A sidecar that fails.** Tested on cobranch.app at `c1c6e3a` (runs 6 and 7 of a test job): a pod with a native sidecar is held, and its run waits, while the sidecar works for 90 seconds after the job's containers end, with its whole log kept. But a sidecar that exits 3 leaves the run succeeded today. Pull request 2 makes a `required` artifact's failed upload fail the run.
-- **A run that ends otherwise** (cancelled, superseded, its pod gone): the controller's sweep settles its artifacts the same way.
+- **A run that ends otherwise** (cancelled, superseded, its pod gone): the controller's sweep finds the ended runs with artifacts neither kept nor deleted, and settles them the same way, with or without a pod.
+- **Expiry.** Maintenance deletes only artifacts that were kept, by their rows, the archive first: what a running run registered stays until the controller settles it, however short the retention.
 - **Size.** Registration refuses more than `jobs.artifacts.maxSize`. The streaming route reads no more than the size registered and writes nothing unless the body is exactly that size.
 - **The PostgreSQL store.** An upload is one large object written a chunk at a time in one transaction, and a download reads it a chunk at a time: neither holds the archive in memory, but an upload holds a connection and a transaction for as long as it takes, and the bytes fill the database's volume until they expire.
 - **Space.** Nothing bounds an organization's total yet: [ENG-506](https://linear.app/arikkfir/issue/ENG-506).

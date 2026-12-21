@@ -21,16 +21,36 @@ func (q *Queries) DeleteRunArtifact(ctx context.Context, runID uuid.UUID, name s
 	return err
 }
 
-const deleteRunArtifactsBefore = `-- name: DeleteRunArtifactsBefore :execrows
-DELETE FROM run_artifacts WHERE created_at < $1::timestamptz
+const expiredRunArtifacts = `-- name: ExpiredRunArtifacts :many
+SELECT r.repo_id, a.run_id, a.name FROM run_artifacts a JOIN job_runs r ON r.id = a.run_id
+WHERE a.kept AND a.created_at < $1::timestamptz
 `
 
-func (q *Queries) DeleteRunArtifactsBefore(ctx context.Context, before time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteRunArtifactsBefore, before)
+type ExpiredRunArtifactsRow struct {
+	RepoID uuid.UUID
+	RunID  uuid.UUID
+	Name   string
+}
+
+// ExpiredRunArtifacts lists the artifacts kept since before a time, each with its repository.
+func (q *Queries) ExpiredRunArtifacts(ctx context.Context, before time.Time) ([]ExpiredRunArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, expiredRunArtifacts, before)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []ExpiredRunArtifactsRow
+	for rows.Next() {
+		var i ExpiredRunArtifactsRow
+		if err := rows.Scan(&i.RepoID, &i.RunID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const keepRunArtifact = `-- name: KeepRunArtifact :exec
@@ -91,6 +111,39 @@ func (q *Queries) RunArtifacts(ctx context.Context, runID uuid.UUID, kept bool) 
 			&i.Kept,
 			&i.CreatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const unsettledRuns = `-- name: UnsettledRuns :many
+SELECT DISTINCT r.id, r.repo_id, r.state FROM run_artifacts a JOIN job_runs r ON r.id = a.run_id
+WHERE NOT a.kept AND r.state NOT IN ('waiting', 'queued', 'running')
+`
+
+type UnsettledRunsRow struct {
+	ID     uuid.UUID
+	RepoID uuid.UUID
+	State  string
+}
+
+// UnsettledRuns lists the runs that ended with artifacts neither kept nor deleted: those that ended without the
+// controller, such as a cancelled run's.
+func (q *Queries) UnsettledRuns(ctx context.Context) ([]UnsettledRunsRow, error) {
+	rows, err := q.db.Query(ctx, unsettledRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnsettledRunsRow
+	for rows.Next() {
+		var i UnsettledRunsRow
+		if err := rows.Scan(&i.ID, &i.RepoID, &i.State); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

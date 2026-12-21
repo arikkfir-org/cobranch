@@ -462,7 +462,7 @@ never names, so a rename moves nothing.
 | `git/<repo-id>/` | Packs and their indexes | Git server; maintenance | Until superseded or never listed, then a day |
 | `logs/<repo-id>/<run-id>/` | A finished run's logs, one object per step | Controller | The operator's retention, 90 days by default |
 | `uploads/<org-id>/<upload-id>` | Attachments to messages, reviews and issues; avatars | REST and GraphQL servers | While something refers to them |
-| `artifacts/<repo-id>/<run-id>/` | Files a job run publishes | Job pods, through the REST server | Set by the CI design |
+| `run-artifacts/<repo-id>/<run-id>/<name>.tar` | The directories a run keeps, one archive each ([run artifacts](run-artifacts.md)) | The run, at a signed URL or through the REST server; the controller keeps or deletes them as the run ends | A day by default |
 | `agents/<org-id>/<task-id>/` | Large tool outputs and files of an agent task | Agent pods, through the REST server | As long as the task |
 
 **Every read of a stored file passes a permission check first**

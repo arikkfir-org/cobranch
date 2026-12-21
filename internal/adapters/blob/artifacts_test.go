@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	gocloudblob "gocloud.dev/blob"
@@ -97,7 +96,7 @@ func TestArtifactsSignedURL(t *testing.T) {
 	}
 }
 
-func TestArtifactsExpire(t *testing.T) {
+func TestArtifactsDropGone(t *testing.T) {
 	a := blob.Artifacts{Bucket: memblob.OpenBucket(nil)}
 	live, gone, runID := uuid.New(), uuid.New(), uuid.New()
 	for _, repoID := range []uuid.UUID{live, gone} {
@@ -105,14 +104,10 @@ func TestArtifactsExpire(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n, err := a.Expire(t.Context(), time.Now().Add(-time.Hour)); err != nil || n != 0 {
-		t.Fatalf("Expire() within the retention = %d, %v, want 0", n, err)
-	}
 	dropped, err := a.DropGone(t.Context(), func(context.Context, []uuid.UUID) ([]uuid.UUID, error) { return []uuid.UUID{live}, nil })
-	if size, _ := a.Size(t.Context(), gone, runID, "image"); err != nil || dropped != 1 || size != -1 {
-		t.Fatalf("DropGone() = %d, %v, the gone repository's archive %d bytes; want 1 and none", dropped, err, size)
-	}
-	if n, err := a.Expire(t.Context(), time.Now().Add(time.Hour)); err != nil || n != 1 {
-		t.Fatalf("Expire() past the retention = %d, %v, want 1", n, err)
+	goneSize, _ := a.Size(t.Context(), gone, runID, "image")
+	liveSize, _ := a.Size(t.Context(), live, runID, "image")
+	if err != nil || dropped != 1 || goneSize != -1 || liveSize != 3 {
+		t.Fatalf("DropGone() = %d, %v, leaving %d and %d bytes; want 1, the gone repository's archive alone", dropped, err, goneSize, liveSize)
 	}
 }

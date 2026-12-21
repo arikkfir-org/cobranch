@@ -155,7 +155,7 @@ func (s *Service) Sweep(ctx context.Context) (err error) {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	return errors.Join(append(errs, s.settleArtifacts(ctx))...)
 }
 
 // sweep removes the organization's pods of runs that ended or are gone, keeping the ended ones' steps and logs. A
@@ -181,10 +181,6 @@ func (s *Service) sweep(ctx context.Context, orgID uuid.UUID) error {
 			continue
 		case ok:
 			if err := s.keep(ctx, orgID, run.RepoID, id, pods[id], s.endOf(run)); err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			if err := s.keepArtifacts(ctx, run.RepoID, id, run.State == jobs.StateSucceeded); err != nil {
 				errs = append(errs, err)
 				continue
 			}
