@@ -124,6 +124,19 @@ sequenceDiagram
 - **What the job sees.** The sidecar says the detail in its log and, for a `required` artifact, as its termination message, so the run fails with `keeping its artifacts failed: artifact image wasn't kept: registering it: 409 Conflict: This organization keeps …`. The other artifacts of the run are still tried. For `required: false` it is a line in the log.
 - **Before the job runs.** The check's registration of one byte is weighed too, so a run whose organization, or installation, is already at its limit fails in its first half minute, with the same detail as the run's reason: `this run can't keep its artifacts: registering it: 409 Conflict: …`. The check asks with one byte, not with the artifact's `size`: that is its volume's size, the most it could hold, and a run that would have fitted would be refused.
 - **Shown.** `GET /v1/orgs/{org}/usage`, GraphQL's `Organization.usage` and MCP's `get_organization_usage` answer `runArtifacts`, the bytes against the limit that applies, to anyone with `org.read`, and the Console's Settings, Usage shows it as a third meter. The Admin API's organizations each carry `runArtifacts` the same way, `GET /v1/orgs/{org}/limits` the organization's own, the installation's and the one that applies, and `GET /v1/settings` both of the installation's limits. No route answers the bytes all organizations keep together: the refusal says them.
+- **Live.** Trigger `notify_changes` on `run_artifacts` names the run's organization on every registration, settlement and expiry, so an open Usage page redraws its meter as artifacts come and go. The table has no `org_id`, so function `notify_run_artifact_changes` reads it from the run.
+
+The Console's Run artifacts meter is the Meter that Figma's `Settings · Usage` draws in its limits card, between Git data and Artifact storage. Each pair below is Figma's card, then the Console's stylesheets drawing the page's own markup, at the card's width in a 1440 wide page. Figma's card also draws meters the Console has no limit for yet, and writes sizes as GB where the Console writes GiB, as it did before this meter.
+
+[![Settings, Usage's limits card, light: Figma, then the Console](run-artifacts/usage-limits-light.png)](run-artifacts/usage-limits-light.png)
+
+[![Settings, Usage's limits card, dark: Figma, then the Console](run-artifacts/usage-limits-dark.png)](run-artifacts/usage-limits-dark.png)
+
+The Back-office, whose Organizations and Settings pages Figma has no screens of, shows the organizations' column and an organization's own limit, then the installation's two settings, the total locked by the chart's value:
+
+[![The Back-office's organizations, with Acme's limits open](run-artifacts/back-office-organizations.png)](run-artifacts/back-office-organizations.png)
+
+[![The Back-office's settings, with both run artifacts limits](run-artifacts/back-office-settings.png)](run-artifacts/back-office-settings.png)
 
 ## Keeping: the pod
 
@@ -342,7 +355,7 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 
 Migration `00142` adds `run_artifacts`. The chart's new values have defaults, so an upgrade needs nothing. A job keeps artifacts once its `/cobranch.yaml` names them, where the cluster has a StorageClass that provisions on demand. Taking adds no migration and no setting: a file that names `artifactName` was refused before, so no existing file changes its meaning.
 
-Migration `00147` adds `installation_settings.run_artifacts_per_organization` and `run_artifacts_total`, and `organization_limits.max_run_artifacts_bytes`, all empty, and the chart's two values are null: an upgrade caps nothing until an operator sets one, in the values or the Back-office. A sidecar of the version before shows a refusal as the problem's JSON, not its detail.
+Migration `00147` adds `installation_settings.run_artifacts_per_organization` and `run_artifacts_total`, and `organization_limits.max_run_artifacts_bytes`, all empty, and trigger `notify_changes` on `run_artifacts`, and the chart's two values are null: an upgrade caps nothing until an operator sets one, in the values or the Back-office. A sidecar of the version before shows a refusal as the problem's JSON, not its detail.
 
 Migration `00146` adds `run_artifacts.retention_seconds` and function `run_artifact_held`. No file named `retention` before, and `jobs.artifacts.maxRetention` is empty by default, so an upgrade changes nothing: an operator sets it to let jobs keep artifacts for longer than the default. A sidecar of the version before still sends `saveOnFailures`, which the server ignores.
 

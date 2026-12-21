@@ -141,3 +141,22 @@ func TestRegisterRunArtifactRacing(t *testing.T) {
 		})
 	}
 }
+
+// TestRunArtifactsNotify checks that an artifact registered or forgotten names its run's organization, whose usage it
+// changes: the table has no organization of its own.
+func TestRunArtifactsNotify(t *testing.T) {
+	t.Parallel()
+	f := newArtifactLimitsFixture(t)
+	// The steps share the artifact: the first registers it, the second forgets it.
+	for _, step := range []struct {
+		name string
+		sql  string
+	}{
+		{"an artifact registered", "INSERT INTO run_artifacts (run_id, name, size_bytes) VALUES ($1, 'image', 1)"},
+		{"an artifact forgotten", "DELETE FROM run_artifacts WHERE run_id = $1"},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			hearNotified(t, f.repoFixture, step.sql, []any{f.globex.ID}, f.globex.OrgID)
+		})
+	}
+}
