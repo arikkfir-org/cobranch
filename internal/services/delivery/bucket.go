@@ -21,23 +21,25 @@ const maxObjectKey = 1024
 // BucketRoot is a bucket root ready to publish, with every variable expanded: its name, the names of the roots it
 // depends on, the artifact its files come from, which its pod unpacks at the artifact's Target, with the run that
 // kept it once the root starts, when Source says which, for people; the bucket's URL, the Prefix every object's key
-// starts with, the rules its files are written by, and the credentials that sign in to the bucket.
+// starts with, whether the objects under it that the artifact lacks are deleted, the headers its objects carry, and
+// the credentials that sign in to the bucket.
 type BucketRoot struct {
-	Name        string                  `json:"name"`
-	DependsOn   []string                `json:"dependsOn,omitempty"`
-	Source      string                  `json:"source"`
-	Artifact    *jobs.TakenArtifact     `json:"artifact"`
-	URL         string                  `json:"url"`
-	Prefix      string                  `json:"prefix,omitempty"`
-	Objects     []code.ObjectRule       `json:"objects,omitempty"`
-	Credentials *code.BucketCredentials `json:"credentials"`
+	Name         string                  `json:"name"`
+	DependsOn    []string                `json:"dependsOn,omitempty"`
+	Source       string                  `json:"source"`
+	Artifact     *jobs.TakenArtifact     `json:"artifact"`
+	URL          string                  `json:"url"`
+	Prefix       string                  `json:"prefix,omitempty"`
+	DeleteAbsent bool                    `json:"deleteAbsent"`
+	Headers      []code.HeaderRule       `json:"headers,omitempty"`
+	Credentials  *code.BucketCredentials `json:"credentials"`
 }
 
 // BucketAction is what a delivery's pod does with its bucket root.
 type BucketAction string
 
-// What a pod does with its bucket root: a delivery of a commit writes each file whose object is missing or differs,
-// and one in dry mode only looks at which are.
+// What a pod does with its bucket root: a delivery of a commit writes each file whose object is missing or differs
+// and deletes the objects the artifact lacks, where the root says so, and one in dry mode only looks at which are.
 const (
 	BucketPublish BucketAction = "publish"
 	BucketLook    BucketAction = "look"
@@ -45,17 +47,19 @@ const (
 
 // BucketRun is what a delivery's pod does with one bucket root, as the controller hands it over: what to do, the
 // artifact it downloads from RunsURL, the repository's runs in the REST API, and unpacks at the artifact's Target,
-// the bucket and the prefix its files go to, the rules they are written by, and how it signs in, the secret read.
+// the bucket and the prefix its files go to, whether it deletes what the artifact lacks, the headers its objects
+// carry, and how it signs in, the secret read.
 type BucketRun struct {
-	Action      BucketAction       `json:"action"`
-	Name        string             `json:"name"`
-	Source      string             `json:"source"`
-	Artifact    jobs.TakenArtifact `json:"artifact"`
-	RunsURL     string             `json:"runsURL"`
-	URL         string             `json:"url"`
-	Prefix      string             `json:"prefix,omitempty"`
-	Objects     []code.ObjectRule  `json:"objects,omitempty"`
-	Credentials BucketLogin        `json:"credentials"`
+	Action       BucketAction       `json:"action"`
+	Name         string             `json:"name"`
+	Source       string             `json:"source"`
+	Artifact     jobs.TakenArtifact `json:"artifact"`
+	RunsURL      string             `json:"runsURL"`
+	URL          string             `json:"url"`
+	Prefix       string             `json:"prefix,omitempty"`
+	DeleteAbsent bool               `json:"deleteAbsent"`
+	Headers      []code.HeaderRule  `json:"headers,omitempty"`
+	Credentials  BucketLogin        `json:"credentials"`
 }
 
 // BucketLogin signs in to a bucket: Key, a service account's key, as its secret holds it, or IDToken in its place,
@@ -66,7 +70,7 @@ type BucketLogin struct {
 }
 
 // addBucket adds bucket root r to what p publishes for target, refusing one whose environment names no bucket, or
-// that writes under the prefix another of p's bucket roots does.
+// whose prefix, its variables expanded, holds another of p's bucket roots' or is held by it.
 func (p *Plan) addBucket(r code.Root, target code.Target, vars map[string]string) error {
 	if target.Bucket == nil {
 		return fmt.Errorf("it is a bucket root, and environment %s names no bucket to publish it to", target.Name)
@@ -86,41 +90,35 @@ func (p *Plan) addBucket(r code.Root, target code.Target, vars map[string]string
 	artifact := *r.Bucket.Artifact
 	artifact.Target = BucketFilesDir + "/" + artifact.Name
 	p.Buckets = append(p.Buckets, BucketRoot{Name: r.Name, DependsOn: r.DependsOn, Artifact: &artifact, URL: target.Bucket.URL, Prefix: prefix,
-		Objects: r.Bucket.Objects, Credentials: target.Bucket.Credentials})
+		DeleteAbsent: r.Bucket.DeleteAbsent, Headers: r.Bucket.Headers, Credentials: target.Bucket.Credentials})
 	return nil
 }
 
 // PlannedObject is one file of a bucket root's artifact as its pod writes it: the file's path in the artifact, with
-// slashes, the object's key, and how its rule writes it. ContentType is empty for a file whose type neither its rule
-// nor its extension names: the store then reads it from the content.
+// slashes, the object's key, and the headers it carries. Its Content-Type is empty for a file whose type neither a
+// rule nor its extension names: the store then reads it from the content.
 type PlannedObject struct {
-	Path         string
-	Key          string
-	CacheControl string
-	ContentType  string
-	Overwrite    bool
+	Path    string
+	Key     string
+	Headers code.ObjectHeaders
 }
 
-// PlanObjects says how a bucket root writes the files at paths, in the order it writes them: the files of each
-// rule, in the rules' order, each file with the first rule that matches it, then those no rule matches, written
-// over what is there with no Cache-Control; by path within each. A key longer than a store takes refuses the lot.
-func PlanObjects(paths []string, prefix string, rules []code.ObjectRule) ([]PlannedObject, error) {
-	byRule := make([][]PlannedObject, len(rules)+1)
+// PlanObjects says how a bucket root writes the files at paths, in the order it writes them, by path: each with
+// the headers of every rule that matches it, a later rule's over an earlier one's, and the Content-Type its
+// extension names where none sets one. A key longer than a store takes refuses the lot.
+func PlanObjects(paths []string, prefix string, rules []code.HeaderRule) ([]PlannedObject, error) {
+	planned := make([]PlannedObject, 0, len(paths))
 	for _, path := range slices.Sorted(slices.Values(paths)) {
-		o := PlannedObject{Path: path, Key: prefix + path, Overwrite: true, ContentType: mime.TypeByExtension(pathpkg.Ext(path))}
+		o := PlannedObject{Path: path, Key: prefix + path, Headers: code.ObjectHeaders{ContentType: mime.TypeByExtension(pathpkg.Ext(path))}}
 		if len(o.Key) > maxObjectKey {
 			return nil, fmt.Errorf("%s's key, %s, is longer than a key may be, %d bytes", path, o.Key, maxObjectKey)
 		}
-		i := slices.IndexFunc(rules, func(r code.ObjectRule) bool { return jobs.MatchList(r.Paths, path) })
-		if i < 0 {
-			i = len(rules)
-		} else {
-			o.CacheControl, o.Overwrite = rules[i].CacheControl, rules[i].Overwrite
-			if rules[i].ContentType != "" {
-				o.ContentType = rules[i].ContentType
+		for _, rule := range rules {
+			if jobs.MatchList([]string{rule.Pattern}, path) {
+				o.Headers = o.Headers.Over(rule.Headers)
 			}
 		}
-		byRule[i] = append(byRule[i], o)
+		planned = append(planned, o)
 	}
-	return slices.Concat(byRule...), nil
+	return planned, nil
 }

@@ -34,18 +34,19 @@ var bucketRootStates = []BucketRootState{BucketPublishing, BucketPublished, Buck
 type ObjectState string
 
 // What a pod did at an object: it wrote the file there (written), found it there as the file is, content and
-// headers (unchanged), left what was there because its rule doesn't overwrite (kept), or, looking for a dry
-// delivery, found none (missing) or another (differs).
+// headers (unchanged), deleted one the artifact holds no file for (deleted), or, looking for a dry delivery, found
+// none (missing), another (differs) or one the artifact holds no file for (extra).
 const (
 	ObjectWritten   ObjectState = "written"
 	ObjectUnchanged ObjectState = "unchanged"
-	ObjectKept      ObjectState = "kept"
+	ObjectDeleted   ObjectState = "deleted"
 	ObjectMissing   ObjectState = "missing"
 	ObjectDiffers   ObjectState = "differs"
+	ObjectExtra     ObjectState = "extra"
 )
 
 // objectStates are the states a pod may report of an object.
-var objectStates = []ObjectState{ObjectWritten, ObjectUnchanged, ObjectKept, ObjectMissing, ObjectDiffers}
+var objectStates = []ObjectState{ObjectWritten, ObjectUnchanged, ObjectDeleted, ObjectMissing, ObjectDiffers, ObjectExtra}
 
 // BucketObject is one object of a bucket root, as its pod reported it: its key, and what the pod did or found there.
 type BucketObject struct {

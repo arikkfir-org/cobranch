@@ -22,7 +22,7 @@ func publishingBuckets(other bool) func(*orgFixture) *auth.Authentication {
 func TestReportDeliveryBucketRootAPI(t *testing.T) {
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/bucket-roots"
 	const start = `{"name":"site","state":"published","source":"artifact dist of run #4","destination":"gs://example-bucket/"`
-	published := start + `,"counts":{"written":1,"kept":1},"objects":[{"key":"setup.sh","state":"written"},{"key":"bundles/a.tar.gz","state":"kept"}]}`
+	published := start + `,"counts":{"written":1,"deleted":1},"objects":[{"key":"setup.sh","state":"written"},{"key":"bundles/a.tar.gz","state":"deleted"}]}`
 	json := http.Header{"Content-Type": {"application/json"}}
 	kept := func(want ...code.BucketRootState) func(*testing.T, *orgFixture, []byte) {
 		return func(t *testing.T, f *orgFixture, _ []byte) {
@@ -47,8 +47,8 @@ func TestReportDeliveryBucketRootAPI(t *testing.T) {
 				kept(code.BucketPublished)(t, f, body)
 				r := f.codeStore.BucketReports[f.codeStore.DeliveryList[f.website.ID][1].ID][0]
 				want := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Destination: "gs://example-bucket/",
-					Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectKept: 1},
-					Objects: []code.BucketObject{{Key: "setup.sh", State: code.ObjectWritten}, {Key: "bundles/a.tar.gz", State: code.ObjectKept}}}
+					Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectDeleted: 1},
+					Objects: []code.BucketObject{{Key: "setup.sh", State: code.ObjectWritten}, {Key: "bundles/a.tar.gz", State: code.ObjectDeleted}}}
 				if !reflect.DeepEqual(r, want) {
 					t.Errorf("kept %+v, want %+v", r, want)
 				}
@@ -57,8 +57,8 @@ func TestReportDeliveryBucketRootAPI(t *testing.T) {
 		post("a root it doesn't publish", strings.Replace(start, "site", "docs", 1)+`}`, 409, "delivery.not_publishing_bucket", kept()),
 		post("an unknown state", strings.Replace(start, "published", "uploaded", 1)+`}`, 400, "", kept()),
 		post("no destination", `{"name":"site","state":"published","source":"artifact dist of run #4"}`, 400, "", kept()),
-		post("a count of an unknown state", start+`,"counts":{"deleted":1}}`, 400, "", kept()),
-		post("an object's unknown state", start+`,"objects":[{"key":"setup.sh","state":"deleted"}]}`, 400, "", kept()),
+		post("a count of an unknown state", start+`,"counts":{"kept":1}}`, 400, "", kept()),
+		post("an object's unknown state", start+`,"objects":[{"key":"setup.sh","state":"kept"}]}`, 400, "", kept()),
 		post("an object without a key", start+`,"objects":[{"key":"","state":"written"}]}`, 400, "", kept()),
 		post("too many objects", start+`,"objects":[`+
 			strings.TrimSuffix(strings.Repeat(`{"key":"a","state":"unchanged"},`, code.MaxReportedObjects+1), ",")+`]}`, 400, "", kept()),

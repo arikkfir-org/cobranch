@@ -34,10 +34,8 @@ delivery:
       site:
         source: {artifact: dist}
         prefix: ${environment}/
-        objects:
-          - paths: ["bundles/**"]
-            cacheControl: immutable
-            overwrite: false
+        headers:
+          "bundles/**": {Cache-Control: immutable}
   environments:
     prod:
       branches: [main]
@@ -77,7 +75,7 @@ func (f *deliveryFixture) publishBucket(t *testing.T, runs *RunStore, file strin
 	}
 	d := f.claim(t)
 	want := deliverer.Buckets{Commit: shaA, Roots: []plans.BucketRoot{{Name: "site", URL: "gs://example-bucket", Prefix: "prod/",
-		Objects:  []code.ObjectRule{{Paths: []string{"bundles/**"}, CacheControl: "immutable"}},
+		DeleteAbsent: true, Headers: []code.HeaderRule{{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "immutable"}}},
 		Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Target: "/cobranch-bucket/dist", Required: true},
 		Credentials: &code.BucketCredentials{IDToken: &code.RegistryIDToken{Audience: "//iam.example.com/pool",
 			Exchange: code.TokenExchange{URL: "https://sts.example.com/v1/token", Audience: "//iam.example.com/pool"}}}}}}
@@ -150,8 +148,8 @@ func TestDeliveryStorePublishesBuckets(t *testing.T) {
 		t.Errorf("ExpiredArtifacts() while the delivery that takes it runs = %v, want none", got)
 	}
 	published := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run", Destination: "gs://example-bucket/prod/",
-		Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectKept: 1},
-		Objects: []code.BucketObject{{Key: "prod/setup.sh", State: code.ObjectWritten}, {Key: "prod/bundles/a", State: code.ObjectKept}}}
+		Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectDeleted: 1},
+		Objects: []code.BucketObject{{Key: "prod/setup.sh", State: code.ObjectWritten}, {Key: "prod/old.html", State: code.ObjectDeleted}}}
 	for _, report := range []code.BucketRootReport{{Name: "site", State: code.BucketPublishing, Source: published.Source, Destination: published.Destination}, published} {
 		if err := f.c.ReportBucketRoot(ctx, d.ID, report); err != nil {
 			t.Fatalf("ReportBucketRoot(%s) = %v", report.State, err)
@@ -256,8 +254,10 @@ func TestDeliveryStoreLooksAtBuckets(t *testing.T) {
 		wantReason string
 	}{
 		{name: "an object that was changed", report: siteReport(code.BucketPublished, code.BucketObject{Key: "prod/setup.sh", State: code.ObjectWritten},
-			code.BucketObject{Key: "prod/bundles/a", State: code.ObjectKept}),
+			code.BucketObject{Key: "prod/bundles/a", State: code.ObjectUnchanged}),
 			wantReason: "drift: object prod/setup.sh of gs://example-bucket/prod/ was missing or changed, and is written again"},
+		{name: "an object without a file", report: siteReport(code.BucketPublished, code.BucketObject{Key: "prod/stray", State: code.ObjectDeleted}),
+			wantReason: "drift: object prod/stray of gs://example-bucket/prod/ had no file, and is deleted"},
 		{name: "every object as its file is", report: siteReport(code.BucketUnchanged, code.BucketObject{Key: "prod/setup.sh", State: code.ObjectUnchanged})},
 	} {
 		look := f.lookAtBucket(t, d, tt.report)
@@ -310,16 +310,17 @@ func TestDeliveryStoreDryBuckets(t *testing.T) {
 	ctx, runs := context.Background(), NewRunStore(f.pool)
 	d := f.publishBucket(t, runs, strings.Replace(bucketFile, "branches: [main]", "branches: [main]\n      dryRun: true", 1))
 	pending := code.BucketRootReport{Name: "site", State: code.BucketPending, Source: "artifact dist of run", Destination: "gs://example-bucket/prod/",
-		Counts: map[code.ObjectState]int{code.ObjectMissing: 1, code.ObjectDiffers: 1, code.ObjectUnchanged: 1},
+		Counts: map[code.ObjectState]int{code.ObjectMissing: 1, code.ObjectDiffers: 1, code.ObjectUnchanged: 1, code.ObjectExtra: 1},
 		Objects: []code.BucketObject{{Key: "prod/setup.sh", State: code.ObjectDiffers}, {Key: "prod/bundles/a", State: code.ObjectMissing},
-			{Key: "prod/index.html", State: code.ObjectUnchanged}}}
+			{Key: "prod/index.html", State: code.ObjectUnchanged}, {Key: "prod/old.html", State: code.ObjectExtra}}}
 	if err := f.c.ReportBucketRoot(ctx, d.ID, pending); err != nil {
 		t.Fatal(err)
 	}
 	a := f.applyBucket(t, d)
-	wantChanges := []string{"object prod/setup.sh of gs://example-bucket/prod/ differs", "object prod/bundles/a of gs://example-bucket/prod/ is missing"}
+	wantChanges := []string{"object prod/setup.sh of gs://example-bucket/prod/ differs", "object prod/bundles/a of gs://example-bucket/prod/ is missing",
+		"object prod/old.html of gs://example-bucket/prod/ has no file"}
 	if !a.DryRun || !slices.Equal(a.BucketChanges, wantChanges) {
-		t.Fatalf("TakeApply() = %+v, want a dry apply whose bucket root would write %q", a, wantChanges)
+		t.Fatalf("TakeApply() = %+v, want a dry apply whose bucket root would write or delete %q", a, wantChanges)
 	}
 	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Health: code.Healthy, State: code.DeliverySucceeded, BucketsDrifted: true,
 		Reason: "dry run: " + wantChanges[0], Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Dry run"}}); err != nil {
@@ -338,7 +339,7 @@ func TestDeliveryStoreDryBuckets(t *testing.T) {
 		when   string
 	}{
 		{report: siteReport(code.BucketPending, missing), want: code.Drift, when: "after a dry look that found an object still missing"},
-		{report: siteReport(code.BucketUnchanged, code.BucketObject{Key: "prod/bundles/a", State: code.ObjectKept}), want: code.InSync,
+		{report: siteReport(code.BucketUnchanged, code.BucketObject{Key: "prod/bundles/a", State: code.ObjectUnchanged}), want: code.InSync,
 			when: "after a dry look that found every object in place"},
 		{report: siteReport(code.BucketPending, missing), want: code.Drift, when: "after a dry look that found an object gone again"},
 	} {

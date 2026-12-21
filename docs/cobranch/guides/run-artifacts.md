@@ -105,7 +105,7 @@ A delivery's image root takes an artifact too, when it holds an OCI image layout
 
 ## Publishing an artifact's files to a bucket
 
-A delivery's bucket root takes an artifact too, and writes its files to the environment's bucket: `source: {artifact: dist}` ([publishing files to a bucket](publishing-files.md)). It waits for the keeping job's run of the delivered commit, and the artifact isn't expired while the environment's files are that delivery's.
+A delivery's bucket root takes an artifact too, and syncs its files to a prefix of the environment's bucket: `source: {artifact: dist}` ([publishing files to a bucket](publishing-files.md)). It waits for the keeping job's run of the delivered commit, and the artifact isn't expired while the environment's files are that delivery's.
 
 ## Downloading
 
