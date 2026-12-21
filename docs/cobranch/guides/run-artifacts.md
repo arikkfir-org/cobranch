@@ -47,7 +47,7 @@ flowchart LR
 
 ## Downloading
 
-The run's page lists its artifacts, each a link to its archive, a tar of the directory:
+The run's page lists its artifacts in an Artifacts card under its steps, each a link that downloads its archive, a tar of the directory. From a shell:
 
 ```sh
 curl -fsSL -H "Authorization: Bearer $TOKEN" \

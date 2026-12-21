@@ -30,7 +30,7 @@ flowchart LR
 | 5 | A job or delivery takes an artifact, and waits for the run that keeps it | Planned, pull request 3 |
 | 6 | Maintenance's expiry | Built |
 | | List and download: REST, GraphQL, MCP | Built |
-| | The Console's download link on the run page | Planned: the design system's Figma file gets the card first, and it wasn't reachable when this was built |
+| | The Console's Artifacts card on the run page, each artifact a link to its archive (Figma screens `Run · Artifacts` and `Run · Artifacts · Dark`) | Built |
 
 ## In `cobranch.yaml`
 
