@@ -259,3 +259,23 @@ func TestCheck(t *testing.T) {
 		})
 	}
 }
+
+// Only where the namespaces refuse root is the keeper anyone else, so a file it may not read says so.
+func TestKeepSaysWhyItMayNotRead(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	dir := t.TempDir()
+	if err := os.Rename(tree(t, "blob"), filepath.Join(dir, "image")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "image", "blob"), 0); err != nil {
+		t.Fatal(err)
+	}
+	err := Keeper{Dir: dir, Stdout: io.Discard}.Keep(context.Background(), []jobs.Artifact{{Name: "image", Required: true}})
+	want := "artifact image wasn't kept: archiving its directory: opening blob: openat blob: permission denied: " +
+		"Cobranch reads artifacts as root, which Pod Security level restricted forbids in this namespace"
+	if err == nil || err.Error() != want {
+		t.Errorf("Keep() = %v, want %q", err, want)
+	}
+}

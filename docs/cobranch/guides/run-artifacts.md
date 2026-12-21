@@ -41,7 +41,7 @@ flowchart LR
 - **The directory starts empty.** Cobranch mounts a new volume at `source` in every container of the job, over whatever the image or the checkout holds there. Write into it; a file moved in from elsewhere is copied.
 - **It fills at `size`.** A write past it fails with "no space left on device".
 - **Step `cobranch-artifacts-check`** runs after the checkout and before the job's containers, and checks when an artifact is required: a run that can't reach Cobranch's API or its object store fails there, in seconds, with the reason in the step's log.
-- **Step `cobranch-artifacts`** archives and uploads once the job's containers end. Its log names each artifact kept or skipped, and why a run failed there. It reads as the job's user, so it keeps what that user's group may read, as files written the usual way are.
+- **Step `cobranch-artifacts`** archives and uploads once the job's containers end. Its log names each artifact kept or skipped, and why a run failed there. It reads as root, so it keeps what any container of the job wrote, as any user and with any mode. Where the job namespaces enforce Pod Security level `restricted`, it reads as the pod's user, and keeps only what that user may read.
 - **Only pods and scripts** have artifacts; a webhook's or an agent's job doesn't.
 - **A day.** A job copies what must last to lasting storage.
 
