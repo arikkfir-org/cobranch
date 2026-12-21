@@ -113,6 +113,9 @@ func ParseSettings(content []byte) (Settings, error) {
 	if err := resolveArtifacts(valueOf(root, "delivery"), out.Delivery.Roots, out.Jobs); err != nil {
 		return Settings{}, err
 	}
+	if err := distinctPrefixes(valueOf(root, "delivery"), out.Delivery.Roots); err != nil {
+		return Settings{}, err
+	}
 	if out.Agents, err = parseAgents(valueOf(root, "agents")); err != nil {
 		return Settings{}, err
 	}

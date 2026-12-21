@@ -263,7 +263,7 @@ func rootKeys(kind, name string) (keys []string, needs string) {
 	case "image":
 		return []string{"dependsOn", "source", "repository", "tags"}, name + " needs a source, a repository and tags"
 	case "bucket":
-		return []string{"dependsOn", "source", "prefix", "objects"}, name + " needs a source"
+		return []string{"dependsOn", "source", "prefix", "deleteAbsent", "headers"}, name + " needs a source"
 	}
 	return []string{"path", "dependsOn", "substitute", "adopt"}, name + " needs a path"
 }
