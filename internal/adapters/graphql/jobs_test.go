@@ -25,7 +25,8 @@ func withRuns(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *au
 		build := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
 			On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main"}}}, Timeout: jobs.Duration(30 * time.Minute),
 			Artifacts: []jobs.Artifact{{Name: "dist", Source: "/app/dist", Required: true}, {Name: "report", Source: "/report", Size: 3 << 30, SaveOnFailures: true}},
-			Takes:     []jobs.TakenArtifact{{Name: "image", Job: "ci/image", Target: "/in", Required: true}}}
+			Takes:     []jobs.TakenArtifact{{Name: "image", Job: "ci/image", Target: "/in", Required: true}},
+			Cloud:     &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}}
 		deploy := jobs.Job{Name: "deploy", Pod: json.RawMessage(`{"containers":[{"name":"main","image":"alpine"}]}`),
 			Permissions: jobs.DefaultPermissions, Secrets: map[string]uuid.UUID{"TOKEN": uuid.MustParse("6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10")}}
 		actor := f.max.User.ID
@@ -120,6 +121,10 @@ func TestRunQueries(t *testing.T) {
 		{name: "the artifacts a job takes", viewer: withRuns(maxHolding(auth.RoleReader)),
 			document: repo(`run(number: 2) { definition { takes { name job target required } } } other: run(number: 3) { definition { takes { name } } }`),
 			want:     []string{`"takes":[{"name":"image","job":"ci/image","target":"/in","required":true}]`, `"other":{"definition":{"takes":[]}}`}},
+		{name: "the cloud a job signs in to", viewer: withRuns(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 2) { definition { cloud { google { provider serviceAccount } } } } other: run(number: 3) { definition { cloud { google { provider } } } }`),
+			want: []string{`"cloud":{"google":{"provider":"projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch","serviceAccount":null}}`,
+				`"other":{"definition":{"cloud":null}}`}},
 		{name: "the ID tokens one was issued, and for whom", viewer: withRuns(withIDTokens(maxHolding(auth.RoleReader))),
 			document: repo(`run(number: 3) { idTokensIssued idTokenAudiences } runs(first: 1) { runs { idTokensIssued idTokenAudiences } }`),
 			want: []string{`"run":{"idTokensIssued":2,"idTokenAudiences":["iam.example","sts.example"]}`,

@@ -314,6 +314,24 @@ func LoadArtifacts() (Artifacts, error) {
 	return a, nil
 }
 
+// Cloud configures `cobranch cloud` and `cobranch cloud-sign-in`, which sign a run's pod in to its job's clouds, from
+// the run's variables.
+type Cloud struct {
+	// Cloud is the job's clouds, as JSON.
+	Cloud      string `envconfig:"CLOUD" required:"true"`
+	IDTokenURL string `envconfig:"ID_TOKEN_URL" required:"true"`
+	Token      string `envconfig:"TOKEN" required:"true"`
+}
+
+// LoadCloud reads cloud's configuration from the environment.
+func LoadCloud() (Cloud, error) {
+	var c Cloud
+	if err := envconfig.Process(Prefix, &c); err != nil {
+		return Cloud{}, fmt.Errorf("reading cloud's configuration from the COBRANCH_ variables: %w", err)
+	}
+	return c, nil
+}
+
 // Render configures `cobranch render` in a delivery's render pod: where it uploads the render, and the delivery's
 // token it uploads with. Without a URL, it prints the render.
 type Render struct {

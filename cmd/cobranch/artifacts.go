@@ -24,9 +24,11 @@ const artifactsCheckPatience = 30 * time.Second
 // terminationLog is where a container leaves the message Kubernetes reports with its exit: the run's reason reads it.
 const terminationLog = "/dev/termination-log"
 
-// artifactsCommands are the subcommands that Cobranch's containers of a run's pod run for its artifacts.
-var artifactsCommands = map[string]func(context.Context, io.Writer) error{
-	"artifacts": runArtifacts, "artifacts-check": runArtifactsCheck, "artifacts-restore": runArtifactsRestore}
+// runPodCommands are the subcommands that Cobranch's containers of a run's pod run for its artifacts and its clouds.
+var runPodCommands = map[string]func(context.Context, io.Writer) error{
+	"artifacts": runArtifacts, "artifacts-check": runArtifactsCheck, "artifacts-restore": runArtifactsRestore,
+	"cloud":         func(ctx context.Context, stdout io.Writer) error { return runCloud(ctx, stdout, true) },
+	"cloud-sign-in": func(ctx context.Context, stdout io.Writer) error { return runCloud(ctx, stdout, false) }}
 
 // runArtifacts keeps a run's artifacts from its pod. It is a sidecar there: Kubernetes ends it, and so ctx, once the
 // job's own containers have ended, and that is when it archives and uploads each artifact, with the run's token.

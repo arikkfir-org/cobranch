@@ -347,6 +347,117 @@ func TestStartKeepsArtifacts(t *testing.T) {
 	}
 }
 
+func TestStartSignsInToClouds(t *testing.T) {
+	const credentials = "/cobranch-cloud/google/credentials.json"
+	google := &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}
+	tests := []struct {
+		name        string
+		podSecurity string
+		cloud       *jobs.Cloud
+		// wantInit is the pod's init containers, and wantEnv the variables of the job's container that no Secret holds.
+		wantInit []string
+		wantEnv  []string
+	}{
+		{name: "no cloud", podSecurity: "baseline", wantInit: []string{"cobranch-checkout", "setup"}, wantEnv: []string{"GOOGLE_APPLICATION_CREDENTIALS=/my/key.json"}},
+		{name: "Google Cloud", podSecurity: "baseline", cloud: google, wantInit: []string{"cobranch-checkout", "cobranch-cloud-sign-in", "cobranch-cloud", "setup"},
+			wantEnv: []string{"GOOGLE_APPLICATION_CREDENTIALS=" + credentials, "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=" + credentials,
+				"CLOUDSDK_CONFIG=/cobranch-cloud-state/gcloud", "GOOGLE_APPLICATION_CREDENTIALS=/my/key.json"}},
+		{name: "Google Cloud where namespaces refuse root", podSecurity: "restricted", cloud: google,
+			wantInit: []string{"cobranch-checkout", "cobranch-cloud-sign-in", "cobranch-cloud", "setup"},
+			wantEnv: []string{"GOOGLE_APPLICATION_CREDENTIALS=" + credentials, "CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE=" + credentials,
+				"CLOUDSDK_CONFIG=/cobranch-cloud-state/gcloud", "GOOGLE_APPLICATION_CREDENTIALS=/my/key.json"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			client := fake.NewClientset()
+			cfg := config()
+			cfg.PodSecurity = tt.podSecurity
+			l := launch(func(l *runner.Launch) {
+				l.Cloud = tt.cloud
+				l.Pod = json.RawMessage(`{"initContainers":[{"name":"setup","image":"b"}],"containers":[{"name":"main","image":"b",` +
+					`"env":[{"name":"GOOGLE_APPLICATION_CREDENTIALS","value":"/my/key.json"}]}]}`)
+			})
+			if err := New(client, cfg).Start(ctx, l); err != nil {
+				t.Fatalf("Start() = %v", err)
+			}
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, "run-"+run.String(), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkCloudPod(t, pod.Spec, tt.cloud != nil, tt.wantInit, tt.wantEnv)
+		})
+	}
+}
+
+// checkCloudPod checks the pod of a run whose job has an init container, setup, and a container that names its own
+// credentials: Cobranch's containers for the clouds before the job's own, as the pod's user, with the volume to write
+// in and the job's clouds, and the job's containers with the volume to read and the variables before their own, so
+// that theirs win. None of it for a job that names no cloud.
+func checkCloudPod(t *testing.T, s corev1.PodSpec, signsIn bool, wantInit, wantEnv []string) {
+	t.Helper()
+	var init, env []string
+	for _, c := range s.InitContainers {
+		init = append(init, c.Name)
+	}
+	for _, e := range s.Containers[0].Env {
+		if e.ValueFrom == nil {
+			env = append(env, e.Name+"="+e.Value)
+		}
+	}
+	if !slices.Equal(init, wantInit) || !slices.Equal(env, wantEnv) {
+		t.Errorf("init containers = %v, the job's variables = %v, want %v and %v", init, env, wantInit, wantEnv)
+	}
+	i := slices.IndexFunc(s.Volumes, func(v corev1.Volume) bool { return v.Name == "cobranch-cloud" })
+	if !signsIn {
+		if i >= 0 || cloudMount(s.Containers[0]) != "" {
+			t.Errorf("volumes = %+v, the job's mounts = %+v, want none of the clouds'", s.Volumes, s.Containers[0].VolumeMounts)
+		}
+		return
+	}
+	checkCloudContainers(t, s, s.Volumes[i])
+}
+
+// checkCloudContainers checks Cobranch's containers for the clouds, their volume, and the job's containers' mounts.
+func checkCloudContainers(t *testing.T, s corev1.PodSpec, volume corev1.Volume) {
+	t.Helper()
+	if volume.EmptyDir == nil || volume.EmptyDir.Medium != corev1.StorageMediumMemory {
+		t.Errorf("the clouds' volume = %+v, want one in memory", volume)
+	}
+	signIn, sidecar, setup := s.InitContainers[1], s.InitContainers[2], s.InitContainers[3]
+	const clouds = `{"google":{"provider":"projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}`
+	for _, c := range []corev1.Container{signIn, sidecar} {
+		if c.Image != "cobranch:v1" || c.Env[0].Name != runner.CloudVariable || c.Env[0].Value != clouds || cloudMount(c) != "/cobranch-cloud" ||
+			runsAs(c) != "pod's []" || c.Resources.Requests.Memory().IsZero() {
+			t.Errorf("container %s = %+v, want Cobranch's, as the pod's user, with the clouds and their volume to write in", c.Name, c)
+		}
+	}
+	if !slices.Equal(signIn.Args, []string{"cloud-sign-in"}) || signIn.RestartPolicy != nil || !slices.Equal(sidecar.Args, []string{"cloud"}) ||
+		sidecar.RestartPolicy == nil || *sidecar.RestartPolicy != corev1.ContainerRestartPolicyAlways {
+		t.Errorf("sign-in = %+v, sidecar = %+v, want one that ends and a sidecar", signIn, sidecar)
+	}
+	for _, c := range []corev1.Container{setup, s.Containers[0]} {
+		state := slices.ContainsFunc(c.VolumeMounts, func(m corev1.VolumeMount) bool {
+			return m.Name == "cobranch-cloud-state" && m.MountPath == "/cobranch-cloud-state" && !m.ReadOnly
+		})
+		if cloudMount(c) != "/cobranch-cloud read-only" || !state {
+			t.Errorf("container %s mounts %+v, want the clouds' volume, read-only, and their state's to write in", c.Name, c.VolumeMounts)
+		}
+	}
+}
+
+// cloudMount says where a container mounts the clouds' volume, and that it is read-only when it is; "" for none.
+func cloudMount(c corev1.Container) string {
+	for _, m := range c.VolumeMounts {
+		if m.Name == "cobranch-cloud" && m.ReadOnly {
+			return m.MountPath + " read-only"
+		} else if m.Name == "cobranch-cloud" {
+			return m.MountPath
+		}
+	}
+	return ""
+}
+
 // runsAs says who a container runs as, the pod's user unless it names one, and the capabilities it adds; it always
 // drops the rest and never escalates.
 func runsAs(c corev1.Container) string {
@@ -513,6 +624,10 @@ func TestStartRefusals(t *testing.T) {
 			launch: launch(func(l *runner.Launch) {
 				l.Pod = json.RawMessage(`{"containers":[{"name":"a","image":"b"}],"volumes":[{"name":"cobranch-run","emptyDir":{}}]}`)
 			})},
+		{name: "a volume named as the clouds'", want: runner.ErrRefused, says: "volume cobranch-cloud takes a name of Cobranch's own",
+			launch: launch(func(l *runner.Launch) {
+				l.Pod = json.RawMessage(`{"containers":[{"name":"a","image":"b"}],"volumes":[{"name":"cobranch-cloud","emptyDir":{}}]}`)
+			})},
 		{name: "no room in the quota", launch: launch(nil), create: quota, want: runner.ErrNoRoom, says: "exceeded quota"},
 		{name: "a pod admission refuses", launch: launch(nil), create: security, want: runner.ErrRefused, says: "violates PodSecurity"},
 		{name: "a pod left by an earlier attempt", launch: launch(nil),
@@ -573,6 +688,13 @@ func TestPods(t *testing.T) {
 			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")},
 			ContainerStatuses:     []corev1.ContainerStatus{exited("main", 2, "Error")}},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2"}},
+		{name: "a container that failed, and the cloud's sidecar killed", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.CloudContainer, 137, "Error")},
+			ContainerStatuses:     []corev1.ContainerStatus{exited("main", 2, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2"}},
+		{name: "a cloud it can't sign in to", status: corev1.PodStatus{Phase: corev1.PodFailed,
+			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.CloudSignInContainer, 1, "Error")}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "container cobranch-cloud-sign-in exited 1"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

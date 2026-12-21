@@ -249,6 +249,21 @@ type Job {
   artifacts: [JobArtifact!]!
   "The run artifacts of the file's other jobs a run takes, for a pod or a script."
   takes: [JobTakenArtifact!]!
+  "The clouds a run finds itself signed in to, for a pod or a script; null for none."
+  cloud: JobCloud
+}
+
+"The clouds a job's runs find themselves signed in to: Cobranch keeps one of the run's ID tokens fresh in its pod, with the cloud's own credential file."
+type JobCloud {
+  google: JobGoogleCloud
+}
+
+"The Google Cloud identity a job's runs take, with no key."
+type JobGoogleCloud {
+  "The workload identity pool provider that trusts the installation's ID tokens, by its resource name."
+  provider: String!
+  "The email of the service account the runs act as; null to act as the federated identity."
+  serviceAccount: String
 }
 
 "A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same commit."
