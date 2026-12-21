@@ -208,7 +208,7 @@ function runBody(org, path, view, select) {
 }
 
 // artifactsCard is a run's Artifacts card: a row for each artifact it kept, a link that downloads its archive.
-function artifactsCard(path, r, artifacts) {
+export function artifactsCard(path, r, artifacts) {
   const rows = artifacts.map((a) => h("a", { class: "step-row step-row-quiet", download: a.name + ".tar", title: "Download " + a.name + ", a tar of " + size(a.sizeBytes),
     href: config.restURL + "/v1" + path + "/runs/" + r.number + "/artifacts/" + encodeURIComponent(a.name) + "/content" },
   icon("archive"), h("span", { class: "step-row-name" }, a.name)));
