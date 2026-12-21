@@ -88,7 +88,7 @@ A stored service account key works too, where federation isn't set up: keep the 
 ## Reading what a delivery published
 
 - The delivery's page shows the root with its log, one line per object.
-- `GET /v1/orgs/<org>/repos/<repo>/deliveries/<number>/bucket-roots`, or the MCP tool `list_delivery_bucket_roots`, answers each root's state, its counts and each object with `written`, `unchanged` or `kept`.
+- `GET /v1/orgs/<org>/repos/<repo>/deliveries/<number>/bucket-roots`, or the MCP tool `list_delivery_bucket_roots`, answers each root's state, its counts and each object with `written`, `unchanged` or `kept`, or for a dry delivery, which writes nothing, `missing` or `differs`.
 
 ## When it fails
 

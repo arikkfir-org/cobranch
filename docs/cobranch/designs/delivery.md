@@ -615,7 +615,7 @@ completions) and when its cluster created it, which the Console shows as its Rea
 - **Its token** `cbd_…` reads its repository, to check the commit out, uploads its delivery's manifests, once, and
   reports a Helm root's release; while
   the delivery runs [Terraform roots](delivery-reconciliation.md#terraform-roots) it also reports them and fetches the
-  delivery's [ID tokens](delivery-reconciliation.md#id-tokens), which a delivery's image roots fetch too. Each of a delivery's pods holds a token of its own,
+  delivery's [ID tokens](delivery-reconciliation.md#id-tokens), which a delivery's image roots and bucket roots fetch too. Each of a delivery's pods holds a token of its own,
   which names its root, and a Helm root's opens [the cluster route](#the-cluster-route) while that root runs. The pod
   can't set annotations, read another repository or call any other API.
 

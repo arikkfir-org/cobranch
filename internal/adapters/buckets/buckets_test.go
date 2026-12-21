@@ -242,6 +242,9 @@ func TestPublishFails(t *testing.T) {
 		}
 	})
 	t.Run("a file it can't read stops it", func(t *testing.T) {
+		if os.Getuid() == 0 {
+			t.Skip("root reads a file whatever its mode")
+		}
 		w := newWorld(t, artifact)
 		if err := os.Chmod(filepath.Join(w.files, "setup.sh"), 0); err != nil {
 			t.Fatal(err)

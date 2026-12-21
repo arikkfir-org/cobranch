@@ -365,7 +365,7 @@ trades it for its own credentials.
 | --- | --- | --- |
 | `sub` | The repository's ID, the ref and the environment | `repo:0193b7…:ref:refs/heads/main:environment:production` |
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID | `production`, `0193e2…` |
-| `workspace` | The Terraform workspace the roots run in; empty in a delivery that runs no Terraform root, only [image roots](image-delivery.md#id-tokens) | `default` |
+| `workspace` | The Terraform workspace the roots run in; empty in a delivery that runs no Terraform root, only [image roots](image-delivery.md#id-tokens) or [bucket roots](bucket-delivery.md#id-tokens) | `default` |
 | `action` | `plan` for a look for drift and for a delivery in [dry mode](#dry-mode), `apply` for any other delivery of a commit, `destroy` for a teardown | `apply` |
 | `ref`, `ref_type`, `sha` | The environment's branch, `branch`, and the commit whose roots run | `refs/heads/main`, `branch`, `4f2a…` |
 | `delivery_id`, `delivery_number` | The delivery | `0193d4…`, `42` |

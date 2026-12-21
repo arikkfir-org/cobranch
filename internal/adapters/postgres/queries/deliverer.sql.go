@@ -1525,13 +1525,14 @@ UPDATE environments e SET
     images_drifted = coalesce($3::boolean, e.images_drifted),
     terraform_observed_at = CASE WHEN $1::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
     images_observed_at = CASE WHEN $3::boolean IS NULL THEN e.images_observed_at ELSE now() END,
-    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted)
+    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted OR e.buckets_drifted)
             AND (coalesce($1::boolean, false) OR coalesce($2::boolean, false)
                 OR coalesce($3::boolean, false))
         THEN now() ELSE e.retry_at END,
     sync_status = CASE WHEN NOT coalesce($1::boolean, e.terraform_drifted)
             AND NOT coalesce($2::boolean, e.kubernetes_drifted)
             AND NOT coalesce($3::boolean, e.images_drifted)
+            AND NOT e.buckets_drifted
             AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
                 AND b.head = e.revision)
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id

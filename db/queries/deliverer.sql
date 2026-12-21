@@ -67,13 +67,14 @@ UPDATE environments e SET
     images_drifted = coalesce(sqlc.narg(images_drifted)::boolean, e.images_drifted),
     terraform_observed_at = CASE WHEN sqlc.narg(terraform_drifted)::boolean IS NULL THEN e.terraform_observed_at ELSE now() END,
     images_observed_at = CASE WHEN sqlc.narg(images_drifted)::boolean IS NULL THEN e.images_observed_at ELSE now() END,
-    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted)
+    retry_at = CASE WHEN NOT (e.terraform_drifted OR e.kubernetes_drifted OR e.images_drifted OR e.buckets_drifted)
             AND (coalesce(sqlc.narg(terraform_drifted)::boolean, false) OR coalesce(sqlc.narg(kubernetes_drifted)::boolean, false)
                 OR coalesce(sqlc.narg(images_drifted)::boolean, false))
         THEN now() ELSE e.retry_at END,
     sync_status = CASE WHEN NOT coalesce(sqlc.narg(terraform_drifted)::boolean, e.terraform_drifted)
             AND NOT coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted)
             AND NOT coalesce(sqlc.narg(images_drifted)::boolean, e.images_drifted)
+            AND NOT e.buckets_drifted
             AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
                 AND b.head = e.revision)
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id

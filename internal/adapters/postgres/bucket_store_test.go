@@ -226,4 +226,9 @@ func TestDeliveryStoreDryBuckets(t *testing.T) {
 		t.Fatalf("Record() = %v", err)
 	}
 	f.wantState(t, d.EnvironmentID, code.Drift, "after a dry delivery that found objects to write")
+	o := deliverer.Observation{Environment: deliverer.Environment{ID: d.EnvironmentID, OrgID: d.OrgID, RepoID: d.RepoID}, Revision: shaA, DryRun: true}
+	if err := f.d.Matched(ctx, o); err != nil {
+		t.Fatalf("Matched() = %v", err)
+	}
+	f.wantState(t, d.EnvironmentID, code.Drift, "while its bucket root would still write, whatever its cluster matches")
 }
