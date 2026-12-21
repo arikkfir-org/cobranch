@@ -52,7 +52,7 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 	defer pool.Close()
 	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), purgeRepositories(ctx, pool), archiveBranches(ctx, pool),
 		checkPublicMirrors(ctx, pool), syncModelCatalog(ctx, cfg.ModelCatalogURL, pool))
-	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 && cfg.ArtifactsRetention == 0 {
+	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 && cfg.JobsArtifactsRetention == 0 && !cfg.JobsPodsEnabled {
 		return expireErr
 	}
 	return errors.Join(expireErr, maintainStore(ctx, cfg, pool))
@@ -176,7 +176,7 @@ func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 
 // maintainStore deletes the packs nobody lists any more and compacts the repositories with cfg.CompactAt active packs or
 // more, given cfg.CompactAt, then copies the store objects move from over, and deletes the runs' logs kept past
-// cfg.LogsRetention and their artifacts kept past cfg.ArtifactsRetention, given one, each past the others' failures.
+// cfg.LogsRetention and their artifacts kept past their retention, given one, each past the others' failures.
 func maintainStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool) error {
 	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFromURL, pool)
 	if err != nil {
@@ -208,14 +208,14 @@ func expireLogs(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool,
 	return nil
 }
 
-// expireArtifacts deletes the runs' artifacts kept longer than cfg.ArtifactsRetention, given one, and those of
-// repositories that are gone.
+// expireArtifacts deletes the runs' artifacts kept longer than their jobs named, or than cfg.JobsArtifactsRetention,
+// given one, and those of repositories that are gone, where runs execute pods.
 func expireArtifacts(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool, bucket *gocloudblob.Bucket) error {
-	if cfg.ArtifactsRetention == 0 {
+	if cfg.JobsArtifactsRetention == 0 && !cfg.JobsPodsEnabled {
 		return nil
 	}
 	archives, store := blob.Artifacts{Bucket: bucket}, postgres.NewRunStore(pool)
-	expired, err := store.ExpiredArtifacts(ctx, time.Now().Add(-cfg.ArtifactsRetention))
+	expired, err := store.ExpiredArtifacts(ctx, time.Now(), cfg.JobsArtifactsRetention)
 	errs := []error{err}
 	for _, a := range expired {
 		// The archive first: a row whose archive stays is tried again.
@@ -227,7 +227,7 @@ func expireArtifacts(ctx context.Context, cfg config.Maintenance, pool *pgxpool.
 	}
 	goneCount, err := archives.DropGone(ctx, store.Repositories)
 	slog.InfoContext(ctx, "Deleted the runs' artifacts kept past their retention", "expired", len(expired), "ofGoneRepositories", goneCount,
-		"retention", cfg.ArtifactsRetention.String())
+		"retention", cfg.JobsArtifactsRetention.String())
 	if err := errors.Join(append(errs, err)...); err != nil {
 		return fmt.Errorf("deleting runs' artifacts: %w", err)
 	}

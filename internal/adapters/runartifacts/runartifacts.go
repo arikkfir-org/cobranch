@@ -155,7 +155,7 @@ func (k Keeper) keep(ctx context.Context, a jobs.Artifact) (int64, error) {
 // register registers the artifact and answers the object store's URL that takes its archive, or "" when the REST API
 // takes it.
 func (k Keeper) register(ctx context.Context, a jobs.Artifact, size int64) (string, error) {
-	body, err := json.Marshal(map[string]any{"name": a.Name, "sizeBytes": size, "saveOnFailures": a.SaveOnFailures})
+	body, err := json.Marshal(map[string]any{"name": a.Name, "sizeBytes": size})
 	if err != nil {
 		return "", fmt.Errorf("encoding its registration: %w", err)
 	}

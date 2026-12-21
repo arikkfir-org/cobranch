@@ -23,7 +23,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 globalThis.addEventListener = () => {};
 // lib/router.js reports page views every 30 seconds. This test shows no pages, and the timer would keep it running.
 globalThis.setInterval = () => 0;
-const { artifactsCard, jobYAML } = await import("../public/assets/lib/run.js");
+const { artifactsCard, expiry, jobYAML } = await import("../public/assets/lib/run.js");
 
 test("artifactsCard links each artifact's archive", () => {
   const card = artifactsCard("/orgs/acme/repos/api", { number: 7 }, [{ name: "dist", sizeBytes: 3 << 20 }, { name: "test report", sizeBytes: 512 }]);
@@ -46,6 +46,27 @@ test("artifactsCard links each artifact's archive", () => {
   }
 });
 
+test("expiry says when an artifact goes", () => {
+  const now = Date.parse("2026-12-21T09:00:00Z");
+  const cases = [
+    { name: "minutes away", artifact: { expiresAt: "2026-12-21T09:40:30Z" }, want: "expires in 40 min" },
+    { name: "hours away", artifact: { expiresAt: "2026-12-22T08:59:00Z" }, want: "expires in 23 h" },
+    { name: "days away", artifact: { expiresAt: "2026-12-24T10:00:00Z" }, want: "expires in 3 days" },
+    { name: "past, before maintenance ran", artifact: { expiresAt: "2026-12-21T08:00:00Z" }, want: "expires soon" },
+    { name: "held by a delivery", artifact: { held: true }, want: "kept while delivered" },
+    { name: "kept for ever", artifact: { held: false }, want: "" },
+  ];
+  for (const c of cases) assert.equal(expiry(c.artifact, now), c.want, c.name);
+});
+
+test("artifactsCard says when each artifact expires", () => {
+  const nav = artifactsCard("/orgs/acme/repos/api", { number: 7 }, [{ name: "dist", sizeBytes: 1, held: true }, { name: "report", sizeBytes: 1, held: false }]).children[1];
+  const [time] = nav.children[0].children.slice(2);
+  assert.equal(time.className, "step-row-time");
+  assert.equal(time.children[0], "kept while delivered");
+  assert.equal(nav.children[1].children.slice(2).filter(Boolean).length, 0);
+});
+
 test("jobYAML writes the artifacts a job keeps and takes", () => {
   const job = { name: "ci/build", kind: "script", on: { push: {} }, permissions: ["repo.read"], checkout: true, script: "make" };
   const cases = [
@@ -53,8 +74,8 @@ test("jobYAML writes the artifacts a job keeps and takes", () => {
     { name: "an empty list", artifacts: [], want: [] },
     { name: "defaults", artifacts: [{ name: "dist", source: "/app/dist", required: true }],
       want: ["  artifacts:", "    - name: dist", "      source: /app/dist"] },
-    { name: "every key", artifacts: [{ name: "report", source: "/report", sizeBytes: 1048576, saveOnFailures: true, required: false }],
-      want: ["  artifacts:", "    - name: report", "      source: /report", "      size: 1048576", "      saveOnFailures: true", "      required: false"] },
+    { name: "every key", artifacts: [{ name: "report", source: "/report", sizeBytes: 1048576, saveOnFailures: true, retention: "72h0m0s", required: false }],
+      want: ["  artifacts:", "    - name: report", "      source: /report", "      size: 1048576", "      saveOnFailures: true", "      retention: 72h", "      required: false"] },
     { name: "one it takes", takes: [{ name: "image", job: "ci/image", target: "/in", required: true }],
       want: ["  artifacts:", "    - artifactName: image", "      target: /in"] },
     { name: "one it keeps, then one it takes, not required", artifacts: [{ name: "dist", source: "/app/dist", required: true }],

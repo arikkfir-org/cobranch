@@ -14649,7 +14649,7 @@ components:
     RunArtifact:
       type: object
       description: A directory a run kept, as one tar archive.
-      required: [name, sizeBytes, createdAt]
+      required: [name, sizeBytes, createdAt, held]
       properties:
         name:
           type: string
@@ -14660,6 +14660,13 @@ components:
         createdAt:
           type: string
           format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: When Cobranch deletes it, its job's retention or the installation's after createdAt; absent while a delivery holds it, and in an installation that keeps it for ever.
+        held:
+          type: boolean
+          description: Whether a delivery uses it, which keeps it past its retention.
         downloadURL:
           type: string
           description: A short-lived URL that answers the archive, with no credential; only getRunArtifact answers one, and only where the object store signs URLs. getRunArtifactContent answers the archive anywhere.
@@ -14670,7 +14677,7 @@ components:
         name:
           type: string
           pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
-          description: Its name among the run's artifacts, a plain file name.
+          description: Its name, one of the artifacts the run's job keeps.
         sizeBytes:
           type: integer
           format: int64
@@ -14679,7 +14686,8 @@ components:
         saveOnFailures:
           type: boolean
           default: false
-          description: Whether the run keeps it when it fails too.
+          deprecated: true
+          description: Ignored. The run's job says whether it is kept when the run fails too, as it says how long it is kept.
     RunArtifactUpload:
       type: object
       properties:
@@ -14950,6 +14958,9 @@ components:
         saveOnFailures:
           type: boolean
           description: Whether it is kept when the run fails too.
+        retention:
+          type: string
+          description: How long it is kept, such as 72h0m0s; the installation's default when absent.
         required:
           type: boolean
           description: Whether the run fails when it can't be kept, its directory empty or its upload failed.

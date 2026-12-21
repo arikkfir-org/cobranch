@@ -125,7 +125,7 @@ func (f *deliveryFixture) applyBucket(t *testing.T, d publishing) deliverer.Appl
 // expiredRuns lists the runs whose artifacts kept before an hour from now have expired.
 func expiredRuns(t *testing.T, runs *RunStore) []uuid.UUID {
 	t.Helper()
-	expired, err := runs.ExpiredArtifacts(context.Background(), time.Now().Add(time.Hour))
+	expired, err := runs.ExpiredArtifacts(context.Background(), time.Now().Add(2*time.Hour), time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

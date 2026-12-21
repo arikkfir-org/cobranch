@@ -392,6 +392,25 @@ when a namespace's name, the prefix and an organization's ID of 36 characters, w
 {{ $prefix }}
 {{- end -}}
 
+{{/* How long runs' artifacts are kept, and the longest a job may name: maintenance's, which deletes them after, the
+REST and GraphQL servers', which say when, and the Git server's, which refuses a file that asks for longer. An upgrade
+with --reuse-values keeps an older version's values, which have no jobs.artifacts: it keeps them a day. */}}
+{{- define "cobranch.artifactsRetentionEnv" -}}
+{{- $artifacts := .Values.jobs.artifacts | default dict -}}
+{{- $retention := dig "retention" "24h" $artifacts | default "0s" -}}
+{{- if and $artifacts.maxRetention (eq $retention "0s") -}}
+{{- fail "jobs.artifacts.maxRetention needs jobs.artifacts.retention: artifacts kept for ever are kept longer than the longest" -}}
+{{- end -}}
+{{- if ne $retention "0s" }}
+- name: COBRANCH_JOBS_ARTIFACTS_RETENTION
+  value: {{ $retention | quote }}
+{{- end }}
+{{- with $artifacts.maxRetention }}
+- name: COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION
+  value: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
 {{/* Where the REST and GraphQL servers read runs' logs: the object store's, which the server's bucket gives, and, where
 runs execute pods, their job namespaces', in the cluster, as the servers' ServiceAccount. */}}
 {{- define "cobranch.runLogsEnv" -}}
@@ -400,6 +419,9 @@ runs execute pods, their job namespaces', in the cluster, as the servers' Servic
 {{- /* An upgrade with --reuse-values keeps an older version's values, which have no jobs.artifacts. */}}
 - name: COBRANCH_JOBS_ARTIFACTS_MAX_SIZE
   value: {{ (.Values.jobs.artifacts | default dict).maxSize | default "10Gi" | toString | quote }}
+{{- with include "cobranch.artifactsRetentionEnv" . | trim }}
+{{ . }}
+{{- end }}
 {{- if .Values.jobs.podsEnabled }}
 - name: COBRANCH_JOBS_PODS_ENABLED
   value: "true"

@@ -130,7 +130,7 @@ func TestRunArtifactsHeldByDeliveries(t *testing.T) {
 	ctx, runs := context.Background(), NewRunStore(f.pool)
 	check := func(t *testing.T, when string, wantRunIDs ...uuid.UUID) {
 		t.Helper()
-		expired, err := runs.ExpiredArtifacts(ctx, time.Now().Add(time.Hour))
+		expired, err := runs.ExpiredArtifacts(ctx, time.Now().Add(2*time.Hour), time.Hour)
 		var got []uuid.UUID
 		for _, a := range expired {
 			got = append(got, a.RunID)
@@ -139,8 +139,22 @@ func TestRunArtifactsHeldByDeliveries(t *testing.T) {
 			t.Errorf("ExpiredArtifacts() %s = %v, %v, want the artifacts of runs %v", when, got, err, wantRunIDs)
 		}
 	}
+	// held is whether a delivery holds the run's artifact, as the run's page shows it.
+	held := func(runID uuid.UUID) bool {
+		t.Helper()
+		kept, err := f.c.RunArtifacts(ctx, runID, true)
+		if err != nil || len(kept) != 1 {
+			t.Fatalf("RunArtifacts() = %+v, %v", kept, err)
+		}
+		return kept[0].Held
+	}
 	first := f.takeArtifact(t, runs, "pack-1", git.ZeroSHA, shaA)
+	// Its job named a retention of its own, a minute: held all the same, and expired by it after.
+	exec(ctx, t, f.pool, "UPDATE run_artifacts SET retention_seconds = 60 WHERE run_id = $1", first.RunID)
 	check(t, "while the delivery that takes it runs")
+	if !held(first.RunID) {
+		t.Error("the artifact a running delivery takes isn't held")
+	}
 	f.publishArtifact(t, first)
 	check(t, "while prod's images are that delivery's")
 	// A look takes the run the delivery recorded, held to the digest its pod reported.
@@ -157,6 +171,12 @@ func TestRunArtifactsHeldByDeliveries(t *testing.T) {
 	check(t, "while a second delivery runs")
 	f.publishArtifact(t, second)
 	check(t, "once prod's images are another delivery's", first.RunID)
+	if held(first.RunID) || !held(second.RunID) {
+		t.Error("want the first artifact let go and the second held, once prod's images are the second delivery's")
+	}
+	if own, err := runs.ExpiredArtifacts(ctx, time.Now().Add(2*time.Hour), 0); err != nil || len(own) != 1 || own[0].RunID != first.RunID {
+		t.Errorf("ExpiredArtifacts() where the installation keeps the rest = %+v, %v, want the first by its own retention", own, err)
+	}
 	exec(ctx, t, f.pool, "UPDATE environments SET deleted_at = now() WHERE id = $1", second.EnvironmentID)
 	check(t, "once prod is torn down", first.RunID, second.RunID)
 }

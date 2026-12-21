@@ -186,7 +186,7 @@ sequenceDiagram
 - **One image.** The layout's `index.json` must list exactly one manifest: an image, or an image index, which is copied whole, every platform. A layout that lists none or several is refused, saying how many, since nothing says which to publish. The digest reported is that manifest's.
 - **Dry mode** finds the run and reads the layout's digest, so it downloads the artifact, and copies nothing: the root ends `pending` where a tag lacks that digest.
 - **Drift.** A look takes the run its delivery recorded, never a later one, and downloads the artifact only when a tag lacks the recorded digest. An artifact whose layout is another image than the one recorded is refused.
-- **An artifact in use is kept.** Maintenance doesn't expire an artifact while a delivery that takes it runs, or while that delivery is the one a living environment's images were last published by (`environments.images_delivery_id`), however old it is: a repair needs it. The expiry query computes this from the deliveries' recorded runs; nothing is written on the artifact. Once the environment publishes from another delivery, or is torn down, the artifact expires as any other, `jobs.artifacts.retention` after it was kept.
+- **An artifact in use is kept.** Maintenance doesn't expire an artifact while a delivery that takes it runs, or while that delivery is the one a living environment's images were last published by (`environments.images_delivery_id`), however old it is: a repair needs it. The expiry query computes this from the deliveries' recorded runs; nothing is written on the artifact. Once the environment publishes from another delivery, or is torn down, the artifact expires as any other, by [its retention](run-artifacts.md#retention).
 
 ## Drift
 

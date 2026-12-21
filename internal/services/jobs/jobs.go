@@ -102,9 +102,15 @@ type Artifact struct {
 	Size   int64  `json:"sizeBytes,omitempty"`
 	// SaveOnFailures keeps it when the run fails too.
 	SaveOnFailures bool `json:"saveOnFailures,omitempty"`
+	// Retention is how long it is kept, from MinArtifactRetention up; the installation's default when 0.
+	Retention Duration `json:"retention,omitempty"`
 	// Required fails the run when it can't be kept: its directory ends empty, or its upload fails.
 	Required bool `json:"required"`
 }
+
+// MinArtifactRetention is the shortest a job may keep an artifact: long enough for the commit's jobs and deliveries
+// that take it to start.
+const MinArtifactRetention = time.Hour
 
 // Kind is the kind of work the job does.
 func (j Job) Kind() Kind {

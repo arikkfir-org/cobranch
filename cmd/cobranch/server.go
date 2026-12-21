@@ -252,7 +252,7 @@ func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, poo
 		return nil, fmt.Errorf("opening the object store: %w", err)
 	}
 	closeBucket := func() { _ = bucket.Close() } // every write closed already
-	svc.WithRunArtifacts(blob.Artifacts{Bucket: bucket}, int64(cfg.JobsArtifactsMaxSize))
+	svc.WithRunArtifacts(blob.Artifacts{Bucket: bucket}, int64(cfg.JobsArtifactsMaxSize), cfg.JobsArtifactsRetention, cfg.MaxArtifactRetention())
 	if !cfg.JobsPodsEnabled {
 		svc.WithRunLogs(blob.Logs{Bucket: bucket}, nil, int64(cfg.JobsLogsMaxBytes))
 		return closeBucket, nil

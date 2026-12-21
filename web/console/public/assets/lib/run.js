@@ -207,11 +207,22 @@ function runBody(org, path, view, select) {
   return [h("div", { class: "run-columns" }, side, picked ? stepLog(path, r, picked, logs, view.live) : definition(r))];
 }
 
-// artifactsCard is a run's Artifacts card: a row for each artifact it kept, a link that downloads its archive.
+// expiry is when an artifact goes, as its row says it: expires in 40 min, in 5 h or in 3 days, kept while delivered
+// when a delivery holds it, and nothing where the installation keeps it.
+export function expiry(a, now = Date.now()) {
+  if (a.held) return "kept while delivered";
+  if (!a.expiresAt) return "";
+  const minutes = Math.floor((new Date(a.expiresAt) - now) / 60000);
+  if (minutes < 1) return "expires soon";
+  return "expires in " + (minutes < 60 ? minutes + " min" : minutes < 48 * 60 ? Math.floor(minutes / 60) + " h" : Math.floor(minutes / (24 * 60)) + " days");
+}
+
+// artifactsCard is a run's Artifacts card: a row for each artifact it kept, a link that downloads its archive, with
+// when it expires.
 export function artifactsCard(path, r, artifacts) {
   const rows = artifacts.map((a) => h("a", { class: "step-row step-row-quiet", download: a.name + ".tar", title: "Download " + a.name + ", a tar of " + size(a.sizeBytes),
     href: config.restURL + "/v1" + path + "/runs/" + r.number + "/artifacts/" + encodeURIComponent(a.name) + "/content" },
-  icon("archive"), h("span", { class: "step-row-name" }, a.name)));
+  icon("archive"), h("span", { class: "step-row-name" }, a.name), expiry(a) ? h("span", { class: "step-row-time" }, expiry(a)) : null));
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Artifacts")), h("nav", { "aria-label": "Artifacts" }, rows));
 }
 
@@ -512,11 +523,14 @@ function followAgentRun(runPath, view, refreshTask) {
 // permissions, artifacts, secrets and cloud, then its work: a pod spec, a script and its image, a webhook, or an agent.
 export function jobYAML(d) {
   const job = { on: d.on };
-  if (d.timeout) job.timeout = d.timeout.replace(/(\d)m0s$/, "$1m").replace(/(\d)h0m$/, "$1h");
+  // A duration as the file writes it: 30m for 30m0s, 72h for 72h0m0s.
+  const written = (duration) => duration.replace(/(\d)m0s$/, "$1m").replace(/(\d)h0m$/, "$1h");
+  if (d.timeout) job.timeout = written(d.timeout);
   job.permissions = d.permissions;
   // An artifact as the file writes it: its size as a number of bytes, and the keys that differ from their defaults.
   const kept = (d.artifacts || []).map((a) => ({ source: a.source, name: a.name, ...(a.sizeBytes ? { size: a.sizeBytes } : {}),
-    ...(a.saveOnFailures ? { saveOnFailures: true } : {}), ...(a.required ? {} : { required: false }) }));
+    ...(a.saveOnFailures ? { saveOnFailures: true } : {}), ...(a.retention ? { retention: written(a.retention) } : {}),
+    ...(a.required ? {} : { required: false }) }));
   const taken = (d.takes || []).map((t) => ({ artifactName: t.name, target: t.target, ...(t.required ? {} : { required: false }) }));
   if (kept.length || taken.length) job.artifacts = [...kept, ...taken];
   for (const k of ["secrets", "cloud", "pod", "script", "image", "webhook", "agent"]) if (d[k]) job[k] = d[k];

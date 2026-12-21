@@ -127,7 +127,8 @@ func gitWorkers(pool *pgxpool.Pool, gitServer *gitserver.Server, secretsService 
 func newGitServer(ctx context.Context, cfg config.GitServer, self string, pool *pgxpool.Pool, orgStore *postgres.OrgStore,
 	secretsService *secrets.Service, bucket *gocloudblob.Bucket) (*gitserver.Server, error) {
 	guard := publication.NewGuard(secretsService)
-	gitServer, err := gitserver.New(ctx, gitserver.Config{DataDir: cfg.DataDir, CacheSize: int64(cfg.CacheSize), MaxPushSize: int64(cfg.MaxPushSize), Hook: []string{self, "git-hook"}},
+	gitServer, err := gitserver.New(ctx, gitserver.Config{DataDir: cfg.DataDir, CacheSize: int64(cfg.CacheSize), MaxPushSize: int64(cfg.MaxPushSize), Hook: []string{self, "git-hook"},
+		MaxArtifactRetention: cfg.MaxArtifactRetention()},
 		auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{}), orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)),
 		repos.NewService(postgres.NewRepoStore(pool), auth.NewAuthorizer(orgStore)),
 		gitservice(pool), gitservice(pool).WithQuotas(limitsService(pool, cfg.Limits)), guard, bucket)
