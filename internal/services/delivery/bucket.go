@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"fmt"
-	"mime"
 	pathpkg "path"
 	"slices"
 	"strings"
@@ -103,13 +102,30 @@ type PlannedObject struct {
 	Headers code.ObjectHeaders
 }
 
+// contentTypes are the types Cobranch names for a file by its extension, lower-cased: a table of its own, since
+// Go's reads the image's system files and so answers by image, and a store that reads the type from the content
+// calls an SVG XML and Markdown plain text. A compressed archive is its own type, with no Content-Encoding, so it is
+// stored and served byte for byte.
+var contentTypes = map[string]string{
+	".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+	".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json",
+	".map": "application/json", ".webmanifest": "application/manifest+json", ".xml": "application/xml",
+	".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".sh": "text/x-shellscript; charset=utf-8",
+	".yaml": "application/yaml", ".yml": "application/yaml", ".csv": "text/csv; charset=utf-8",
+	".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon",
+	".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf",
+	".pdf": "application/pdf", ".wasm": "application/wasm",
+	".gz": "application/gzip", ".tgz": "application/gzip", ".tar": "application/x-tar", ".zip": "application/zip",
+}
+
 // PlanObjects says how a bucket root writes the files at paths, in the order it writes them, by path: each with
 // the headers of every rule that matches it, a later rule's over an earlier one's, and the Content-Type its
-// extension names where none sets one. A key longer than a store takes refuses the lot.
+// extension names in contentTypes where none sets one. A key longer than a store takes refuses the lot.
 func PlanObjects(paths []string, prefix string, rules []code.HeaderRule) ([]PlannedObject, error) {
 	planned := make([]PlannedObject, 0, len(paths))
 	for _, path := range slices.Sorted(slices.Values(paths)) {
-		o := PlannedObject{Path: path, Key: prefix + path, Headers: code.ObjectHeaders{ContentType: mime.TypeByExtension(pathpkg.Ext(path))}}
+		o := PlannedObject{Path: path, Key: prefix + path, Headers: code.ObjectHeaders{ContentType: contentTypes[strings.ToLower(pathpkg.Ext(path))]}}
 		if len(o.Key) > maxObjectKey {
 			return nil, fmt.Errorf("%s's key, %s, is longer than a key may be, %d bytes", path, o.Key, maxObjectKey)
 		}

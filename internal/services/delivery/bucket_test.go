@@ -54,8 +54,7 @@ func TestPlanForBucket(t *testing.T) {
 }
 
 // TestPlanObjects orders a bucket root's files by path, each with the headers of every pattern that matches it, a
-// later one's over an earlier one's, and the type its extension names where none sets one. The files' extensions
-// are those Go names a type for by itself, whatever the machine's own tables say.
+// later one's over an earlier one's, and the type its extension names where none sets one.
 func TestPlanObjects(t *testing.T) {
 	rules := []code.HeaderRule{
 		{Pattern: "**", Headers: code.ObjectHeaders{CacheControl: "max-age=60", ContentLanguage: "en"}},
@@ -98,5 +97,33 @@ func TestPlanObjects(t *testing.T) {
 				t.Errorf("PlanObjects() = %+v, %v, want %+v", got, err, tt.want)
 			}
 		})
+	}
+}
+
+// TestPlanObjectsContentTypes names each file's type by its extension, from Cobranch's own table, whatever the case
+// and whatever the machine's tables say, leaves an unknown extension to the store, and gives a compressed archive
+// its own type and no Content-Encoding, so it is stored byte for byte.
+func TestPlanObjectsContentTypes(t *testing.T) {
+	want := map[string]string{
+		"index.html": "text/html; charset=utf-8", "a.htm": "text/html; charset=utf-8", "site.css": "text/css; charset=utf-8",
+		"app.js": "text/javascript; charset=utf-8", "app.mjs": "text/javascript; charset=utf-8", "data.json": "application/json",
+		"logo.svg": "image/svg+xml", "a.png": "image/png", "a.jpg": "image/jpeg", "a.jpeg": "image/jpeg", "a.gif": "image/gif",
+		"a.webp": "image/webp", "favicon.ico": "image/x-icon", "font.woff2": "font/woff2", "notes.txt": "text/plain; charset=utf-8",
+		"README.md": "text/markdown; charset=utf-8", "feed.xml": "application/xml", "paper.pdf": "application/pdf", "app.wasm": "application/wasm",
+		"setup.sh": "text/x-shellscript; charset=utf-8", "bundles/3b7d.tar.gz": "application/gzip", "a.tgz": "application/gzip",
+		"LOGO.SVG": "image/svg+xml", "Makefile": "", "a.unknown": "",
+	}
+	paths := make([]string, 0, len(want))
+	for path := range want {
+		paths = append(paths, path)
+	}
+	planned, err := delivery.PlanObjects(paths, "", nil)
+	if err != nil || len(planned) != len(want) {
+		t.Fatalf("PlanObjects() = %d objects, %v, want %d", len(planned), err, len(want))
+	}
+	for _, o := range planned {
+		if o.Headers != (code.ObjectHeaders{ContentType: want[o.Path]}) {
+			t.Errorf("%s carries %+v, want Content-Type %q alone", o.Path, o.Headers, want[o.Path])
+		}
 	}
 }

@@ -309,3 +309,26 @@ func TestSyncSkips(t *testing.T) {
 		t.Errorf("the bucket holds %q, log %q, want setup.sh alone, and the link skipped", got, w.log.String())
 	}
 }
+
+// TestSyncStoresAsIs stores a compressed archive byte for byte, as application/gzip with no Content-Encoding, and an
+// SVG and a Markdown file as what they are, not what their bytes look like.
+func TestSyncStoresAsIs(t *testing.T) {
+	gz := "\x1f\x8b\x08\x00bundle"
+	w := newWorld(t, map[string]string{"bundles/3b7d.tar.gz": gz, "logo.svg": `<?xml version="1.0"?><svg/>`, "README.md": "# Read me\n"})
+	if err := w.do(delivery.BucketPublish, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][3]string{"site/bundles/3b7d.tar.gz": {gz, immutable, "application/gzip"},
+		"site/logo.svg": {`<?xml version="1.0"?><svg/>`, "", "image/svg+xml"}, "site/README.md": {"# Read me\n", "", "text/markdown; charset=utf-8"}}
+	if got := w.held(t); !reflect.DeepEqual(got, want) {
+		t.Errorf("the bucket holds %q, want %q", got, want)
+	}
+	bucket, err := w.open(context.Background(), "", delivery.BucketLogin{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = bucket.Close() }()
+	if attributes, err := bucket.Attributes(context.Background(), "site/bundles/3b7d.tar.gz"); err != nil || attributes.ContentEncoding != "" {
+		t.Errorf("the archive's Content-Encoding = %q, %v, want none", attributes.ContentEncoding, err)
+	}
+}

@@ -96,6 +96,11 @@ delivery:
 
 Both roots wait for their job's run of the delivered commit, on `main` the merge commit, and fail, saying why, when that run failed or kept nothing.
 
+## Types and bytes
+
+- **An object's `Content-Type` is its file's extension's,** from a fixed table: `.html`, `.css`, `.js`, `.json`, `.svg` (`image/svg+xml`), `.md` (`text/markdown`), `.sh` (`text/x-shellscript`), `.txt`, `.xml`, `.pdf`, `.wasm`, images, fonts and archives ([the whole table](../designs/bucket-delivery.md#cobranchyaml)). A pattern's `Content-Type` replaces it, and a file with any other extension gets what the store reads from its first bytes.
+- **Files are stored byte for byte.** Nothing is compressed and no `Content-Encoding` is set unless a pattern sets one: a `.tar.gz` is `application/gzip`, and its checksum holds after a plain download.
+
 ## Signing in to Google Cloud Storage with an ID token
 
 The root's pod asks Cobranch for an ID token that says which environment delivers, and trades it at Google's Security Token Service for an access token. Cobranch stores no key.
