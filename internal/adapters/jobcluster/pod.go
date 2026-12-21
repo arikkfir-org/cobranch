@@ -240,7 +240,7 @@ func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
 		return
 	}
 	sidecar := corev1.Container{Name: runner.ArtifactsContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts"},
-		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: artifactsResources}
+		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: artifactsResources, SecurityContext: c.asRoot("DAC_OVERRIDE")}
 	for i, a := range l.Artifacts {
 		name := volumeArtifact + strconv.Itoa(i)
 		c.mountArtifact(spec, name, a.Source, a.Size)
@@ -268,6 +268,17 @@ func (c *Cluster) mountArtifact(spec *corev1.PodSpec, name, dir string, size int
 	}
 }
 
+// asRoot is the security context of a container of Cobranch's that reads or writes a job's files whoever owns them:
+// root with only capabilities, each one the baseline Pod Security Standard allows. None where the namespaces enforce
+// restricted, which refuses root: the container then runs as the pod does.
+func (c *Cluster) asRoot(capabilities ...corev1.Capability) *corev1.SecurityContext {
+	if c.cfg.PodSecurity == "restricted" {
+		return nil
+	}
+	return &corev1.SecurityContext{RunAsUser: new(int64(0)), RunAsNonRoot: new(false),
+		Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}, Add: capabilities}}
+}
+
 // takeSize is the size of the volume an artifact whose archive is size bytes unpacks into: the archive, a tenth of
 // it and 64 MiB, its file system's own.
 func takeSize(size int64) int64 { return size + size/10 + 64<<20 }
@@ -279,7 +290,7 @@ func (c *Cluster) takeArtifacts(spec *corev1.PodSpec, l runner.Launch) *corev1.C
 		return nil
 	}
 	restore := corev1.Container{Name: runner.ArtifactsRestoreContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts-restore"},
-		Resources: artifactsResources}
+		Resources: artifactsResources, SecurityContext: c.asRoot("CHOWN", "DAC_OVERRIDE", "FOWNER")}
 	for i, t := range l.Takes {
 		name := volumeTake + strconv.Itoa(i)
 		c.mountArtifact(spec, name, t.Target, takeSize(t.Size))

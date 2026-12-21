@@ -104,7 +104,8 @@ func TestArchive(t *testing.T) {
 				}
 				return
 			}
-			if got := listing(t, archived.Bytes()); err != nil || entries != len(tt.want) || !slices.Equal(got, tt.want) {
+			// The directory itself comes first, for its owner and mode, and isn't counted.
+			if got := listing(t, archived.Bytes()); err != nil || entries != len(tt.want) || !slices.Equal(got, append([]string{"./"}, tt.want...)) {
 				t.Errorf("archive() = %d entries %v, %v, want %v", entries, got, err, tt.want)
 			}
 		})
@@ -166,20 +167,21 @@ func TestKeep(t *testing.T) {
 		wantLog     string
 	}{
 		{name: "through the API", artifacts: []jobs.Artifact{{Name: "dist", SaveOnFailures: true, Required: true}},
-			wantUploads: []string{"registered dist of 3584 bytes, on failures true", "/runs/7/artifacts/dist/content Bearer cbr_token 3 whole"},
-			wantLog:     "kept artifact dist, 3584 bytes\n"},
+			wantUploads: []string{"registered dist of 4096 bytes, on failures true", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
+			wantLog:     "kept artifact dist, 4096 bytes\n"},
 		{name: "to the store, without the token", server: server{signs: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
-			wantUploads: []string{"registered dist of 3584 bytes, on failures false", "/store/dist  3 whole"}, wantLog: "kept artifact dist, 3584 bytes\n"},
+			wantUploads: []string{"registered dist of 4096 bytes, on failures false", "/store/dist  4 whole"}, wantLog: "kept artifact dist, 4096 bytes\n"},
 		{name: "an empty directory that isn't required", artifacts: []jobs.Artifact{{Name: "empty"}, {Name: "dist"}},
-			wantUploads: []string{"registered dist of 3584 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 3 whole"},
-			wantLog:     "skipped artifact empty: its directory is empty\nkept artifact dist, 3584 bytes\n"},
+			wantUploads: []string{"registered dist of 4096 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
+			wantLog:     "skipped artifact empty: its directory is empty\nkept artifact dist, 4096 bytes\n"},
 		{name: "an empty directory that is required, and the rest kept", artifacts: []jobs.Artifact{{Name: "empty", Required: true}, {Name: "dist"}},
-			wantErr:     "required artifacts weren't kept: empty",
-			wantUploads: []string{"registered dist of 3584 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 3 whole"},
-			wantLog:     "artifact empty wasn't kept: its directory is empty\nkept artifact dist, 3584 bytes\n"},
-		{name: "a directory that isn't there", artifacts: []jobs.Artifact{{Name: "none", Required: true}}, wantErr: "required artifacts weren't kept: none"},
+			wantErr:     "artifact empty wasn't kept: its directory is empty",
+			wantUploads: []string{"registered dist of 4096 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
+			wantLog:     "artifact empty wasn't kept: its directory is empty\nkept artifact dist, 4096 bytes\n"},
+		{name: "a directory that isn't there", artifacts: []jobs.Artifact{{Name: "none", Required: true}},
+			wantErr: "artifact none wasn't kept: opening its directory: open " + filepath.Join(dir, "none") + ": no such file or directory"},
 		{name: "refused", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}, {Name: "empty", Required: true}},
-			wantErr: "required artifacts weren't kept: dist, empty",
+			wantErr: "artifact dist wasn't kept: registering it: 404 Not Found: {\"title\":\"Not found\"}; artifact empty wasn't kept: its directory is empty",
 			wantLog: "artifact dist wasn't kept: registering it: 404 Not Found: {\"title\":\"Not found\"}\nartifact empty wasn't kept: its directory is empty\n"},
 		{name: "refused, and not required", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist"}},
 			wantLog: "skipped artifact dist: registering it: 404 Not Found: {\"title\":\"Not found\"}\n"},
@@ -255,5 +257,25 @@ func TestCheck(t *testing.T) {
 				t.Errorf("Check() = %v, registered %q, want %q", err, tt.server.uploads, tt.want)
 			}
 		})
+	}
+}
+
+// Only where the namespaces refuse root is the keeper anyone else, so a file it may not read says so.
+func TestKeepSaysWhyItMayNotRead(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	dir := t.TempDir()
+	if err := os.Rename(tree(t, "blob"), filepath.Join(dir, "image")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(dir, "image", "blob"), 0); err != nil {
+		t.Fatal(err)
+	}
+	err := Keeper{Dir: dir, Stdout: io.Discard}.Keep(context.Background(), []jobs.Artifact{{Name: "image", Required: true}})
+	want := "artifact image wasn't kept: archiving its directory: opening blob: openat blob: permission denied: " +
+		"Cobranch reads artifacts as root, which Pod Security level restricted forbids in this namespace"
+	if err == nil || err.Error() != want {
+		t.Errorf("Keep() = %v, want %q", err, want)
 	}
 }

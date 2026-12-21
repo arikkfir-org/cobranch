@@ -41,7 +41,7 @@ flowchart LR
 - **The directory starts empty.** Cobranch mounts a new volume at `source` in every container of the job, over whatever the image or the checkout holds there. Write into it; a file moved in from elsewhere is copied.
 - **It fills at `size`.** A write past it fails with "no space left on device".
 - **Step `cobranch-artifacts-check`** runs after the checkout and before the job's containers, and checks when an artifact is required: a run that can't reach Cobranch's API or its object store fails there, in seconds, with the reason in the step's log.
-- **Step `cobranch-artifacts`** archives and uploads once the job's containers end. Its log names each artifact kept or skipped, and why a run failed there. It reads as the job's user, so it keeps what that user's group may read, as files written the usual way are.
+- **Step `cobranch-artifacts`** archives and uploads once the job's containers end. Its log names each artifact kept or skipped, and why a run failed there. It reads as root, so it keeps what any container of the job wrote, as any user and with any mode. Where the job namespaces enforce Pod Security level `restricted`, it reads as the pod's user, and keeps only what that user may read.
 - **Only pods and scripts** have artifacts; a webhook's or an agent's job doesn't.
 - **A day.** A job copies what must last to lasting storage.
 
@@ -95,6 +95,7 @@ flowchart LR
 - **It fails without starting** when that run failed, was cancelled, kept nothing of that name, or never was, because the keeping job's trigger didn't match. The reason names the job and the artifact. Rerun the keeper, then the taker.
 - **`target` is a volume of its own,** just larger than the archive. The job may write there until it fills; nothing is uploaded from it.
 - **A job may keep and take.** It may not take its own artifact, and jobs may not take from each other in a circle.
+- **Files arrive as they were kept,** each with its owner and mode, whichever user the keeping job ran as. Where the job namespaces enforce Pod Security level `restricted`, they belong to the pod's user instead, and a job can only keep files that user can read.
 - **It needs `repo.read`,** which a job has unless its `permissions` leave it out.
 - **A day.** A taker rerun after the artifact expired finds none: rerun the keeper first.
 
