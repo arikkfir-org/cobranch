@@ -17,7 +17,7 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// MergeQueueRequired is the code of a merge into a base that requires the merge queue, asked without skipQueue.
+// MergeQueueRequired is the code of a merge asked without skipQueue: every merge goes through the merge queue.
 const MergeQueueRequired = "merge.queue_required"
 
 // Candidate is a commit that a repository's merge queue tests
@@ -56,13 +56,13 @@ type QueuedBranch struct {
 	Position int
 }
 
-// CandidateStanding is where an open candidate stands, as a Git server reads it once it claims it: whether main still
-// requires the merge queue, main's tip, the first branch in the queue (nil for none), the annotations main requires
-// and those on the candidate. CheckedAt is the database's time then, which the candidate's timeout runs by, and
-// WakeCount how often something woke the candidate by then.
+// CandidateStanding is where an open candidate stands, as a Git server reads it once it claims it: whether a run or a
+// delivery of it has yet to end, main's tip, the first branch in the queue (nil for none), the annotations main
+// requires and those on the candidate. CheckedAt is the database's time then, which the candidate's timeout runs by,
+// and WakeCount how often something woke the candidate by then.
 type CandidateStanding struct {
 	Candidate   Candidate
-	QueueOn     bool
+	Busy        bool
 	MainTip     string
 	Front       *QueuedBranch
 	Required    []string
@@ -84,7 +84,7 @@ type QueueAction string
 
 // The actions on an open candidate.
 const (
-	// QueueWait leaves the candidate under test: the annotations main requires are still running.
+	// QueueWait leaves the candidate under test: its runs and deliveries haven't all ended.
 	QueueWait QueueAction = "wait"
 	// QueueLand moves main to the candidate.
 	QueueLand QueueAction = "land"
@@ -105,17 +105,15 @@ type Settlement struct {
 	HolderGone bool
 }
 
-// Settle decides what happens to an open candidate, as it stands: it is dropped once main no longer requires the
-// queue, main moved, or the first branch in the queue is no longer its branch at its head and version; ejected as soon
-// as an annotation main requires fails on it; landed once every annotation main requires is Successful on it, at
-// once when main requires none; ejected once its timeout passed; and waits otherwise. A candidate whose last required
-// annotation turned Successful after its timeout is ejected too: it ran past the timeout, though the queue may look at
-// it only later. Annotations main doesn't require decide nothing.
+// Settle decides what happens to an open candidate, as it stands: it is dropped once main moved, or the first branch
+// in the queue is no longer its branch at its head and version; ejected as soon as an annotation main requires fails
+// on it; landed once every run and delivery of it has ended and every annotation main requires is Successful on it;
+// ejected once its timeout passed; and waits otherwise. A candidate whose last required annotation turned Successful
+// after its timeout is ejected too: it ran past the timeout, though the queue may look at it only later. A run or a
+// delivery that main doesn't require holds the candidate until it ends, and decides nothing by how it ends.
 func Settle(s CandidateStanding) Settlement {
 	c := s.Candidate
 	switch {
-	case !s.QueueOn:
-		return Settlement{Action: QueueDrop, Message: git.DefaultBranch + " no longer requires the merge queue"}
 	case s.Front == nil || s.Front.BranchID != c.BranchID || s.Front.Head != c.Head || s.Front.Version != c.AutoMergeVersion:
 		return Settlement{Action: QueueDrop, Message: c.Branch + " is no longer first in the queue at " + short(c.Head)}
 	case s.MainTip != c.Base:
@@ -137,7 +135,7 @@ func Settle(s CandidateStanding) Settlement {
 		}
 	}
 	switch {
-	case passed && !passedAt.After(c.TimeoutAt):
+	case passed && !s.Busy && !passedAt.After(c.TimeoutAt):
 		return Settlement{Action: QueueLand}
 	case !s.CheckedAt.Before(c.TimeoutAt):
 		return Settlement{Action: QueueEject, Message: fmt.Sprintf("candidate #%d ran past the queue's timeout, %s", c.Number,
@@ -178,14 +176,16 @@ type MergeQueueStore interface {
 	// EndAutoMerge turns m's auto-merge off while it is at m's version, for reason, which the branch then says with
 	// message, and records event auto_merge.changed.
 	EndAutoMerge(ctx context.Context, m QueuedMerge, reason AutoMergeReason, message string) error
+	// RequeueAutoMerges queues the merges of the branches that stand Ready with auto-merge on and nothing queued, and
+	// says how many it queued.
+	RequeueAutoMerges(ctx context.Context) (int, error)
 }
 
 // CandidateGit builds and records the merge queue's pushes, each through the same transaction and checks as any push:
 // the Git server, which alone writes Git's objects.
 type CandidateGit interface {
-	// BuildCandidate builds the candidate of f's branch and records it on its hidden branch, as f's holder. A candidate
-	// with the same files as the branch's head lands at once instead, with no hidden branch: true then.
-	BuildCandidate(ctx context.Context, f QueueFront) (bool, error)
+	// BuildCandidate builds the candidate of f's branch and records it on its hidden branch, as f's holder.
+	BuildCandidate(ctx context.Context, f QueueFront) error
 	// LandCandidate moves main to c and deletes c's hidden branch, as c's holder.
 	LandCandidate(ctx context.Context, c Candidate) error
 	// EndCandidate deletes c's hidden branch, as Cobranch, and ends c as s says: dropped, or ejected with s's reason.
@@ -202,6 +202,19 @@ type MergeQueuer struct {
 // NewMergeQueuer returns the MergeQueuer that keeps its queues in store and has git build and record their pushes.
 func NewMergeQueuer(store MergeQueueStore, git CandidateGit) *MergeQueuer {
 	return &MergeQueuer{store: store, git: git}
+}
+
+// Requeue queues again the merges of the branches that stand Ready with auto-merge on and nothing queued: the Git
+// servers' sweep, every minute, in case a change that made one Ready woke nobody.
+func (m *MergeQueuer) Requeue(ctx context.Context) (int, error) {
+	ctx, span := tracer.Start(ctx, "code.MergeQueuer.Requeue")
+	defer span.End()
+	queued, err := m.store.RequeueAutoMerges(ctx)
+	if err != nil {
+		return 0, recordFailure(span, "queueing the Ready branches' auto-merges again", err)
+	}
+	span.SetAttributes(attribute.Int("cobranch.auto_merge.requeued_count", queued))
+	return queued, nil
 }
 
 // Next settles the open candidate that has been due longest, or else builds the candidate of the first branch of a
@@ -288,7 +301,7 @@ func (m *MergeQueuer) build(ctx context.Context, f QueueFront) error {
 	if f.Merge.Holder.Suspended {
 		return m.endAutoMerge(ctx, f, AutoMergeHolderCannotMerge, f.Merge.Holder.DisplayName+" is suspended")
 	}
-	_, err := m.git.BuildCandidate(asHolder(ctx, f.Merge.Holder), f)
+	err := m.git.BuildCandidate(asHolder(ctx, f.Merge.Holder), f)
 	if err == nil {
 		return nil
 	}
@@ -367,12 +380,12 @@ type QueueCandidate struct {
 
 // MergeQueueReader reads a repository's merge queue.
 type MergeQueueReader interface {
-	// MergeQueue reads the repository's merge queue while main requires one: nil while it requires none.
+	// MergeQueue reads the repository's merge queue.
 	MergeQueue(ctx context.Context, repoID uuid.UUID) (*MergeQueue, error)
 }
 
-// MergeQueue reads the repository's merge queue for v, ETag aside; it takes repo.read. While main requires no merge
-// queue, and for a visitor, who reads no auto-merge, it is empty.
+// MergeQueue reads the repository's merge queue for v, ETag aside; it takes repo.read. For a visitor, who reads no
+// auto-merge, it is empty.
 func (s *Service) MergeQueue(ctx context.Context, v Viewer, repoID uuid.UUID) (MergeQueue, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.MergeQueue")
 	defer span.End()
@@ -387,9 +400,6 @@ func (s *Service) MergeQueue(ctx context.Context, v Viewer, repoID uuid.UUID) (M
 	queue, err := s.store.MergeQueue(ctx, repoID)
 	if err != nil {
 		return MergeQueue{}, recordFailure(span, "reading the merge queue", err)
-	}
-	if queue == nil {
-		return MergeQueue{Branches: []QueuedBranch{}}, nil
 	}
 	return *queue, nil
 }

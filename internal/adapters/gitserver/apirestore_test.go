@@ -102,7 +102,7 @@ func apiRestoreRepo(t *testing.T, tt apiRestoreCase) (*stack, *gitinternal.Clien
 			t.Fatalf("restoring feature first: %v", err)
 		}
 	case tt.taken:
-		dir := clone(t, s.websiteURL(s.base, olivia))
+		dir := clone(t, s.bypassURL())
 		mustGit(t, dir, "checkout", "-q", "-b", "feature", "main")
 		commit(t, dir, "other.txt", "another feature\n")
 		mustGit(t, dir, "push", "-q", "origin", "feature")
@@ -120,7 +120,7 @@ func racing(t *testing.T, s *stack, tt apiRestoreCase) func(ctx context.Context,
 	if tt.mainMoves == 0 && !tt.takenMeanwhile {
 		return nil
 	}
-	other := clone(t, s.websiteURL(s.base, olivia))
+	other := clone(t, s.bypassURL())
 	mustGit(t, other, "checkout", "-q", "main")
 	var refspecs []string
 	if tt.takenMeanwhile {
@@ -162,7 +162,7 @@ func checkRestored(t *testing.T, s *stack, tt apiRestoreCase, id uuid.UUID, feat
 	if live != 1 {
 		t.Errorf("the archived branch doesn't live again as %s at %s with a status", tt.as, feature)
 	}
-	bypassed := query[int](t, s.pool, "SELECT count(*) FROM events WHERE kind = 'branch.bypassed' AND subject_id = $1", website)
+	bypassed := query[int](t, s.pool, "SELECT count(*) FROM events WHERE kind = 'branch.bypassed' AND subject_id = $1 AND details->>'branch' <> 'main'", website)
 	if want := map[bool]int{true: 2, false: 0}[tt.settings != ""]; bypassed != want {
 		t.Errorf("%d bypasses recorded, want %d: the archiving's and the restoring's", bypassed, want)
 	}

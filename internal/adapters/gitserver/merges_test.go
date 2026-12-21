@@ -16,8 +16,11 @@ import (
 // requireAnnotation is a /cobranch.yaml whose main requires ci/build alone.
 const requireAnnotation = "branches:\n  main:\n    requires:\n      annotations: [ci/build]\n"
 
-// requireLinear is a /cobranch.yaml whose main requires ci/build and linear history.
-const requireLinear = requireAnnotation + "      linearHistory: true\n"
+// requireRelease is a /cobranch.yaml whose main and release each require ci/build.
+const requireRelease = requireAnnotation + "  release:\n    requires:\n      annotations: [ci/build]\n"
+
+// queueRefusal is what a push that moves main is told, unless its pusher holds repo.bypass.
+const queueRefusal = "main merges through its merge queue: add your branch to the queue instead"
 
 // mergeRow is what a branch's row says of the last merge recorded of it.
 type mergeRow struct {
@@ -63,56 +66,41 @@ func pushMain(from string) func(t *testing.T, s *stack, dir string) (string, err
 	}
 }
 
+// pushRelease creates release at main's tip, has build change the clone's branch release, and pushes it.
+func pushRelease(build func(t *testing.T, dir string)) func(t *testing.T, s *stack, dir string) (string, error) {
+	return func(t *testing.T, _ *stack, dir string) (string, error) {
+		mustGit(t, dir, "checkout", "-q", "-b", "release", "main")
+		mustGit(t, dir, "push", "-q", "origin", "release")
+		build(t, dir)
+		return gitCmd(t, dir, "push", "origin", "release")
+	}
+}
+
 // merged is a row of feature merged at its head by Olivia.
 func merged(feature string) mergeRow {
 	return mergeRow{Status: "merged", Head: feature, By: olivia.String()}
 }
 
-// mergeCases are TestMergeByPush's cases.
+// ready is a row of feature Ready, which a merge into a branch besides main leaves it.
+func ready(string) mergeRow { return mergeRow{Status: "ready"} }
+
+// mergeCases are TestMergeByPush's cases: main, which only its merge queue or repo.bypass moves, then release, a
+// branch with merge requirements, which a push moves.
 func mergeCases() []mergeCase {
 	return append([]mergeCase{
-		{name: "nothing required: a push merges by fast-forward", push: pushMain("feature"), want: merged},
-		{name: "a Ready branch merges by fast-forward", settings: requireAnnotation, annotate: true, push: pushMain("feature"), want: merged},
-		{name: "a Ready branch merges by a merge commit", settings: requireAnnotation, annotate: true,
-			push: func(t *testing.T, _ *stack, dir string) (string, error) {
-				mustGit(t, dir, "checkout", "-q", "main")
-				mustGit(t, dir, "merge", "-q", "--no-ff", "-m", "Merge feature", "feature")
-				return gitCmd(t, dir, "push", "origin", "main")
-			}, want: merged},
-		{name: "a Blocked branch is refused", settings: requireAnnotation, push: pushMain("feature"),
-			refusal: "main requires feature to be Ready: ci/build isn't on "},
-		{name: "a merge commit with changes of its own is refused", settings: requireAnnotation, annotate: true,
-			push: func(t *testing.T, _ *stack, dir string) (string, error) {
-				mustGit(t, dir, "checkout", "-q", "main")
-				mustGit(t, dir, "merge", "-q", "--no-ff", "--no-commit", "feature")
-				if err := os.WriteFile(filepath.Join(dir, "evil.txt"), []byte("in no branch\n"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-				mustGit(t, dir, "add", "evil.txt")
-				mustGit(t, dir, "commit", "-q", "-m", "Merge feature")
-				return gitCmd(t, dir, "push", "origin", "main")
-			}, refusal: "main requires merge commits to merge cleanly: "},
-		{name: "linear history refuses a merge commit", settings: requireLinear, annotate: true,
-			push: func(t *testing.T, _ *stack, dir string) (string, error) {
-				mustGit(t, dir, "checkout", "-q", "main")
-				mustGit(t, dir, "merge", "-q", "--no-ff", "-m", "Merge feature", "feature")
-				return gitCmd(t, dir, "push", "origin", "main")
-			}, refusal: "main requires linear history: the push adds 1 merge commit"},
-		{name: "linear history takes a fast-forward", settings: requireLinear, annotate: true, push: pushMain("feature"), want: merged},
-		{name: "a commit no branch holds is refused", settings: requireAnnotation, annotate: true,
-			push: func(t *testing.T, _ *stack, dir string) (string, error) {
-				mustGit(t, dir, "checkout", "-q", "main")
-				commit(t, dir, "direct.txt", "straight into main\n")
-				return gitCmd(t, dir, "push", "origin", "main")
-			}, refusal: "main requires its commits to come from Ready branches: 1 commit comes from none"},
+		{name: "nothing required: a push into main is refused", push: pushMain("feature"), refusal: queueRefusal},
+		{name: "a Ready branch pushed into main is refused", settings: requireAnnotation, annotate: true, push: pushMain("feature"), refusal: queueRefusal},
 		{name: "deleting main is refused", settings: requireAnnotation,
 			push: func(t *testing.T, _ *stack, dir string) (string, error) {
 				return gitCmd(t, dir, "push", "origin", ":main")
 			},
 			refusal: "main is the branch every other merges into: it is never deleted"},
+		{name: "repo.bypass merges past the queue", push: func(t *testing.T, s *stack, dir string) (string, error) {
+			return gitCmd(t, dir, "push", s.bypassURL(), "feature:main")
+		}, want: merged},
 		{name: "repo.bypass merges a Blocked branch", settings: requireAnnotation,
 			push: func(t *testing.T, s *stack, dir string) (string, error) {
-				return gitCmd(t, dir, "push", s.url(s.base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git"), "feature:main")
+				return gitCmd(t, dir, "push", s.bypassURL(), "feature:main")
 			}, want: merged},
 		{name: "a branch moved back to main's tip is Empty, not Merged",
 			push: func(t *testing.T, _ *stack, dir string) (string, error) {
@@ -125,10 +113,31 @@ func mergeCases() []mergeCase {
 // otherBranchCases are TestMergeByPush's cases of pushes into a branch with merge requirements besides main.
 func otherBranchCases() []mergeCase {
 	return []mergeCase{
-		{name: "main's history moves another branch with merge requirements on", settings: requireAnnotation + "  release:\n    requires:\n      annotations: [ci/build]\n",
+		{name: "a Ready branch merges by fast-forward", settings: requireRelease, annotate: true,
+			push: pushRelease(func(t *testing.T, dir string) { mustGit(t, dir, "merge", "-q", "--ff-only", "feature") }), want: ready},
+		{name: "a Ready branch merges by a merge commit", settings: requireRelease, annotate: true,
+			push: pushRelease(func(t *testing.T, dir string) {
+				mustGit(t, dir, "merge", "-q", "--no-ff", "-m", "Merge feature", "feature")
+			}), want: ready},
+		{name: "a Blocked branch is refused", settings: requireRelease,
+			push:    pushRelease(func(t *testing.T, dir string) { mustGit(t, dir, "merge", "-q", "--ff-only", "feature") }),
+			refusal: "release requires feature to be Ready: ci/build isn't on "},
+		{name: "a merge commit with changes of its own is refused", settings: requireRelease, annotate: true,
+			push: pushRelease(func(t *testing.T, dir string) {
+				mustGit(t, dir, "merge", "-q", "--no-ff", "--no-commit", "feature")
+				if err := os.WriteFile(filepath.Join(dir, "evil.txt"), []byte("in no branch\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				mustGit(t, dir, "add", "evil.txt")
+				mustGit(t, dir, "commit", "-q", "-m", "Merge feature")
+			}), refusal: "release requires merge commits to merge cleanly: "},
+		{name: "a commit no branch holds is refused", settings: requireRelease, annotate: true,
+			push:    pushRelease(func(t *testing.T, dir string) { commit(t, dir, "direct.txt", "straight into release\n") }),
+			refusal: "release requires its commits to come from Ready branches: 1 commit comes from none"},
+		{name: "main's history moves another branch with merge requirements on", settings: requireRelease,
 			annotate: true, push: func(t *testing.T, s *stack, dir string) (string, error) {
 				mustGit(t, dir, "push", "-q", "origin", "main:release")
-				mustGit(t, dir, "push", "-q", "origin", "feature:main")
+				mustGit(t, dir, "push", "-q", s.bypassURL(), "feature:main")
 				s.process()
 				return gitCmd(t, dir, "push", "origin", "feature:release")
 			}, want: merged},
@@ -188,7 +197,7 @@ func TestMergeOfADeletedBranch(t *testing.T) {
 			mustGit(t, dir, "checkout", "-q", "-b", "merged", "main")
 			mustGit(t, dir, "merge", "-q", "--no-ff", "-m", "Merge feature", "feature")
 			for _, refs := range tt.pushes {
-				mustGit(t, dir, append([]string{"push", "-q", "origin"}, refs...)...)
+				mustGit(t, dir, append([]string{"push", "-q", s.bypassURL()}, refs...)...)
 			}
 			s.process()
 			var head, by *string
@@ -242,7 +251,7 @@ func TestBypassEvent(t *testing.T) {
 	commit(t, dir, "cobranch.yaml", requireAnnotation)
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 	commit(t, dir, "direct.txt", "straight into main\n")
-	mustGit(t, dir, "push", "-q", s.url(s.base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git"), "HEAD:refs/heads/main")
+	mustGit(t, dir, "push", "-q", s.bypassURL(), "HEAD:refs/heads/main")
 	var details []byte
 	if err := s.pool.QueryRow(context.Background(), "SELECT details FROM events WHERE kind = 'branch.bypassed' AND subject_id = $1", website).Scan(&details); err != nil {
 		t.Fatalf("reading event branch.bypassed: %v", err)
@@ -254,7 +263,7 @@ func TestBypassEvent(t *testing.T) {
 	if err := json.Unmarshal(details, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"main requires its commits to come from Ready branches: 1 commit comes from none"}
+	want := []string{queueRefusal, "main requires its commits to come from Ready branches: 1 commit comes from none"}
 	if got.Branch != "main" || !reflect.DeepEqual(got.Broken, want) {
 		t.Errorf("event branch.bypassed = %+v, want branch main, broken %q", got, want)
 	}
@@ -269,7 +278,7 @@ func TestMergedBranchMovesOn(t *testing.T) {
 	mustGit(t, dir, "push", "-q", "origin", "main")
 	mustGit(t, dir, "checkout", "-q", "-b", "feature")
 	first := commit(t, dir, "feature.txt", "a feature\n")
-	mustGit(t, dir, "push", "-q", "origin", "feature", "feature:main")
+	mustGit(t, dir, "push", "-q", s.bypassURL(), "feature", "feature:main")
 	s.process()
 	if got := branchMerge(t, s, "feature"); got.Status != "merged" {
 		t.Fatalf("feature = %+v, want merged", got)

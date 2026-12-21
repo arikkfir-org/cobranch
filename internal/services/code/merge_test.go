@@ -39,28 +39,22 @@ func newMergeFixture() *mergeFixture {
 	return f
 }
 
-// mergeCase merges feature/x as viewer with in, once change has changed it, or main's requirements to require linear
-// history or the merge queue; and expects the merge the Git server is asked for, or the error.
+// mergeCase merges feature/x as viewer with in, once change has changed it; and expects the merge the Git server is
+// asked for, or the error.
 type mergeCase struct {
 	name    string
 	viewer  func(f *mergeFixture) code.Viewer
 	branch  string
 	in      code.MergeInput
-	linear  bool
-	queued  bool
 	change  func(b *code.Branch)
 	want    func(f *mergeFixture) code.MergeRequest
 	wantErr error
 }
 
-// asked is the merge of feature/x at its head by method, for Dana, past the requirements when bypass.
-func asked(method code.MergeMethod, bypass bool) func(f *mergeFixture) code.MergeRequest {
+// asked is Mo's merge of feature/x at its head by method, past the queue and the requirements.
+func asked(method code.MergeMethod) func(f *mergeFixture) code.MergeRequest {
 	return func(f *mergeFixture) code.MergeRequest {
-		by := code.Merger{ID: f.dana.ID, Name: "Dana", Email: "dana@example.com"}
-		if bypass {
-			by = code.Merger{ID: f.mo.ID, Name: "Mo"}
-		}
-		return code.MergeRequest{Branch: "feature/x", Head: sha(6), Base: "main", Method: method, By: by, Bypass: bypass}
+		return code.MergeRequest{Branch: "feature/x", Head: sha(6), Base: "main", Method: method, By: code.Merger{ID: f.mo.ID, Name: "Mo"}, Bypass: true}
 	}
 }
 
@@ -69,32 +63,29 @@ func mergeCases() []mergeCase {
 	mo := func(f *mergeFixture) code.Viewer { return f.mo }
 	refused := func(c string) error { return &code.MergeError{Code: c} }
 	invalid := func(c string) error { return &orgs.ValidationError{Code: c} }
+	skip := func(in code.MergeInput) code.MergeInput { in.SkipQueue = true; return in }
 	blocked := func(b *code.Branch) {
 		b.Status, b.Checks = code.StatusBlocked, []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build", Status: code.AnnotationFailed}}
 	}
 	return []mergeCase{
-		{name: "a Ready branch merges by a merge commit", viewer: dana, want: asked(code.MethodMerge, false)},
-		{name: "the head the requester saw", viewer: dana, in: code.MergeInput{Head: sha(6)}, want: asked(code.MethodMerge, false)},
-		{name: "a fast-forward asked for", viewer: dana, in: code.MergeInput{Method: code.MethodFastForward}, want: asked(code.MethodFastForward, false)},
-		{name: "linear history merges by fast-forward", viewer: dana, linear: true, want: asked(code.MethodFastForward, false)},
-		{name: "linear history refuses a merge commit", viewer: dana, linear: true, in: code.MergeInput{Method: code.MethodMerge}, wantErr: invalid("method.invalid")},
-		{name: "a method there is none of", viewer: dana, in: code.MergeInput{Method: "rebase"}, wantErr: invalid("method.invalid")},
-		{name: "a head that names nothing", viewer: dana, in: code.MergeInput{Head: "HEAD~1"}, wantErr: invalid("head.invalid")},
-		{name: "a head the branch moved from", viewer: dana, in: code.MergeInput{Head: sha(5)}, wantErr: code.ErrBranchMoved},
-		{name: "a Blocked branch is refused", viewer: dana, change: blocked, wantErr: refused(code.MergeNotReady)},
-		{name: "repo.bypass merges a Blocked branch", viewer: mo, change: blocked, want: asked(code.MethodMerge, true)},
-		{name: "a Merged branch has nothing to merge", viewer: mo, change: func(b *code.Branch) { b.Status = code.StatusMerged }, wantErr: refused(code.MergeNothing)},
-		{name: "a fast-forward of a branch behind main", viewer: mo, in: code.MergeInput{Method: code.MethodFastForward},
+		{name: "the merge queue refuses a merge", viewer: dana, wantErr: refused(code.MergeQueueRequired)},
+		{name: "the merge queue refuses a merge for repo.bypass too", viewer: mo, wantErr: refused(code.MergeQueueRequired)},
+		{name: "skipping the queue takes repo.bypass", viewer: dana, in: skip(code.MergeInput{}), wantErr: auth.ErrForbidden},
+		{name: "repo.bypass skips the queue, by a merge commit", viewer: mo, in: skip(code.MergeInput{}), want: asked(code.MethodMerge)},
+		{name: "the head the requester saw", viewer: mo, in: skip(code.MergeInput{Head: sha(6)}), want: asked(code.MethodMerge)},
+		{name: "a fast-forward asked for", viewer: mo, in: skip(code.MergeInput{Method: code.MethodFastForward}), want: asked(code.MethodFastForward)},
+		{name: "a method there is none of", viewer: mo, in: skip(code.MergeInput{Method: "rebase"}), wantErr: invalid("method.invalid")},
+		{name: "a head that names nothing", viewer: mo, in: skip(code.MergeInput{Head: "HEAD~1"}), wantErr: invalid("head.invalid")},
+		{name: "a head the branch moved from", viewer: mo, in: skip(code.MergeInput{Head: sha(5)}), wantErr: code.ErrBranchMoved},
+		{name: "repo.bypass merges a Blocked branch", viewer: mo, in: skip(code.MergeInput{}), change: blocked, want: asked(code.MethodMerge)},
+		{name: "a Merged branch has nothing to merge", viewer: mo, in: skip(code.MergeInput{}), change: func(b *code.Branch) { b.Status = code.StatusMerged },
+			wantErr: refused(code.MergeNothing)},
+		{name: "a fast-forward of a branch behind main", viewer: mo, in: skip(code.MergeInput{Method: code.MethodFastForward}),
 			change: func(b *code.Branch) { b.Facts.Behind = 2 }, wantErr: refused(code.MergeNotFastForward)},
 		{name: "main merges into nothing", viewer: mo, branch: "main", wantErr: invalid("branch.default")},
 		{name: "a branch that isn't there", viewer: dana, branch: "gone", wantErr: repos.ErrNotFound},
 		{name: "a Reader may not merge", viewer: func(f *mergeFixture) code.Viewer { return f.max }, wantErr: auth.ErrForbidden},
 		{name: "a viewer who doesn't read the repository finds none", viewer: func(f *mergeFixture) code.Viewer { return f.nia }, wantErr: repos.ErrNotFound},
-		{name: "the merge queue refuses a merge", viewer: dana, queued: true, wantErr: refused(code.MergeQueueRequired)},
-		{name: "the merge queue refuses a merge for repo.bypass too", viewer: mo, queued: true, wantErr: refused(code.MergeQueueRequired)},
-		{name: "skipping the queue takes repo.bypass", viewer: dana, queued: true, in: code.MergeInput{SkipQueue: true}, wantErr: auth.ErrForbidden},
-		{name: "repo.bypass skips the queue", viewer: mo, queued: true, in: code.MergeInput{SkipQueue: true}, want: asked(code.MethodMerge, true)},
-		{name: "skipping a queue main doesn't require", viewer: dana, in: code.MergeInput{SkipQueue: true}, want: asked(code.MethodMerge, false)},
 	}
 }
 
@@ -115,19 +106,11 @@ func TestMerge(t *testing.T) {
 	}
 }
 
-// fixture is the merge fixture once tt changed feature/x, or main's requirements.
+// fixture is the merge fixture once tt changed feature/x.
 func (tt mergeCase) fixture() *mergeFixture {
 	f := newMergeFixture()
 	if tt.change != nil {
 		f.store.UpdateBranch(f.repo, "feature/x", tt.change)
-	}
-	if tt.linear {
-		f.store.UpdateBranch(f.repo, "main", func(b *code.Branch) { b.Requirements = &git.Requirements{Branch: "main", LinearHistory: true} })
-	}
-	if tt.queued {
-		f.store.UpdateBranch(f.repo, "main", func(b *code.Branch) {
-			b.Requirements = &git.Requirements{Branch: "main", MergeQueue: &git.MergeQueue{Timeout: git.DefaultQueueTimeout}}
-		})
 	}
 	return f
 }

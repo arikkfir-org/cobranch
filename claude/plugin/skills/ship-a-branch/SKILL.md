@@ -1,11 +1,11 @@
 ---
 name: ship-a-branch
-description: Take a change in a Cobranch repository from push to merge - name and describe the branch, follow its runs and fix failures, get it reviewed and answer the review, then merge it or turn on auto-merge. Use when pushing work to Cobranch or getting a branch merged.
+description: Take a change in a Cobranch repository from push to merge - name and describe the branch, follow its runs and fix failures, get it reviewed and answer the review, then add it to the merge queue with auto-merge. Use when pushing work to Cobranch or getting a branch merged.
 ---
 
 # Shipping a branch
 
-A branch in Cobranch is its own request to merge into `main`: there is no pull request to open. You push it, describe it, follow it until it is Ready, and merge it. The `working-in-cobranch` skill has the model, the Git credential and how the tools page and wait.
+A branch in Cobranch is its own request to merge into `main`: there is no pull request to open. You push it, describe it, follow it until it is Ready, and add it to `main`'s merge queue, which merges it. The `working-in-cobranch` skill has the model, the Git credential and how the tools page and wait.
 
 ## Before you start
 
@@ -51,8 +51,12 @@ Write the description with `set_branch_description`, as you would a pull request
 
 Merge only when the task or the person asks for it, and as the repository's rules say.
 
-- **Ready now:** `merge_branch` with the head you checked as `head`, so a branch that moved since is refused. It answers `commitSHA`, the commit `main` moved to.
-- **Not yet Ready:** `enable_auto_merge` with `ifNoneMatch` `*`, and Cobranch merges it for you the moment it is Ready, never past a requirement. A push by someone who may not merge it turns it off again: `get_branch` says why.
+Every merge into `main` goes through the repository's merge queue: `enable_auto_merge` with `ifNoneMatch` `*` adds the branch to it, Ready or not yet.
+
+- **What the queue does.** Once the branch is Ready, behind `main` or not, the queue takes it in turn, merges `main`'s tip and the branch into one commit, the candidate, and runs the branch's jobs and deliveries on it. `main` moves to the candidate once every one of them ended and every annotation `main` requires passed. So a merge takes one more round of the branch's jobs.
+- **Follow it.** `get_branch` says the branch's place and its candidate under `autoMerge.queue`, and `get_merge_queue` shows the queue. The branch is merged when `get_branch` says so.
+- **When it leaves the queue.** A required annotation that fails on the candidate, a conflict with `main` or the queue's timeout turns auto-merge off: `get_branch`'s `autoMergeEnded` says why. Fix it, push, and add the branch again. A push by someone who may not merge it turns it off too.
+- **`merge_branch` doesn't merge.** It answers 409 `merge.queue_required`. Only someone holding `repo.bypass` merges past the queue, with `skipQueue`, and only when the person asks for that in so many words.
 
 Merging moves its issue to Done. Follow what the merge delivers with the `follow-a-delivery` skill.
 

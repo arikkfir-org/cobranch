@@ -80,7 +80,7 @@ A name another principal set is refused to everyone else, Maintainers included, 
 ## Merge requirements
 
 A branch's merge requirements are what a merge into it needs: the annotations its incoming head must carry, Successful,
-and optionally linear history, which is off by default. They are settings, so they live in the default branch's
+and, for a branch other than `main`, optionally linear history, which is off by default. They are settings, so they live in the default branch's
 `/cobranch.yaml`, as the [architecture](architecture.md#data-model) agreed, and PostgreSQL keeps a parsed copy:
 
 ```yaml
@@ -89,6 +89,8 @@ branches:
   main:
     requires:
       annotations: [ci/build, ci/test]
+  release:
+    requires:
       linearHistory: true
 ```
 
@@ -96,7 +98,7 @@ branches:
 
 ![A push that moves main replaces the requirements with those of its /cobranch.yaml](branch-status/requirements.svg)
 
-No `/cobranch.yaml`, or one without `branches`, leaves every branch without requirements.
+No `/cobranch.yaml`, or one without `branches`, leaves every branch without requirements, but `main`'s merge queue.
 
 - **Read where the push is.** When a push moves `main`, the Git server reads `/cobranch.yaml` at `main`'s new tip, and
   the push's transaction replaces the repository's parsed copy. The requirements in effect for a push are those before
@@ -107,9 +109,10 @@ No `/cobranch.yaml`, or one without `branches`, leaves every branch without requ
   branches. A branch not named has none, and anyone with `repo.push` moves it, as today. Only `/cobranch.yaml`'s
   `branches` key counts in this slice; jobs ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)), path rules and the
   Console's editing through `cobranch/settings` add to the same file later.
-- **`main` may require a merge queue,** `mergeQueue: true` or `{timeout: 2h}`, but not together with `linearHistory`.
-  Branches then merge into `main` only through the queue, and a Ready branch no longer needs `main`'s tip: the
-  [merge queue](merge-queue.md) brings it in.
+- **`main` always has its merge queue,** with or without the file ([ENG-515](https://linear.app/arikkfir/issue/ENG-515)).
+  Branches merge into `main` only through the queue, and a Ready branch doesn't need `main`'s tip: the
+  [merge queue](merge-queue.md) brings it in. `mergeQueue: {timeout: 2h}` sets how long a candidate may take. The
+  queue lands merge commits, so `main` takes no `linearHistory`: a file that sets it there is refused.
 
 ## Branch status
 
@@ -127,14 +130,14 @@ The order is the [product design’s](product.md#branches). Reviews join Blocked
 | Status | When |
 | --- | --- |
 | Processing | The push worker hasn't processed the push that last changed the branch, or a required annotation on its head is Pending or In progress |
-| Blocked | It has commits to merge, and a required annotation on its head is missing or Failed, linear history is required and a merge commit is among its commits, or `main`'s tip isn't in it |
+| Blocked | It has commits to merge, and a required annotation on its head is missing or Failed, or a required review is |
 | Empty | Nothing to merge: its head is in `main`, and no merge took it there |
 | Merged | Its head is in `main`, and a merge took it there, by the principal it names |
 | Ready | Anything else: it has commits to merge and nothing blocks them |
 
 - **Blocked says why.** A Blocked branch lists each requirement and how it stands, as the [design system's branch
-  screen](design-system.md#screens) draws it: each required annotation on the head, linear history, and how far behind
-  `main` it is. Reviews join the list with [ENG-216](https://linear.app/arikkfir/issue/ENG-216).
+  screen](design-system.md#screens) draws it: each required annotation on the head. Being behind `main` blocks nothing:
+  the merge queue brings `main` in. Reviews join the list with [ENG-216](https://linear.app/arikkfir/issue/ENG-216).
 - **Merged is recorded, not inferred.** Git can't tell a branch merged by a fast-forward, `main` having moved on since,
   from a branch created at an old commit of `main` with nothing of its own; both are in `main`. So a branch is Merged
   only when a merge was recorded for its head; the other is Empty. A new commit on a Merged branch makes it a request
@@ -157,8 +160,8 @@ push](architecture.md#a-push) put these graph facts in the manifest.
 A merge Cobranch builds goes through the same Git server and the same counting, since it is recorded as a push.
 
 - **Every live branch, every push.** One `git for-each-ref` with `%(ahead-behind:<main>)` counts every branch against
-  `main`'s new tip in a single walk, and `git rev-list --count --merges` counts merge commits only where `main` requires
-  linear history.
+  `main`'s new tip in a single walk, and `git rev-list --count --merges` counted merge commits where `main` required
+  linear history, which it no longer can.
 - **Counted from the push's snapshot, checked as it records.** Another push may record first, between this one's
   snapshot and its record. The push's transaction keeps only the facts of branches still where they were counted, since
   the other push stored its own against the same `main`. A `main` another push moved, or any branch that moved under a
@@ -213,7 +216,7 @@ current) still come first.
   branch.
 - **Deleting such a branch** needs `repo.bypass` too.
 - **Into any other branch,** nothing is checked, as today; a branch it brings into `main` is still recorded Merged.
-- **While `main` requires the merge queue,** only the queue moves it, landing a candidate. Any other push into `main`
+- **Only the merge queue moves `main`,** landing a candidate. Any other push into `main`, but the one that creates it,
   needs `repo.bypass` and is recorded as `branch.bypassed` ([merge queue](merge-queue.md#only-the-queue-moves-main)).
 
 | The client sees | When |
@@ -221,7 +224,8 @@ current) still come first.
 | `main requires its commits to come from Ready branches: 3 commits come from none` | The push adds commits no merged branch holds |
 | `main requires feature/login to be Ready: ci/test failed on 9f3c2e1` | A branch it merges isn't Ready |
 | `main requires merge commits to merge cleanly: 9f3c2e1 holds changes of its own; make them in a Ready branch` | A merge commit of its own resolves a conflict, changes more than its parents merge, or has more than two parents |
-| `main requires linear history: the push adds 1 merge commit` | `main` requires linear history and the push adds a merge commit, even one a Ready branch holds |
+| `release requires linear history: the push adds 1 merge commit` | `release` requires linear history and the push adds a merge commit, even one a Ready branch holds |
+| `main merges through its merge queue: add your branch to the queue instead` | The push moves `main`, and its pusher doesn't hold `repo.bypass` |
 | `/cobranch.yaml: line 4: annotations must be a list of names` | `main`'s new `/cobranch.yaml` doesn't parse |
 
 ### By asking Cobranch
@@ -233,14 +237,12 @@ current) still come first.
 If `main` moved after the snapshot, the transaction’s compare-and-swap refuses the push and the request answers 409, as
 a client’s stale push is refused; nothing changed, so asking again is safe.
 
-- **`repo.merge` merges a Ready branch;** `repo.bypass` also merges one that isn't. The request may name the head the
-  requester saw, and is refused if the branch has moved since.
-- **While `main` requires the merge queue,** a merge answers 409 `merge.queue_required`. Only one that asks to skip
-  the queue, by someone holding `repo.bypass`, goes past it ([merge queue](merge-queue.md#apis)).
+- **Every merge goes through the merge queue,** so a merge asked of Cobranch answers 409 `merge.queue_required`. Only
+  one that asks to skip the queue, by someone holding `repo.merge` and `repo.bypass`, goes past it, and past `main`'s
+  requirements ([merge queue](merge-queue.md#apis)). The request may name the head the requester saw, and is refused if
+  the branch has moved since.
 - **A merge commit by default,** `Merge branch 'feature/login'`, authored and committed by the requester; or a
-  fast-forward, which writes nothing. Where `main` requires linear history only a fast-forward is offered, and a Ready
-  branch can always fast-forward, since `main`'s tip is in it. A branch merged past its requirements that is behind
-  `main` takes a merge commit; with linear history required it can't be merged until it is brought up to date.
+  fast-forward, which writes nothing, and which a branch behind `main` can't take.
 - **Into a repository with no `main` yet,** such as one whose imported history was pushed to a branch, either method
   creates `main` at the branch's head. Nothing is written, so every commit keeps the SHA it had before, which a mirror
   of the history needs. The push that creates `main` records the merge as any other does, and the branch turns Merged.
@@ -253,9 +255,8 @@ a client’s stale push is refused; nothing changed, so asking again is safe.
   nothing, unless the requester holds `repo.bypass`; it answers once the push is committed.
 - **Then as any push:** the push worker records the merge, and the branch turns Merged. Code-browsing
   ([ENG-228](https://linear.app/arikkfir/issue/ENG-228)) builds the internal call; this slice adds the merge to it.
-- **Or ahead of time:** someone holding `repo.merge` turns on the branch's auto-merge, and the Git server makes this
-  same merge for them the moment the branch is Ready, never past a requirement
-  ([auto-merge](auto-merge.md#when-it-merges)).
+- **The usual way:** someone holding `repo.merge` turns on the branch's auto-merge, which adds it to the merge queue
+  the moment the branch is Ready, never past a requirement ([auto-merge](auto-merge.md#when-it-merges)).
 
 | The requester sees | When |
 | --- | --- |
@@ -501,6 +502,7 @@ Nothing changes for an operator: no chart value is added, and a repository opts 
 | A push recorded after another moved a branch it counted keeps only the facts still true, or is refused when `main` moved or it moves `main`; the Git server doesn't count again | The facts it counted against an old tip are wrong, and counting again needs the other push's objects, which the Git server doesn't hold | Changed |
 | Every branch's base is `main` in this slice | No issue asks for another base yet; the column is there for one | Proposed |
 | An API merge is a merge commit or a fast-forward, never a rebase; linear history merges by fast-forward | A Ready branch contains its base's tip, so a fast-forward always keeps history linear | Changed |
+| Every merge into `main` goes through its [merge queue](merge-queue.md): Ready no longer needs `main`'s tip, `main` takes no linear history, and a merge asked of Cobranch needs `repo.bypass` | The queue brings `main` in and lands merge commits, and is the only way into `main` ([ENG-515](https://linear.app/arikkfir/issue/ENG-515)) | Changed 2026-12-21 |
 | A push into a branch with merge requirements must bring only Ready branches' commits, merges aside; `repo.bypass` skips it, with event `branch.bypassed` | The architecture's accepted pushes, now with the status to check | Agreed |
 | Reviews, path rules, stacked branches and the Console's editing of `/cobranch.yaml` come later | Keeps this slice to its issue | Proposed |
 | Deleting a branch through Cobranch is a push of its ref to nothing, which the Git server records for the requester, transport `api` | Whatever follows a deletion sees one kind of event; every ref change goes through the push's transaction | Proposed |

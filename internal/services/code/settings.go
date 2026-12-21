@@ -153,8 +153,8 @@ func branchesRequirements(branches *yaml.Node) ([]git.Requirements, error) {
 	return out, nil
 }
 
-// branchRequirements reads one branch's settings under branches: requires, with its annotations, linearHistory,
-// reviews and, for the default branch only, mergeQueue, which doesn't go with linearHistory.
+// branchRequirements reads one branch's settings under branches: requires, with its annotations, reviews,
+// linearHistory, which the default branch doesn't take, and mergeQueue, which only it does.
 func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error) {
 	r := git.Requirements{Branch: branch}
 	if isNull(node) {
@@ -187,67 +187,62 @@ func branchRequirements(branch string, node *yaml.Node) (git.Requirements, error
 	return r, mergeWays(&r, requires)
 }
 
-// mergeWays reads into r how merges into its branch must come, as requires says: linearHistory, and mergeQueue,
-// which doesn't go with it.
+// mergeWays reads into r how merges into its branch must come, as requires says: linearHistory, for any branch but
+// the default one, whose merge queue lands merge commits, and mergeQueue, the timeout of the default branch's queue.
 func mergeWays(r *git.Requirements, requires *yaml.Node) error {
 	if n := valueOf(requires, "linearHistory"); n != nil && !isNull(n) {
 		var linear bool
-		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&linear) != nil {
+		switch {
+		case r.Branch == git.DefaultBranch:
+			return &SettingsError{Line: n.Line, Message: r.Branch + " takes no linearHistory: every merge into it goes through its merge queue, which lands merge commits"}
+		case n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&linear) != nil:
 			return &SettingsError{Line: n.Line, Message: "linearHistory must be true or false"}
 		}
 		r.LinearHistory = linear
 	}
 	if n := valueOf(requires, "mergeQueue"); n != nil && !isNull(n) {
-		queue, err := mergeQueueOf(r.Branch, n)
-		switch {
-		case err != nil:
+		timeout, err := queueTimeoutOf(r.Branch, n)
+		if err != nil {
 			return err
-		case queue != nil && r.LinearHistory:
-			return &SettingsError{Line: n.Line, Message: "mergeQueue lands merge commits, so " + r.Branch + " can't also require linearHistory"}
 		}
-		r.MergeQueue = queue
+		r.MergeQueue = &git.MergeQueue{Timeout: timeout}
 	}
 	return nil
 }
 
-// mergeQueueOf reads the merge queue a branch requires: true for one with the default timeout, false for none, or a
-// mapping that may set its timeout, from git.MinQueueTimeout to git.MaxQueueTimeout. Only the default branch takes
-// it.
-func mergeQueueOf(branch string, node *yaml.Node) (*git.MergeQueue, error) {
-	const message = "mergeQueue must be true, false or a mapping such as {timeout: 2h}"
-	if branch != git.DefaultBranch {
-		return nil, &SettingsError{Line: node.Line, Message: "only " + git.DefaultBranch + " takes mergeQueue: it is the branch every other merges into"}
-	}
-	queue := &git.MergeQueue{Timeout: git.DefaultQueueTimeout}
+// queueTimeoutOf reads how long a candidate of the default branch's merge queue may take: a mapping that may set
+// timeout, from git.MinQueueTimeout to git.MaxQueueTimeout. true, which turned the queue on before every repository
+// had one, still parses, so that a file written then keeps working; false is refused, since nothing turns it off.
+func queueTimeoutOf(branch string, node *yaml.Node) (time.Duration, error) {
+	const message = "mergeQueue must be a mapping such as {timeout: 2h}"
+	var on bool
 	switch {
+	case branch != git.DefaultBranch:
+		return 0, &SettingsError{Line: node.Line, Message: "only " + git.DefaultBranch + " takes mergeQueue: it is the branch every other merges into"}
+	case node.Kind == yaml.ScalarNode && node.Tag == "!!bool" && node.Decode(&on) == nil && on:
+		return git.DefaultQueueTimeout, nil
 	case node.Kind == yaml.ScalarNode && node.Tag == "!!bool":
-		var on bool
-		if err := node.Decode(&on); err != nil {
-			return nil, &SettingsError{Line: node.Line, Message: message}
-		}
-		if !on {
-			return nil, nil
-		}
-		return queue, nil
+		return 0, &SettingsError{Line: node.Line, Message: "mergeQueue can't be false: every merge into " + branch + " goes through its merge queue"}
 	case node.Kind != yaml.MappingNode:
-		return nil, &SettingsError{Line: node.Line, Message: message}
+		return 0, &SettingsError{Line: node.Line, Message: message}
 	}
 	if err := onlyKeys(node, "mergeQueue", "timeout"); err != nil {
-		return nil, err
+		return 0, err
 	}
-	if n := valueOf(node, "timeout"); n != nil && !isNull(n) {
-		const timeoutMessage = "mergeQueue's timeout must be a duration such as 30m or 2h, from 1m to 24h"
-		s, err := stringOf(n, timeoutMessage)
-		if err != nil {
-			return nil, err
-		}
-		d, err := time.ParseDuration(s)
-		if err != nil || d < git.MinQueueTimeout || d > git.MaxQueueTimeout {
-			return nil, &SettingsError{Line: n.Line, Message: timeoutMessage}
-		}
-		queue.Timeout = d
+	n := valueOf(node, "timeout")
+	if n == nil || isNull(n) {
+		return git.DefaultQueueTimeout, nil
 	}
-	return queue, nil
+	const timeoutMessage = "mergeQueue's timeout must be a duration such as 30m or 2h, from 1m to 24h"
+	s, err := stringOf(n, timeoutMessage)
+	if err != nil {
+		return 0, err
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d < git.MinQueueTimeout || d > git.MaxQueueTimeout {
+		return 0, &SettingsError{Line: n.Line, Message: timeoutMessage}
+	}
+	return d, nil
 }
 
 // reviewRequirements reads the reviews a branch requires: approvals, from 0 to git.MaxApprovals, and reviewers, the

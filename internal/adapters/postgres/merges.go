@@ -65,7 +65,7 @@ func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[st
 		if !ok {
 			continue
 		}
-		violations, err := violations(ctx, q, push, name, u.New == git.ZeroSHA)
+		violations, err := violations(ctx, q, push, name, u)
 		if err != nil {
 			return nil, err
 		}
@@ -82,8 +82,22 @@ func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[st
 	return broken, nil
 }
 
-// violations lists what the push's move of branch name breaks of its merge requirements: none when it has none.
-func violations(ctx context.Context, q *queries.Queries, push git.Push, name string, deletes bool) ([]string, error) {
+// violations lists what the push's update u of branch name breaks: its merge requirements and, for a move of the
+// default branch, its merge queue. A push that creates or deletes the default branch is no merge.
+func violations(ctx context.Context, q *queries.Queries, push git.Push, name string, u git.RefUpdate) ([]string, error) {
+	broken, err := requirementViolations(ctx, q, push, name, u.New == git.ZeroSHA)
+	if err != nil || name != git.DefaultBranch || u.Old == git.ZeroSHA || u.New == git.ZeroSHA {
+		return broken, err
+	}
+	if push.Queue != nil && push.Queue.Step == git.QueueLand {
+		return broken, nil
+	}
+	return append([]string{queueRefusal}, broken...), nil
+}
+
+// requirementViolations lists what the push's move of branch name breaks of its merge requirements: none when it has
+// none.
+func requirementViolations(ctx context.Context, q *queries.Queries, push git.Push, name string, deletes bool) ([]string, error) {
 	reqs, err := q.MergeRequirementsOf(ctx, push.RepoID, name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return mergingViolations(ctx, q, push, name)
@@ -102,11 +116,7 @@ func violations(ctx context.Context, q *queries.Queries, push git.Push, name str
 	if err != nil {
 		return nil, err
 	}
-	broken := code.Violations(name, reqs.LinearHistory, &brought, live)
-	if name != git.DefaultBranch {
-		return broken, nil
-	}
-	return queueViolations(push, reqs.MergeQueueTimeoutSeconds, broken)
+	return code.Violations(name, reqs.LinearHistory, &brought, live), nil
 }
 
 // mergingViolations lists what the push's move of branch name, which has no merge requirements, breaks of a merge asked

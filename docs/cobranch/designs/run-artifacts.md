@@ -132,6 +132,7 @@ sequenceDiagram
 | None: the job didn't run for this commit (its trigger didn't match the event) | Fails without a pod: "it takes artifact image, and job build has no run of this commit" | Starts, its directory empty |
 
 - **The same commit's run** is found by repository, commit and job name, not by the event: a push and a manual run of the same commit share artifacts.
+- **`main` finds its candidate's artifacts.** `main`'s tip is a commit the [merge queue](merge-queue.md) tested as a candidate, and landed only once every run on it had ended. A job or a delivery on `main` takes what the candidate's runs kept for that commit, while it hasn't expired.
 - **A rerun** of the taker takes from the keeper's latest run at that moment. A rerun of the keeper is the latest run from the moment it is queued, so takers still queued wait for it, and a taker that already started keeps what it took.
 - **A failed keeper never feeds a taker,** even where `saveOnFailures` kept the artifact: that is for people to read, and a job that takes it would build on a failed job's output.
 - **The restore** is init container `cobranch-artifacts-restore` of Cobranch's own image, after the checkout and the keeping check, and so a step of the run with its own log. It gets the list of what to take (each with the keeper's run number) in a variable of its own, downloads each archive from the read route with the run's token, and unpacks the stream straight into the volume: no archive is held in memory or on disk. A run that takes none has no such container.

@@ -172,62 +172,6 @@ func (q *Queries) ChangeAutoMerge(ctx context.Context, arg ChangeAutoMergeParams
 	return i, err
 }
 
-const claimAutoMerge = `-- name: ClaimAutoMerge :one
-UPDATE auto_merges a SET claimed_until = $1::timestamptz
-FROM branches b, principals p
-WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
-        JOIN organizations o ON o.id = c.org_id JOIN repositories r ON r.id = c.repo_id
-        WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now()) AND o.deleting_at IS NULL AND r.deleting_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM merge_requirements q WHERE q.repo_id = c.repo_id AND q.branch = 'main' AND q.merge_queue_timeout_seconds IS NOT NULL)
-        ORDER BY c.claimed_until NULLS FIRST, c.branch_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED)
-    AND b.id = a.branch_id AND p.id = a.principal_id
-RETURNING a.branch_id, a.org_id, a.repo_id, b.name AS branch_name, a.principal_id, p.kind AS principal_kind, p.display_name AS principal_name, p.username AS principal_username,
-    p.suspended AS principal_suspended,
-    coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = a.principal_id AND e.verified ORDER BY e.created_at, e.email LIMIT 1), '')::text AS principal_email,
-    a.method, a.queued_head::text AS queued_head, a.version
-`
-
-type ClaimAutoMergeRow struct {
-	BranchID           uuid.UUID
-	OrgID              uuid.UUID
-	RepoID             uuid.UUID
-	BranchName         string
-	PrincipalID        uuid.UUID
-	PrincipalKind      string
-	PrincipalName      string
-	PrincipalUsername  *string
-	PrincipalSuspended bool
-	PrincipalEmail     string
-	Method             *string
-	QueuedHead         string
-	Version            int64
-}
-
-// ClaimAutoMerge claims, until claimed_until, the queued merge that waited longest and that nobody holds, or whose
-// claim lapsed, skipping any another transaction claims, any of an organization or a repository being deleted, whose
-// work ends at once, and any of a repository whose main requires the merge queue, which merges them itself: with the branch it merges, and who holds the auto-merge, their kind, whether they are suspended
-// and the first email they hold verified, which its commit writes.
-func (q *Queries) ClaimAutoMerge(ctx context.Context, claimedUntil time.Time) (ClaimAutoMergeRow, error) {
-	row := q.db.QueryRow(ctx, claimAutoMerge, claimedUntil)
-	var i ClaimAutoMergeRow
-	err := row.Scan(
-		&i.BranchID,
-		&i.OrgID,
-		&i.RepoID,
-		&i.BranchName,
-		&i.PrincipalID,
-		&i.PrincipalKind,
-		&i.PrincipalName,
-		&i.PrincipalUsername,
-		&i.PrincipalSuspended,
-		&i.PrincipalEmail,
-		&i.Method,
-		&i.QueuedHead,
-		&i.Version,
-	)
-	return i, err
-}
-
 const deleteAutoMerge = `-- name: DeleteAutoMerge :one
 DELETE FROM auto_merges WHERE branch_id = $1 AND ($2::boolean OR version = $3)
 RETURNING principal_id, method
@@ -255,18 +199,6 @@ DELETE FROM auto_merges WHERE org_id = $1
 // merge it queued, or that a Git server builds, lands after.
 func (q *Queries) DeleteOrganizationAutoMerges(ctx context.Context, orgID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteOrganizationAutoMerges, orgID)
-	return err
-}
-
-const dropAutoMerge = `-- name: DropAutoMerge :exec
-UPDATE auto_merges SET queued_head = NULL, claimed_until = NULL
-WHERE branch_id = $1 AND version = $2 AND queued_head = $3::text
-`
-
-// DropAutoMerge drops a claimed merge, queued at queued_head while its auto-merge is at version: the branch or main
-// moved, or the branch stands Ready there no more, and its auto-merge waits for the next change to queue it again.
-func (q *Queries) DropAutoMerge(ctx context.Context, branchID uuid.UUID, version int64, queuedHead string) error {
-	_, err := q.db.Exec(ctx, dropAutoMerge, branchID, version, queuedHead)
 	return err
 }
 

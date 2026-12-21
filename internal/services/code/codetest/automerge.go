@@ -3,7 +3,6 @@ package codetest
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -83,24 +82,6 @@ func (s *Store) end(id uuid.UUID, ended code.AutoMergeEnded) {
 	s.Queued = slices.DeleteFunc(s.Queued, func(m code.QueuedMerge) bool { return m.BranchID == id })
 }
 
-// ClaimAutoMerge takes the first queued merge: false when none is queued.
-func (s *Store) ClaimAutoMerge(context.Context, time.Time) (code.QueuedMerge, bool, error) {
-	if s.Fail != nil {
-		return code.QueuedMerge{}, false, s.Fail
-	}
-	if len(s.Queued) == 0 {
-		return code.QueuedMerge{}, false, nil
-	}
-	m := s.Queued[0]
-	s.Queued = s.Queued[1:]
-	return m, true, nil
-}
-
-// DropAutoMerge forgets m, whose claim took it off the queue already.
-func (s *Store) DropAutoMerge(context.Context, code.QueuedMerge) error {
-	return s.Fail
-}
-
 // EndAutoMerge turns m's auto-merge off for reason and message while it is at m's version, naming its holder.
 func (s *Store) EndAutoMerge(_ context.Context, m code.QueuedMerge, reason code.AutoMergeReason, message string) error {
 	if s.Fail != nil {
@@ -117,10 +98,13 @@ func (s *Store) RequeueAutoMerges(context.Context) (int, error) {
 	return 0, s.Fail
 }
 
-// MergeQueue reads the repository's merge queue: nil while its main requires none.
+// MergeQueue reads the repository's merge queue: an empty one unless Queues holds it.
 func (s *Store) MergeQueue(_ context.Context, repoID uuid.UUID) (*code.MergeQueue, error) {
 	if s.Fail != nil {
 		return nil, s.Fail
 	}
-	return s.Queues[repoID], nil
+	if q := s.Queues[repoID]; q != nil {
+		return q, nil
+	}
+	return &code.MergeQueue{Branches: []code.QueuedBranch{}}, nil
 }

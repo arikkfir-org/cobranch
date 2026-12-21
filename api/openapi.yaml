@@ -7308,8 +7308,7 @@ paths:
       x-visitor: true
       summary: >-
         The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate
-        under test, with the annotations on it; takes repo.read. It is empty while main requires no merge queue, and to
-        a visitor, who reads no auto-merge. With If-None-Match and wait, it waits up to wait seconds for the queue to
+        under test, with the annotations on it; takes repo.read. It is empty to a visitor, who reads no auto-merge. With If-None-Match and wait, it waits up to wait seconds for the queue to
         change before it answers 304, so a client follows the queue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8487,14 +8486,14 @@ paths:
     post:
       operationId: mergeBranch
       summary: >-
-        Merges the branch into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push
-        of main, which makes the branch merged once the push worker processes it; takes repo.merge for a ready branch,
-        and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved
-        from, or a branch or a main that moved while Cobranch built the merge, answers 409 branch.moved; a branch with
-        nothing to merge, one that isn't ready, a fast-forward of one behind main, a merge commit of one that conflicts
-        with main and a push the merge requirements refuse answer 409 with codes of their own. While main requires the
-        merge queue, a merge answers 409 merge.queue_required unless it asks to skip the queue, which takes repo.bypass.
-        It builds the merge on the Git server: an installation without one answers 503.
+        Merges the branch into its base, main, past main's merge queue and its merge requirements, for the viewer, and
+        answers once Cobranch has recorded the merge as a push of main, which makes the branch merged once the push
+        worker processes it; takes repo.merge and repo.bypass. Every other merge goes through the merge queue, which a
+        branch joins when its auto-merge is turned on: a merge that doesn't ask to skip the queue answers 409
+        merge.queue_required. A head the branch has moved from, or a branch or a main that moved while Cobranch built
+        the merge, answers 409 branch.moved; a branch with nothing to merge, a fast-forward of one behind main and a
+        merge commit of one that conflicts with main answer 409 with codes of their own. It builds the merge on the Git
+        server: an installation without one answers 503.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -8563,15 +8562,13 @@ paths:
     put:
       operationId: enableAutoMerge
       summary: >-
-        Turns the branch's auto-merge on for the viewer, who holds it: Cobranch merges the branch for them, by method,
-        the moment it is Ready, and at once when it is Ready already; takes repo.merge. It never bypasses a requirement,
-        even for a viewer with repo.bypass. A new auto-merge names If-None-Match * (201); taking over someone else's,
+        Turns the branch's auto-merge on for the viewer, who holds it, which adds the branch to main's merge queue: it
+        joins the moment it is Ready, at once when it is Ready already, and the queue merges it for them; takes
+        repo.merge. It never bypasses a requirement, even for a viewer with repo.bypass. A new auto-merge names If-None-Match * (201); taking over someone else's,
         or changing the method, names its ETag in If-Match (200); without either, the answer is 428, and once it changed,
         412. main merges into nothing, answering 409 branch.default; a branch with nothing to merge answers 409
-        branch.nothing_to_merge, a merge commit where main requires linear history 400 method.invalid, and so does a
-        fast-forward where main requires the merge queue. While main requires the merge queue, a Ready branch whose
-        auto-merge is on joins the queue instead of merging at once. A push by someone who may merge the branch leaves
-        it on; anyone else's turns it off.
+        branch.nothing_to_merge, and a fast-forward, which the merge queue doesn't make, 400 method.invalid. A push by
+        someone who may merge the branch leaves it on; anyone else's turns it off.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -13119,7 +13116,7 @@ components:
           type: array
           description: >-
             How it meets its base's merge requirements, as its status last worked them out: each required annotation,
-            linear history and reviews when required, and being up to date. Empty for main.
+            and reviews when required. Empty for main.
           items:
             $ref: "#/components/schemas/BranchCheck"
         ahead:
@@ -13610,13 +13607,13 @@ components:
           $ref: "#/components/schemas/MergeMethod"
         skipQueue:
           type: boolean
-          description: Merges past main's merge queue, for a requester holding repo.bypass; while main requires the queue, a merge without it is refused.
+          description: Merges past main's merge queue, for a requester holding repo.bypass; a merge without it is refused.
     MergeMethod:
       type: string
       description: >-
         How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester,
-        or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history,
-        which allows only that, and a merge commit otherwise.
+        or by a fast-forward, which writes nothing, and which only a merge past the merge queue makes. Left out, a merge
+        commit.
       enum: [merge, fast_forward]
     MergeResult:
       type: object
@@ -13666,12 +13663,12 @@ components:
         kind:
           type: string
           description: >-
-            annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to
-            merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its
+            annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its
             pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names
             their username under reviews.reviewers or as a required reviewer of the organization's takes the head;
-            up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them
-            only until its status is worked out again.
+            linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any
+            more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and
+            a branch shows them only until its status is worked out again.
           enum: [annotation, linear_history, approvals, reviewer, changes_requested, ai, up_to_date]
         name:
           type: string
@@ -13731,7 +13728,7 @@ components:
       enum: [waiting, queued, running, approved, changes_requested, not_approved, unreviewed, failed, cancelled, no_model, suspended, off, missing]
     MergeRequirements:
       type: object
-      description: What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
+      description: What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
       required: [annotations, linearHistory]
       properties:
         annotations:
@@ -13741,7 +13738,7 @@ components:
             type: string
         linearHistory:
           type: boolean
-          description: Whether no merge commit may come in.
+          description: Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
         reviews:
           $ref: "#/components/schemas/ReviewRequirements"
         mergeQueue:
@@ -13749,8 +13746,8 @@ components:
     MergeQueueRequirement:
       type: object
       description: >-
-        Whether merges into main go through its merge queue, which main alone may require; left out while they don't.
-        Only the queue, or a push by someone holding repo.bypass, then moves main.
+        Main's merge queue, which every merge into main goes through; left out of every other branch. Only the queue,
+        or a push by someone holding repo.bypass, moves main.
       required: [timeoutSeconds]
       properties:
         timeoutSeconds:

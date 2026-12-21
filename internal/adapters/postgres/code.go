@@ -381,9 +381,9 @@ func (s *CodeStore) withCommits(ctx context.Context, repoID uuid.UUID, list []co
 func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 	b := code.Branch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, SettingsError: r.SettingsError,
 		ManualJobs: r.ManualJobs}
-	if r.LinearHistory != nil {
-		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: r.RequiredAnnotations, LinearHistory: *r.LinearHistory,
-			MergeQueue: mergeQueueOf(r.RequiredMergeQueueTimeoutSeconds)}
+	if r.LinearHistory != nil || r.Name == git.DefaultBranch { // the default branch always requires its merge queue
+		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: nonNil(r.RequiredAnnotations), LinearHistory: r.LinearHistory != nil && *r.LinearHistory,
+			MergeQueue: mergeQueueOf(r.Name, r.RequiredMergeQueueTimeoutSeconds)}
 		if r.RequiredApprovals != nil {
 			b.Requirements.Reviews = &git.ReviewRequirements{Approvals: int(*r.RequiredApprovals), Reviewers: nonNil(r.RequiredReviewers)}
 		}

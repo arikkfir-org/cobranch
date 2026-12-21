@@ -25,17 +25,27 @@ SELECT p.kind, p.display_name, p.username, p.suspended,
     coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = p.id AND e.verified ORDER BY e.created_at, e.email LIMIT 1), '')::text AS email
 FROM principals p WHERE p.id = @id;
 
--- QueueSettings reads what the repository's queue goes by: how long a candidate may take while main requires the
--- merge queue, NULL otherwise; the annotations main requires; and main's tip, NULL without main.
+-- QueueSettings reads what the repository's queue goes by: the annotations main requires, and main's tip, NULL
+-- without main.
 -- name: QueueSettings :one
-SELECT m.merge_queue_timeout_seconds, coalesce(m.annotations, '{}')::text[] AS annotations, f.sha AS main_tip
+SELECT coalesce(m.annotations, '{}')::text[] AS annotations, f.sha AS main_tip
 FROM repositories r
 LEFT JOIN merge_requirements m ON m.repo_id = r.id AND m.branch = 'main'
 LEFT JOIN refs f ON f.repo_id = r.id AND f.name = 'refs/heads/main'
 WHERE r.id = @repo_id;
 
+-- CandidateBusy reports whether anything still runs on the repository's commit sha: a push of it that has yet to be
+-- processed, which queues its runs and deliveries, a run that hasn't ended, or a delivery that hasn't. The push that
+-- lands the commit, landing_push_id, doesn't count.
+-- name: CandidateBusy :one
+SELECT (EXISTS (SELECT 1 FROM pushes p WHERE p.repo_id = @repo_id AND p.processed_at IS NULL AND p.id <> @landing_push_id
+            AND p.ref_updates @> jsonb_build_array(jsonb_build_object('new', @sha::text)))
+    OR EXISTS (SELECT 1 FROM job_runs r WHERE r.repo_id = @repo_id AND r.sha = @sha AND r.state IN ('waiting', 'queued', 'running'))
+    OR EXISTS (SELECT 1 FROM deliveries d WHERE d.repo_id = @repo_id AND d.sha = @sha
+            AND d.state IN ('waiting', 'queued', 'rendering', 'applying')))::boolean AS busy;
+
 -- MergeQueue lists the repository's queued auto-merges, first first: each branch, the head it was queued at, when,
--- and who holds its auto-merge, at which version. It is the merge queue while main requires one.
+-- and who holds its auto-merge, at which version.
 -- name: MergeQueue :many
 SELECT a.branch_id, b.name, a.queued_head::text AS queued_head, a.queued_at::timestamptz AS queued_at, a.version, a.principal_id,
     p.display_name AS holder_name, p.username AS holder_username
@@ -43,17 +53,16 @@ FROM auto_merges a JOIN branches b ON b.id = a.branch_id JOIN principals p ON p.
 WHERE a.repo_id = @repo_id AND a.queued_head IS NOT NULL
 ORDER BY a.queued_at, a.branch_id;
 
--- ClaimQueueFront claims, until claimed_until, the first branch in the queue of a repository whose main requires the
--- merge queue and that tests no candidate, while it stands Ready at the head it was queued at and nobody holds it, or
--- its claim lapsed. It skips any another transaction claims, and any of an organization or a repository being
--- deleted. It answers the branch, who holds its auto-merge, how long the candidate may take, and the number the
--- candidate takes.
+-- ClaimQueueFront claims, until claimed_until, the first branch in the queue of a repository that tests no candidate,
+-- while it stands Ready at the head it was queued at and nobody holds it, or its claim lapsed. It skips any another
+-- transaction claims, and any of an organization or a repository being deleted. It answers the branch, who holds its
+-- auto-merge, how long the candidate may take, which is default_timeout_seconds unless main's /cobranch.yaml sets it,
+-- and the number the candidate takes.
 -- name: ClaimQueueFront :one
 UPDATE auto_merges a SET claimed_until = @claimed_until::timestamptz
-FROM branches b, principals p, merge_requirements m
+FROM branches b, principals p
 WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
         JOIN organizations o ON o.id = c.org_id JOIN repositories r ON r.id = c.repo_id
-        JOIN merge_requirements q ON q.repo_id = c.repo_id AND q.branch = 'main' AND q.merge_queue_timeout_seconds IS NOT NULL
         JOIN branches s ON s.id = c.branch_id
         WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now()) AND o.deleting_at IS NULL AND r.deleting_at IS NULL
           AND s.head = c.queued_head AND s.status = 'ready' AND s.archived_at IS NULL
@@ -61,11 +70,13 @@ WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
                 AND (e.queued_at, e.branch_id) < (c.queued_at, c.branch_id))
           AND NOT EXISTS (SELECT 1 FROM merge_queue_candidates x WHERE x.repo_id = c.repo_id AND x.ended_at IS NULL)
         ORDER BY c.claimed_until NULLS FIRST, c.queued_at, c.branch_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED)
-    AND b.id = a.branch_id AND p.id = a.principal_id AND m.repo_id = a.repo_id AND m.branch = 'main'
+    AND b.id = a.branch_id AND p.id = a.principal_id
 RETURNING a.branch_id, a.org_id, a.repo_id, b.name AS branch_name, a.principal_id, p.kind AS principal_kind, p.display_name AS principal_name,
     p.username AS principal_username, p.suspended AS principal_suspended,
     coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = a.principal_id AND e.verified ORDER BY e.created_at, e.email LIMIT 1), '')::text AS principal_email,
-    a.queued_head::text AS queued_head, a.version, m.merge_queue_timeout_seconds::integer AS timeout_seconds,
+    a.queued_head::text AS queued_head, a.version,
+    coalesce((SELECT m.merge_queue_timeout_seconds FROM merge_requirements m WHERE m.repo_id = a.repo_id AND m.branch = 'main'),
+        @default_timeout_seconds::integer)::integer AS timeout_seconds,
     (SELECT coalesce(max(x.number), 0) + 1 FROM merge_queue_candidates x WHERE x.repo_id = a.repo_id)::bigint AS number;
 
 -- ReleaseQueueFront frees the claim on a branch at the front of the queue while its auto-merge is at version.

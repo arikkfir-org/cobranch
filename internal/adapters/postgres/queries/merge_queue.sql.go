@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const candidateBusy = `-- name: CandidateBusy :one
+SELECT (EXISTS (SELECT 1 FROM pushes p WHERE p.repo_id = $1 AND p.processed_at IS NULL AND p.id <> $2
+            AND p.ref_updates @> jsonb_build_array(jsonb_build_object('new', $3::text)))
+    OR EXISTS (SELECT 1 FROM job_runs r WHERE r.repo_id = $1 AND r.sha = $3 AND r.state IN ('waiting', 'queued', 'running'))
+    OR EXISTS (SELECT 1 FROM deliveries d WHERE d.repo_id = $1 AND d.sha = $3
+            AND d.state IN ('waiting', 'queued', 'rendering', 'applying')))::boolean AS busy
+`
+
+// CandidateBusy reports whether anything still runs on the repository's commit sha: a push of it that has yet to be
+// processed, which queues its runs and deliveries, a run that hasn't ended, or a delivery that hasn't. The push that
+// lands the commit, landing_push_id, doesn't count.
+func (q *Queries) CandidateBusy(ctx context.Context, repoID uuid.UUID, landingPushID uuid.UUID, sha string) (bool, error) {
+	row := q.db.QueryRow(ctx, candidateBusy, repoID, landingPushID, sha)
+	var busy bool
+	err := row.Scan(&busy)
+	return busy, err
+}
+
 const claimQueueCandidate = `-- name: ClaimQueueCandidate :one
 UPDATE merge_queue_candidates c SET claimed_until = $1::timestamptz
 WHERE c.id = (SELECT x.id FROM merge_queue_candidates x
@@ -70,10 +88,9 @@ func (q *Queries) ClaimQueueCandidate(ctx context.Context, claimedUntil time.Tim
 
 const claimQueueFront = `-- name: ClaimQueueFront :one
 UPDATE auto_merges a SET claimed_until = $1::timestamptz
-FROM branches b, principals p, merge_requirements m
+FROM branches b, principals p
 WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
         JOIN organizations o ON o.id = c.org_id JOIN repositories r ON r.id = c.repo_id
-        JOIN merge_requirements q ON q.repo_id = c.repo_id AND q.branch = 'main' AND q.merge_queue_timeout_seconds IS NOT NULL
         JOIN branches s ON s.id = c.branch_id
         WHERE c.queued_head IS NOT NULL AND (c.claimed_until IS NULL OR c.claimed_until < now()) AND o.deleting_at IS NULL AND r.deleting_at IS NULL
           AND s.head = c.queued_head AND s.status = 'ready' AND s.archived_at IS NULL
@@ -81,11 +98,13 @@ WHERE a.branch_id = (SELECT c.branch_id FROM auto_merges c
                 AND (e.queued_at, e.branch_id) < (c.queued_at, c.branch_id))
           AND NOT EXISTS (SELECT 1 FROM merge_queue_candidates x WHERE x.repo_id = c.repo_id AND x.ended_at IS NULL)
         ORDER BY c.claimed_until NULLS FIRST, c.queued_at, c.branch_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED)
-    AND b.id = a.branch_id AND p.id = a.principal_id AND m.repo_id = a.repo_id AND m.branch = 'main'
+    AND b.id = a.branch_id AND p.id = a.principal_id
 RETURNING a.branch_id, a.org_id, a.repo_id, b.name AS branch_name, a.principal_id, p.kind AS principal_kind, p.display_name AS principal_name,
     p.username AS principal_username, p.suspended AS principal_suspended,
     coalesce((SELECT e.email FROM principal_emails e WHERE e.principal_id = a.principal_id AND e.verified ORDER BY e.created_at, e.email LIMIT 1), '')::text AS principal_email,
-    a.queued_head::text AS queued_head, a.version, m.merge_queue_timeout_seconds::integer AS timeout_seconds,
+    a.queued_head::text AS queued_head, a.version,
+    coalesce((SELECT m.merge_queue_timeout_seconds FROM merge_requirements m WHERE m.repo_id = a.repo_id AND m.branch = 'main'),
+        $2::integer)::integer AS timeout_seconds,
     (SELECT coalesce(max(x.number), 0) + 1 FROM merge_queue_candidates x WHERE x.repo_id = a.repo_id)::bigint AS number
 `
 
@@ -106,13 +125,13 @@ type ClaimQueueFrontRow struct {
 	Number             int64
 }
 
-// ClaimQueueFront claims, until claimed_until, the first branch in the queue of a repository whose main requires the
-// merge queue and that tests no candidate, while it stands Ready at the head it was queued at and nobody holds it, or
-// its claim lapsed. It skips any another transaction claims, and any of an organization or a repository being
-// deleted. It answers the branch, who holds its auto-merge, how long the candidate may take, and the number the
-// candidate takes.
-func (q *Queries) ClaimQueueFront(ctx context.Context, claimedUntil time.Time) (ClaimQueueFrontRow, error) {
-	row := q.db.QueryRow(ctx, claimQueueFront, claimedUntil)
+// ClaimQueueFront claims, until claimed_until, the first branch in the queue of a repository that tests no candidate,
+// while it stands Ready at the head it was queued at and nobody holds it, or its claim lapsed. It skips any another
+// transaction claims, and any of an organization or a repository being deleted. It answers the branch, who holds its
+// auto-merge, how long the candidate may take, which is default_timeout_seconds unless main's /cobranch.yaml sets it,
+// and the number the candidate takes.
+func (q *Queries) ClaimQueueFront(ctx context.Context, claimedUntil time.Time, defaultTimeoutSeconds int32) (ClaimQueueFrontRow, error) {
+	row := q.db.QueryRow(ctx, claimQueueFront, claimedUntil, defaultTimeoutSeconds)
 	var i ClaimQueueFrontRow
 	err := row.Scan(
 		&i.BranchID,
@@ -259,7 +278,7 @@ type MergeQueueRow struct {
 }
 
 // MergeQueue lists the repository's queued auto-merges, first first: each branch, the head it was queued at, when,
-// and who holds its auto-merge, at which version. It is the merge queue while main requires one.
+// and who holds its auto-merge, at which version.
 func (q *Queries) MergeQueue(ctx context.Context, repoID uuid.UUID) ([]MergeQueueRow, error) {
 	rows, err := q.db.Query(ctx, mergeQueue, repoID)
 	if err != nil {
@@ -405,7 +424,7 @@ func (q *Queries) QueueHolder(ctx context.Context, id uuid.UUID) (QueueHolderRow
 }
 
 const queueSettings = `-- name: QueueSettings :one
-SELECT m.merge_queue_timeout_seconds, coalesce(m.annotations, '{}')::text[] AS annotations, f.sha AS main_tip
+SELECT coalesce(m.annotations, '{}')::text[] AS annotations, f.sha AS main_tip
 FROM repositories r
 LEFT JOIN merge_requirements m ON m.repo_id = r.id AND m.branch = 'main'
 LEFT JOIN refs f ON f.repo_id = r.id AND f.name = 'refs/heads/main'
@@ -413,17 +432,16 @@ WHERE r.id = $1
 `
 
 type QueueSettingsRow struct {
-	MergeQueueTimeoutSeconds *int32
-	Annotations              []string
-	MainTip                  *string
+	Annotations []string
+	MainTip     *string
 }
 
-// QueueSettings reads what the repository's queue goes by: how long a candidate may take while main requires the
-// merge queue, NULL otherwise; the annotations main requires; and main's tip, NULL without main.
+// QueueSettings reads what the repository's queue goes by: the annotations main requires, and main's tip, NULL
+// without main.
 func (q *Queries) QueueSettings(ctx context.Context, repoID uuid.UUID) (QueueSettingsRow, error) {
 	row := q.db.QueryRow(ctx, queueSettings, repoID)
 	var i QueueSettingsRow
-	err := row.Scan(&i.MergeQueueTimeoutSeconds, &i.Annotations, &i.MainTip)
+	err := row.Scan(&i.Annotations, &i.MainTip)
 	return i, err
 }
 

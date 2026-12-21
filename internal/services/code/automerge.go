@@ -11,7 +11,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/auth"
-	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
@@ -144,8 +143,6 @@ type AutoMergeStore interface {
 	// auto_merge.changed: repos.ErrNotFound for no such branch, ErrAutoMergeOff when it is off, ErrAutoMergeChanged
 	// when it is at another version.
 	DisableAutoMerge(ctx context.Context, actor, repoID uuid.UUID, name string, version int64) error
-	// AutoMergeQueue is the queue of the merges that branches' auto-merges wait to make.
-	AutoMergeQueue
 }
 
 // AutoMergeOf reads the auto-merge of one of the repository's live branches; it takes repo.read. ErrAutoMergeOff while
@@ -174,8 +171,8 @@ func (s *Service) AutoMergeOf(ctx context.Context, v Viewer, repoID uuid.UUID, n
 // EnableAutoMerge turns on the auto-merge of one of the repository's live branches for v, by method ("" for the
 // base's at merge time): a new one for version 0, or one at version (AnyAutoMerge for whichever is on) that v takes
 // over or changes the method of; it
-// takes repo.merge. The default branch, and a branch with nothing to merge, are a *MergeError; a merge commit where
-// main requires linear history an *orgs.ValidationError. A branch that is Ready already merges at once.
+// takes repo.merge. The default branch, and a branch with nothing to merge, are a *MergeError; a fast-forward, which
+// the merge queue doesn't make, an *orgs.ValidationError. A branch that is Ready already joins the merge queue.
 func (s *Service) EnableAutoMerge(ctx context.Context, v Viewer, repoID uuid.UUID, name string, version int64, method MergeMethod) (AutoMerge, AutoMergeAction, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.EnableAutoMerge")
 	defer span.End()
@@ -191,11 +188,7 @@ func (s *Service) EnableAutoMerge(ctx context.Context, v Viewer, repoID uuid.UUI
 	if err != nil {
 		return AutoMerge{}, "", recordFailure(span, "turning auto-merge on", err)
 	}
-	base, err := baseRequirements(ctx, s.store, repoID, b)
-	if err != nil {
-		return AutoMerge{}, "", recordFailure(span, "turning auto-merge on", err)
-	}
-	if err := autoMergeable(b, method, base); err != nil {
+	if err := autoMergeable(b, method); err != nil {
 		return AutoMerge{}, "", err
 	}
 	am, action, err := s.store.EnableAutoMerge(ctx, v.Principal, repoID, name, version, method)
@@ -234,23 +227,17 @@ func (s *Service) requireMerge(ctx context.Context, v Viewer, repoID uuid.UUID) 
 	return nil
 }
 
-// autoMergeable refuses an auto-merge of b by method into b's base, which requires base: of the default branch, of a
-// branch with nothing to merge, by merge commit where linear history allows only a fast-forward, and by fast-forward
-// where the merge queue lands only merge commits.
-func autoMergeable(b Branch, method MergeMethod, base git.Requirements) error {
+// autoMergeable refuses an auto-merge of b by method: of the default branch, of a branch with nothing to merge, and by
+// fast-forward, since the merge queue lands only merge commits.
+func autoMergeable(b Branch, method MergeMethod) error {
 	switch {
 	case b.Base == "":
 		return &MergeError{Code: MergeDefault, Message: b.Name + " merges into no branch"}
 	case b.Status == StatusEmpty || b.Status == StatusMerged || (b.Facts != nil && b.Facts.Ahead == 0):
 		return &MergeError{Code: MergeNothing, Message: b.Name + " has no commits " + b.Base + " lacks"}
-	case base.MergeQueue != nil && method == MethodFastForward:
+	case method == MethodFastForward:
 		return &orgs.ValidationError{Field: "method", Code: "method.invalid",
 			Message: b.Base + " merges through its merge queue, which lands merge commits: merge by merge"}
 	}
-	_, err := mergeRequest(b, MergeInput{Method: method}, base.LinearHistory, true)
-	var refused *MergeError
-	if errors.As(err, &refused) {
-		return nil // what stops a merge now, such as being behind, may not stop it once the branch is Ready
-	}
-	return err
+	return nil
 }

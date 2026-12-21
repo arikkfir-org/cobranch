@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,59 +20,49 @@ import (
 // BuildCandidate builds the candidate of f's branch, the first in its repository's merge queue: the merge commit of the
 // branch's head into main's tip, which Merge would make, recorded on its hidden branch as a push by the branch's
 // auto-merge's holder (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md,
-// "The candidate"). A candidate with the same files as the branch's head lands at once instead, with no hidden branch:
-// it answers true then. The holder must still see the repository and hold repo.merge (code.CandidateGit).
-func (s *Server) BuildCandidate(ctx context.Context, f code.QueueFront) (bool, error) {
+// "The candidate"). The holder must still see the repository and hold repo.merge (code.CandidateGit).
+func (s *Server) BuildCandidate(ctx context.Context, f code.QueueFront) error {
 	m := f.Merge
 	ctx, span := tracer.Start(ctx, "gitserver.Server.BuildCandidate", trace.WithAttributes(
 		attribute.String("cobranch.repository.id", m.RepoID.String()), attribute.String("cobranch.branch", m.Branch),
 		attribute.Int64("cobranch.merge_queue.candidate", f.Number)))
 	defer span.End()
-	landed, err := s.buildCandidate(ctx, f)
+	err := s.buildCandidate(ctx, f)
 	if err != nil {
 		span.SetStatus(codes.Error, err.Error())
 	}
-	return landed, err
+	return err
 }
 
 // buildCandidate does BuildCandidate's work.
-func (s *Server) buildCandidate(ctx context.Context, f code.QueueFront) (bool, error) {
+func (s *Server) buildCandidate(ctx context.Context, f code.QueueFront) error {
 	m := f.Merge
 	repo, err := s.mergingRepo(ctx, m.Holder, m.RepoID)
 	if err != nil {
-		return false, err
+		return err
 	}
 	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, opMerge, false)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer remove()
 	req := code.MergeRequest{Branch: m.Branch, Head: m.Head, Base: git.DefaultBranch, Method: code.MethodMerge,
 		By: code.Merger{ID: m.Holder.ID, Name: m.Holder.DisplayName, Email: m.HolderEmail}, AutoMergeVersion: m.Version}
 	base, err := s.mergeTips(ctx, dir, req)
 	if err != nil {
-		return false, err
+		return err
 	}
 	commit, err := s.mergeCommit(ctx, dir, req, base)
 	if err != nil {
-		return false, err
+		return err
 	}
-	same, err := s.sameTree(ctx, dir, commit, m.Head)
+	push, err := s.mergePush(ctx, dir, repo, req, base, commit,
+		git.RefUpdate{Name: "refs/heads/" + git.CandidateBranch(f.Number), Old: git.ZeroSHA, New: commit})
 	if err != nil {
-		return false, err
+		return err
 	}
-	queue := &git.QueuePush{Step: git.QueueBuild, Number: f.Number, Branch: m.Branch, Head: m.Head, Base: base, Commit: commit, Timeout: f.Timeout}
-	update := git.RefUpdate{Name: "refs/heads/" + git.CandidateBranch(f.Number), Old: git.ZeroSHA, New: commit}
-	if same {
-		queue.Step, queue.Number = git.QueueLand, 0
-		update = git.RefUpdate{Name: "refs/heads/" + git.DefaultBranch, Old: base, New: commit}
-	}
-	push, err := s.mergePush(ctx, dir, repo, req, base, commit, update)
-	if err != nil {
-		return false, err
-	}
-	push.Queue = queue
-	return same, s.recordMerge(ctx, push)
+	push.Queue = &git.QueuePush{Step: git.QueueBuild, Number: f.Number, Branch: m.Branch, Head: m.Head, Base: base, Commit: commit, Timeout: f.Timeout}
+	return s.recordMerge(ctx, push)
 }
 
 // LandCandidate moves main to c, by fast-forward, and deletes c's hidden branch, in one push by c's holder, who must
@@ -147,14 +136,4 @@ func (s *Server) mergingRepo(ctx context.Context, holder auth.Principal, repoID 
 		return repos.Repository{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermMerge)
 	}
 	return repo, nil
-}
-
-// sameTree reports whether commits a and b hold the same files: their trees are one object.
-func (s *Server) sameTree(ctx context.Context, dir, a, b string) (bool, error) {
-	out, err := s.read(ctx, dir, nil, "rev-parse", a+"^{tree}", b+"^{tree}")
-	if err != nil {
-		return false, err
-	}
-	trees := strings.Fields(string(out))
-	return len(trees) == 2 && trees[0] == trees[1], nil
 }

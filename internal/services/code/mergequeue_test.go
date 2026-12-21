@@ -39,11 +39,11 @@ func completed(annotations []code.Annotation, at time.Time) []code.Annotation {
 }
 
 // standing is candidate #17 of feature/x, queued at version 3 of its auto-merge and timing out an hour after it was
-// built, as it stands a minute after, first in a queue that main still requires at its base, with ci/build and ci/test
-// required; once change changed it.
+// built, as it stands a minute after, first in the queue at its base, with nothing running on it and ci/build and
+// ci/test required; once change changed it.
 func standing(change func(s *code.CandidateStanding)) code.CandidateStanding {
 	branchID := uuid.MustParse("00000000-0000-7000-8000-000000000017")
-	s := code.CandidateStanding{QueueOn: true, MainTip: sha(5), Required: []string{"ci/build", "ci/test"}, CheckedAt: now.Add(time.Minute),
+	s := code.CandidateStanding{MainTip: sha(5), Required: []string{"ci/build", "ci/test"}, CheckedAt: now.Add(time.Minute),
 		Candidate: code.Candidate{Number: 17, BranchID: branchID, Branch: "feature/x", Head: sha(6), AutoMergeVersion: 3, Base: sha(5), Commit: sha(7),
 			Since: now, TimeoutAt: now.Add(time.Hour)},
 		Front: &code.QueuedBranch{BranchID: branchID, Branch: "feature/x", Head: sha(6), Version: 3, Position: 1}}
@@ -71,6 +71,18 @@ func settleCases() []settleCase {
 			s.Required = []string{"ci/build"}
 			s.Annotations = annotated(code.AnnotationSuccessful, code.AnnotationFailed)
 		}), want: code.Settlement{Action: code.QueueLand}},
+		{name: "every required annotation successful while another run goes on", in: standing(func(s *code.CandidateStanding) {
+			s.Busy, s.Annotations = true, annotated(code.AnnotationSuccessful, code.AnnotationSuccessful)
+		}), want: code.Settlement{Action: code.QueueWait}},
+		{name: "main requires no annotation while a delivery goes on", in: standing(func(s *code.CandidateStanding) { s.Busy, s.Required = true, nil }),
+			want: code.Settlement{Action: code.QueueWait}},
+		{name: "a required annotation failed while another run goes on", in: standing(func(s *code.CandidateStanding) {
+			s.Busy, s.Annotations = true, annotated(code.AnnotationSuccessful, code.AnnotationFailed)
+		}), want: code.Settlement{Action: code.QueueEject, Annotation: "ci/test", Message: "ci/test failed on candidate #17"}},
+		{name: "the timeout passed while a run nothing requires goes on", in: standing(func(s *code.CandidateStanding) {
+			s.Busy, s.CheckedAt = true, now.Add(time.Hour)
+			s.Annotations = completed(annotated(code.AnnotationSuccessful, code.AnnotationSuccessful), now.Add(10*time.Minute))
+		}), want: code.Settlement{Action: code.QueueEject, Message: "candidate #17 ran past the queue's timeout, 1h"}},
 		{name: "the timeout passed", in: standing(func(s *code.CandidateStanding) {
 			s.Annotations, s.CheckedAt = annotated(code.AnnotationSuccessful, code.AnnotationInProgress), now.Add(time.Hour)
 		}), want: code.Settlement{Action: code.QueueEject, Message: "candidate #17 ran past the queue's timeout, 1h"}},
@@ -83,8 +95,6 @@ func settleCases() []settleCase {
 		{name: "a failure before the timeout ejects for the failure", in: standing(func(s *code.CandidateStanding) {
 			s.Annotations, s.CheckedAt = annotated(code.AnnotationFailed), now.Add(2*time.Hour)
 		}), want: code.Settlement{Action: code.QueueEject, Annotation: "ci/build", Message: "ci/build failed on candidate #17"}},
-		{name: "the queue turned off", in: standing(func(s *code.CandidateStanding) { s.QueueOn = false }),
-			want: code.Settlement{Action: code.QueueDrop, Message: "main no longer requires the merge queue"}},
 		{name: "the branch left the queue", in: standing(func(s *code.CandidateStanding) { s.Front = nil }),
 			want: code.Settlement{Action: code.QueueDrop, Message: "feature/x is no longer first in the queue at 0000000"}},
 		{name: "the branch moved", in: standing(func(s *code.CandidateStanding) { s.Front.Head = sha(8) }), want: code.Settlement{Action: code.QueueDrop, Message: "feature/x is no longer first in the queue at 0000000"}},
@@ -119,7 +129,7 @@ func TestServiceMergeQueue(t *testing.T) {
 		wantErr error
 	}{
 		{name: "a reader reads the queue", viewer: func(f *fixture) code.Viewer { return f.max }, queue: queue, want: *queue},
-		{name: "a queue main doesn't require is empty", viewer: func(f *fixture) code.Viewer { return f.max }, want: empty},
+		{name: "a queue no branch joined is empty", viewer: func(f *fixture) code.Viewer { return f.max }, want: empty},
 		{name: "a visitor reads no auto-merge", viewer: func(f *fixture) code.Viewer { return f.nia }, public: true, queue: queue, want: empty},
 		{name: "a viewer who doesn't read the repository finds none", viewer: func(f *fixture) code.Viewer { return f.nia }, queue: queue,
 			wantErr: repos.ErrNotFound},

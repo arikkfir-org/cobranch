@@ -16,11 +16,8 @@ import (
 	"cobranch.dev/internal/services/git"
 )
 
-// requireQueue is a /cobranch.yaml whose main requires ci/build and the merge queue.
-const requireQueue = requireAnnotation + "      mergeQueue: true\n"
-
-// queueSetup is a repository whose main requires the merge queue, with feature a commit ahead of where main was, Ready
-// and queued by Olivia's auto-merge: the stack, the clone, feature's head and main's tip.
+// queueSetup is a repository whose main requires ci/build, with feature a commit ahead of where main was, Ready and
+// queued by Olivia's auto-merge: the stack, the clone, feature's head and main's tip.
 type queueSetup struct {
 	s       *stack
 	dir     string
@@ -36,7 +33,7 @@ func queueFeature(t *testing.T, mainMoves bool, mainFile string) queueSetup {
 	dir := clone(t, s.websiteURL(s.base, olivia))
 	mustGit(t, dir, "checkout", "-q", "-b", "main")
 	commit(t, dir, "README.md", "# Website\n")
-	commit(t, dir, "cobranch.yaml", requireQueue)
+	commit(t, dir, "cobranch.yaml", requireAnnotation)
 	mustGit(t, dir, "push", "-q", "origin", "main")
 	mustGit(t, dir, "checkout", "-q", "-b", "feature")
 	feature := commit(t, dir, "feature.txt", "a feature\n")
@@ -44,7 +41,7 @@ func queueFeature(t *testing.T, mainMoves bool, mainFile string) queueSetup {
 	if mainMoves {
 		mustGit(t, dir, "checkout", "-q", "main")
 		commit(t, dir, mainFile, "main moved on\n")
-		mustGit(t, dir, "push", "-q", bypassURL(s), "main")
+		mustGit(t, dir, "push", "-q", s.bypassURL(), "main")
 	}
 	s.process()
 	main := mainTip(t, s)
@@ -58,11 +55,6 @@ func queueFeature(t *testing.T, mainMoves bool, mainFile string) queueSetup {
 
 // oliviaHolder is Olivia as she holds an auto-merge.
 var oliviaHolder = auth.Principal{ID: olivia, Kind: auth.KindUser, DisplayName: "Olivia"}
-
-// bypassURL is Acme's website with a token of Olivia's that holds repo.bypass.
-func bypassURL(s *stack) string {
-	return s.url(s.base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git")
-}
 
 // mainTip reads main's tip in Acme's website.
 func mainTip(t *testing.T, s *stack) string {
@@ -144,7 +136,7 @@ func checkOpenCandidate(t *testing.T, q queueSetup) string {
 	if outcome != "" || !live || mainTip(t, q.s) != q.main {
 		t.Fatalf("candidate #1 = %s, %q, live %v, main moved %v; want open on a live hidden branch", sha, outcome, live, mainTip(t, q.s) != q.main)
 	}
-	parents := strings.Fields(mustGit(t, q.dir, "ls-remote", bypassURL(q.s), "refs/heads/cobranch/queue/1"))
+	parents := strings.Fields(mustGit(t, q.dir, "ls-remote", q.s.bypassURL(), "refs/heads/cobranch/queue/1"))
 	if len(parents) == 0 || parents[0] != sha {
 		t.Errorf("refs/heads/cobranch/queue/1 = %v, want %s", parents, sha)
 	}
@@ -223,17 +215,17 @@ func checkQueueEnded(t *testing.T, q queueSetup, wantEnded code.AutoMergeReason,
 	}
 }
 
-// TestMergeQueueSameFiles checks that a branch whose candidate holds the same files as its head lands at once, with no
-// hidden branch and no candidate to test.
+// TestMergeQueueSameFiles checks that a branch that already holds main's tip, whose candidate holds the same files as
+// its head, still gets a candidate that is tested before it lands.
 func TestMergeQueueSameFiles(t *testing.T) {
 	t.Parallel()
 	q := queueFeature(t, false, "")
+	q.next(t) // builds candidate #1
+	sha := checkOpenCandidate(t, q)
+	annotate(t, q.s, sha, code.AnnotationSuccessful)
 	q.next(t)
-	if count := query[int](t, q.s.pool, "SELECT count(*) FROM merge_queue_candidates WHERE repo_id = $1", website); count != 0 {
-		t.Errorf("%d candidates recorded, want none", count)
-	}
-	if got := branchMerge(t, q.s, "feature"); got.Status != "merged" || mainTip(t, q.s) == q.main {
-		t.Errorf("feature = %+v, main moved %v; want merged", got, mainTip(t, q.s) != q.main)
+	if got := branchMerge(t, q.s, "feature"); got.Status != "merged" || mainTip(t, q.s) != sha {
+		t.Errorf("feature = %+v, main = %s; want merged, main at candidate #1, %s", got, mainTip(t, q.s), sha)
 	}
 }
 
@@ -264,7 +256,7 @@ func TestMergeQueueDropped(t *testing.T) {
 	q.next(t) // builds candidate #1
 	mustGit(t, q.dir, "checkout", "-q", "main")
 	commit(t, q.dir, "more.txt", "main moved on again\n")
-	mustGit(t, q.dir, "push", "-q", bypassURL(q.s), "main")
+	mustGit(t, q.dir, "push", "-q", q.s.bypassURL(), "main")
 	q.s.process()
 	q.next(t) // drops candidate #1
 	if _, outcome, _, live := q.candidate(t, 1); outcome != "dropped" || live {
@@ -276,7 +268,7 @@ func TestMergeQueueDropped(t *testing.T) {
 		t.Fatalf("candidate #2 = %q, live %v; want open", outcome, live)
 	}
 	base := strings.TrimSpace(mustGit(t, q.dir, "rev-parse", "HEAD"))
-	mustGit(t, q.dir, "fetch", "-q", bypassURL(q.s), "refs/heads/cobranch/queue/2")
+	mustGit(t, q.dir, "fetch", "-q", q.s.bypassURL(), "refs/heads/cobranch/queue/2")
 	if first := strings.TrimSpace(mustGit(t, q.dir, "rev-parse", "FETCH_HEAD^1")); first != base || sha == "" {
 		t.Errorf("candidate #2's first parent = %s, want main's new tip %s", first, base)
 	}
@@ -305,20 +297,57 @@ func TestMergeQueueDropped(t *testing.T) {
 	}
 }
 
-// TestMergeQueueGate checks that only the queue, or a pusher who may bypass it, moves main once it requires the queue.
+// TestMergeQueueGate checks that only the queue, or a pusher who may bypass it, moves main, in a repository whose
+// /cobranch.yaml says nothing of it and in one without the file, once the push that creates main went straight in.
 func TestMergeQueueGate(t *testing.T) {
 	t.Parallel()
-	q := queueFeature(t, false, "")
-	mustGit(t, q.dir, "checkout", "-q", "main")
-	commit(t, q.dir, "direct.txt", "straight into main\n")
-	out, err := gitCmd(t, q.dir, "push", "origin", "main")
-	if err == nil || !strings.Contains(out, "main merges through its merge queue: add your branch to the queue instead") {
-		t.Errorf("a push into main = %v\n%s\nwant it refused, naming the merge queue", err, out)
+	for _, settings := range []string{"", requireAnnotation, requireAnnotation + "      mergeQueue: true\n"} {
+		t.Run("with settings "+settings, func(t *testing.T) {
+			t.Parallel()
+			s := newStack(t)
+			dir := clone(t, s.websiteURL(s.base, olivia))
+			mustGit(t, dir, "checkout", "-q", "-b", "main")
+			commit(t, dir, "README.md", "# Website\n")
+			if settings != "" {
+				commit(t, dir, "cobranch.yaml", settings)
+			}
+			mustGit(t, dir, "push", "-q", "origin", "main") // creates main: no merge
+			commit(t, dir, "direct.txt", "straight into main\n")
+			out, err := gitCmd(t, dir, "push", "origin", "main")
+			if err == nil || !strings.Contains(out, "main merges through its merge queue: add your branch to the queue instead") {
+				t.Errorf("a push into main = %v\n%s\nwant it refused, naming the merge queue", err, out)
+			}
+			mustGit(t, dir, "push", "-q", s.bypassURL(), "main")
+			broken := query[string](t, s.pool, "SELECT details->'broken'->>0 FROM events WHERE kind = 'branch.bypassed' AND subject_id = $1", website)
+			if broken != "main merges through its merge queue: add your branch to the queue instead" {
+				t.Errorf("event branch.bypassed breaks %q, want the merge queue", broken)
+			}
+		})
 	}
-	mustGit(t, q.dir, "push", "-q", bypassURL(q.s), "main")
-	broken := query[string](t, q.s.pool, "SELECT details->'broken'->>0 FROM events WHERE kind = 'branch.bypassed' AND subject_id = $1", website)
-	if broken != "main merges through its merge queue: add your branch to the queue instead" {
-		t.Errorf("event branch.bypassed breaks %q, want the merge queue", broken)
+}
+
+// TestMergeQueueWithoutSettings checks that a repository with no /cobranch.yaml merges through the queue too: with
+// nothing required and nothing to run, a branch's candidate lands as soon as the queue looks at it.
+func TestMergeQueueWithoutSettings(t *testing.T) {
+	t.Parallel()
+	s := newStack(t)
+	dir := clone(t, s.websiteURL(s.base, olivia))
+	mustGit(t, dir, "checkout", "-q", "-b", "main")
+	commit(t, dir, "README.md", "# Website\n")
+	mustGit(t, dir, "push", "-q", "origin", "main")
+	mustGit(t, dir, "checkout", "-q", "-b", "feature")
+	feature := commit(t, dir, "feature.txt", "a feature\n")
+	mustGit(t, dir, "push", "-q", "origin", "feature")
+	s.process()
+	q := queueSetup{s: s, dir: dir, feature: feature, main: mainTip(t, s)}
+	if _, _, err := postgres.NewCodeStore(s.pool).EnableAutoMerge(t.Context(), oliviaHolder, website, "feature", 0, code.MethodMerge); err != nil {
+		t.Fatal(err)
+	}
+	q.next(t) // builds candidate #1
+	sha, _, _, _ := q.candidate(t, 1)
+	q.next(t) // lands it
+	if got := branchMerge(t, s, "feature"); got.Status != "merged" || mainTip(t, s) != sha || sha == feature {
+		t.Errorf("feature = %+v, main = %s; want merged, main at candidate #1, %s, a merge commit", got, mainTip(t, s), sha)
 	}
 }
 
@@ -328,9 +357,9 @@ func TestMergeQueueRuns(t *testing.T) {
 	t.Parallel()
 	q := queueFeature(t, true, "news.txt")
 	mustGit(t, q.dir, "checkout", "-q", "main")
-	commit(t, q.dir, "cobranch.yaml", requireQueue+"jobs:\n  feature-only:\n    on: {push: {branches: [feature]}}\n    script: make\n"+
+	commit(t, q.dir, "cobranch.yaml", requireAnnotation+"jobs:\n  feature-only:\n    on: {push: {branches: [feature]}}\n    script: make\n"+
 		"  main-only:\n    on: {push: {branches: [main]}}\n    script: make\n")
-	mustGit(t, q.dir, "push", "-q", bypassURL(q.s), "main")
+	mustGit(t, q.dir, "push", "-q", q.s.bypassURL(), "main")
 	q.s.process()
 	q.next(t) // builds candidate #1, with main's jobs merged in
 	jobsRun := query[string](t, q.s.pool, "SELECT coalesce(string_agg(j.name || ' ' || r.state || ' ' || (r.trigger->'candidate'->>'branch'), ', '), '') "+
@@ -346,25 +375,66 @@ func TestMergeQueueRuns(t *testing.T) {
 	}
 }
 
-// TestMergeQueueLandRunsMainJobs checks that a job that runs for both the branch and main runs for main once the
-// candidate lands, though its run for the candidate, at the same commit, had not ended: that run is cancelled.
-func TestMergeQueueLandRunsMainJobs(t *testing.T) {
+// TestMergeQueueWaitsForEveryRun checks that a candidate on which ci/build passed waits for a run that main doesn't
+// require, which wakes it as it ends: it lands though that run failed, and main's own run of the job is queued; and it
+// is ejected when the run goes on past the queue's timeout.
+func TestMergeQueueWaitsForEveryRun(t *testing.T) {
 	t.Parallel()
+	tests := []struct {
+		name string
+		// after changes candidate #1's run, or the candidate, once the queue waited for the run.
+		after       string
+		wantOutcome string
+		wantMessage string
+		wantRuns    string
+	}{
+		{name: "lands once the run failed", after: "UPDATE job_runs SET state = 'failed', ended_at = now() WHERE repo_id = $1 AND ref = 'refs/heads/cobranch/queue/1'",
+			wantOutcome: "landed", wantRuns: "refs/heads/cobranch/queue/1 failed, refs/heads/main queued"},
+		{name: "ejected once the timeout passed", after: "UPDATE merge_queue_candidates SET created_at = now() - interval '1 hour', timeout_at = now(), due_at = now() WHERE repo_id = $1",
+			wantOutcome: "ejected", wantMessage: "candidate #1 ran past the queue's timeout, 1h", wantRuns: "refs/heads/cobranch/queue/1 cancelled"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			q, sha := waitingForARun(t)
+			woken := query[int64](t, q.s.pool, "SELECT wake_count FROM merge_queue_candidates WHERE repo_id = $1", website)
+			if _, err := q.s.pool.Exec(context.Background(), tt.after, website); err != nil {
+				t.Fatal(err)
+			}
+			if tt.wantOutcome == "landed" {
+				if again := query[int64](t, q.s.pool, "SELECT wake_count FROM merge_queue_candidates WHERE repo_id = $1", website); again == woken {
+					t.Error("the run's end didn't wake candidate #1")
+				}
+			}
+			q.next(t)
+			_, outcome, message, _ := q.candidate(t, 1)
+			if outcome != tt.wantOutcome || message != tt.wantMessage || (mainTip(t, q.s) == sha) != (tt.wantOutcome == "landed") {
+				t.Errorf("candidate #1 = %q (%q), landed %v; want %q (%q)", outcome, message, mainTip(t, q.s) == sha, tt.wantOutcome, tt.wantMessage)
+			}
+			runs := query[string](t, q.s.pool, "SELECT coalesce(string_agg(r.ref || ' ' || r.state, ', ' ORDER BY r.number), '') "+
+				"FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id WHERE r.repo_id = $1 AND r.sha = $2 AND j.name = 'everywhere'", website, sha)
+			if runs != tt.wantRuns {
+				t.Errorf("everywhere's runs at the candidate = %q, want %q", runs, tt.wantRuns)
+			}
+		})
+	}
+}
+
+// waitingForARun queues feature in a repository whose job everywhere runs on every push, and takes the queue's steps
+// until candidate #1, on which ci/build passed, waits for its run of everywhere; it returns the candidate's commit.
+func waitingForARun(t *testing.T) (queueSetup, string) {
+	t.Helper()
 	q := queueFeature(t, true, "news.txt")
 	mustGit(t, q.dir, "checkout", "-q", "main")
-	commit(t, q.dir, "cobranch.yaml", requireQueue+"jobs:\n  everywhere:\n    on: {push: {branches: ['**']}}\n    script: make\n")
-	mustGit(t, q.dir, "push", "-q", bypassURL(q.s), "main")
+	commit(t, q.dir, "cobranch.yaml", requireAnnotation+"jobs:\n  everywhere:\n    on: {push: {branches: ['**']}}\n    script: make\n")
+	mustGit(t, q.dir, "push", "-q", q.s.bypassURL(), "main")
 	q.s.process()
 	q.next(t) // builds candidate #1, whose run of everywhere is queued
 	sha, _, _, _ := q.candidate(t, 1)
 	annotate(t, q.s, sha, code.AnnotationSuccessful)
-	q.next(t) // lands it while everywhere still runs for it
-	if mainTip(t, q.s) != sha {
-		t.Fatalf("main = %s, want candidate #1 at %s", mainTip(t, q.s), sha)
+	q.next(t) // finds everywhere still running: waits
+	if _, outcome, _, _ := q.candidate(t, 1); outcome != "" || mainTip(t, q.s) == sha {
+		t.Fatalf("candidate #1 ended %q, landed %v, while everywhere runs on it; want it to wait", outcome, mainTip(t, q.s) == sha)
 	}
-	runs := query[string](t, q.s.pool, "SELECT coalesce(string_agg(r.ref || ' ' || r.state, ', ' ORDER BY r.number), '') "+
-		"FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id WHERE r.repo_id = $1 AND r.sha = $2 AND j.name = 'everywhere'", website, sha)
-	if want := "refs/heads/cobranch/queue/1 cancelled, refs/heads/main queued"; runs != want {
-		t.Errorf("everywhere's runs at the candidate = %q, want %q", runs, want)
-	}
+	return q, sha
 }

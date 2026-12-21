@@ -251,28 +251,32 @@ func setStatus(ctx context.Context, q *queries.Queries, branchID uuid.UUID, stan
 	return status, nil
 }
 
-// requirementsOf is what a merge into the repository's branch needs: nothing when /cobranch.yaml names no such branch.
+// requirementsOf is what a merge into the repository's branch needs: nothing when /cobranch.yaml names no such branch,
+// but the default branch's merge queue.
 func requirementsOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branch string) (git.Requirements, error) {
 	row, err := q.MergeRequirementsOf(ctx, repoID, branch)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return git.Requirements{Branch: branch}, nil
+		return git.Requirements{Branch: branch, MergeQueue: mergeQueueOf(branch, nil)}, nil
 	}
 	if err != nil {
 		return git.Requirements{}, fmt.Errorf("reading the merge requirements of branch %s: %w", branch, err)
 	}
 	req := git.Requirements{Branch: branch, Annotations: row.Annotations, LinearHistory: row.LinearHistory,
-		MergeQueue: mergeQueueOf(row.MergeQueueTimeoutSeconds)}
+		MergeQueue: mergeQueueOf(branch, row.MergeQueueTimeoutSeconds)}
 	if row.Approvals != nil {
 		req.Reviews = &git.ReviewRequirements{Approvals: int(*row.Approvals), Reviewers: row.Reviewers}
 	}
 	return req, nil
 }
 
-// mergeQueueOf is the merge queue a row of merge_requirements requires, by how many seconds its candidates may take:
-// nil for none.
-func mergeQueueOf(timeoutSeconds *int32) *git.MergeQueue {
-	if timeoutSeconds == nil {
+// mergeQueueOf is the merge queue of branch, which only the default branch has, by how many seconds its
+// /cobranch.yaml lets a candidate take: nil for git.DefaultQueueTimeout.
+func mergeQueueOf(branch string, timeoutSeconds *int32) *git.MergeQueue {
+	switch {
+	case branch != git.DefaultBranch:
 		return nil
+	case timeoutSeconds == nil:
+		return &git.MergeQueue{Timeout: git.DefaultQueueTimeout}
 	}
 	return &git.MergeQueue{Timeout: time.Duration(*timeoutSeconds) * time.Second}
 }

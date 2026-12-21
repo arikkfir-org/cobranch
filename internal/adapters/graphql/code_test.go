@@ -242,26 +242,23 @@ func failingFor(err error) func(*orgFixture) *auth.Authentication {
 }
 
 func TestMergeMutation(t *testing.T) {
-	merge := func(branch, input string) func(*orgFixture) string {
+	// merge asks for a merge of branch that skips the merge queue, as every merge the API makes does, with fields.
+	merge := func(branch, fields string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `"`
-			if input != "" {
-				args += ", input: " + input
-			}
+			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `", input: {skipQueue: true` + fields + `}`
 			return `mutation { mergeBranch(` + args + `) { base head commitSHA } }`
 		}
 	}
 	merged := `"mergeBranch":{"base":"main","head":"` + shaOf("d") + `","commitSHA":"` + shaOf("d") + `"}`
 	runOrgCases(t, []orgCase{
 		{name: "an Owner merges a Blocked branch past main's requirements", viewer: olivia, document: merge("feature", ""), want: []string{merged}},
-		{name: "at the head the viewer saw, by a merge commit", viewer: olivia, document: merge("feature", `{head: "`+shaOf("d")+`", method: MERGE}`),
+		{name: "at the head the viewer saw, by a merge commit", viewer: olivia, document: merge("feature", `, head: "`+shaOf("d")+`", method: MERGE`),
 			want: []string{merged}},
-		{name: "a head the branch moved from", viewer: olivia, document: merge("feature", `{head: "`+shaOf("c")+`"}`),
+		{name: "a head the branch moved from", viewer: olivia, document: merge("feature", `, head: "`+shaOf("c")+`"`),
 			wantCode: conflict, wantReason: "branch.moved"},
-		{name: "a fast-forward of a branch behind main", viewer: olivia, document: merge("feature", `{method: FAST_FORWARD}`),
+		{name: "a fast-forward of a branch behind main", viewer: olivia, document: merge("feature", `, method: FAST_FORWARD`),
 			wantCode: conflict, wantReason: code.MergeNotFastForward, want: []string{`feature is 2 commits behind main, so it can't fast-forward`}},
-		{name: "a Developer may not merge a Blocked branch", viewer: maxHolding(auth.RoleDeveloper), document: merge("feature", ""),
-			wantCode: conflict, wantReason: code.MergeNotReady},
+		{name: "a Developer may not skip the queue", viewer: maxHolding(auth.RoleDeveloper), document: merge("feature", ""), wantCode: forbidden},
 		{name: "a Reader may not merge", viewer: maxHolding(auth.RoleReader), document: merge("feature", ""), wantCode: forbidden},
 		{name: "main merges into nothing", viewer: olivia, document: merge("main", ""), wantCode: badUserInput, wantReason: "branch.default"},
 		{name: "a branch that doesn't live", viewer: olivia, document: merge("gone", ""), wantCode: notFound, wantReason: "branch.not_found"},

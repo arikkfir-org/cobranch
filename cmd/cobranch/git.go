@@ -104,15 +104,15 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 	return serveTogether(ctx, servers...)
 }
 
-// gitWorkers returns what runs beside the Git server until its context ends: the merges that branches' auto-merges
-// and merge queues are due, and the repository icons that are due, whose model keys secretsService opens.
+// gitWorkers returns what runs beside the Git server until its context ends: the merge queues, and the repository
+// icons that are due, whose model keys secretsService opens.
 func gitWorkers(pool *pgxpool.Pool, gitServer *gitserver.Server, secretsService *secrets.Service) []func(context.Context) error {
 	codeStore := postgres.NewCodeStore(pool)
-	autoMerger, mergeQueuer := code.NewAutoMerger(codeStore, gitServer), code.NewMergeQueuer(codeStore, gitServer)
+	mergeQueuer := code.NewMergeQueuer(codeStore, gitServer)
 	icons := code.NewService(codeStore, nil, nil, nil).WithIcons(gitServer, secretsService, models.Asker{})
 	return []func(context.Context) error{
 		func(ctx context.Context) error {
-			gitserver.RunAutoMerges(ctx, autoMerger, mergeQueuer, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
+			gitserver.RunMergeQueues(ctx, mergeQueuer, postgres.ListenAutoMerges(ctx, pool), autoMergeSweep)
 			return nil
 		},
 		func(ctx context.Context) error {

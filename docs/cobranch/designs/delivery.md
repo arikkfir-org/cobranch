@@ -165,6 +165,9 @@ none.
 - **A merge queue's candidate gets the environments its branch would.** A target matches a candidate's hidden branch,
   such as `cobranch/queue/17`, by the queued branch's name. `${branch}` is the hidden branch's name, so the candidate's
   environment never takes its branch's namespace. It ends with the candidate ([merge queue](merge-queue.md#what-runs-on-a-candidate)).
+- **`main` delivers a commit its candidate already delivered.** Every merge lands a candidate, once its jobs and its
+  deliveries have ended, so the environments that match `main` deliver the commit the candidate's environment held
+  ([landing or ejecting](merge-queue.md#landing-or-ejecting)).
 - **Each target is a principal,** created on first use, kind `target`, owned by the repository, never signing in, as
   each job name is ([Who delivers](#who-delivers)).
 - **Ends with its branch,** with its target, or when `main` stops matching the branch: its teardown deletes what it
