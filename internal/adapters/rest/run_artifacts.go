@@ -36,13 +36,12 @@ func (a api) RegisterRunArtifact(ctx context.Context, req RegisterRunArtifactReq
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	artifact := code.RunArtifact{Name: req.Body.Name, Size: req.Body.SizeBytes, SaveOnFailures: req.Body.SaveOnFailures != nil && *req.Body.SaveOnFailures}
-	uploadURL, err := a.code.RegisterRunArtifact(ctx, repo.ID, req.Number, artifact)
+	uploadURL, err := a.code.RegisterRunArtifact(ctx, repo.ID, req.Number, req.Body.Name, req.Body.SizeBytes)
 	if err != nil {
 		return nil, fail(err, "run")
 	}
 	out := RegisterRunArtifact201JSONResponse{Headers: RegisterRunArtifact201ResponseHeaders{
-		Location: runArtifactLocation(req.Org, req.Repo, req.Number, artifact.Name)}}
+		Location: runArtifactLocation(req.Org, req.Repo, req.Number, req.Body.Name)}}
 	if uploadURL != "" {
 		out.Body.UploadURL = &uploadURL
 	}
@@ -104,5 +103,5 @@ func (a api) GetRunArtifactContent(ctx context.Context, req GetRunArtifactConten
 
 // runArtifact is a as the API shows it.
 func runArtifact(a code.RunArtifact) RunArtifact {
-	return RunArtifact{Name: a.Name, SizeBytes: a.Size, CreatedAt: a.CreatedAt.UTC()}
+	return RunArtifact{Name: a.Name, SizeBytes: a.Size, CreatedAt: a.CreatedAt.UTC(), ExpiresAt: utc(a.ExpiresAt), Held: a.Held}
 }

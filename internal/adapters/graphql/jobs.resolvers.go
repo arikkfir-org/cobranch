@@ -181,7 +181,7 @@ func (r *runResolver) Artifacts(ctx context.Context, obj *Run) ([]*RunArtifact, 
 	}
 	out := make([]*RunArtifact, len(artifacts))
 	for i, a := range artifacts {
-		out[i] = &RunArtifact{Name: a.Name, SizeBytes: a.Size, CreatedAt: a.CreatedAt.UTC()}
+		out[i] = &RunArtifact{Name: a.Name, SizeBytes: a.Size, CreatedAt: a.CreatedAt.UTC(), ExpiresAt: utc(a.ExpiresAt), Held: a.Held}
 	}
 	return out, nil
 }

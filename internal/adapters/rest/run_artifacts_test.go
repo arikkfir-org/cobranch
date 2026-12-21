@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // archives is code.ArtifactStore in memory, which signs URLs when signs is set.
@@ -41,7 +42,8 @@ func (a archives) Open(_ context.Context, _, _ uuid.UUID, name string) (io.ReadC
 }
 
 // withArtifacts has the code service keep artifacts of up to 100 bytes, in a store that signs URLs when signs is set:
-// run #1, which ended, kept image, 3 bytes, and asRunningRun's run #4 registered report, 3 bytes. It answers viewer's
+// run #1, which ended, kept image, 3 bytes, for the installation's day, and asRunningRun's run #4, whose job keeps
+// report, registered it, 3 bytes. It answers viewer's
 // caller, or the running run without one.
 func withArtifacts(signs bool, viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
@@ -52,11 +54,23 @@ func withArtifacts(signs bool, viewer func(*orgFixture) *auth.Authentication) fu
 			run.Credential.ID: {{Name: "report", Size: 3}},
 		}
 		f.codeStore.Kept = map[uuid.UUID][]string{first: {"image"}}
-		f.code.WithRunArtifacts(archives{signs: signs, written: map[string][]byte{"image": []byte("tar")}}, 100)
+		runs := f.codeStore.RunList[f.website.ID]
+		runs[len(runs)-1].Definition.Artifacts = []jobs.Artifact{{Name: "report", Source: "/reports"}}
+		f.code.WithRunArtifacts(archives{signs: signs, written: map[string][]byte{"image": []byte("tar")}}, 100, 24*time.Hour, 0)
 		if viewer == nil {
 			return run
 		}
 		return viewer(f)
+	}
+}
+
+// keptImage checks a list of run #1's artifacts: image alone, which expires the installation's day after it was kept.
+func keptImage(t *testing.T, _ *orgFixture, body []byte) {
+	t.Helper()
+	got := decode[RunArtifacts](t, body).Artifacts
+	if len(got) != 1 || got[0].Name != "image" || got[0].SizeBytes != 3 || got[0].DownloadURL != nil || got[0].Held ||
+		got[0].ExpiresAt == nil || !got[0].ExpiresAt.Equal(time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)) {
+		t.Errorf("artifacts = %s", body)
 	}
 }
 
@@ -79,6 +93,8 @@ func TestRunArtifactsAPI(t *testing.T) {
 			}},
 		{name: "past the largest", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(own),
 			body: `{"name":"report","sizeBytes":101}`, wantStatus: 400, wantCode: "artifact.size_invalid"},
+		{name: "one the run's job doesn't keep", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(own),
+			body: `{"name":"other","sizeBytes":3}`, wantStatus: 400, wantCode: "artifact.name_invalid"},
 		{name: "a member registers none", viewer: withArtifacts(false, maxDeveloping), method: http.MethodPost, path: fixed(own),
 			body: `{"name":"report","sizeBytes":3}`, wantStatus: 404},
 		{name: "another run's number", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(runsPath + "/3/artifacts"),
@@ -92,12 +108,7 @@ func TestRunArtifactsAPI(t *testing.T) {
 		{name: "a member uploads none", viewer: withArtifacts(false, maxDeveloping), method: http.MethodPut,
 			path: fixed(own + "/report/content"), body: "tar", header: tar, wantStatus: 404},
 		{name: "a Reader lists what a run kept", viewer: withArtifacts(false, maxReading), method: http.MethodGet, path: fixed(kept), wantStatus: 200,
-			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				got := decode[RunArtifacts](t, body).Artifacts
-				if len(got) != 1 || got[0].Name != "image" || got[0].SizeBytes != 3 || got[0].DownloadURL != nil {
-					t.Errorf("artifacts = %s", body)
-				}
-			}},
+			check: keptImage},
 		{name: "one, with its URL where the store signs", viewer: withArtifacts(true, maxReading), method: http.MethodGet, path: fixed(kept + "/image"),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[RunArtifact](t, body); got.DownloadURL == nil || *got.DownloadURL != "https://store.example/image?GET" {

@@ -9,6 +9,9 @@
   value: %s
 - name: COBRANCH_GIT_INTERNAL_ADDR
   value: ":8081"` ($values.cache.size | quote) ($values.maxPushSize | quote) }}
+{{- with include "cobranch.artifactsRetentionEnv" . | trim }}
+{{- $env = printf "%s\n%s" $env . }}
+{{- end }}
 {{- $ports := list (dict "name" "internal" "containerPort" 8081) }}
 {{- if .Values.urls.gitSSH }}
 {{- $env = printf `%s

@@ -78,6 +78,8 @@ type Config struct {
 	// Hook is the command a push's pre-receive hook runs, such as the cobranch binary and git-hook; it reads the
 	// push's refs on its standard input and the variables HookURLEnv and HookTokenEnv name.
 	Hook []string
+	// MaxArtifactRetention is the longest a job of a pushed /cobranch.yaml may keep an artifact; 0 bounds none.
+	MaxArtifactRetention time.Duration
 	// Git is the git CLI's path; "git" finds it on the PATH.
 	Git string
 	// Meter makes the server's metrics; nil takes the process's meter provider.

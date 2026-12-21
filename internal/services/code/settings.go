@@ -78,6 +78,12 @@ var SettingsKeys = []string{"repository", "branches", "jobs", "delivery", "agent
 // than requiring or running nothing. An empty file says nothing: the repository's defaults, no requirements, no jobs,
 // no delivery, no agents, no reviewers and the default archive policy.
 func ParseSettings(content []byte) (Settings, error) {
+	return ParseSettingsWithin(content, 0)
+}
+
+// ParseSettingsWithin is ParseSettings in an installation that keeps no artifact longer than maxArtifactRetention: a
+// job that asks for longer refuses the file. 0 keeps them as long as a job asks.
+func ParseSettingsWithin(content []byte, maxArtifactRetention time.Duration) (Settings, error) {
 	out := Settings{Repository: jobs.DefaultRepositorySettings, Jobs: []jobs.Job{}, Agents: []agents.Declared{}, Reviewers: []reviewers.Declared{},
 		Archive: DefaultArchivePolicy()}
 	var doc yaml.Node
@@ -105,6 +111,9 @@ func ParseSettings(content []byte) (Settings, error) {
 		return Settings{}, err
 	}
 	if out.Jobs, err = parseJobs(valueOf(root, "jobs")); err != nil {
+		return Settings{}, err
+	}
+	if err := retentionsWithin(valueOf(root, "jobs"), out.Jobs, maxArtifactRetention); err != nil {
 		return Settings{}, err
 	}
 	if out.Delivery, err = parseDelivery(valueOf(root, "delivery")); err != nil {

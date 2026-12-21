@@ -1,6 +1,6 @@
 # Keeping a run's files as artifacts
 
-A job names the directories its run keeps. Cobranch keeps each as a run artifact for a day, for [another job of the same commit to take](#taking-another-jobs-artifact), and to download from the run's page or the API. The [run artifacts design](../designs/run-artifacts.md) says how.
+A job names the directories its run keeps. Cobranch keeps each as a run artifact for a day, or for as long as the job says, for [another job of the same commit to take](#taking-another-jobs-artifact), and to download from the run's page or the API. The [run artifacts design](../designs/run-artifacts.md) says how.
 
 ```yaml
 # /cobranch.yaml
@@ -17,6 +17,7 @@ jobs:
         name: test-report
         size: 100Mi
         saveOnFailures: true
+        retention: 72h
         required: false
 ```
 
@@ -26,7 +27,7 @@ flowchart LR
   V --> J["The job's containers<br/>write into it"]
   J --> S["Step cobranch-artifacts<br/>archives and uploads"]
   S --> K{"The run"}
-  K -- "succeeded, or saveOnFailures" --> A["Kept for a day"]
+  K -- "succeeded, or saveOnFailures" --> A["Kept for its retention"]
   K -- "failed" --> D["Deleted"]
 ```
 
@@ -36,6 +37,7 @@ flowchart LR
 | `name` | The last part of `source` | The artifact's name: up to 100 letters, digits, dots, dashes and underscores. One name per `/cobranch.yaml`, whichever job keeps it |
 | `size` | The installation's (`1Gi`) | The volume's size, such as `2Gi`; at most the installation's (`10Gi`) |
 | `saveOnFailures` | `false` | Keep it when the run fails too: a test report, not a broken build |
+| `retention` | The installation's (`24h`) | How long it is kept, such as `72h`: `1h` at least, and at most the installation's longest, which is its default unless the operator set one. A push whose file asks for more is refused, with the longest |
 | `required` | `true` | Fail the run when the artifact can't be kept: its directory ends empty, or its upload fails. `false` only says so in the step's log |
 
 - **The directory starts empty.** Cobranch mounts a new volume at `source` in every container of the job, over whatever the image or the checkout holds there. Write into it; a file moved in from elsewhere is copied.
@@ -43,7 +45,7 @@ flowchart LR
 - **Step `cobranch-artifacts-check`** runs after the checkout and before the job's containers, and checks when an artifact is required: a run that can't reach Cobranch's API or its object store fails there, in seconds, with the reason in the step's log.
 - **Step `cobranch-artifacts`** archives and uploads once the job's containers end. Its log names each artifact kept or skipped, and why a run failed there. It reads as root, so it keeps what any container of the job wrote, as any user and with any mode. Where the job namespaces enforce Pod Security level `restricted`, it reads as the pod's user, and keeps only what that user may read.
 - **Only pods and scripts** have artifacts; a webhook's or an agent's job doesn't.
-- **A day.** A job copies what must last to lasting storage.
+- **A day, unless `retention` says otherwise.** The run's page says when each artifact expires. A job copies what must last longer than the installation allows to lasting storage.
 
 ## Taking another job's artifact
 
@@ -97,7 +99,7 @@ flowchart LR
 - **A job may keep and take.** It may not take its own artifact, and jobs may not take from each other in a circle.
 - **Files arrive as they were kept,** each with its owner and mode, whichever user the keeping job ran as. Where the job namespaces enforce Pod Security level `restricted`, they belong to the pod's user instead, and a job can only keep files that user can read.
 - **It needs `repo.read`,** which a job has unless its `permissions` leave it out.
-- **A day.** A taker rerun after the artifact expired finds none: rerun the keeper first.
+- **Until it expires.** A taker rerun after the artifact expired finds none: rerun the keeper first.
 
 ## Delivering an image from an artifact
 
@@ -109,7 +111,7 @@ A delivery's bucket root takes an artifact too, and syncs its files to a prefix 
 
 ## Downloading
 
-The run's page lists its artifacts in an Artifacts card under its steps, each a link that downloads its archive, a tar of the directory. From a shell:
+The run's page lists its artifacts in an Artifacts card under its steps, each a link that downloads its archive, a tar of the directory, with when it expires. The API answers the same as `expiresAt`, and `held` while a delivery uses it. From a shell:
 
 ```sh
 curl -fsSL -H "Authorization: Bearer $TOKEN" \

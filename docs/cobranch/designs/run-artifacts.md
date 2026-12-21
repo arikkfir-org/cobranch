@@ -2,7 +2,7 @@
 
 **Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (built), a job that takes (built) · [ENG-500](https://linear.app/arikkfir/issue/ENG-500): a delivery takes ([400](https://github.com/arikkfir-org/cobranch/pull/400), built)
 
-A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and another job of the same commit takes it by name: its run waits for the run that keeps it. A run artifact carries files from one job to the next: it is kept for a day, and a job copies what must last to lasting storage. A delivery's [image root](image-delivery.md#an-image-a-job-kept) takes one too, and holds it for as long as an environment publishes from it.
+A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and another job of the same commit takes it by name: its run waits for the run that keeps it. A run artifact carries files from one job to the next: it is kept for a day, or for the [retention its job names](#retention), and a job copies what must last to lasting storage. A delivery's [image root](image-delivery.md#an-image-a-job-kept) takes one too, and holds it for as long as an environment publishes from it.
 
 "Artifact" alone already names [agents' documents](artifacts.md), so only the YAML key is `artifacts`; everything else says run artifact.
 
@@ -45,6 +45,7 @@ jobs:
         size: 2Gi                   # optional: the volume's size
         name: node_modules          # optional: the last part of source
         saveOnFailures: false       # optional: keep it when the run fails too
+        retention: 72h              # optional: how long it is kept
         required: true              # optional: fail the run when it can't be kept
   e2e:
     artifacts:
@@ -59,12 +60,31 @@ jobs:
 | `name` | The last part of `source` | An artifact's name; one keeper per name among the file's jobs |
 | `size` | `jobs.artifacts.defaultSize` | A size such as `2Gi`; more than `jobs.artifacts.maxSize` fails the run as it starts, since the installation's settings aren't the file's |
 | `saveOnFailures` | `false` | `true` or `false` |
+| `retention` | `jobs.artifacts.retention` | A duration such as `72h`, of `1h` at least; more than `jobs.artifacts.maxRetention` refuses the file, naming the longest |
 | `required` | `true` | `true` or `false` |
 | `artifactName` | Required, to take | An artifact that another job of the file keeps: not one no job keeps, and not the job's own |
 | `target` | Required with `artifactName` | As `source`; not in another item's `source` or `target` of the job, nor around one |
 | `required` (taking) | `true` | `true` or `false` |
 
 Only a pod's or a script's job has artifacts. A job keeps some and takes others. A job takes an artifact once. Two more checks cover the file's jobs together, each naming the line of a take: a job that takes needs permission `repo.read`, which its run's token downloads with, and no job may wait for itself through what jobs take (`a` takes from `b`, `b` from `a`).
+
+## Retention
+
+```mermaid
+flowchart LR
+  file["/cobranch.yaml<br/>retention: 72h"] -- "pushed: 1h to the longest,<br/>or the file is refused" --> def[(The run's job,<br/>as its commit declared it)]
+  def -- "registered: the server reads it,<br/>never the caller" --> row[("run_artifacts<br/>retention_seconds")]
+  row --> sweep{Maintenance}
+  sweep -- "a delivery holds it" --> kept[Kept]
+  sweep -- "its retention, or the<br/>installation's, has passed" --> gone[Deleted]
+```
+
+- **Each artifact has its own.** `retention` under a kept artifact says how long it is kept, counted from when its run registered it. Without one it is the installation's, `jobs.artifacts.retention`, a day.
+- **Within the installation's bounds.** At least `1h`, so that the jobs and deliveries of the same commit that take it have started before it goes. At most `jobs.artifacts.maxRetention`, which is `jobs.artifacts.retention` itself until the operator sets a longer one: a job shortens freely, and keeps for longer only where the installation says it may. A file that asks for more is refused as it is pushed, at the artifact's line, with the longest: the Git server has the setting, unlike a volume's size, which only the controller knows.
+- **The file decides, not the caller.** The server reads an artifact's `retention` and `saveOnFailures` from the run's job as its commit declared it, when the run registers the artifact, and refuses a name the job doesn't keep. A script that calls the API with its run's token gets what its file says. A longest that was shortened since the file was pushed applies then.
+- **The installation's stays the installation's.** An artifact whose job names none records none, and expires by `jobs.artifacts.retention` as it stands at each sweep, so a changed setting reaches the artifacts already kept. With `0s` those are kept for ever, and only the artifacts that name a retention expire.
+- **A delivery's hold comes on top.** An artifact [a delivery uses](#taking-a-delivery) is kept while it does, whatever its retention, and expires by it once the environment lets go.
+- **Shown.** REST's and GraphQL's artifact answers `expiresAt`, absent or null while a delivery holds it and where nothing expires it, and `held`. The MCP tools answer the same, and the run's Artifacts card says "expires in 23 h" or "kept while delivered" on each row.
 
 ## Keeping: the pod
 
@@ -146,7 +166,7 @@ sequenceDiagram
 
 ## The Console
 
-A run's page shows an Artifacts card under its Steps card when the run kept any: a row per artifact, a link that downloads its archive, its size in the link's title. The card is a Card of Step rows in their Definition variant with the archive icon (`.step-row.step-row-quiet`): no new component. Figma's screens are `Run · Artifacts` and `Run · Artifacts · Dark`; each pair below is Figma, then the Console's stylesheets drawing the card's markup, at 1440 wide.
+A run's page shows an Artifacts card under its Steps card when the run kept any: a row per artifact, a link that downloads its archive, its size in the link's title, with [when it expires](#retention) at its end: "expires in 23 h", or "kept while delivered" while a delivery holds it, and nothing where the installation keeps it. The card is a Card of Step rows in their Definition variant with the archive icon (`.step-row.step-row-quiet`), the expiry in the row's Duration (`.step-row-time`): no new component. Figma's screens are `Run · Artifacts` and `Run · Artifacts · Dark`; each pair below is Figma, then the Console's stylesheets drawing the card's markup, at 1440 wide.
 
 [![The run page's Artifacts card, light: Figma, then the Console](run-artifacts/run-artifacts-light.png)](run-artifacts/run-artifacts-light.png)
 
@@ -167,7 +187,7 @@ flowchart LR
 ```
 
 - **The pod restores it itself.** `cobranch image` downloads and unpacks the archive, with the restore's code, into a volume sized as a taker's, the first time it reads the image: a look at tags that are in place downloads nothing.
-- **The hold.** The expiry query leaves out an artifact that a delivery's plan records (by repository, run number and name) while that delivery hasn't ended, or is the one a living environment's images or files were last published by. It is computed at each sweep from those rows; the artifact's row carries nothing. An environment that publishes from another delivery, or is torn down, lets go, and the artifact expires `jobs.artifacts.retention` after it was kept, as any other.
+- **The hold.** The expiry query leaves out an artifact that a delivery's plan records (by repository, run number and name) while that delivery hasn't ended, or is the one a living environment's images or files were last published by. It is computed at each sweep from those rows; the artifact's row carries nothing. An environment that publishes from another delivery, or is torn down, lets go, and the artifact expires by [its retention](#retention), as any other. Function `run_artifact_held` is the hold, for the sweep and for the APIs' `held` alike.
 
 ## The store and the API
 
@@ -179,7 +199,7 @@ sequenceDiagram
   participant A as REST server
   participant S as Object store
   participant C as Controller
-  R->>A: POST …/runs/7/artifacts {name, sizeBytes, saveOnFailures}
+  R->>A: POST …/runs/7/artifacts {name, sizeBytes}
   alt the store signs URLs (S3, GCS, Azure)
     A-->>R: 201 {uploadURL}
     R->>S: PUT uploadURL
@@ -200,7 +220,7 @@ sequenceDiagram
 
 | Route under `/v1/orgs/{org}/repos/{repo}/runs/{number}` | What | Who |
 | --- | --- | --- |
-| `POST /artifacts` | Registers an artifact, or again with another size; answers `uploadURL` where the store signs | The run's own token, while it runs |
+| `POST /artifacts` | Registers an artifact the run's job keeps, with the job's `saveOnFailures` and `retention`, or again with another size; answers `uploadURL` where the store signs | The run's own token, while it runs |
 | `PUT /artifacts/{name}/content` | Takes the archive where the store signs none | The same |
 | `GET /artifacts` | The artifacts the run kept | `repo.read`, visitors of a public repository included |
 | `GET /artifacts/{name}` | One, with `downloadURL` where the store signs | The same |
@@ -213,7 +233,8 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 | `COBRANCH_JOBS_ARTIFACTS_MAX_SIZE` (REST and GraphQL servers) | `jobs.artifacts.maxSize` | `10Gi`; a store may take less in one PUT, as S3 takes 5 GiB |
 | `COBRANCH_JOBS_ARTIFACTS_DEFAULT_SIZE`, `COBRANCH_JOBS_ARTIFACTS_MAX_SIZE` (controller) | `jobs.artifacts.defaultSize`, `maxSize` | `1Gi`, `10Gi`: a volume's size when its job names none, and the most a job may ask for |
 | `COBRANCH_JOBS_ARTIFACTS_STORAGE_CLASS` (controller) | `jobs.artifacts.storageClass` | The cluster's default StorageClass |
-| `COBRANCH_JOBS_ARTIFACTS_RETENTION` (maintenance) | `jobs.artifacts.retention` | `24h`; `0s` keeps them |
+| `COBRANCH_JOBS_ARTIFACTS_RETENTION` (maintenance, the REST, GraphQL and Git servers) | `jobs.artifacts.retention` | `24h`; `0s` keeps them |
+| `COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION` (the same) | `jobs.artifacts.maxRetention` | Empty: `jobs.artifacts.retention`. Never shorter than it, and not with `0s` |
 
 ## Decisions
 
@@ -226,6 +247,10 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 | One PUT per archive, up to 5 GiB on S3 | The size of what a job passes on; one request to sign and check | Multipart: many URLs, and a store's own completion call |
 | The artifacts' containers run as root, with one to three capabilities | A build writes as root, for root only; reading and restoring someone else's files takes root's capabilities, which Kubernetes gives no other user (the owner, 2026-12-21) | A `chmod` step in every job that builds: the job working around Cobranch. An `fsGroup`: no help for a file without group bits |
 | Kept for a day (`jobs.artifacts.retention`) | An artifact carries files between the jobs and deliveries of one commit; a job copies what must last to lasting storage (the owner, 2026-12-21) | The logs' 30 days: gigabytes kept for nobody |
+| A job names an artifact's retention, within the installation's longest | A cache for the next job and a bundle someone downloads next week don't share a lifetime, and the file that builds them knows which is which (the owner, 2026-12-21) | Installation-wide only: every artifact kept as long as the longest-lived one needs, or none kept long enough |
+| The longest is the default until the operator sets one | An upgrade changes nothing, and nobody's storage grows before they said it may | A fixed longest such as 30 days: an installation that keeps longer by default would fail its upgrade |
+| The server reads `retention` and `saveOnFailures` from the run's job | A run's token can't ask for more than its file said | Taking them from the registration's body, as `saveOnFailures` was: a script could keep what its file doesn't |
+| The row keeps the retention, not an expiry time | Empty means the installation's, as it stands; the sweep and the APIs add it to the time it was registered | An expiry time: fixed when registered, so a changed setting reaches nothing already kept |
 | The controller decides at the run's end | A signed PUT can't hold a body to a size, so the archive is measured once the run is over: whole and wanted, or deleted | Trusting the upload's own answer |
 | A volume per artifact, not the pod's ephemeral storage | A size the job names and the cluster enforces; a node's disk isn't filled by one job | An `emptyDir`: its limit evicts the pod, and counts against the node |
 | The sidecar uploads everything, the controller decides | A sidecar can't tell how the job ended; the controller can | Asking the API for the run's state mid-termination: a race |
@@ -254,7 +279,7 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 - **A run that ends otherwise** (cancelled, superseded, its pod gone): the controller's sweep finds the ended runs with artifacts neither kept nor deleted, and settles them the same way, with or without a pod.
 - **A keeper that never ends.** A taker waits as long as its keeper is waiting, queued or running: a keeper that waits for a member to start it (a push from outside the organization) holds its takers until someone starts or cancels it.
 - **A cancelled or superseded taker** is no longer queued, so nothing claims it again.
-- **An artifact that expired.** A taker rerun more than `jobs.artifacts.retention` after its keeper finds the keeper kept none: rerun the keeper first.
+- **An artifact that expired.** A taker rerun more than the artifact's retention after its keeper finds the keeper kept none: rerun the keeper first.
 - **An archive deleted between the lookup and the download** (expiry in that window): the restore's download fails, and so the run when the artifact is required.
 - **A hostile archive.** An archive is written by a job of the same repository, and still unpacked as untrusted: nothing lands outside `target`.
 - **A volume too small.** An archive of many tiny files can need more than its size, a tenth and 64 MiB: the restore fails with "no space left on device". Sizes aren't measured yet.
@@ -268,6 +293,8 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 ## Rollout
 
 Migration `00142` adds `run_artifacts`. The chart's new values have defaults, so an upgrade needs nothing. A job keeps artifacts once its `/cobranch.yaml` names them, where the cluster has a StorageClass that provisions on demand. Taking adds no migration and no setting: a file that names `artifactName` was refused before, so no existing file changes its meaning.
+
+Migration `00146` adds `run_artifacts.retention_seconds` and function `run_artifact_held`. No file named `retention` before, and `jobs.artifacts.maxRetention` is empty by default, so an upgrade changes nothing: an operator sets it to let jobs keep artifacts for longer than the default. A sidecar of the version before still sends `saveOnFailures`, which the server ignores.
 
 ## Open questions
 

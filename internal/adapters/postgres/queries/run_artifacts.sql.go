@@ -58,14 +58,8 @@ func (q *Queries) DeleteRunArtifact(ctx context.Context, runID uuid.UUID, name s
 
 const expiredRunArtifacts = `-- name: ExpiredRunArtifacts :many
 SELECT r.repo_id, a.run_id, a.name FROM run_artifacts a JOIN job_runs r ON r.id = a.run_id
-WHERE a.kept AND a.created_at < $1::timestamptz AND NOT EXISTS (
-    SELECT 1 FROM deliveries d, jsonb_path_query(d.images, '$.roots[*]') root
-    WHERE d.repo_id = r.repo_id AND root -> 'artifact' ->> 'name' = a.name AND (root -> 'artifact' ->> 'runNumber')::bigint = r.number
-        AND (d.ended_at IS NULL OR EXISTS (SELECT 1 FROM environments e WHERE e.images_delivery_id = d.id AND e.deleted_at IS NULL)))
-    AND NOT EXISTS (
-    SELECT 1 FROM deliveries d, jsonb_path_query(d.buckets, '$.roots[*]') root
-    WHERE d.repo_id = r.repo_id AND root -> 'artifact' ->> 'name' = a.name AND (root -> 'artifact' ->> 'runNumber')::bigint = r.number
-        AND (d.ended_at IS NULL OR EXISTS (SELECT 1 FROM environments e WHERE e.buckets_delivery_id = d.id AND e.deleted_at IS NULL)))
+WHERE a.kept AND a.created_at + make_interval(secs => coalesce(a.retention_seconds, $1::integer)) < $2::timestamptz
+    AND NOT run_artifact_held(a.run_id, a.name)
 `
 
 type ExpiredRunArtifactsRow struct {
@@ -74,11 +68,10 @@ type ExpiredRunArtifactsRow struct {
 	Name   string
 }
 
-// ExpiredRunArtifacts lists the artifacts kept since before a time, each with its repository, but those a delivery
-// holds: an image root's artifact, by the run its delivery recorded in images, while that delivery runs or is the one
-// a living environment's images were last published by; and a bucket root's, by the run recorded in buckets, likewise.
-func (q *Queries) ExpiredRunArtifacts(ctx context.Context, before time.Time) ([]ExpiredRunArtifactsRow, error) {
-	rows, err := q.db.Query(ctx, expiredRunArtifacts, before)
+// ExpiredRunArtifacts lists the artifacts kept past their retention at a time, each with its repository, but those a
+// delivery holds: the retention its job named, or the installation's, and none without either.
+func (q *Queries) ExpiredRunArtifacts(ctx context.Context, retentionSeconds *int32, now time.Time) ([]ExpiredRunArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, expiredRunArtifacts, retentionSeconds, now)
 	if err != nil {
 		return nil, err
 	}
@@ -107,16 +100,19 @@ func (q *Queries) KeepRunArtifact(ctx context.Context, runID uuid.UUID, name str
 }
 
 const registerRunArtifact = `-- name: RegisterRunArtifact :execrows
-INSERT INTO run_artifacts (run_id, name, size_bytes, save_on_failures) VALUES ($1, $2, $3, $4)
-ON CONFLICT (run_id, name) DO UPDATE SET size_bytes = excluded.size_bytes, save_on_failures = excluded.save_on_failures
+INSERT INTO run_artifacts (run_id, name, size_bytes, save_on_failures, retention_seconds)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (run_id, name) DO UPDATE SET size_bytes = excluded.size_bytes, save_on_failures = excluded.save_on_failures,
+    retention_seconds = excluded.retention_seconds
 WHERE NOT run_artifacts.kept
 `
 
 type RegisterRunArtifactParams struct {
-	RunID          uuid.UUID
-	Name           string
-	SizeBytes      int64
-	SaveOnFailures bool
+	RunID            uuid.UUID
+	Name             string
+	SizeBytes        int64
+	SaveOnFailures   bool
+	RetentionSeconds *int32
 }
 
 // RegisterRunArtifact records an artifact a run is about to upload, or again with another size; 0 rows once it is kept.
@@ -126,6 +122,7 @@ func (q *Queries) RegisterRunArtifact(ctx context.Context, arg RegisterRunArtifa
 		arg.Name,
 		arg.SizeBytes,
 		arg.SaveOnFailures,
+		arg.RetentionSeconds,
 	)
 	if err != nil {
 		return 0, err
@@ -134,19 +131,30 @@ func (q *Queries) RegisterRunArtifact(ctx context.Context, arg RegisterRunArtifa
 }
 
 const runArtifacts = `-- name: RunArtifacts :many
-SELECT run_id, name, size_bytes, save_on_failures, kept, created_at FROM run_artifacts WHERE run_id = $1 AND kept = $2 ORDER BY name
+SELECT a.run_id, a.name, a.size_bytes, a.save_on_failures, a.kept, a.created_at, a.retention_seconds, run_artifact_held(a.run_id, a.name) AS held FROM run_artifacts a WHERE a.run_id = $1 AND a.kept = $2 ORDER BY a.name
 `
 
-// RunArtifacts lists a run's artifacts by name: those kept, or those not yet.
-func (q *Queries) RunArtifacts(ctx context.Context, runID uuid.UUID, kept bool) ([]RunArtifact, error) {
+type RunArtifactsRow struct {
+	RunID            uuid.UUID
+	Name             string
+	SizeBytes        int64
+	SaveOnFailures   bool
+	Kept             bool
+	CreatedAt        time.Time
+	RetentionSeconds *int32
+	Held             bool
+}
+
+// RunArtifacts lists a run's artifacts by name, those kept or those not yet, each with whether a delivery holds it.
+func (q *Queries) RunArtifacts(ctx context.Context, runID uuid.UUID, kept bool) ([]RunArtifactsRow, error) {
 	rows, err := q.db.Query(ctx, runArtifacts, runID, kept)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []RunArtifact
+	var items []RunArtifactsRow
 	for rows.Next() {
-		var i RunArtifact
+		var i RunArtifactsRow
 		if err := rows.Scan(
 			&i.RunID,
 			&i.Name,
@@ -154,6 +162,8 @@ func (q *Queries) RunArtifacts(ctx context.Context, runID uuid.UUID, kept bool) 
 			&i.SaveOnFailures,
 			&i.Kept,
 			&i.CreatedAt,
+			&i.RetentionSeconds,
+			&i.Held,
 		); err != nil {
 			return nil, err
 		}

@@ -130,7 +130,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost:
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
-		s.uploads = append(s.uploads, fmt.Sprintf("registered %v of %v bytes, on failures %v", body["name"], body["sizeBytes"], body["saveOnFailures"]))
+		s.uploads = append(s.uploads, fmt.Sprintf("registered %v of %v bytes", body["name"], body["sizeBytes"]))
 		answer := map[string]string{}
 		if s.signs {
 			answer["uploadURL"] = cmp.Or(s.store, "http://"+r.Host) + "/store/" + body["name"].(string)
@@ -167,16 +167,16 @@ func TestKeep(t *testing.T) {
 		wantLog     string
 	}{
 		{name: "through the API", artifacts: []jobs.Artifact{{Name: "dist", SaveOnFailures: true, Required: true}},
-			wantUploads: []string{"registered dist of 4096 bytes, on failures true", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
+			wantUploads: []string{"registered dist of 4096 bytes", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
 			wantLog:     "kept artifact dist, 4096 bytes\n"},
 		{name: "to the store, without the token", server: server{signs: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
-			wantUploads: []string{"registered dist of 4096 bytes, on failures false", "/store/dist  4 whole"}, wantLog: "kept artifact dist, 4096 bytes\n"},
+			wantUploads: []string{"registered dist of 4096 bytes", "/store/dist  4 whole"}, wantLog: "kept artifact dist, 4096 bytes\n"},
 		{name: "an empty directory that isn't required", artifacts: []jobs.Artifact{{Name: "empty"}, {Name: "dist"}},
-			wantUploads: []string{"registered dist of 4096 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
+			wantUploads: []string{"registered dist of 4096 bytes", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
 			wantLog:     "skipped artifact empty: its directory is empty\nkept artifact dist, 4096 bytes\n"},
 		{name: "an empty directory that is required, and the rest kept", artifacts: []jobs.Artifact{{Name: "empty", Required: true}, {Name: "dist"}},
 			wantErr:     "artifact empty wasn't kept: its directory is empty",
-			wantUploads: []string{"registered dist of 4096 bytes, on failures false", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
+			wantUploads: []string{"registered dist of 4096 bytes", "/runs/7/artifacts/dist/content Bearer cbr_token 4 whole"},
 			wantLog:     "artifact empty wasn't kept: its directory is empty\nkept artifact dist, 4096 bytes\n"},
 		{name: "a directory that isn't there", artifacts: []jobs.Artifact{{Name: "none", Required: true}},
 			wantErr: "artifact none wasn't kept: opening its directory: open " + filepath.Join(dir, "none") + ": no such file or directory"},
@@ -232,9 +232,9 @@ func TestCheck(t *testing.T) {
 	}{
 		{name: "nothing required", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist"}}},
 		{name: "through the API", artifacts: []jobs.Artifact{{Name: "report"}, {Name: "dist", Required: true, SaveOnFailures: true}},
-			want: []string{"registered dist of 1 bytes, on failures true"}},
+			want: []string{"registered dist of 1 bytes"}},
 		{name: "a store within reach", server: server{signs: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
-			want: []string{"registered dist of 1 bytes, on failures false"}},
+			want: []string{"registered dist of 1 bytes"}},
 		{name: "a store out of reach", server: server{signs: true, store: closed.URL}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
 			wantErr: "this run can't keep its artifacts: reaching the object store: "},
 		{name: "refused", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},

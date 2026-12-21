@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -41,11 +43,14 @@ func (a *archives) Open(_ context.Context, _, _ uuid.UUID, name string) (io.Read
 	return io.NopCloser(bytes.NewReader(a.written[name])), nil
 }
 
-// artifactFixture is a fixture whose service keeps artifacts of up to 100 bytes, with a run of a script in state.
+// artifactFixture is a fixture whose service keeps artifacts of up to 100 bytes, for a day unless their job names
+// another, of two days at most, with a run in state of a script that keeps image, report and old.
 func artifactFixture(signs bool, state jobs.State) (*fixture, *archives, code.Run) {
 	f, store := newFixture(), &archives{signs: signs, written: map[string][]byte{}}
-	f.service.WithRunArtifacts(store, 100)
-	r := f.store.AddRun(f.repo, code.Run{State: state, Definition: jobs.Job{Name: "build", Script: "make"}, OrgID: uuid.New(),
+	f.service.WithRunArtifacts(store, 100, 24*time.Hour, 48*time.Hour)
+	kept := []jobs.Artifact{{Name: "image"}, {Name: "report", SaveOnFailures: true, Retention: jobs.Duration(36 * time.Hour)},
+		{Name: "old", Retention: jobs.Duration(72 * time.Hour)}}
+	r := f.store.AddRun(f.repo, code.Run{State: state, Definition: jobs.Job{Name: "build", Script: "make", Artifacts: kept}, OrgID: uuid.New(),
 		Job: code.Principal{ID: uuid.New(), DisplayName: "build"}})
 	return f, store, r
 }
@@ -60,6 +65,7 @@ func TestRegisterRunArtifact(t *testing.T) {
 		kept     bool
 		ended    bool
 		wantURL  string
+		want     code.RunArtifact
 		wantErr  error
 		wantAs   any
 	}{
@@ -70,6 +76,11 @@ func TestRegisterRunArtifact(t *testing.T) {
 		{name: "a member who reads the run finds none", caller: "a member", artifact: code.RunArtifact{Name: "image", Size: 1}, wantErr: repos.ErrNotFound},
 		{name: "nobody finds none", caller: "nobody", artifact: code.RunArtifact{Name: "image", Size: 1}, wantErr: repos.ErrNotFound},
 		{name: "a run that ended finds none", ended: true, artifact: code.RunArtifact{Name: "image", Size: 1}, wantErr: repos.ErrNotFound},
+		{name: "what the job's file says of it, not the caller", artifact: code.RunArtifact{Name: "report", Size: 1},
+			want: code.RunArtifact{Name: "report", Size: 1, SaveOnFailures: true, Retention: 36 * time.Hour}},
+		{name: "no longer than the installation's longest", artifact: code.RunArtifact{Name: "old", Size: 1},
+			want: code.RunArtifact{Name: "old", Size: 1, Retention: 48 * time.Hour}},
+		{name: "one the job's file doesn't keep", artifact: code.RunArtifact{Name: "other", Size: 1}, wantAs: &invalid},
 		{name: "a path is no name", artifact: code.RunArtifact{Name: "../image", Size: 1}, wantAs: &invalid},
 		{name: "an empty archive", artifact: code.RunArtifact{Name: "image"}, wantAs: &invalid},
 		{name: "an archive past the largest", artifact: code.RunArtifact{Name: "image", Size: 101}, wantAs: &invalid},
@@ -85,7 +96,7 @@ func TestRegisterRunArtifact(t *testing.T) {
 			if tt.kept {
 				f.store.Kept = map[uuid.UUID][]string{r.ID: {tt.artifact.Name}}
 			}
-			url, err := f.service.RegisterRunArtifact(callerContext(t, f, r, tt.caller), f.repo, r.Number, tt.artifact)
+			url, err := f.service.RegisterRunArtifact(callerContext(t, f, r, tt.caller), f.repo, r.Number, tt.artifact.Name, tt.artifact.Size)
 			switch {
 			case tt.wantAs != nil:
 				if !errors.As(err, tt.wantAs) {
@@ -96,8 +107,9 @@ func TestRegisterRunArtifact(t *testing.T) {
 			case url != tt.wantURL:
 				t.Errorf("RegisterRunArtifact() = %q, want %q", url, tt.wantURL)
 			}
-			if got := len(f.store.Artifacts[r.ID]); (got == 1) != (err == nil) {
-				t.Errorf("%d artifacts registered after error %v", got, err)
+			got := f.store.Artifacts[r.ID]
+			if (len(got) == 1) != (err == nil) || tt.want.Name != "" && !slices.Contains(got, tt.want) {
+				t.Errorf("registered %+v after error %v, want %+v", got, err, tt.want)
 			}
 		})
 	}
@@ -120,7 +132,7 @@ func TestWriteRunArtifact(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f, store, r := artifactFixture(false, jobs.StateRunning)
 			own := callerContext(t, f, r, "")
-			if _, err := f.service.RegisterRunArtifact(own, f.repo, r.Number, code.RunArtifact{Name: "image", Size: 3}); err != nil {
+			if _, err := f.service.RegisterRunArtifact(own, f.repo, r.Number, "image", 3); err != nil {
 				t.Fatal(err)
 			}
 			err := f.service.WriteRunArtifact(callerContext(t, f, r, tt.caller), f.repo, r.Number, tt.write, bytes.NewBufferString(tt.body))
@@ -129,6 +141,45 @@ func TestWriteRunArtifact(t *testing.T) {
 			}
 			if got := string(store.written["image"]); (got == "tar") != (err == nil) {
 				t.Errorf("the store holds %q after error %v", got, err)
+			}
+		})
+	}
+}
+
+// An artifact expires its retention, or the installation's, after its run registered it, unless a delivery holds it.
+func TestRunArtifactsExpire(t *testing.T) {
+	at := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name      string
+		retention time.Duration
+		artifact  code.RunArtifact
+		want      time.Time
+	}{
+		{name: "the installation's retention", retention: 24 * time.Hour, artifact: code.RunArtifact{Name: "image"}, want: at.Add(24 * time.Hour)},
+		{name: "its own", retention: 24 * time.Hour, artifact: code.RunArtifact{Name: "image", Retention: 2 * time.Hour}, want: at.Add(2 * time.Hour)},
+		{name: "its own, where the installation keeps them", artifact: code.RunArtifact{Name: "image", Retention: 2 * time.Hour}, want: at.Add(2 * time.Hour)},
+		{name: "never, where the installation keeps them", artifact: code.RunArtifact{Name: "image"}},
+		{name: "never while a delivery holds it", retention: 24 * time.Hour, artifact: code.RunArtifact{Name: "image", Held: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, store, r := artifactFixture(false, jobs.StateSucceeded)
+			f.service.WithRunArtifacts(store, 100, tt.retention, 0)
+			tt.artifact.CreatedAt = at
+			f.store.Artifacts = map[uuid.UUID][]code.RunArtifact{r.ID: {tt.artifact}}
+			f.store.Kept = map[uuid.UUID][]string{r.ID: {"image"}}
+			list, err := f.service.RunArtifacts(t.Context(), f.max, f.repo, r.Number)
+			if err != nil || len(list) != 1 {
+				t.Fatalf("RunArtifacts() = %+v, %v", list, err)
+			}
+			one, _, err := f.service.RunArtifact(t.Context(), f.max, f.repo, r.Number, "image")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, got := range []*time.Time{list[0].ExpiresAt, one.ExpiresAt} {
+				if (got == nil) != tt.want.IsZero() || got != nil && !got.Equal(tt.want) {
+					t.Errorf("ExpiresAt = %v, want %v", got, tt.want)
+				}
 			}
 		})
 	}

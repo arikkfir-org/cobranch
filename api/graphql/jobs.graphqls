@@ -100,6 +100,10 @@ type RunArtifact {
   "The archive's size."
   sizeBytes: Int64!
   createdAt: Time!
+  "When Cobranch deletes it; null while a delivery holds it, and in an installation that keeps it for ever."
+  expiresAt: Time
+  "Whether a delivery uses it, which keeps it past its retention."
+  held: Boolean!
 }
 
 "One of a run's containers' logs, with the values the run masks hidden."
@@ -273,6 +277,8 @@ type JobArtifact {
   sizeBytes: Int64
   "Whether it is kept when the run fails too."
   saveOnFailures: Boolean!
+  "How long it is kept, such as 72h0m0s; null for the installation's default."
+  retention: String
   "Whether the run fails when it can't be kept, its directory empty or its upload failed."
   required: Boolean!
 }

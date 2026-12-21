@@ -378,7 +378,7 @@ func (s *Server) settingsAt(ctx context.Context, dir string, env []string, commi
 	if err != nil {
 		return blob, code.Settings{}, err
 	}
-	settings, err := code.ParseSettings(content)
+	settings, err := code.ParseSettingsWithin(content, s.cfg.MaxArtifactRetention)
 	if err != nil {
 		return blob, code.Settings{}, fmt.Errorf("reading %s:%s: %w", commit, git.SettingsFile, err)
 	}
