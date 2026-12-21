@@ -110,7 +110,9 @@ Cobranch event · <kind> · <where> · <what> · by <actor> · <at>
   acme/website. Without a repository it is organization.slug alone.
 - <what> depends on the kind:
   - push: "branch " and each name in push.refs without refs/heads/, joined by ", "
-  - branch.merged, branch.status_changed, auto_merge.changed: "branch " and branch.name
+  - branch.merged, branch.status_changed: "branch " and branch.name
+  - auto_merge.changed: "branch " and branch.name, then " · " and action, such as queued for a branch that joined
+    the merge queue
   - review.submitted: "branch " and each name in review.branches, joined by ", "
   - message.posted: "branch " and branch.name, or "issue " and issue.number when the message is on an issue
   - issue.changed: "issue " and issue.number

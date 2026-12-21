@@ -45,7 +45,8 @@ const (
 	KindRunEnded Kind = "run.ended"
 	// KindDeliveryEnded is a delivery into an environment that ended; a resync is none.
 	KindDeliveryEnded Kind = "delivery.ended"
-	// KindAutoMergeChanged is a branch's auto-merge turned on, taken over by another, or off, with why.
+	// KindAutoMergeChanged is a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch
+	// joins or leaves the merge queue, or off, with why.
 	KindAutoMergeChanged Kind = "auto_merge.changed"
 )
 

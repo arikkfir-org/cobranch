@@ -7674,7 +7674,7 @@ const (
 	WebhookEventKindRunEnded WebhookEventKind = "RUN_ENDED"
 	// A delivery ended.
 	WebhookEventKindDeliveryEnded WebhookEventKind = "DELIVERY_ENDED"
-	// A branch's auto-merge turned on, taken over by another, or off, with why.
+	// A branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why.
 	WebhookEventKindAutoMergeChanged WebhookEventKind = "AUTO_MERGE_CHANGED"
 )
 

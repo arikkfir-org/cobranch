@@ -23,7 +23,7 @@ type Event struct {
 	Organization Organization `json:"organization"`
 	Repository   *Repository  `json:"repository,omitempty"`
 	// Action is what happened to an issue of an issue.changed event: created, changed, deleted, branch_linked or
-	// branch_unlinked; or to the auto-merge of an auto_merge.changed event: on, taken_over or off.
+	// branch_unlinked; or to the auto-merge of an auto_merge.changed event: on, taken_over, queued, unqueued or off.
 	Action    string         `json:"action,omitempty"`
 	Push      *Push          `json:"push,omitempty"`
 	Branch    *Branch        `json:"branch,omitempty"`
@@ -83,7 +83,8 @@ type Branch struct {
 }
 
 // AutoMerge is the auto-merge of the event's branch: its holder, whose merge it makes, its method, none for the base's,
-// and once it went off, why, at which head and with what message, as the branch's autoMergeEnded says.
+// once queued or unqueued, the head it is or was queued at, and once it went off, why, at which head and
+// with what message, as the branch's autoMergeEnded says.
 type AutoMerge struct {
 	Holder  Actor  `json:"holder"`
 	Method  string `json:"method,omitempty"`

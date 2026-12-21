@@ -129,8 +129,12 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   next read starts as soon as it answers, so an event reaches the session in about a second. An event makes the mod read
   only what it touched, each read with its last `etag`. Every 5 minutes it reads the session's branches in full, for
   anything an event missed. An idle hour costs under 300 small reads.
-- **It gives Claude a turn** for someone else's push, a failed run, a review, a message in the branch's chat, a merge,
-  and a delivery that failed or that succeeded in delivering a commit. A delivery is one of the session's when it
+- **It gives Claude a turn** for someone else's push, a failed run, a review, a message in the branch's chat, the
+  branch joining the [merge queue](merge-queue.md#apis) or leaving it short of a merge, a merge,
+  and a delivery that failed or that succeeded in delivering a commit. The branch leaves the queue short of a merge
+  when it no longer stands Ready with auto-merge still on, or when its auto-merge goes off because the queue ejected
+  it, its merge was refused or its holder may no longer merge; an auto-merge someone turned on, off or took over gives
+  no turn. A delivery is one of the session's when it
   delivered one of its branches, or `main` with the merge of one: its event names the branches whose merges it carries
   ([Events](mcp-server.md#events)), so the session that merged a branch is told when its change is live, and where,
   without polling. A delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn; a failed one does, named as

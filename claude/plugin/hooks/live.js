@@ -102,11 +102,33 @@ function deliveryTurn(event, branch) {
   return `${what} succeeded: ${live}. Say so, and check it works if you can.`
 }
 
+// queueTurn is what Claude is told of a change to the branch's auto-merge that moved it into the merge queue or out of
+// it short of a merge: queued, with place, its place there as the branch read after the event says, 0 for unknown; unqueued, with auto-merge still on; and off because the queue ejected
+// it, its merge was refused or its holder may no longer merge. Turned on or off by someone, taken over, or ended by a
+// merge or a push, which have turns of their own, give none.
+function queueTurn(event, place) {
+  const autoMerge = event.autoMerge || {}
+  switch (event.action) {
+    case 'queued':
+      return `It joined the merge queue at ${short(autoMerge.head)}${place ? ', in place ' + place : ''}. Say so. Don’t poll: you get a turn when it merges or leaves the queue.`
+    case 'unqueued':
+      return `It left the merge queue: it no longer stands Ready at ${short(autoMerge.head)}. Its auto-merge is still on, so it joins again once it is Ready. See what holds it back with get_branch.`
+    case 'off': {
+      if (!['ejected', 'refused', 'holder_cannot_merge'].includes(autoMerge.reason)) return ''
+      const why = autoMerge.message ? `: ${autoMerge.message}` : ''
+      return `It left the merge queue without merging, and its auto-merge is off (${autoMerge.reason.replaceAll('_', ' ')})${why}. Find the cause, fix it, push, and add the branch again.`
+    }
+    default:
+      return ''
+  }
+}
+
 // turnFor is what Claude is told of an event on one of the session's branches when it gets a turn for it, or '' when
-// the event gives no turn: a run that passed, a status or an auto-merge that changed, a delivery that changed nothing,
-// and Claude's own pushes and messages. own holds the commits the session's clone holds (ownSHAs) and the IDs of what Claude posted (ownIDs).
-// A message's text comes later, read with its thread: see messageLine and reviewComment.
-export function turnFor(event, branch, own) {
+// the event gives no turn: a run that passed, a status that changed, an auto-merge turned on or off, a delivery that
+// changed nothing, and Claude's own pushes and messages. own holds the commits the session's clone holds (ownSHAs) and the IDs of what Claude posted (ownIDs).
+// A message's text comes later, read with its thread: see messageLine and reviewComment. place is the branch's place in
+// the merge queue, 0 for none known.
+export function turnFor(event, branch, own, place = 0) {
   switch (event.kind) {
     case 'push': {
       const sha = pushedTo(event, branch)
@@ -136,6 +158,8 @@ export function turnFor(event, branch, own) {
       return `${who(event)} merged it at ${short(event.branch?.head)}. Say so. Don’t poll for its delivery: where the repository delivers main, you get a turn when the delivery that carries the merge ends.`
     case 'delivery.ended':
       return deliveryTurn(event, branch)
+    case 'auto_merge.changed':
+      return queueTurn(event, place)
     default:
       return ''
   }

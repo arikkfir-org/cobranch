@@ -55,7 +55,7 @@ var eventDescriptions = map[string]string{
 	"issue.changed":         "An issue created, changed, deleted, or linked to a branch or unlinked from one, by its action.",
 	"run.ended":             "A run of a job that ended, however it ended: its state, commit and ref.",
 	"delivery.ended":        "A delivery into an environment that ended, and its state.",
-	"auto_merge.changed":    "A branch's auto-merge turned on, taken over by another, or off, with why.",
+	"auto_merge.changed":    "A branch's auto-merge turned on, taken over by another, queued as the branch joins the merge queue, unqueued as it leaves with auto-merge still on, or off, with why.",
 }
 
 // branchlessEvents are the kinds of event that name no branch, which a poll can't narrow to one.

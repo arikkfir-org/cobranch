@@ -16849,7 +16849,8 @@ components:
         a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a
         private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from
         one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
-        none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, or off, with why.
+        none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the
+        branch joins or leaves the merge queue, or off, with why.
       enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended,
         auto_merge.changed]
     WebhookBodyFormat:
@@ -17346,8 +17347,9 @@ components:
           type: string
           description: >-
             What happened to the issue of an issue.changed event, or to the auto-merge of an auto_merge.changed event: on,
-            taken_over by another or off.
-          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, "off"]
+            taken_over by another, queued as its branch joins the merge queue, unqueued as the branch leaves the queue
+            with auto-merge still on, or off.
+          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off"]
         push:
           type: object
           required: [id, commitCount, refCount, refs]
@@ -17378,7 +17380,8 @@ components:
           type: object
           description: >-
             The auto-merge of an auto_merge.changed event's branch: its holder, whose merge it makes, its method, absent for
-            the base's, and once off, why, at which head and with what message, as the branch's autoMergeEnded says.
+            the base's, once queued or unqueued, the head, and once off, why, at which head and with what message, as the
+            branch's autoMergeEnded says.
           required: [holder]
           properties:
             holder:

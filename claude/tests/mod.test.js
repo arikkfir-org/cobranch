@@ -742,6 +742,35 @@ test("someone else's push, a review, a merge and a failed delivery each give Cla
   ]);
 });
 
+test("a branch that joins the merge queue or leaves it short of a merge gives Claude a turn, and an auto-merge someone turned on or off gives none", async () => {
+  // The place comes from the branch as the mod reads it after the event, not from the event.
+  const replies = answers();
+  replies.get_branch = { ...replies.get_branch, autoMerge: { queue: { position: 2 } } };
+  const { s, events } = await following({ replies });
+  const changed = (action, autoMerge) => event("auto_merge.changed", { action, branch: { name: "fix-footer" }, autoMerge });
+  events.queue.push(
+    changed("on", {}),
+    changed("queued", { head: SHA_THEIRS }),
+    changed("unqueued", { head: SHA_THEIRS }),
+    changed("taken_over", {}),
+    changed("off", { reason: "ejected", head: SHA_THEIRS, message: "job ci/test failed on the candidate" }),
+    changed("off", { reason: "holder_cannot_merge" }),
+    changed("off", { reason: "turned_off" }),
+    changed("off", { reason: "merged", head: SHA_THEIRS }),
+    changed("off", { reason: "pushed", head: SHA_THEIRS }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.deepEqual(lines, [
+    "1. acme/website · fix-footer: It joined the merge queue at 2222222, in place 2. Say so. Don’t poll: you get a turn when it merges or leaves the queue.",
+    "2. acme/website · fix-footer: It left the merge queue: it no longer stands Ready at 2222222. Its auto-merge is still on, so it joins again once it is Ready. See what holds it back with get_branch.",
+    "3. acme/website · fix-footer: It left the merge queue without merging, and its auto-merge is off (ejected): job ci/test failed on the candidate. Find the cause, fix it, push, and add the branch again.",
+    "4. acme/website · fix-footer: It left the merge queue without merging, and its auto-merge is off (holder cannot merge). Find the cause, fix it, push, and add the branch again.",
+  ]);
+});
+
 test("a delivery that ended gives Claude a turn when it put a session's branch live or failed, and none when it changed nothing", async () => {
   const { s, events } = await following();
   const merged = [{ name: "other" }, { name: "fix-footer" }];

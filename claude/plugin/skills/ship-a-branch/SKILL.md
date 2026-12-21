@@ -54,7 +54,7 @@ Merge only when the task or the person asks for it, and as the repository's rule
 Every merge into `main` goes through the repository's merge queue: `enable_auto_merge` with `ifNoneMatch` `*` adds the branch to it, Ready or not yet.
 
 - **What the queue does.** Once the branch is Ready, behind `main` or not, the queue takes it in turn, merges `main`'s tip and the branch into one commit, the candidate, and runs the branch's jobs and deliveries on it. `main` moves to the candidate once every one of them ended, none failed, and every annotation `main` requires passed. So a merge takes one more round of the branch's jobs.
-- **Follow it.** `get_branch` says the branch's place and its candidate under `autoMerge.queue`, and `get_merge_queue` shows the queue. The branch is merged when `get_branch` says so.
+- **Follow it.** `get_branch` says the branch's place and its candidate under `autoMerge.queue`, and `get_merge_queue` shows the queue. The branch is merged when `get_branch` says so. Where your session gets Cobranch's events, you get a turn when the branch joins the queue, when it leaves it short of a merge, and when it merges: don't poll.
 - **When it leaves the queue.** Any job or delivery that fails or is cancelled on the candidate, whether `main` requires it or not, a conflict with `main` or the queue's timeout turns auto-merge off: `get_branch`'s `autoMergeEnded` says why. Fix it, push, and add the branch again. A push by someone who may not merge it turns it off too.
 - **`merge_branch` doesn't merge.** It answers 409 `merge.queue_required`. Only someone holding `repo.bypass` merges past the queue, with `skipQueue`, and only when the person asks for that in so many words.
 
