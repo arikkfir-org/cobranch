@@ -5,6 +5,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -97,7 +98,7 @@ func parseTakenArtifact(node *yaml.Node) (jobs.TakenArtifact, error) {
 // parseKeptArtifact reads one artifact a job keeps.
 func parseKeptArtifact(node *yaml.Node) (jobs.Artifact, error) {
 	a := jobs.Artifact{Required: true}
-	if err := onlyKeys(node, "an artifact", "source", "name", "size", "saveOnFailures", "required"); err != nil {
+	if err := onlyKeys(node, "an artifact", "source", "name", "size", "saveOnFailures", "retention", "required"); err != nil {
 		return a, err
 	}
 	var err error
@@ -122,12 +123,33 @@ func parseKeptArtifact(node *yaml.Node) (jobs.Artifact, error) {
 	if err := artifactFlag(node, "saveOnFailures", &a.SaveOnFailures); err != nil {
 		return a, err
 	}
+	if n := valueOf(node, "retention"); n != nil {
+		d, err := time.ParseDuration(n.Value)
+		if n.Kind != yaml.ScalarNode || err != nil || d < jobs.MinArtifactRetention {
+			return a, &SettingsError{Line: n.Line, Message: "retention must be a duration such as 72h, at least 1h"}
+		}
+		a.Retention = jobs.Duration(d)
+	}
 	return a, artifactFlag(node, "required", &a.Required)
 }
 
 // within reports whether dir is parent or inside it.
 func within(dir, parent string) bool {
 	return dir == parent || strings.HasPrefix(dir, strings.TrimSuffix(parent, "/")+"/")
+}
+
+// retentionsWithin refuses an artifact kept longer than maxRetention, the installation's longest: none when 0. node is
+// the jobs, whose artifacts are all's, in the file's order.
+func retentionsWithin(node *yaml.Node, all []jobs.Job, maxRetention time.Duration) error {
+	for _, job := range all {
+		for i, a := range job.Artifacts {
+			if maxRetention > 0 && time.Duration(a.Retention) > maxRetention {
+				return &SettingsError{Line: valueOf(artifactItems(node, job.Name, "source")[i], "retention").Line,
+					Message: fmt.Sprintf("retention %s is longer than this installation keeps an artifact, %s", time.Duration(a.Retention), maxRetention)}
+			}
+		}
+	}
+	return nil
 }
 
 // uniqueArtifacts refuses two of the file's jobs keeping an artifact of one name: a taker names it alone. node is the

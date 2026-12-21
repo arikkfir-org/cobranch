@@ -211,7 +211,7 @@ var jobTools = []Tool{
 	{Name: "list_run_steps", Operation: "getRunSteps",
 		Description: "A run's steps, its pod's containers in the order they run, each with its state, exit code and what the cluster said of it; their names are the containers read_run_log reads."},
 	{Name: "list_run_artifacts", Operation: "listRunArtifacts",
-		Description: "The artifacts a run kept, by name, each a directory of its job's as one tar archive with its size; none until the run ends."},
+		Description: "The artifacts a run kept, by name, each a directory of its job's as one tar archive with its size and expiresAt, when Cobranch deletes it, absent while held, a delivery using it, says true; none until the run ends."},
 	{Name: "get_run_artifact", Operation: "getRunArtifact",
 		Description: "One of a run's artifacts by name, with downloadURL, a short-lived URL that answers its tar archive, where the installation's object store signs one; anywhere, the REST API answers the archive at the artifact's path followed by /content."},
 	{Name: "read_run_log", Operation: "getRunLog", Defaults: logLines,

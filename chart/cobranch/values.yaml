@@ -466,6 +466,9 @@ jobs:
     # carries files from a job to the next job or delivery of its commit; a job copies what must last to lasting
     # storage. Empty or 0s keeps them.
     retention: 24h
+    # The longest a job may keep an artifact, with retention under its artifacts in /cobranch.yaml: a file that asks for
+    # more is refused. Empty: retention itself, so a job may only shorten it. Never shorter than retention.
+    maxRetention: ""
   # Where runs reach this installation's REST API and Git server. Empty: their Services, in the cluster, over HTTP.
   urls:
     rest: ""

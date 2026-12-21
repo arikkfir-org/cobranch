@@ -885,6 +885,7 @@ type ComplexityRoot struct {
 	JobArtifact struct {
 		Name           func(childComplexity int) int
 		Required       func(childComplexity int) int
+		Retention      func(childComplexity int) int
 		SaveOnFailures func(childComplexity int) int
 		SizeBytes      func(childComplexity int) int
 		Source         func(childComplexity int) int
@@ -1748,6 +1749,8 @@ type ComplexityRoot struct {
 
 	RunArtifact struct {
 		CreatedAt func(childComplexity int) int
+		ExpiresAt func(childComplexity int) int
+		Held      func(childComplexity int) int
 		Name      func(childComplexity int) int
 		SizeBytes func(childComplexity int) int
 	}
@@ -5867,6 +5870,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.JobArtifact.Required(childComplexity), true
+	case "JobArtifact.retention":
+		if e.ComplexityRoot.JobArtifact.Retention == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobArtifact.Retention(childComplexity), true
 	case "JobArtifact.saveOnFailures":
 		if e.ComplexityRoot.JobArtifact.SaveOnFailures == nil {
 			break
@@ -10783,6 +10792,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RunArtifact.CreatedAt(childComplexity), true
+	case "RunArtifact.expiresAt":
+		if e.ComplexityRoot.RunArtifact.ExpiresAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunArtifact.ExpiresAt(childComplexity), true
+	case "RunArtifact.held":
+		if e.ComplexityRoot.RunArtifact.Held == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunArtifact.Held(childComplexity), true
 	case "RunArtifact.name":
 		if e.ComplexityRoot.RunArtifact.Name == nil {
 			break
@@ -15060,6 +15081,10 @@ type RunArtifact {
   "The archive's size."
   sizeBytes: Int64!
   createdAt: Time!
+  "When Cobranch deletes it; null while a delivery holds it, and in an installation that keeps it for ever."
+  expiresAt: Time
+  "Whether a delivery uses it, which keeps it past its retention."
+  held: Boolean!
 }
 
 "One of a run's containers' logs, with the values the run masks hidden."
@@ -15248,6 +15273,8 @@ type JobArtifact {
   sizeBytes: Int64
   "Whether it is kept when the run fails too."
   saveOnFailures: Boolean!
+  "How long it is kept, such as 72h0m0s; null for the installation's default."
+  retention: String
   "Whether the run fails when it can't be kept, its directory empty or its upload failed."
   required: Boolean!
 }
@@ -18575,6 +18602,8 @@ func (ec *executionContext) childFields_JobArtifact(ctx context.Context, field g
 		return ec.fieldContext_JobArtifact_sizeBytes(ctx, field)
 	case "saveOnFailures":
 		return ec.fieldContext_JobArtifact_saveOnFailures(ctx, field)
+	case "retention":
+		return ec.fieldContext_JobArtifact_retention(ctx, field)
 	case "required":
 		return ec.fieldContext_JobArtifact_required(ctx, field)
 	}
@@ -20017,6 +20046,10 @@ func (ec *executionContext) childFields_RunArtifact(ctx context.Context, field g
 		return ec.fieldContext_RunArtifact_sizeBytes(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_RunArtifact_createdAt(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_RunArtifact_expiresAt(ctx, field)
+	case "held":
+		return ec.fieldContext_RunArtifact_held(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RunArtifact", field.Name)
 }
@@ -40413,6 +40446,29 @@ func (ec *executionContext) fieldContext_JobArtifact_saveOnFailures(_ context.Co
 	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _JobArtifact_retention(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobArtifact_retention(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Retention, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_JobArtifact_retention(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "String")
+}
+
 func (ec *executionContext) _JobArtifact_required(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -60161,6 +60217,52 @@ func (ec *executionContext) fieldContext_RunArtifact_createdAt(_ context.Context
 	return graphql.NewScalarFieldContext("RunArtifact", field, false, false, "Time")
 }
 
+func (ec *executionContext) _RunArtifact_expiresAt(ctx context.Context, field graphql.CollectedField, obj *RunArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunArtifact_expiresAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpiresAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunArtifact_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunArtifact", field, false, false, "Time")
+}
+
+func (ec *executionContext) _RunArtifact_held(ctx context.Context, field graphql.CollectedField, obj *RunArtifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunArtifact_held(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Held, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunArtifact_held(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunArtifact", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _RunLog_container(ctx context.Context, field graphql.CollectedField, obj *RunLog) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -74264,6 +74366,11 @@ func (ec *executionContext) _JobArtifact(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "retention":
+			out.Values[i] = ec._JobArtifact_retention(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "required":
 			out.Values[i] = ec._JobArtifact_required(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -79850,6 +79957,16 @@ func (ec *executionContext) _RunArtifact(ctx context.Context, sel ast.SelectionS
 			}
 		case "createdAt":
 			out.Values[i] = ec._RunArtifact_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "expiresAt":
+			out.Values[i] = ec._RunArtifact_expiresAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "held":
+			out.Values[i] = ec._RunArtifact_held(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

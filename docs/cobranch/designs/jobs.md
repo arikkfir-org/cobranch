@@ -104,7 +104,7 @@ The Git server parses and records each tip’s file in the push’s transaction;
 - **`permissions`,** optional: what the run's token may do, within the ceiling; `[repo.read, annotations.write]` by
   default ([Who a run is](#who-a-run-is)).
 - **`artifacts`,** optional, on a pod or a script: the directories its run keeps as
-  [run artifacts](run-artifacts.md#in-cobranchyaml), each a `source` with an optional `name`, `size`, `saveOnFailures`
+  [run artifacts](run-artifacts.md#in-cobranchyaml), each a `source` with an optional `name`, `size`, `saveOnFailures`, `retention`
   and `required`, and the artifacts of the file's other jobs it takes, each an `artifactName` and a `target` with an
   optional `required`. A run that takes one [waits for the run that keeps it](run-artifacts.md#taking-the-run-waits).
 - **`cloud`,** optional, on a pod or a script: the clouds its run's containers find themselves
@@ -453,7 +453,7 @@ pods and scripts don’t run.
 | `jobs.urls.rest`, `git` | The Services in the cluster | Where runs reach the REST API and the Git server |
 | `jobs.timeout.default`, `max` | 1h, 24h | Runs' timeouts |
 | `jobs.logs.maxBytes`, `retention` | 10 MiB, `720h` (30 days) | The most of each container's log kept or read live; how long maintenance keeps them |
-| `jobs.artifacts.defaultSize`, `maxSize`, `storageClass`, `retention` | 1 GiB, 10 GiB, the cluster's default, `24h` | A [run artifact](run-artifacts.md)'s volume: its size when the job names none, the largest, and its StorageClass; how long maintenance keeps artifacts |
+| `jobs.artifacts.defaultSize`, `maxSize`, `storageClass`, `retention`, `maxRetention` | 1 GiB, 10 GiB, the cluster's default, `24h`, `retention` | A [run artifact](run-artifacts.md)'s volume: its size when the job names none, the largest, and its StorageClass; how long maintenance keeps an artifact whose job names no retention, and the longest a job may name |
 | `jobs.webhooks.allowedCIDRs` | None | Private ranges a webhook may reach |
 | `jobs.admissionPoliciesEnabled` | `true` | Whether the chart ships its admission policy |
 

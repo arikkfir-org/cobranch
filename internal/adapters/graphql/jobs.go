@@ -117,6 +117,9 @@ func job(j jobs.Job) (*Job, error) {
 		if a.Size != 0 {
 			artifact.SizeBytes = &a.Size
 		}
+		if a.Retention != 0 {
+			artifact.Retention = new(time.Duration(a.Retention).String())
+		}
 		out.Artifacts = append(out.Artifacts, artifact)
 	}
 	for _, t := range j.Takes {

@@ -3,6 +3,7 @@
 package config
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -154,6 +155,34 @@ type RunLogs struct {
 	JobsLogsMaxBytes    Size   `envconfig:"JOBS_LOGS_MAX_BYTES" default:"10Mi"`
 	// JobsArtifactsMaxSize is the largest artifact a run may keep.
 	JobsArtifactsMaxSize Size `envconfig:"JOBS_ARTIFACTS_MAX_SIZE" default:"10Gi"`
+	ArtifactsRetention
+}
+
+// ArtifactsRetention is how long the store keeps runs' artifacts: maintenance deletes them after, the servers show
+// when, and the Git server refuses a file that asks for longer.
+type ArtifactsRetention struct {
+	// JobsArtifactsRetention keeps an artifact whose job names no retention; 0, unset, keeps it.
+	JobsArtifactsRetention time.Duration `envconfig:"JOBS_ARTIFACTS_RETENTION"`
+	// JobsArtifactsMaxRetention is the longest a job may name; 0, unset, is JobsArtifactsRetention.
+	JobsArtifactsMaxRetention time.Duration `envconfig:"JOBS_ARTIFACTS_MAX_RETENTION"`
+}
+
+// MaxArtifactRetention is the longest a job may keep an artifact: 0 when nothing bounds it.
+func (a ArtifactsRetention) MaxArtifactRetention() time.Duration {
+	return cmp.Or(a.JobsArtifactsMaxRetention, a.JobsArtifactsRetention)
+}
+
+func (a ArtifactsRetention) check() error {
+	switch {
+	case a.JobsArtifactsRetention < 0:
+		return fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_RETENTION is %s: a retention is 0, to keep the artifacts, or more", a.JobsArtifactsRetention)
+	case a.JobsArtifactsMaxRetention < 0:
+		return fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION is %s: a retention is 0, for COBRANCH_JOBS_ARTIFACTS_RETENTION, or more", a.JobsArtifactsMaxRetention)
+	case a.JobsArtifactsMaxRetention > 0 && (a.JobsArtifactsRetention == 0 || a.JobsArtifactsRetention > a.JobsArtifactsMaxRetention):
+		return fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_RETENTION is %s and COBRANCH_JOBS_ARTIFACTS_MAX_RETENTION %s: the default can't be longer than the longest, and 0 keeps the artifacts",
+			a.JobsArtifactsRetention, a.JobsArtifactsMaxRetention)
+	}
+	return nil
 }
 
 // Limits are the limits the chart's values set: nil where they set none, which leaves it to the Back-office, else to
@@ -202,7 +231,7 @@ func LoadServer() (Server, error) {
 	if err := checkSSHURL(c.GitSSHURL); err != nil {
 		return Server{}, err
 	}
-	if err := c.Visitors.check(); err != nil {
+	if err := errors.Join(c.Visitors.check(), c.ArtifactsRetention.check()); err != nil {
 		return Server{}, err
 	}
 	return c, nil
@@ -350,8 +379,9 @@ type Maintenance struct {
 	CompactMinPacks int `envconfig:"GIT_COMPACT_MIN_PACKS"`
 	// LogsRetention is how long the store keeps runs' logs after the controller archived them; 0, unset, keeps them.
 	LogsRetention time.Duration `envconfig:"JOBS_LOGS_RETENTION"`
-	// ArtifactsRetention is how long the store keeps runs' artifacts; 0, unset, keeps them.
-	ArtifactsRetention time.Duration `envconfig:"JOBS_ARTIFACTS_RETENTION"`
+	// JobsPodsEnabled is whether runs execute pods, whose artifacts maintenance then deletes once they expire.
+	JobsPodsEnabled bool `envconfig:"JOBS_PODS_ENABLED"`
+	ArtifactsRetention
 	// ModelCatalogURL is where each run syncs the model catalog from: LiteLLM's file, by default on GitHub; empty, it
 	// syncs none.
 	ModelCatalogURL URL `envconfig:"MODEL_CATALOG_URL"`
@@ -369,8 +399,8 @@ func LoadMaintenance() (Maintenance, error) {
 	if c.LogsRetention < 0 {
 		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_LOGS_RETENTION is %s: a retention is 0, to keep the logs, or more", c.LogsRetention)
 	}
-	if c.ArtifactsRetention < 0 {
-		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_ARTIFACTS_RETENTION is %s: a retention is 0, to keep the artifacts, or more", c.ArtifactsRetention)
+	if err := c.check(); err != nil {
+		return Maintenance{}, err
 	}
 	return c, nil
 }
@@ -453,6 +483,7 @@ type GitServer struct {
 	SecretsKey string `envconfig:"SECRETS_KEY"`
 	// Limits are the API servers', of which the Git server holds pushes to the Git data's.
 	Limits
+	ArtifactsRetention
 }
 
 // LoadGitServer reads git-server's configuration from the environment.
@@ -464,7 +495,7 @@ func LoadGitServer() (GitServer, error) {
 	if c.SSHAddr != "" && c.SSHHostKey == "" {
 		return GitServer{}, errors.New("COBRANCH_GIT_SSH_ADDR needs COBRANCH_GIT_SSH_HOST_KEY, the private key SSH clients know the server by")
 	}
-	if err := c.check(); err != nil {
+	if err := errors.Join(c.Limits.check(), c.ArtifactsRetention.check()); err != nil {
 		return GitServer{}, err
 	}
 	return c, nil

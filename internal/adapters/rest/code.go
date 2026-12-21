@@ -81,7 +81,7 @@ type Code interface {
 	RunLogs(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, lines code.LineRange) ([]code.RunLog, error)
 	RunSteps(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]jobs.Step, error)
 	RunArtifacts(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.RunArtifact, error)
-	RegisterRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, a code.RunArtifact) (string, error)
+	RegisterRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, name string, size int64) (string, error)
 	WriteRunArtifact(ctx context.Context, repoID uuid.UUID, number int64, name string, body io.Reader) error
 	RunArtifact(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, name string) (code.RunArtifact, string, error)
 	OpenRunArtifact(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, name string) (code.RunArtifact, io.ReadCloser, error)

@@ -18,8 +18,11 @@ import (
 // RegisterRunArtifact records an artifact its run is about to upload: code.ErrArtifactKept once it is kept
 // (code.Store).
 func (s *CodeStore) RegisterRunArtifact(ctx context.Context, runID uuid.UUID, a code.RunArtifact) error {
-	n, err := s.db.Of(JobRuns, runID).RegisterRunArtifact(ctx, queries.RegisterRunArtifactParams{RunID: runID, Name: a.Name, SizeBytes: a.Size,
-		SaveOnFailures: a.SaveOnFailures})
+	params := queries.RegisterRunArtifactParams{RunID: runID, Name: a.Name, SizeBytes: a.Size, SaveOnFailures: a.SaveOnFailures}
+	if a.Retention > 0 {
+		params.RetentionSeconds = new(int32(a.Retention / time.Second))
+	}
+	n, err := s.db.Of(JobRuns, runID).RegisterRunArtifact(ctx, params)
 	if err != nil {
 		return fmt.Errorf("registering run %s's artifact %s: %w", runID, a.Name, err)
 	}
@@ -37,7 +40,10 @@ func (s *CodeStore) RunArtifacts(ctx context.Context, runID uuid.UUID, kept bool
 	}
 	out := make([]code.RunArtifact, len(rows))
 	for i, r := range rows {
-		out[i] = code.RunArtifact{Name: r.Name, Size: r.SizeBytes, SaveOnFailures: r.SaveOnFailures, CreatedAt: r.CreatedAt}
+		out[i] = code.RunArtifact{Name: r.Name, Size: r.SizeBytes, SaveOnFailures: r.SaveOnFailures, CreatedAt: r.CreatedAt, Held: r.Held}
+		if r.RetentionSeconds != nil {
+			out[i].Retention = time.Duration(*r.RetentionSeconds) * time.Second
+		}
 	}
 	return out, nil
 }
@@ -96,10 +102,15 @@ type ExpiredArtifact struct {
 	Name          string
 }
 
-// ExpiredArtifacts lists the artifacts kept since before before: maintenance deletes their archives, then forgets
-// them with SettleArtifact.
-func (s *RunStore) ExpiredArtifacts(ctx context.Context, before time.Time) ([]ExpiredArtifact, error) {
-	rows, err := s.db.Everywhere(maintenance).ExpiredRunArtifacts(ctx, before)
+// ExpiredArtifacts lists the artifacts kept past their retention at now, which is retention for one whose job named
+// none and never when that is 0, but those a delivery holds: maintenance deletes their archives, then forgets them
+// with SettleArtifact.
+func (s *RunStore) ExpiredArtifacts(ctx context.Context, now time.Time, retention time.Duration) ([]ExpiredArtifact, error) {
+	var retentionSeconds *int32
+	if retention > 0 {
+		retentionSeconds = new(int32(retention / time.Second))
+	}
+	rows, err := s.db.Everywhere(maintenance).ExpiredRunArtifacts(ctx, retentionSeconds, now)
 	if err != nil {
 		return nil, fmt.Errorf("listing the expired artifacts: %w", err)
 	}

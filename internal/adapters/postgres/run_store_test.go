@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -401,7 +402,8 @@ func TestRunStoreKeeper(t *testing.T) {
 	check(t, shaA, run.JobName, "report", runner.Keeper{Number: run.Number, State: jobs.StateSucceeded})
 }
 
-// Only what was kept expires, and only an ended run's artifacts wait to be settled.
+// Only what was kept expires, by the retention its job named or else the installation's, and only an ended run's
+// artifacts wait to be settled.
 func TestRunStoreExpiresArtifacts(t *testing.T) {
 	t.Parallel()
 	f := newRunFixture(t)
@@ -409,18 +411,50 @@ func TestRunStoreExpiresArtifacts(t *testing.T) {
 	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
 		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
 	run := f.claim(t)
+	// late, which its running run has yet to settle, stays whatever the time.
 	err := errors.Join(f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 3}), f.r.SettleArtifact(ctx, run.ID, "image", true),
-		f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 1}))
+		f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "cache", Size: 3, Retention: 3 * time.Hour}), f.r.SettleArtifact(ctx, run.ID, "cache", true),
+		f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 1, Retention: time.Hour}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if expired, err := f.r.ExpiredArtifacts(ctx, time.Now().Add(-time.Hour)); err != nil || len(expired) != 0 {
-		t.Errorf("ExpiredArtifacts() within the retention = %+v, %v, want none", expired, err)
+	// Registered again as the job's containers end, hours after the check registered it: its retention counts from then.
+	exec(ctx, t, f.pool, "UPDATE run_artifacts SET created_at = now() - interval '5 hours' WHERE run_id = $1 AND name = 'late'", run.ID)
+	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "late", Size: 2, Retention: time.Hour}); err != nil {
+		t.Fatal(err)
 	}
-	// late, which its running run has yet to settle, stays.
-	expired, err := f.r.ExpiredArtifacts(ctx, time.Now().Add(time.Hour))
-	if err != nil || len(expired) != 1 || expired[0] != (ExpiredArtifact{RepoID: repo, RunID: run.ID, Name: "image"}) {
-		t.Errorf("ExpiredArtifacts() past the retention = %+v, %v, want image alone", expired, err)
+	if late, err := f.c.RunArtifacts(ctx, run.ID, false); err != nil || len(late) != 1 || time.Since(late[0].CreatedAt) > time.Hour {
+		t.Errorf("RunArtifacts() = %+v, %v, want late registered just now", late, err)
+	}
+	kept, err := f.c.RunArtifacts(ctx, run.ID, true)
+	if err != nil || len(kept) != 2 || kept[0].Retention != 3*time.Hour || kept[1].Retention != 0 || kept[0].Held || kept[1].Held {
+		t.Errorf("RunArtifacts() = %+v, %v, want cache kept 3h and image the installation's, neither held", kept, err)
+	}
+	tests := []struct {
+		name      string
+		after     time.Duration
+		retention time.Duration
+		want      []string
+	}{
+		{name: "within the installation's retention", retention: time.Hour},
+		{name: "past the installation's retention", after: 2 * time.Hour, retention: time.Hour, want: []string{"image"}},
+		{name: "past both", after: 4 * time.Hour, retention: time.Hour, want: []string{"cache", "image"}},
+		{name: "past its own, where the installation keeps the rest", after: 4 * time.Hour, want: []string{"cache"}},
+		{name: "within its own, where the installation keeps the rest", after: 2 * time.Hour},
+		{name: "past its own, shorter than the installation's", after: 4 * time.Hour, retention: 5 * time.Hour, want: []string{"cache"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			expired, err := f.r.ExpiredArtifacts(ctx, time.Now().Add(tt.after), tt.retention)
+			want := make([]ExpiredArtifact, len(tt.want))
+			for i, name := range tt.want {
+				want[i] = ExpiredArtifact{RepoID: repo, RunID: run.ID, Name: name}
+			}
+			slices.SortFunc(expired, func(a, b ExpiredArtifact) int { return cmp.Compare(a.Name, b.Name) })
+			if err != nil || !slices.Equal(expired, want) {
+				t.Errorf("ExpiredArtifacts() = %+v, %v, want %+v", expired, err, want)
+			}
+		})
 	}
 	if unsettled, err := f.r.UnsettledRuns(ctx); err != nil || len(unsettled) != 0 {
 		t.Errorf("UnsettledRuns() while the run runs = %+v, %v, want none", unsettled, err)

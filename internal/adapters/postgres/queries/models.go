@@ -606,15 +606,6 @@ type Role struct {
 	OrgID       *uuid.UUID
 }
 
-type RunArtifact struct {
-	RunID          uuid.UUID
-	Name           string
-	SizeBytes      int64
-	SaveOnFailures bool
-	Kept           bool
-	CreatedAt      time.Time
-}
-
 type Session struct {
 	ID            uuid.UUID
 	TokenHash     []byte

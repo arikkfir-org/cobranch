@@ -1401,6 +1401,8 @@ type JobArtifact struct {
 	SizeBytes *int64 `json:"sizeBytes,omitempty"`
 	// Whether it is kept when the run fails too.
 	SaveOnFailures bool `json:"saveOnFailures"`
+	// How long it is kept, such as 72h0m0s; null for the installation's default.
+	Retention *string `json:"retention,omitempty"`
 	// Whether the run fails when it can't be kept, its directory empty or its upload failed.
 	Required bool `json:"required"`
 }
@@ -2744,6 +2746,10 @@ type RunArtifact struct {
 	// The archive's size.
 	SizeBytes int64     `json:"sizeBytes"`
 	CreatedAt time.Time `json:"createdAt"`
+	// When Cobranch deletes it; null while a delivery holds it, and in an installation that keeps it for ever.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// Whether a delivery uses it, which keeps it past its retention.
+	Held bool `json:"held"`
 }
 
 // One of a run's containers' logs, with the values the run masks hidden.
