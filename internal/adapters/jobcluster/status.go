@@ -2,6 +2,7 @@ package jobcluster
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -140,11 +141,12 @@ func failureOf(pod *corev1.Pod) string {
 	return "its pod failed"
 }
 
-// artifactsFailure says that the container that keeps the run's artifacts failed, or "" when it didn't: its log says why.
+// artifactsFailure says that the container that keeps the run's artifacts failed, with the reason it left as its
+// termination message, or "" when it didn't fail.
 func artifactsFailure(pod *corev1.Pod) string {
 	for _, s := range pod.Status.InitContainerStatuses {
 		if t := s.State.Terminated; s.Name == runner.ArtifactsContainer && t != nil && t.ExitCode != 0 {
-			return fmt.Sprintf("keeping its artifacts failed: container %s exited %d", s.Name, t.ExitCode)
+			return "keeping its artifacts failed: " + cmp.Or(strings.TrimSpace(t.Message), fmt.Sprintf("container %s exited %d", s.Name, t.ExitCode))
 		}
 	}
 	return ""

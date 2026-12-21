@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -19,6 +20,9 @@ import (
 // artifactsCheckPatience is how long a run's pod waits for its token and its network before it gives up on keeping
 // artifacts.
 const artifactsCheckPatience = 30 * time.Second
+
+// terminationLog is where a container leaves the message Kubernetes reports with its exit: the run's reason reads it.
+const terminationLog = "/dev/termination-log"
 
 // artifactsCommands are the subcommands that Cobranch's containers of a run's pod run for its artifacts.
 var artifactsCommands = map[string]func(context.Context, io.Writer) error{
@@ -34,6 +38,7 @@ func runArtifacts(ctx context.Context, stdout io.Writer) error {
 	<-ctx.Done()
 	// The pod's deadline bounds the upload: ctx has ended already.
 	if err := keeper.Keep(context.WithoutCancel(ctx), artifacts); err != nil {
+		_ = os.WriteFile(terminationLog, []byte(err.Error()), 0o600) // the run's reason only; the log says it too
 		return fmt.Errorf("keeping the run's artifacts: %w", err)
 	}
 	return nil

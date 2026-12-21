@@ -3,6 +3,7 @@ package runartifacts
 import (
 	"archive/tar"
 	"bytes"
+	"cmp"
 	"context"
 	"io/fs"
 	"net/http"
@@ -67,6 +68,16 @@ func modes(t *testing.T, dir string) []string {
 	return out
 }
 
+// modeOf is a directory's own mode.
+func modeOf(t *testing.T, dir string) fs.FileMode {
+	t.Helper()
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
+}
+
 // emptyRoot is an empty directory, alone in its parent.
 func emptyRoot(t *testing.T) *os.Root {
 	t.Helper()
@@ -91,12 +102,23 @@ func TestUnpack(t *testing.T) {
 	link := func(name, target string) tar.Header {
 		return tar.Header{Typeflag: tar.TypeSymlink, Name: name, Linkname: target}
 	}
+	// mine is an entry this test's user may own; another's is one only root may give away.
+	mine := func(h tar.Header) tar.Header { h.Uid, h.Gid = os.Getuid(), os.Getgid(); return h }
 	tests := []struct {
 		name    string
 		archive []tar.Header
+		owned   bool
 		want    []string
-		wantErr string
+		// wantRoot is the mode the directory itself ends with, 0755 as made unless the archive's own applies.
+		wantRoot fs.FileMode
+		wantErr  string
 	}{
+		{name: "owners and exact modes, as root does",
+			archive: []tar.Header{mine(dir("./", 0o750)), mine(dir("lib/", 0o750)), mine(file("lib/a.so", 0o600)), mine(link("b", "lib/a.so"))},
+			owned:   true, want: []string{"b->lib/a.so", "lib -rwxr-x---", "lib/a.so -rw-------"}, wantRoot: 0o750},
+		{name: "another's entries, as anyone else: its own",
+			archive: []tar.Header{{Typeflag: tar.TypeDir, Name: "./", Mode: 0o700}, {Typeflag: tar.TypeReg, Name: "blob", Mode: 0o600}},
+			want:    []string{"blob -rw-------"}},
 		{name: "nested files with their modes",
 			archive: []tar.Header{dir("bin/", 0o775), file("bin/run", 0o700), dir("bin/lib/", 0o500), file("bin/lib/a.so", 0o644), file("readme", 0o400)},
 			want:    []string{"bin -rwxrwxr-x", "bin/lib -rwx------", "bin/lib/a.so -rw-r--r--", "bin/run -rwx------", "readme -r--------"}},
@@ -115,7 +137,7 @@ func TestUnpack(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := emptyRoot(t)
-			err := unpack(root, bytes.NewReader(archiveOf(t, tt.archive...)))
+			err := unpackAs(root, bytes.NewReader(archiveOf(t, tt.archive...)), tt.owned)
 			if tt.wantErr != "" && (err == nil || !strings.HasPrefix(err.Error(), tt.wantErr)) || tt.wantErr == "" && err != nil {
 				t.Fatalf("unpack() = %v, want %q", err, tt.wantErr)
 			}
@@ -125,7 +147,22 @@ func TestUnpack(t *testing.T) {
 			if got := modes(t, root.Name()); tt.wantErr == "" && !slices.Equal(got, tt.want) {
 				t.Errorf("it holds %q, want %q", got, tt.want)
 			}
+			if got, want := modeOf(t, root.Name()), cmp.Or(tt.wantRoot, 0o755); got != want {
+				t.Errorf("the directory is %v, want %v", got, want)
+			}
 		})
+	}
+}
+
+// Only root may give a file away, so an owner that can't be restored fails the entry rather than pass unnoticed.
+func TestUnpackFailsOnAnOwnerItCantRestore(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may give any entry away")
+	}
+	another := tar.Header{Typeflag: tar.TypeReg, Name: "a", Mode: 0o600, Uid: os.Getuid() + 1, Gid: os.Getgid()}
+	err := unpackAs(emptyRoot(t), bytes.NewReader(archiveOf(t, another)), true)
+	if want := "unpacking a: writing it: "; err == nil || !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("unpackAs() = %v, want %q", err, want)
 	}
 }
 
@@ -200,12 +237,21 @@ func TestUnpackWhatArchiveWrote(t *testing.T) {
 	if _, err := archive(&archived, kept); err != nil {
 		t.Fatal(err)
 	}
+	for tr := tar.NewReader(bytes.NewReader(archived.Bytes())); ; {
+		h, err := tr.Next()
+		if err != nil {
+			break
+		}
+		if h.Uid != os.Getuid() {
+			t.Errorf("%s is archived as user %d's, want its owner's, %d", h.Name, h.Uid, os.Getuid())
+		}
+	}
 	target := t.TempDir()
 	root, err := os.OpenRoot(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := unpack(root, &archived); err != nil {
+	if err := unpackAs(root, &archived, true); err != nil {
 		t.Fatalf("unpack() = %v", err)
 	}
 	if got, want := modes(t, target), modes(t, kept.Name()); !slices.Equal(got, want) {

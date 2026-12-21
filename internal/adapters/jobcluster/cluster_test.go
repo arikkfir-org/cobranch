@@ -8,6 +8,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -307,19 +308,23 @@ func TestStart(t *testing.T) {
 
 func TestStartKeepsArtifacts(t *testing.T) {
 	tests := []struct {
-		name      string
-		class     string
-		wantClass *string
+		name        string
+		class       string
+		podSecurity string
+		wantClass   *string
+		// wantAs is who the sidecar runs as, and the capabilities it adds.
+		wantAs string
 	}{
-		{name: "the cluster's storage class"},
-		{name: "the installation's storage class", class: "fast", wantClass: new("fast")},
+		{name: "the cluster's storage class, as root to read what any user wrote", podSecurity: "baseline", wantAs: "0 [DAC_OVERRIDE]"},
+		{name: "the installation's storage class", class: "fast", podSecurity: "privileged", wantClass: new("fast"), wantAs: "0 [DAC_OVERRIDE]"},
+		{name: "namespaces that refuse root", podSecurity: "restricted", wantAs: "pod's []"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := context.Background()
 			client := fake.NewClientset()
 			cfg := config()
-			cfg.ArtifactStorageClass = tt.class
+			cfg.ArtifactStorageClass, cfg.PodSecurity = tt.class, tt.podSecurity
 			l := launch(func(l *runner.Launch) {
 				l.Artifacts = []jobs.Artifact{{Name: "dist", Source: "/app/dist", Size: 2 << 30}, {Name: "report", Source: "/report", Size: 1 << 20}}
 				l.ContainerEnv = map[string]map[string]string{runner.ArtifactsContainer: {runner.ArtifactsVariable: "[]"}}
@@ -332,11 +337,38 @@ func TestStartKeepsArtifacts(t *testing.T) {
 				t.Fatal(err)
 			}
 			checkArtifactsPod(t, pod.Spec, tt.wantClass)
+			if got := runsAs(pod.Spec.InitContainers[2]); got != tt.wantAs {
+				t.Errorf("the sidecar runs as %s, want %s", got, tt.wantAs)
+			}
+			if got := runsAs(pod.Spec.InitContainers[1]); got != "pod's []" {
+				t.Errorf("the check runs as %s, want the pod's user", got)
+			}
 		})
 	}
 }
 
+// runsAs says who a container runs as, the pod's user unless it names one, and the capabilities it adds; it always
+// drops the rest and never escalates.
+func runsAs(c corev1.Container) string {
+	sc := c.SecurityContext
+	if !slices.Equal(sc.Capabilities.Drop, []corev1.Capability{"ALL"}) || *sc.AllowPrivilegeEscalation {
+		return fmt.Sprintf("unconfined: %+v", sc)
+	}
+	user := "pod's"
+	if sc.RunAsUser != nil && sc.RunAsNonRoot != nil && !*sc.RunAsNonRoot {
+		user = strconv.FormatInt(*sc.RunAsUser, 10)
+	}
+	return fmt.Sprintf("%s %v", user, sc.Capabilities.Add)
+}
+
 func TestStartTakesArtifacts(t *testing.T) {
+	for podSecurity, wantAs := range map[string]string{"baseline": "0 [CHOWN DAC_OVERRIDE FOWNER]", "restricted": "pod's []"} {
+		t.Run(podSecurity, func(t *testing.T) { startTakesArtifacts(t, podSecurity, wantAs) })
+	}
+}
+
+// startTakesArtifacts checks the pod of a run that takes artifacts, where the namespaces enforce podSecurity.
+func startTakesArtifacts(t *testing.T, podSecurity, wantAs string) {
 	ctx := context.Background()
 	client := fake.NewClientset()
 	l := launch(func(l *runner.Launch) {
@@ -344,7 +376,9 @@ func TestStartTakesArtifacts(t *testing.T) {
 		l.Takes = []jobs.TakenArtifact{{Name: "image", Job: "build", Target: "/in/image", Required: true, RunNumber: 4, Size: 100 << 20}, {Name: "docs", Job: "build", Target: "/in/docs"}}
 		l.ContainerEnv = map[string]map[string]string{runner.ArtifactsRestoreContainer: {runner.TakesVariable: "[]"}}
 	})
-	if err := New(client, config()).Start(ctx, l); err != nil {
+	cfg := config()
+	cfg.PodSecurity = podSecurity
+	if err := New(client, cfg).Start(ctx, l); err != nil {
 		t.Fatalf("Start() = %v", err)
 	}
 	pod, err := client.CoreV1().Pods(ns).Get(ctx, "run-"+run.String(), metav1.GetOptions{})
@@ -352,6 +386,9 @@ func TestStartTakesArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := pod.Spec
+	if got := runsAs(s.InitContainers[2]); got != wantAs {
+		t.Errorf("the restore runs as %s, want %s", got, wantAs)
+	}
 	var names []string
 	for _, c := range s.InitContainers {
 		names = append(names, c.Name)
@@ -525,6 +562,10 @@ func TestPods(t *testing.T) {
 		{name: "succeeded, its artifacts not kept", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
 			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsContainer, 1, "Error")}},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "keeping its artifacts failed: container cobranch-artifacts exited 1"}},
+		{name: "succeeded, its artifacts not kept, for the reason the sidecar left", status: corev1.PodStatus{Phase: corev1.PodSucceeded,
+			InitContainerStatuses: []corev1.ContainerStatus{{Name: runner.ArtifactsContainer, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
+				ExitCode: 1, Reason: "Error", Message: "artifact image wasn't kept: its directory is empty\n"}}}}},
+			want: runner.Pod{Outcome: runner.Failed, Reason: "keeping its artifacts failed: artifact image wasn't kept: its directory is empty"}},
 		{name: "artifacts it can't keep", status: corev1.PodStatus{Phase: corev1.PodFailed,
 			InitContainerStatuses: []corev1.ContainerStatus{exited(runner.ArtifactsCheckContainer, 1, "Error")}},
 			want: runner.Pod{Outcome: runner.Failed, Reason: "container cobranch-artifacts-check exited 1"}},

@@ -37,15 +37,18 @@ type Keeper struct {
 }
 
 // Keep archives and uploads each artifact, and says what became of each. It fails, once it tried them all, when a
-// required one wasn't kept: its directory empty or its upload failed.
+// required one wasn't kept, naming each and why: its directory empty, unreadable, or its upload failed.
 func (k Keeper) Keep(ctx context.Context, artifacts []jobs.Artifact) error {
 	var missing []string
 	for _, a := range artifacts {
 		size, err := k.keep(ctx, a)
+		if errors.Is(err, fs.ErrPermission) && os.Geteuid() != 0 {
+			err = fmt.Errorf("%w: Cobranch reads artifacts as root, which Pod Security level restricted forbids in this namespace", err)
+		}
 		switch {
 		case err != nil && a.Required:
-			k.say("artifact %s wasn't kept: %v", a.Name, err)
-			missing = append(missing, a.Name)
+			missing = append(missing, fmt.Sprintf("artifact %s wasn't kept: %v", a.Name, err))
+			k.say("%s", missing[len(missing)-1])
 		case err != nil:
 			k.say("skipped artifact %s: %v", a.Name, err)
 		default:
@@ -53,7 +56,7 @@ func (k Keeper) Keep(ctx context.Context, artifacts []jobs.Artifact) error {
 		}
 	}
 	if len(missing) > 0 {
-		return fmt.Errorf("required artifacts weren't kept: %s", strings.Join(missing, ", "))
+		return errors.New(strings.Join(missing, "; "))
 	}
 	return nil
 }
@@ -214,8 +217,9 @@ func (c *counter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// archive writes root's files, directories and links as a tar to w, and answers how many there are. It follows no
-// link, and leaves out lost+found, which is the volume's file system's own.
+// archive writes root, for its owner and mode, and its files, directories and links as a tar to w, each with its
+// owner, and answers how many it holds. It follows no link, and leaves out lost+found, which is the volume's file
+// system's own.
 func archive(w io.Writer, root *os.Root) (int, error) {
 	tw := tar.NewWriter(w)
 	entries := 0
@@ -223,12 +227,11 @@ func archive(w io.Writer, root *os.Root) (int, error) {
 		switch {
 		case err != nil:
 			return fmt.Errorf("reading %s: %w", name, err)
-		case name == ".":
-			return nil
 		case name == "lost+found":
 			return fs.SkipDir
+		case name != ".":
+			entries++
 		}
-		entries++
 		return add(tw, root, name, d)
 	})
 	if err != nil {

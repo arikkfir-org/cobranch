@@ -95,6 +95,7 @@ flowchart LR
 - **It fails without starting** when that run failed, was cancelled, kept nothing of that name, or never was, because the keeping job's trigger didn't match. The reason names the job and the artifact. Rerun the keeper, then the taker.
 - **`target` is a volume of its own,** just larger than the archive. The job may write there until it fills; nothing is uploaded from it.
 - **A job may keep and take.** It may not take its own artifact, and jobs may not take from each other in a circle.
+- **Files arrive as they were kept,** each with its owner and mode, whichever user the keeping job ran as. Where the job namespaces enforce Pod Security level `restricted`, they belong to the pod's user instead, and a job can only keep files that user can read.
 - **It needs `repo.read`,** which a job has unless its `permissions` leave it out.
 - **A day.** A taker rerun after the artifact expired finds none: rerun the keeper first.
 

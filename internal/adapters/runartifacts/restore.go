@@ -98,9 +98,15 @@ func (r Restorer) open(ctx context.Context, t jobs.TakenArtifact) (io.ReadCloser
 	}
 }
 
-// unpack writes a tar's files, directories and links into root. root keeps every entry inside it: a name that leaves
-// it, or one that passes through a link that does, is refused.
+// unpack writes a tar's files, directories and links into root, and its "./" entry's mode onto root itself. As root
+// it gives each the owner its keeper wrote, as tar does; as anyone else, its own. root keeps every entry inside it: a
+// name that leaves it, or one that passes through a link that does, is refused.
 func unpack(root *os.Root, archive io.Reader) error {
+	return unpackAs(root, archive, os.Geteuid() == 0)
+}
+
+// unpackAs is unpack, giving each entry its owner when owned.
+func unpackAs(root *os.Root, archive io.Reader, owned bool) error {
 	for tr := tar.NewReader(archive); ; {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -109,26 +115,35 @@ func unpack(root *os.Root, archive io.Reader) error {
 		if err != nil {
 			return fmt.Errorf("reading the archive: %w", err)
 		}
-		if err := extract(root, h, tr); err != nil {
+		if err := extract(root, h, tr, owned); err != nil {
 			return fmt.Errorf("unpacking %s: %w", h.Name, err)
 		}
 	}
 }
 
-// extract writes one entry of an archive into root, with its mode.
-func extract(root *os.Root, h *tar.Header, content io.Reader) error {
+// extract writes one entry of an archive into root, with its mode, and its owner when owned.
+func extract(root *os.Root, h *tar.Header, content io.Reader, owned bool) error {
+	if h.Name == "./" && !owned {
+		return nil // the directory is whoever mounted it's, not this process's to change
+	}
 	mode := fs.FileMode(h.Mode).Perm() //nolint:gosec // a tar's mode is 12 bits
 	var err error
 	switch h.Typeflag {
 	case tar.TypeDir:
-		// Its owner writes into it, whatever its mode: the files that follow go there.
-		err = errors.Join(root.MkdirAll(h.Name, mode|0o700), root.Chmod(h.Name, mode|0o700))
+		if !owned {
+			// Its owner writes into it, whatever its mode: the files that follow go there. Root needs no such help.
+			mode |= 0o700
+		}
+		err = errors.Join(root.MkdirAll(h.Name, mode), root.Chmod(h.Name, mode))
 	case tar.TypeSymlink:
 		err = root.Symlink(h.Linkname, h.Name)
 	case tar.TypeReg:
 		err = write(root, h.Name, mode, content)
 	default:
 		err = errors.New("it is no file, directory or link")
+	}
+	if err == nil && owned {
+		err = root.Lchown(h.Name, h.Uid, h.Gid)
 	}
 	if err != nil {
 		return fmt.Errorf("writing it: %w", err)
