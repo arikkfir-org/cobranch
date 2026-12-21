@@ -426,7 +426,7 @@ type AttentionBranch struct {
 type AutoMerge struct {
 	// Who turned it on, or took it over, whose merge it makes.
 	Holder *PrincipalRef `json:"holder"`
-	// How it merges; null for the base's way at that moment, a fast-forward where it requires linear history and a merge commit otherwise.
+	// How it merges; null for a merge commit, the only way the merge queue merges.
 	Method *MergeMethod `json:"method,omitempty"`
 	// When its holder turned it on, or took it over.
 	Since time.Time `json:"since"`
@@ -448,7 +448,7 @@ type AutoMergeEnded struct {
 	Message *string `json:"message,omitempty"`
 	// The merge queue's candidate of the branch that landed or was ejected; null when the queue built none, such as for a conflict.
 	Candidate *EndedCandidate `json:"candidate,omitempty"`
-	// The annotation main requires that failed on the candidate, for an ejection it caused; null otherwise.
+	// The annotation that failed on the candidate, for an ejection it caused; null otherwise.
 	Annotation *string `json:"annotation,omitempty"`
 }
 
@@ -1536,9 +1536,9 @@ type Member struct {
 type MergeInput struct {
 	// The head the requester saw; the merge is refused once the branch moved from it.
 	Head *string `json:"head,omitempty"`
-	// How the merge moves its base; left out, FAST_FORWARD where the base requires linear history, which allows only that, and MERGE otherwise.
+	// How the merge moves its base; left out, MERGE.
 	Method *MergeMethod `json:"method,omitempty"`
-	// Merges past main's merge queue, for a requester holding repo.bypass; while main requires the queue, a merge without it is refused (CONFLICT, merge.queue_required).
+	// Merges past main's merge queue, for a requester holding repo.bypass; a merge without it is refused (CONFLICT, merge.queue_required).
 	SkipQueue *bool `json:"skipQueue,omitempty"`
 }
 
@@ -1550,21 +1550,21 @@ type MergeQueue struct {
 	Candidate *QueueCandidate `json:"candidate,omitempty"`
 }
 
-// A merge queue that main requires.
+// Main's merge queue.
 type MergeQueueRequirement struct {
 	// How long a candidate may take before the queue ejects its branch.
 	TimeoutSeconds int `json:"timeoutSeconds"`
 }
 
-// What a merge into a branch needs, as main's /cobranch.yaml names it under branches.
+// What a merge into a branch needs, as main's /cobranch.yaml names it under branches. main always has its merge queue.
 type MergeRequirements struct {
 	// The annotations the incoming head must carry, Successful.
 	Annotations []string `json:"annotations"`
-	// Whether no merge commit may come in.
+	// Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
 	LinearHistory bool `json:"linearHistory"`
 	// The reviews a merge needs of the incoming head; null when it requires none.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
-	// Whether merges into main go through its merge queue, which main alone may require; null while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main.
+	// Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
 	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`
 }
 
@@ -2447,7 +2447,7 @@ type Repository struct {
 	Branches []*Branch `json:"branches"`
 	// One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read.
 	Branch *Branch `json:"branch,omitempty"`
-	// The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty while main requires no merge queue, and to a visitor, who reads no auto-merge.
+	// The repository's merge queue: the branches whose auto-merge waits to merge into main, in order, and the candidate under test, with the annotations on it; takes repo.read. It is empty to a visitor, who reads no auto-merge.
 	MergeQueue *MergeQueue `json:"mergeQueue"`
 	// A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100.
 	ArchivedBranches *ArchivedBranchPage `json:"archivedBranches"`
@@ -3989,7 +3989,7 @@ const (
 	AutoMergeEndedReasonRefused AutoMergeEndedReason = "REFUSED"
 	// The branch was archived.
 	AutoMergeEndedReasonArchived AutoMergeEndedReason = "ARCHIVED"
-	// The merge queue took the branch out: an annotation main requires failed on its candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
+	// The merge queue took the branch out: an annotation failed on its candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
 	AutoMergeEndedReasonEjected AutoMergeEndedReason = "EJECTED"
 )
 
@@ -4053,7 +4053,7 @@ type BranchCheckKind string
 const (
 	// An annotation its head must carry, Successful.
 	BranchCheckKindAnnotation BranchCheckKind = "ANNOTATION"
-	// No merge among its commits to merge.
+	// No merge among its commits to merge; a branch shows it only until its status is worked out again.
 	BranchCheckKindLinearHistory BranchCheckKind = "LINEAR_HISTORY"
 	// Approvals of its head: people's, agents' and API keys', besides its author's and its pusher's.
 	BranchCheckKindApprovals BranchCheckKind = "APPROVALS"
@@ -4063,7 +4063,7 @@ const (
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
 	// The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again.
 	BranchCheckKindAi BranchCheckKind = "AI"
-	// Its base's tip in it.
+	// Its base's tip in it; a branch shows it only until its status is worked out again.
 	BranchCheckKindUpToDate BranchCheckKind = "UP_TO_DATE"
 )
 

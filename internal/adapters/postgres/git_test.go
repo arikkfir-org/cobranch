@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -49,6 +50,10 @@ func person(name, email string) git.Person {
 // pushOf is Olivia's push into repo of updates, bringing pack (when not "") and commits.
 func pushOf(repo uuid.UUID, pusher uuid.UUID, pack string, updates []git.RefUpdate, commits ...git.Commit) git.Push {
 	p := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo, PusherID: pusher, Transport: git.TransportHTTPS, Updates: updates, Commits: commits, ReceivedAt: now}
+	// Only the merge queue or repo.bypass moves main.
+	p.Bypass = slices.ContainsFunc(updates, func(u git.RefUpdate) bool {
+		return u.Name == "refs/heads/main" && u.Old != git.ZeroSHA && u.New != git.ZeroSHA
+	})
 	if pack != "" {
 		p.Pack = &git.Pack{Name: pack, UploadID: uuid.Must(uuid.NewV7()), Size: 100, Objects: int64(len(commits)) * 3}
 	}

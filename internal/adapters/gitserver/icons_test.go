@@ -31,7 +31,7 @@ func TestRepositoryIcons(t *testing.T) {
 	model := &pickingModel{answer: "rocket"}
 	icons := code.NewService(postgres.NewCodeStore(s.pool), nil, nil, nil).WithIcons(srv, staticKeys{secretID: "sk-test"}, model)
 	orgID := query[uuid.UUID](t, s.pool, "SELECT org_id FROM repositories WHERE id = $1", website)
-	dir := clone(t, s.websiteURL(smart.URL, olivia))
+	dir := clone(t, s.bypassURLOn(smart.URL))
 	steps := []struct {
 		name      string
 		files     map[string]string

@@ -48,15 +48,16 @@ func apiMergeCases() []apiMergeCase {
 		{name: "a merge commit past a branch behind main", mainFile: "main.txt", method: code.MethodMerge, bypass: true, wantParents: 2},
 		{name: "a branch behind main, which is Blocked, without repo.bypass", mainFile: "main.txt", method: code.MethodMerge,
 			wantErr: refused(code.MergeRefused)},
-		{name: "a merge commit of a branch main is in", method: code.MethodMerge, wantParents: 2},
-		{name: "a fast-forward", method: code.MethodFastForward},
+		{name: "a merge commit of a branch main is in", method: code.MethodMerge, bypass: true, wantParents: 2},
+		{name: "a fast-forward", method: code.MethodFastForward, bypass: true},
 		{name: "a fast-forward of a branch behind main", mainFile: "main.txt", method: code.MethodFastForward, wantErr: refused(code.MergeNotFastForward)},
 		{name: "a merge commit of changes Git can't merge", featureFile: "README.md", mainFile: "README.md", method: code.MethodMerge,
 			wantErr: refused(code.MergeConflict)},
 		{name: "a head the branch moved from", method: code.MethodMerge, head: func(string) string { return strings.Repeat("a", 40) },
 			wantErr: code.ErrBranchMoved},
 		{name: "a branch main requires to be Ready", settings: requireAnnotation, method: code.MethodMerge, wantErr: refused(code.MergeRefused)},
-		{name: "a Ready branch main has requirements of", settings: requireAnnotation, annotate: true, method: code.MethodFastForward},
+		{name: "a Ready branch without repo.bypass, which only the merge queue merges", settings: requireAnnotation, annotate: true,
+			method: code.MethodFastForward, wantErr: refused(code.MergeRefused)},
 		{name: "repo.bypass past main's requirements", settings: requireAnnotation, method: code.MethodMerge, bypass: true, wantParents: 2},
 		{name: "a viewer without repo.merge", method: code.MethodMerge, perms: []string{"repo.read"}, wantErr: auth.ErrForbidden},
 		{name: "past main's requirements without repo.bypass", settings: requireAnnotation, method: code.MethodMerge, bypass: true,
@@ -161,7 +162,7 @@ func apiMergeRepo(t *testing.T, tt apiMergeCase) (*stack, *gitinternal.Client, s
 	if tt.mainFile != "" {
 		mustGit(t, dir, "checkout", "-q", "main")
 		commit(t, dir, tt.mainFile, "main's\n")
-		mustGit(t, dir, "push", "-q", s.url(s.base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git"), "main")
+		mustGit(t, dir, "push", "-q", s.bypassURL(), "main")
 	}
 	s.process()
 	before := query[string](t, s.pool, "SELECT sha FROM refs WHERE repo_id = $1 AND name = 'refs/heads/main'", website)

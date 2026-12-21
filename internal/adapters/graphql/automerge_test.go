@@ -33,7 +33,9 @@ func TestAutoMergeMutations(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "on for a Blocked branch", viewer: olivia, document: enable("feature", ""),
 			want: []string{`"enableAutoMerge":{"holder":{"displayName":"Olivia"},"method":null,"version":1}`}},
-		{name: "by a fast-forward", viewer: olivia, document: enable("feature", ", method: FAST_FORWARD"), want: []string{`"method":"FAST_FORWARD"`}},
+		{name: "by a merge commit", viewer: olivia, document: enable("feature", ", method: MERGE"), want: []string{`"method":"MERGE"`}},
+		{name: "by a fast-forward, which the merge queue doesn't make", viewer: olivia, document: enable("feature", ", method: FAST_FORWARD"),
+			wantCode: badUserInput, wantReason: "method.invalid"},
 		{name: "taken over at its version", viewer: withAutoMerge(olivia), document: enable("feature", ", expectedVersion: 7"), want: []string{`"version":8`}},
 		{name: "a new one while one is on", viewer: withAutoMerge(olivia), document: enable("feature", ""), wantCode: conflict, wantReason: "precondition.failed"},
 		{name: "at a version it isn't at", viewer: withAutoMerge(olivia), document: enable("feature", ", expectedVersion: 6"), wantCode: conflict,

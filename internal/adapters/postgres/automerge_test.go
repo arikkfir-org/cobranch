@@ -175,8 +175,8 @@ func (f *jobsFixture) checkTurnedOff(t *testing.T) {
 }
 
 // TestCodeStoreQueuesAutoMerges checks that a branch's merge is queued while it stands Ready with auto-merge on, at
-// the head it stands Ready at, and dropped once it doesn't; that a Git server claims it, once, and that a sweep queues
-// what was dropped again while the branch stands Ready.
+// the head it stands Ready at, and dropped once it doesn't; that a Git server claims it for the merge queue, once, in
+// a repository whose /cobranch.yaml sets no queue; and that a sweep queues again what stands Ready with none queued.
 func TestCodeStoreQueuesAutoMerges(t *testing.T) {
 	t.Parallel()
 	f := newAutoMergeFixture(t)
@@ -189,16 +189,16 @@ func TestCodeStoreQueuesAutoMerges(t *testing.T) {
 	if got := f.queuedHead(t, "feature"); got != "b" {
 		t.Fatalf("queued at %q once Ready, want b", got)
 	}
-	m, claimed, err := f.c.ClaimAutoMerge(ctx, time.Now().Add(time.Minute))
-	if err != nil || !claimed || m.Branch != "feature" || m.Head != shaB || m.Holder.ID != f.olivia || m.HolderEmail != "olivia@example.com" ||
-		m.OrgID != f.acme.ID || m.RepoID != f.website.ID {
-		t.Fatalf("ClaimAutoMerge() = %+v, %v, %v; want feature's at b, for Olivia", m, claimed, err)
+	front, claimed, err := f.c.ClaimQueueFront(ctx, time.Now().Add(time.Minute))
+	if m := front.Merge; err != nil || !claimed || m.Branch != "feature" || m.Head != shaB || m.Holder.ID != f.olivia ||
+		m.HolderEmail != "olivia@example.com" || m.OrgID != f.acme.ID || m.RepoID != f.website.ID || front.Number != 1 || front.Timeout != git.DefaultQueueTimeout {
+		t.Fatalf("ClaimQueueFront() = %+v, %v, %v; want feature's at b, for Olivia, as candidate #1 with the default timeout", front, claimed, err)
 	}
-	if again, claimed, err := f.c.ClaimAutoMerge(ctx, time.Now().Add(time.Minute)); err != nil || claimed {
-		t.Errorf("ClaimAutoMerge() while it is claimed = %+v, %v, %v; want none", again, claimed, err)
+	if again, claimed, err := f.c.ClaimQueueFront(ctx, time.Now().Add(time.Minute)); err != nil || claimed {
+		t.Errorf("ClaimQueueFront() while it is claimed = %+v, %v, %v; want none", again, claimed, err)
 	}
-	if err := f.c.DropAutoMerge(ctx, m); err != nil || f.queuedHead(t, "feature") != "" {
-		t.Errorf("DropAutoMerge() = %v, queued at %q; want waiting", err, f.queuedHead(t, "feature"))
+	if _, err := f.pool.Exec(ctx, "UPDATE auto_merges SET queued_head = NULL, claimed_until = NULL"); err != nil {
+		t.Fatal(err)
 	}
 	for _, want := range []int{1, 0} {
 		if n, err := f.c.RequeueAutoMerges(ctx); err != nil || n != want {
@@ -228,10 +228,11 @@ func TestCodeStoreEndsAutoMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.pass(t)
-	m, claimed, err := f.c.ClaimAutoMerge(ctx, time.Now().Add(time.Minute))
+	front, claimed, err := f.c.ClaimQueueFront(ctx, time.Now().Add(time.Minute))
 	if err != nil || !claimed {
-		t.Fatalf("ClaimAutoMerge() = %v, %v", claimed, err)
+		t.Fatalf("ClaimQueueFront() = %v, %v", claimed, err)
 	}
+	m := front.Merge
 	stale := m
 	stale.Version++
 	if err := f.c.EndAutoMerge(ctx, stale, code.AutoMergeRefused, "no"); err != nil || f.queuedHead(t, "feature") != "b" {
@@ -501,8 +502,8 @@ func TestClaimSkipsDeletingAutoMerges(t *testing.T) {
 			f.pass(t)
 			id := map[string]uuid.UUID{"organizations": f.acme.ID, "repositories": f.website.ID}[table]
 			exec(context.Background(), t, f.pool, "UPDATE "+table+" SET deleting_at = now() WHERE id = $1", id)
-			if m, claimed, err := f.c.ClaimAutoMerge(context.Background(), time.Now().Add(time.Minute)); err != nil || claimed {
-				t.Errorf("ClaimAutoMerge() while deleting = %+v, %v, %v; want none", m, claimed, err)
+			if m, claimed, err := f.c.ClaimQueueFront(context.Background(), time.Now().Add(time.Minute)); err != nil || claimed {
+				t.Errorf("ClaimQueueFront() while deleting = %+v, %v, %v; want none", m, claimed, err)
 			}
 		})
 	}

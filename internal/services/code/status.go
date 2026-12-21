@@ -42,7 +42,8 @@ const (
 	// CheckReviewer is a person or an agent whose own approval of the branch's head is required: its base names their
 	// username, or an organization's required reviewer of the agent takes the head.
 	CheckReviewer CheckKind = "reviewer"
-	// CheckUpToDate is the base's tip being in the branch.
+	// CheckUpToDate is the base's tip being in the branch, which a branch needed before every merge went through the
+	// merge queue: Cobranch works it out no more, and a branch shows it until its status is worked out again.
 	CheckUpToDate CheckKind = "up_to_date"
 )
 
@@ -145,7 +146,7 @@ type Standing struct {
 }
 
 // Evaluate is a branch's status, the first of the five that holds, and the checks behind it: each annotation its base
-// requires, linear history and reviews when required, and being up to date. A required annotation that runs, a
+// requires, and linear history and reviews when required. A required annotation that runs, a
 // required reviewer's open review task, or any open review task while approvals fall short keeps the branch
 // Processing.
 func Evaluate(s Standing) (BranchStatus, []Check) {
@@ -170,8 +171,7 @@ func Evaluate(s Standing) (BranchStatus, []Check) {
 
 // Checks lists how a branch meets its base's requirements: each required annotation on its head, Successful; no merge
 // among its commits to merge, when linear history is required, which a branch with none to merge meets; the approvals
-// required of its head, and each required reviewer's approval; and its base's tip in it, unless its base requires the
-// merge queue, which brings that tip in itself.
+// required of its head, and each required reviewer's approval.
 func Checks(s Standing) []Check {
 	checks := make([]Check, 0, len(s.Requirements.Annotations)+len(s.Required)+3)
 	for _, name := range s.Requirements.Annotations {
@@ -197,10 +197,7 @@ func Checks(s Standing) []Check {
 	for _, r := range s.Required {
 		checks = append(checks, reviewerCheck(latest, s.Authors, r))
 	}
-	if s.Requirements.MergeQueue != nil {
-		return checks // the merge queue brings the base's tip in itself
-	}
-	return append(checks, Check{Kind: CheckUpToDate, Count: s.Facts.Behind, Met: s.Facts.Behind == 0})
+	return checks // not its base's tip: the merge queue brings that in itself
 }
 
 // approvalsCheck is how a head's approvals meet required, counting each latest review that approves it by a person,

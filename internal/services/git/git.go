@@ -342,12 +342,13 @@ type Requirements struct {
 	Annotations   []string
 	LinearHistory bool
 	Reviews       *ReviewRequirements
-	// MergeQueue is the merge queue the default branch requires; nil while it requires none.
+	// MergeQueue is the default branch's merge queue, which every merge into it goes through; nil for another branch.
+	// The settings' parser leaves it nil unless the file sets its timeout.
 	MergeQueue *MergeQueue
 }
 
-// MergeQueue is the merge queue that the default branch requires: branches merge into it only through the queue, which
-// tests each with the branch's newest tip merged in, one at a time
+// MergeQueue is the default branch's merge queue: branches merge into it only through the queue, which tests each
+// with the branch's newest tip merged in, one at a time
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md). Timeout is how long a
 // candidate may take.
 type MergeQueue struct {

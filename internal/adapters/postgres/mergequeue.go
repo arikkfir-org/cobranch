@@ -16,30 +16,15 @@ import (
 	"cobranch.dev/internal/services/jobs"
 )
 
-// queueRefusal is what a push into the default branch gets while it requires the merge queue, unless the queue lands a
-// candidate or the pusher may bypass it.
+// queueRefusal is what a push that moves the default branch gets, unless the queue lands a candidate or the pusher
+// may bypass it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md, "Only the
+// queue moves main").
 const queueRefusal = git.DefaultBranch + " merges through its merge queue: add your branch to the queue instead"
-
-// queueViolations adds the merge queue to what the push's move of the default branch breaks, while reqs require it and
-// the push isn't the queue landing a candidate
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/merge-queue.md, "Only the queue moves
-// main"). An auto-merge's own merge, which the queue took the place of while the Git server built it, is refused with
-// code.ErrAutoMergeChanged instead: its auto-merge then waits for the queue.
-func queueViolations(push git.Push, timeoutSeconds *int32, broken []string) ([]string, error) {
-	if timeoutSeconds == nil || (push.Queue != nil && push.Queue.Step == git.QueueLand) {
-		return broken, nil
-	}
-	if push.Queue == nil && push.AutoMergeVersion != 0 && push.MergeHead != nil {
-		return nil, fmt.Errorf("merging %s for its auto-merge while %s requires the merge queue: %w", push.MergeHead.Branch, git.DefaultBranch,
-			code.ErrAutoMergeChanged)
-	}
-	return append([]string{queueRefusal}, broken...), nil
-}
 
 // recordQueue records what a push of the merge queue's does with its candidate, in the push's transaction, which holds
 // the repository locked: a build records the candidate, a landing ends it as landed, and an end ends it as dropped or
-// ejected, an ejection turning the branch's auto-merge off. A candidate that ended, or a queue that main no longer
-// requires, meanwhile refuses the push with code.ErrAutoMergeChanged: the Git server then looks again.
+// ejected, an ejection turning the branch's auto-merge off. A candidate that ended meanwhile refuses the push with
+// code.ErrAutoMergeChanged: the Git server then looks again.
 func recordQueue(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	if push.Queue == nil {
 		return nil
@@ -55,13 +40,10 @@ func recordQueue(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push 
 	return fmt.Errorf("recording the merge queue's step %q: no such step", push.Queue.Step)
 }
 
-// recordCandidate records the candidate the push builds, while main still requires the queue and tests no other, and
-// frees its branch's claim.
+// recordCandidate records the candidate the push builds, while the queue tests no other, and frees its branch's
+// claim.
 func recordCandidate(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	qp := push.Queue
-	if _, err := queueStillOn(ctx, q, push); err != nil {
-		return err
-	}
 	switch _, err := q.OpenQueueCandidate(ctx, push.RepoID); {
 	case err == nil:
 		return fmt.Errorf("building candidate #%d while another is under test: %w", qp.Number, code.ErrAutoMergeChanged)
@@ -89,62 +71,46 @@ func recordCandidate(ctx context.Context, q *queries.Queries, orgID uuid.UUID, p
 	return nil
 }
 
-// queueStillOn refuses, with code.ErrAutoMergeChanged, a push of the queue's while main no longer requires it. It
-// answers main's requirements otherwise.
-func queueStillOn(ctx context.Context, q *queries.Queries, push git.Push) (git.Requirements, error) {
+// candidateDone refuses, with code.ErrAutoMergeChanged, the landing of a candidate on which something still runs, an
+// annotation failed, or one that main requires isn't Successful. The queue saw none of them before it landed the candidate. A run may
+// have started or set one again since then, and the queue then looks at the candidate again.
+func candidateDone(ctx context.Context, q *queries.Queries, push git.Push) error {
+	qp := push.Queue
+	busy, err := q.CandidateBusy(ctx, push.RepoID, push.ID, qp.Commit)
+	if err != nil {
+		return fmt.Errorf("finding what still runs on candidate #%d: %w", qp.Number, err)
+	}
+	if busy {
+		return fmt.Errorf("landing candidate #%d while a run or a delivery of it hasn't ended: %w", qp.Number, code.ErrAutoMergeChanged)
+	}
 	reqs, err := requirementsOf(ctx, q, push.RepoID, git.DefaultBranch)
 	if err != nil {
-		return git.Requirements{}, err
+		return err
 	}
-	if reqs.MergeQueue == nil {
-		return git.Requirements{}, fmt.Errorf("%s of %s's candidate: %s no longer requires the merge queue: %w", push.Queue.Step, push.Queue.Branch,
-			git.DefaultBranch, code.ErrAutoMergeChanged)
-	}
-	return reqs, nil
-}
-
-// candidatePassed refuses, with code.ErrAutoMergeChanged, the landing of a candidate on which an annotation that main
-// requires isn't Successful any more. The queue saw them all Successful before it landed the candidate. A run may have
-// set one again since then, and the queue then looks at the candidate again.
-func candidatePassed(ctx context.Context, q *queries.Queries, push git.Push, required []string) error {
-	if len(required) == 0 {
-		return nil
-	}
-	rows, err := q.AnnotationsOf(ctx, push.RepoID, []string{push.Queue.Commit})
+	rows, err := q.AnnotationsOf(ctx, push.RepoID, []string{qp.Commit})
 	if err != nil {
-		return fmt.Errorf("reading the annotations of candidate #%d: %w", push.Queue.Number, err)
+		return fmt.Errorf("reading the annotations of candidate #%d: %w", qp.Number, err)
 	}
 	successful := map[string]bool{}
 	for _, r := range rows {
+		if r.Annotation.Status == string(code.AnnotationFailed) {
+			return fmt.Errorf("landing candidate #%d while %s failed on it: %w", qp.Number, r.Annotation.Name, code.ErrAutoMergeChanged)
+		}
 		successful[r.Annotation.Name] = r.Annotation.Status == string(code.AnnotationSuccessful)
 	}
-	for _, name := range required {
+	for _, name := range reqs.Annotations {
 		if !successful[name] {
-			return fmt.Errorf("landing candidate #%d while %s isn't Successful on it: %w", push.Queue.Number, name, code.ErrAutoMergeChanged)
+			return fmt.Errorf("landing candidate #%d while %s isn't Successful on it: %w", qp.Number, name, code.ErrAutoMergeChanged)
 		}
 	}
 	return nil
 }
 
 // landCandidate ends the candidate the push lands, which must still be open for the branch's head at the auto-merge's
-// version, with every annotation main requires Successful on it. A candidate with the same files as the branch's head lands with no hidden branch, while no other is under
-// test.
+// version, with nothing running on it and every annotation main requires Successful.
 func landCandidate(ctx context.Context, q *queries.Queries, push git.Push) error {
 	qp := push.Queue
-	reqs, err := queueStillOn(ctx, q, push)
-	if err != nil {
-		return err
-	}
-	if qp.Number == 0 {
-		switch open, err := q.OpenQueueCandidate(ctx, push.RepoID); {
-		case err == nil:
-			return fmt.Errorf("landing %s while candidate #%d is under test: %w", qp.Branch, open.Number, code.ErrAutoMergeChanged)
-		case !errors.Is(err, pgx.ErrNoRows):
-			return fmt.Errorf("finding the candidate under test: %w", err)
-		}
-		return nil
-	}
-	if err := candidatePassed(ctx, q, push, reqs.Annotations); err != nil {
+	if err := candidateDone(ctx, q, push); err != nil {
 		return err
 	}
 	ended, err := q.EndQueueCandidate(ctx, queries.EndQueueCandidateParams{Outcome: string(git.QueueLanded), RepoID: push.RepoID, Number: qp.Number,
@@ -250,7 +216,10 @@ func readStanding(ctx context.Context, q *queries.Queries, holderID *uuid.UUID, 
 	if err != nil {
 		return fmt.Errorf("reading the merge queue's settings: %w", err)
 	}
-	standing.QueueOn, standing.Required, standing.MainTip = settings.MergeQueueTimeoutSeconds != nil, settings.Annotations, orEmpty(settings.MainTip)
+	standing.Required, standing.MainTip = settings.Annotations, orEmpty(settings.MainTip)
+	if standing.Busy, err = q.CandidateBusy(ctx, c.RepoID, uuid.Nil, c.Commit); err != nil {
+		return fmt.Errorf("finding what still runs on candidate #%d: %w", c.Number, err)
+	}
 	rows, err := q.MergeQueue(ctx, c.RepoID)
 	if err != nil {
 		return fmt.Errorf("reading the merge queue: %w", err)
@@ -286,7 +255,8 @@ func (s *CodeStore) ReleaseCandidate(ctx context.Context, standing code.Candidat
 // ClaimQueueFront claims, until until, the first branch in the queue of a repository that tests no candidate, while
 // it stands Ready at the head it was queued at: false when none waits (code.MergeQueueStore).
 func (s *CodeStore) ClaimQueueFront(ctx context.Context, until time.Time) (code.QueueFront, bool, error) {
-	r, err := s.db.Everywhere("the Git servers' merge queues, across organizations").ClaimQueueFront(ctx, until)
+	r, err := s.db.Everywhere("the Git servers' merge queues, across organizations").ClaimQueueFront(ctx, until,
+		int32(git.DefaultQueueTimeout/time.Second))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return code.QueueFront{}, false, nil
 	}
@@ -308,8 +278,7 @@ func (s *CodeStore) ReleaseQueueFront(ctx context.Context, f code.QueueFront) er
 	return nil
 }
 
-// MergeQueue reads the repository's merge queue, with the annotations on its candidate: nil while main requires none
-// (code.MergeQueueReader).
+// MergeQueue reads the repository's merge queue, with the annotations on its candidate (code.MergeQueueReader).
 func (s *CodeStore) MergeQueue(ctx context.Context, repoID uuid.UUID) (*code.MergeQueue, error) {
 	var queue *code.MergeQueue
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "reading the merge queue", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -323,19 +292,8 @@ func (s *CodeStore) MergeQueue(ctx context.Context, repoID uuid.UUID) (*code.Mer
 	return queue, nil
 }
 
-// mergeQueueAt reads the repository's merge queue, with the annotations on its candidate when withAnnotations is true:
-// nil while main requires none.
+// mergeQueueAt reads the repository's merge queue, with the annotations on its candidate when withAnnotations is true.
 func mergeQueueAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, withAnnotations bool) (*code.MergeQueue, error) {
-	settings, err := q.QueueSettings(ctx, repoID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("reading the merge queue's settings: %w", err)
-	}
-	if settings.MergeQueueTimeoutSeconds == nil {
-		return nil, nil
-	}
 	rows, err := q.MergeQueue(ctx, repoID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the merge queue: %w", err)
@@ -363,8 +321,8 @@ func mergeQueueAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, wit
 	return queue, nil
 }
 
-// withQueuePlaces sets the place in the repository's merge queue of each of branches whose auto-merge is on, while
-// main requires the queue. A visitor reads no auto-merge, so nothing.
+// withQueuePlaces sets the place in the repository's merge queue of each of branches whose auto-merge is on. A visitor
+// reads no auto-merge, so nothing.
 func (s *CodeStore) withQueuePlaces(ctx context.Context, repoID uuid.UUID, branches []code.Branch) error {
 	merges := map[uuid.UUID]*code.AutoMerge{}
 	for i := range branches {
@@ -395,8 +353,8 @@ func (s *CodeStore) withQueuePlacesIn(ctx context.Context, out []code.RepoBranch
 	return nil
 }
 
-// placeInQueue sets the place in the repository's merge queue of each auto-merge of merges, by its branch's ID, while
-// main requires the queue: the first branch's with the candidate under test. A branch not in the queue keeps none.
+// placeInQueue sets the place in the repository's merge queue of each auto-merge of merges, by its branch's ID: the
+// first branch's with the candidate under test. A branch not in the queue keeps none.
 func (s *CodeStore) placeInQueue(ctx context.Context, repoID uuid.UUID, merges map[uuid.UUID]*code.AutoMerge) error {
 	if auth.Visiting(ctx) || len(merges) == 0 {
 		return nil
@@ -407,7 +365,7 @@ func (s *CodeStore) placeInQueue(ctx context.Context, repoID uuid.UUID, merges m
 		queue, err = mergeQueueAt(ctx, q, repoID, false)
 		return err
 	})
-	if err != nil || queue == nil {
+	if err != nil {
 		return err
 	}
 	for _, qb := range queue.Branches {

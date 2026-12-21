@@ -68,12 +68,14 @@ func TestEnableAutoMergeAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "on for a Blocked branch", viewer: olivia, method: "PUT", path: path, header: none, wantStatus: 201,
 			wantHeader: http.Header{"Etag": {`"1"`}}, check: heldBy(1)},
-		{name: "by a fast-forward", viewer: olivia, method: "PUT", path: path, header: none, body: `{"method":"fast_forward"}`, wantStatus: 201,
+		{name: "by a merge commit", viewer: olivia, method: "PUT", path: path, header: none, body: `{"method":"merge"}`, wantStatus: 201,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[AutoMerge](t, body); got.Method == nil || *got.Method != FastForward {
-					t.Errorf("auto-merge = %s, want a fast-forward", body)
+				if got := decode[AutoMerge](t, body); got.Method == nil || *got.Method != Merge {
+					t.Errorf("auto-merge = %s, want a merge commit", body)
 				}
 			}},
+		{name: "by a fast-forward, which the merge queue doesn't make", viewer: olivia, method: "PUT", path: path, header: none,
+			body: `{"method":"fast_forward"}`, wantStatus: 400, wantCode: "method.invalid"},
 		{name: "taken over at its version", viewer: withAutoMerge(olivia), method: "PUT", path: path, header: http.Header{"If-Match": {`"7"`}},
 			wantStatus: 200, wantHeader: http.Header{"Etag": {`"8"`}}, check: heldBy(8)},
 		{name: "taken over whatever its version", viewer: withAutoMerge(olivia), method: "PUT", path: path, header: http.Header{"If-Match": {"*"}},

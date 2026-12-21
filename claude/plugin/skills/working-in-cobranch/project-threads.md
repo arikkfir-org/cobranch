@@ -60,7 +60,7 @@ The note's table has one row for each thread and each branch or issue:
 | --- | --- | --- | --- | --- | --- | --- |
 
 - **List yourself when you start work** on a branch or an issue. Write the organization's slug, the repository's slug and the branch's name, or the issue's number, and your thread's ID. An issue that belongs to no repository leaves Repository empty. Several threads may watch one branch, each in a row of its own.
-- **When the branch merges,** write the commit `main` moved to in Merge commit. `merge_branch` answers it as `commitSHA`. After an auto-merge, `list_commits` on `main` shows it. A run of that commit then finds you. The delivery that carries your merge finds you by your branch's name, so don't poll for it: its line says how it ended.
+- **When the branch merges,** write the commit `main` moved to in Merge commit. `list_commits` on `main` shows it: the merge queue's candidate for the branch. A run of that commit then finds you. The delivery that carries your merge finds you by your branch's name, so don't poll for it: its line says how it ended.
 - **When your work on it ends,** write the date in Ended. That is the day the branch merged or was deleted, or the issue closed. Keep the row: a reopened issue, a new message or a failed delivery of the merge still reaches you, even when you are resolved.
 - **Change only your own rows.** The one exception: a row whose Ended is more than 30 days old. Anyone who edits the note removes it.
 - **Write the note back with the version you read.** If it changed meanwhile, read it again and redo your change.

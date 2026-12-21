@@ -87,7 +87,7 @@ Each person still signs in with `/mcp`, as themselves. An organization on anothe
 | Skill | Claude reads it | It teaches |
 | --- | --- | --- |
 | `working-in-cobranch` | For any task in a Cobranch repository | The model: organizations, repositories, branches that merge into `main`, no pull requests. Git for code, with a Git credential from a tool; tools for the rest; paging and waiting |
-| `ship-a-branch` | When pushing work and getting it merged | Naming and describing the branch, following its runs and reading failed logs, answering reviews, merging or turning on auto-merge |
+| `ship-a-branch` | When pushing work and getting it merged | Naming and describing the branch, following its runs and reading failed logs, answering reviews, adding the branch to the merge queue with auto-merge |
 | `review-a-branch` | When asked to review a branch | Reading the change and its conversation, comments on lines, the verdict |
 | `work-an-issue` | When starting from an issue | Reading it, linking a branch, keeping it informed, closing it through the merge |
 | `follow-a-delivery` | After a merge, or when an environment is wrong | Environments, deliveries, roots and their logs, redelivering, pausing and resuming |

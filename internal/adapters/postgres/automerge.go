@@ -410,37 +410,8 @@ func autoMergeEndedOf(column []byte, byName, byUsername *string) (*code.AutoMerg
 	return ended, nil
 }
 
-// ClaimAutoMerge claims, until until, the queued merge that waited longest and that no Git server holds: false when
-// none waits (code.AutoMergeQueue).
-func (s *CodeStore) ClaimAutoMerge(ctx context.Context, until time.Time) (code.QueuedMerge, bool, error) {
-	r, err := s.db.Everywhere("the Git servers' queue of auto-merges, across organizations").ClaimAutoMerge(ctx, until)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return code.QueuedMerge{}, false, nil
-	}
-	if err != nil {
-		return code.QueuedMerge{}, false, fmt.Errorf("claiming a queued auto-merge: %w", err)
-	}
-	m := code.QueuedMerge{BranchID: r.BranchID, OrgID: r.OrgID, RepoID: r.RepoID, Branch: r.BranchName, Head: r.QueuedHead,
-		Holder: auth.Principal{ID: r.PrincipalID, Kind: auth.Kind(r.PrincipalKind), DisplayName: r.PrincipalName, Username: orEmpty(r.PrincipalUsername),
-			Suspended: r.PrincipalSuspended},
-		HolderEmail: r.PrincipalEmail, Version: r.Version}
-	if r.Method != nil {
-		m.Method = code.MergeMethod(*r.Method)
-	}
-	return m, true, nil
-}
-
-// DropAutoMerge drops m from the queue while its auto-merge is at m's version and queued at m's head
-// (code.AutoMergeQueue).
-func (s *CodeStore) DropAutoMerge(ctx context.Context, m code.QueuedMerge) error {
-	if err := s.db.In(m.OrgID).DropAutoMerge(ctx, m.BranchID, m.Version, m.Head); err != nil {
-		return fmt.Errorf("dropping the queued auto-merge of %s: %w", m.Branch, err)
-	}
-	return nil
-}
-
 // EndAutoMerge turns m's auto-merge off while it is at m's version, for reason and message, which the branch then
-// says, as a change of Cobranch's own; nothing when it changed since m was claimed (code.AutoMergeQueue).
+// says, as a change of Cobranch's own; nothing when it changed since m was claimed (code.MergeQueueStore).
 func (s *CodeStore) EndAutoMerge(ctx context.Context, m code.QueuedMerge, reason code.AutoMergeReason, message string) error {
 	return s.db.In(m.OrgID).Transact(ctx, "turning the auto-merge of "+m.Branch+" off", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		deleted, err := q.DeleteAutoMerge(ctx, m.BranchID, false, m.Version)
@@ -456,7 +427,7 @@ func (s *CodeStore) EndAutoMerge(ctx context.Context, m code.QueuedMerge, reason
 }
 
 // RequeueAutoMerges queues the merges of the live branches that stand Ready with auto-merge on and nothing queued, in
-// every organization, and counts them (code.AutoMergeQueue).
+// every organization, and counts them (code.MergeQueueStore).
 func (s *CodeStore) RequeueAutoMerges(ctx context.Context) (int, error) {
 	n, err := s.db.Everywhere("the Git servers' sweep of auto-merges, across organizations").RequeueAutoMerges(ctx)
 	if err != nil {

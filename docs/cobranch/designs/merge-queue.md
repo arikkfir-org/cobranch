@@ -4,32 +4,38 @@
 > with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-17, and synced again
 > once Cobranch's shape settles.
 
-**Status**: Agreed 2026-12-17 · Builds on [branch status and merges](branch-status.md#merging),
+**Status**: Agreed 2026-12-17, changed 2026-12-21: always on, no shortcut, and a candidate waits for every run and delivery, any of which ejects it by failing ([ENG-515](https://linear.app/arikkfir/issue/ENG-515)) · Builds on [branch status and merges](branch-status.md#merging),
 [auto-merge](auto-merge.md), [jobs](jobs.md) and [delivery](delivery.md) · Extends the Git server, the APIs and the
 Console. No new workload · Two slices: [ENG-455](https://linear.app/arikkfir/issue/ENG-455) and
 [ENG-456](https://linear.app/arikkfir/issue/ENG-456)
 
-When `main` requires a merge queue, branches don’t merge into `main` directly. They join a queue. Cobranch takes them
+Branches don’t merge into `main` directly. They join its merge queue, which every repository has. Cobranch takes them
 one at a time. For each one, it merges `main` into a copy of the branch and runs the branch’s jobs and deliveries on
-that copy. If the annotations `main` requires pass, `main` moves to that copy. When the copy has the same files as the
-branch, nothing runs again. Only someone holding `repo.bypass` can still push into `main` directly.
+that copy. Once they have all ended, none failed, and the annotations `main` requires passed, `main` moves to that
+copy. Only someone
+holding `repo.bypass` can still push into `main` directly.
 
 ## Scope
 
-Today a branch merges into `main` only while it holds `main`'s tip ([branch status](branch-status.md#branch-status)).
-When `main` moves, every other branch falls behind. Its author merges `main` in, pushes, and waits for its jobs again.
-Two branches that were Ready at the same time race, and the loser starts over.
+Without a queue, a branch merges into `main` only while it holds `main`'s tip. When `main` moves, every other branch
+falls behind. Its author merges `main` in, pushes, and waits for its jobs again. Two branches that were Ready at the
+same time race, and the loser starts over.
 
-A merge queue ends that loop. Branches join a queue instead of merging. Cobranch takes the first one, merges `main` into
-a copy of it, and runs its jobs and deliveries on that copy. If the annotations `main` requires pass, `main` moves to
-that copy. If one of them fails, the branch leaves the queue. Then the next branch goes.
+The merge queue ends that loop, and it is the only way into `main`. Branches join it instead of merging. Cobranch takes
+the first one, merges `main` into a copy of it, and runs its jobs and deliveries on that copy. Once they have all ended
+and the annotations `main` requires passed, `main` moves to that copy. If any job or delivery fails there, required or not, the branch
+leaves the queue. Then the next branch goes.
+
+So `main` only ever gets a commit that the queue just ran to the end. Whatever runs on `main` afterwards, such as the
+delivery to production, finds what that commit's jobs kept, fresh: its [run artifacts](run-artifacts.md), the image its
+build job made.
 
 **Branches join a queue; the first is tested with main merged in, then lands or leaves**
 
 ![Branches join a queue; the first is tested with main merged in, then lands or leaves](merge-queue/overview.svg)
 
-One branch at a time. Only Ready branches are in the queue, and only the first is tested. Annotations that `main`
-doesn’t require don’t decide anything.
+One branch at a time. Only Ready branches are in the queue, and only the first is tested. A job or a delivery that
+`main` doesn’t require holds the candidate until it ends, and takes the branch out when it fails.
 
 - **Like GitHub's merge queue, but simpler.** The table below says what we keep and what we drop.
 - **Out of scope:** testing several branches at once; merging into a branch other than `main`; rebasing or squashing.
@@ -41,18 +47,20 @@ doesn’t require don’t decide anything.
 | Groups of several pull requests, tested side by side | One branch at a time |
 | A temporary branch, `gh-readonly-queue/main/pr-12-…` | A temporary branch, `cobranch/queue/17` |
 | Workflows must listen to `merge_group`, or nothing runs | The branch's own jobs and deliveries run. Nothing to set up |
-| The required checks must pass | The same: the annotations `main` requires must pass |
-| The merge group is always tested | Nothing runs again when the candidate has the same files as the branch's head |
+| The required checks must pass | The annotations `main` requires must pass, and every other job and delivery must have ended without failing |
+| The merge group is always tested | The same: the candidate is always tested |
+| A repository turns the queue on | Every repository has it. Nothing turns it off |
 | A check timeout, 60 minutes by default | A timeout, 1 hour by default |
 | Merge, rebase or squash | A merge commit only |
 | A push takes the pull request out of the queue | The same. It joins again at the back once Ready |
 | Bypass lists on the ruleset | `repo.bypass` |
 | Group sizes, wait times, "only merge non-failing" | None |
 
-## Turning it on
+## Always on
 
-The queue is a merge requirement of `main`. It lives in `main`'s `/cobranch.yaml`, beside the others ([merge
-requirements](branch-status.md#merge-requirements)):
+Every repository's `main` merges through its queue, whatever its `/cobranch.yaml` says, and also without the file.
+Nothing turns the queue on or off. The file only sets how long a candidate may take, beside `main`'s other merge
+requirements ([merge requirements](branch-status.md#merge-requirements)):
 
 ```yaml
 # /cobranch.yaml on main
@@ -62,29 +70,32 @@ branches:
       annotations: [ci/build, ci/test]
       reviews:
         approvals: 1
-      mergeQueue: true        # or {timeout: 2h}; 1h by default
+      mergeQueue:
+        timeout: 2h           # 1h by default
 ```
 
-- **`mergeQueue: true` turns it on.** `mergeQueue: {timeout: 2h}` turns it on too, and sets how long a candidate may
-  take. The timeout is 1 hour by default, and from 1 minute to 24 hours.
+- **`mergeQueue: {timeout: 2h}` sets the timeout,** from 1 minute to 24 hours. It is 1 hour by default.
+- **`mergeQueue: true` still parses,** and means the default timeout. It turned the queue on before every repository
+  had one, and files written then keep working.
+- **`mergeQueue: false` is refused:** `/cobranch.yaml: line 7: mergeQueue can't be false: every merge into main goes
+  through its merge queue`.
 - **Only `main` takes it.** `main` is Cobranch's only base. A file that sets it on another branch is refused.
-- **Not with `linearHistory`.** The queue lands merge commits, and linear history forbids them. A file that asks for
-  both is refused: `/cobranch.yaml: line 7: mergeQueue lands merge commits, so main can't also require linearHistory`.
-- **It applies from the next push.** As with every requirement, the push that brings the setting into `main` doesn't
-  have to meet it.
-- **Turning it off empties the queue.** The candidate under test is dropped. The branches keep their auto-merge. It
-  merges them the usual way, once they are Ready and up to date.
+- **`main` takes no `linearHistory`.** The queue lands merge commits, and linear history forbids them. A file that sets
+  it on `main` is refused: `/cobranch.yaml: line 7: main takes no linearHistory: every merge into it goes through its
+  merge queue, which lands merge commits`. Another branch may still require it of the pushes into it.
+- **The push that creates `main` goes straight in.** It merges nothing. Every push after it goes through the queue, or
+  needs `repo.bypass`.
 
 ## Joining the queue
 
-A branch joins the queue through [auto-merge](auto-merge.md). While `main` requires the queue, turning auto-merge on
-means "add this branch to the queue". Turning it off means "take it out".
+A branch joins the queue through [auto-merge](auto-merge.md). Turning auto-merge on means "add this branch to the
+queue". Turning it off means "take it out".
 
 - **Whoever may merge the branch adds it,** with `repo.merge`. The queue then merges it for them, as auto-merge does
   today.
 - **A Ready branch joins at once, at the back.** A branch that isn't Ready yet joins the moment it turns Ready.
-- **Ready no longer needs `main`'s tip.** While the queue is on, a branch that is behind `main` can still be Ready,
-  because the queue brings `main` in itself. Every other requirement still holds: the required annotations on its head,
+- **Ready doesn't need `main`'s tip.** A branch that is behind `main` can still be Ready, because the queue brings
+  `main` in itself. Every other requirement still holds: the required annotations on its head,
   the required reviews.
 - **The queue keeps the order branches joined in.** Only the first branch is tested.
 - **Only Ready branches are in it.** A branch that stops being Ready leaves its place. A push does that, and so does a
@@ -136,35 +147,39 @@ A candidate runs what a push of its branch would run. Nobody has to set anything
 ## Landing or ejecting
 
 Every job and every delivery reports an annotation on the commit it ran on. The annotations that `main` requires decide
-what happens to the candidate.
+whether the candidate lands. Every job and delivery on it decides when.
 
 **The queue builds a candidate, its jobs and deliveries run, and the last annotation decides**
 
 ![The queue builds a candidate, its jobs and deliveries run, and the last annotation decides](merge-queue/sequence.svg)
 
-Steps 5, 9 and 11 are pushes the Git server records as Dana’s, the way it records an auto-merge today, through the same
-transaction and checks. When the candidate has the same files as the branch’s head, steps 5 to 8 are skipped: step 9
-follows step 4.
+Steps 5, 9 and 11 are pushes the Git server records as Dana’s, through the same transaction and checks as any push.
 
-- **It lands when every annotation `main` requires is on it and Successful.** That is the same rule Ready applies to a
-  branch's head. The transaction that sets the last of them sees this and wakes a Git server.
-- **Other annotations don't decide anything.** A job or a delivery that `main` doesn't require may still be running, or
-  may fail, and the candidate still lands. Whatever still runs on the candidate then is cancelled with its branch.
-- **When `main` requires no annotations,** a candidate lands as soon as it is built. The queue then only makes sure that
-  branches merge cleanly, one at a time.
-- **Nothing runs when `main` brings nothing new.** Sometimes the candidate has exactly the same files as the branch's
-  head. That happens when the branch already holds `main`'s tip, or already has all of `main`'s newer changes. The head
-  passed `main`'s required annotations on those same files, because it is Ready. So the candidate lands at once, with no
-  runs and no hidden branch. Git compares the two commits' tree IDs, so the check is exact and costs nothing.
+- **It lands once three things hold.** Every run and every delivery of the candidate has ended. No annotation on it
+  is Failed. And every annotation `main` requires is on it and Successful, the same rule Ready applies to a branch's
+  head.
+- **A job or a delivery that `main` doesn't require counts too.** The queue waits for it to end, and ejects the branch
+  when it fails. So the commit `main` gets has run to the end, with nothing failed on it: what its jobs kept is there
+  for whatever runs on `main` next, and `main`'s delivery, which refuses a commit with a failed job, takes it.
+- **A failure is a Failed annotation.** A job's run and a delivery each report one on the candidate, Failed when they
+  failed or were cancelled, as they always did. An annotation someone sets Failed by hand counts the same.
+- **The end of each one wakes a Git server.** So does each annotation that reaches a status, and the push worker once it
+  has queued the candidate's runs and deliveries. Nothing polls.
+- **When `main` requires no annotations,** a candidate lands once its runs and deliveries have ended, and at once when
+  it has none.
+- **The candidate is always built and always tested,** also when the branch already holds `main`'s tip and the
+  candidate has exactly the files of the branch's head. Every commit on `main` is then a candidate that ran, and nobody
+  has to work out why something ran or didn't.
 - **Landing is one push, as whoever added the branch.** `main` moves to the candidate, and `cobranch/queue/17` is
   deleted. `main` moves by fast-forward, so it gets exactly the commit that was tested. No new commit is made.
-- **The landing push looks again before it lands.** The branch must still be Ready at the head it was queued at. Every
-  annotation `main` requires must still be Successful on the candidate. If not, the candidate stays, and the queue
+- **The landing push looks again before it lands.** The branch must still be Ready at the head it was queued at.
+  Nothing may run on the candidate, no annotation on it may be Failed, and every annotation `main` requires must still be Successful on it. If not, the candidate stays, and the queue
   looks at it again. The landing push is recorded as the push that brought the candidate's commit to `main`.
 - **Then it is a merge like any other.** The branch turns Merged: "Merged through the queue, for Dana". The archive
   policy archives it. `main`'s own jobs and deliveries run. The candidate's environments are torn down.
-- **It is ejected as soon as an annotation `main` requires fails on it,** or once the timeout passes. Its branch
-  `cobranch/queue/17` is deleted, so its other runs are cancelled and its environments are torn down. Auto-merge goes
+- **It is ejected as soon as any annotation fails on it,** required or not, or once the timeout passes, which a job that
+  never ends brings about. Its branch `cobranch/queue/17` is deleted, so its other runs are cancelled
+  and its environments are torn down. Auto-merge goes
   off, and the branch says why, such as `ci/test failed on candidate #17`. A candidate whose last required annotation
   turned Successful only after the timeout is ejected too.
 - **Then the next branch goes,** with a candidate built on the newest `main`.
@@ -187,7 +202,7 @@ them.
 - **`repo.bypass` is the permission that already exists:** "Push into or merge a branch whose merge requirements do not
   hold" ([permissions](principals-and-permissions.md#permissions)). The queue is one more requirement, so it needs no
   new permission. A push that bypasses it is recorded with event `branch.bypassed`, as today, naming the merge queue.
-- **Merge becomes Add to merge queue** in the Console.
+- **The Console says Add to merge queue,** where other products say Merge.
 - **The merge API refuses too,** with 409 `merge.queue_required`. Someone who holds `repo.bypass` may skip the queue,
   but must say so: `{"skipQueue": true}`. Without it, their merge is refused like anyone's. Claude sessions act as their
   owner, who holds `repo.bypass`, so a plain merge call must never skip the queue unnoticed.
@@ -206,9 +221,8 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 | --- | --- |
 | Someone holding `repo.merge` adds it | Joins at the back if Ready. Otherwise it waits until it is |
 | It reaches the front | Gets a candidate |
-| The required annotations on the candidate pass | Merged |
-| The candidate has the same files as the branch's head | Merged at once, with no runs |
-| A required annotation on the candidate fails, or the timeout passes | Ejected: auto-merge goes off, saying why |
+| Every run and delivery on the candidate ended, none failed, and the required annotations passed | Merged |
+| A job or a delivery on the candidate fails, required or not, or the timeout passes | Ejected: auto-merge goes off, saying why |
 | `main` and the branch conflict | Ejected: auto-merge goes off, naming the files |
 | Someone holding `repo.merge` takes it out | Auto-merge off. Its candidate, if any, is dropped |
 | A push by someone who may merge it | Leaves its place. Joins at the back once Ready again |
@@ -216,15 +230,13 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 | It stops being Ready, such as after a review that asks for changes | Leaves its place. Joins at the back once Ready again |
 | `main` moves by a push that bypasses the queue, while the branch is tested | Keeps its place. Its candidate is built again |
 | Whoever added it loses `repo.merge`, or is suspended or deleted | Auto-merge off, saying so, as today |
-| `main` stops requiring the queue | Leaves the queue. Auto-merge stays on and merges the usual way |
 
 ## The Console
 
-- **A branch's page,** for someone holding `repo.merge`: **Add to merge queue** takes the place of Merge and Merge when
-  ready. While the branch is queued, the requirements panel says "In the merge queue, 2nd, for Dana", with **Remove from
+- **A branch's page,** for someone holding `repo.merge`, has **Add to merge queue**. While the branch is queued, the requirements panel says "In the merge queue, 2nd, for Dana", with **Remove from
   queue**. While it is tested, the panel says "Being tested as candidate #17" and lists the candidate's jobs and
   deliveries with their status. After an ejection, it says why and links the run that failed.
-- **The requirements panel** shows "Merges through the queue" where it showed "Up to date with main".
+- **The requirements panel** shows "Merges through the queue".
 - **Someone holding `repo.bypass`** also gets **Merge now, skipping the queue** in the branch's menu.
 - **The Branches tab** gets a Merge queue card above the list. It shows the branches in order, and the candidate's
   progress. Each queued row says its place.
@@ -242,12 +254,11 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 | `POST /branches/{branch}/merge`, `{"skipQueue": true}` | `mergeBranch(skipQueue: true)` | `repo.merge` and `repo.bypass` | Merges past the queue |
 
 - **A branch's `autoMerge` says its place:** `queue: {position, candidate}`, or null while it waits to be Ready.
-- **`main`'s `requirements` say the queue is on:** `mergeQueue: {timeoutSeconds}`.
+- **`main`'s `requirements` always carry the queue:** `mergeQueue: {timeoutSeconds}`.
 - **An ejected branch's `autoMergeEnded`** has reason `ejected` and the message. It also names the candidate,
-  `{number, commit}`, when one was built, and the required annotation that failed, when one did.
+  `{number, commit}`, when one was built, and the annotation that failed, when one did.
 - **A run or an environment of a candidate** has `candidate: {number, branch}`, where `branch` is the queued branch.
-- **`PUT /auto-merge` with method `fast_forward`** answers 400 `method.invalid` while the queue is on, because the queue
-  lands merge commits.
+- **`PUT /auto-merge` with method `fast_forward`** answers 400 `method.invalid`, because the queue lands merge commits.
 - **Event `auto_merge.changed`** gets reason `ejected`, with the message. Webhooks deliver it as today.
 - **MCP clients** get a tool for `GET /merge-queue`, and `merge_branch` takes `skipQueue`, as every REST operation
   becomes a tool.
@@ -264,7 +275,8 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 - **The candidate's branch** is an ordinary row in `branches`, named `cobranch/queue/17`. Its runs and environments
   point at it, as they point at any branch. Branch lists, statuses, archiving and mirrors leave it out. When the
   candidate ends, the row is deleted, not archived.
-- **`mergeQueue`** joins the parsed copy of `main`'s requirements.
+- **`merge_requirements.merge_queue_timeout_seconds`** keeps the timeout `main`'s file sets. Without one, or without
+  the file, it is the default.
 
 ## Rollout
 
@@ -278,13 +290,18 @@ After the first slice, clients already use the queue through the APIs. The Conso
   queue](https://linear.app/arikkfir/project/branches-merge-into-main-through-a-merge-queue-82b1cb4ab1d7)**, with one
   issue per slice: [ENG-455](https://linear.app/arikkfir/issue/ENG-455) for the queue through the APIs and the Git
   server, then [ENG-456](https://linear.app/arikkfir/issue/ENG-456) for the Console.
-- **Nothing changes for a repository that doesn't turn it on.** No chart value and no new workload.
+- **[ENG-515](https://linear.app/arikkfir/issue/ENG-515) made the queue every repository's,** in one pull request. An
+  installation that upgrades past it changes how every repository merges: a direct merge, and an auto-merge that merged
+  by itself, become "add to the queue", and a push into `main` needs `repo.bypass`. A repository whose `main` required
+  linear history stops requiring it. No chart value and no new workload.
 
 ## Risks
 
-- **A branch's jobs run twice when `main` has moved.** They run on the branch's own push, then again on its candidate,
-  with `main` merged in. When `main` brings nothing new, the second round is skipped ([landing or
-  ejecting](#landing-or-ejecting)).
+- **A branch's jobs and deliveries always run twice.** They run on the branch's own push, then again on its candidate,
+  with `main` merged in. Every merge takes one more round, one branch at a time.
+- **A slow job that `main` doesn't require holds the queue** until it ends, or until the timeout ejects the branch.
+- **A flaky job that `main` doesn't require now ejects branches.** Its author fixes it, or stops running it on
+  branches.
 - **A flaky required job ejects a good branch.** Someone adds it again.
 - **A required annotation that nothing sets on candidates stalls the queue** until the timeout. An outside CI system
   that reports only on the branches it knows does that. It must also report on branches under `cobranch/queue/`.
@@ -298,10 +315,13 @@ After the first slice, clients already use the queue through the APIs. The Conso
 | The candidate is the merge commit Merge makes today, and `main` moves to it by fast-forward | The commit that was tested is the commit `main` gets. `git log --first-parent` still lists one merge per branch | Agreed 2026-12-17 |
 | The candidate lives on a hidden branch, `cobranch/queue/<number>` | Jobs, deliveries, teardowns and cancelling already work on branches. Branches under `cobranch/` are Cobranch's own | Agreed 2026-12-17 |
 | A candidate runs the jobs and deliveries that a push of its branch would | Nothing to set up, and a required job always runs. Rejected: matching on the candidate's own name, as GitHub's `merge_group` does, where a forgotten trigger stalls the queue | Agreed 2026-12-17 |
-| It lands when the annotations `main` requires pass on it | Ready asks the same of a branch's head, and GitHub's queue does the same. Rejected: every annotation, required or not, which made the queue stricter than a merge, and let a slow or flaky optional job hold or eject branches | Agreed 2026-12-17 |
-| When the candidate has the same files as the branch's head, it lands with no runs | Your idea. The head already passed the required annotations on those same files. Comparing tree IDs makes the check exact | Agreed 2026-12-17 |
-| While the queue is on, Ready doesn't need `main`'s tip | The queue brings `main` in | Agreed 2026-12-17 |
-| Merge commits only, so `mergeQueue` and `linearHistory` can't be combined | Cobranch merges only by merge commit or fast-forward. Rejected: rebasing candidates, a new way to merge that nobody asked for | Agreed 2026-12-17 |
+| Every repository's `main` merges through the queue, and nothing turns it off | You asked for it: a core fixture, the only way into `main`. Rejected: opt-in with `mergeQueue: true`, as first built, which left two ways to merge, and `main` commits that no queue had run | Changed 2026-12-21 |
+| A candidate lands once every run and delivery on it has ended and the annotations `main` requires passed | You asked for it. `main` then gets a commit whose jobs all ran to the end, so what they kept is there for `main`'s deliveries. Rejected: landing on the required annotations alone, as first built, which cancelled the rest midway | Changed 2026-12-21 |
+| Any failed job or delivery on a candidate ejects its branch, required or not; a cancelled one is a failed one | You decided it. A job's run and a delivery report a Failed annotation when they fail or are cancelled, which is what ejected a required one already, so one rule covers both. Rejected: waiting out a failure `main` doesn't require and landing anyway, as built that morning, because `main`'s delivery refuses a commit with any failed or cancelled job, so the merge would land and never deliver | Decided 2026-12-21 |
+| The candidate is always built and tested, also with the same files as the branch's head | You asked for it. Every commit on `main` is a candidate that ran, with fresh artifacts, and nobody guesses why something ran. Rejected: landing with no runs when the files are the same, as first built; and moving `main` to the branch's own head when it holds `main`'s tip, which leaves two shapes of `main` commit and runs that may have expired | Changed 2026-12-21 |
+| Ready doesn't need `main`'s tip | The queue brings `main` in | Agreed 2026-12-17 |
+| Merge commits only, so `main` takes no `linearHistory` | Cobranch merges only by merge commit or fast-forward. Rejected: rebasing candidates, a new way to merge that nobody asked for | Changed 2026-12-21 |
+| `mergeQueue: true` still parses, and `false` is refused | Files written while the queue was opt-in keep working. Cobranch has no place to show a file's warnings, so nothing warns of the stale key | Changed 2026-12-21 |
 | Only the queue and `repo.bypass` move `main`, and the merge API needs `skipQueue` to bypass | You asked for it. The flag stops a session that acts as you from skipping the queue by accident | Agreed 2026-12-17 |
 | An ejection turns auto-merge off, saying why | A failed branch shouldn't rejoin by itself and fail again. GitHub does the same | Agreed 2026-12-17 |
 | A timeout, 1 hour by default | A required annotation that nobody sets would hold the queue forever. GitHub's default is the same | Agreed 2026-12-17 |

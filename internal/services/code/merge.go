@@ -10,7 +10,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/auth"
-	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
@@ -95,8 +94,8 @@ const (
 // Merge merges one of the repository's branches into its base, main, for v, and answers once the Git server recorded
 // it as a push of main (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By
 // asking Cobranch"). It takes repo.merge, and repo.bypass for a branch that isn't Ready, which it also passes the
-// requirements of main's /cobranch.yaml. While main requires the merge queue, only in's SkipQueue merges, for v holding
-// repo.bypass; without it, the merge is a *MergeError of MergeQueueRequired. A head the branch has moved from, or a
+// requirements of main's /cobranch.yaml. Every other merge goes through the merge queue, so only in's SkipQueue merges,
+// for v holding repo.bypass; without it, the merge is a *MergeError of MergeQueueRequired. A head the branch has moved from, or a
 // branch or a main that moved while the Git server built the merge, is ErrBranchMoved; a merge Cobranch won't make is
 // a *MergeError.
 func (s *Service) Merge(ctx context.Context, v Viewer, repoID uuid.UUID, name string, in MergeInput) (MergeResult, error) {
@@ -118,15 +117,10 @@ func (s *Service) Merge(ctx context.Context, v Viewer, repoID uuid.UUID, name st
 	if err != nil {
 		return MergeResult{}, recordFailure(span, "merging the branch", err)
 	}
-	base, err := baseRequirements(ctx, s.store, repoID, b)
-	if err != nil {
-		return MergeResult{}, recordFailure(span, "merging the branch", err)
-	}
-	bypass := slices.Contains(permissions, repos.PermBypass)
-	if err := skipsQueue(b, base, in, bypass); err != nil {
+	if err := skipsQueue(b, in, slices.Contains(permissions, repos.PermBypass)); err != nil {
 		return MergeResult{}, err
 	}
-	req, err := mergeRequest(b, in, base.LinearHistory, bypass)
+	req, err := mergeRequest(b, in)
 	if err != nil {
 		return MergeResult{}, err
 	}
@@ -155,30 +149,11 @@ func validateMerge(in MergeInput) error {
 	return nil
 }
 
-// baseRequirements reads what a merge into b's base needs, as store reads it: none for the default branch, which has no
-// base, and for a base /cobranch.yaml names nothing of.
-func baseRequirements(ctx context.Context, store Store, repoID uuid.UUID, b Branch) (git.Requirements, error) {
-	if b.Base == "" {
-		return git.Requirements{}, nil
-	}
-	base, err := store.Branch(ctx, repoID, b.Base)
-	if errors.Is(err, repos.ErrNotFound) {
-		return git.Requirements{Branch: b.Base}, nil
-	}
-	if err != nil {
-		return git.Requirements{}, fmt.Errorf("reading branch %s: %w", b.Base, err)
-	}
-	if base.Requirements == nil {
-		return git.Requirements{Branch: b.Base}, nil
-	}
-	return *base.Requirements, nil
-}
-
-// skipsQueue checks a merge of b that in asks for against its base's merge queue, base requiring one: only a merge
-// that says it skips the queue goes past it, for a principal who holds repo.bypass (bypass).
-func skipsQueue(b Branch, base git.Requirements, in MergeInput, bypass bool) error {
+// skipsQueue checks a merge of b that in asks for against its base's merge queue: only a merge that says it skips the
+// queue goes past it, for a principal who holds repo.bypass (bypass). The default branch merges into none.
+func skipsQueue(b Branch, in MergeInput, bypass bool) error {
 	switch {
-	case base.MergeQueue == nil:
+	case b.Base == "":
 		return nil
 	case !in.SkipQueue:
 		return &MergeError{Code: MergeQueueRequired, Message: b.Base + " merges through its merge queue: add " + b.Name +
@@ -189,10 +164,10 @@ func skipsQueue(b Branch, base git.Requirements, in MergeInput, bypass bool) err
 	return nil
 }
 
-// mergeRequest is the merge the Git server builds of b, as it stands, for in: refused when b is the default branch,
-// has moved from in's head, has nothing to merge, isn't Ready without bypass, asks for a merge commit where its base
-// requires linear history, or for a fast-forward while behind its base.
-func mergeRequest(b Branch, in MergeInput, linear, bypass bool) (MergeRequest, error) {
+// mergeRequest is the merge the Git server builds of b past the merge queue, as it stands, for in: refused when b is
+// the default branch, has moved from in's head, has nothing to merge, or asks for a fast-forward while behind its
+// base. It bypasses b's requirements, as only whoever holds repo.bypass skips the queue.
+func mergeRequest(b Branch, in MergeInput) (MergeRequest, error) {
 	if b.Base == "" {
 		return MergeRequest{}, &orgs.ValidationError{Field: "branch", Code: "branch.default", Message: b.Name + " merges into no branch"}
 	}
@@ -200,30 +175,16 @@ func mergeRequest(b Branch, in MergeInput, linear, bypass bool) (MergeRequest, e
 		return MergeRequest{}, ErrBranchMoved
 	}
 	method := in.Method
-	switch {
-	case method == "" && linear:
-		method = MethodFastForward
-	case method == "":
+	if method == "" {
 		method = MethodMerge
-	case method == MethodMerge && linear:
-		return MergeRequest{}, &orgs.ValidationError{Field: "method", Code: "method.invalid",
-			Message: b.Base + " requires linear history: merge by fast_forward"}
 	}
 	if b.Status == StatusEmpty || b.Status == StatusMerged || (b.Facts != nil && b.Facts.Ahead == 0) {
 		return MergeRequest{}, &MergeError{Code: MergeNothing, Message: b.Name + " has no commits " + b.Base + " lacks"}
 	}
-	if why := notReady(git.Head{Branch: b.Name, SHA: b.Head}, incoming(b), true); why != "" && !bypass {
-		return MergeRequest{}, &MergeError{Code: MergeNotReady, Message: b.Name + " isn't Ready: " + why}
-	}
 	if method == MethodFastForward && b.Facts != nil && b.Facts.Behind > 0 {
 		return MergeRequest{}, NotFastForward(b.Name, b.Base, b.Facts.Behind)
 	}
-	return MergeRequest{Branch: b.Name, Head: b.Head, Base: b.Base, Method: method, Bypass: bypass}, nil
-}
-
-// incoming is b as a merge's checks read it.
-func incoming(b Branch) Incoming {
-	return Incoming{Head: b.Head, Base: b.Base, Status: b.Status, Checks: b.Checks}
+	return MergeRequest{Branch: b.Name, Head: b.Head, Base: b.Base, Method: method, Bypass: true}, nil
 }
 
 // NotFastForward is the refusal of a fast-forward of branch that lacks behind of base's commits; behind 0 for a

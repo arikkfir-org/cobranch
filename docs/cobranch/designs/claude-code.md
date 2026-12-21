@@ -90,7 +90,7 @@ first week on Cobranch.
 | Skill | When Claude reads it | What it teaches |
 | --- | --- | --- |
 | `working-in-cobranch` | Any task in a repository whose remote is a Cobranch installation | The model: organizations, repositories, branches that merge into main, no pull requests. Git for Git: ask for a Git credential, clone, commit, push. Tools for everything else |
-| `ship-a-branch` | Pushing work and getting it merged | Name and describe the branch, follow its runs, read failed logs by line range, request a review, answer and resolve threads, turn on auto-merge or merge |
+| `ship-a-branch` | Pushing work and getting it merged | Name and describe the branch, follow its runs, read failed logs by line range, request a review, answer and resolve threads, add the branch to the merge queue with auto-merge |
 | `review-a-branch` | Asked to review someone's branch | Read the diff and its conversation, leave line comments, submit a review with its verdict |
 | `work-an-issue` | Starting from an issue | Read the issue and its thread, link the branch to it, report back on it |
 | `follow-a-delivery` | After a merge, or when an environment is wrong | Environments, deliveries and their roots, logs, redeliver, pause and resume |

@@ -136,7 +136,7 @@ func compactAndSweep(t *testing.T, s *stack) {
 	ctx := context.Background()
 	cached := t.TempDir()
 	base := s.serve(cached)
-	dir := clone(t, s.websiteURL(base, olivia))
+	dir := clone(t, s.bypassURLOn(base))
 	head, feature := pushPacks(t, dir)
 	domain := s.maintenance()
 	for _, want := range []int{1, 0} {
@@ -187,7 +187,7 @@ func compactAndSweep(t *testing.T, s *stack) {
 func TestRestoredDatabaseServesTheRepository(t *testing.T) {
 	t.Parallel()
 	s := newStack(t)
-	dir := clone(t, s.websiteURL(s.base, olivia))
+	dir := clone(t, s.bypassURL())
 	_, feature := pushPacks(t, dir)
 	if got, err := s.maintenance().Compact(context.Background(), 2); got != 1 || err != nil {
 		t.Fatalf("Compact() = %d, %v, want 1", got, err)
@@ -209,7 +209,7 @@ func TestMoveBetweenStores(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	s := newStackIn(t, inFiles)
-	dir := clone(t, s.websiteURL(s.base, olivia))
+	dir := clone(t, s.bypassURL())
 	_, feature := pushPacks(t, dir)
 	oldKeys := s.bucketKeys()
 
@@ -220,7 +220,7 @@ func TestMoveBetweenStores(t *testing.T) {
 	t.Cleanup(func() { _ = stores.Close() })
 	moving := &stack{t: t, databaseURL: s.databaseURL, pool: s.pool, store: s.store, bucket: stores.Bucket}
 	base := moving.serve(t.TempDir())
-	mustGit(t, dir, "remote", "set-url", "origin", moving.websiteURL(base, olivia))
+	mustGit(t, dir, "remote", "set-url", "origin", moving.bypassURLOn(base))
 	head := commit(t, dir, "about.html", "<h1>About</h1>\n")
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 	moving.checkServes("a server over both stores", base, head, feature)

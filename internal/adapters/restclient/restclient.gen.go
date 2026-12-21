@@ -1087,7 +1087,7 @@ type AutoMerge struct {
 	// Holder Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, who an issue is assigned to, created it or changed it, and the agent of a review task; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Holder Principal `json:"holder"`
 
-	// Method How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
+	// Method How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing, and which only a merge past the merge queue makes. Left out, a merge commit.
 	Method *MergeMethod `json:"method,omitempty"`
 
 	// Queue A branch's place in its base's merge queue, while the base requires one and the branch stands Ready; left out otherwise.
@@ -1102,7 +1102,7 @@ type AutoMerge struct {
 
 // AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
 type AutoMergeEnded struct {
-	// Annotation The annotation main requires that failed on the candidate, for an ejection it caused; left out otherwise.
+	// Annotation The annotation that failed on the candidate, for an ejection it caused; left out otherwise.
 	Annotation *string   `json:"annotation,omitempty"`
 	At         time.Time `json:"at"`
 
@@ -1118,11 +1118,11 @@ type AutoMergeEnded struct {
 	// Message The refusal, why the holder could not merge, or why the merge queue ejected the branch; left out otherwise.
 	Message *string `json:"message,omitempty"`
 
-	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
+	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation failed on the branch's candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
 	Reason AutoMergeEndedReason `json:"reason"`
 }
 
-// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
+// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation failed on the branch's candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
 type AutoMergeEndedReason string
 
 // Branch One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.
@@ -1149,7 +1149,7 @@ type Branch struct {
 	// Behind How many commits its base has that it lacks; left out until a push works it out.
 	Behind *int `json:"behind,omitempty"`
 
-	// Checks How it meets its base's merge requirements, as its status last worked them out: each required annotation, linear history and reviews when required, and being up to date. Empty for main.
+	// Checks How it meets its base's merge requirements, as its status last worked them out: each required annotation, and reviews when required. Empty for main.
 	Checks []BranchCheck `json:"checks"`
 
 	// Commit A commit a push brought, as the push recorded it. A branch's commit leaves it out while the branch's head is no commit a push recorded.
@@ -1177,7 +1177,7 @@ type Branch struct {
 	// Name Its name, without refs/heads/.
 	Name string `json:"name"`
 
-	// Requirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
+	// Requirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
 	Requirements *MergeRequirements `json:"requirements,omitempty"`
 
 	// ReviewTasks The latest review task of each agent reviewing its head, by the agents' names; empty when none has one, and left out of main, whose pushes are never reviewed, and for a visitor, who reads no agent's work.
@@ -1205,7 +1205,7 @@ type BranchCheck struct {
 	// Count For linear_history, the merges among its commits to merge; for approvals, the approvals that count; for up_to_date, the commits of its base it lacks.
 	Count *int `json:"count,omitempty"`
 
-	// Kind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
+	// Kind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 	Kind BranchCheckKind `json:"kind"`
 	Met  bool            `json:"met"`
 
@@ -1231,7 +1231,7 @@ type BranchCheck struct {
 	Status *AnnotationStatus `json:"status,omitempty"`
 }
 
-// BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; up_to_date, its base's tip in it. changes_requested and ai are deprecated: Cobranch works out neither any more, and a branch shows them only until its status is worked out again.
+// BranchCheckKind annotation, an annotation its head must carry, Successful; approvals, approvals of its head, people's, agents' and API keys' besides its author's and its pusher's; reviewer, a person or an agent whose own approval of its head is required, as the base names their username under reviews.reviewers or as a required reviewer of the organization's takes the head; linear_history, up_to_date, changes_requested and ai are deprecated: Cobranch works out none of them any more, since every merge goes through main's merge queue, which brings main in and lands merge commits, and a branch shows them only until its status is worked out again.
 type BranchCheckKind string
 
 // BranchCheckReviewerKind For reviewer, whether principalID is a person (user) or an agent; left out with it.
@@ -1662,24 +1662,24 @@ type Member struct {
 	Username *string `json:"username,omitempty"`
 }
 
-// MergeMethod How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing. Left out, a fast-forward where the base requires linear history, which allows only that, and a merge commit otherwise.
+// MergeMethod How a merge moves its base: with a merge commit, Merge branch '<name>', authored and committed by the requester, or by a fast-forward, which writes nothing, and which only a merge past the merge queue makes. Left out, a merge commit.
 type MergeMethod string
 
-// MergeQueueRequirement Whether merges into main go through its merge queue, which main alone may require; left out while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main.
+// MergeQueueRequirement Main's merge queue, which every merge into main goes through; left out of every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
 type MergeQueueRequirement struct {
 	// TimeoutSeconds How long a candidate may take before the queue ejects its branch.
 	TimeoutSeconds int `json:"timeoutSeconds"`
 }
 
-// MergeRequirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name.
+// MergeRequirements What a merge into a branch needs, as main's /cobranch.yaml names it under branches; left out of a branch it doesn't name, but main, which always has its merge queue.
 type MergeRequirements struct {
 	// Annotations The annotations the incoming head must carry, Successful.
 	Annotations []string `json:"annotations"`
 
-	// LinearHistory Whether no merge commit may come in.
+	// LinearHistory Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
 	LinearHistory bool `json:"linearHistory"`
 
-	// MergeQueue Whether merges into main go through its merge queue, which main alone may require; left out while they don't. Only the queue, or a push by someone holding repo.bypass, then moves main.
+	// MergeQueue Main's merge queue, which every merge into main goes through; left out of every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
 	MergeQueue *MergeQueueRequirement `json:"mergeQueue,omitempty"`
 
 	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: at least approvals latest reviews approving it, people's, agents' and API keys' besides its author's and its pusher's, and the latest review of each person or agent whose username reviewers names approving it, which counts toward approvals too. An empty reviews block requires one approval, and reviewers alone none beyond theirs.

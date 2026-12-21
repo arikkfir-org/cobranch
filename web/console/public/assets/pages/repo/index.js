@@ -191,7 +191,7 @@ export function mergeCard({ org, repo }, main) {
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Merge into main")),
     h("dl", { class: "fact-rows" }, factRow("Requires", requires), factRow("Reviews", reviews),
       factRow("History", r && r.linearHistory ? "Linear history required" : "Linear history not required"),
-      queue ? factRow("Queue", "On, " + timeoutWords(queue.timeoutSeconds) + " timeout") : null,
+      queue ? factRow("Queue", "Every merge, " + timeoutWords(queue.timeoutSeconds) + " timeout") : null,
       url ? factRow("Clone", h("code", { class: "fact-row-mono", title: url }, url.replace(/^https?:\/\//, ""))) : null));
 }
 // factRow is a label and its value, as a Fact row.
