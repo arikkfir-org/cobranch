@@ -395,6 +395,26 @@ func LoadImage() (Image, error) {
 	return i, nil
 }
 
+// Bucket configures `cobranch bucket` in the pod of a delivery's bucket root: what it publishes, where it reports
+// the root, and the delivery's token it reports with.
+type Bucket struct {
+	// Run is the run, a JSON document: what to do, the artifact, the bucket, the rules and how to sign in.
+	Run       string `envconfig:"BUCKET" required:"true"`
+	ReportURL string `envconfig:"BUCKET_REPORT_URL" required:"true"`
+	Token     string `envconfig:"TOKEN" required:"true"`
+	// IDTokenURL is where the pod asks for the delivery's ID tokens, set when the bucket takes one.
+	IDTokenURL string `envconfig:"ID_TOKEN_URL"`
+}
+
+// LoadBucket reads bucket's configuration from the environment, the variables a bucket root's pod's container gets.
+func LoadBucket() (Bucket, error) {
+	var b Bucket
+	if err := envconfig.Process(Prefix, &b); err != nil {
+		return Bucket{}, fmt.Errorf("reading bucket's configuration from the COBRANCH_ variables: %w", err)
+	}
+	return b, nil
+}
+
 // Install configures `cobranch install`, which copies Cobranch's own binary into ToolsDir, a volume a delivery's pod
 // shares with the container that runs the repository's image.
 type Install struct {

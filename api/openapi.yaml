@@ -10888,6 +10888,76 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/deliveries/{number}/bucket-roots:
+    get:
+      operationId: listDeliveryBucketRoots
+      summary: What the pods of one of the repository's deliveries reported of its bucket roots, in the order it planned them; takes repo.read. Empty for a delivery that publishes none, or whose pods reported nothing yet.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The delivery's bucket roots.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roots]
+                properties:
+                  roots:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DeliveryBucketRoot"
+        "304":
+          description: The roots are still those If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: reportDeliveryBucketRoot
+      summary: Keeps what the pod of one of the repository's deliveries reports of one of its bucket roots, over what it reported of that root before; takes the delivery's own token, which only its pods hold. A delivery that no longer runs its roots, or that publishes no root of that name, answers 409 delivery.not_publishing_bucket.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryBucketRootInput"
+      responses:
+        "201":
+          description: The report is kept; Location names the delivery's bucket roots.
+          headers:
+            Location:
+              description: The URL of the delivery's bucket roots.
+              required: true
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/runs/{number}/rerun:
     post:
       operationId: rerunRun
@@ -15118,6 +15188,84 @@ components:
           type: string
           format: date-time
           description: When its pod last reported it.
+    DeliveryBucketRootState:
+      type: string
+      description: Where a delivery stands with one of its bucket roots. publishing, its pod writes the files whose objects are missing or differ; published, it wrote at least one; unchanged, it wrote none; pending, a dry delivery found one it would write; failed, its upload failed, and what it wrote stays.
+      enum: [publishing, published, unchanged, pending, failed]
+    DeliveryBucketObjectState:
+      type: string
+      description: What the pod did or found at an object. written, it wrote the file there; unchanged, the object was as the file is, content and headers; kept, an object was there and its rule doesn't overwrite; missing, a dry delivery found none; differs, a dry delivery found another.
+      enum: [written, unchanged, kept, missing, differs]
+    DeliveryBucketObject:
+      type: object
+      description: One object of a bucket root, as its pod reported it.
+      required: [key, state]
+      properties:
+        key:
+          type: string
+          description: The object's key in the bucket, such as bundles/3b7d0c4.tar.gz.
+          maxLength: 1024
+        state:
+          $ref: "#/components/schemas/DeliveryBucketObjectState"
+    DeliveryBucketObjectCounts:
+      type: object
+      description: How many objects of a bucket root its pod found in each state, by the state; a state with none may be left out.
+      additionalProperties:
+        type: integer
+        minimum: 0
+    DeliveryBucketRootInput:
+      type: object
+      description: What a delivery's pod reports of one of its bucket roots.
+      required: [name, state, source, destination]
+      properties:
+        name:
+          type: string
+          description: The root's name in /cobranch.yaml.
+        state:
+          $ref: "#/components/schemas/DeliveryBucketRootState"
+        source:
+          type: string
+          description: "The artifact it publishes, as the delivery planned it: `artifact <name> of run #<number>`."
+          maxLength: 1024
+        destination:
+          type: string
+          description: Where its files go, the bucket's URL and the root's prefix, such as gs://example-bucket/site/.
+          maxLength: 1024
+        counts:
+          $ref: "#/components/schemas/DeliveryBucketObjectCounts"
+        objects:
+          type: array
+          description: Its objects, at most 1000, those it wrote or would write first; counts counts them all.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/DeliveryBucketObject"
+    DeliveryBucketRoot:
+      type: object
+      description: One of a delivery's bucket roots, as its pod last reported it.
+      required: [name, state, source, destination, counts, objects, reportedAt]
+      properties:
+        name:
+          type: string
+          description: The root's name in /cobranch.yaml.
+        state:
+          $ref: "#/components/schemas/DeliveryBucketRootState"
+        source:
+          type: string
+          description: "The artifact it publishes: `artifact <name> of run #<number>`."
+        destination:
+          type: string
+          description: Where its files go, the bucket's URL and the root's prefix, such as gs://example-bucket/site/.
+        counts:
+          $ref: "#/components/schemas/DeliveryBucketObjectCounts"
+        objects:
+          type: array
+          description: Its objects, the first 1000 of them, those it wrote or would write first; counts counts them all.
+          items:
+            $ref: "#/components/schemas/DeliveryBucketObject"
+        reportedAt:
+          type: string
+          format: date-time
+          description: When its pod last reported it.
     DeliveryTerraformRootState:
       type: string
       description: Where a delivery stands with one of its Terraform roots. unchanged, its plan holds no changes; planned, its plan holds some; applying and applied, the plan's apply; destroying and destroyed, a teardown's destroy; failed, its plan, apply or destroy failed.
@@ -15423,8 +15571,8 @@ components:
           description: Its name in /cobranch.yaml; `*` for the one root of a delivery to a target that lists none.
         kind:
           type: string
-          description: What runs it. Terraform runs in the root's directory; kubernetes is a render of manifests; helm is Helm, which installs the root's chart as a release; image is a copy of an image to the environment's registry.
-          enum: [terraform, kubernetes, helm, image]
+          description: What runs it. Terraform runs in the root's directory; kubernetes is a render of manifests; helm is Helm, which installs the root's chart as a release; image is a copy of an image to the environment's registry; bucket is an upload of an artifact's files to the environment's bucket.
+          enum: [terraform, kubernetes, helm, image, bucket]
         dependsOn:
           type: array
           description: The names of the roots that must succeed before it starts.

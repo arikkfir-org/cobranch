@@ -547,7 +547,8 @@ delivery:
   # Each of an environment's image roots copies its image to the environment's registry in a pod of its own, which
   # reaches registries as a job does: those on the internet, and none of jobs.egress.except.
   image:
-    # How long one image root's copy may take, after which it fails, and its delivery with it.
+    # How long one image root's copy, or one bucket root's upload, may take, after which it fails, and its delivery
+    # with it.
     timeout: 30m
   # How often an environment that is Progressing has its health read again.
   healthInterval: 15s

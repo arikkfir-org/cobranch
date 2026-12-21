@@ -108,7 +108,7 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 }
 
 // rootPod makes the pod of one of d's roots, with a token of its own: a Terraform root's, which plans and applies
-// it, or only plans it for a look; an image root's, which copies its image where a tag lacks it, or only looks for a dry delivery; a Helm
+// it, or only plans it for a look; an image root's, which copies its image where a tag lacks it, or only looks for a dry delivery; a bucket root's, which publishes its artifact's files; a Helm
 // root's, which installs, upgrades or uninstalls its release through the
 // cluster route; or a Kubernetes root's, which renders it for what the environment's cluster serves by now and
 // uploads the render as that root's. It answers why it can't when the root should fail for it.
@@ -141,14 +141,12 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 			return Render{}, why, err
 		}
 		r.Terraform, r.MaskedValues = pod, masked
-	case root.Image:
-		env, masked, why, err := s.imagePod(ctx, d, root, deliveryURL)
+	case root.Image, root.Bucket:
+		env, why, err := s.publishPod(ctx, d, root, deliveryURL, &r)
 		if err != nil || why != "" {
 			return Render{}, why, err
 		}
-		// It copies between registries and reads nothing of the commit.
-		r.Args, r.Checkout, r.MaskedValues, copyEnv = []string{"image"}, false, masked, env
-		r.Artifact = takenArtifact(d.Images, root.Name)
+		copyEnv = env
 	default:
 		args, why, err := s.renderArgs(ctx, d, root)
 		if err != nil || why != "" {
@@ -164,13 +162,28 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 	switch {
 	case root.Helm:
 		maps.Copy(r.Env, s.helmEnv(deliveryURL))
-	case root.Image:
+	case root.Image, root.Bucket:
 		maps.Copy(r.Env, copyEnv)
 	case !root.Terraform:
 		r.Env["COBRANCH_UPLOAD_URL"] = deliveryURL + "/manifests?root=" + url.QueryEscape(root.Name)
 	}
 	r.MaskedValues = append(r.MaskedValues, token)
 	return r, "", nil
+}
+
+// publishPod makes r the pod of d's image root or bucket root, and answers what its container gets beside the
+// token. It copies between registries, or publishes an artifact's files, and reads nothing of the commit.
+func (s *Service) publishPod(ctx context.Context, d Delivery, root Root, deliveryURL string, r *Render) (map[string]string, string, error) {
+	podOf, args := s.imagePod, []string{"image"}
+	if root.Bucket {
+		podOf, args = s.bucketPod, []string{"bucket"}
+	}
+	env, masked, why, err := podOf(ctx, d, root, deliveryURL)
+	if err != nil || why != "" {
+		return nil, why, err
+	}
+	r.Args, r.Checkout, r.MaskedValues, r.Artifact = args, false, masked, takenArtifact(d, root)
+	return env, "", nil
 }
 
 // terraformRoot is t with the one of its roots named name alone; false without it.
@@ -199,12 +212,12 @@ func (s *Service) token(ctx context.Context, deliveryID, rootID uuid.UUID, timeo
 }
 
 // rootTimeout is how long a root's pod may run: TerraformTimeout for a Terraform root, ImageTimeout for an image
-// root, Timeout for one that renders, and Timeout and as long again as Helm waits for its release for a Helm root.
+// root or a bucket root, Timeout for one that renders, and Timeout and as long again as Helm waits for its release for a Helm root.
 func (s *Service) rootTimeout(root Root) time.Duration {
 	switch {
 	case root.Terraform:
 		return s.settings.TerraformTimeout
-	case root.Image:
+	case root.Image, root.Bucket:
 		return s.settings.ImageTimeout
 	case root.Helm:
 		return s.settings.Timeout + root.Release.Timeout

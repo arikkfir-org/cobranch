@@ -239,7 +239,7 @@ func (s *DeliveryStore) TakeApply(ctx context.Context, deliveryID uuid.UUID, lea
 }
 
 // addReleases adds to a the Helm releases its environment holds and, when a is dry, what its Terraform roots, its
-// image roots and its Helm roots' releases would change.
+// image roots, its bucket roots and its Helm roots' releases would change.
 func addReleases(ctx context.Context, q *queries.Queries, a *deliverer.Apply) error {
 	var err error
 	if a.Releases, err = releasesOf(ctx, q, a.EnvironmentID); err != nil || !a.DryRun {
@@ -251,6 +251,11 @@ func addReleases(ctx context.Context, q *queries.Queries, a *deliverer.Apply) er
 	if a.ImageChanges, _, err = imageDrift(ctx, q, a.ID); err != nil {
 		return err
 	}
+	reports, err := bucketReports(ctx, q, a.ID)
+	if err != nil {
+		return err
+	}
+	a.BucketChanges = deliverer.BucketDrift(reports)
 	a.ReleaseChanges, err = releaseChanges(ctx, q, a.ID)
 	return err
 }
@@ -318,7 +323,7 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 		if o.State == code.DeliverySucceeded {
 			err = q.SetEnvironmentDelivered(ctx, queries.SetEnvironmentDeliveredParams{Revision: a.SHA, Health: string(o.Health),
 				DryRun: a.DryRun, DeliveryID: a.ID, TerraformDrifted: o.TerraformDrifted, KubernetesDrifted: o.KubernetesDrifted,
-				ImagesDrifted: o.ImagesDrifted, ID: a.EnvironmentID})
+				ImagesDrifted: o.ImagesDrifted, BucketsDrifted: o.BucketsDrifted, ID: a.EnvironmentID})
 		} else {
 			err = s.failed(ctx, q, a.EnvironmentID, a.ID, o.Reason)
 		}

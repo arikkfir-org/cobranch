@@ -44,7 +44,7 @@ const (
 	volumeArtifact = "cobranch-artifact-"
 	// volumeTake starts the name of each volume that holds an artifact the run takes, likewise.
 	volumeTake = "cobranch-take-"
-	// volumeImage holds the artifact an image root's pod unpacks.
+	// volumeImage holds the artifact an image root's or a bucket root's pod unpacks.
 	volumeImage = "cobranch-image"
 )
 

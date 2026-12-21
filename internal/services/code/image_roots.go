@@ -95,20 +95,14 @@ func (s *Service) ReportImageRoot(ctx context.Context, v Viewer, repoID uuid.UUI
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number),
 		attribute.String("cobranch.image.root", report.Name), attribute.String("cobranch.image.state", string(report.State)))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
-		return recordFailure(span, "reporting the image root", err)
-	}
-	d, err := s.store.Delivery(ctx, repoID, number)
+	deliveryID, err := s.reportingDelivery(ctx, v, repoID, number)
 	if err != nil {
-		return recordFailure(span, "reporting the image root", err)
-	}
-	if err := s.authz.Renders(ctx, d.ID); err != nil {
 		return recordFailure(span, "reporting the image root", err)
 	}
 	if err := checkImageReport(report); err != nil {
 		return recordFailure(span, "reporting the image root", err)
 	}
-	if err := s.store.ReportImageRoot(ctx, d.ID, report); err != nil {
+	if err := s.store.ReportImageRoot(ctx, deliveryID, report); err != nil {
 		return recordFailure(span, "reporting the image root", err)
 	}
 	return nil

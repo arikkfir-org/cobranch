@@ -1,0 +1,126 @@
+package delivery
+
+import (
+	"fmt"
+	"mime"
+	pathpkg "path"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
+)
+
+// BucketFilesDir is where a bucket root's pod holds the artifact it takes, in a directory of the artifact's name.
+const BucketFilesDir = "/cobranch-bucket"
+
+// maxObjectKey is the longest key an object takes, in bytes, as the stores take it.
+const maxObjectKey = 1024
+
+// BucketRoot is a bucket root ready to publish, with every variable expanded: its name, the names of the roots it
+// depends on, the artifact its files come from, which its pod unpacks at the artifact's Target, with the run that
+// kept it once the root starts, when Source says which, for people; the bucket's URL, the Prefix every object's key
+// starts with, the rules its files are written by, and the credentials that sign in to the bucket.
+type BucketRoot struct {
+	Name        string                  `json:"name"`
+	DependsOn   []string                `json:"dependsOn,omitempty"`
+	Source      string                  `json:"source"`
+	Artifact    *jobs.TakenArtifact     `json:"artifact"`
+	URL         string                  `json:"url"`
+	Prefix      string                  `json:"prefix,omitempty"`
+	Objects     []code.ObjectRule       `json:"objects,omitempty"`
+	Credentials *code.BucketCredentials `json:"credentials"`
+}
+
+// BucketAction is what a delivery's pod does with its bucket root.
+type BucketAction string
+
+// What a pod does with its bucket root: a delivery of a commit writes each file whose object is missing or differs,
+// and one in dry mode only looks at which are.
+const (
+	BucketPublish BucketAction = "publish"
+	BucketLook    BucketAction = "look"
+)
+
+// BucketRun is what a delivery's pod does with one bucket root, as the controller hands it over: what to do, the
+// artifact it downloads from RunsURL, the repository's runs in the REST API, and unpacks at the artifact's Target,
+// the bucket and the prefix its files go to, the rules they are written by, and how it signs in, the secret read.
+type BucketRun struct {
+	Action      BucketAction       `json:"action"`
+	Name        string             `json:"name"`
+	Source      string             `json:"source"`
+	Artifact    jobs.TakenArtifact `json:"artifact"`
+	RunsURL     string             `json:"runsURL"`
+	URL         string             `json:"url"`
+	Prefix      string             `json:"prefix,omitempty"`
+	Objects     []code.ObjectRule  `json:"objects,omitempty"`
+	Credentials BucketLogin        `json:"credentials"`
+}
+
+// BucketLogin signs in to a bucket: Key, a service account's key, as its secret holds it, or IDToken in its place,
+// which says how the pod gets an access token.
+type BucketLogin struct {
+	Key     string                `json:"key,omitempty"`
+	IDToken *code.RegistryIDToken `json:"idToken,omitempty"`
+}
+
+// addBucket adds bucket root r to what p publishes for target, refusing one whose environment names no bucket, or
+// that writes under the prefix another of p's bucket roots does.
+func (p *Plan) addBucket(r code.Root, target code.Target, vars map[string]string) error {
+	if target.Bucket == nil {
+		return fmt.Errorf("it is a bucket root, and environment %s names no bucket to publish it to", target.Name)
+	}
+	prefix, err := code.Expand(r.Bucket.Prefix, vars)
+	switch {
+	case err != nil:
+		return fmt.Errorf("prefix: %w", err)
+	case strings.HasPrefix(prefix, "/") || len(prefix) > maxObjectKey/2 || !utf8.ValidString(prefix) || strings.ContainsAny(prefix, "\r\n"):
+		return fmt.Errorf("prefix %q starts no object's key: one line of %d bytes at most, with no / first", prefix, maxObjectKey/2)
+	}
+	for _, other := range p.Buckets {
+		if strings.HasPrefix(prefix, other.Prefix) || strings.HasPrefix(other.Prefix, prefix) {
+			return fmt.Errorf("it publishes under %q, where root %s publishes too: give one of them a prefix of its own", prefix, other.Name)
+		}
+	}
+	artifact := *r.Bucket.Artifact
+	artifact.Target = BucketFilesDir + "/" + artifact.Name
+	p.Buckets = append(p.Buckets, BucketRoot{Name: r.Name, DependsOn: r.DependsOn, Artifact: &artifact, URL: target.Bucket.URL, Prefix: prefix,
+		Objects: r.Bucket.Objects, Credentials: target.Bucket.Credentials})
+	return nil
+}
+
+// PlannedObject is one file of a bucket root's artifact as its pod writes it: the file's path in the artifact, with
+// slashes, the object's key, and how its rule writes it. ContentType is empty for a file whose type neither its rule
+// nor its extension names: the store then reads it from the content.
+type PlannedObject struct {
+	Path         string
+	Key          string
+	CacheControl string
+	ContentType  string
+	Overwrite    bool
+}
+
+// PlanObjects says how a bucket root writes the files at paths, in the order it writes them: the files of each
+// rule, in the rules' order, each file with the first rule that matches it, then those no rule matches, written
+// over what is there with no Cache-Control; by path within each. A key longer than a store takes refuses the lot.
+func PlanObjects(paths []string, prefix string, rules []code.ObjectRule) ([]PlannedObject, error) {
+	byRule := make([][]PlannedObject, len(rules)+1)
+	for _, path := range slices.Sorted(slices.Values(paths)) {
+		o := PlannedObject{Path: path, Key: prefix + path, Overwrite: true, ContentType: mime.TypeByExtension(pathpkg.Ext(path))}
+		if len(o.Key) > maxObjectKey {
+			return nil, fmt.Errorf("%s's key, %s, is longer than a key may be, %d bytes", path, o.Key, maxObjectKey)
+		}
+		i := slices.IndexFunc(rules, func(r code.ObjectRule) bool { return jobs.MatchList(r.Paths, path) })
+		if i < 0 {
+			i = len(rules)
+		} else {
+			o.CacheControl, o.Overwrite = rules[i].CacheControl, rules[i].Overwrite
+			if rules[i].ContentType != "" {
+				o.ContentType = rules[i].ContentType
+			}
+		}
+		byRule[i] = append(byRule[i], o)
+	}
+	return slices.Concat(byRule...), nil
+}

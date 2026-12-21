@@ -311,6 +311,21 @@ func (s *Store) ImageRoots(_ context.Context, deliveryID uuid.UUID) ([]code.Imag
 	return s.ImageReports[deliveryID], nil
 }
 
+// ReportBucketRoot keeps a report of one of a delivery's bucket roots over the one before, as code.Store does.
+func (s *Store) ReportBucketRoot(_ context.Context, deliveryID uuid.UUID, report code.BucketRootReport) error {
+	if !slices.Contains(s.BucketRootNames[deliveryID], report.Name) {
+		return code.ErrNotPublishingBucket
+	}
+	reports := slices.DeleteFunc(s.BucketReports[deliveryID], func(r code.BucketRootReport) bool { return r.Name == report.Name })
+	s.BucketReports[deliveryID] = append(reports, report)
+	return nil
+}
+
+// BucketRoots lists what a delivery's pods reported of its bucket roots, as code.Store does.
+func (s *Store) BucketRoots(_ context.Context, deliveryID uuid.UUID) ([]code.BucketRootReport, error) {
+	return s.BucketReports[deliveryID], nil
+}
+
 // ReportRelease keeps a report of one of a delivery's Helm roots' releases over the one before, as code.Store does.
 func (s *Store) ReportRelease(_ context.Context, deliveryID uuid.UUID, report code.ReleaseReport) error {
 	if !slices.Contains(s.HelmRootNames[deliveryID], report.Root) {
@@ -327,7 +342,7 @@ func (s *Store) TerraformRoots(_ context.Context, deliveryID uuid.UUID) ([]code.
 }
 
 // IssueDeliveryIDToken issues a delivery an ID token as code.Store does: one that hasn't ended and whose Terraform
-// roots TerraformRootNames lists, in workspace default, or whose image roots ImageRootNames lists, in no workspace.
+// roots TerraformRootNames lists, in workspace default, or whose image roots ImageRootNames lists or bucket roots BucketRootNames lists, in no workspace.
 func (s *Store) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
 	sign func(d idtokens.Delivery) (uuid.UUID, error)) error {
 	d, err := s.Delivery(ctx, repoID, number)
@@ -336,7 +351,7 @@ func (s *Store) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, numb
 	}
 	workspace := "default"
 	switch {
-	case d.EndedAt != nil, len(s.TerraformRootNames[d.ID]) == 0 && len(s.ImageRootNames[d.ID]) == 0:
+	case d.EndedAt != nil, len(s.TerraformRootNames[d.ID]) == 0 && len(s.ImageRootNames[d.ID]) == 0 && len(s.BucketRootNames[d.ID]) == 0:
 		return repos.ErrNotFound
 	case len(s.TerraformRootNames[d.ID]) == 0:
 		workspace = ""

@@ -32,6 +32,7 @@ var exemptOperations = map[string]string{
 	"reportDeliveryRelease":       "a delivery's pod reports with the delivery's own token",
 	"reportDeliveryTerraformRoot": "a delivery's pod reports with the delivery's own token",
 	"reportDeliveryImageRoot":     "a delivery's pod reports with the delivery's own token",
+	"reportDeliveryBucketRoot":    "a delivery's pod reports with the delivery's own token",
 	"reportPageViews":             "the Console's pages report their own views",
 	"removeModel":                 "deprecated: the installation's catalog keeps an organization's models, and remove_model_provider takes a provider's",
 	"shareMyArtifacts":            "only a session gives roles on the user",

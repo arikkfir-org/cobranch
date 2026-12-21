@@ -154,7 +154,7 @@ A run's page shows an Artifacts card under its Steps card when the run kept any:
 
 ## Taking: a delivery
 
-An [image root](image-delivery.md#an-image-a-job-kept) whose `source` is `{artifact: <name>}` takes the artifact as a taker job does: from the latest run of the keeping job at the delivery's commit, by the same rule (`runner.Keeper.Standing`), waiting while that run runs and failing with its reason when it gives none. Terraform, Kubernetes and Helm roots take none yet.
+An [image root](image-delivery.md#an-image-a-job-kept) whose `source` is `{artifact: <name>}` takes the artifact as a taker job does: from the latest run of the keeping job at the delivery's commit, by the same rule (`runner.Keeper.Standing`), waiting while that run runs and failing with its reason when it gives none. A [bucket root](bucket-delivery.md#the-artifact) takes its files' artifact the same way. Terraform, Kubernetes and Helm roots take none yet.
 
 ```mermaid
 flowchart LR

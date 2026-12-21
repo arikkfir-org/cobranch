@@ -44,27 +44,55 @@ func imageRoot(images *Images, name string) (delivery.ImageRoot, bool) {
 	return images.Roots[i], true
 }
 
-// takenArtifact is the artifact the image root named name takes; nil without one.
-func takenArtifact(images *Images, name string) *jobs.TakenArtifact {
-	root, _ := imageRoot(images, name)
-	return root.Artifact
+// takenArtifact is the artifact d's root takes, an image root's or a bucket root's; nil without one.
+func takenArtifact(d Delivery, root Root) *jobs.TakenArtifact {
+	if root.Bucket {
+		planned, _ := bucketRoot(d.Buckets, root.Name)
+		return planned.Artifact
+	}
+	planned, _ := imageRoot(d.Images, root.Name)
+	return planned.Artifact
 }
 
-// takeArtifact finds the run a waiting image root takes its artifact from, the latest of the keeping job at the
-// delivery's commit, and keeps it on the delivery, so the root's pod, its report and every later look name that run.
-// It answers whether the root may start: not while that run runs, which the root's reason then says, and not when
-// that run kept none, which fails the root. A root that takes no artifact, or has its run, may.
-func (s *Service) takeArtifact(ctx context.Context, d Delivery, root *Root) (bool, error) {
-	i := -1
-	if d.Images != nil && root.Image {
-		i = slices.IndexFunc(d.Images.Roots, func(r delivery.ImageRoot) bool { return r.Name == root.Name })
+// taking is the artifact a waiting root takes, as its delivery planned it: the artifact, the commit it was kept
+// for, where the root says which run it comes from, for people, and how the delivery keeps what the run sets.
+type taking struct {
+	artifact *jobs.TakenArtifact
+	commit   string
+	source   *string
+	keep     func(ctx context.Context) error
+}
+
+// takingOf is what d's root takes, an image root's or a bucket root's artifact; false for a root that takes none.
+func (s *Service) takingOf(d Delivery, root *Root) (taking, bool) {
+	switch {
+	case root.Image && d.Images != nil:
+		if i := slices.IndexFunc(d.Images.Roots, func(r delivery.ImageRoot) bool { return r.Name == root.Name }); i >= 0 {
+			planned := &d.Images.Roots[i]
+			return taking{artifact: planned.Artifact, commit: d.Images.Commit, source: &planned.Source,
+				keep: func(ctx context.Context) error { return s.store.KeepImages(ctx, d.ID, *d.Images) }}, planned.Artifact != nil
+		}
+	case root.Bucket && d.Buckets != nil:
+		if i := slices.IndexFunc(d.Buckets.Roots, func(r delivery.BucketRoot) bool { return r.Name == root.Name }); i >= 0 {
+			planned := &d.Buckets.Roots[i]
+			return taking{artifact: planned.Artifact, commit: d.Buckets.Commit, source: &planned.Source,
+				keep: func(ctx context.Context) error { return s.store.KeepBuckets(ctx, d.ID, *d.Buckets) }}, planned.Artifact != nil
+		}
 	}
-	if i < 0 || d.Images.Roots[i].Artifact == nil || d.Images.Roots[i].Artifact.RunNumber != 0 {
+	return taking{}, false
+}
+
+// takeArtifact finds the run a waiting image root or bucket root takes its artifact from, the latest of the keeping
+// job at the delivery's commit, and keeps it on the delivery, so the root's pod, its report and every later look
+// name that run. It answers whether the root may start: not while that run runs, which the root's reason then says,
+// and not when that run kept none, which fails the root. A root that takes no artifact, or has its run, may.
+func (s *Service) takeArtifact(ctx context.Context, d Delivery, root *Root) (bool, error) {
+	t, ok := s.takingOf(d, root)
+	if !ok || t.artifact.RunNumber != 0 {
 		return true, nil
 	}
-	planned := &d.Images.Roots[i]
-	a := planned.Artifact
-	k, err := s.artifacts.Keeper(ctx, d.RepoID, d.Images.Commit, a.Job, a.Name)
+	a := t.artifact
+	k, err := s.artifacts.Keeper(ctx, d.RepoID, t.commit, a.Job, a.Name)
 	if err != nil {
 		return false, fmt.Errorf("finding the run that keeps artifact %s for delivery %s: %w", a.Name, d.ID, err)
 	}
@@ -76,12 +104,12 @@ func (s *Service) takeArtifact(ctx context.Context, d Delivery, root *Root) (boo
 		return false, wrapIf(s.store.WaitRoot(ctx, root.ID, root.Reason), "saying why delivery "+d.ID.String()+"'s root "+root.Name+" waits")
 	case refusal != "":
 		// A delivery of main delivers the merge commit, which the job must have run for.
-		why := refusal + " (" + d.Images.Commit + "): a delivery takes the artifact kept for the commit it delivers, on main the merge commit"
+		why := refusal + " (" + t.commit + "): a delivery takes the artifact kept for the commit it delivers, on main the merge commit"
 		return false, s.endRoot(ctx, d, root, RootFailed, because(why), false)
 	}
 	a.RunNumber, a.Size = k.Number, k.Size
-	planned.Source = fmt.Sprintf("artifact %s of run #%d", a.Name, k.Number)
-	return true, wrapIf(s.store.KeepImages(ctx, d.ID, *d.Images), "keeping the run delivery "+d.ID.String()+"'s root "+root.Name+" takes its artifact from")
+	*t.source = fmt.Sprintf("artifact %s of run #%d", a.Name, k.Number)
+	return true, wrapIf(t.keep(ctx), "keeping the run delivery "+d.ID.String()+"'s root "+root.Name+" takes its artifact from")
 }
 
 // imagePod is what the pod of d's image root gets, as imageEnv answers it: it copies for a delivery, and for a look
@@ -163,6 +191,12 @@ func (s *Service) imageSecrets(ctx context.Context, env Environment, root delive
 			}
 		}
 	}
+	return s.rootSecrets(ctx, env, ids, "image root "+root.Name)
+}
+
+// rootSecrets reads the secrets with ids, which what's credentials name, as env's target: none without any. It
+// answers why it can't when the root should fail for it.
+func (s *Service) rootSecrets(ctx context.Context, env Environment, ids []uuid.UUID, what string) (map[uuid.UUID]secrets.Received, string, error) {
 	if len(ids) == 0 {
 		return nil, "", nil
 	}
@@ -174,14 +208,14 @@ func (s *Service) imageSecrets(ctx context.Context, env Environment, root delive
 	var refused *secrets.RefusedError
 	switch {
 	case errors.As(err, &refused) && refused.Missing:
-		return nil, fmt.Sprintf("%s, which image root %s's credentials name for target %s, isn't there", refused.Label, root.Name, env.Target), nil
+		return nil, fmt.Sprintf("%s, which %s's credentials name for target %s, isn't there", refused.Label, what, env.Target), nil
 	case errors.As(err, &refused):
-		return nil, fmt.Sprintf("target %s may not read %s, which image root %s's credentials name: grant it Secret reader on the secret",
-			env.Target, refused.Label, root.Name), nil
+		return nil, fmt.Sprintf("target %s may not read %s, which %s's credentials name: grant it Secret reader on the secret",
+			env.Target, refused.Label, what), nil
 	case errors.Is(err, secrets.ErrNoSecretsKey):
 		return nil, noKey, nil
 	case err != nil:
-		return nil, "", fmt.Errorf("reading target %s's image root %s's secrets: %w", env.Target, root.Name, err)
+		return nil, "", fmt.Errorf("reading target %s's %s's secrets: %w", env.Target, what, err)
 	}
 	return values, "", nil
 }

@@ -285,6 +285,8 @@ enum DeliveryRootKind {
   HELM
   "A copy of an image to the environment's registry."
   IMAGE
+  "An upload of an artifact's files to the environment's bucket."
+  BUCKET
 }
 
 "Where a delivery's root stands."

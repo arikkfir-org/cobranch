@@ -148,7 +148,7 @@ func imageRoot(name string, node *yaml.Node) (*ImageRoot, error) {
 		}
 		var err error
 		if field.key == "source" && n.Kind == yaml.MappingNode {
-			if r.Artifact, err = imageArtifact(n); err != nil {
+			if r.Artifact, err = artifactSource(n, "source must be an image's reference, or artifact: the name of an artifact a job keeps"); err != nil {
 				return nil, err
 			}
 			continue
@@ -176,21 +176,25 @@ func imageRoot(name string, node *yaml.Node) (*ImageRoot, error) {
 	return r, nil
 }
 
-// imageArtifact reads a source that names an artifact, {artifact: <name>}. resolveImageArtifacts finds its job.
-func imageArtifact(node *yaml.Node) (*jobs.TakenArtifact, error) {
+// artifactSource reads a source that names an artifact, {artifact: <name>}, or answers message. resolveArtifacts
+// finds its job.
+func artifactSource(node *yaml.Node, message string) (*jobs.TakenArtifact, error) {
+	if node.Kind != yaml.MappingNode {
+		return nil, &SettingsError{Line: node.Line, Message: message}
+	}
 	if err := onlyKeys(node, "source", "artifact"); err != nil {
 		return nil, err
 	}
 	n := valueOf(node, "artifact")
 	if n == nil || n.Kind != yaml.ScalarNode || !artifactName.MatchString(n.Value) {
-		return nil, &SettingsError{Line: node.Line, Message: "source must be an image's reference, or artifact: the name of an artifact a job keeps"}
+		return nil, &SettingsError{Line: node.Line, Message: message}
 	}
 	return &jobs.TakenArtifact{Name: n.Value, Required: true}, nil
 }
 
-// resolveImageArtifacts names, in each image root that takes an artifact, the job of the file that keeps it, and
-// refuses one no job keeps. node is the file's delivery.
-func resolveImageArtifacts(node *yaml.Node, roots []Root, all []jobs.Job) error {
+// resolveArtifacts names, in each image root and bucket root that takes an artifact, the job of the file that keeps
+// it, and refuses one no job keeps. node is the file's delivery.
+func resolveArtifacts(node *yaml.Node, roots []Root, all []jobs.Job) error {
 	keeper := map[string]string{}
 	for _, job := range all {
 		for _, a := range job.Artifacts {
@@ -198,12 +202,18 @@ func resolveImageArtifacts(node *yaml.Node, roots []Root, all []jobs.Job) error 
 		}
 	}
 	for _, r := range roots {
-		if r.Image == nil || r.Image.Artifact == nil {
+		kind, a := "image", (*jobs.TakenArtifact)(nil)
+		switch {
+		case r.Image != nil:
+			a = r.Image.Artifact
+		case r.Bucket != nil:
+			kind, a = "bucket", r.Bucket.Artifact
+		}
+		if a == nil {
 			continue
 		}
-		a := r.Image.Artifact
 		if a.Job = keeper[a.Name]; a.Job == "" {
-			source := valueOf(valueOf(valueOf(valueOf(node, "roots"), "image"), r.Name), "source")
+			source := valueOf(valueOf(valueOf(valueOf(node, "roots"), kind), r.Name), "source")
 			return &SettingsError{Line: source.Line, Message: fmt.Sprintf("no job keeps artifact %s", a.Name)}
 		}
 	}
@@ -340,11 +350,11 @@ func exchangeURL(node *yaml.Node, what string) (string, error) {
 	return raw, nil
 }
 
-// kubernetesRootCount is how many of roots a cluster takes: all but the Terraform roots and the image roots.
+// kubernetesRootCount is how many of roots a cluster takes: all but the Terraform, image and bucket roots.
 func kubernetesRootCount(roots []Root) int {
 	count := 0
 	for _, r := range roots {
-		if r.Terraform == nil && r.Image == nil {
+		if r.Terraform == nil && r.Image == nil && r.Bucket == nil {
 			count++
 		}
 	}

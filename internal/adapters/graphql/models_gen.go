@@ -4445,6 +4445,8 @@ const (
 	DeliveryRootKindHelm DeliveryRootKind = "HELM"
 	// A copy of an image to the environment's registry.
 	DeliveryRootKindImage DeliveryRootKind = "IMAGE"
+	// An upload of an artifact's files to the environment's bucket.
+	DeliveryRootKindBucket DeliveryRootKind = "BUCKET"
 )
 
 var AllDeliveryRootKind = []DeliveryRootKind{
@@ -4452,11 +4454,12 @@ var AllDeliveryRootKind = []DeliveryRootKind{
 	DeliveryRootKindKubernetes,
 	DeliveryRootKindHelm,
 	DeliveryRootKindImage,
+	DeliveryRootKindBucket,
 }
 
 func (e DeliveryRootKind) IsValid() bool {
 	switch e {
-	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes, DeliveryRootKindHelm, DeliveryRootKindImage:
+	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes, DeliveryRootKindHelm, DeliveryRootKindImage, DeliveryRootKindBucket:
 		return true
 	}
 	return false

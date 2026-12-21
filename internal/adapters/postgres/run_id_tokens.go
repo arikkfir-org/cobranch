@@ -97,7 +97,7 @@ func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, 
 		if err != nil {
 			return fmt.Errorf("finding delivery #%d: %w", number, err)
 		}
-		commit, workspace, err := tokenRoots(row.Terraform, row.Images)
+		commit, workspace, err := tokenRoots(row.Terraform, row.Images, row.Buckets)
 		if err != nil {
 			return fmt.Errorf("reading delivery #%d's roots: %w", number, err)
 		}
@@ -122,10 +122,10 @@ func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, 
 	})
 }
 
-// tokenRoots is what a delivery's ID token says of the roots that may ask for one, from the Terraform roots and the
-// image roots it keeps: the commit whose roots they are, and the Terraform workspace, empty for a delivery that runs
-// image roots alone. No commit for a delivery that keeps neither.
-func tokenRoots(encodedTerraform, encodedImages []byte) (commit, workspace string, err error) {
+// tokenRoots is what a delivery's ID token says of the roots that may ask for one, from the Terraform roots, the
+// image roots and the bucket roots it keeps: the commit whose roots they are, and the Terraform workspace, empty for
+// a delivery that runs no Terraform root. No commit for a delivery that keeps none of them.
+func tokenRoots(encodedTerraform, encodedImages, encodedBuckets []byte) (commit, workspace string, err error) {
 	terraform, err := terraformOf(encodedTerraform)
 	if err != nil {
 		return "", "", err
@@ -134,8 +134,15 @@ func tokenRoots(encodedTerraform, encodedImages []byte) (commit, workspace strin
 		return terraform.Commit, terraform.Workspace, nil
 	}
 	images, err := imagesOf(encodedImages)
-	if err != nil || images == nil {
+	if err != nil {
 		return "", "", err
 	}
-	return images.Commit, "", nil
+	if images != nil {
+		return images.Commit, "", nil
+	}
+	buckets, err := bucketsOf(encodedBuckets)
+	if err != nil || buckets == nil {
+		return "", "", err
+	}
+	return buckets.Commit, "", nil
 }

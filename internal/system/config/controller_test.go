@@ -183,3 +183,28 @@ func TestLoadImage(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadBucket(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    Bucket
+		wantErr bool
+	}{
+		{name: "the pod's variables", env: map[string]string{"COBRANCH_BUCKET": `{"action":"publish"}`, "COBRANCH_BUCKET_REPORT_URL": "http://rest/bucket-roots", "COBRANCH_TOKEN": "cbd_t"},
+			want: Bucket{Run: `{"action":"publish"}`, ReportURL: "http://rest/bucket-roots", Token: "cbd_t"}},
+		{name: "a bucket that takes an ID token", env: map[string]string{"COBRANCH_BUCKET": `{}`, "COBRANCH_BUCKET_REPORT_URL": "http://rest/bucket-roots", "COBRANCH_TOKEN": "cbd_t",
+			"COBRANCH_ID_TOKEN_URL": "http://rest/id-token"},
+			want: Bucket{Run: `{}`, ReportURL: "http://rest/bucket-roots", Token: "cbd_t", IDTokenURL: "http://rest/id-token"}},
+		{name: "no run", env: map[string]string{"COBRANCH_BUCKET_REPORT_URL": "http://rest/bucket-roots", "COBRANCH_TOKEN": "cbd_t"}, wantErr: true},
+		{name: "no token", env: map[string]string{"COBRANCH_BUCKET": `{}`, "COBRANCH_BUCKET_REPORT_URL": "http://rest/bucket-roots"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			if got, err := LoadBucket(); (err != nil) != tt.wantErr || got != tt.want {
+				t.Errorf("LoadBucket() = %+v, %v, want %+v, error %t", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}

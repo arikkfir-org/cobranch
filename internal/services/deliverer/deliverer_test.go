@@ -49,6 +49,7 @@ type world struct {
 	// keeper is the run that keeps the artifact an image root takes, and keptImages the image roots kept since.
 	keeper      runner.Keeper
 	keptImages  map[uuid.UUID]deliverer.Images
+	keptBuckets map[uuid.UUID]deliverer.Buckets
 	rootApplies map[uuid.UUID]deliverer.RootApply
 	joinWhy     string
 	// startedElsewhere are the roots another controller starts once HoldRoots answered, keepLost whether KeepLease
@@ -106,7 +107,8 @@ func newWorld() *world {
 		logs:      map[string][]byte{"checkout": []byte("Checked out.\n"), "render": []byte("Rendering chart.\n")},
 		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{},
 		held: map[uuid.UUID]*deliverer.Held{}, rootApplies: map[uuid.UUID]deliverer.RootApply{}, tokenRoots: map[string]uuid.UUID{},
-		routes: map[uuid.UUID]deliverer.Route{}, releases: map[uuid.UUID][]deliverer.Release{}, keptImages: map[uuid.UUID]deliverer.Images{}}
+		routes: map[uuid.UUID]deliverer.Route{}, releases: map[uuid.UUID][]deliverer.Release{}, keptImages: map[uuid.UUID]deliverer.Images{},
+		keptBuckets: map[uuid.UUID]deliverer.Buckets{}}
 }
 
 func (w *world) log(format string, args ...any) {
@@ -211,6 +213,11 @@ func (s store) StartRoot(_ context.Context, rootID uuid.UUID) (bool, error) {
 func (s store) WaitRoot(_ context.Context, rootID uuid.UUID, reason string) error {
 	s.root(rootID).Reason = reason
 	s.log("root %s waits: %s", s.root(rootID).Name, reason)
+	return nil
+}
+
+func (s store) KeepBuckets(_ context.Context, deliveryID uuid.UUID, buckets deliverer.Buckets) error {
+	s.keptBuckets[deliveryID] = buckets
 	return nil
 }
 
