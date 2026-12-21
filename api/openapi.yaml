@@ -17403,9 +17403,6 @@ components:
               enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived, ejected]
             head:
               type: string
-            position:
-              type: integer
-              description: The branch's place in the merge queue as it joined, from 1; only when queued.
             message:
               type: string
             url:

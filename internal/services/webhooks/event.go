@@ -83,16 +83,15 @@ type Branch struct {
 }
 
 // AutoMerge is the auto-merge of the event's branch: its holder, whose merge it makes, its method, none for the base's,
-// once queued, the head it is queued at and its place in the merge queue, and once it went off, why, at which head and
+// once queued or unqueued, the head it is or was queued at, and once it went off, why, at which head and
 // with what message, as the branch's autoMergeEnded says.
 type AutoMerge struct {
-	Holder   Actor  `json:"holder"`
-	Method   string `json:"method,omitempty"`
-	Reason   string `json:"reason,omitempty"`
-	Head     string `json:"head,omitempty"`
-	Position int    `json:"position,omitempty"`
-	Message  string `json:"message,omitempty"`
-	URL      string `json:"url,omitempty"`
+	Holder  Actor  `json:"holder"`
+	Method  string `json:"method,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	Head    string `json:"head,omitempty"`
+	Message string `json:"message,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 // Review is a review submitted on a commit, with the live branches at that commit when it was submitted.

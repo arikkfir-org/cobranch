@@ -533,8 +533,7 @@ func TestOrgDeletionEndsAutoMerges(t *testing.T) {
 }
 
 // TestQueueChangesAreEvents checks that a branch that joins the merge queue, and one that leaves it with its auto-merge
-// still on, each record event auto_merge.changed by Cobranch, which webhooks get with the head and the place in the
-// queue; and that an auto-merge that goes off says only that.
+// still on, each record event auto_merge.changed by Cobranch, which webhooks get with the head; and that an auto-merge that goes off says only that.
 func TestQueueChangesAreEvents(t *testing.T) {
 	t.Parallel()
 	f := newAutoMergeFixture(t)
@@ -555,15 +554,14 @@ func TestQueueChangesAreEvents(t *testing.T) {
 
 	_, events := deliveriesQueued(t, store, hook.ID)
 	want := []struct {
-		actor    uuid.UUID
-		action   code.AutoMergeAction
-		head     string
-		position float64
+		actor  uuid.UUID
+		action code.AutoMergeAction
+		head   string
 	}{
-		{f.olivia, code.AutoMergeOn, "", 0},
-		{auth.CobranchID, code.AutoMergeQueued, shaB, 1},
-		{auth.CobranchID, code.AutoMergeUnqueued, shaB, 0},
-		{f.olivia, code.AutoMergeOff, "", 0},
+		{f.olivia, code.AutoMergeOn, ""},
+		{auth.CobranchID, code.AutoMergeQueued, shaB},
+		{auth.CobranchID, code.AutoMergeUnqueued, shaB},
+		{f.olivia, code.AutoMergeOff, ""},
 	}
 	if len(events) != len(want) {
 		t.Fatalf("events = %v, want %d of them", events, len(want))
@@ -575,65 +573,9 @@ func TestQueueChangesAreEvents(t *testing.T) {
 		am, _ := e["autoMerge"].(map[string]any)
 		holder, _ := am["holder"].(map[string]any)
 		head, _ := am["head"].(string)
-		position, _ := am["position"].(float64)
 		if actor["id"] != w.actor.String() || e["action"] != string(w.action) || branch["name"] != "feature" ||
-			holder["id"] != f.olivia.String() || head != w.head || position != w.position {
+			holder["id"] != f.olivia.String() || head != w.head {
 			t.Errorf("event %d = %v, want %+v", i, e, w)
 		}
-	}
-}
-
-// TestBranchesJoinTheQueueOneAtATime checks that two branches of a repository queued by transactions that overlap
-// take places 1 and 2, in the order they joined: the second waits for the first to commit, then counts it.
-func TestBranchesJoinTheQueueOneAtATime(t *testing.T) {
-	t.Parallel()
-	f := newAutoMergeFixture(t)
-	ctx := context.Background()
-	other := pushOf(f.website.ID, f.olivia, "pack-3", []git.RefUpdate{{Name: "refs/heads/other", Old: git.ZeroSHA, New: shaC}},
-		commit(shaC, person("Ada Author", "ada@example.com"), shaA))
-	other.Facts, other.MayMerge = []git.Facts{{Branch: "other", Ahead: 1}}, true
-	f.push(t, other)
-	for _, name := range []string{"feature", "other"} {
-		if _, err := f.enable(ctx, auth.Principal{ID: f.olivia}, name, 0, "", nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	const queue = "UPDATE auto_merges a SET queued_head = b.head FROM branches b WHERE b.id = a.branch_id AND b.name = $1"
-	first, err := f.pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = first.Rollback(ctx) }() // a no-op once it committed
-	if _, err := first.Exec(ctx, queue, "other"); err != nil {
-		t.Fatal(err)
-	}
-	second := make(chan error, 1)
-	go func() {
-		_, err := f.pool.Exec(ctx, queue, "feature")
-		second <- err
-	}()
-	select {
-	case err := <-second:
-		t.Fatalf("the second branch joined while the first's transaction was open: %v", err)
-	case <-time.After(300 * time.Millisecond):
-	}
-	if err := first.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-second; err != nil {
-		t.Fatal(err)
-	}
-	rows, err := f.pool.Query(ctx, `SELECT details ->> 'branch' || ' ' || (details ->> 'position') FROM events
-		WHERE kind = 'auto_merge.changed' AND details ->> 'action' = 'queued' AND subject_id = $1 ORDER BY seq`, f.website.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	places, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if want := []string{"other 1", "feature 2"}; err != nil || !slices.Equal(places, want) {
-		t.Errorf("places as they joined = %v, %v; want %v", places, err, want)
-	}
-	mergeQueue, err := f.c.MergeQueue(ctx, f.website.ID)
-	if err != nil || len(mergeQueue.Branches) != 2 || mergeQueue.Branches[0].Branch != "other" || mergeQueue.Branches[1].Branch != "feature" {
-		t.Errorf("MergeQueue() = %+v, %v; want other, then feature", mergeQueue, err)
 	}
 }

@@ -743,11 +743,14 @@ test("someone else's push, a review, a merge and a failed delivery each give Cla
 });
 
 test("a branch that joins the merge queue or leaves it short of a merge gives Claude a turn, and an auto-merge someone turned on or off gives none", async () => {
-  const { s, events } = await following();
+  // The place comes from the branch as the mod reads it after the event, not from the event.
+  const replies = answers();
+  replies.get_branch = { ...replies.get_branch, autoMerge: { queue: { position: 2 } } };
+  const { s, events } = await following({ replies });
   const changed = (action, autoMerge) => event("auto_merge.changed", { action, branch: { name: "fix-footer" }, autoMerge });
   events.queue.push(
     changed("on", {}),
-    changed("queued", { head: SHA_THEIRS, position: 2 }),
+    changed("queued", { head: SHA_THEIRS }),
     changed("unqueued", { head: SHA_THEIRS }),
     changed("taken_over", {}),
     changed("off", { reason: "ejected", head: SHA_THEIRS, message: "job ci/test failed on the candidate" }),
