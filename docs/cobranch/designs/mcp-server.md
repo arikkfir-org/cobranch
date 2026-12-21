@@ -378,7 +378,8 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   worked out anew, never Processing, which only says it is working it out; `branch.merged`; `run.ended`;
   `review.submitted`; `message.posted`, in a branch's or an issue's chat, never in a private conversation;
   `issue.changed`, with what changed; `delivery.ended`; `auto_merge.changed`, a branch's [auto-merge](auto-merge.md)
-  turned on, taken over or off, with why. An organization's webhook gets its repositories' events too.
+  turned on, taken over, queued or unqueued as the branch joins or leaves the [merge queue](merge-queue.md#apis), or
+  off, with why. An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
   The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook, or reads its
   deliveries, must read what its events carry: `repo.read` where the webhook lives, and `issues.read` there for

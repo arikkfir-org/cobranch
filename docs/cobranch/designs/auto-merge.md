@@ -110,7 +110,8 @@ A push by someone who may merge keeps it on: the new head is checked again from 
   queue doesn't make, 400 `method.invalid`.
 - **A branch carries it:** `autoMerge` (its holder, method and since when) or null, and `autoMergeEnded` (why, and when)
   beside its status and checks; an archived branch keeps `autoMergeEnded`.
-- **Event `auto_merge.changed`,** on, taken over or off with its reason, which webhooks deliver. MCP clients get its
+- **Event `auto_merge.changed`,** on, taken over, queued or unqueued as the branch joins or leaves the
+  [merge queue](merge-queue.md#apis), or off with its reason, which webhooks deliver. MCP clients get its
   tools as they get every REST operation's.
 
 ## Data model

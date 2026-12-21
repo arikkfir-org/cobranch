@@ -102,10 +102,13 @@ type EndedCandidate struct {
 // AutoMergeAction is what a change to a branch's auto-merge did, as event auto_merge.changed says.
 type AutoMergeAction string
 
-// The actions of event auto_merge.changed.
+// The actions of event auto_merge.changed. The store's trigger on auto-merges records the queue's two: queued, as the
+// branch joins the merge queue, and unqueued, as it leaves with its auto-merge still on.
 const (
 	AutoMergeOn        AutoMergeAction = "on"
 	AutoMergeTakenOver AutoMergeAction = "taken_over"
+	AutoMergeQueued    AutoMergeAction = "queued"
+	AutoMergeUnqueued  AutoMergeAction = "unqueued"
 	AutoMergeOff       AutoMergeAction = "off"
 )
 

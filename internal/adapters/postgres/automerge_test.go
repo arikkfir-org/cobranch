@@ -531,3 +531,54 @@ func TestOrgDeletionEndsAutoMerges(t *testing.T) {
 		t.Errorf("Record() of the claimed merge = %v, want %v", err, code.ErrAutoMergeChanged)
 	}
 }
+
+// TestQueueChangesAreEvents checks that a branch that joins the merge queue, and one that leaves it with its auto-merge
+// still on, each record event auto_merge.changed by Cobranch, which webhooks get with the head and the place in the
+// queue; and that an auto-merge that goes off says only that.
+func TestQueueChangesAreEvents(t *testing.T) {
+	t.Parallel()
+	f := newAutoMergeFixture(t)
+	store, ctx := NewWebhookStore(f.pool), context.Background()
+	hook := createWebhook(t, store, f.olivia, f.acme.ID, uuid.Nil, "", webhooks.KindAutoMergeChanged)
+	var version int64
+	if _, err := f.enable(ctx, auth.Principal{ID: f.olivia}, "feature", 0, "", &version); err != nil {
+		t.Fatal(err)
+	}
+	f.pass(t)
+	p := pushOf(f.website.ID, f.olivia, "pack-3", []git.RefUpdate{{Name: "refs/heads/feature", Old: shaB, New: shaC}},
+		commit(shaC, person("Ada Author", "ada@example.com"), shaB))
+	p.Facts, p.MayMerge = []git.Facts{{Branch: "feature", Ahead: 2}}, true
+	f.push(t, p)
+	if err := f.c.DisableAutoMerge(ctx, f.olivia, f.website.ID, "feature", code.AnyAutoMerge); err != nil {
+		t.Fatal(err)
+	}
+
+	_, events := deliveriesQueued(t, store, hook.ID)
+	want := []struct {
+		actor    uuid.UUID
+		action   code.AutoMergeAction
+		head     string
+		position float64
+	}{
+		{f.olivia, code.AutoMergeOn, "", 0},
+		{auth.CobranchID, code.AutoMergeQueued, shaB, 1},
+		{auth.CobranchID, code.AutoMergeUnqueued, shaB, 0},
+		{f.olivia, code.AutoMergeOff, "", 0},
+	}
+	if len(events) != len(want) {
+		t.Fatalf("events = %v, want %d of them", events, len(want))
+	}
+	for i, w := range want {
+		e := events[i]
+		actor, _ := e["actor"].(map[string]any)
+		branch, _ := e["branch"].(map[string]any)
+		am, _ := e["autoMerge"].(map[string]any)
+		holder, _ := am["holder"].(map[string]any)
+		head, _ := am["head"].(string)
+		position, _ := am["position"].(float64)
+		if actor["id"] != w.actor.String() || e["action"] != string(w.action) || branch["name"] != "feature" ||
+			holder["id"] != f.olivia.String() || head != w.head || position != w.position {
+			t.Errorf("event %d = %v, want %+v", i, e, w)
+		}
+	}
+}

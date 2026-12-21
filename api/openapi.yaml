@@ -17340,8 +17340,9 @@ components:
           type: string
           description: >-
             What happened to the issue of an issue.changed event, or to the auto-merge of an auto_merge.changed event: on,
-            taken_over by another or off.
-          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, "off"]
+            taken_over by another, queued as its branch joins the merge queue, unqueued as the branch leaves the queue
+            with auto-merge still on, or off.
+          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off"]
         push:
           type: object
           required: [id, commitCount, refCount, refs]
@@ -17372,7 +17373,8 @@ components:
           type: object
           description: >-
             The auto-merge of an auto_merge.changed event's branch: its holder, whose merge it makes, its method, absent for
-            the base's, and once off, why, at which head and with what message, as the branch's autoMergeEnded says.
+            the base's, once queued or unqueued, the head, and once off, why, at which head and with what message, as the
+            branch's autoMergeEnded says.
           required: [holder]
           properties:
             holder:
@@ -17394,6 +17396,9 @@ components:
               enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived, ejected]
             head:
               type: string
+            position:
+              type: integer
+              description: The branch's place in the merge queue as it joined, from 1; only when queued.
             message:
               type: string
             url:
