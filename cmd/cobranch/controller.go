@@ -115,7 +115,8 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 	archive := blob.Logs{Bucket: bucket}
 	runService := runner.NewService(postgres.NewRunStore(pool), c.runs, vault, archive, poster, authz, runner.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
 		RoomRetry: j.RoomRetry, DefaultTimeout: j.Timeout, MaxTimeout: j.MaxTimeout, ScriptImage: j.ScriptImage, RESTURL: j.RESTURL,
-		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace}).
+		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace,
+		ArtifactSize: int64(j.ArtifactsDefaultSize), MaxArtifactSize: int64(j.ArtifactsMaxSize)}).
 		WithLogScanner(publication.NewLogScanner(postgres.NewRepoStore(pool), vault, postgres.NewPublicationStore(pool))).
 		WithArtifacts(postgres.NewRunStore(pool), blob.Artifacts{Bucket: bucket})
 	a := cfg.Agents
@@ -169,7 +170,8 @@ func clusterOf(cfg config.Controller) (kube, error) {
 		RunnerRole: j.RunnerRole, OwnerRole: j.OwnerRole, LogsRole: j.LogsRole, LogsReader: j.LogsReader, EgressExcept: j.EgressExcept,
 		DNS: j.EgressDNS.Value, Resources: j.Resources.Value, Quota: j.Quota.Value, NodeSelector: j.NodeSelector.Value,
 		Tolerations: j.Tolerations.Value, Affinity: j.Affinity.Value, CheckoutImage: j.CheckoutImage,
-		RenderResources: cfg.RenderResources.Value, TerraformResources: cfg.TerraformResources.Value,
+		ArtifactStorageClass: j.ArtifactsStorageClass,
+		RenderResources:      cfg.RenderResources.Value, TerraformResources: cfg.TerraformResources.Value,
 		AgentImage: cfg.Agents.Image, AgentResources: cfg.Agents.Resources.Value,
 		ImagePullSecrets: j.ImagePullSecrets, ProviderURLs: cfg.Agents.ProviderURLs.Value})
 	k := kube{runs: jobs, tasks: jobs, renders: jobs}

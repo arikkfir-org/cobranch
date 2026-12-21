@@ -57,6 +57,10 @@ func (c *Cluster) pods(ctx context.Context, orgID uuid.UUID, w workload) (_ map[
 func outcomeOf(pod *corev1.Pod) runner.Pod {
 	switch pod.Status.Phase {
 	case corev1.PodSucceeded:
+		// Kubernetes counts a sidecar's failure for nothing; a run whose artifacts weren't kept failed.
+		if reason := artifactsFailure(pod); reason != "" {
+			return runner.Pod{Outcome: runner.Failed, Reason: reason}
+		}
 		return runner.Pod{Outcome: runner.Succeeded}
 	case corev1.PodFailed:
 		return runner.Pod{Outcome: runner.Failed, Reason: failureOf(pod)}
@@ -120,17 +124,30 @@ func failureOf(pod *corev1.Pod) string {
 	for _, s := range slices.Concat(pod.Status.InitContainerStatuses, pod.Status.ContainerStatuses) {
 		t := s.State.Terminated
 		switch {
-		case t == nil || t.ExitCode == 0:
+		case t == nil || t.ExitCode == 0 || s.Name == runner.ArtifactsContainer:
 		case t.Reason != "" && t.Reason != "Error":
 			return fmt.Sprintf("container %s exited %d: %s", s.Name, t.ExitCode, t.Reason)
 		default:
 			return fmt.Sprintf("container %s exited %d", s.Name, t.ExitCode)
 		}
 	}
+	if reason := artifactsFailure(pod); reason != "" {
+		return reason
+	}
 	if pod.Status.Message != "" {
 		return "its pod failed: " + pod.Status.Message
 	}
 	return "its pod failed"
+}
+
+// artifactsFailure says that the container that keeps the run's artifacts failed, or "" when it didn't: its log says why.
+func artifactsFailure(pod *corev1.Pod) string {
+	for _, s := range pod.Status.InitContainerStatuses {
+		if t := s.State.Terminated; s.Name == runner.ArtifactsContainer && t != nil && t.ExitCode != 0 {
+			return fmt.Sprintf("keeping its artifacts failed: container %s exited %d", s.Name, t.ExitCode)
+		}
+	}
+	return ""
 }
 
 // Logs reads each of the run's pod's containers' logs, at most limit bytes each, each line with its time before it
@@ -266,7 +283,9 @@ func (c *Cluster) RemoveRender(ctx context.Context, orgID, deliveryID uuid.UUID)
 
 // remove deletes pod name in namespace ns, and its Secret.
 func (c *Cluster) remove(ctx context.Context, ns, name string) error {
-	if err := c.client.CoreV1().Pods(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
+	// The default grace, not the pod's own: a run that keeps artifacts has its timeout's, for the upload.
+	grace := metav1.DeleteOptions{GracePeriodSeconds: new(int64(corev1.DefaultTerminationGracePeriodSeconds))}
+	if err := c.client.CoreV1().Pods(ns).Delete(ctx, name, grace); err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("deleting pod %s: %w", name, err)
 	}
 	if err := c.client.CoreV1().Secrets(ns).Delete(ctx, name, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {

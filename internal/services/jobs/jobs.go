@@ -55,6 +55,20 @@ type Job struct {
 	Timeout Duration `json:"timeout,omitempty"`
 	// Checkout is whether a run's pod fetches its commit into /workspace first.
 	Checkout bool `json:"checkout"`
+	// Artifacts are the directories a run keeps, by name.
+	Artifacts []Artifact `json:"artifacts,omitempty"`
+}
+
+// Artifact is a directory a job's run keeps as one archive, named among its repository's jobs' artifacts.
+type Artifact struct {
+	Name string `json:"name"`
+	// Source is the directory, where Cobranch mounts an empty volume of Size bytes: the installation's default when 0.
+	Source string `json:"source"`
+	Size   int64  `json:"size,omitempty"`
+	// SaveOnFailures keeps it when the run fails too.
+	SaveOnFailures bool `json:"saveOnFailures,omitempty"`
+	// Required fails the run when it can't be kept: its directory ends empty, or its upload fails.
+	Required bool `json:"required"`
 }
 
 // Kind is the kind of work the job does.

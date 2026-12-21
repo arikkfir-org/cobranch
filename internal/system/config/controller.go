@@ -160,6 +160,11 @@ type Jobs struct {
 	GitURL  string `envconfig:"JOBS_GIT_URL"`
 	// LogsMaxBytes is the most of each container's log the controller keeps.
 	LogsMaxBytes Size `envconfig:"JOBS_LOGS_MAX_BYTES" default:"10Mi"`
+	// ArtifactsDefaultSize is the size of an artifact's volume when its job names none, ArtifactsMaxSize the most one
+	// may ask, and ArtifactsStorageClass the volumes' StorageClass: the cluster's default when empty.
+	ArtifactsDefaultSize  Size   `envconfig:"JOBS_ARTIFACTS_DEFAULT_SIZE" default:"1Gi"`
+	ArtifactsMaxSize      Size   `envconfig:"JOBS_ARTIFACTS_MAX_SIZE" default:"10Gi"`
+	ArtifactsStorageClass string `envconfig:"JOBS_ARTIFACTS_STORAGE_CLASS"`
 	// WebhooksAllowedCIDRs are ranges of EgressExcept that webhooks may reach all the same: a private receiver's.
 	WebhooksAllowedCIDRs []string `envconfig:"JOBS_WEBHOOKS_ALLOWED_CIDRS"`
 	Namespaces
@@ -283,6 +288,26 @@ func LoadCheckout() (Checkout, error) {
 		return Checkout{}, fmt.Errorf("reading checkout's configuration from the COBRANCH_ variables: %w", err)
 	}
 	return c, nil
+}
+
+// Artifacts configures `cobranch artifacts`, which keeps a run's artifacts from its pod, from the run's variables.
+type Artifacts struct {
+	// Artifacts are the run's artifacts, a JSON list.
+	Artifacts string `envconfig:"ARTIFACTS" required:"true"`
+	URL       string `envconfig:"URL" required:"true"`
+	Org       string `envconfig:"ORG" required:"true"`
+	Repo      string `envconfig:"REPO" required:"true"`
+	Run       string `envconfig:"RUN" required:"true"`
+	Token     string `envconfig:"TOKEN" required:"true"`
+}
+
+// LoadArtifacts reads artifacts' configuration from the environment.
+func LoadArtifacts() (Artifacts, error) {
+	var a Artifacts
+	if err := envconfig.Process(Prefix, &a); err != nil {
+		return Artifacts{}, fmt.Errorf("reading artifacts' configuration from the COBRANCH_ variables: %w", err)
+	}
+	return a, nil
 }
 
 // Render configures `cobranch render` in a delivery's render pod: where it uploads the render, and the delivery's

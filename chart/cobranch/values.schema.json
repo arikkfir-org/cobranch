@@ -818,11 +818,20 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
+            "defaultSize": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            },
             "maxSize": {
               "type": [
                 "string",
                 "integer"
               ]
+            },
+            "storageClass": {
+              "type": "string"
             },
             "retention": {
               "type": "string",
