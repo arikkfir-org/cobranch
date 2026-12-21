@@ -15085,11 +15085,11 @@ components:
           $ref: "#/components/schemas/DeliveryImageRootState"
         source:
           type: string
-          description: The image it copies, as the delivery planned it.
+          description: "The image it copies, as the delivery planned it: a reference, or `artifact <name> of run #<number>` for one a job kept."
           maxLength: 512
         sourceDigest:
           type: string
-          description: The digest the source's registry answered for the source; left out until it did.
+          description: The digest the source's registry answered for the source, or an artifact's layout names; left out until it did.
         destinations:
           type: array
           description: Its destinations, at most 20.
@@ -15108,10 +15108,10 @@ components:
           $ref: "#/components/schemas/DeliveryImageRootState"
         source:
           type: string
-          description: The image it copies.
+          description: "The image it copies: a reference, or `artifact <name> of run #<number>` for one a job kept as an artifact."
         sourceDigest:
           type: string
-          description: The digest the source's registry answered for the source; empty until it did.
+          description: The digest the source's registry answered for the source, or an artifact's layout names; empty until it did.
         destinations:
           type: array
           description: Its destinations.
@@ -15439,7 +15439,7 @@ components:
           enum: [waiting, running, applying, succeeded, failed, skipped]
         reason:
           type: string
-          description: Why it failed or was skipped; empty otherwise.
+          description: Why it failed or was skipped, or what it waits for; empty otherwise.
         startedAt:
           type: string
           format: date-time

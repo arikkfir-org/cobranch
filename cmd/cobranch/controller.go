@@ -132,7 +132,7 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 		return nil, nil, nil, fmt.Errorf("configuring the look at Helm roots' charts: %w", err)
 	}
 	deliveryService := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool, deliverer.Backoff{Initial: d.BackoffInitial, Retries: d.BackoffRetries}), Pods: c.renders, Own: c.own,
-		Clusters: clusters, Secrets: vault, Archive: archive, Charts: look}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
+		Clusters: clusters, Secrets: vault, Archive: archive, Charts: look, Artifacts: postgres.NewRunStore(pool)}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
 		Timeout: d.RenderTimeout, TerraformTimeout: d.TerraformTimeout, ImageTimeout: d.ImageTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, ClusterRouteURL: d.ClusterRouteURL,
 		ClusterRouteCutTimeout: clusterroute.DefaultLimits.CutTimeout(), LogLimit: int64(j.LogsMaxBytes),
 		VanishGrace: j.VanishGrace, HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout})

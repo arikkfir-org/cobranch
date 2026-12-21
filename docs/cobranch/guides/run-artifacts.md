@@ -98,6 +98,10 @@ flowchart LR
 - **It needs `repo.read`,** which a job has unless its `permissions` leave it out.
 - **A day.** A taker rerun after the artifact expired finds none: rerun the keeper first.
 
+## Delivering an image from an artifact
+
+A delivery's image root takes an artifact too, when it holds an OCI image layout: `source: {artifact: image}` publishes it to the environment's registry ([building images](building-images.md#delivering-the-image-from-the-artifact)). The root waits for the keeping job's run of the delivered commit, as a taker job does, and the artifact isn't expired while an environment publishes from it.
+
 ## Downloading
 
 The run's page lists its artifacts in an Artifacts card under its steps, each a link that downloads its archive, a tar of the directory. From a shell:

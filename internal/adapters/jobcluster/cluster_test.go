@@ -797,3 +797,55 @@ func startTwice(ctx context.Context, t *testing.T, c *Cluster, client *fake.Clie
 	}
 	return name
 }
+
+// TestRenderWithArtifact gives the pod of an image root that takes an artifact a volume for it, sized for its
+// archive, at the artifact's directory in the root's container, and no container to restore it: the root's own
+// downloads it when it reads the image.
+func TestRenderWithArtifact(t *testing.T) {
+	tests := []struct {
+		name     string
+		artifact *jobs.TakenArtifact
+		want     string
+	}{
+		{name: "an artifact", artifact: &jobs.TakenArtifact{Name: "image", Target: "/cobranch-image/image", RunNumber: 4, Size: 1000 << 20},
+			want: "1164Mi at /cobranch-image/image"},
+		{name: "none", want: "none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			root := uuid.MustParse("0193a8c0-0000-7000-8000-0000000000df")
+			client := fake.NewClientset()
+			if err := New(client, config()).StartRender(ctx, deliverer.Render{ID: root, OrgID: org, Args: []string{"image"}, Artifact: tt.artifact,
+				Env: map[string]string{"COBRANCH_TOKEN": "cbd_token"}, Timeout: 30 * time.Minute}); err != nil {
+				t.Fatalf("StartRender() = %v", err)
+			}
+			pod, err := client.CoreV1().Pods(ns).Get(ctx, "render-"+root.String(), metav1.GetOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := imageVolume(pod.Spec)
+			if got != tt.want || len(pod.Spec.InitContainers) != 0 {
+				t.Errorf("the artifact's volume = %s, with %d init containers, want %s and none", got, len(pod.Spec.InitContainers), tt.want)
+			}
+		})
+	}
+}
+
+// imageVolume says what volume s has for an image root's artifact, by its size and where its first container mounts
+// it to write: none without one.
+func imageVolume(s corev1.PodSpec) string {
+	got := "none"
+	for _, v := range s.Volumes {
+		if v.Name == "cobranch-image" && v.Ephemeral != nil {
+			size := v.Ephemeral.VolumeClaimTemplate.Spec.Resources.Requests[corev1.ResourceStorage]
+			got = size.String() + " at"
+		}
+	}
+	for _, m := range s.Containers[0].VolumeMounts {
+		if m.Name == "cobranch-image" && !m.ReadOnly {
+			got += " " + m.MountPath
+		}
+	}
+	return got
+}

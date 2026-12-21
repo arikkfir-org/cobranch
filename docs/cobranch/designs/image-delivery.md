@@ -1,8 +1,8 @@
 # Cobranch image delivery
 
-**Status**: Agreed 2026-12-20 · v4 · Pull requests [391](https://github.com/arikkfir-org/cobranch/pull/391), [394](https://github.com/arikkfir-org/cobranch/pull/394) and [395](https://github.com/arikkfir-org/cobranch/pull/395) · Adds a kind of root to [delivery reconciliation](delivery-reconciliation.md) · Uses [jobs](jobs.md) to build · Three slices, all built
+**Status**: Agreed 2026-12-20 · v4 · Pull requests [391](https://github.com/arikkfir-org/cobranch/pull/391), [394](https://github.com/arikkfir-org/cobranch/pull/394) [395](https://github.com/arikkfir-org/cobranch/pull/395) and [400](https://github.com/arikkfir-org/cobranch/pull/400) · Adds a kind of root to [delivery reconciliation](delivery-reconciliation.md) · Uses [jobs](jobs.md) to build · Four slices, all built
 
-A job builds an image and pushes it to a registry; an **image root** copies that image to the registry of each environment that delivers it. Delivery builds nothing: the image that reaches production is, digest for digest, the one the commit's jobs built and tested.
+A job builds an image and pushes it to a registry, or keeps it as a [run artifact](run-artifacts.md); an **image root** copies that image to the registry of each environment that delivers it. Delivery builds nothing: the image that reaches production is, digest for digest, the one the commit's jobs built and tested.
 
 ```mermaid
 flowchart LR
@@ -72,7 +72,7 @@ A registry that takes short-lived tokens names an [ID token](#id-tokens) in the 
 
 | Key                             | Read from           | Meaning                                                                                                                              |
 |---------------------------------|---------------------|--------------------------------------------------------------------------------------------------------------------------------------|
-| `roots.image.<name>.source`     | The delivered branch | The image to copy: registry, repository and a tag or `@sha256:` digest. Takes the [variables](delivery.md#variables)                 |
+| `roots.image.<name>.source`     | The delivered branch | The image to copy: registry, repository and a tag or `@sha256:` digest. Takes the [variables](delivery.md#variables). Or `{artifact: <name>}`: [an image a job kept](#an-image-a-job-kept) |
 | `roots.image.<name>.repository` | The delivered branch | The repository under the environment's registry. Takes variables                                                                     |
 | `roots.image.<name>.tags`       | The delivered branch | The tags to publish there, 1 to 20. Take variables                                                                                   |
 | `…dependsOn`                    | The delivered branch | The roots that end first, of any kind, as for [every root](delivery-reconciliation.md#roots-as-a-graph)                              |
@@ -123,6 +123,70 @@ sequenceDiagram
 - **Dry mode** looks and copies nothing: the root ends `pending` where a tag lacks the source's digest.
 - **A teardown leaves images.** A registry's tags outlive the environment that published them; nothing deletes them.
 - **`delivery.image.timeout`** (30 minutes) bounds one root's copy.
+
+## An image a job kept
+
+A source may name a [run artifact](run-artifacts.md) in a registry's place: a job builds the image into a directory it keeps, as an [OCI image layout](https://github.com/opencontainers/image-spec/blob/v1.1.1/image-layout.md), and the root publishes it from there. No registry sits between the build and the environment's own, and the job holds no registry's credentials.
+
+```yaml
+# /cobranch.yaml
+jobs:
+  ci/image:
+    on:
+      push: {}
+    artifacts:
+      - source: /image                # the builder writes the layout here
+        size: 2Gi
+    script: make image                # the guide builds with kaniko
+delivery:
+  roots:
+    image:
+      api:
+        source: { artifact: image }   # in a reference's place
+        repository: api
+        tags: ["${commit.short}"]
+```
+
+```mermaid
+sequenceDiagram
+  participant G as Push
+  participant J as Run of ci/image
+  participant C as Controller
+  participant P as Root's pod<br/>cobranch image
+  participant A as REST API
+  participant D as Destination registry
+  G->>J: queues the run, for the commit
+  G->>C: queues the delivery, of the same commit
+  C->>C: latest run of ci/image at the commit? running
+  C->>C: root api waits: "it waits for run #4 of job ci/image, which keeps artifact image"
+  J->>A: uploads artifact image, and succeeds
+  C->>C: run #4 kept image: record it on the delivery
+  C->>P: Start, with a volume for the archive and a token of the delivery
+  P->>A: GET …/runs/4/artifacts/image/content
+  A-->>P: the tar, or a 302 to the store
+  P->>P: unpack, read index.json: one image, its digest
+  P->>A: copying (source "artifact image of run #4", digest)
+  P->>D: Write manifests and layers, then each tag
+  P->>A: published
+```
+
+- **`source: {artifact: <name>}`** names an artifact a job of the same file keeps, the delivered branch's. The check refuses a name no job keeps, with its line, and any other key. A string source stays what it was.
+- **Which run.** The latest run of the keeping job at the delivery's repository and commit, found as [a job that takes an artifact](run-artifacts.md#taking-the-run-waits) finds it, by one rule in one place (`runner.Keeper.Standing`). The controller looks once the root's `dependsOn` succeeded, and again on each pass while it waits.
+
+  | That run | The root |
+  | --- | --- |
+  | Waiting, queued or running | Waits. Its reason says "it waits for run #4 of job ci/image, which keeps artifact image", where a root's state and reason show |
+  | Succeeded, and kept the artifact | Starts. The run is recorded on the delivery (`deliveries.images`), and the source reads "artifact image of run #4" from then on |
+  | Succeeded, and kept none (or it expired) | Fails: "it takes artifact image, and run #4 of job ci/image kept none (`<commit>`): a delivery takes the artifact kept for the commit it delivers, on main the merge commit" |
+  | Failed or cancelled | Fails, the same way: "… run #4 of job ci/image failed …" |
+  | None at the commit | Fails: "… job ci/image has no run of this commit …" |
+
+- **The commit is the delivery's.** A delivery of `main` delivers the merge commit, so the job must run for it: a job that runs on every push does. The artifact of the branch's last commit is another commit's, and isn't taken.
+- **The pod.** It gets one more volume, ephemeral and sized as the archive, a tenth more and 64 MiB, as a run's taken artifact does. `cobranch image` downloads the archive from the run's read route with the delivery's token and unpacks it there, with the code a run's restore uses, the first time it reads the source. The delivery's token reads its own repository, as it does to check a commit out, and so that repository's runs' artifacts and no other's.
+- **One image.** The layout's `index.json` must list exactly one manifest: an image, or an image index, which is copied whole, every platform. A layout that lists none or several is refused, saying how many, since nothing says which to publish. The digest reported is that manifest's.
+- **Dry mode** finds the run and reads the layout's digest, so it downloads the artifact, and copies nothing: the root ends `pending` where a tag lacks that digest.
+- **Drift.** A look takes the run its delivery recorded, never a later one, and downloads the artifact only when a tag lacks the recorded digest. An artifact whose layout is another image than the one recorded is refused.
+- **An artifact in use is kept.** Maintenance doesn't expire an artifact while a delivery that takes it runs, or while that delivery is the one a living environment's images were last published by (`environments.images_delivery_id`), however old it is: a repair needs it. The expiry query computes this from the deliveries' recorded runs; nothing is written on the artifact. Once the environment publishes from another delivery, or is torn down, the artifact expires as any other, `jobs.artifacts.retention` after it was kept.
 
 ## Drift
 
@@ -219,6 +283,11 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 | A look holds tags to the recorded digest      | Drift is a registry that no longer holds what was delivered; a source tag that moved is a new push's to deliver | Resolving the source's tag again at each look                                              |
 | The environment points at its last delivery   | The plan holds credentials' secret IDs and literals: one copy of them, and one place the digests are        | Copying the roots and digests onto the environment                                         |
 | The source is read only to copy               | CI registries expire what they hold; a look must not fail because an image nobody needs again is gone       | Resolving the source first, as a delivery does                                             |
+| `source: {artifact: <name>}`                  | One key says where the image is, a registry or an artifact; a string stays a string for every file and client (the owner, 2026-12-21) | A second key beside `source`, which a file could set both of                               |
+| An OCI image layout, one image                | What builders write without a registry, and what a registry copy reads as it is; the digest is the layout's own | Docker's archive tar: another format to read, with no manifest digest of its own           |
+| The pod downloads the artifact when it reads the source | A look at tags in place downloads nothing, where the artifact may be gigabytes; one piece of code restores for runs and roots | A restore init container, as a run has: every look would download the archive to compare digests it already has |
+| The run is recorded on the delivery's plan    | The pod, the report and every look name one run, and the hold reads it; no new column                       | Finding the latest run again at each look: a rerun of the job would change what an environment holds |
+| An artifact in use is held by the expiry query | Nothing to keep in step: the hold ends the moment the environment moves on (the owner, 2026-12-21)         | A retention written on the artifact, set and reset as deliveries come and go               |
 
 ## Security and failure modes
 
@@ -233,6 +302,9 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 - A repair needs the image at its source, or at least there by digest. Once the source's registry has deleted it, the look fails, the retries deliver the branch's head, whose source is gone too, and the environment ends in `Error`, which is true: it can no longer be restored. A push delivers a new image.
 - A look signs in as its delivery planned: with the secrets `main` named then, read again at each look, so a rotated secret's value is picked up and a renamed one waits for the next delivery.
 - A delivery deleted with its record (none is today) leaves the environment without looks until the next delivery of a commit publishes.
+- An artifact is written by a job of the delivered branch, as a pushed image is, and reaches only the environment's registry under `repository` and `tags`. Its archive is unpacked as untrusted, inside its own volume, and the pod runs nothing of it.
+- Artifacts in use are kept without limit: an environment that publishes from an artifact holds one archive for as long as it lives. An installation whose objects are in PostgreSQL holds them in its database.
+- A root whose keeper has no run at the commit fails at once. A job whose trigger leaves the delivered commit out never feeds that delivery.
 
 ## Rollout and manual steps
 
@@ -242,6 +314,7 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 - ID tokens add no migration. They need what a run's ID tokens need of the installation, a public REST URL and a secrets key ([run ID tokens](run-id-tokens.md)), and the cloud's side as [the guide](../guides/image-registry-id-tokens.md) sets it up.
 - Migration `00140` adds `environments.images_delivery_id`, `images_drift_interval_seconds`, `images_observed_at` and `images_drifted`; its Down removes them, and the looks stop. An environment delivered before it is looked at from its next delivery of a commit on.
 - Rolling back to a version without image roots fails the check of a `/cobranch.yaml` that declares one.
+- Artifact sources add no migration and no setting. A file that names one was refused before, so none exists. Rolling back refuses such a file again, and expires the artifacts in use by ordinary retention.
 
 ## Slices
 
@@ -250,6 +323,7 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 | 1     | A push's delivery copies the image: the file's keys, planning, the pod, `cobranch image`, reports, the APIs and the Console's row | Built   |
 | 2     | Drift: a tag that is missing, or no longer the digest last recorded, is copied again every `driftInterval`; dry mode says so     | Built   |
 | 3     | ID tokens for registries that take them, in place of a password                                                                  | Built   |
+| 4     | A source that is a run artifact, an OCI image layout a job kept, held while an environment publishes from it                      | Built   |
 
 ## Open questions
 

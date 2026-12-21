@@ -575,6 +575,20 @@ func (s *DeliveryStore) UnstartRoot(ctx context.Context, rootID uuid.UUID) error
 	return wrapIf(s.db.Everywhere(controllerQueues).UnstartDeliveryRoot(ctx, rootID), "putting root "+rootID.String()+" back to waiting")
 }
 
+// WaitRoot says why a waiting root waits (deliverer.Store).
+func (s *DeliveryStore) WaitRoot(ctx context.Context, rootID uuid.UUID, reason string) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).WaitDeliveryRoot(ctx, reason, rootID), "saying why root "+rootID.String()+" waits")
+}
+
+// KeepImages keeps a delivery's image roots over those its claim planned (deliverer.Store).
+func (s *DeliveryStore) KeepImages(ctx context.Context, deliveryID uuid.UUID, images deliverer.Images) error {
+	encoded, err := json.Marshal(images)
+	if err != nil {
+		return fmt.Errorf("writing delivery %s's image roots: %w", deliveryID, err)
+	}
+	return wrapIf(s.db.Everywhere(controllerQueues).SetDeliveryImages(ctx, encoded, deliveryID), "keeping delivery "+deliveryID.String()+"'s image roots")
+}
+
 // ReleaseRoutesClosed answers when the cluster route last served an environment's Helm root of release, other than
 // root rootID, once none of them runs (deliverer.Store).
 func (s *DeliveryStore) ReleaseRoutesClosed(ctx context.Context, environmentID uuid.UUID, release deliverer.Release, rootID uuid.UUID) (time.Time, bool, error) {

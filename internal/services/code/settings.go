@@ -110,6 +110,9 @@ func ParseSettings(content []byte) (Settings, error) {
 	if out.Delivery, err = parseDelivery(valueOf(root, "delivery")); err != nil {
 		return Settings{}, err
 	}
+	if err := resolveImageArtifacts(valueOf(root, "delivery"), out.Delivery.Roots, out.Jobs); err != nil {
+		return Settings{}, err
+	}
 	if out.Agents, err = parseAgents(valueOf(root, "agents")); err != nil {
 		return Settings{}, err
 	}

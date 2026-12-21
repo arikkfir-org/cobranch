@@ -9,17 +9,20 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"cobranch.dev/internal/services/idtokens"
+	"cobranch.dev/internal/services/jobs"
 )
 
-// ImageRoot is what an image root sets: Source, the image a job pushed, as a reference with a tag or a digest;
-// Repository, where it goes within the environment's registry; and Tags, the tags it takes there. Each may name
-// Variables. It names no credentials: a branch declares it, and a branch must not say which secret goes to which
+// ImageRoot is what an image root sets: Source, the image a job pushed, as a reference with a tag or a digest, or in
+// its place Artifact, the artifact a job of the file keeps the image in, as an OCI image layout; Repository, where it
+// goes within the environment's registry; and Tags, the tags it takes there. Each may name Variables but the
+// artifact. It names no credentials: a branch declares it, and a branch must not say which secret goes to which
 // host. A delivery copies the image, it builds nothing
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/image-delivery.md).
 type ImageRoot struct {
-	Source     string   `json:"source"`
-	Repository string   `json:"repository"`
-	Tags       []string `json:"tags"`
+	Source     string              `json:"source,omitempty"`
+	Artifact   *jobs.TakenArtifact `json:"artifact,omitempty"`
+	Repository string              `json:"repository"`
+	Tags       []string            `json:"tags"`
 }
 
 // RegistryCredentials sign in to a container registry: a username, and a password or, in its place, IDToken, which
@@ -144,6 +147,12 @@ func imageRoot(name string, node *yaml.Node) (*ImageRoot, error) {
 			return nil, &SettingsError{Line: node.Line, Message: name + " needs a " + field.key}
 		}
 		var err error
+		if field.key == "source" && n.Kind == yaml.MappingNode {
+			if r.Artifact, err = imageArtifact(n); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if *field.into, err = templated(n, field.key, nil); err != nil {
 			return nil, err
 		}
@@ -165,6 +174,40 @@ func imageRoot(name string, node *yaml.Node) (*ImageRoot, error) {
 		}
 	}
 	return r, nil
+}
+
+// imageArtifact reads a source that names an artifact, {artifact: <name>}. resolveImageArtifacts finds its job.
+func imageArtifact(node *yaml.Node) (*jobs.TakenArtifact, error) {
+	if err := onlyKeys(node, "source", "artifact"); err != nil {
+		return nil, err
+	}
+	n := valueOf(node, "artifact")
+	if n == nil || n.Kind != yaml.ScalarNode || !artifactName.MatchString(n.Value) {
+		return nil, &SettingsError{Line: node.Line, Message: "source must be an image's reference, or artifact: the name of an artifact a job keeps"}
+	}
+	return &jobs.TakenArtifact{Name: n.Value, Required: true}, nil
+}
+
+// resolveImageArtifacts names, in each image root that takes an artifact, the job of the file that keeps it, and
+// refuses one no job keeps. node is the file's delivery.
+func resolveImageArtifacts(node *yaml.Node, roots []Root, all []jobs.Job) error {
+	keeper := map[string]string{}
+	for _, job := range all {
+		for _, a := range job.Artifacts {
+			keeper[a.Name] = job.Name
+		}
+	}
+	for _, r := range roots {
+		if r.Image == nil || r.Image.Artifact == nil {
+			continue
+		}
+		a := r.Image.Artifact
+		if a.Job = keeper[a.Name]; a.Job == "" {
+			source := valueOf(valueOf(valueOf(valueOf(node, "roots"), "image"), r.Name), "source")
+			return &SettingsError{Line: source.Line, Message: fmt.Sprintf("no job keeps artifact %s", a.Name)}
+		}
+	}
+	return nil
 }
 
 // registryCredentials reads a registry's credentials from node, the mapping of key: a username, and a password or an

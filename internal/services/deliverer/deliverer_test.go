@@ -45,7 +45,10 @@ type world struct {
 	recorded    []deliverer.Outcome
 	// held are the rendering deliveries HoldRoots answers, with their roots as they stand, rootApplies the applies
 	// TakeRootApply answers, by root, and joinWhy why JoinRenders can't.
-	held        map[uuid.UUID]*deliverer.Held
+	held map[uuid.UUID]*deliverer.Held
+	// keeper is the run that keeps the artifact an image root takes, and keptImages the image roots kept since.
+	keeper      runner.Keeper
+	keptImages  map[uuid.UUID]deliverer.Images
 	rootApplies map[uuid.UUID]deliverer.RootApply
 	joinWhy     string
 	// startedElsewhere are the roots another controller starts once HoldRoots answered, keepLost whether KeepLease
@@ -103,7 +106,7 @@ func newWorld() *world {
 		logs:      map[string][]byte{"checkout": []byte("Checked out.\n"), "render": []byte("Rendering chart.\n")},
 		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{},
 		held: map[uuid.UUID]*deliverer.Held{}, rootApplies: map[uuid.UUID]deliverer.RootApply{}, tokenRoots: map[string]uuid.UUID{},
-		routes: map[uuid.UUID]deliverer.Route{}, releases: map[uuid.UUID][]deliverer.Release{}}
+		routes: map[uuid.UUID]deliverer.Route{}, releases: map[uuid.UUID][]deliverer.Release{}, keptImages: map[uuid.UUID]deliverer.Images{}}
 }
 
 func (w *world) log(format string, args ...any) {
@@ -203,6 +206,23 @@ func (s store) StartRoot(_ context.Context, rootID uuid.UUID) (bool, error) {
 	r.State, r.StartedAt = deliverer.RootRunning, now
 	s.log("root %s running", r.Name)
 	return true, nil
+}
+
+func (s store) WaitRoot(_ context.Context, rootID uuid.UUID, reason string) error {
+	s.root(rootID).Reason = reason
+	s.log("root %s waits: %s", s.root(rootID).Name, reason)
+	return nil
+}
+
+func (s store) KeepImages(_ context.Context, deliveryID uuid.UUID, images deliverer.Images) error {
+	s.keptImages[deliveryID] = images
+	return nil
+}
+
+// Keeper answers the world's keeper, as deliverer.Artifacts does.
+func (s store) Keeper(_ context.Context, _ uuid.UUID, sha, job, artifact string) (runner.Keeper, error) {
+	s.log("keeper of %s by %s at %s", artifact, job, sha[:4])
+	return s.keeper, nil
 }
 
 func (s store) UnstartRoot(_ context.Context, rootID uuid.UUID) error {
@@ -554,7 +574,7 @@ var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, Timeou
 // noCluster, only w's listed ones, and which delivers into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
 	svc := deliverer.NewService(deliverer.Ports{Store: store{w}, Pods: pods{w}, Own: ownCluster{world: w, onlyListed: noCluster},
-		Clusters: clusters{w}, Secrets: vault{w}, Archive: archive{w}, Charts: chartSources{w}}, s)
+		Clusters: clusters{w}, Secrets: vault{w}, Archive: archive{w}, Charts: chartSources{w}, Artifacts: store{w}}, s)
 	svc.SetClock(func() time.Time { return now })
 	return svc
 }

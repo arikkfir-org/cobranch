@@ -1609,7 +1609,7 @@ func (q *Queries) SetObjectHealths(ctx context.Context, arg SetObjectHealthsPara
 }
 
 const startDeliveryRoot = `-- name: StartDeliveryRoot :execrows
-UPDATE delivery_roots r SET state = 'running', started_at = now()
+UPDATE delivery_roots r SET state = 'running', started_at = now(), reason = ''
 FROM deliveries d
 WHERE r.id = $1 AND r.state = 'waiting' AND d.id = r.delivery_id AND d.state IN ('rendering', 'deleting')
 `
@@ -1996,6 +1996,16 @@ func (q *Queries) UpsertTerraformRoot(ctx context.Context, arg UpsertTerraformRo
 		arg.DestroyCount,
 		arg.Resources,
 	)
+	return err
+}
+
+const waitDeliveryRoot = `-- name: WaitDeliveryRoot :exec
+UPDATE delivery_roots SET reason = $1 WHERE id = $2 AND state = 'waiting' AND reason <> $1
+`
+
+// WaitDeliveryRoot says why a waiting root waits, until StartDeliveryRoot starts it.
+func (q *Queries) WaitDeliveryRoot(ctx context.Context, reason string, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, waitDeliveryRoot, reason, iD)
 	return err
 }
 

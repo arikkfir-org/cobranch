@@ -246,7 +246,7 @@ type DeliveryRoot {
   "The names of the roots that must succeed before it starts."
   dependsOn: [String!]!
   state: DeliveryRootState!
-  "Why it failed or was skipped; empty otherwise."
+  "Why it failed or was skipped, or what it waits for; empty otherwise."
   reason: String!
   startedAt: Time
   endedAt: Time

@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/delivery"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/secrets"
 )
 
@@ -43,6 +44,46 @@ func imageRoot(images *Images, name string) (delivery.ImageRoot, bool) {
 	return images.Roots[i], true
 }
 
+// takenArtifact is the artifact the image root named name takes; nil without one.
+func takenArtifact(images *Images, name string) *jobs.TakenArtifact {
+	root, _ := imageRoot(images, name)
+	return root.Artifact
+}
+
+// takeArtifact finds the run a waiting image root takes its artifact from, the latest of the keeping job at the
+// delivery's commit, and keeps it on the delivery, so the root's pod, its report and every later look name that run.
+// It answers whether the root may start: not while that run runs, which the root's reason then says, and not when
+// that run kept none, which fails the root. A root that takes no artifact, or has its run, may.
+func (s *Service) takeArtifact(ctx context.Context, d Delivery, root *Root) (bool, error) {
+	i := -1
+	if d.Images != nil && root.Image {
+		i = slices.IndexFunc(d.Images.Roots, func(r delivery.ImageRoot) bool { return r.Name == root.Name })
+	}
+	if i < 0 || d.Images.Roots[i].Artifact == nil || d.Images.Roots[i].Artifact.RunNumber != 0 {
+		return true, nil
+	}
+	planned := &d.Images.Roots[i]
+	a := planned.Artifact
+	k, err := s.artifacts.Keeper(ctx, d.RepoID, d.Images.Commit, a.Job, a.Name)
+	if err != nil {
+		return false, fmt.Errorf("finding the run that keeps artifact %s for delivery %s: %w", a.Name, d.ID, err)
+	}
+	switch wait, refusal := k.Standing(a.Job, a.Name); {
+	case wait != "" && root.Reason == "it "+wait:
+		return false, nil
+	case wait != "":
+		root.Reason = "it " + wait
+		return false, wrapIf(s.store.WaitRoot(ctx, root.ID, root.Reason), "saying why delivery "+d.ID.String()+"'s root "+root.Name+" waits")
+	case refusal != "":
+		// A delivery of main delivers the merge commit, which the job must have run for.
+		why := refusal + " (" + d.Images.Commit + "): a delivery takes the artifact kept for the commit it delivers, on main the merge commit"
+		return false, s.endRoot(ctx, d, root, RootFailed, because(why), false)
+	}
+	a.RunNumber, a.Size = k.Number, k.Size
+	planned.Source = fmt.Sprintf("artifact %s of run #%d", a.Name, k.Number)
+	return true, wrapIf(s.store.KeepImages(ctx, d.ID, *d.Images), "keeping the run delivery "+d.ID.String()+"'s root "+root.Name+" takes its artifact from")
+}
+
 // imagePod is what the pod of d's image root gets, as imageEnv answers it: it copies for a delivery, and for a look
 // at what one published, where a tag lacks its image, and only looks for a dry one.
 func (s *Service) imagePod(ctx context.Context, d Delivery, root Root, deliveryURL string) (map[string]string, []string, string, error) {
@@ -69,6 +110,10 @@ func (s *Service) imageEnv(ctx context.Context, env Environment, root delivery.I
 	}
 	run := delivery.ImageRun{Action: action, Name: root.Name, Source: root.Source, Digest: root.Digest, Destinations: root.Destinations,
 		SourceCredentials: registryLogin(root.SourceCredentials, values), DestinationCredentials: registryLogin(root.DestinationCredentials, values)}
+	if run.Artifact = root.Artifact; run.Artifact != nil {
+		// The repository's runs are beside its deliveries.
+		run.RunsURL = deliveryURL[:strings.LastIndex(deliveryURL, "/deliveries/")] + "/runs"
+	}
 	encoded, err := json.Marshal(run)
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("encoding environment %s's image root %s: %w", env.ID, root.Name, err)

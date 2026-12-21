@@ -31,6 +31,8 @@ type Opener func(reference string, login *delivery.RegistryLogin) (oras.Target, 
 type Copier struct {
 	// Open opens a reference's repository: Remote for registries.
 	Open Opener
+	// Source opens the source in Open's place when it is no registry's: Layout, for an artifact.
+	Source Opener
 	// SignIn answers a login as a registry takes it, when it names an ID token in a password's place:
 	// Exchanger.SignIn. Without it such a root fails.
 	SignIn func(ctx context.Context, login *delivery.RegistryLogin) (*delivery.RegistryLogin, error)
@@ -64,6 +66,9 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 		return err
 	}
 	from := &source{open: c.Open, run: run}
+	if c.Source != nil {
+		from.open = c.Source
+	}
 	if run.Digest == "" {
 		_, found, err := from.read(ctx)
 		if err != nil {
@@ -139,6 +144,9 @@ func (s *source) read(ctx context.Context) (oras.ReadOnlyTarget, ocispec.Descrip
 		return nil, ocispec.Descriptor{}, fmt.Errorf("source %s isn't there: its registry holds no such image", s.run.Source)
 	case err != nil:
 		return nil, ocispec.Descriptor{}, fmt.Errorf("reading source %s: %w", s.run.Source, err)
+	case s.run.Digest != "" && found.Digest.String() != s.run.Digest:
+		// An artifact is named by its run, not by its digest.
+		return nil, ocispec.Descriptor{}, fmt.Errorf("source %s is %s, and the delivery recorded %s", s.run.Source, found.Digest, s.run.Digest)
 	}
 	s.target, s.found = target, found
 	return target, found, nil

@@ -69,8 +69,8 @@ func (s *Service) advance(ctx context.Context, d Delivery, roots []Root, pods ma
 	return errors.Join(errs...)
 }
 
-// next starts a waiting root whose dependencies all succeeded, skips one that depends on a root that didn't, and
-// leaves any other waiting. states is where each of the delivery's roots stands, by name.
+// next starts a waiting root whose dependencies all succeeded, once the artifact it takes is kept, skips one that
+// depends on a root that didn't, and leaves any other waiting. states is where each of the delivery's roots stands, by name.
 func (s *Service) next(ctx context.Context, d Delivery, root *Root, states map[string]RootState) error {
 	ready := true
 	for _, name := range root.DependsOn {
@@ -85,6 +85,9 @@ func (s *Service) next(ctx context.Context, d Delivery, root *Root, states map[s
 	}
 	if !ready {
 		return nil
+	}
+	if taken, err := s.takeArtifact(ctx, d, root); err != nil || !taken {
+		return err
 	}
 	return s.startRoot(ctx, d, root)
 }
