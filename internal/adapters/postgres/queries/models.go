@@ -382,6 +382,8 @@ type InstallationSetting struct {
 	GithubAppClientID           *string
 	GithubAppClientSecret       []byte
 	PublicAccess                string
+	RunArtifactsPerOrganization *int64
+	RunArtifactsTotal           *int64
 }
 
 type Invitation struct {
@@ -544,12 +546,13 @@ type Organization struct {
 }
 
 type OrganizationLimit struct {
-	OrgID           uuid.UUID
-	MaxRepositories *int64
-	MaxGitDataBytes *int64
-	Version         int64
-	UpdatedAt       time.Time
-	UpdatedBy       *uuid.UUID
+	OrgID                uuid.UUID
+	MaxRepositories      *int64
+	MaxGitDataBytes      *int64
+	Version              int64
+	UpdatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	MaxRunArtifactsBytes *int64
 }
 
 type Preference struct {

@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 )
 
 // archives is code.ArtifactStore in memory, which signs URLs when signs is set.
@@ -56,11 +57,39 @@ func withArtifacts(signs bool, viewer func(*orgFixture) *auth.Authentication) fu
 		f.codeStore.Kept = map[uuid.UUID][]string{first: {"image"}}
 		runs := f.codeStore.RunList[f.website.ID]
 		runs[len(runs)-1].Definition.Artifacts = []jobs.Artifact{{Name: "report", Source: "/reports"}}
-		f.code.WithRunArtifacts(archives{signs: signs, written: map[string][]byte{"image": []byte("tar")}}, 100, 24*time.Hour, 0)
+		f.code.WithRunArtifacts(archives{signs: signs, written: map[string][]byte{"image": []byte("tar")}}, nil, 100, 24*time.Hour, 0)
 		if viewer == nil {
 			return run
 		}
 		return viewer(f)
+	}
+}
+
+// quotas are every organization's limits.
+type quotas limits.Limits
+
+func (q quotas) Organization(context.Context, uuid.UUID) (limits.Limits, error) {
+	return limits.Limits(q), nil
+}
+
+// withArtifactLimits is withArtifacts in a store that signs none, as the running run, under l: the runs hold image's 3
+// bytes beside the report's own.
+func withArtifactLimits(l limits.Limits) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		run := withArtifacts(false, nil)(f)
+		f.code.WithRunArtifacts(archives{written: map[string][]byte{}}, quotas(l), 100, 24*time.Hour, 0)
+		return run
+	}
+}
+
+// refusedBy checks a refusal's detail, which says what is kept, what the archive adds and the limit.
+func refusedBy(holder string) func(*testing.T, *orgFixture, []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		t.Helper()
+		want := "This " + holder + " keeps 3 B of run artifacts, and this one adds 3 B: over its limit of 5 B. It wasn't kept; artifacts make room as they expire, and an administrator can raise the limit."
+		if got := decode[Problem](t, body); got.Detail == nil || *got.Detail != want {
+			t.Errorf("problem = %s, want detail %q", body, want)
+		}
 	}
 }
 
@@ -93,6 +122,9 @@ func TestRunArtifactsAPI(t *testing.T) {
 			}},
 		{name: "past the largest", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(own),
 			body: `{"name":"report","sizeBytes":101}`, wantStatus: 400, wantCode: "artifact.size_invalid"},
+		{name: "at its organization's limit", viewer: withArtifactLimits(limits.Limits{RunArtifactsPerOrganization: 6, RunArtifactsTotal: 6}), method: http.MethodPost, path: fixed(own), body: `{"name":"report","sizeBytes":3}`, wantStatus: 201},
+		{name: "over its organization's limit", viewer: withArtifactLimits(limits.Limits{RunArtifactsPerOrganization: 5}), method: http.MethodPost, path: fixed(own), body: `{"name":"report","sizeBytes":3}`, wantStatus: 409, wantCode: "limit.run_artifacts", check: refusedBy("organization")},
+		{name: "over the installation's limit", viewer: withArtifactLimits(limits.Limits{RunArtifactsTotal: 5}), method: http.MethodPost, path: fixed(own), body: `{"name":"report","sizeBytes":3}`, wantStatus: 409, wantCode: "limit.run_artifacts_total", check: refusedBy("installation")},
 		{name: "one the run's job doesn't keep", viewer: withArtifacts(false, nil), method: http.MethodPost, path: fixed(own),
 			body: `{"name":"other","sizeBytes":3}`, wantStatus: 400, wantCode: "artifact.name_invalid"},
 		{name: "a member registers none", viewer: withArtifacts(false, maxDeveloping), method: http.MethodPost, path: fixed(own),

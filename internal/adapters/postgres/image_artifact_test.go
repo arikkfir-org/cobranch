@@ -14,6 +14,7 @@ import (
 	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/limits"
 )
 
 // artifactImageFile is a /cobranch.yaml whose job ci/image keeps artifact image, which image root api publishes to
@@ -61,7 +62,7 @@ func (f *deliveryFixture) takeArtifact(t *testing.T, runs *RunStore, pack, old, 
 	if err != nil || !ok {
 		t.Fatalf("Claim() of ci/image's run = %t, %v", ok, err)
 	}
-	if err := errors.Join(f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 3}), runs.SettleArtifact(ctx, run.ID, "image", true)); err != nil {
+	if err := errors.Join(f.c.RegisterRunArtifact(ctx, uuid.Nil, run.ID, code.RunArtifact{Name: "image", Size: 3}, limits.Limits{}), runs.SettleArtifact(ctx, run.ID, "image", true)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := runs.Finish(ctx, run.ID, jobs.StateSucceeded, ""); err != nil {

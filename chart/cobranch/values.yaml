@@ -112,6 +112,12 @@ limits:
   repositoriesPerOrganization: null
   # The Git data an organization stores, its repositories' packs, such as 5Gi; 1Gi by default.
   gitDataPerOrganization: null
+  # The run artifacts an organization keeps at once, its runs' archives until they expire, such as 20Gi; uncapped by
+  # default (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-artifacts.md).
+  runArtifactsPerOrganization: null
+  # The run artifacts the organizations keep together, such as 200Gi: the room the object store gives them; uncapped
+  # by default. No organization has one of its own.
+  runArtifactsTotal: null
 
 # Visitors (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md): how much a
 # caller who holds nothing of their own where they read a public organization or repository may ask of each REST and

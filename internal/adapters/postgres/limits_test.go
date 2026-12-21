@@ -305,17 +305,17 @@ func TestOrgStoreInstallationLimits(t *testing.T) {
 		t.Fatalf("InstallationSettings() = %+v, %v; want no limits set", stored, err)
 	}
 	none, five := int64(0), int64(5<<30)
-	stored.Limits = limits.Settings{RepositoriesPerOrganization: &none, GitDataPerOrganization: &five}
+	stored.Limits = limits.Settings{RepositoriesPerOrganization: &none, GitDataPerOrganization: &five, RunArtifactsPerOrganization: &five, RunArtifactsTotal: &none}
 	written, err := f.s.ChangeInstallationSettings(ctx, f.olivia, stored, now)
 	if err != nil || written.Version != 2 || written.Limits.OrganizationsPerUser != nil || *written.Limits.RepositoriesPerOrganization != 0 ||
-		*written.Limits.GitDataPerOrganization != 5<<30 {
+		*written.Limits.GitDataPerOrganization != 5<<30 || *written.Limits.RunArtifactsPerOrganization != 5<<30 || *written.Limits.RunArtifactsTotal != 0 {
 		t.Fatalf("ChangeInstallationSettings() = %+v, %v; want no repositories limit and 5 GiB at version 2", written, err)
 	}
 	if got, err := NewLimitStore(f.pool).InstallationLimits(ctx); err != nil || got.GitDataPerOrganization == nil || *got.GitDataPerOrganization != 5<<30 {
 		t.Errorf("InstallationLimits() = %+v, %v; want the Back-office's 5 GiB", got, err)
 	}
 	log := auditLog(t, f.pool, "installation_settings")
-	if len(log) != 1 || !slices.Equal(keys(log[0].After), []string{"git_data_per_organization", "repositories_per_organization", "updated_at", "updated_by", "version"}) {
+	if len(log) != 1 || !slices.Equal(keys(log[0].After), []string{"git_data_per_organization", "repositories_per_organization", "run_artifacts_per_organization", "run_artifacts_total", "updated_at", "updated_by", "version"}) {
 		t.Errorf("audit log = %+v, want the limits' change", log)
 	}
 }
@@ -335,7 +335,7 @@ func TestOrgStoreOwnLimits(t *testing.T) {
 	}{
 		{name: "the first", own: admin.OwnLimits{Overrides: limits.Overrides{Repositories: of(500)}}, wantVersion: 1},
 		{name: "another first, meanwhile", own: admin.OwnLimits{Overrides: limits.Overrides{Repositories: of(7)}}, wantErr: admin.ErrStale, wantVersion: 1},
-		{name: "a change", own: admin.OwnLimits{Overrides: limits.Overrides{GitData: of(0)}, Version: 1}, wantVersion: 2},
+		{name: "a change", own: admin.OwnLimits{Overrides: limits.Overrides{GitData: of(0), RunArtifacts: of(9)}, Version: 1}, wantVersion: 2},
 		{name: "a change from an old version", own: admin.OwnLimits{Version: 1}, wantErr: admin.ErrStale, wantVersion: 2},
 	}
 	for _, step := range steps {
@@ -351,8 +351,8 @@ func TestOrgStoreOwnLimits(t *testing.T) {
 			t.Errorf("%s: ChangeOwnLimits() = %+v, want %+v, by Olivia", step.name, got, stored)
 		}
 	}
-	if got, err := f.s.OwnLimits(ctx, f.acme.ID); err != nil || got.Repositories != nil || got.GitData == nil || *got.GitData != 0 {
-		t.Errorf("OwnLimits() = %+v, %v; want no Git data limit, and the installation's repositories", got, err)
+	if got, err := f.s.OwnLimits(ctx, f.acme.ID); err != nil || got.Repositories != nil || got.GitData == nil || *got.GitData != 0 || got.RunArtifacts == nil || *got.RunArtifacts != 9 {
+		t.Errorf("OwnLimits() = %+v, %v; want no Git data limit, 9 bytes of run artifacts, and the installation's repositories", got, err)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind = 'org.limits_changed' AND org_id = $1 AND actor_id = $2", f.acme.ID, f.olivia); n != 2 {
 		t.Errorf("Acme's trail records %d changes of its limits, want 2", n)
@@ -368,7 +368,7 @@ func TestOrgStoreOwnLimits(t *testing.T) {
 // sameOwn reports whether a and b set the same limits.
 func sameOwn(a, b admin.OwnLimits) bool {
 	same := func(x, y *int64) bool { return (x == nil) == (y == nil) && (x == nil || *x == *y) }
-	return same(a.Repositories, b.Repositories) && same(a.GitData, b.GitData)
+	return same(a.Repositories, b.Repositories) && same(a.GitData, b.GitData) && same(a.RunArtifacts, b.RunArtifacts)
 }
 
 func TestOrgStoreAllOrganizationsUsage(t *testing.T) {

@@ -47,13 +47,14 @@ func runArtifacts(ctx context.Context, stdout io.Writer) error {
 }
 
 // runArtifactsCheck fails a run's pod before the job's containers start when the run can't keep its artifacts: it
-// can't reach the REST API or the object store.
+// can't reach the REST API or the object store, or its organization has no room for one.
 func runArtifactsCheck(ctx context.Context, stdout io.Writer) error {
 	keeper, artifacts, err := artifactsKeeper(stdout)
 	if err != nil {
 		return err
 	}
 	if err := keeper.Check(ctx, artifacts); err != nil {
+		_ = os.WriteFile(terminationLog, []byte(err.Error()), 0o600) // the run's reason only; the log says it too
 		return fmt.Errorf("checking the run's artifacts: %w", err)
 	}
 	return nil

@@ -114,8 +114,8 @@ func TestArchive(t *testing.T) {
 
 // server is Cobranch's REST API and, at /store, an object store: it registers artifacts and takes their archives.
 type server struct {
-	// signs is whether registering answers the store's URL; refuses makes registering fail.
-	signs, refuses bool
+	// signs is whether registering answers the store's URL; refuses makes registering fail, and full fail for a limit.
+	signs, refuses, full bool
 	// store is the object store's URL, when it isn't this server.
 	store string
 	// uploads are the registrations, and the requests that put an archive: where, with what token, and how many
@@ -125,6 +125,10 @@ type server struct {
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
+	case r.Method == http.MethodPost && s.full:
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusConflict)
+		_, _ = io.WriteString(w, `{"code":"limit.run_artifacts","detail":"This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB."}`)
 	case r.Method == http.MethodPost && s.refuses:
 		http.Error(w, `{"title":"Not found"}`, http.StatusNotFound)
 	case r.Method == http.MethodPost:
@@ -183,6 +187,9 @@ func TestKeep(t *testing.T) {
 		{name: "refused", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}, {Name: "empty", Required: true}},
 			wantErr: "artifact dist wasn't kept: registering it: 404 Not Found: {\"title\":\"Not found\"}; artifact empty wasn't kept: its directory is empty",
 			wantLog: "artifact dist wasn't kept: registering it: 404 Not Found: {\"title\":\"Not found\"}\nartifact empty wasn't kept: its directory is empty\n"},
+		{name: "no room under a limit", server: server{full: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
+			wantErr: "artifact dist wasn't kept: registering it: 409 Conflict: This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB.",
+			wantLog: "artifact dist wasn't kept: registering it: 409 Conflict: This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB.\n"},
 		{name: "refused, and not required", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist"}},
 			wantLog: "skipped artifact dist: registering it: 404 Not Found: {\"title\":\"Not found\"}\n"},
 	}
@@ -239,6 +246,8 @@ func TestCheck(t *testing.T) {
 			wantErr: "this run can't keep its artifacts: reaching the object store: "},
 		{name: "refused", server: server{refuses: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
 			wantErr: "this run can't keep its artifacts: registering it: 404 Not Found"},
+		{name: "no room under a limit", server: server{full: true}, artifacts: []jobs.Artifact{{Name: "dist", Required: true}},
+			wantErr: "this run can't keep its artifacts: registering it: 409 Conflict: This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
