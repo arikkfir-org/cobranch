@@ -16843,7 +16843,8 @@ components:
         a commit; message.posted, a message posted in a branch's chat or an issue's, a thread's first among them, never a
         private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from
         one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
-        none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, or off, with why.
+        none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the
+        branch joins or leaves the merge queue, or off, with why.
       enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended,
         auto_merge.changed]
     WebhookBodyFormat:
