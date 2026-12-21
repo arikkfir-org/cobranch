@@ -369,6 +369,38 @@ func TestRunStoreArtifacts(t *testing.T) {
 	}
 }
 
+func TestRunStoreKeeper(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+	run := f.claim(t)
+	queued := runner.Keeper{Number: run.Number, State: jobs.StateQueued}
+	check := func(t *testing.T, sha, job, artifact string, want runner.Keeper) {
+		t.Helper()
+		if got, err := f.r.Keeper(ctx, repo, sha, job, artifact); err != nil || got != want {
+			t.Errorf("Keeper(%s, %s, %s) = %+v, %v, want %+v", sha, job, artifact, got, err, want)
+		}
+	}
+	check(t, shaA, run.JobName, "image", queued)
+	check(t, shaB, run.JobName, "image", runner.Keeper{})
+	check(t, shaA, "no-such-job", "image", runner.Keeper{})
+	if err := f.c.RegisterRunArtifact(ctx, run.ID, code.RunArtifact{Name: "image", Size: 3}); err != nil {
+		t.Fatal(err)
+	}
+	// Registered, and not kept yet: none to take.
+	check(t, shaA, run.JobName, "image", queued)
+	if err := f.r.SettleArtifact(ctx, run.ID, "image", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.r.Finish(ctx, run.ID, jobs.StateSucceeded, ""); err != nil {
+		t.Fatal(err)
+	}
+	check(t, shaA, run.JobName, "image", runner.Keeper{Number: run.Number, State: jobs.StateSucceeded, Size: 3})
+	check(t, shaA, run.JobName, "report", runner.Keeper{Number: run.Number, State: jobs.StateSucceeded})
+}
+
 // Only what was kept expires, and only an ended run's artifacts wait to be settled.
 func TestRunStoreExpiresArtifacts(t *testing.T) {
 	t.Parallel()

@@ -12,6 +12,41 @@ import (
 	"github.com/google/uuid"
 )
 
+const artifactKeeper = `-- name: ArtifactKeeper :one
+SELECT r.number, r.state, coalesce(a.size_bytes, 0)::bigint AS size_bytes
+FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
+LEFT JOIN run_artifacts a ON a.run_id = r.id AND a.name = $1 AND a.kept
+WHERE r.repo_id = $2 AND r.sha = $3 AND j.name = $4
+ORDER BY r.number DESC LIMIT 1
+`
+
+type ArtifactKeeperParams struct {
+	Artifact string
+	RepoID   uuid.UUID
+	Sha      string
+	Job      string
+}
+
+type ArtifactKeeperRow struct {
+	Number    int64
+	State     string
+	SizeBytes int64
+}
+
+// ArtifactKeeper finds the latest run of a repository's job at a commit, and the size of the artifact of a name that
+// run kept: 0 when it kept none.
+func (q *Queries) ArtifactKeeper(ctx context.Context, arg ArtifactKeeperParams) (ArtifactKeeperRow, error) {
+	row := q.db.QueryRow(ctx, artifactKeeper,
+		arg.Artifact,
+		arg.RepoID,
+		arg.Sha,
+		arg.Job,
+	)
+	var i ArtifactKeeperRow
+	err := row.Scan(&i.Number, &i.State, &i.SizeBytes)
+	return i, err
+}
+
 const deleteRunArtifact = `-- name: DeleteRunArtifact :exec
 DELETE FROM run_artifacts WHERE run_id = $1 AND name = $2
 `

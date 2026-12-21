@@ -3,6 +3,7 @@ package code
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -11,59 +12,105 @@ import (
 	"cobranch.dev/internal/system/config"
 )
 
-// parseArtifacts reads a job's artifacts: the directories its runs keep, each with a name of its own.
-func parseArtifacts(job *jobs.Job, node *yaml.Node) ([]jobs.Artifact, error) {
+// parseArtifacts reads a job's artifacts: the directories its runs keep, each with a name of its own, and those of
+// other jobs its runs take.
+func parseArtifacts(job *jobs.Job, node *yaml.Node) error {
 	if node == nil || isNull(node) {
-		return nil, nil
+		return nil
 	}
 	if node.Kind != yaml.SequenceNode {
-		return nil, &SettingsError{Line: node.Line, Message: "artifacts must be a list"}
+		return &SettingsError{Line: node.Line, Message: "artifacts must be a list"}
 	}
 	if kind := job.Kind(); kind == jobs.KindWebhook || kind == jobs.KindAgent {
-		return nil, &SettingsError{Line: node.Line, Message: "only a pod or a script keeps artifacts"}
+		return &SettingsError{Line: node.Line, Message: "only a pod or a script has artifacts"}
 	}
-	out := make([]jobs.Artifact, 0, len(node.Content))
+	var dirs []string
 	for _, item := range node.Content {
-		a, err := parseArtifact(item)
-		if err != nil {
-			return nil, err
+		if item.Kind != yaml.MappingNode {
+			return &SettingsError{Line: item.Line, Message: "an artifact needs source, or artifactName and target"}
 		}
-		for _, other := range out {
-			if within(a.Source, other.Source) || within(other.Source, a.Source) {
-				return nil, &SettingsError{Line: item.Line, Message: fmt.Sprintf("source %s and source %s overlap", a.Source, other.Source)}
+		dir, err := parseArtifact(job, item)
+		if err != nil {
+			return err
+		}
+		for _, other := range dirs {
+			if within(dir, other) || within(other, dir) {
+				return &SettingsError{Line: item.Line, Message: fmt.Sprintf("%s and %s overlap", dir, other)}
 			}
 		}
-		out = append(out, a)
+		dirs = append(dirs, dir)
 	}
-	return out, nil
+	return nil
 }
 
-// parseArtifact reads one artifact a job keeps. One it takes (artifactName) isn't built yet.
-func parseArtifact(node *yaml.Node) (jobs.Artifact, error) {
-	a := jobs.Artifact{Required: true}
-	if node.Kind != yaml.MappingNode {
-		return a, &SettingsError{Line: node.Line, Message: "an artifact needs source"}
+// parseArtifact reads one artifact into job, kept (source) or taken (artifactName), and answers its directory.
+func parseArtifact(job *jobs.Job, node *yaml.Node) (string, error) {
+	if valueOf(node, "artifactName") != nil {
+		t, err := parseTakenArtifact(node)
+		job.Takes = append(job.Takes, t)
+		return t.Target, err
 	}
-	if err := onlyKeys(node, "an artifact", "source", "name", "size", "saveOnFailures", "required", "artifactName", "target"); err != nil {
+	a, err := parseKeptArtifact(node)
+	job.Artifacts = append(job.Artifacts, a)
+	return a.Source, err
+}
+
+// artifactDir reads the directory an artifact's key names: an absolute path that hides nothing every run's pod holds.
+func artifactDir(node *yaml.Node, key string) (string, error) {
+	n := valueOf(node, key)
+	if n == nil || n.Kind != yaml.ScalarNode || !path.IsAbs(n.Value) || path.Clean(n.Value) != n.Value {
+		return "", &SettingsError{Line: node.Line, Message: key + " must be a directory's absolute path, such as /app/dist"}
+	}
+	// A volume there would hide what every run's pod holds.
+	if n.Value == "/" || n.Value == "/workspace" || within(n.Value, "/cobranch") {
+		return "", &SettingsError{Line: n.Line, Message: key + " can't be /, /workspace or in /cobranch, which every run's pod holds"}
+	}
+	return n.Value, nil
+}
+
+// artifactFlag reads a true or false key of an artifact into into, which keeps its value without the key.
+func artifactFlag(node *yaml.Node, key string, into *bool) error {
+	if n := valueOf(node, key); n != nil && (n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(into) != nil) {
+		return &SettingsError{Line: n.Line, Message: key + " must be true or false"}
+	}
+	return nil
+}
+
+// parseTakenArtifact reads an artifact a job takes of another job. resolveTakes finds that job.
+func parseTakenArtifact(node *yaml.Node) (jobs.TakenArtifact, error) {
+	t := jobs.TakenArtifact{Required: true}
+	if err := onlyKeys(node, "a taken artifact", "artifactName", "target", "required"); err != nil {
+		return t, err
+	}
+	n := valueOf(node, "artifactName")
+	if n.Kind != yaml.ScalarNode || !artifactName.MatchString(n.Value) {
+		return t, &SettingsError{Line: n.Line, Message: "artifactName must be the name of an artifact another job keeps"}
+	}
+	t.Name = n.Value
+	var err error
+	if t.Target, err = artifactDir(node, "target"); err != nil {
+		return t, err
+	}
+	return t, artifactFlag(node, "required", &t.Required)
+}
+
+// parseKeptArtifact reads one artifact a job keeps.
+func parseKeptArtifact(node *yaml.Node) (jobs.Artifact, error) {
+	a := jobs.Artifact{Required: true}
+	if err := onlyKeys(node, "an artifact", "source", "name", "size", "saveOnFailures", "required"); err != nil {
 		return a, err
 	}
-	if n := valueOf(node, "artifactName"); n != nil {
-		return a, &SettingsError{Line: n.Line, Message: "taking an artifact is not available yet"}
+	var err error
+	if a.Source, err = artifactDir(node, "source"); err != nil {
+		return a, err
 	}
-	source := valueOf(node, "source")
-	if source == nil || source.Kind != yaml.ScalarNode || !path.IsAbs(source.Value) || path.Clean(source.Value) != source.Value {
-		return a, &SettingsError{Line: node.Line, Message: "source must be a directory's absolute path, such as /app/dist"}
-	}
-	a.Source, a.Name = source.Value, path.Base(source.Value)
-	// A volume there would hide what every run's pod holds.
-	if a.Source == "/" || a.Source == "/workspace" || within(a.Source, "/cobranch") {
-		return a, &SettingsError{Line: source.Line, Message: "source can't be /, /workspace or in /cobranch, which every run's pod holds"}
-	}
+	a.Name = path.Base(a.Source)
+	named := valueOf(node, "source")
 	if n := valueOf(node, "name"); n != nil {
-		a.Name, source = n.Value, n
+		a.Name, named = n.Value, n
 	}
 	if !artifactName.MatchString(a.Name) {
-		return a, &SettingsError{Line: source.Line, Message: "name must be a file's name of up to 100 letters, digits, dots, dashes and underscores"}
+		return a, &SettingsError{Line: named.Line, Message: "name must be a file's name of up to 100 letters, digits, dots, dashes and underscores"}
 	}
 	if n := valueOf(node, "size"); n != nil {
 		var size config.Size
@@ -72,12 +119,10 @@ func parseArtifact(node *yaml.Node) (jobs.Artifact, error) {
 		}
 		a.Size = int64(size)
 	}
-	for key, into := range map[string]*bool{"saveOnFailures": &a.SaveOnFailures, "required": &a.Required} {
-		if n := valueOf(node, key); n != nil && (n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(into) != nil) {
-			return a, &SettingsError{Line: n.Line, Message: key + " must be true or false"}
-		}
+	if err := artifactFlag(node, "saveOnFailures", &a.SaveOnFailures); err != nil {
+		return a, err
 	}
-	return a, nil
+	return a, artifactFlag(node, "required", &a.Required)
 }
 
 // within reports whether dir is parent or inside it.
@@ -94,13 +139,87 @@ func uniqueArtifacts(node *yaml.Node, all []jobs.Job) error {
 	}
 	keeper := map[string]string{}
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		job, items := node.Content[i].Value, valueOf(node.Content[i+1], "artifacts")
+		job := node.Content[i].Value
+		items := artifactItems(node, job, "source")
 		for j, a := range kept[job] {
 			if other, taken := keeper[a.Name]; taken {
-				return &SettingsError{Line: items.Content[j].Line, Message: fmt.Sprintf("artifact %s is kept twice, by job %s and job %s", a.Name, other, job)}
+				return &SettingsError{Line: items[j].Line, Message: fmt.Sprintf("artifact %s is kept twice, by job %s and job %s", a.Name, other, job)}
 			}
 			keeper[a.Name] = job
 		}
 	}
 	return nil
+}
+
+// artifactItems are the items of a job's artifacts that have key, in the file's jobs: source for those it keeps,
+// artifactName for those it takes.
+func artifactItems(node *yaml.Node, job, key string) []*yaml.Node {
+	var out []*yaml.Node
+	if items := valueOf(valueOf(node, job), "artifacts"); items != nil {
+		for _, item := range items.Content {
+			if valueOf(item, key) != nil {
+				out = append(out, item)
+			}
+		}
+	}
+	return out
+}
+
+// resolveTakes names, in each job that takes an artifact, the job that keeps it, and refuses a taker that could never
+// start: one that takes an artifact no other job keeps, may not read the repository, or waits, through what jobs take,
+// for itself.
+func resolveTakes(node *yaml.Node, all []jobs.Job) error {
+	keeper, takesFrom := map[string]string{}, map[string][]string{}
+	for _, job := range all {
+		for _, a := range job.Artifacts {
+			keeper[a.Name] = job.Name
+		}
+	}
+	for i, job := range all {
+		for j, t := range job.Takes {
+			line := takeLine(node, job.Name, j)
+			switch from, kept := keeper[t.Name]; {
+			case !kept:
+				return &SettingsError{Line: line, Message: fmt.Sprintf("no job keeps artifact %s", t.Name)}
+			case from == job.Name:
+				return &SettingsError{Line: line, Message: fmt.Sprintf("job %s keeps artifact %s itself", job.Name, t.Name)}
+			case slices.ContainsFunc(job.Takes[:j], func(other jobs.TakenArtifact) bool { return other.Name == t.Name }):
+				return &SettingsError{Line: line, Message: fmt.Sprintf("job %s takes artifact %s twice", job.Name, t.Name)}
+			case !slices.Contains(job.Permissions, "repo.read"):
+				return &SettingsError{Line: line, Message: fmt.Sprintf("job %s needs permission repo.read to take artifacts", job.Name)}
+			default:
+				all[i].Takes[j].Job = from
+				takesFrom[job.Name] = append(takesFrom[job.Name], from)
+			}
+		}
+	}
+	for _, job := range all {
+		for j, t := range job.Takes {
+			if reaches(takesFrom, t.Job, job.Name, map[string]bool{}) {
+				return &SettingsError{Line: takeLine(node, job.Name, j),
+					Message: fmt.Sprintf("job %s waits for itself, through the artifacts jobs take", job.Name)}
+			}
+		}
+	}
+	return nil
+}
+
+// reaches reports whether job to is among those from waits for, directly or through them.
+func reaches(takesFrom map[string][]string, from, to string, seen map[string]bool) bool {
+	for _, next := range takesFrom[from] {
+		if next == to {
+			return true
+		}
+		if !seen[next] {
+			if seen[next] = true; reaches(takesFrom, next, to, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// takeLine is the line where job takes its nth artifact, in the file's jobs.
+func takeLine(node *yaml.Node, job string, n int) int {
+	return valueOf(artifactItems(node, job, "artifactName")[n], "artifactName").Line
 }

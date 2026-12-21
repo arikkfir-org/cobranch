@@ -135,7 +135,16 @@ type Launch struct {
 	Timeout      time.Duration
 	// Artifacts are the directories the run keeps, each with the size of its volume.
 	Artifacts []jobs.Artifact
+	// Takes are the artifacts of other runs the run receives, each with the run that kept it.
+	Takes []jobs.TakenArtifact
 }
+
+// ArtifactsRestoreContainer is the container of a run's pod that puts the artifacts the run takes into their
+// directories, before the job's own start: Cobranch's.
+const ArtifactsRestoreContainer = "cobranch-artifacts-restore"
+
+// TakesVariable holds the artifacts the run takes, as JSON, for ArtifactsRestoreContainer alone.
+const TakesVariable = "COBRANCH_TAKES"
 
 // ArtifactsContainer is the container of a run's pod that keeps its artifacts once the job's own end: Cobranch's.
 const ArtifactsContainer = "cobranch-artifacts"

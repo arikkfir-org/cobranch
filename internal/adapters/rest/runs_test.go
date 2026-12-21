@@ -21,7 +21,8 @@ func withRuns(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *
 	return func(f *orgFixture) *auth.Authentication {
 		job := code.Principal{ID: uuid.New(), DisplayName: "ci/build"}
 		def := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
-			Artifacts: []jobs.Artifact{{Name: "report", Source: "/report", Size: 3 << 30, SaveOnFailures: true}}}
+			Artifacts: []jobs.Artifact{{Name: "report", Source: "/report", Size: 3 << 30, SaveOnFailures: true}},
+			Takes:     []jobs.TakenArtifact{{Name: "image", Job: "ci/image", Target: "/in", Required: true}}}
 		at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		for _, r := range []code.Run{
 			{SHA: shaOf("b"), State: jobs.StateSucceeded},
@@ -143,6 +144,11 @@ func listed(want []int64, total int) func(t *testing.T, f *orgFixture, body []by
 	}
 }
 
+// containsAll reports whether body holds each of parts.
+func containsAll(body []byte, parts ...string) bool {
+	return !slices.ContainsFunc(parts, func(part string) bool { return !bytes.Contains(body, []byte(part)) })
+}
+
 func TestRunAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "an agent's run, with its task", viewer: withAgentRun(maxReading), method: http.MethodGet, path: fixed(runsPath + "/4"), wantStatus: 200,
@@ -167,8 +173,9 @@ func TestRunAPI(t *testing.T) {
 				if r.TaskNumber != nil || r.Definition.Agent != nil {
 					t.Errorf("run = %s, want no task and no agent", body)
 				}
-				if !bytes.Contains(body, []byte(`"artifacts":[{"name":"report","required":false,"saveOnFailures":true,"sizeBytes":3221225472,"source":"/report"}]`)) {
-					t.Errorf("run = %s, want the artifact its job keeps", body)
+				if !containsAll(body, `"artifacts":[{"name":"report","required":false,"saveOnFailures":true,"sizeBytes":3221225472,"source":"/report"}]`,
+					`"takes":[{"job":"ci/image","name":"image","required":true,"target":"/in"}]`) {
+					t.Errorf("run = %s, want the artifact its job keeps and the one it takes", body)
 				}
 			}},
 		{name: "one by number", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/2"), wantStatus: 200,

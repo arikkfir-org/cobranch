@@ -26,7 +26,7 @@ WHERE r.id = claimed.id AND j.principal_id = r.job_id AND repo.id = r.repo_id AN
 RETURNING r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.definition, r.queued_at,
     j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug;
 
--- DeferRun puts a queued run off until a time, with why: it waits for room. It answers the run's commit and its job's
+-- DeferRun puts a queued run off until a time, with why: it waits for room, or for a run. It answers the run's commit and its job's
 -- name; no row when the run is no longer queued.
 -- name: DeferRun :one
 UPDATE job_runs r SET lease_until = @until::timestamptz, reason = @reason

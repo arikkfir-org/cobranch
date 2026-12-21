@@ -1385,6 +1385,8 @@ type Job struct {
 	Checkout bool `json:"checkout"`
 	// The directories a run keeps as run artifacts, for a pod or a script.
 	Artifacts []*JobArtifact `json:"artifacts"`
+	// The run artifacts of the file's other jobs a run takes, for a pod or a script.
+	Takes []*JobTakenArtifact `json:"takes"`
 }
 
 // A directory a job's run keeps as one archive, a run artifact.
@@ -1398,6 +1400,18 @@ type JobArtifact struct {
 	// Whether it is kept when the run fails too.
 	SaveOnFailures bool `json:"saveOnFailures"`
 	// Whether the run fails when it can't be kept, its directory empty or its upload failed.
+	Required bool `json:"required"`
+}
+
+// A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same commit.
+type JobTakenArtifact struct {
+	// The artifact's name.
+	Name string `json:"name"`
+	// The job that keeps it.
+	Job string `json:"job"`
+	// The directory, an absolute path, where the run's pod mounts a volume that holds its files.
+	Target string `json:"target"`
+	// Whether the run fails when no run kept it; otherwise it starts with an empty directory.
 	Required bool `json:"required"`
 }
 

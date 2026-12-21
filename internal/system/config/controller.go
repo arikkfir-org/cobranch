@@ -292,10 +292,12 @@ func LoadCheckout() (Checkout, error) {
 	return c, nil
 }
 
-// Artifacts configures `cobranch artifacts`, which keeps a run's artifacts from its pod, from the run's variables.
+// Artifacts configures `cobranch artifacts` and its like, which keep and restore a run's artifacts in its pod, from
+// the run's variables.
 type Artifacts struct {
-	// Artifacts are the run's artifacts, a JSON list.
-	Artifacts string `envconfig:"ARTIFACTS" required:"true"`
+	// Artifacts are the artifacts the run keeps, and Takes those it takes: JSON lists, each for its own command.
+	Artifacts string `envconfig:"ARTIFACTS"`
+	Takes     string `envconfig:"TAKES"`
 	URL       string `envconfig:"URL" required:"true"`
 	Org       string `envconfig:"ORG" required:"true"`
 	Repo      string `envconfig:"REPO" required:"true"`

@@ -42,10 +42,15 @@ const (
 	volumeRun       = "cobranch-run"
 	// volumeArtifact starts the name of each volume a run keeps an artifact in, which its number among them ends.
 	volumeArtifact = "cobranch-artifact-"
+	// volumeTake starts the name of each volume that holds an artifact the run takes, likewise.
+	volumeTake = "cobranch-take-"
 )
 
 // ArtifactsDir is where the artifacts' container finds each artifact's volume, by the artifact's name.
 const ArtifactsDir = "/cobranch-artifacts"
+
+// TakesDir is where the container that restores taken artifacts finds each one's volume, by the artifact's name.
+const TakesDir = "/cobranch-takes"
 
 // Start creates the run's pod in its organization's namespace, then its Secret, which the pod owns and waits for
 // (runner.Cluster). A pod left by an earlier attempt, which may have started with an older token, is removed instead,
@@ -176,7 +181,7 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		return nil, err
 	}
 	for _, v := range spec.Volumes {
-		if v.Name == volumeWorkspace || v.Name == volumeRun || strings.HasPrefix(v.Name, volumeArtifact) {
+		if v.Name == volumeWorkspace || v.Name == volumeRun || strings.HasPrefix(v.Name, volumeArtifact) || strings.HasPrefix(v.Name, volumeTake) {
 			return nil, fmt.Errorf("its pod's volume %s takes a name of Cobranch's own", v.Name)
 		}
 	}
@@ -193,7 +198,12 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		corev1.Volume{Name: volumeRun, VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{
 			SecretName: w.name(l.Run.ID), DefaultMode: new(int32(0o444)),
 			Items: []corev1.KeyToPath{{Key: keyEvent, Path: "event.json"}, {Key: keyScript, Path: "script"}}}}})
+	restore := c.takeArtifacts(&spec, l)
 	c.keepArtifacts(&spec, l)
+	if restore != nil {
+		// After the check that the run can keep its own, which fails sooner.
+		spec.InitContainers = slices.Insert(spec.InitContainers, min(len(l.Artifacts), 1), *restore)
+	}
 	if l.Checkout {
 		checkout := corev1.Container{Name: "cobranch-checkout", Image: c.cfg.CheckoutImage, Args: []string{"checkout"}}
 		spec.InitContainers = append([]corev1.Container{checkout}, spec.InitContainers...)
@@ -226,26 +236,50 @@ func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
 	}
 	sidecar := corev1.Container{Name: runner.ArtifactsContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts"},
 		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: artifactsResources}
-	var class *string
-	if c.cfg.ArtifactStorageClass != "" {
-		class = &c.cfg.ArtifactStorageClass
-	}
 	for i, a := range l.Artifacts {
 		name := volumeArtifact + strconv.Itoa(i)
-		claim := corev1.PersistentVolumeClaimSpec{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, StorageClassName: class,
-			Resources: corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: *resource.NewQuantity(a.Size, resource.BinarySI)}}}
-		spec.Volumes = append(spec.Volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{
-			Ephemeral: &corev1.EphemeralVolumeSource{VolumeClaimTemplate: &corev1.PersistentVolumeClaimTemplate{Spec: claim}}}})
-		for _, containers := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
-			for j := range containers {
-				containers[j].VolumeMounts = append(containers[j].VolumeMounts, corev1.VolumeMount{Name: name, MountPath: a.Source})
-			}
-		}
+		c.mountArtifact(spec, name, a.Source, a.Size)
 		sidecar.VolumeMounts = append(sidecar.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: ArtifactsDir + "/" + a.Name, ReadOnly: true})
 	}
 	check := corev1.Container{Name: runner.ArtifactsCheckContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts-check"}, Resources: artifactsResources}
 	spec.InitContainers = append(slices.Concat([]corev1.Container{check}, spec.InitContainers), sidecar)
 	spec.TerminationGracePeriodSeconds = spec.ActiveDeadlineSeconds
+}
+
+// mountArtifact gives the pod a volume of size bytes for an artifact, mounted at dir in every container it has so far.
+func (c *Cluster) mountArtifact(spec *corev1.PodSpec, name, dir string, size int64) {
+	var class *string
+	if c.cfg.ArtifactStorageClass != "" {
+		class = &c.cfg.ArtifactStorageClass
+	}
+	claim := corev1.PersistentVolumeClaimSpec{AccessModes: []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOnce}, StorageClassName: class,
+		Resources: corev1.VolumeResourceRequirements{Requests: corev1.ResourceList{corev1.ResourceStorage: *resource.NewQuantity(size, resource.BinarySI)}}}
+	spec.Volumes = append(spec.Volumes, corev1.Volume{Name: name, VolumeSource: corev1.VolumeSource{
+		Ephemeral: &corev1.EphemeralVolumeSource{VolumeClaimTemplate: &corev1.PersistentVolumeClaimTemplate{Spec: claim}}}})
+	for _, containers := range [][]corev1.Container{spec.InitContainers, spec.Containers} {
+		for j := range containers {
+			containers[j].VolumeMounts = append(containers[j].VolumeMounts, corev1.VolumeMount{Name: name, MountPath: dir})
+		}
+	}
+}
+
+// takeMargin is the room a taken artifact's volume has beyond its archive and a tenth of it: its file system's own.
+const takeMargin = 64 << 20
+
+// takeArtifacts gives the pod a volume for each artifact the run takes, mounted at its target in the job's containers,
+// and answers the container of Cobranch's that unpacks them there first: none for a run that takes none.
+func (c *Cluster) takeArtifacts(spec *corev1.PodSpec, l runner.Launch) *corev1.Container {
+	if len(l.Takes) == 0 {
+		return nil
+	}
+	restore := corev1.Container{Name: runner.ArtifactsRestoreContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts-restore"},
+		Resources: artifactsResources}
+	for i, t := range l.Takes {
+		name := volumeTake + strconv.Itoa(i)
+		c.mountArtifact(spec, name, t.Target, t.Size+t.Size/10+takeMargin)
+		restore.VolumeMounts = append(restore.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: TakesDir + "/" + t.Name})
+	}
+	return &restore
 }
 
 // specOf is the run's job's pod spec, or a pod of one container that runs the script in the image.

@@ -57,6 +57,22 @@ type Job struct {
 	Checkout bool `json:"checkout"`
 	// Artifacts are the directories a run keeps, by name.
 	Artifacts []Artifact `json:"artifacts,omitempty"`
+	// Takes are the artifacts of the file's other jobs a run receives before it starts.
+	Takes []TakenArtifact `json:"takes,omitempty"`
+}
+
+// TakenArtifact is another job's artifact a run receives, unpacked into a directory of its own.
+type TakenArtifact struct {
+	Name string `json:"name"`
+	// Job is the file's job that keeps it.
+	Job string `json:"job"`
+	// Target is the directory, where Cobranch mounts a volume that holds the artifact's files.
+	Target string `json:"target"`
+	// Required fails the run when Job's run of the commit kept none.
+	Required bool `json:"required"`
+	// RunNumber is the run that kept it and Size its archive's bytes, once the run starts: 0 when none was kept.
+	RunNumber int64 `json:"runNumber,omitempty"`
+	Size      int64 `json:"size,omitempty"`
 }
 
 // Artifact is a directory a job's run keeps as one archive, named among its repository's jobs' artifacts.

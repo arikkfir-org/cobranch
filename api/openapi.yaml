@@ -14818,6 +14818,30 @@ components:
           description: The directories a run keeps as run artifacts, for a pod or a script.
           items:
             $ref: "#/components/schemas/JobArtifact"
+        takes:
+          type: array
+          description: The run artifacts of the file's other jobs a run takes, for a pod or a script.
+          items:
+            $ref: "#/components/schemas/JobTakenArtifact"
+    JobTakenArtifact:
+      type: object
+      description: >-
+        A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same
+        commit, and starts with its files in a directory.
+      required: [name, job, target, required]
+      properties:
+        name:
+          type: string
+          description: The artifact's name.
+        job:
+          type: string
+          description: The job that keeps it.
+        target:
+          type: string
+          description: The directory, an absolute path, where the run's pod mounts a volume that holds its files.
+        required:
+          type: boolean
+          description: Whether the run fails when no run kept it; otherwise it starts with an empty directory.
     JobArtifact:
       type: object
       description: A directory a job's run keeps as one archive, a run artifact.
