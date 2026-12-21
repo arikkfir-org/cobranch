@@ -140,7 +140,7 @@ type Standing struct {
 }
 
 // Evaluate is a branch's status, the first of the five that holds, and the checks behind it: each annotation its base
-// requires, and linear history and reviews when required. A required annotation that runs, a
+// requires, and reviews when required. A required annotation that runs, a
 // required reviewer's open review task, or any open review task while approvals fall short keeps the branch
 // Processing.
 func Evaluate(s Standing) (BranchStatus, []Check) {
