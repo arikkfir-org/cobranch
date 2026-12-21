@@ -13301,7 +13301,7 @@ components:
             holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came
             and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for
             good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the
-            merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the
+            merge queue, when an annotation failed on the branch's candidate, required or not, the candidate ran past the
             queue's timeout, or the branch conflicts with main.
           enum: [merged, merged_by_hand, turned_off, pushed, holder_cannot_merge, refused, archived, ejected]
         at:
@@ -13319,7 +13319,7 @@ components:
           $ref: "#/components/schemas/EndedCandidate"
         annotation:
           type: string
-          description: The annotation main requires that failed on the candidate, for an ejection it caused; left out otherwise.
+          description: The annotation that failed on the candidate, for an ejection it caused; left out otherwise.
     EndedCandidate:
       type: object
       description: >-

@@ -72,7 +72,7 @@ const (
 	AutoMergeRefused AutoMergeReason = "refused"
 	// AutoMergeArchived is the branch archived.
 	AutoMergeArchived AutoMergeReason = "archived"
-	// AutoMergeEjected is the merge queue taking the branch out: a required annotation failed on its candidate, the
+	// AutoMergeEjected is the merge queue taking the branch out: a job or a delivery failed on its candidate, the
 	// candidate took longer than the queue's timeout, or the branch conflicts with main.
 	AutoMergeEjected AutoMergeReason = "ejected"
 )

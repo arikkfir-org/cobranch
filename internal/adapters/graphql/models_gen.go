@@ -448,7 +448,7 @@ type AutoMergeEnded struct {
 	Message *string `json:"message,omitempty"`
 	// The merge queue's candidate of the branch that landed or was ejected; null when the queue built none, such as for a conflict.
 	Candidate *EndedCandidate `json:"candidate,omitempty"`
-	// The annotation main requires that failed on the candidate, for an ejection it caused; null otherwise.
+	// The annotation that failed on the candidate, for an ejection it caused; null otherwise.
 	Annotation *string `json:"annotation,omitempty"`
 }
 
@@ -3989,7 +3989,7 @@ const (
 	AutoMergeEndedReasonRefused AutoMergeEndedReason = "REFUSED"
 	// The branch was archived.
 	AutoMergeEndedReasonArchived AutoMergeEndedReason = "ARCHIVED"
-	// The merge queue took the branch out: an annotation main requires failed on its candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
+	// The merge queue took the branch out: an annotation failed on its candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
 	AutoMergeEndedReasonEjected AutoMergeEndedReason = "EJECTED"
 )
 

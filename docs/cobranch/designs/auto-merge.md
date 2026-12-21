@@ -81,7 +81,7 @@ A push by someone who may merge keeps it on: the new head is checked again from 
 | The branch or `main` moved while the Git server built the merge | Stays on, waiting |
 | It is turned off, taken over or changed while the Git server built the merge | The merge doesn't land; the change stands |
 | The branch is archived | Gone with it |
-| The merge queue ejects it: a required annotation failed on its candidate, the candidate ran past the timeout, or the branch conflicts with `main` | Off, reason `ejected`, saying why ([merge queue](merge-queue.md#landing-or-ejecting)) |
+| The merge queue ejects it: a job or a delivery failed on its candidate, required or not, the candidate ran past the timeout, or the branch conflicts with `main` | Off, reason `ejected`, saying why ([merge queue](merge-queue.md#landing-or-ejecting)) |
 
 - **The branch says why it went off,** until someone turns it on again: who turned it off, or what stopped it.
 

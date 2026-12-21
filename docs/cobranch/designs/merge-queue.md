@@ -4,7 +4,7 @@
 > with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-17, and synced again
 > once Cobranch's shape settles.
 
-**Status**: Agreed 2026-12-17, changed 2026-12-21: always on, no shortcut, and a candidate waits for every run and delivery ([ENG-515](https://linear.app/arikkfir/issue/ENG-515)) · Builds on [branch status and merges](branch-status.md#merging),
+**Status**: Agreed 2026-12-17, changed 2026-12-21: always on, no shortcut, and a candidate waits for every run and delivery, any of which ejects it by failing ([ENG-515](https://linear.app/arikkfir/issue/ENG-515)) · Builds on [branch status and merges](branch-status.md#merging),
 [auto-merge](auto-merge.md), [jobs](jobs.md) and [delivery](delivery.md) · Extends the Git server, the APIs and the
 Console. No new workload · Two slices: [ENG-455](https://linear.app/arikkfir/issue/ENG-455) and
 [ENG-456](https://linear.app/arikkfir/issue/ENG-456)
@@ -22,8 +22,8 @@ same time race, and the loser starts over.
 
 The merge queue ends that loop, and it is the only way into `main`. Branches join it instead of merging. Cobranch takes
 the first one, merges `main` into a copy of it, and runs its jobs and deliveries on that copy. Once they have all ended
-and the annotations `main` requires passed, `main` moves to that copy. If a required one fails, the branch leaves the
-queue. Then the next branch goes.
+and the annotations `main` requires passed, `main` moves to that copy. If any job or delivery fails there, required or not, the branch
+leaves the queue. Then the next branch goes.
 
 So `main` only ever gets a commit that the queue just ran to the end. Whatever runs on `main` afterwards, such as the
 delivery to production, finds what that commit's jobs kept, fresh: its [run artifacts](run-artifacts.md), the image its
@@ -34,7 +34,7 @@ build job made.
 ![Branches join a queue; the first is tested with main merged in, then lands or leaves](merge-queue/overview.svg)
 
 One branch at a time. Only Ready branches are in the queue, and only the first is tested. A job or a delivery that
-`main` doesn’t require holds the candidate until it ends, and decides nothing by how it ends.
+`main` doesn’t require holds the candidate until it ends, and takes the branch out when it fails.
 
 - **Like GitHub's merge queue, but simpler.** The table below says what we keep and what we drop.
 - **Out of scope:** testing several branches at once; merging into a branch other than `main`; rebasing or squashing.
@@ -154,12 +154,14 @@ whether the candidate lands. Every job and delivery on it decides when.
 
 Steps 5, 9 and 11 are pushes the Git server records as Dana’s, through the same transaction and checks as any push.
 
-- **It lands once two things hold.** Every run and every delivery of the candidate has ended, however it ended. And
-  every annotation `main` requires is on it and Successful, the same rule Ready applies to a branch's head.
-- **A job or a delivery that `main` doesn't require holds the candidate, and decides nothing.** The queue waits for it
-  to end. If it fails or is cancelled, the candidate still lands. So the commit `main` gets has run to the end: what its
-  jobs kept is there for whatever runs on `main` next. Making sure `main`'s own jobs and deliveries find what they need
-  is the author's work.
+- **It lands once three things hold.** Every run and every delivery of the candidate has ended. No annotation on it
+  is Failed. And every annotation `main` requires is on it and Successful, the same rule Ready applies to a branch's
+  head.
+- **A job or a delivery that `main` doesn't require counts too.** The queue waits for it to end, and ejects the branch
+  when it fails. So the commit `main` gets has run to the end, with nothing failed on it: what its jobs kept is there
+  for whatever runs on `main` next, and `main`'s delivery, which refuses a commit with a failed job, takes it.
+- **A failure is a Failed annotation.** A job's run and a delivery each report one on the candidate, Failed when they
+  failed or were cancelled, as they always did. An annotation someone sets Failed by hand counts the same.
 - **The end of each one wakes a Git server.** So does each annotation that reaches a status, and the push worker once it
   has queued the candidate's runs and deliveries. Nothing polls.
 - **When `main` requires no annotations,** a candidate lands once its runs and deliveries have ended, and at once when
@@ -170,12 +172,12 @@ Steps 5, 9 and 11 are pushes the Git server records as Dana’s, through the sam
 - **Landing is one push, as whoever added the branch.** `main` moves to the candidate, and `cobranch/queue/17` is
   deleted. `main` moves by fast-forward, so it gets exactly the commit that was tested. No new commit is made.
 - **The landing push looks again before it lands.** The branch must still be Ready at the head it was queued at.
-  Nothing may run on the candidate, and every annotation `main` requires must still be Successful on it. If not, the candidate stays, and the queue
+  Nothing may run on the candidate, no annotation on it may be Failed, and every annotation `main` requires must still be Successful on it. If not, the candidate stays, and the queue
   looks at it again. The landing push is recorded as the push that brought the candidate's commit to `main`.
 - **Then it is a merge like any other.** The branch turns Merged: "Merged through the queue, for Dana". The archive
   policy archives it. `main`'s own jobs and deliveries run. The candidate's environments are torn down.
-- **It is ejected as soon as an annotation `main` requires fails on it,** or once the timeout passes, which a job that
-  never ends brings about, required or not. Its branch `cobranch/queue/17` is deleted, so its other runs are cancelled
+- **It is ejected as soon as any annotation fails on it,** required or not, or once the timeout passes, which a job that
+  never ends brings about. Its branch `cobranch/queue/17` is deleted, so its other runs are cancelled
   and its environments are torn down. Auto-merge goes
   off, and the branch says why, such as `ci/test failed on candidate #17`. A candidate whose last required annotation
   turned Successful only after the timeout is ejected too.
@@ -297,6 +299,8 @@ After the first slice, clients already use the queue through the APIs. The Conso
 - **A branch's jobs and deliveries always run twice.** They run on the branch's own push, then again on its candidate,
   with `main` merged in. Every merge takes one more round, one branch at a time.
 - **A slow job that `main` doesn't require holds the queue** until it ends, or until the timeout ejects the branch.
+- **A flaky job that `main` doesn't require now ejects branches.** Its author fixes it, or stops running it on
+  branches.
 - **A flaky required job ejects a good branch.** Someone adds it again.
 - **A required annotation that nothing sets on candidates stalls the queue** until the timeout. An outside CI system
   that reports only on the branches it knows does that. It must also report on branches under `cobranch/queue/`.
@@ -311,7 +315,8 @@ After the first slice, clients already use the queue through the APIs. The Conso
 | The candidate lives on a hidden branch, `cobranch/queue/<number>` | Jobs, deliveries, teardowns and cancelling already work on branches. Branches under `cobranch/` are Cobranch's own | Agreed 2026-12-17 |
 | A candidate runs the jobs and deliveries that a push of its branch would | Nothing to set up, and a required job always runs. Rejected: matching on the candidate's own name, as GitHub's `merge_group` does, where a forgotten trigger stalls the queue | Agreed 2026-12-17 |
 | Every repository's `main` merges through the queue, and nothing turns it off | You asked for it: a core fixture, the only way into `main`. Rejected: opt-in with `mergeQueue: true`, as first built, which left two ways to merge, and `main` commits that no queue had run | Changed 2026-12-21 |
-| A candidate lands once every run and delivery on it has ended and the annotations `main` requires passed | You asked for it. `main` then gets a commit whose jobs all ran to the end, so what they kept is there for `main`'s deliveries. Rejected: landing on the required annotations alone, as first built, which cancelled the rest midway. A job `main` doesn't require still decides nothing by failing: that would make an optional job required | Changed 2026-12-21 |
+| A candidate lands once every run and delivery on it has ended and the annotations `main` requires passed | You asked for it. `main` then gets a commit whose jobs all ran to the end, so what they kept is there for `main`'s deliveries. Rejected: landing on the required annotations alone, as first built, which cancelled the rest midway | Changed 2026-12-21 |
+| Any failed job or delivery on a candidate ejects its branch, required or not; a cancelled one is a failed one | You decided it. A job's run and a delivery report a Failed annotation when they fail or are cancelled, which is what ejected a required one already, so one rule covers both. Rejected: waiting out a failure `main` doesn't require and landing anyway, as built that morning, because `main`'s delivery refuses a commit with any failed or cancelled job, so the merge would land and never deliver | Decided 2026-12-21 |
 | The candidate is always built and tested, also with the same files as the branch's head | You asked for it. Every commit on `main` is a candidate that ran, with fresh artifacts, and nobody guesses why something ran. Rejected: landing with no runs when the files are the same, as first built; and moving `main` to the branch's own head when it holds `main`'s tip, which leaves two shapes of `main` commit and runs that may have expired | Changed 2026-12-21 |
 | Ready doesn't need `main`'s tip | The queue brings `main` in | Agreed 2026-12-17 |
 | Merge commits only, so `main` takes no `linearHistory` | Cobranch merges only by merge commit or fast-forward. Rejected: rebasing candidates, a new way to merge that nobody asked for | Changed 2026-12-21 |

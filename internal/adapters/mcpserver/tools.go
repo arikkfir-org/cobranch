@@ -60,7 +60,7 @@ var branchTools = []Tool{
 	{Name: "get_auto_merge", Operation: "getAutoMerge",
 		Description: "A branch's auto-merge while it is on: who holds it, its method and since when. Off answers auto_merge.off; get_branch's autoMergeEnded says why it went off."},
 	{Name: "enable_auto_merge", Operation: "enableAutoMerge",
-		Description: "Turns a branch's auto-merge on for you, which adds it to main's merge queue the moment its status is Ready, never past a requirement; takes repo.merge. The queue merges main and the branch into a candidate, runs the branch's jobs and deliveries on it, and moves main to it once they all ended and main's required annotations passed. get_branch's autoMerge.queue says its place. Pass ifNoneMatch * to turn on one that is off, or ifMatch with its etag to take it over or change its method."},
+		Description: "Turns a branch's auto-merge on for you, which adds it to main's merge queue the moment its status is Ready, never past a requirement; takes repo.merge. The queue merges main and the branch into a candidate, runs the branch's jobs and deliveries on it, and moves main to it once they all ended, none failed and main's required annotations passed; any that fails takes the branch out. get_branch's autoMerge.queue says its place. Pass ifNoneMatch * to turn on one that is off, or ifMatch with its etag to take it over or change its method."},
 	{Name: "disable_auto_merge", Operation: "disableAutoMerge",
 		Description: "Turns a branch's auto-merge off, whoever holds it; takes repo.merge. ifMatch is its etag, or * for whichever is on."},
 	{Name: "delete_branch", Operation: "archiveBranch",

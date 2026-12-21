@@ -96,7 +96,7 @@ const (
 )
 
 // Settlement is what Settle decides of an open candidate, and why: Message, which an ejection's branch says, and
-// Annotation, the required annotation that failed, for an ejection it caused. HolderGone ejects for a holder who may
+// Annotation, the annotation that failed, for an ejection it caused. HolderGone ejects for a holder who may
 // merge no more.
 type Settlement struct {
 	Action     QueueAction
@@ -106,11 +106,11 @@ type Settlement struct {
 }
 
 // Settle decides what happens to an open candidate, as it stands: it is dropped once main moved, or the first branch
-// in the queue is no longer its branch at its head and version; ejected as soon as an annotation main requires fails
-// on it; landed once every run and delivery of it has ended and every annotation main requires is Successful on it;
+// in the queue is no longer its branch at its head and version; ejected as soon as an annotation fails on it,
+// which a job or a delivery that failed or was cancelled sets, whether main requires it or not; landed once every run and delivery of it has ended and every annotation main requires is Successful on it;
 // ejected once its timeout passed; and waits otherwise. A candidate whose last required annotation turned Successful
 // after its timeout is ejected too: it ran past the timeout, though the queue may look at it only later. A run or a
-// delivery that main doesn't require holds the candidate until it ends, and decides nothing by how it ends.
+// delivery that main doesn't require holds the candidate until it ends.
 func Settle(s CandidateStanding) Settlement {
 	c := s.Candidate
 	switch {
@@ -119,6 +119,11 @@ func Settle(s CandidateStanding) Settlement {
 	case s.MainTip != c.Base:
 		return Settlement{Action: QueueDrop, Message: git.DefaultBranch + " moved on from " + short(c.Base)}
 	}
+	for _, a := range s.Annotations {
+		if a.Status == AnnotationFailed {
+			return Settlement{Action: QueueEject, Annotation: a.Name, Message: fmt.Sprintf("%s failed on candidate #%d", a.Name, c.Number)}
+		}
+	}
 	passed := true
 	var passedAt time.Time // when the last of them turned Successful
 	for _, name := range s.Required {
@@ -126,8 +131,6 @@ func Settle(s CandidateStanding) Settlement {
 		switch {
 		case i < 0:
 			passed = false
-		case s.Annotations[i].Status == AnnotationFailed:
-			return Settlement{Action: QueueEject, Annotation: name, Message: fmt.Sprintf("%s failed on candidate #%d", name, c.Number)}
 		case s.Annotations[i].Status != AnnotationSuccessful:
 			passed = false
 		case s.Annotations[i].CompletedAt != nil && s.Annotations[i].CompletedAt.After(passedAt):

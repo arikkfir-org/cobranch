@@ -376,20 +376,24 @@ func TestMergeQueueRuns(t *testing.T) {
 }
 
 // TestMergeQueueWaitsForEveryRun checks that a candidate on which ci/build passed waits for a run that main doesn't
-// require, which wakes it as it ends: it lands though that run failed, and main's own run of the job is queued; and it
-// is ejected when the run goes on past the queue's timeout.
+// require, which wakes it as it ends: it lands once that run succeeded, and main's own run of the job is queued; it is
+// ejected, naming the job, once the run failed; and it is ejected when the run goes on past the queue's timeout.
 func TestMergeQueueWaitsForEveryRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
-		// after changes candidate #1's run, or the candidate, once the queue waited for the run.
+		// after changes candidate #1's run, or the candidate, once the queue waited for the run, whose job's annotation
+		// then turns status, if any, as a run's end sets it.
 		after       string
+		status      code.AnnotationStatus
 		wantOutcome string
 		wantMessage string
 		wantRuns    string
 	}{
-		{name: "lands once the run failed", after: "UPDATE job_runs SET state = 'failed', ended_at = now() WHERE repo_id = $1 AND ref = 'refs/heads/cobranch/queue/1'",
-			wantOutcome: "landed", wantRuns: "refs/heads/cobranch/queue/1 failed, refs/heads/main queued"},
+		{name: "lands once the run succeeded", after: "UPDATE job_runs SET state = 'succeeded', ended_at = now() WHERE repo_id = $1 AND ref = 'refs/heads/cobranch/queue/1'",
+			status: code.AnnotationSuccessful, wantOutcome: "landed", wantRuns: "refs/heads/cobranch/queue/1 succeeded, refs/heads/main queued"},
+		{name: "ejected once the run failed, naming its job", after: "UPDATE job_runs SET state = 'failed', ended_at = now() WHERE repo_id = $1 AND ref = 'refs/heads/cobranch/queue/1'",
+			status: code.AnnotationFailed, wantOutcome: "ejected", wantMessage: "everywhere failed on candidate #1", wantRuns: "refs/heads/cobranch/queue/1 failed"},
 		{name: "ejected once the timeout passed", after: "UPDATE merge_queue_candidates SET created_at = now() - interval '1 hour', timeout_at = now(), due_at = now() WHERE repo_id = $1",
 			wantOutcome: "ejected", wantMessage: "candidate #1 ran past the queue's timeout, 1h", wantRuns: "refs/heads/cobranch/queue/1 cancelled"},
 	}
@@ -401,10 +405,8 @@ func TestMergeQueueWaitsForEveryRun(t *testing.T) {
 			if _, err := q.s.pool.Exec(context.Background(), tt.after, website); err != nil {
 				t.Fatal(err)
 			}
-			if tt.wantOutcome == "landed" {
-				if again := query[int64](t, q.s.pool, "SELECT wake_count FROM merge_queue_candidates WHERE repo_id = $1", website); again == woken {
-					t.Error("the run's end didn't wake candidate #1")
-				}
+			if tt.status != "" {
+				endRun(t, q, sha, tt.status, woken)
 			}
 			q.next(t)
 			_, outcome, message, _ := q.candidate(t, 1)
@@ -417,6 +419,19 @@ func TestMergeQueueWaitsForEveryRun(t *testing.T) {
 				t.Errorf("everywhere's runs at the candidate = %q, want %q", runs, tt.wantRuns)
 			}
 		})
+	}
+}
+
+// endRun has job everywhere set its annotation on candidate #1's commit sha to status, as its run's end does, and
+// checks that the run's end woke the candidate, which had been woken woken times.
+func endRun(t *testing.T, q queueSetup, sha string, status code.AnnotationStatus, woken int64) {
+	t.Helper()
+	job := query[uuid.UUID](t, q.s.pool, "SELECT principal_id FROM jobs WHERE repo_id = $1 AND name = 'everywhere'", website)
+	if _, err := postgres.NewCodeStore(q.s.pool).SetAnnotation(t.Context(), job, website, sha, code.AnnotationInput{Name: "everywhere", Status: status}); err != nil {
+		t.Fatal(err)
+	}
+	if again := query[int64](t, q.s.pool, "SELECT wake_count FROM merge_queue_candidates WHERE repo_id = $1", website); again == woken {
+		t.Error("the run's end didn't wake candidate #1")
 	}
 }
 

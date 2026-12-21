@@ -1102,7 +1102,7 @@ type AutoMerge struct {
 
 // AutoMergeEnded Why and when a branch's auto-merge last went off, until someone turns it on again; left out of a branch whose auto-merge never went off, and of every branch a visitor reads. An archived branch has it as it stood when it was archived: reason merged, by its holder, for a branch its auto-merge merged.
 type AutoMergeEnded struct {
-	// Annotation The annotation main requires that failed on the candidate, for an ejection it caused; left out otherwise.
+	// Annotation The annotation that failed on the candidate, for an ejection it caused; left out otherwise.
 	Annotation *string   `json:"annotation,omitempty"`
 	At         time.Time `json:"at"`
 
@@ -1118,11 +1118,11 @@ type AutoMergeEnded struct {
 	// Message The refusal, why the holder could not merge, or why the merge queue ejected the branch; left out otherwise.
 	Message *string `json:"message,omitempty"`
 
-	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
+	// Reason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation failed on the branch's candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
 	Reason AutoMergeEndedReason `json:"reason"`
 }
 
-// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation main requires failed on the branch's candidate, the candidate ran past the queue's timeout, or the branch conflicts with main.
+// AutoMergeEndedReason merged, by auto-merge, for its holder; merged_by_hand, by someone's push or Merge; turned_off, by someone holding repo.merge; pushed, by someone who may not merge the branch; holder_cannot_merge, when the merge came and its holder no longer held repo.merge, was suspended or gone, or when its holder was deleted; refused, when the merge was refused for good, such as by a main whose new /cobranch.yaml doesn't parse; archived, with the branch; ejected, by the merge queue, when an annotation failed on the branch's candidate, required or not, the candidate ran past the queue's timeout, or the branch conflicts with main.
 type AutoMergeEndedReason string
 
 // Branch One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.

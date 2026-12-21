@@ -71,8 +71,8 @@ func recordCandidate(ctx context.Context, q *queries.Queries, orgID uuid.UUID, p
 	return nil
 }
 
-// candidateDone refuses, with code.ErrAutoMergeChanged, the landing of a candidate on which something still runs, or
-// an annotation that main requires isn't Successful. The queue saw neither before it landed the candidate. A run may
+// candidateDone refuses, with code.ErrAutoMergeChanged, the landing of a candidate on which something still runs, an
+// annotation failed, or one that main requires isn't Successful. The queue saw none of them before it landed the candidate. A run may
 // have started or set one again since then, and the queue then looks at the candidate again.
 func candidateDone(ctx context.Context, q *queries.Queries, push git.Push) error {
 	qp := push.Queue
@@ -93,6 +93,9 @@ func candidateDone(ctx context.Context, q *queries.Queries, push git.Push) error
 	}
 	successful := map[string]bool{}
 	for _, r := range rows {
+		if r.Annotation.Status == string(code.AnnotationFailed) {
+			return fmt.Errorf("landing candidate #%d while %s failed on it: %w", qp.Number, r.Annotation.Name, code.ErrAutoMergeChanged)
+		}
 		successful[r.Annotation.Name] = r.Annotation.Status == string(code.AnnotationSuccessful)
 	}
 	for _, name := range reqs.Annotations {

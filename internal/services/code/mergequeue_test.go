@@ -70,7 +70,7 @@ func settleCases() []settleCase {
 		{name: "an annotation nothing requires failed", in: standing(func(s *code.CandidateStanding) {
 			s.Required = []string{"ci/build"}
 			s.Annotations = annotated(code.AnnotationSuccessful, code.AnnotationFailed)
-		}), want: code.Settlement{Action: code.QueueLand}},
+		}), want: code.Settlement{Action: code.QueueEject, Annotation: "ci/test", Message: "ci/test failed on candidate #17"}},
 		{name: "every required annotation successful while another run goes on", in: standing(func(s *code.CandidateStanding) {
 			s.Busy, s.Annotations = true, annotated(code.AnnotationSuccessful, code.AnnotationSuccessful)
 		}), want: code.Settlement{Action: code.QueueWait}},

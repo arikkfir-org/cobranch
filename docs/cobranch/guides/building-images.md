@@ -208,7 +208,7 @@ delivery:
 - **`main` gets the image the merge queue tested.** Every merge goes through the [merge queue](../designs/merge-queue.md), which merges `main` and the branch into a candidate and runs the branch's jobs on it, `ci/image` among them. `main` then moves to that same commit, so `prod` publishes the image built for the candidate, with no second build.
 - **So `ci/image` doesn't run on `main`.** Run there too, it would build the commit again, and `prod` would wait for that build and publish it instead of the one that was tested.
 - **A push past the queue builds nothing.** The push that creates `main`, and one by someone holding `repo.bypass`, bring a commit no candidate ran, and `prod`'s delivery fails, saying `ci/image` has no run of it. Run the job for that commit by hand.
-- **Every job of the commit must have succeeded.** A delivery fails when a job's latest run at its commit failed or was cancelled, also a job `main` doesn't require, which the queue lets through.
+- **Every job of the commit must have succeeded.** A delivery fails when a job's latest run at its commit failed or was cancelled. The queue lets no such commit into `main`: any failed job or delivery on a candidate takes its branch out.
 - **One image per artifact.** The layout must hold a single image, or a single image index, which is what kaniko writes.
 - **The artifact outlives its day** while an environment publishes from it, so a tag that moves can be repaired; it expires once the environment publishes another.
 - **Not checked on a real run here:** that kaniko v1.23.2 writes the layout into a kept volume as this job has it. Its README documents both flags, and its source writes the layout before `--no-push` returns.
