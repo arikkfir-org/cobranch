@@ -87,7 +87,7 @@ A push by someone who may merge keeps it on: the new head is checked again from 
 
 ## The Console
 
-- **A branch's page,** to someone holding `repo.merge`: **Add to merge queue**. While on, the requirements panel says
+- **A branch's page,** to someone holding `repo.merge`: **Queue when ready**. While on, the requirements panel says
   where the branch stands in the queue, for Dana, with **Remove from queue**; after it went off, why
   ([the merge queue in the Console](merge-queue.md#the-console)).
 - **The Branches tab** marks the rows with auto-merge on.

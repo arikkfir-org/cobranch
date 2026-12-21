@@ -143,7 +143,7 @@ function autoMergeBadge(b, queue) {
 function queueCard(at, main, { branches, candidate }) {
   const header = (meta) => h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Merge queue"), h("span", { class: "card-meta" }, meta));
   if (!branches.length) return h("section", { class: "card" }, header("One branch at a time"),
-    h("div", { class: "card-body" }, h("p", { class: "muted" }, "No branch is in the queue. A Ready branch joins it from its page, with Add to merge queue.")));
+    h("div", { class: "card-body" }, h("p", { class: "muted" }, "No branch is in the queue. A Ready branch joins it from its page, with Queue when ready.")));
   const required = (main.requirements && main.requirements.annotations) || [];
   const row = (q) => {
     const tested = candidate && candidate.queued === q.name ? candidate : null;
