@@ -22,7 +22,8 @@ func withRuns(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *
 		job := code.Principal{ID: uuid.New(), DisplayName: "ci/build"}
 		def := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
 			Artifacts: []jobs.Artifact{{Name: "report", Source: "/report", Size: 3 << 30, SaveOnFailures: true}},
-			Takes:     []jobs.TakenArtifact{{Name: "image", Job: "ci/image", Target: "/in", Required: true}}}
+			Takes:     []jobs.TakenArtifact{{Name: "image", Job: "ci/image", Target: "/in", Required: true}},
+			Cloud:     &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}}
 		at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		for _, r := range []code.Run{
 			{SHA: shaOf("b"), State: jobs.StateSucceeded},
@@ -163,8 +164,8 @@ func TestRunAPI(t *testing.T) {
 			path: fixed(runsPath + "/4"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				r := decode[Run](t, body)
 				if w := r.Definition.Webhook; r.Definition.Kind != "webhook" || w == nil || w.Url != "https://hooks.example.com/notify" ||
-					w.SigningSecretID != webhookSecretID || r.Trigger.ActorID == nil || *r.Trigger.ActorID != webhookActorID {
-					t.Errorf("run = %s, want notify's webhook, signed with %s, caused by %s", body, webhookSecretID, webhookActorID)
+					w.SigningSecretID != webhookSecretID || r.Trigger.ActorID == nil || *r.Trigger.ActorID != webhookActorID || r.Definition.Cloud != nil {
+					t.Errorf("run = %s, want notify's webhook, signed with %s, caused by %s, and no cloud", body, webhookSecretID, webhookActorID)
 				}
 			}},
 		{name: "a script's run names no task", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1"), wantStatus: 200,
@@ -174,8 +175,9 @@ func TestRunAPI(t *testing.T) {
 					t.Errorf("run = %s, want no task and no agent", body)
 				}
 				if !containsAll(body, `"artifacts":[{"name":"report","required":false,"saveOnFailures":true,"sizeBytes":3221225472,"source":"/report"}]`,
-					`"takes":[{"job":"ci/image","name":"image","required":true,"target":"/in"}]`) {
-					t.Errorf("run = %s, want the artifact its job keeps and the one it takes", body)
+					`"takes":[{"job":"ci/image","name":"image","required":true,"target":"/in"}]`,
+					`"cloud":{"google":{"provider":"projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}`) {
+					t.Errorf("run = %s, want the artifact its job keeps, the one it takes and its cloud", body)
 				}
 			}},
 		{name: "one by number", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/2"), wantStatus: 200,

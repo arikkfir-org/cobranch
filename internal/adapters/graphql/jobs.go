@@ -122,6 +122,9 @@ func job(j jobs.Job) (*Job, error) {
 	for _, t := range j.Takes {
 		out.Takes = append(out.Takes, &JobTakenArtifact{Name: t.Name, Job: t.Job, Target: t.Target, Required: t.Required})
 	}
+	if g := j.Cloud; g != nil && g.Google != nil {
+		out.Cloud = &JobCloud{Google: &JobGoogleCloud{Provider: g.Google.Provider, ServiceAccount: nonEmpty(g.Google.ServiceAccount)}}
+	}
 	if err := object(j.On, &out.On); err != nil {
 		return nil, fmt.Errorf("showing job %s's triggers: %w", j.Name, err)
 	}

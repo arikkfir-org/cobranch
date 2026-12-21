@@ -868,6 +868,7 @@ type ComplexityRoot struct {
 		AgentInstructions func(childComplexity int) int
 		Artifacts         func(childComplexity int) int
 		Checkout          func(childComplexity int) int
+		Cloud             func(childComplexity int) int
 		Image             func(childComplexity int) int
 		Kind              func(childComplexity int) int
 		Name              func(childComplexity int) int
@@ -887,6 +888,15 @@ type ComplexityRoot struct {
 		SaveOnFailures func(childComplexity int) int
 		SizeBytes      func(childComplexity int) int
 		Source         func(childComplexity int) int
+	}
+
+	JobCloud struct {
+		Google func(childComplexity int) int
+	}
+
+	JobGoogleCloud struct {
+		Provider       func(childComplexity int) int
+		ServiceAccount func(childComplexity int) int
 	}
 
 	JobTakenArtifact struct {
@@ -5772,6 +5782,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.Checkout(childComplexity), true
+	case "Job.cloud":
+		if e.ComplexityRoot.Job.Cloud == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Job.Cloud(childComplexity), true
 	case "Job.image":
 		if e.ComplexityRoot.Job.Image == nil {
 			break
@@ -5869,6 +5885,26 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.JobArtifact.Source(childComplexity), true
+
+	case "JobCloud.google":
+		if e.ComplexityRoot.JobCloud.Google == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobCloud.Google(childComplexity), true
+
+	case "JobGoogleCloud.provider":
+		if e.ComplexityRoot.JobGoogleCloud.Provider == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobGoogleCloud.Provider(childComplexity), true
+	case "JobGoogleCloud.serviceAccount":
+		if e.ComplexityRoot.JobGoogleCloud.ServiceAccount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.JobGoogleCloud.ServiceAccount(childComplexity), true
 
 	case "JobTakenArtifact.job":
 		if e.ComplexityRoot.JobTakenArtifact.Job == nil {
@@ -15173,6 +15209,21 @@ type Job {
   artifacts: [JobArtifact!]!
   "The run artifacts of the file's other jobs a run takes, for a pod or a script."
   takes: [JobTakenArtifact!]!
+  "The clouds a run finds itself signed in to, for a pod or a script; null for none."
+  cloud: JobCloud
+}
+
+"The clouds a job's runs find themselves signed in to: Cobranch keeps one of the run's ID tokens fresh in its pod, with the cloud's own credential file."
+type JobCloud {
+  google: JobGoogleCloud
+}
+
+"The Google Cloud identity a job's runs take, with no key."
+type JobGoogleCloud {
+  "The workload identity pool provider that trusts the installation's ID tokens, by its resource name."
+  provider: String!
+  "The email of the service account the runs act as; null to act as the federated identity."
+  serviceAccount: String
 }
 
 "A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same commit."
@@ -18508,6 +18559,8 @@ func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.C
 		return ec.fieldContext_Job_artifacts(ctx, field)
 	case "takes":
 		return ec.fieldContext_Job_takes(ctx, field)
+	case "cloud":
+		return ec.fieldContext_Job_cloud(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Job", field.Name)
 }
@@ -18526,6 +18579,24 @@ func (ec *executionContext) childFields_JobArtifact(ctx context.Context, field g
 		return ec.fieldContext_JobArtifact_required(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type JobArtifact", field.Name)
+}
+
+func (ec *executionContext) childFields_JobCloud(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "google":
+		return ec.fieldContext_JobCloud_google(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type JobCloud", field.Name)
+}
+
+func (ec *executionContext) childFields_JobGoogleCloud(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "provider":
+		return ec.fieldContext_JobGoogleCloud_provider(ctx, field)
+	case "serviceAccount":
+		return ec.fieldContext_JobGoogleCloud_serviceAccount(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type JobGoogleCloud", field.Name)
 }
 
 func (ec *executionContext) childFields_JobTakenArtifact(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -40218,6 +40289,38 @@ func (ec *executionContext) fieldContext_Job_takes(_ context.Context, field grap
 	return fc, nil
 }
 
+func (ec *executionContext) _Job_cloud(ctx context.Context, field graphql.CollectedField, obj *Job) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Job_cloud(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cloud, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *JobCloud) graphql.Marshaler {
+			return ec.marshalOJobCloud2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobCloud(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Job_cloud(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Job",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_JobCloud(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _JobArtifact_name(ctx context.Context, field graphql.CollectedField, obj *JobArtifact) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40331,6 +40434,84 @@ func (ec *executionContext) _JobArtifact_required(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_JobArtifact_required(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("JobArtifact", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _JobCloud_google(ctx context.Context, field graphql.CollectedField, obj *JobCloud) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobCloud_google(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Google, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *JobGoogleCloud) graphql.Marshaler {
+			return ec.marshalOJobGoogleCloud2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobGoogleCloud(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_JobCloud_google(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "JobCloud",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_JobGoogleCloud(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _JobGoogleCloud_provider(ctx context.Context, field graphql.CollectedField, obj *JobGoogleCloud) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobGoogleCloud_provider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Provider, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_JobGoogleCloud_provider(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobGoogleCloud", field, false, false, "String")
+}
+
+func (ec *executionContext) _JobGoogleCloud_serviceAccount(ctx context.Context, field graphql.CollectedField, obj *JobGoogleCloud) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_JobGoogleCloud_serviceAccount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ServiceAccount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_JobGoogleCloud_serviceAccount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("JobGoogleCloud", field, false, false, "String")
 }
 
 func (ec *executionContext) _JobTakenArtifact_name(ctx context.Context, field graphql.CollectedField, obj *JobTakenArtifact) (ret graphql.Marshaler) {
@@ -74030,6 +74211,11 @@ func (ec *executionContext) _Job(ctx context.Context, sel ast.SelectionSet, obj 
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "cloud":
+			out.Values[i] = ec._Job_cloud(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -74081,6 +74267,77 @@ func (ec *executionContext) _JobArtifact(ctx context.Context, sel ast.SelectionS
 		case "required":
 			out.Values[i] = ec._JobArtifact_required(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var jobCloudImplementors = []string{"JobCloud"}
+
+func (ec *executionContext) _JobCloud(ctx context.Context, sel ast.SelectionSet, obj *JobCloud) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, jobCloudImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("JobCloud")
+		case "google":
+			out.Values[i] = ec._JobCloud_google(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var jobGoogleCloudImplementors = []string{"JobGoogleCloud"}
+
+func (ec *executionContext) _JobGoogleCloud(ctx context.Context, sel ast.SelectionSet, obj *JobGoogleCloud) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, jobGoogleCloudImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("JobGoogleCloud")
+		case "provider":
+			out.Values[i] = ec._JobGoogleCloud_provider(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "serviceAccount":
+			out.Values[i] = ec._JobGoogleCloud_serviceAccount(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -86317,6 +86574,20 @@ func (ec *executionContext) marshalOIssueTask2ᚖcobranchᚗdevᚋinternalᚋada
 		return graphql.Null
 	}
 	return ec._IssueTask(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOJobCloud2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobCloud(ctx context.Context, sel ast.SelectionSet, v *JobCloud) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._JobCloud(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOJobGoogleCloud2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐJobGoogleCloud(ctx context.Context, sel ast.SelectionSet, v *JobGoogleCloud) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._JobGoogleCloud(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOLabelColor2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLabelColor(ctx context.Context, v any) (*LabelColor, error) {

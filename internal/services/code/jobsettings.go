@@ -98,7 +98,7 @@ func parseJob(name string, node *yaml.Node) (jobs.Job, error) {
 	if isNull(node) {
 		return job, &SettingsError{Line: node.Line, Message: what + " needs on and one of pod, script, webhook or agent"}
 	}
-	if err := onlyKeys(node, what, "on", "pod", "script", "image", "webhook", "agent", "secrets", "permissions", "timeout", "checkout", "artifacts"); err != nil {
+	if err := onlyKeys(node, what, "on", "pod", "script", "image", "webhook", "agent", "secrets", "permissions", "timeout", "checkout", "artifacts", "cloud"); err != nil {
 		return job, err
 	}
 	var err error
@@ -125,6 +125,9 @@ func parseJob(name string, node *yaml.Node) (jobs.Job, error) {
 		if n.Kind != yaml.ScalarNode || n.Tag != "!!bool" || n.Decode(&job.Checkout) != nil {
 			return job, &SettingsError{Line: n.Line, Message: "checkout must be true or false"}
 		}
+	}
+	if err := parseCloud(&job, valueOf(node, "cloud")); err != nil {
+		return job, err
 	}
 	return job, parseArtifacts(&job, valueOf(node, "artifacts"))
 }

@@ -61,9 +61,9 @@ func artifactDir(node *yaml.Node, key string) (string, error) {
 	if n == nil || n.Kind != yaml.ScalarNode || !path.IsAbs(n.Value) || path.Clean(n.Value) != n.Value {
 		return "", &SettingsError{Line: node.Line, Message: key + " must be a directory's absolute path, such as /app/dist"}
 	}
-	// A volume there would hide what every run's pod holds.
-	if n.Value == "/" || n.Value == "/workspace" || within(n.Value, "/cobranch") {
-		return "", &SettingsError{Line: n.Line, Message: key + " can't be /, /workspace or in /cobranch, which every run's pod holds"}
+	// A volume there would hide what a run's pod holds: every directory of Cobranch's starts /cobranch.
+	if n.Value == "/" || n.Value == "/workspace" || strings.HasPrefix(n.Value, "/cobranch") {
+		return "", &SettingsError{Line: n.Line, Message: key + " can't be /, /workspace or start with /cobranch, which a run's pod holds"}
 	}
 	return n.Value, nil
 }

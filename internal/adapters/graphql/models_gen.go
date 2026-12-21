@@ -1387,6 +1387,8 @@ type Job struct {
 	Artifacts []*JobArtifact `json:"artifacts"`
 	// The run artifacts of the file's other jobs a run takes, for a pod or a script.
 	Takes []*JobTakenArtifact `json:"takes"`
+	// The clouds a run finds itself signed in to, for a pod or a script; null for none.
+	Cloud *JobCloud `json:"cloud,omitempty"`
 }
 
 // A directory a job's run keeps as one archive, a run artifact.
@@ -1401,6 +1403,19 @@ type JobArtifact struct {
 	SaveOnFailures bool `json:"saveOnFailures"`
 	// Whether the run fails when it can't be kept, its directory empty or its upload failed.
 	Required bool `json:"required"`
+}
+
+// The clouds a job's runs find themselves signed in to: Cobranch keeps one of the run's ID tokens fresh in its pod, with the cloud's own credential file.
+type JobCloud struct {
+	Google *JobGoogleCloud `json:"google,omitempty"`
+}
+
+// The Google Cloud identity a job's runs take, with no key.
+type JobGoogleCloud struct {
+	// The workload identity pool provider that trusts the installation's ID tokens, by its resource name.
+	Provider string `json:"provider"`
+	// The email of the service account the runs act as; null to act as the federated identity.
+	ServiceAccount *string `json:"serviceAccount,omitempty"`
 }
 
 // A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same commit.

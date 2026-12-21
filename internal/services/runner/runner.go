@@ -137,7 +137,20 @@ type Launch struct {
 	Artifacts []jobs.Artifact
 	// Takes are the artifacts of other runs the run receives, each with the run that kept it.
 	Takes []jobs.TakenArtifact
+	// Cloud is the clouds the run's containers find themselves signed in to; nil for none.
+	Cloud *jobs.Cloud
 }
+
+// CloudContainer is the container of a run's pod that keeps the run signed in to its job's clouds, with a fresh ID
+// token, for as long as the job's own run, and CloudSignInContainer the one that signs it in before they start:
+// Cobranch's.
+const (
+	CloudContainer       = "cobranch-cloud"
+	CloudSignInContainer = "cobranch-cloud-sign-in"
+)
+
+// CloudVariable holds the job's clouds, as JSON, for CloudContainer and CloudSignInContainer.
+const CloudVariable = "COBRANCH_CLOUD"
 
 // ArtifactsRestoreContainer is the container of a run's pod that puts the artifacts the run takes into their
 // directories, before the job's own start: Cobranch's.

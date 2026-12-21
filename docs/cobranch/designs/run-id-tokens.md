@@ -175,7 +175,7 @@ Cobranch's guide gives each cloud's steps; the shape is the same everywhere.
 
 | Cloud | Trust the issuer with | Hold it to | The run uses |
 | --- | --- | --- | --- |
-| Google Cloud | A workload identity pool provider (OIDC) whose issuer is the organization's | An attribute condition and IAM bindings on mapped claims, such as `attribute.ref` | A credential configuration file whose source is `COBRANCH_ID_TOKEN_URL` |
+| Google Cloud | A workload identity pool provider (OIDC) whose issuer is the organization's | An attribute condition and IAM bindings on mapped claims, such as `attribute.ref` | Its job's `cloud.google` key, which [signs its pod in](job-cloud-access.md); elsewhere, a credential configuration file whose source is `COBRANCH_ID_TOKEN_URL` |
 | AWS | An IAM OIDC identity provider | A role's trust policy conditions on `sub` and `aud` | `AssumeRoleWithWebIdentity` with the token in a file |
 | Azure | A federated credential on an app registration or managed identity | Its subject, matched exactly | `AZURE_FEDERATED_TOKEN_FILE` |
 | Anything that verifies JWTs | The issuer's discovery URL | Its own rules over the claims | The token as a bearer |

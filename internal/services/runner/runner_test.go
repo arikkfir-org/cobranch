@@ -331,6 +331,9 @@ func TestDispatch(t *testing.T) {
 		})}, wantOK: true, wantEvents: []string{"claimed #7 until 09:02:00", "failed: its pod: a job's pod may not set hostNetwork"}},
 		{name: "a checkout without Git over HTTPS", queued: []runner.Run{scriptRun(nil)}, settings: func(s *runner.Settings) { s.GitURL = "" },
 			wantOK: true, wantEvents: []string{"claimed #7 until 09:02:00", "failed: this installation serves no Git over HTTPS to check its commit out from"}},
+		{name: "a cloud without a REST API", queued: []runner.Run{scriptRun(func(j *jobs.Job) { j.Cloud = &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "p"}} })},
+			settings: func(s *runner.Settings) { s.RESTURL = "" }, wantOK: true, wantEvents: []string{"claimed #7 until 09:02:00",
+				"failed: this installation serves no REST API to ask for the ID tokens it signs in to a cloud with"}},
 		{name: "no secrets key", queued: []runner.Run{scriptRun(nil)}, vault: vault{err: secrets.ErrNoSecretsKey}, wantOK: true,
 			wantEvents: []string{"claimed #7 until 09:02:00", "failed: this installation has no secrets key to open its secrets with"}},
 		{name: "no room", queued: []runner.Run{scriptRun(nil)}, startErr: fmt.Errorf("pod: %w", runner.ErrNoRoom), wantOK: true,
@@ -360,6 +363,28 @@ func TestDispatch(t *testing.T) {
 				t.Fatalf("Dispatch() = %t, %v, want %t, %q", ok, err, tt.wantOK, tt.wantErr)
 			}
 			checkDispatched(t, s, c, tt.wantEvents, tt.wantImage, tt.wantRemove)
+		})
+	}
+}
+
+// TestDispatchCloud gives a run's launch its job's clouds, and none to a run whose job names none.
+func TestDispatchCloud(t *testing.T) {
+	google := &jobs.Cloud{Google: &jobs.GoogleCloud{Provider: "projects/1/locations/global/workloadIdentityPools/pool/providers/cobranch"}}
+	for _, tt := range []struct {
+		name  string
+		cloud *jobs.Cloud
+	}{{name: "none"}, {name: "Google Cloud", cloud: google}} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{queued: []runner.Run{scriptRun(func(j *jobs.Job) { j.Cloud = tt.cloud })}, tokens: map[uuid.UUID]time.Time{}}
+			c := &cluster{}
+			svc := runner.NewService(s, c, vault{values: map[uuid.UUID][]byte{id("5ec1"): []byte("s3cret")}}, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if _, err := svc.Dispatch(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if len(c.started) != 1 || c.started[0].Cloud != tt.cloud {
+				t.Errorf("started = %+v, want one launch with cloud %+v", c.started, tt.cloud)
+			}
 		})
 	}
 }
