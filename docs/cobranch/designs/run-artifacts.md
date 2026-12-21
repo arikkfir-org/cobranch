@@ -92,6 +92,14 @@ sequenceDiagram
 - **A failed sidecar fails the run.** Kubernetes counts a sidecar's exit for nothing, so the controller reads it: a pod that succeeded whose sidecar exited non-zero is a failed run, "keeping its artifacts failed". A job's own failure is still the reason when both fail.
 - **`required: false`** makes nothing about that artifact fail the run: an empty directory or a failed upload is a line in the sidecar's log.
 
+## The Console
+
+A run's page shows an Artifacts card under its Steps card when the run kept any: a row per artifact, a link that downloads its archive, its size in the link's title. The card is a Card of Step rows in their Definition variant with the archive icon (`.step-row.step-row-quiet`): no new component. Figma's screens are `Run · Artifacts` and `Run · Artifacts · Dark`; each pair below is Figma, then the Console's stylesheets drawing the card's markup, at 1440 wide.
+
+[![The run page's Artifacts card, light: Figma, then the Console](run-artifacts/run-artifacts-light.png)](run-artifacts/run-artifacts-light.png)
+
+[![The run page's Artifacts card, dark: Figma, then the Console](run-artifacts/run-artifacts-dark.png)](run-artifacts/run-artifacts-dark.png)
+
 ## The store and the API
 
 An artifact is one tar archive in the installation's object store (`blob.url`), at `run-artifacts/<repository>/<run>/<name>.tar`, and one row of `run_artifacts` (run, name, size, `save_on_failures`, `kept`). The tar is Cobranch's own: a developer names a directory and gets a directory.
