@@ -97,6 +97,9 @@ func (k Keeper) SignIn(ctx context.Context, cloud jobs.Cloud) (time.Time, error)
 // before its run's token and its namespace's network do.
 func (k Keeper) Start(ctx context.Context, cloud jobs.Cloud, patience time.Duration) error {
 	deadline := k.Now().Add(patience)
+	// An API that never answers is given up on then too.
+	ctx, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
 	for {
 		_, err := k.SignIn(ctx, cloud)
 		if err == nil {

@@ -55,7 +55,7 @@ jobs:
 
 | Key | Default | Checked as the file is pushed |
 | --- | --- | --- |
-| `source` | Required | An absolute, clean path; not `/`, `/workspace` itself or in `/cobranch`; not in another item's `source` |
+| `source` | Required | An absolute, clean path; not `/`, `/workspace` itself or a path that starts `/cobranch`; not in another item's `source` |
 | `name` | The last part of `source` | An artifact's name; one keeper per name among the file's jobs |
 | `size` | `jobs.artifacts.defaultSize` | A size such as `2Gi`; more than `jobs.artifacts.maxSize` fails the run as it starts, since the installation's settings aren't the file's |
 | `saveOnFailures` | `false` | `true` or `false` |

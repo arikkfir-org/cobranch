@@ -113,7 +113,7 @@ The [guide](../guides/cloud-access.md#what-the-projects-owner-sets-up-once) has 
 - **The job's containers could already ask.** Each holds the run's token and `COBRANCH_ID_TOKEN_URL`, so a token in a file they read gives them nothing they couldn't get. The volume is in memory and dies with the pod.
 - **A branch may redefine the job,** name any provider and get a token for it. The token still says the branch's ref, so a provider that is held to `refs/heads/main` refuses it: the grant, never the YAML, is what protects a project ([hold a cloud identity to a ref](../guides/run-id-tokens.md#what-a-token-says)).
 - **Pod Security.** Cobranch's two containers run as the pod's user, never root, drop every capability and don't escalate, at `baseline` and at `restricted` alike. The files are readable by every user, since a job's containers run as any.
-- **An installation that issues no tokens** (no public REST URL, no secrets key) fails the run at step `cobranch-cloud-sign-in`, whose log has the API's answer. One with no REST URL at all fails it before its pod is made.
+- **An installation that issues no tokens** (no secrets key, no signing key yet) fails the run at step `cobranch-cloud-sign-in`, whose log has the API's answer. One with no REST URL at all fails it before its pod is made.
 - **A cloud that refuses the token** is the job's own failure, in its own log, in the cloud's words: the provider doesn't exist, its condition refused the claims, or the identity lacks a role.
 - **A job that names a volume `cobranch-cloud` or `cobranch-cloud-state`,** or mounts one of them or anything at their paths itself, is refused when its run starts: the token's volume stays read-only to it.
 

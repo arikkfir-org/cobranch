@@ -83,7 +83,8 @@ The run has two steps of Cobranch's before your own: `cobranch-cloud-sign-in`, w
 | What you see | Why |
 | --- | --- |
 | The push is refused: `provider must be projects/<number>/…` | The provider is named by its project's ID, or with the `//iam.googleapis.com/` prefix. Use the number, and no prefix |
-| The run fails at step `cobranch-cloud-sign-in` | Its log has the API's answer: the installation issues no ID tokens (no public REST URL, no secrets key, or no signing key yet) |
+| The run fails before its pod is made: `this installation serves no REST API…` | The installation has no REST URL (`urls.rest`) |
+| The run fails at step `cobranch-cloud-sign-in` | Its log has the API's answer: the installation issues no ID tokens (no secrets key, or no signing key yet) |
 | Google answers `invalid_target` | The provider doesn't exist, or is disabled: check the project's number, the pool and the provider |
 | Google refuses the token otherwise | Its answer says which: the provider's condition refused the token's [claims](run-id-tokens.md#what-a-token-says), its issuer isn't the organization's, or Google can't reach the issuer's keys |
 | `403` from the service you call | The run is signed in and its identity lacks the role: compare the grant's member with the token's ref |
