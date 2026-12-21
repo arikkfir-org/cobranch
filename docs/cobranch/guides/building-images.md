@@ -9,7 +9,8 @@ flowchart LR
   C --> B["kaniko builds<br/>the Dockerfile, as root"]
   B --> V{"Push?"}
   V -- "--no-push" --> D["The run succeeds:<br/>the Dockerfile builds"]
-  V -- "--tar-path" --> A["A run artifact"]
+  V -- "--tar-path, --oci-layout-path" --> A["A run artifact"]
+  A --> I["An image root<br/>publishes it"]
   V -- "--destination" --> R["The registry"]
 ```
 
@@ -149,6 +150,64 @@ jobs:
 ```
 
 - **It fails without starting** when `ci/image`'s run failed or kept no image, saying so.
+
+## Delivering the image from the artifact
+
+An [image root](../designs/image-delivery.md#an-image-a-job-kept) publishes an image a job kept, without a registry in between and without credentials in the job. kaniko's `--oci-layout-path` places the built image's OCI image layout in a directory, and `--no-push` sends nothing to a registry; the job keeps that directory, and the root names the artifact as its source.
+
+```yaml
+# /cobranch.yaml
+jobs:
+  ci/image:
+    on:
+      push: {}
+    artifacts:
+      - source: /image
+        size: 2Gi
+    pod:
+      containers:
+        - name: build
+          image: gcr.io/kaniko-project/executor:v1.23.2
+          args:
+            - --context=dir:///workspace
+            - --dockerfile=Dockerfile
+            - --no-push
+            - --oci-layout-path=/image
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            capabilities:
+              add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 4Gi}
+delivery:
+  options:
+    image:
+      registry: dev.example.com/acme
+  roots:
+    image:
+      api:
+        source: {artifact: image}
+        repository: api
+        tags: ["${commit.short}"]
+  environments:
+    dev:
+      branches: ["**", "!main"]
+    prod:
+      branches: [main]
+      image:
+        registry: prod.example.com/acme
+        credentials:
+          username: robot
+          password: {secret: 0195d3c4-0000-7000-8000-0000000000f1}
+```
+
+- **The root waits for the job.** A delivery takes the artifact of `ci/image`'s latest run at the commit it delivers, waits while that run runs, and fails, saying why, when it failed or kept none.
+- **`main` delivers the merge commit**, so `ci/image` must run for it too: `on: {push: {}}` does. The image `prod` gets is the one built from the merge, not the branch's.
+- **One image per artifact.** The layout must hold a single image, or a single image index, which is what kaniko writes.
+- **The artifact outlives its day** while an environment publishes from it, so a tag that moves can be repaired; it expires once the environment publishes another.
+- **Not checked on a real run here:** that kaniko v1.23.2 writes the layout into a kept volume as this job has it. Its README documents both flags, and its source writes the layout before `--no-push` returns.
 
 ## What the Dockerfile can reach
 

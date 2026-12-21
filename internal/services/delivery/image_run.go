@@ -1,6 +1,9 @@
 package delivery
 
-import "cobranch.dev/internal/services/code"
+import (
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
+)
 
 // ImageAction is what a delivery's pod does with its image root.
 type ImageAction string
@@ -14,15 +17,19 @@ const (
 
 // ImageRun is what a delivery's pod does with one image root, as the controller hands it over: what to do, the image
 // it copies, where to, and how it signs in to each side's registry, the secrets read. Digest is the digest every
-// destination must hold when a delivery recorded one: the pod then reaches the source only to copy.
+// destination must hold when a delivery recorded one: the pod then reaches the source only to copy. Artifact, when the
+// image comes from one, is the OCI image layout the pod downloads from RunsURL, the repository's runs in the REST
+// API, and unpacks at the artifact's Target.
 type ImageRun struct {
-	Action                 ImageAction    `json:"action"`
-	Name                   string         `json:"name"`
-	Source                 string         `json:"source"`
-	Digest                 string         `json:"digest,omitempty"`
-	Destinations           []string       `json:"destinations"`
-	SourceCredentials      *RegistryLogin `json:"sourceCredentials,omitempty"`
-	DestinationCredentials *RegistryLogin `json:"destinationCredentials,omitempty"`
+	Action                 ImageAction         `json:"action"`
+	Name                   string              `json:"name"`
+	Source                 string              `json:"source"`
+	Digest                 string              `json:"digest,omitempty"`
+	Artifact               *jobs.TakenArtifact `json:"artifact,omitempty"`
+	RunsURL                string              `json:"runsURL,omitempty"`
+	Destinations           []string            `json:"destinations"`
+	SourceCredentials      *RegistryLogin      `json:"sourceCredentials,omitempty"`
+	DestinationCredentials *RegistryLogin      `json:"destinationCredentials,omitempty"`
 }
 
 // RegistryLogin signs in to a container registry: a username and a password, as they are sent, or IDToken in the

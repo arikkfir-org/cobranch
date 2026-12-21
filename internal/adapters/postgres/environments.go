@@ -401,7 +401,7 @@ func (s *CodeStore) StartDelivery(ctx context.Context, actor uuid.UUID, repoID u
 // deliveries that hasn't started applying, and works out the status of the branches at the head again; it answers the
 // delivery's number. A head whose /cobranch.yaml doesn't parse fails its delivery with the file's error, as a push
 // of it does. A branch that is gone is repos.ErrNotFound. Its caller holds the repository's delivery queue, as
-// environmentForUpdate takes it, so the head it reads is the one the last push queued.
+// environmentForUpdate takes it, which a push takes to queue its deliveries, not to move the head: the head may be one whose push is yet to be processed, and its delivery waits for that (awaitJobs).
 func deliverHead(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor *uuid.UUID, trigger code.DeliveryTrigger) (int64, error) {
 	env := row.Environment
 	head, err := tipOf(ctx, q, env.RepoID, env.Branch)

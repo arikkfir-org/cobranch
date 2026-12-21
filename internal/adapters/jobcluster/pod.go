@@ -44,6 +44,8 @@ const (
 	volumeArtifact = "cobranch-artifact-"
 	// volumeTake starts the name of each volume that holds an artifact the run takes, likewise.
 	volumeTake = "cobranch-take-"
+	// volumeImage holds the artifact an image root's pod unpacks.
+	volumeImage = "cobranch-image"
 )
 
 // ArtifactsDir is where the artifacts' container finds each artifact's volume, by the artifact's name.
@@ -89,6 +91,9 @@ func (c *Cluster) StartRender(ctx context.Context, r deliverer.Render) error {
 			VolumeMounts: []corev1.VolumeMount{tools}, Resources: c.cfg.RenderResources}}
 		pod.Containers = []corev1.Container{terraform}
 		l.ContainerEnv = map[string]map[string]string{containerTerraform: t.Env}
+	}
+	if a := r.Artifact; a != nil {
+		c.mountArtifact(&pod, volumeImage, a.Target, takeSize(a.Size))
 	}
 	spec, err := json.Marshal(pod)
 	if err != nil {
@@ -263,8 +268,9 @@ func (c *Cluster) mountArtifact(spec *corev1.PodSpec, name, dir string, size int
 	}
 }
 
-// takeMargin is the room a taken artifact's volume has beyond its archive and a tenth of it: its file system's own.
-const takeMargin = 64 << 20
+// takeSize is the size of the volume an artifact whose archive is size bytes unpacks into: the archive, a tenth of
+// it and 64 MiB, its file system's own.
+func takeSize(size int64) int64 { return size + size/10 + 64<<20 }
 
 // takeArtifacts gives the pod a volume for each artifact the run takes, mounted at its target in the job's containers,
 // and answers the container of Cobranch's that unpacks them there first: none for a run that takes none.
@@ -276,7 +282,7 @@ func (c *Cluster) takeArtifacts(spec *corev1.PodSpec, l runner.Launch) *corev1.C
 		Resources: artifactsResources}
 	for i, t := range l.Takes {
 		name := volumeTake + strconv.Itoa(i)
-		c.mountArtifact(spec, name, t.Target, t.Size+t.Size/10+takeMargin)
+		c.mountArtifact(spec, name, t.Target, takeSize(t.Size))
 		restore.VolumeMounts = append(restore.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: TakesDir + "/" + t.Name})
 	}
 	return &restore

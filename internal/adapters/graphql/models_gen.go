@@ -831,7 +831,7 @@ type DeliveryRoot struct {
 	// The names of the roots that must succeed before it starts.
 	DependsOn []string          `json:"dependsOn"`
 	State     DeliveryRootState `json:"state"`
-	// Why it failed or was skipped; empty otherwise.
+	// Why it failed or was skipped, or what it waits for; empty otherwise.
 	Reason    string     `json:"reason"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 	EndedAt   *time.Time `json:"endedAt,omitempty"`

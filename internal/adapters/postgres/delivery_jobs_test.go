@@ -107,3 +107,40 @@ func (f *deliveryFixture) redeliverHeld(t *testing.T, d deliverer.Delivery, runI
 		t.Errorf("Claim() of a commit the environment holds = %+v, want it delivered again", again)
 	}
 }
+
+// TestDeliveryStoreHoldsACommitToItsPush has a redelivery of a head whose push is recorded but not yet processed wait
+// for the push, and then for the job the push queued: a branch's head moves before its runs exist, and a delivery
+// that didn't wait would deliver a commit no job had checked, or fail a root that takes a job's artifact.
+func TestDeliveryStoreHoldsACommitToItsPush(t *testing.T) {
+	t.Parallel()
+	f, ctx := newDeliveryFixture(t), context.Background()
+	first, _ := f.endJob(t, jobs.StateSucceeded)
+	p := pushOf(f.website.ID, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA))
+	p.Settings = []git.TipSettings{tip(t, "main", "blob-1", jobsAndTerraformFile)}
+	if err := f.g.Record(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	envs, err := f.c.Environments(ctx, first.RepoID, "")
+	if err != nil || len(envs) != 1 {
+		t.Fatalf("Environments() = %+v, %v", envs, err)
+	}
+	if _, err := f.c.Redeliver(ctx, f.olivia, first.RepoID, envs[0].ID); err != nil {
+		t.Fatalf("Redeliver() = %v", err)
+	}
+	tests := []struct {
+		name, wantAwaits string
+		before           func()
+	}{
+		{name: "its push is recorded", wantAwaits: "waits for its commit's push to be processed", before: func() {}},
+		{name: "its push is processed", wantAwaits: "waits for job ci/build", before: func() { f.process(t) }},
+	}
+	for _, tt := range tests {
+		tt.before()
+		exec(ctx, t, f.pool, "UPDATE deliveries SET lease_until = now() - interval '1 second' WHERE state = 'queued'")
+		d := f.claim(t)
+		if d.SHA != shaB || d.Awaits != tt.wantAwaits || d.Problem != "" || len(f.plannedRoots(t, d.ID)) != 0 {
+			t.Fatalf("Claim() once %s = %+v, want the delivery of %s to say it %s, nothing planned", tt.name, d, shaB, tt.wantAwaits)
+		}
+	}
+}

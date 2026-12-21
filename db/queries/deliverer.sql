@@ -29,6 +29,12 @@ WHERE r.repo_id = @repo_id AND r.sha = @sha
   AND NOT EXISTS (SELECT 1 FROM environments e WHERE e.id = @environment_id AND e.revision = @sha)
 ORDER BY r.job_id, r.number DESC;
 
+-- CommitPushWaiting reports whether a push that moved a ref to a commit has yet to be processed: the commit's runs
+-- aren't queued until it is.
+-- name: CommitPushWaiting :one
+SELECT EXISTS (SELECT 1 FROM pushes WHERE repo_id = @repo_id AND processed_at IS NULL
+    AND ref_updates @> jsonb_build_array(jsonb_build_object('new', @sha::text)));
+
 -- AwaitDeliveryJobs puts a claimed delivery back in the queue for wait_seconds, saying which of its commit's jobs it
 -- waits for.
 -- name: AwaitDeliveryJobs :exec
@@ -171,9 +177,13 @@ WHERE delivery_id = $1 AND kind = 'helm' AND report IS NOT NULL ORDER BY positio
 -- StartDeliveryRoot marks a waiting root of a delivery that renders, or a teardown that deletes, running, before its
 -- pod starts: no row once another controller started it, or its delivery ended.
 -- name: StartDeliveryRoot :execrows
-UPDATE delivery_roots r SET state = 'running', started_at = now()
+UPDATE delivery_roots r SET state = 'running', started_at = now(), reason = ''
 FROM deliveries d
 WHERE r.id = @id AND r.state = 'waiting' AND d.id = r.delivery_id AND d.state IN ('rendering', 'deleting');
+
+-- WaitDeliveryRoot says why a waiting root waits, until StartDeliveryRoot starts it.
+-- name: WaitDeliveryRoot :exec
+UPDATE delivery_roots SET reason = @reason WHERE id = @id AND state = 'waiting' AND reason <> @reason;
 
 -- UnstartDeliveryRoot puts a root StartDeliveryRoot marked running back to waiting, when its pod didn't start.
 -- name: UnstartDeliveryRoot :exec

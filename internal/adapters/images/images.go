@@ -27,10 +27,15 @@ var tracer = otel.Tracer("cobranch.dev/internal/adapters/images")
 // the tag or digest the reference names within it.
 type Opener func(reference string, login *delivery.RegistryLogin) (oras.Target, string, error)
 
+// SourceOpener opens what a source names as an Opener does a reference's repository, to read alone.
+type SourceOpener func(ctx context.Context, reference string, login *delivery.RegistryLogin) (oras.ReadOnlyTarget, string, error)
+
 // Copier does what a delivery's pod does with one image root.
 type Copier struct {
 	// Open opens a reference's repository: Remote for registries.
 	Open Opener
+	// Source opens the source in Open's place when it is no registry's: Layout, for an artifact.
+	Source SourceOpener
 	// SignIn answers a login as a registry takes it, when it names an ID token in a password's place:
 	// Exchanger.SignIn. Without it such a root fails.
 	SignIn func(ctx context.Context, login *delivery.RegistryLogin) (*delivery.RegistryLogin, error)
@@ -63,7 +68,12 @@ func (c Copier) Do(ctx context.Context, run delivery.ImageRun) (err error) {
 	if run, err = c.signedIn(ctx, run); err != nil {
 		return err
 	}
-	from := &source{open: c.Open, run: run}
+	from := &source{open: c.Source, run: run}
+	if from.open == nil {
+		from.open = func(_ context.Context, reference string, login *delivery.RegistryLogin) (oras.ReadOnlyTarget, string, error) {
+			return c.Open(reference, login)
+		}
+	}
 	if run.Digest == "" {
 		_, found, err := from.read(ctx)
 		if err != nil {
@@ -117,7 +127,7 @@ func (c Copier) signedIn(ctx context.Context, run delivery.ImageRun) (delivery.I
 
 // source is a run's source, read from its registry once, when something first needs it.
 type source struct {
-	open   Opener
+	open   SourceOpener
 	run    delivery.ImageRun
 	target oras.ReadOnlyTarget
 	found  ocispec.Descriptor
@@ -129,7 +139,7 @@ func (s *source) read(ctx context.Context) (oras.ReadOnlyTarget, ocispec.Descrip
 	if s.target != nil {
 		return s.target, s.found, nil
 	}
-	target, reference, err := s.open(s.run.Source, s.run.SourceCredentials)
+	target, reference, err := s.open(ctx, s.run.Source, s.run.SourceCredentials)
 	if err != nil {
 		return nil, ocispec.Descriptor{}, fmt.Errorf("opening source %s: %w", s.run.Source, err)
 	}
@@ -139,6 +149,9 @@ func (s *source) read(ctx context.Context) (oras.ReadOnlyTarget, ocispec.Descrip
 		return nil, ocispec.Descriptor{}, fmt.Errorf("source %s isn't there: its registry holds no such image", s.run.Source)
 	case err != nil:
 		return nil, ocispec.Descriptor{}, fmt.Errorf("reading source %s: %w", s.run.Source, err)
+	case s.run.Digest != "" && found.Digest.String() != s.run.Digest:
+		// An artifact is named by its run, not by its digest.
+		return nil, ocispec.Descriptor{}, fmt.Errorf("source %s is %s, and the delivery recorded %s", s.run.Source, found.Digest, s.run.Digest)
 	}
 	s.target, s.found = target, found
 	return target, found, nil

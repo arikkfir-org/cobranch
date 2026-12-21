@@ -121,3 +121,40 @@ func TestRunArtifactsAPI(t *testing.T) {
 			path: fixed(kept + "/image/content"), wantStatus: 404},
 	})
 }
+
+// deliveryToken is the token of a delivery of website, or of another repository of acme's when elsewhere says so, as
+// the pod of an image root holds it.
+func deliveryToken(elsewhere bool) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		target := auth.Principal{ID: uuid.New(), Kind: auth.KindTarget, DisplayName: "production"}
+		repoID := f.website.ID
+		if elsewhere {
+			repoID = uuid.New()
+		}
+		return &auth.Authentication{User: auth.User{Principal: target}, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialDeliveryToken,
+			PrincipalID: target.ID, OrgID: f.acme.ID, RepoID: repoID, Permissions: []string{"repo.read"}}}
+	}
+}
+
+// TestRunArtifactsDeliveryToken checks what a delivery's token does with run artifacts: it downloads what a run of
+// the delivery's own repository kept, as it reads that repository, which is how an image root's pod takes its image.
+// It reads none of another repository's runs, and registers and uploads none.
+func TestRunArtifactsDeliveryToken(t *testing.T) {
+	const kept = runsPath + "/1/artifacts"
+	runOrgCases(t, []orgCase{
+		{name: "its own repository's", viewer: withArtifacts(false, deliveryToken(false)), method: http.MethodGet, path: fixed(kept + "/image/content"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if string(body) != "tar" {
+					t.Errorf("archive = %q", body)
+				}
+			}},
+		{name: "another repository's delivery lists none", viewer: withArtifacts(false, deliveryToken(true)), method: http.MethodGet, path: fixed(kept),
+			wantStatus: 404},
+		{name: "another repository's delivery downloads none", viewer: withArtifacts(false, deliveryToken(true)), method: http.MethodGet,
+			path: fixed(kept + "/image/content"), wantStatus: 404},
+		{name: "it registers none", viewer: withArtifacts(false, deliveryToken(false)), method: http.MethodPost, path: fixed(runsPath + "/4/artifacts"),
+			body: `{"name":"report","sizeBytes":3}`, wantStatus: 404},
+		{name: "it uploads none", viewer: withArtifacts(false, deliveryToken(false)), method: http.MethodPut, path: fixed(runsPath + "/4/artifacts/report/content"),
+			body: "tar", header: http.Header{"Content-Type": {"application/x-tar"}}, wantStatus: 404},
+	})
+}

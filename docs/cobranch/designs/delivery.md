@@ -508,7 +508,7 @@ annotation, since neither delivers a commit.
 | Delivery | `delivery/<target>` | When |
 | --- | --- | --- |
 | Waiting | Pending: `waits for a member to start it` | The branch's tip was pushed from outside the organization and `main`'s `repository.outsidePushes` is `wait`, the default ([the gate](jobs.md#the-outside-push-gate)): a member with `delivery.run` starts it |
-| Queued | Pending | Waiting for the controller, for the environment's running delivery to end, or for its commit's jobs: `waits for job <names>` |
+| Queued | Pending | Waiting for the controller, for the environment's running delivery to end, or for its commit's push or jobs: `waits for its commit's push to be processed`, `waits for job <names>` |
 | Rendering | In progress | Its roots' pods run |
 | Applying | In progress | The controller applies, prunes and records |
 | Deleting | None | A teardown deletes what its environment holds, looking again until it is gone |

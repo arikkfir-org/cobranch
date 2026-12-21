@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 	"cobranch.dev/internal/services/secrets"
 )
@@ -308,6 +309,11 @@ type Store interface {
 	StartRoot(ctx context.Context, rootID uuid.UUID) (bool, error)
 	// UnstartRoot puts a root StartRoot marked running back to waiting, when its pod didn't start.
 	UnstartRoot(ctx context.Context, rootID uuid.UUID) error
+	// WaitRoot says why a waiting root waits, until it starts.
+	WaitRoot(ctx context.Context, rootID uuid.UUID, reason string) error
+	// KeepImages keeps a delivery's image roots over those its claim planned: with the run a root takes its
+	// artifact from.
+	KeepImages(ctx context.Context, deliveryID uuid.UUID, images Images) error
 	// ReleaseRoutesClosed answers when the cluster route last served an environment's Helm root of release, other than
 	// root rootID, which no longer runs, nor its delivery: the newest of when each such root, or its delivery, ended.
 	// False when one of them may still reach the cluster, and when none ran.
@@ -413,6 +419,9 @@ type Render struct {
 	Timeout      time.Duration
 	// Terraform is what the pod runs of Terraform; nil for one that renders.
 	Terraform *TerraformPod
+	// Artifact is the artifact an image root's pod unpacks, which gets a volume of its size at its Target; nil
+	// without one.
+	Artifact *jobs.TakenArtifact
 }
 
 // Pods runs the render pods in the organizations' job namespaces: the job cluster's.
@@ -543,15 +552,16 @@ type Settings struct {
 
 // Service delivers the deliveries.
 type Service struct {
-	store    Store
-	pods     Pods
-	own      OwnCluster
-	clusters Clusters
-	secrets  Secrets
-	archive  Archive
-	charts   Charts
-	settings Settings
-	now      func() time.Time
+	store     Store
+	pods      Pods
+	own       OwnCluster
+	clusters  Clusters
+	secrets   Secrets
+	archive   Archive
+	charts    Charts
+	artifacts Artifacts
+	settings  Settings
+	now       func() time.Time
 
 	mu sync.Mutex
 	// lastHealthRead is when each Progressing environment's health was last read.
@@ -571,13 +581,21 @@ type Ports struct {
 	Secrets  Secrets
 	Archive  Archive
 	Charts   Charts
+	// Artifacts finds the run an image root takes an artifact from.
+	Artifacts Artifacts
+}
+
+// Artifacts finds the runs that keep artifacts: the runner's store.
+type Artifacts interface {
+	// Keeper finds the latest run of the repository's job at a commit, and the artifact of that name it kept.
+	Keeper(ctx context.Context, repoID uuid.UUID, sha, job, artifact string) (runner.Keeper, error)
 }
 
 // NewService returns a Service that renders the store's deliveries in pods and applies them to this installation's
 // cluster, or to the one a target's kubeconfig, a secret it reads, reaches, keeping the renders' logs in the archive.
 func NewService(p Ports, settings Settings) *Service {
 	return &Service{store: p.Store, pods: p.Pods, own: p.Own, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
-		charts: p.Charts, settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}, routes: map[uuid.UUID]routedTarget{}}
+		charts: p.Charts, artifacts: p.Artifacts, settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}, routes: map[uuid.UUID]routedTarget{}}
 }
 
 // SetClock replaces the Service's clock, for tests.

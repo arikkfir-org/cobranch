@@ -148,6 +148,7 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 		}
 		// It copies between registries and reads nothing of the commit.
 		r.Args, r.Checkout, r.MaskedValues, copyEnv = []string{"image"}, false, masked, env
+		r.Artifact = takenArtifact(d.Images, root.Name)
 	default:
 		args, why, err := s.renderArgs(ctx, d, root)
 		if err != nil || why != "" {

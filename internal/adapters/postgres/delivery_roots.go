@@ -87,8 +87,14 @@ const jobsWaitSeconds = 10
 // awaitJobs holds claimed delivery d of a commit to its commit's jobs (deliverer.CommitJobs): it sets d's Problem
 // when one failed or was cancelled, which fails it, and while one has yet to end it sets d's Awaits and puts the
 // delivery back in the queue, saying what it waits for. A commit the environment already holds isn't held: a
-// redelivery or found drift delivers what its jobs once let through.
+// redelivery or found drift delivers what its jobs once let through. A commit whose push the push worker has yet to
+// process waits for it: a branch's head moves when its push is recorded, its runs are queued when it is processed,
+// and a redelivery in between would find no job to wait for.
 func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) error {
+	pushWaiting, err := q.CommitPushWaiting(ctx, d.RepoID, d.SHA)
+	if err != nil {
+		return fmt.Errorf("finding the unprocessed pushes of delivery %s's commit: %w", d.ID, err)
+	}
 	rows, err := q.CommitJobRuns(ctx, d.RepoID, d.SHA, d.EnvironmentID)
 	if err != nil {
 		return fmt.Errorf("listing the job runs of delivery %s's commit: %w", d.ID, err)
@@ -97,7 +103,9 @@ func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) e
 	for _, r := range rows {
 		runs = append(runs, deliverer.JobRun{Job: r.Name, State: jobs.State(r.State)})
 	}
-	d.Awaits, d.Problem = deliverer.CommitJobs(runs)
+	if d.Awaits, d.Problem = deliverer.CommitJobs(runs); pushWaiting {
+		d.Awaits, d.Problem = "waits for its commit's push to be processed", ""
+	}
 	if d.Awaits == "" {
 		return nil
 	}
@@ -573,6 +581,20 @@ func (s *DeliveryStore) StartRoot(ctx context.Context, rootID uuid.UUID) (bool, 
 // UnstartRoot puts a root StartRoot marked running back to waiting (deliverer.Store).
 func (s *DeliveryStore) UnstartRoot(ctx context.Context, rootID uuid.UUID) error {
 	return wrapIf(s.db.Everywhere(controllerQueues).UnstartDeliveryRoot(ctx, rootID), "putting root "+rootID.String()+" back to waiting")
+}
+
+// WaitRoot says why a waiting root waits (deliverer.Store).
+func (s *DeliveryStore) WaitRoot(ctx context.Context, rootID uuid.UUID, reason string) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).WaitDeliveryRoot(ctx, reason, rootID), "saying why root "+rootID.String()+" waits")
+}
+
+// KeepImages keeps a delivery's image roots over those its claim planned (deliverer.Store).
+func (s *DeliveryStore) KeepImages(ctx context.Context, deliveryID uuid.UUID, images deliverer.Images) error {
+	encoded, err := json.Marshal(images)
+	if err != nil {
+		return fmt.Errorf("writing delivery %s's image roots: %w", deliveryID, err)
+	}
+	return wrapIf(s.db.Everywhere(controllerQueues).SetDeliveryImages(ctx, encoded, deliveryID), "keeping delivery "+deliveryID.String()+"'s image roots")
 }
 
 // ReleaseRoutesClosed answers when the cluster route last served an environment's Helm root of release, other than

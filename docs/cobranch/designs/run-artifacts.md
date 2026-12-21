@@ -1,8 +1,8 @@
 # Cobranch run artifacts
 
-**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (built), a job that takes (built)
+**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (built), a job that takes (built) · [ENG-500](https://linear.app/arikkfir/issue/ENG-500): a delivery takes ([400](https://github.com/arikkfir-org/cobranch/pull/400), built)
 
-A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and another job of the same commit takes it by name: its run waits for the run that keeps it. A run artifact carries files from one job to the next: it is kept for a day, and a job copies what must last to lasting storage.
+A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and another job of the same commit takes it by name: its run waits for the run that keeps it. A run artifact carries files from one job to the next: it is kept for a day, and a job copies what must last to lasting storage. A delivery's [image root](image-delivery.md#an-image-a-job-kept) takes one too, and holds it for as long as an environment publishes from it.
 
 "Artifact" alone already names [agents' documents](artifacts.md), so only the YAML key is `artifacts`; everything else says run artifact.
 
@@ -28,7 +28,7 @@ flowchart LR
 | 1 to 3 | The `artifacts` key, the sized volume, the check and the sidecar that tars and uploads | Built |
 | 4 | The controller keeps or deletes as the run ends | Built |
 | 5 | A job takes an artifact, and its run waits for the run that keeps it | Built |
-| 5 | A delivery takes an artifact | Planned, [ENG-500](https://linear.app/arikkfir/issue/ENG-500) |
+| 5 | A delivery's image root takes an artifact, and holds it while an environment publishes from it | Built |
 | 6 | Maintenance's expiry | Built |
 | | List and download: REST, GraphQL, MCP | Built |
 | | The Console's Artifacts card on the run page, each artifact a link to its archive (Figma screens `Run · Artifacts` and `Run · Artifacts · Dark`) | Built |
@@ -149,6 +149,23 @@ A run's page shows an Artifacts card under its Steps card when the run kept any:
 
 [![The run page's Artifacts card, dark: Figma, then the Console](run-artifacts/run-artifacts-dark.png)](run-artifacts/run-artifacts-dark.png)
 
+## Taking: a delivery
+
+An [image root](image-delivery.md#an-image-a-job-kept) whose `source` is `{artifact: <name>}` takes the artifact as a taker job does: from the latest run of the keeping job at the delivery's commit, by the same rule (`runner.Keeper.Standing`), waiting while that run runs and failing with its reason when it gives none. Terraform, Kubernetes and Helm roots take none yet.
+
+```mermaid
+flowchart LR
+  run[Run #4 of ci/image<br/>keeps image] --> rows[(run_artifacts)]
+  ctrl[Controller] -- latest run at the commit --> rows
+  ctrl -- records run #4 --> plan[(deliveries.images)]
+  pod[Root's pod] -- downloads with the delivery's token --> api[REST server]
+  env[(environments.images_delivery_id)] --> plan
+  maint[Maintenance] -- skips what a running delivery,<br/>or an environment's last, recorded --> plan
+```
+
+- **The pod restores it itself.** `cobranch image` downloads and unpacks the archive, with the restore's code, into a volume sized as a taker's, the first time it reads the image: a look at tags that are in place downloads nothing.
+- **The hold.** The expiry query leaves out an artifact that a delivery's plan records (by repository, run number and name) while that delivery hasn't ended, or is the one a living environment's images were last published by. It is computed at each sweep from those rows; the artifact's row carries nothing. An environment that publishes from another delivery, or is torn down, lets go, and the artifact expires `jobs.artifacts.retention` after it was kept, as any other.
+
 ## The store and the API
 
 An artifact is one tar archive in the installation's object store (`blob.url`), at `run-artifacts/<repository>/<run>/<name>.tar`, and one row of `run_artifacts` (run, name, size, `save_on_failures`, `kept`). The tar is Cobranch's own: a developer names a directory and gets a directory.
@@ -215,6 +232,7 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 | The keeper is the latest run of that job at the commit | One rule covers the same push, a manual run and a rerun | The run of the same event: a rerun of either side would find nothing |
 | A taker of a failed keeper fails at once, without a pod | Nothing to run on; the reason names the job and the artifact | Waiting for someone to rerun the keeper: a run queued for ever |
 | An artifact lives for one commit | A taker gets exactly what its commit's keeper built | A cache across commits (`node_modules` of the last build): another feature, with keys, staleness and eviction of its own |
+| An artifact a delivery publishes from is held, by the expiry query | A repair of a tag needs the image for as long as the environment lives; computed, so nothing is left to reset (the owner, 2026-12-21) | Copying the archive aside for the environment: twice the bytes, and a second thing to expire |
 | A taker must hold `repo.read` | The route's existing rule; no token reads more than its job declared | A rule letting any run token read its commit's artifacts: a second way in, for one saved line of YAML |
 
 ## Security and failure modes
@@ -235,6 +253,7 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 - **An archive deleted between the lookup and the download** (expiry in that window): the restore's download fails, and so the run when the artifact is required.
 - **A hostile archive.** An archive is written by a job of the same repository, and still unpacked as untrusted: nothing lands outside `target`.
 - **A volume too small.** An archive of many tiny files can need more than its size, a tenth and 64 MiB: the restore fails with "no space left on device". Sizes aren't measured yet.
+- **Held artifacts.** One a living environment publishes from never expires, whatever the retention: an environment holds one archive per image root that takes an artifact, in the object store, or in the database where the objects are there.
 - **Expiry.** Maintenance deletes only artifacts that were kept, by their rows, the archive first: what a running run registered stays until the controller settles it, however short the retention.
 - **Size.** Registration refuses more than `jobs.artifacts.maxSize`. The streaming route reads no more than the size registered and writes nothing unless the body is exactly that size.
 - **The PostgreSQL store.** An upload is one large object written a chunk at a time in one transaction, and a download reads it a chunk at a time: neither holds the archive in memory, but an upload holds a connection and a transaction for as long as it takes, and the bytes fill the database's volume until they expire.
@@ -248,4 +267,4 @@ Migration `00142` adds `run_artifacts`. The chart's new values have defaults, so
 ## Open questions
 
 - Gzip, once sizes are measured.
-- [ENG-500](https://linear.app/arikkfir/issue/ENG-500): deliveries take artifacts for images.
+- Terraform, Kubernetes and Helm roots that take artifacts.

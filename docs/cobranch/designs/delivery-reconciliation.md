@@ -234,6 +234,10 @@ not held again: a redelivery or found drift delivers what its jobs once let thro
   rendered, planned or applied. It backs off like any delivery that failed before its apply, so a job run again with
   success delivers on the next try; after the last try the environment is in error until Sync now.
 - **A commit that ran no jobs is delivered at once,** as before.
+- **A commit whose push is yet to be processed waits for it,** with the reason
+  `waits for its commit's push to be processed`. A branch's head moves when its push is recorded, and the push worker
+  queues the commit's runs, before its deliveries, when it processes the push: a redelivery or Sync now in between
+  would otherwise find no job to wait for, and deliver a commit nothing had checked.
 - **A commit the environment already holds is not held again:** a redelivery and found drift deliver the commit its jobs
   let through the first time. A teardown and a look for drift deliver no commit, and wait for nothing.
 - **Any kind of root:** the gate sits before the roots, so it holds Kubernetes and Terraform alike.

@@ -41,6 +41,22 @@ type Keeper struct {
 	Size int64
 }
 
+// Standing is where a taker of artifact, which job keeps, stands with k: wait names the run it waits for, and refusal
+// says why k gives it none. Both are empty when k kept it. A run and a delivery's image root take by it alike.
+func (k Keeper) Standing(job, artifact string) (wait, refusal string) {
+	switch {
+	case k.State.Active():
+		return fmt.Sprintf("waits for run #%d of job %s, which keeps artifact %s", k.Number, job, artifact), ""
+	case k.State == jobs.StateSucceeded && k.Size > 0:
+		return "", ""
+	case k.Number == 0:
+		return "", fmt.Sprintf("it takes artifact %s, and job %s has no run of this commit", artifact, job)
+	case k.State == jobs.StateSucceeded:
+		return "", fmt.Sprintf("it takes artifact %s, and run #%d of job %s kept none", artifact, k.Number, job)
+	}
+	return "", fmt.Sprintf("it takes artifact %s, and run #%d of job %s %s", artifact, k.Number, job, k.State)
+}
+
 // takeRetry is how long a run waits before it looks again at the run it takes an artifact from.
 const takeRetry = 5 * time.Second
 
@@ -55,18 +71,13 @@ func (s *Service) takes(ctx context.Context, run Run) (taken []jobs.TakenArtifac
 		if err != nil {
 			return nil, "", "", fmt.Errorf("finding the run that keeps artifact %s for run %s: %w", t.Name, run.ID, err)
 		}
-		switch {
-		case k.State.Active():
-			return nil, fmt.Sprintf("waits for run #%d of job %s, which keeps artifact %s", k.Number, t.Job, t.Name), "", nil
-		case k.State == jobs.StateSucceeded && k.Size > 0:
+		switch wait, refusal := k.Standing(t.Job, t.Name); {
+		case wait != "":
+			return nil, wait, "", nil
+		case refusal == "":
 			t.RunNumber, t.Size = k.Number, k.Size
-		case !t.Required:
-		case k.Number == 0:
-			return nil, "", fmt.Sprintf("it takes artifact %s, and job %s has no run of this commit", t.Name, t.Job), nil
-		case k.State == jobs.StateSucceeded:
-			return nil, "", fmt.Sprintf("it takes artifact %s, and run #%d of job %s kept none", t.Name, k.Number, t.Job), nil
-		default:
-			return nil, "", fmt.Sprintf("it takes artifact %s, and run #%d of job %s %s", t.Name, k.Number, t.Job, k.State), nil
+		case t.Required:
+			return nil, "", refusal, nil
 		}
 		taken = append(taken, t)
 	}
