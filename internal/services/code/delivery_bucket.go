@@ -260,7 +260,7 @@ func environmentBucket(name string, node *yaml.Node, defaults BucketOptions, dec
 	set := bucket != nil && !isNull(bucket)
 	switch {
 	case !declaresBucket && set:
-		return &SettingsError{Line: bucket.Line, Message: "roots declares no bucket root, so " + name + " takes no bucket"}
+		return &SettingsError{Line: bucket.Line, Message: "roots declares no bucket root for " + name + ", so it takes no bucket"}
 	case !declaresBucket:
 		return nil
 	}
@@ -272,7 +272,7 @@ func environmentBucket(name string, node *yaml.Node, defaults BucketOptions, dec
 		}
 	}
 	if o.URL == "" || o.Credentials == nil {
-		return &SettingsError{Line: node.Line, Message: "roots declares a bucket root, so " + name + " needs bucket's url and credentials, its own or options'"}
+		return &SettingsError{Line: node.Line, Message: "roots declares a bucket root for " + name + ", so it needs bucket's url and credentials, its own or options', or the root names its environments"}
 	}
 	t.Bucket = &o
 	return nil

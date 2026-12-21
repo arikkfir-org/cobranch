@@ -63,6 +63,7 @@ delivery:
 | `roots.bucket.<name>.deleteAbsent` | The delivered branch | Whether objects under `prefix` that the artifact holds no file for are deleted. `true` by default |
 | `roots.bucket.<name>.headers` | The delivered branch | At most 50 patterns of files' paths (`*`, `**`, `?`), each with the headers its objects carry: `Cache-Control`, `Content-Type`, `Content-Disposition`, `Content-Encoding` and `Content-Language`, those a store takes through Go Cloud |
 | `roots.bucket.<name>.dependsOn` | The delivered branch | The roots that succeed before it starts, of any kind |
+| `roots.bucket.<name>.environments` | The delivered branch | The environments that deliver it; every environment without it. An environment it doesn't name needs no `bucket` for it: [a root for some environments](delivery-reconciliation.md#a-root-for-some-environments) |
 | `environments.<name>.bucket.url`, `options.bucket.url` | `main` | The bucket, as [Go Cloud](https://gocloud.dev/howto/blob/) names it: `gs://<bucket>`. Google Cloud Storage is the one store today, and any other scheme is refused with its line |
 | `…bucket.driftInterval` | `main` | How often the objects an environment published are [looked at again](#drift), from `1m` to `24h`. The installation's `delivery.driftInterval` by default |
 | `…bucket.credentials` | `main` | `idToken`, [as a registry's](image-delivery.md#id-tokens), or `key: {secret: <ID>}`, a secret that holds a service account's key, which the environment's principal reads. A key is never written in the file |

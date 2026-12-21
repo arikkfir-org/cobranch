@@ -47,6 +47,7 @@ delivery:
 
 - **`deleteAbsent` is on by default,** so the root must write its `prefix`. `prefix: ""` makes the whole bucket the root's: everything in it that the artifact lacks is deleted.
 - **Deletions come last,** once every file is written, and only under the prefix.
+- **Every environment delivers the root,** so each needs a `bucket`. Where branches have an environment that publishes no files, hold the root to those that do with `environments: [production]` on it.
 - **A file takes every pattern that matches it,** in the order written, a later one's header over an earlier one's: `assets/app.js` is cached for a year, `index.html` for five minutes.
 
 ## A bundle named by its content, and the script that names it

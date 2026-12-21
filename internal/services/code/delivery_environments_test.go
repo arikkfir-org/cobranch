@@ -137,7 +137,7 @@ var parseEnvironmentsTests = []struct {
 	{name: "an account in another cluster", settings: "delivery:\n  options:\n    kubernetes: {clusterSecretID: 6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b}\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      kubernetes: {serviceAccount: deliverer}\n",
 		wantErr: "/cobranch.yaml: line 10: serviceAccount is for this installation's own cluster: a target with a clusterSecretID delivers as its kubeconfig's identity"},
 	{name: "kubernetes without a Kubernetes root", settings: "delivery:\n  environments:\n    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n",
-		wantErr: "/cobranch.yaml: line 5: roots declares no Kubernetes root, so production takes no kubernetes"},
+		wantErr: "/cobranch.yaml: line 5: roots declares no Kubernetes root for production, so it takes no kubernetes"},
 	{name: "a root that depends on one nothing declares", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, dependsOn: [crds]}\n",
 		wantErr: `/cobranch.yaml: line 3: app depends on root "crds", which roots doesn't declare`},
 	{name: "a root that depends on itself", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, dependsOn: [app]}\n",

@@ -80,11 +80,27 @@ func parseEnvironmentsShape(node *yaml.Node) (DeliverySettings, error) {
 		}
 	}
 	if n := valueOf(node, "environments"); n != nil && !isNull(n) {
+		if err := checkRootEnvironments(valueOf(node, "roots"), n, d.Roots); err != nil {
+			return d, err
+		}
 		if d.Targets, err = parseEnvironments(n, defaults, d.Roots); err != nil {
 			return d, err
 		}
 	}
 	return d, nil
+}
+
+// checkRootEnvironments checks that each environment one of roots, which node declares, names is one environments
+// declares: a misspelt name would otherwise deliver the root nowhere, silently.
+func checkRootEnvironments(node, environments *yaml.Node, roots []Root) error {
+	for _, r := range roots {
+		for _, name := range r.Targets {
+			if valueOf(environments, name) == nil {
+				return &SettingsError{Line: node.Line, Message: fmt.Sprintf("%s names environment %q, which environments doesn't declare", r.Name, name)}
+			}
+		}
+	}
+	return nil
 }
 
 // parseOptions reads delivery.options, node: each kind's settings for every environment. None without it.
@@ -254,18 +270,19 @@ func checkDependencies(node *yaml.Node, roots []Root) error {
 
 // rootKeys are the keys a root of kind takes, and what a root named name lacks when it sets none of them.
 func rootKeys(kind, name string) (keys []string, needs string) {
+	every := []string{"dependsOn", "environments"}
 	switch kind {
 	case "helm":
-		return []string{"path", "dependsOn", "substitute", "adopt", "chart", "repository", "version", "release", "namespace", "createNamespace",
-			"valuesFiles", "values", "timeout"}, name + " needs a path, or a chart"
+		return append(every, "path", "substitute", "adopt", "chart", "repository", "version", "release", "namespace", "createNamespace",
+			"valuesFiles", "values", "timeout"), name + " needs a path, or a chart"
 	case "terraform":
-		return []string{"path", "dependsOn", "env", "vars"}, name + " needs a path"
+		return append(every, "path", "env", "vars"), name + " needs a path"
 	case "image":
-		return []string{"dependsOn", "source", "repository", "tags"}, name + " needs a source, a repository and tags"
+		return append(every, "source", "repository", "tags"), name + " needs a source, a repository and tags"
 	case "bucket":
-		return []string{"dependsOn", "source", "prefix", "deleteAbsent", "headers"}, name + " needs a source"
+		return append(every, "source", "prefix", "deleteAbsent", "headers"), name + " needs a source"
 	}
-	return []string{"path", "dependsOn", "substitute", "adopt"}, name + " needs a path"
+	return append(every, "path", "substitute", "adopt"), name + " needs a path"
 }
 
 // parseNamedRoot reads one root of kind, named name: its path, or for a chart that isn't the commit's its chart,
@@ -296,6 +313,11 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	}
 	if r.DependsOn, err = dependsOn(name, valueOf(node, "dependsOn")); err != nil {
 		return r, err
+	}
+	if n := valueOf(node, "environments"); n != nil {
+		if r.Targets, err = distinctList(n, "environments", "environments must list one or more environments' names", targetName.MatchString); err != nil {
+			return r, err
+		}
 	}
 	switch kind {
 	case "terraform":
@@ -348,9 +370,10 @@ func parseEnvironments(node *yaml.Node, defaults options, roots []Root) ([]Targe
 
 // parseEnvironment reads one environment's settings: its branches, under kubernetes where it delivers the Kubernetes
 // roots among roots, under terraform how it runs the Terraform ones, and under image and bucket where it publishes the image
-// and the bucket ones. It delivers every root, so it lists none.
+// and the bucket ones. It delivers every root that doesn't name other environments, so it lists none.
 func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Root) (Target, error) {
 	t := Target{Name: name, EveryRoot: true}
+	roots = slices.DeleteFunc(slices.Clone(roots), func(r Root) bool { return !r.DeliveredTo(name) })
 	if isNull(node) {
 		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
@@ -399,7 +422,7 @@ func environmentTerraform(name string, node *yaml.Node, defaults TerraformOption
 	set := terraform != nil && !isNull(terraform)
 	switch {
 	case !declaresTerraform && set:
-		return &SettingsError{Line: terraform.Line, Message: "roots declares no Terraform root, so " + name + " takes no terraform"}
+		return &SettingsError{Line: terraform.Line, Message: "roots declares no Terraform root for " + name + ", so it takes no terraform"}
 	case !declaresTerraform:
 		return nil
 	}
@@ -411,7 +434,7 @@ func environmentTerraform(name string, node *yaml.Node, defaults TerraformOption
 		}
 	}
 	if o.Image == "" {
-		return &SettingsError{Line: node.Line, Message: "roots declares a Terraform root, so " + name + " needs terraform's image, its own or options'"}
+		return &SettingsError{Line: node.Line, Message: "roots declares a Terraform root for " + name + ", so it needs terraform's image, its own or options'"}
 	}
 	t.Terraform = &o
 	return nil
@@ -426,7 +449,7 @@ func environmentKubernetes(name string, node *yaml.Node, defaults kubernetesOpti
 	set := kubernetes != nil && !isNull(kubernetes)
 	switch {
 	case !declaresKubernetes && set:
-		return &SettingsError{Line: kubernetes.Line, Message: "roots declares no Kubernetes root, so " + name + " takes no kubernetes"}
+		return &SettingsError{Line: kubernetes.Line, Message: "roots declares no Kubernetes root for " + name + ", so it takes no kubernetes"}
 	case !declaresKubernetes:
 		return nil
 	case !set:

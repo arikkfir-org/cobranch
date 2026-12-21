@@ -76,6 +76,7 @@ A registry that takes short-lived tokens names an [ID token](#id-tokens) in the 
 | `roots.image.<name>.repository` | The delivered branch | The repository under the environment's registry. Takes variables                                                                     |
 | `roots.image.<name>.tags`       | The delivered branch | The tags to publish there, 1 to 20. Take variables                                                                                   |
 | `…dependsOn`                    | The delivered branch | The roots that end first, of any kind, as for [every root](delivery-reconciliation.md#roots-as-a-graph)                              |
+| `…environments`                | The delivered branch | The environments that deliver it; every environment without it, as for [every root](delivery-reconciliation.md#a-root-for-some-environments) |
 | `image.registry`                | `main`              | The registry an environment publishes to: a host, with its port and a path if it has them. `options.image`, or the environment's own |
 | `image.credentials`             | `main`              | A username, and a password or an `idToken`, for that registry                                                                        |
 | `image.sources.<host>`          | `main`              | The same for a registry roots copy from, by its host and port. An environment's entry replaces the options' for that host            |

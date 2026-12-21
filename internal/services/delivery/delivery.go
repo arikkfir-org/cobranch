@@ -255,7 +255,7 @@ func namespaceOf(target code.Target, vars map[string]string) (string, error) {
 // publishes a destination another of p's image roots does.
 func (p *Plan) addImage(r code.Root, target code.Target, vars map[string]string) error {
 	if target.Image == nil {
-		return fmt.Errorf("it is an image root, and environment %s names no registry to publish it to", target.Name)
+		return fmt.Errorf("it is an image root, and environment %s names no registry to publish it to: name one there, or the root's environments", target.Name)
 	}
 	planned, err := planImage(r, target, vars)
 	if err != nil {
@@ -356,17 +356,23 @@ type servedRoot struct {
 	label string
 }
 
-// rootsOf is the roots target delivers: every root, for an environment, and for any other target every root that
-// doesn't name other targets, in roots' order, each labelled by its name, or by its place in a file that names none.
+// rootsOf is the roots target delivers: every root that doesn't name other targets, in roots' order, each labelled by
+// its name, or by its place in a file that names none. None of them waits for a root target doesn't deliver.
 func rootsOf(roots []code.Root, target code.Target) []servedRoot {
 	var out []servedRoot
+	left := map[string]bool{}
 	for i, r := range roots {
 		switch {
+		case !r.DeliveredTo(target.Name) && (r.Name != "" || !target.EveryRoot):
+			left[r.Name] = true
 		case target.EveryRoot && r.Name != "":
 			out = append(out, servedRoot{Root: r, label: r.Name})
-		case target.EveryRoot || len(r.Targets) == 0 || slices.Contains(r.Targets, target.Name):
+		default:
 			out = append(out, servedRoot{Root: r, label: strconv.Itoa(i + 1)})
 		}
+	}
+	for i := range out {
+		out[i].DependsOn = slices.DeleteFunc(slices.Clone(out[i].DependsOn), func(name string) bool { return left[name] })
 	}
 	return out
 }

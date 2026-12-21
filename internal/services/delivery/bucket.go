@@ -72,7 +72,7 @@ type BucketLogin struct {
 // whose prefix, its variables expanded, holds another of p's bucket roots' or is held by it.
 func (p *Plan) addBucket(r code.Root, target code.Target, vars map[string]string) error {
 	if target.Bucket == nil {
-		return fmt.Errorf("it is a bucket root, and environment %s names no bucket to publish it to", target.Name)
+		return fmt.Errorf("it is a bucket root, and environment %s names no bucket to publish it to: name one there, or the root's environments", target.Name)
 	}
 	prefix, err := code.Expand(r.Bucket.Prefix, vars)
 	switch {

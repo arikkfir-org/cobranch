@@ -183,7 +183,7 @@ A deleted branch, a target that no longer matches, a member’s Redeliver, a ret
 same way; a resync re-applies the last render without rendering again
 ([reconciliation](delivery-reconciliation.md)).
 
-An environment runs every root the commit declares, each after the roots it depends on and in [a pod of its own](delivery-reconciliation.md#roots-as-a-graph), its [Terraform roots](delivery-reconciliation.md#terraform-roots) in a container of the image `/cobranch.yaml` names, its [image roots](image-delivery.md) and [bucket roots](bucket-delivery.md) in Cobranch's own, and the controller applies each Kubernetes root as its render comes in; an environment of Terraform roots alone renders nothing and
+An environment runs every root the commit declares, but those that [name other environments](delivery-reconciliation.md#a-root-for-some-environments), each after the roots it depends on and in [a pod of its own](delivery-reconciliation.md#roots-as-a-graph), its [Terraform roots](delivery-reconciliation.md#terraform-roots) in a container of the image `/cobranch.yaml` names, its [image roots](image-delivery.md) and [bucket roots](bucket-delivery.md) in Cobranch's own, and the controller applies each Kubernetes root as its render comes in; an environment of Terraform roots alone renders nothing and
 needs no namespace.
 
 - **Rendered in a pod, never in the controller.** A chart's templates and a kustomization are the repository's code:

@@ -77,7 +77,7 @@ func (t *Target) UnmarshalJSON(data []byte) error {
 // Root is a directory of the commit that a delivery renders: a Helm chart when Helm is set, a kustomization when
 // Kustomize is, and otherwise every manifest under it. Name is what the file declares it by, and DependsOn the names
 // of the roots a delivery ends before it starts this one, in a file that declares environments; Targets, when set,
-// limits it to those targets, in a file that declares targets; Substitute replaces Variables in its files too, and
+// limits it to those targets, which a file that declares environments writes as the root's environments; Substitute replaces Variables in its files too, and
 // Adopt lets it take objects that already exist in the cluster and aren't any environment's.
 type Root struct {
 	Name      string         `json:"name,omitempty"`
@@ -94,6 +94,11 @@ type Root struct {
 	Targets    []string    `json:"targets,omitempty"`
 	Substitute bool        `json:"substitute,omitempty"`
 	Adopt      bool        `json:"adopt,omitempty"`
+}
+
+// DeliveredTo reports whether the target named name delivers r: any target, unless r names its own.
+func (r Root) DeliveredTo(name string) bool {
+	return len(r.Targets) == 0 || slices.Contains(r.Targets, name)
 }
 
 // HelmRoot installs a chart as a Helm release: its release's name (the root directory's own name when empty), the
