@@ -167,13 +167,13 @@ func checkBucketReport(r BucketRootReport) error {
 	}
 	for state, count := range r.Counts {
 		if !slices.Contains(objectStates, state) || count < 0 {
-			return &orgs.ValidationError{Field: "counts", Code: "counts.invalid", Message: "Counts are of objects by state: written, unchanged, kept, missing or differs."}
+			return &orgs.ValidationError{Field: "counts", Code: "counts.invalid", Message: "Counts are of objects by state: written, unchanged, deleted, missing, differs or extra."}
 		}
 	}
 	for _, o := range r.Objects {
 		if !text(o.Key) || !slices.Contains(objectStates, o.State) {
 			return &orgs.ValidationError{Field: "objects", Code: "objects.invalid",
-				Message: "An object has a key of at most 1024 bytes and a state: written, unchanged, kept, missing or differs."}
+				Message: "An object has a key of at most 1024 bytes and a state: written, unchanged, deleted, missing, differs or extra."}
 		}
 	}
 	return nil
