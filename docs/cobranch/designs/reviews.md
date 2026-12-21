@@ -85,7 +85,7 @@ branches:
 
 ![What the base requires decides what a branch’s reviews do](reviews/check.svg)
 
-These checks join the annotations, linear history and being up to date in [the branch’s
+These checks join the annotations in [the branch’s
 status](branch-status.md#branch-status), in the same order of rules: Processing first, then Blocked.
 
 - **Of the head only.** A review is of a commit, so a branch's new head starts with none: people approve again, and the

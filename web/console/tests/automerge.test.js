@@ -1,22 +1,14 @@
-// Tests of lib/automerge.js, which says what a branch's auto-merge is and was: the methods a viewer picks between when
-// they turn it on, why it went off, and whether a merged branch merged by itself. Run with `node --test web/console/tests/`.
+// Tests of lib/automerge.js, which says what a branch's auto-merge is and was: the methods a merge past the queue
+// picks between, why it went off, and whether a merged branch merged by itself. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 // lib/dom.js, which lib/format.js imports, looks the page's root up as it loads.
 globalThis.document = { getElementById: () => null };
-const { autoMergeMethods, autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods } = await import("../public/assets/lib/automerge.js");
+const { autoMergeOffParts, autoMergedFor, autoMergedHow, mergeMethods } = await import("../public/assets/lib/automerge.js");
 
 const dana = { id: "p-dana", displayName: "Dana" };
 const noa = { id: "p-noa", displayName: "Noa" };
-
-test("autoMergeMethods offers both methods, or a fast-forward alone where the base requires linear history", () => {
-  const cases = [
-    { name: "linear history not required", linear: false, want: ["merge", "fast_forward"] },
-    { name: "linear history required", linear: true, want: ["fast_forward"] },
-  ];
-  for (const c of cases) assert.deepEqual(autoMergeMethods("main", c.linear).map(([m]) => m), c.want, c.name);
-});
 
 test("mergeMethods names each method and what it does to the base", () => {
   assert.deepEqual(mergeMethods("trunk"), [["merge", "Merge commit", "keeps its commits, and records the merge in a commit of its own"],

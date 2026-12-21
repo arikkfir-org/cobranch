@@ -35,16 +35,11 @@ type CheckKind string
 const (
 	// CheckAnnotation is an annotation the base requires on the branch's head, Successful.
 	CheckAnnotation CheckKind = "annotation"
-	// CheckLinearHistory is the base requiring that no commit to merge is a merge.
-	CheckLinearHistory CheckKind = "linear_history"
 	// CheckApprovals is the base requiring approvals of the branch's head, people's, agents' and API keys'.
 	CheckApprovals CheckKind = "approvals"
 	// CheckReviewer is a person or an agent whose own approval of the branch's head is required: its base names their
 	// username, or an organization's required reviewer of the agent takes the head.
 	CheckReviewer CheckKind = "reviewer"
-	// CheckUpToDate is the base's tip being in the branch, which a branch needed before every merge went through the
-	// merge queue: Cobranch works it out no more, and a branch shows it until its status is worked out again.
-	CheckUpToDate CheckKind = "up_to_date"
 )
 
 // ReviewerState is how a reviewer's check of a branch's head stands, or what holds an approvals check pending.
@@ -95,11 +90,10 @@ func (s ReviewerState) pending() bool {
 }
 
 // Check is one of a branch's requirements and how it stands: for an annotation, its name and status, "" while the head
-// carries none; for linear history, the merges among its commits to merge; for approvals, the approvals that count
+// carries none; for approvals, the approvals that count
 // and the Required ones, and, while they fall short, the state of an open review task of the head; for a reviewer, the
 // username as it is required, the person or agent who holds it (uuid.Nil when nobody does) and their kind, their state
-// and why they can't approve, or why their review task failed or was cancelled; for up to date, the base's commits it
-// lacks.
+// and why they can't approve, or why their review task failed or was cancelled.
 type Check struct {
 	Kind         CheckKind
 	Name         string
@@ -169,25 +163,16 @@ func Evaluate(s Standing) (BranchStatus, []Check) {
 	return StatusReady, checks
 }
 
-// Checks lists how a branch meets its base's requirements: each required annotation on its head, Successful; no merge
-// among its commits to merge, when linear history is required, which a branch with none to merge meets; the approvals
-// required of its head, and each required reviewer's approval.
+// Checks lists how a branch meets its base's requirements: each required annotation on its head, Successful; the
+// approvals required of its head, and each required reviewer's approval.
 func Checks(s Standing) []Check {
-	checks := make([]Check, 0, len(s.Requirements.Annotations)+len(s.Required)+3)
+	checks := make([]Check, 0, len(s.Requirements.Annotations)+len(s.Required)+1)
 	for _, name := range s.Requirements.Annotations {
 		c := Check{Kind: CheckAnnotation, Name: name}
 		if i := slices.IndexFunc(s.Annotations, func(a Annotation) bool { return a.Name == name }); i >= 0 {
 			c.Status = s.Annotations[i].Status
 		}
 		c.Met = c.Status == AnnotationSuccessful
-		checks = append(checks, c)
-	}
-	if s.Requirements.LinearHistory {
-		c := Check{Kind: CheckLinearHistory, Met: s.Facts.Ahead == 0}
-		if s.Facts.Merges != nil {
-			c.Count = *s.Facts.Merges
-			c.Met = c.Count == 0
-		}
 		checks = append(checks, c)
 	}
 	latest := Latest(s.Reviews)
