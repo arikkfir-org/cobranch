@@ -189,7 +189,7 @@ guessing.
 | Checks and commit statuses | [Annotations](branch-status.md#annotations) and [runs](jobs.md) | `list_annotations`, `list_runs`, `read_run_log` |
 | Reviews | [Reviews](reviews.md) of a commit | `list_reviews`, `submit_review` |
 | Review comments and the conversation | The branch's [chat](agents.md) threads | `list_branch_threads`, `get_branch_thread`, `post_branch_message`, `resolve_branch_thread` |
-| Merge | Merge | `merge_branch` |
+| Merge | Add to the [merge queue](merge-queue.md) | `enable_auto_merge` |
 | Deployments | [Environments and deliveries](delivery.md) | `get_environment`, `get_delivery` |
 | Writing files through the API | Git, always | none |
 | Code search | Finding files by path; full-text search isn't built yet | `find_files` |
@@ -231,9 +231,9 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | `get_markdown_diff` | A Markdown file's change between two commits, rendered with its changes marked | `repo.read` |
 | `set_branch_description` | Writes the branch's description | `repo.push` |
 | `link_branch_issue`, `unlink_branch_issue` | Links the branch to an issue by hand; unlinks it | `issues.write` |
-| `merge_branch` | Merges a branch that is ready | `repo.merge` |
+| `merge_branch` | Merges a branch past `main`'s merge queue, with `skipQueue`; without it, 409 `merge.queue_required` | `repo.merge` and `repo.bypass` |
 | `get_auto_merge` | The branch's auto-merge while it is on: who holds it, how it merges, since when; while it is off, `get_branch`'s `autoMergeEnded` says why | `repo.read` |
-| `enable_auto_merge`, `disable_auto_merge` | Turns auto-merge on, so the branch merges for the caller once it is Ready, or takes it over; turns it off | `repo.merge` |
+| `enable_auto_merge`, `disable_auto_merge` | Turns auto-merge on, which adds the branch to `main`'s merge queue once it is Ready, the way every branch merges, or takes it over; turns it off | `repo.merge` |
 | `delete_branch`, `restore_branch` | Deletes a branch, which archives it; restores an archived one | `repo.push` |
 | `list_archived_branches`, `get_archived_branch`, `get_archived_branch_diff`, `count_archived_branch_changes` | Archived branches, by name, person, issue or merge; one by its ID; its diff as archived; its counts | `repo.read` |
 | `delete_archived_branch` | Deletes an archived branch for good | `repo.manage` |
