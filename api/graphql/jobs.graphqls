@@ -247,6 +247,20 @@ type Job {
   checkout: Boolean!
   "The directories a run keeps as run artifacts, for a pod or a script."
   artifacts: [JobArtifact!]!
+  "The run artifacts of the file's other jobs a run takes, for a pod or a script."
+  takes: [JobTakenArtifact!]!
+}
+
+"A run artifact a job's run takes: the run waits for the latest run of the job that keeps it at the same commit."
+type JobTakenArtifact {
+  "The artifact's name."
+  name: String!
+  "The job that keeps it."
+  job: String!
+  "The directory, an absolute path, where the run's pod mounts a volume that holds its files."
+  target: String!
+  "Whether the run fails when no run kept it; otherwise it starts with an empty directory."
+  required: Boolean!
 }
 
 "A directory a job's run keeps as one archive, a run artifact."

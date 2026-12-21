@@ -20,6 +20,10 @@ import (
 // artifacts.
 const artifactsCheckPatience = 30 * time.Second
 
+// artifactsCommands are the subcommands that Cobranch's containers of a run's pod run for its artifacts.
+var artifactsCommands = map[string]func(context.Context, io.Writer) error{
+	"artifacts": runArtifacts, "artifacts-check": runArtifactsCheck, "artifacts-restore": runArtifactsRestore}
+
 // runArtifacts keeps a run's artifacts from its pod. It is a sidecar there: Kubernetes ends it, and so ctx, once the
 // job's own containers have ended, and that is when it archives and uploads each artifact, with the run's token.
 func runArtifacts(ctx context.Context, stdout io.Writer) error {
@@ -60,4 +64,22 @@ func artifactsKeeper(stdout io.Writer) (runartifacts.Keeper, []jobs.Artifact, er
 	}
 	return runartifacts.Keeper{Token: cfg.Token, Dir: jobcluster.ArtifactsDir, Client: &http.Client{}, Stdout: stdout, Patience: artifactsCheckPatience,
 		URL: strings.TrimSuffix(cfg.URL, "/") + "/v1/orgs/" + url.PathEscape(cfg.Org) + "/repos/" + url.PathEscape(cfg.Repo) + "/runs/" + cfg.Run + "/artifacts"}, artifacts, nil
+}
+
+// runArtifactsRestore puts the artifacts a run takes into their directories, before the job's containers start.
+func runArtifactsRestore(ctx context.Context, stdout io.Writer) error {
+	cfg, err := config.LoadArtifacts()
+	if err != nil {
+		return fmt.Errorf("configuring: %w", err)
+	}
+	var takes []jobs.TakenArtifact
+	if err := json.Unmarshal([]byte(cfg.Takes), &takes); err != nil {
+		return fmt.Errorf("configuring: reading COBRANCH_TAKES, the artifacts to take: %w", err)
+	}
+	restorer := runartifacts.Restorer{Token: cfg.Token, Dir: jobcluster.TakesDir, Client: &http.Client{}, Stdout: stdout, Patience: artifactsCheckPatience,
+		RunsURL: strings.TrimSuffix(cfg.URL, "/") + "/v1/orgs/" + url.PathEscape(cfg.Org) + "/repos/" + url.PathEscape(cfg.Repo) + "/runs"}
+	if err := restorer.Restore(ctx, takes); err != nil {
+		return fmt.Errorf("restoring the run's artifacts: %w", err)
+	}
+	return nil
 }

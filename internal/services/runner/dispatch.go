@@ -57,7 +57,16 @@ func (s *Service) start(ctx context.Context, run Run) error {
 	case jobs.KindAgent:
 		return s.assign(ctx, run)
 	}
-	launch, refusal, err := s.launch(ctx, run)
+	taken, wait, refusal, err := s.takes(ctx, run)
+	switch {
+	case err != nil:
+		return err
+	case wait != "":
+		return s.putOff(ctx, run.ID, takeRetry, wait)
+	case refusal != "":
+		return s.fail(ctx, run.ID, refusal)
+	}
+	launch, refusal, err := s.launch(ctx, run, taken)
 	if err != nil {
 		return err
 	}
@@ -69,7 +78,7 @@ func (s *Service) start(ctx context.Context, run Run) error {
 	}
 	switch err := s.cluster.Start(ctx, launch); {
 	case errors.Is(err, ErrNoRoom):
-		return s.putOff(ctx, run.ID, "waits for room in the organization's quota")
+		return s.putOff(ctx, run.ID, s.settings.RoomRetry, "waits for room in the organization's quota")
 	case errors.Is(err, ErrRefused):
 		return s.fail(ctx, run.ID, err.Error())
 	case err != nil:
@@ -88,7 +97,7 @@ func (s *Service) start(ctx context.Context, run Run) error {
 
 // launch makes what the cluster starts the run with, or answers why the run can't start: the installation runs no
 // pods, its pod spec isn't one jobs may use, or it names a secret its job may not read.
-func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
+func (s *Service) launch(ctx context.Context, run Run, taken []jobs.TakenArtifact) (Launch, string, error) {
 	job := run.Definition
 	if !s.settings.RunsPods {
 		return Launch{}, "this installation runs no pods", nil
@@ -117,14 +126,9 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 		return Launch{}, "", fmt.Errorf("recording run %s's token: %w", run.ID, err)
 	}
 	l := Launch{Run: run, Pod: job.Pod, Script: job.Script, Image: job.Image, Checkout: job.Checkout, Timeout: timeout,
-		Env: map[string]string{}, MaskedValues: []string{token}, Artifacts: artifacts}
-	if len(artifacts) > 0 {
-		encoded, err := json.Marshal(artifacts)
-		if err != nil {
-			return Launch{}, "", fmt.Errorf("encoding run %s's artifacts: %w", run.ID, err)
-		}
-		list := map[string]string{ArtifactsVariable: string(encoded)}
-		l.ContainerEnv = map[string]map[string]string{ArtifactsContainer: list, ArtifactsCheckContainer: list}
+		Env: map[string]string{}, MaskedValues: []string{token}, Artifacts: artifacts, Takes: taken}
+	if l.ContainerEnv, err = artifactsEnv(artifacts, taken); err != nil {
+		return Launch{}, "", fmt.Errorf("encoding run %s's artifacts: %w", run.ID, err)
 	}
 	if job.Kind() == jobs.KindScript && l.Image == "" {
 		l.Image = s.settings.ScriptImage
@@ -139,6 +143,28 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 		l.Env[name] = value
 	}
 	return l, "", nil
+}
+
+// artifactsEnv is the variables of Cobranch's containers that keep and restore a run's artifacts: for each, the list
+// it works on, as JSON.
+func artifactsEnv(artifacts []jobs.Artifact, taken []jobs.TakenArtifact) (map[string]map[string]string, error) {
+	env := map[string]map[string]string{}
+	if len(artifacts) > 0 {
+		encoded, err := json.Marshal(artifacts)
+		if err != nil {
+			return nil, fmt.Errorf("encoding those it keeps: %w", err)
+		}
+		list := map[string]string{ArtifactsVariable: string(encoded)}
+		env[ArtifactsContainer], env[ArtifactsCheckContainer] = list, list
+	}
+	if len(taken) > 0 {
+		encoded, err := json.Marshal(taken)
+		if err != nil {
+			return nil, fmt.Errorf("encoding those it takes: %w", err)
+		}
+		env[ArtifactsRestoreContainer] = map[string]string{TakesVariable: string(encoded)}
+	}
+	return env, nil
 }
 
 // artifactsOf is the job's artifacts, each with the installation's size where it names none, or why one may not be
@@ -226,9 +252,9 @@ func (s *Service) fail(ctx context.Context, runID uuid.UUID, reason string) erro
 	return nil
 }
 
-// putOff puts a claimed run off for RoomRetry, saying why.
-func (s *Service) putOff(ctx context.Context, runID uuid.UUID, reason string) error {
-	if err := s.store.Defer(ctx, runID, s.now().Add(s.settings.RoomRetry), reason); err != nil {
+// putOff puts a claimed run off for a while, saying why.
+func (s *Service) putOff(ctx context.Context, runID uuid.UUID, delay time.Duration, reason string) error {
+	if err := s.store.Defer(ctx, runID, s.now().Add(delay), reason); err != nil {
 		return fmt.Errorf("putting run %s off: %w", runID, err)
 	}
 	return nil

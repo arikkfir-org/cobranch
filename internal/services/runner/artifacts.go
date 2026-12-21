@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -27,6 +28,49 @@ type ArtifactStore interface {
 	UnsettledRuns(ctx context.Context) (map[uuid.UUID]Standing, error)
 	// SettleArtifact keeps a run's artifact, or forgets it.
 	SettleArtifact(ctx context.Context, runID uuid.UUID, name string, kept bool) error
+	// Keeper finds the latest run of the repository's job at a commit, and the artifact of that name it kept.
+	Keeper(ctx context.Context, repoID uuid.UUID, sha, job, artifact string) (Keeper, error)
+}
+
+// Keeper is the run a taker takes an artifact from: the latest of the keeping job at the taker's commit.
+type Keeper struct {
+	// Number is the run's; 0 when the job has no run at the commit.
+	Number int64
+	State  jobs.State
+	// Size is the kept archive's, in bytes; 0 when the run kept none of that name.
+	Size int64
+}
+
+// takeRetry is how long a run waits before it looks again at the run it takes an artifact from.
+const takeRetry = 5 * time.Second
+
+// takes finds the artifacts the run takes, each with the run that kept it and its size. wait says which run it waits
+// for, when one hasn't ended, and refusal why it can't start: a required artifact wasn't kept.
+func (s *Service) takes(ctx context.Context, run Run) (taken []jobs.TakenArtifact, wait, refusal string, err error) {
+	for _, t := range run.Definition.Takes {
+		if s.artifactStore == nil {
+			return nil, "", "this installation keeps no artifacts", nil
+		}
+		k, err := s.artifactStore.Keeper(ctx, run.RepoID, run.SHA, t.Job, t.Name)
+		if err != nil {
+			return nil, "", "", fmt.Errorf("finding the run that keeps artifact %s for run %s: %w", t.Name, run.ID, err)
+		}
+		switch {
+		case k.State.Active():
+			return nil, fmt.Sprintf("waits for run #%d of job %s, which keeps artifact %s", k.Number, t.Job, t.Name), "", nil
+		case k.State == jobs.StateSucceeded && k.Size > 0:
+			t.RunNumber, t.Size = k.Number, k.Size
+		case !t.Required:
+		case k.Number == 0:
+			return nil, "", fmt.Sprintf("it takes artifact %s, and job %s has no run of this commit", t.Name, t.Job), nil
+		case k.State == jobs.StateSucceeded:
+			return nil, "", fmt.Sprintf("it takes artifact %s, and run #%d of job %s kept none", t.Name, k.Number, t.Job), nil
+		default:
+			return nil, "", fmt.Sprintf("it takes artifact %s, and run #%d of job %s %s", t.Name, k.Number, t.Job, k.State), nil
+		}
+		taken = append(taken, t)
+	}
+	return taken, "", "", nil
 }
 
 // ArtifactArchive holds the artifacts' archives: the object store.

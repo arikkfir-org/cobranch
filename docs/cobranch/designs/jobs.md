@@ -105,7 +105,8 @@ The Git server parses and records each tip’s file in the push’s transaction;
   default ([Who a run is](#who-a-run-is)).
 - **`artifacts`,** optional, on a pod or a script: the directories its run keeps as
   [run artifacts](run-artifacts.md#in-cobranchyaml), each a `source` with an optional `name`, `size`, `saveOnFailures`
-  and `required`.
+  and `required`, and the artifacts of the file's other jobs it takes, each an `artifactName` and a `target` with an
+  optional `required`. A run that takes one [waits for the run that keeps it](run-artifacts.md#taking-the-run-waits).
 - **Checked strictly, as the merge requirements are.** Unknown keys, a key named twice, a misspelt trigger, a secret's
   ID that isn't a UUID, a pod spec that names what jobs may not use: a push that brings such a file into `main` is
   refused, naming the line, as a broken `branches` key already is. On any other branch the push is accepted, and the

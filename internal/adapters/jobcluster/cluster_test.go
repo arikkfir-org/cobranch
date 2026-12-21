@@ -336,6 +336,69 @@ func TestStartKeepsArtifacts(t *testing.T) {
 	}
 }
 
+func TestStartTakesArtifacts(t *testing.T) {
+	ctx := context.Background()
+	client := fake.NewClientset()
+	l := launch(func(l *runner.Launch) {
+		l.Artifacts = []jobs.Artifact{{Name: "dist", Source: "/app/dist", Size: 2 << 30}}
+		l.Takes = []jobs.TakenArtifact{{Name: "image", Job: "build", Target: "/in/image", Required: true, RunNumber: 4, Size: 100 << 20}, {Name: "docs", Job: "build", Target: "/in/docs"}}
+		l.ContainerEnv = map[string]map[string]string{runner.ArtifactsRestoreContainer: {runner.TakesVariable: "[]"}}
+	})
+	if err := New(client, config()).Start(ctx, l); err != nil {
+		t.Fatalf("Start() = %v", err)
+	}
+	pod, err := client.CoreV1().Pods(ns).Get(ctx, "run-"+run.String(), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := pod.Spec
+	var names []string
+	for _, c := range s.InitContainers {
+		names = append(names, c.Name)
+	}
+	if want := []string{"cobranch-checkout", runner.ArtifactsCheckContainer, runner.ArtifactsRestoreContainer, runner.ArtifactsContainer}; !slices.Equal(names, want) {
+		t.Fatalf("init containers = %q, want %q", names, want)
+	}
+	restore := s.InitContainers[2]
+	if got, want := mounts(restore), []string{"cobranch-take-0=/cobranch-takes/image", "cobranch-take-1=/cobranch-takes/docs"}; !slices.Equal(got, want) ||
+		!slices.Equal(restore.Args, []string{"artifacts-restore"}) || restore.Image != "cobranch:v1" || restore.RestartPolicy != nil {
+		t.Errorf("restore = %+v with mounts %q, want %q", restore, got, want)
+	}
+	if got, want := mounts(s.Containers[0]), []string{"cobranch-take-0=/in/image", "cobranch-take-1=/in/docs", "cobranch-artifact-0=/app/dist"}; !slices.Equal(got, want) {
+		t.Errorf("the job's mounts = %q, want %q", got, want)
+	}
+	// What the run takes is not what it keeps: the sidecar that uploads never sees it.
+	if got, want := mounts(s.InitContainers[3]), []string{"cobranch-artifact-0=/cobranch-artifacts/dist"}; !slices.Equal(got, want) {
+		t.Errorf("the sidecar's mounts = %q, want %q", got, want)
+	}
+	if !slices.ContainsFunc(restore.Env, func(e corev1.EnvVar) bool { return e.Name == runner.TakesVariable }) ||
+		slices.ContainsFunc(s.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == runner.TakesVariable }) {
+		t.Errorf("only the restore gets %s: restore %+v, main %+v", runner.TakesVariable, restore.Env, s.Containers[0].Env)
+	}
+	var sizes []string
+	for _, v := range s.Volumes {
+		if strings.HasPrefix(v.Name, "cobranch-take-") {
+			size := v.Ephemeral.VolumeClaimTemplate.Spec.Resources.Requests[corev1.ResourceStorage]
+			sizes = append(sizes, v.Name+"="+size.String())
+		}
+	}
+	// The archive's size, a tenth more, and 64Mi; 64Mi alone for one no run kept.
+	if want := []string{"cobranch-take-0=174Mi", "cobranch-take-1=64Mi"}; !slices.Equal(sizes, want) {
+		t.Errorf("volumes = %q, want %q", sizes, want)
+	}
+}
+
+// mounts lists where a container finds the volumes of the run's artifacts, kept and taken.
+func mounts(c corev1.Container) []string {
+	var out []string
+	for _, m := range c.VolumeMounts {
+		if strings.HasPrefix(m.Name, "cobranch-take-") || strings.HasPrefix(m.Name, "cobranch-artifact-") {
+			out = append(out, m.Name+"="+m.MountPath)
+		}
+	}
+	return out
+}
+
 // checkArtifactsPod checks the pod of a run that keeps /app/dist as dist, in 2Gi of class, and /report as report: its
 // sidecar after the checkout, each artifact's volume where the job and the sidecar find it, and the list for the
 // sidecar alone.

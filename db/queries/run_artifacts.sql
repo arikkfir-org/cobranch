@@ -24,3 +24,12 @@ WHERE a.kept AND a.created_at < @before::timestamptz;
 -- name: UnsettledRuns :many
 SELECT DISTINCT r.id, r.repo_id, r.state FROM run_artifacts a JOIN job_runs r ON r.id = a.run_id
 WHERE NOT a.kept AND r.state NOT IN ('waiting', 'queued', 'running');
+
+-- ArtifactKeeper finds the latest run of a repository's job at a commit, and the size of the artifact of a name that
+-- run kept: 0 when it kept none.
+-- name: ArtifactKeeper :one
+SELECT r.number, r.state, coalesce(a.size_bytes, 0)::bigint AS size_bytes
+FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
+LEFT JOIN run_artifacts a ON a.run_id = r.id AND a.name = @artifact AND a.kept
+WHERE r.repo_id = @repo_id AND r.sha = @sha AND j.name = @job
+ORDER BY r.number DESC LIMIT 1;

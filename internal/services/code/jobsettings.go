@@ -85,7 +85,10 @@ func parseJobs(node *yaml.Node) ([]jobs.Job, error) {
 		out = append(out, job)
 	}
 	slices.SortFunc(out, func(a, b jobs.Job) int { return strings.Compare(a.Name, b.Name) })
-	return out, uniqueArtifacts(node, out)
+	if err := uniqueArtifacts(node, out); err != nil {
+		return nil, err
+	}
+	return out, resolveTakes(node, out)
 }
 
 // parseJob reads one job under jobs, of name.
@@ -123,10 +126,7 @@ func parseJob(name string, node *yaml.Node) (jobs.Job, error) {
 			return job, &SettingsError{Line: n.Line, Message: "checkout must be true or false"}
 		}
 	}
-	if job.Artifacts, err = parseArtifacts(&job, valueOf(node, "artifacts")); err != nil {
-		return job, err
-	}
-	return job, nil
+	return job, parseArtifacts(&job, valueOf(node, "artifacts"))
 }
 
 // parseWork reads the work a job does: exactly one of pod, script, with an optional image, webhook and agent. An

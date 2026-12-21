@@ -2,10 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
@@ -51,6 +53,19 @@ func (s *RunStore) PendingArtifacts(ctx context.Context, runID uuid.UUID) ([]run
 		out[i] = runner.Artifact{Name: r.Name, Size: r.SizeBytes, SaveOnFailures: r.SaveOnFailures}
 	}
 	return out, nil
+}
+
+// Keeper finds the latest run of the repository's job at a commit, and the artifact of that name it kept: none when
+// the job has no run there (runner.ArtifactStore).
+func (s *RunStore) Keeper(ctx context.Context, repoID uuid.UUID, sha, job, artifact string) (runner.Keeper, error) {
+	row, err := s.db.Everywhere(controllerQueues).ArtifactKeeper(ctx, queries.ArtifactKeeperParams{RepoID: repoID, Sha: sha, Job: job, Artifact: artifact})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return runner.Keeper{}, nil
+	}
+	if err != nil {
+		return runner.Keeper{}, fmt.Errorf("finding job %s's run at %s: %w", job, sha, err)
+	}
+	return runner.Keeper{Number: row.Number, State: jobs.State(row.State), Size: row.SizeBytes}, nil
 }
 
 // SettleArtifact keeps a run's artifact, or forgets it (runner.ArtifactStore).

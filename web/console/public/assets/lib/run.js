@@ -515,10 +515,10 @@ export function jobYAML(d) {
   if (d.timeout) job.timeout = d.timeout.replace(/(\d)m0s$/, "$1m").replace(/(\d)h0m$/, "$1h");
   job.permissions = d.permissions;
   // An artifact as the file writes it: its size as a number of bytes, and the keys that differ from their defaults.
-  if (d.artifacts && d.artifacts.length) {
-    job.artifacts = d.artifacts.map((a) => ({ source: a.source, name: a.name, ...(a.sizeBytes ? { size: a.sizeBytes } : {}),
-      ...(a.saveOnFailures ? { saveOnFailures: true } : {}), ...(a.required ? {} : { required: false }) }));
-  }
+  const kept = (d.artifacts || []).map((a) => ({ source: a.source, name: a.name, ...(a.sizeBytes ? { size: a.sizeBytes } : {}),
+    ...(a.saveOnFailures ? { saveOnFailures: true } : {}), ...(a.required ? {} : { required: false }) }));
+  const taken = (d.takes || []).map((t) => ({ artifactName: t.name, target: t.target, ...(t.required ? {} : { required: false }) }));
+  if (kept.length || taken.length) job.artifacts = [...kept, ...taken];
   for (const k of ["secrets", "pod", "script", "image", "webhook", "agent"]) if (d[k]) job[k] = d[k];
   if (!d.checkout && d.kind !== "webhook" && d.kind !== "agent") job.checkout = false;
   // The job's own keys keep the order above; yamlLines orders those of the objects in it.

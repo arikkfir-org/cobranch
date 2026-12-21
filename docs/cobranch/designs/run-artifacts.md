@@ -1,8 +1,8 @@
 # Cobranch run artifacts
 
-**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (built), taking (planned)
+**Status**: Agreed 2026-12-21 · [ENG-499](https://linear.app/arikkfir/issue/ENG-499) · Adds to [jobs](jobs.md) · Three pull requests: the store and the API ([397](https://github.com/arikkfir-org/cobranch/pull/397), built), the `artifacts` key and the sidecar that uploads (built), a job that takes (built)
 
-A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and a later job or delivery of the same commit takes it by name. A run artifact carries files from one job to the next: it is kept for a day, and a job copies what must last to lasting storage.
+A job names directories to keep. When its run ends, Cobranch keeps each as a **run artifact**, and another job of the same commit takes it by name: its run waits for the run that keeps it. A run artifact carries files from one job to the next: it is kept for a day, and a job copies what must last to lasting storage.
 
 "Artifact" alone already names [agents' documents](artifacts.md), so only the YAML key is `artifacts`; everything else says run artifact.
 
@@ -27,14 +27,15 @@ flowchart LR
 | 1 to 3 | Register and upload routes, signed or streamed | Built |
 | 1 to 3 | The `artifacts` key, the sized volume, the check and the sidecar that tars and uploads | Built |
 | 4 | The controller keeps or deletes as the run ends | Built |
-| 5 | A job or delivery takes an artifact, and waits for the run that keeps it | Planned, pull request 3 |
+| 5 | A job takes an artifact, and its run waits for the run that keeps it | Built |
+| 5 | A delivery takes an artifact | Planned, [ENG-500](https://linear.app/arikkfir/issue/ENG-500) |
 | 6 | Maintenance's expiry | Built |
 | | List and download: REST, GraphQL, MCP | Built |
 | | The Console's Artifacts card on the run page, each artifact a link to its archive (Figma screens `Run · Artifacts` and `Run · Artifacts · Dark`) | Built |
 
 ## In `cobranch.yaml`
 
-Keeping is built; taking is planned, pull request 3. The [guide](../guides/run-artifacts.md) shows a whole job.
+The [guide](../guides/run-artifacts.md) shows two whole jobs.
 
 ```yaml
 jobs:
@@ -47,9 +48,9 @@ jobs:
         required: true              # optional: fail the run when it can't be kept
   e2e:
     artifacts:
-      - artifactName: node_modules  # planned: this run waits for the run of the same commit that keeps it
-        target: /app/node_modules
-        required: true
+      - artifactName: node_modules  # an artifact another job of this file keeps; this run waits for its run
+        target: /app/node_modules   # a directory; Cobranch mounts a volume there that holds its files
+        required: true              # optional: fail the run when no run kept it
 ```
 
 | Key | Default | Checked as the file is pushed |
@@ -59,8 +60,11 @@ jobs:
 | `size` | `jobs.artifacts.defaultSize` | A size such as `2Gi`; more than `jobs.artifacts.maxSize` fails the run as it starts, since the installation's settings aren't the file's |
 | `saveOnFailures` | `false` | `true` or `false` |
 | `required` | `true` | `true` or `false` |
+| `artifactName` | Required, to take | An artifact that another job of the file keeps: not one no job keeps, and not the job's own |
+| `target` | Required with `artifactName` | As `source`; not in another item's `source` or `target` of the job, nor around one |
+| `required` (taking) | `true` | `true` or `false` |
 
-Only a pod's or a script's job keeps artifacts. An item with `artifactName` is refused until pull request 3: "taking an artifact is not available yet".
+Only a pod's or a script's job has artifacts. A job keeps some and takes others. Two more checks cover the file's jobs together, each naming its line: a job that takes needs permission `repo.read`, which its run's token downloads with, and no job may wait for itself through what jobs take (`a` takes from `b`, `b` from `a`).
 
 ## Keeping: the pod
 
@@ -91,6 +95,51 @@ sequenceDiagram
 - **The grace period** is the run's timeout: Kubernetes kills a sidecar that outlives it, and nothing shorter is known to be enough for an upload. Cobranch deletes a pod with the usual 30 seconds, so a cancelled run's pod doesn't linger.
 - **A failed sidecar fails the run.** Kubernetes counts a sidecar's exit for nothing, so the controller reads it: a pod that succeeded whose sidecar exited non-zero is a failed run, "keeping its artifacts failed". A job's own failure is still the reason when both fail.
 - **`required: false`** makes nothing about that artifact fail the run: an empty directory or a failed upload is a line in the sidecar's log.
+
+## Taking: the run waits
+
+```mermaid
+sequenceDiagram
+  participant B as Run of build (keeps image)
+  participant C as Controller
+  participant E as Run of e2e (takes image)
+  participant R as Restore (init container)
+  participant A as REST server
+  Note over B,E: one push queues both runs, for the same commit
+  C->>E: claim
+  C->>C: latest run of build at this commit? running
+  C->>E: stays queued 5 seconds more: "waits for run #4 of job build, which keeps artifact image"
+  B->>A: upload image
+  Note over B: ends succeeded
+  C->>B: keep image, then succeeded
+  C->>E: claim
+  C->>C: build's run #4 succeeded and kept image, 180 MB
+  C->>E: start its pod, with a volume of 180 MB, a tenth more and 64 MiB at target
+  R->>A: GET …/runs/4/artifacts/image/content, the run's own token
+  A-->>R: the tar, or a 302 to the store's signed URL
+  R->>R: unpack into the volume
+  Note over E: the job's containers start, with the files at target
+```
+
+**No new state and no new table.** A taker is an ordinary queued run. Each time the controller claims it, it looks up, for each artifact it takes, **the latest run of the keeping job at the taker's own repository and commit**, and that run alone decides:
+
+| The keeper's latest run at the commit | `required: true` | `required: false` |
+| --- | --- | --- |
+| Waiting, queued or running | The taker stays queued and looks again in 5 seconds; its reason, and its annotation's summary, say "waits for run #4 of job build, which keeps artifact image" | The same: it waits |
+| Succeeded, and kept the artifact | The taker starts, and takes it from that run | The same |
+| Succeeded, and kept none of that name (its directory was empty, its upload failed, or it expired) | The taker fails without a pod: "it takes artifact image, and run #4 of job build kept none" | The taker starts, its directory empty |
+| Failed or cancelled, superseded included | Fails without a pod: "it takes artifact image, and run #4 of job build failed" | Starts, its directory empty |
+| None: the job didn't run for this commit (its trigger didn't match the event) | Fails without a pod: "it takes artifact image, and job build has no run of this commit" | Starts, its directory empty |
+
+- **The same commit's run** is found by repository, commit and job name, not by the event: a push and a manual run of the same commit share artifacts.
+- **A rerun** of the taker takes from the keeper's latest run at that moment. A rerun of the keeper is the latest run from the moment it is queued, so takers still queued wait for it, and a taker that already started keeps what it took.
+- **A failed keeper never feeds a taker,** even where `saveOnFailures` kept the artifact: that is for people to read, and a job that takes it would build on a failed job's output.
+- **The restore** is init container `cobranch-artifacts-restore` of Cobranch's own image, after the checkout and the keeping check, and so a step of the run with its own log. It gets the list of what to take (each with the keeper's run number) in a variable of its own, downloads each archive from the read route with the run's token, and unpacks the stream straight into the volume: no archive is held in memory or on disk. A run that takes none has no such container.
+- **A volume per taken artifact,** as for a kept one: ephemeral, of `jobs.artifacts.storageClass`, sized as the archive, a tenth more and 64 MiB for the file system's own, mounted at `target` in every container of the job. The job may write there; nothing uploads it again, since the uploading sidecar mounts only what the run keeps.
+- **Unpacking stays inside `target`.** Every entry is written through an `os.Root` of the directory, which refuses an absolute name, a name that climbs out with `..`, and a name that passes through a link that leaves the directory. A link is restored as a link, pointing wherever it pointed. An entry that is no file, directory or symlink (a hard link, a device) is refused. Modes are kept; files belong to the pod's user, which the job's containers run as.
+- **A failed restore fails the run before its containers start,** when the artifact is required, with the reason as the step's last log line. For `required: false` the step says so and goes on.
+- **A job's definition names what it takes:** `takes` in REST and GraphQL, each with the job that keeps it, and the Console's Definition card shows it as the file writes it.
+- **Reading needs no new rule.** The read route answers whoever holds `repo.read` on the repository, and a job's token holds it by default. The file check refuses a taker whose `permissions` leave it out, so the token reads the keeper's run with the permission the job declared and nothing wider.
 
 ## The Console
 
@@ -161,6 +210,12 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 | The sidecar uploads everything, the controller decides | A sidecar can't tell how the job ended; the controller can | Asking the API for the run's state mid-termination: a race |
 | The check registers a real artifact with one byte | It asks the API where an upload goes without a new route or a probe object; the row is replaced or deleted | A probe upload: it tests the store's permissions, not the path |
 | `saveOnFailures` is per artifact, false by default | A failed build's output is usually wrong; a test report is the exception | Always keeping |
+| Taking is the dependency: a taker waits for its keeper, with no `needs` key | The file already says what the job needs; a second key could disagree with it (the owner, 2026-12-21) | `needs: [build]`: an order without the reason for it |
+| A taker stays `queued`, deferred 5 seconds at a time, with its reason | The state, the reason and the claim loop exist; the keeper's row is the only truth to read | A new `blocked` state, or a table of dependencies: both must be kept in step with runs that are rerun, cancelled and superseded |
+| The keeper is the latest run of that job at the commit | One rule covers the same push, a manual run and a rerun | The run of the same event: a rerun of either side would find nothing |
+| A taker of a failed keeper fails at once, without a pod | Nothing to run on; the reason names the job and the artifact | Waiting for someone to rerun the keeper: a run queued for ever |
+| An artifact lives for one commit | A taker gets exactly what its commit's keeper built | A cache across commits (`node_modules` of the last build): another feature, with keys, staleness and eviction of its own |
+| A taker must hold `repo.read` | The route's existing rule; no token reads more than its job declared | A rule letting any run token read its commit's artifacts: a second way in, for one saved line of YAML |
 
 ## Security and failure modes
 
@@ -172,8 +227,14 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 - **A failed run's uploads.** The sidecar uploads a failed run's artifacts too, and the controller then deletes those without `saveOnFailures`: bytes sent for nothing, for the price of one rule in one place.
 - **Files the sidecar can't read.** It runs as the pod's user. A container that sets a user of its own and writes files only that user reads makes the upload fail, and so the run when the artifact is required.
 - **A volume the cluster can't make.** With no StorageClass that provisions on demand, or a quota or policy that refuses the claim, the pod never starts, and the run waits as any run whose pod can't be scheduled does.
-- **What the installation's policies must allow** in job namespaces: pods with `ephemeral` volumes and the PersistentVolumeClaims Kubernetes makes for them, an init container with `restartPolicy: Always`, and, under `jobs.quota`, room for the claims' storage and the two containers' 10m of CPU and 32Mi of memory each.
+- **What the installation's policies must allow** in job namespaces: pods with `ephemeral` volumes and the PersistentVolumeClaims Kubernetes makes for them, an init container with `restartPolicy: Always`, and, under `jobs.quota`, room for the claims' storage and the three containers' 10m of CPU and 32Mi of memory each.
 - **A run that ends otherwise** (cancelled, superseded, its pod gone): the controller's sweep finds the ended runs with artifacts neither kept nor deleted, and settles them the same way, with or without a pod.
+- **A keeper that never ends.** A taker waits as long as its keeper is waiting, queued or running: a keeper that waits for a member to start it (a push from outside the organization) holds its takers until someone starts or cancels it.
+- **A cancelled or superseded taker** is no longer queued, so nothing claims it again.
+- **An artifact that expired.** A taker rerun more than `jobs.artifacts.retention` after its keeper finds the keeper kept none: rerun the keeper first.
+- **An archive deleted between the lookup and the download** (expiry in that window): the restore's download fails, and so the run when the artifact is required.
+- **A hostile archive.** An archive is written by a job of the same repository, and still unpacked as untrusted: nothing lands outside `target`.
+- **A volume too small.** An archive of many tiny files can need more than its size, a tenth and 64 MiB: the restore fails with "no space left on device". Sizes aren't measured yet.
 - **Expiry.** Maintenance deletes only artifacts that were kept, by their rows, the archive first: what a running run registered stays until the controller settles it, however short the retention.
 - **Size.** Registration refuses more than `jobs.artifacts.maxSize`. The streaming route reads no more than the size registered and writes nothing unless the body is exactly that size.
 - **The PostgreSQL store.** An upload is one large object written a chunk at a time in one transaction, and a download reads it a chunk at a time: neither holds the archive in memory, but an upload holds a connection and a transaction for as long as it takes, and the bytes fill the database's volume until they expire.
@@ -182,10 +243,9 @@ GraphQL's `Run.artifacts` lists them, and the MCP server's `list_run_artifacts` 
 
 ## Rollout
 
-Migration `00142` adds `run_artifacts`. The chart's new values have defaults, so an upgrade needs nothing. A job keeps artifacts once its `/cobranch.yaml` names them, where the cluster has a StorageClass that provisions on demand.
+Migration `00142` adds `run_artifacts`. The chart's new values have defaults, so an upgrade needs nothing. A job keeps artifacts once its `/cobranch.yaml` names them, where the cluster has a StorageClass that provisions on demand. Taking adds no migration and no setting: a file that names `artifactName` was refused before, so no existing file changes its meaning.
 
 ## Open questions
 
-- Whether a taker reads with its run token alone when its job declares no `repo.read` (pull request 3).
 - Gzip, once sizes are measured.
 - [ENG-500](https://linear.app/arikkfir/issue/ENG-500): deliveries take artifacts for images.
