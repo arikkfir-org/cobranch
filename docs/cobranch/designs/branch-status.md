@@ -376,7 +376,7 @@ flowchart LR
   F -- yes --> FIX["fix"]
   F -- no --> R{"Waits for an approval they may give,<br/>of a head they neither wrote nor reviewed?"}
   R -- yes --> REV["review"]
-  R -- no --> M{"Ready, and they hold<br/>repo.merge?"}
+  R -- no --> M{"Ready, not in the merge queue,<br/>and they hold repo.merge?"}
   M -- yes --> MER["merge"]
   M -- no --> W{"Processing, and its head<br/>is the viewer's?"}
   W -- yes --> WAT["watch"]

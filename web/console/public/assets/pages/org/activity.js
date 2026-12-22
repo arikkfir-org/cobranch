@@ -5,7 +5,6 @@ import { ago, capitalized, plural, separated, shortSHA, since, whenExactly } fro
 import { icon, machineAvatar } from "../../lib/icons.js";
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
-import { shownStatus } from "../../lib/mergequeue.js";
 import { visibilities } from "../../lib/organization.js";
 import { author as principalAuthor, authorFace, principalParts } from "../../lib/principal.js";
 import { reviewerState, reviewingShort, reviewsWhat } from "../../lib/reviewerdata.js";
@@ -60,7 +59,7 @@ function attentionCard(org, list) {
     h("span", { class: "row-name" }, h("a", { class: "row-title", href: base + org.slug + "/" + repository + "/branches/" + b.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" }, b.name),
       copyBranchName(b.name)),
     h("span", { class: "row-meta" }, separated([repository, "into " + (b.base || "main"), ...why(b, need)]))),
-  b.status ? branchBadge(shownStatus(b)) : null, author(b));
+  b.status ? branchBadge(b.status) : null, author(b));
   return card("Needs your attention", list.length ? h("span", { class: "card-meta" }, branches(list.length)) : null,
     list.length ? h("ul", { class: "list" }, list.map(row)) : note("Nothing needs you right now."));
 }
