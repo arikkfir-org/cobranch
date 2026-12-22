@@ -508,6 +508,7 @@ type ComplexityRoot struct {
 		QueuedAt      func(childComplexity int) int
 		Reason        func(childComplexity int) int
 		Sha           func(childComplexity int) int
+		StartProblem  func(childComplexity int) int
 		StartedAt     func(childComplexity int) int
 		StartedBy     func(childComplexity int) int
 		State         func(childComplexity int) int
@@ -545,14 +546,15 @@ type ComplexityRoot struct {
 	}
 
 	DeliveryRoot struct {
-		DependsOn func(childComplexity int) int
-		EndedAt   func(childComplexity int) int
-		Kind      func(childComplexity int) int
-		Name      func(childComplexity int) int
-		Reason    func(childComplexity int) int
-		Release   func(childComplexity int) int
-		StartedAt func(childComplexity int) int
-		State     func(childComplexity int) int
+		DependsOn    func(childComplexity int) int
+		EndedAt      func(childComplexity int) int
+		Kind         func(childComplexity int) int
+		Name         func(childComplexity int) int
+		Reason       func(childComplexity int) int
+		Release      func(childComplexity int) int
+		StartProblem func(childComplexity int) int
+		StartedAt    func(childComplexity int) int
+		State        func(childComplexity int) int
 	}
 
 	DeliveryRootRelease struct {
@@ -1739,6 +1741,7 @@ type ComplexityRoot struct {
 		Ref              func(childComplexity int) int
 		RerunOf          func(childComplexity int) int
 		Sha              func(childComplexity int) int
+		StartProblem     func(childComplexity int) int
 		StartedAt        func(childComplexity int) int
 		StartedBy        func(childComplexity int) int
 		State            func(childComplexity int) int
@@ -1840,6 +1843,14 @@ type ComplexityRoot struct {
 	SignedWebhook struct {
 		SigningSecret func(childComplexity int) int
 		Webhook       func(childComplexity int) int
+	}
+
+	StartProblem struct {
+		AttemptCount func(childComplexity int) int
+		Reason       func(childComplexity int) int
+		RetryAt      func(childComplexity int) int
+		Since        func(childComplexity int) int
+		Stalled      func(childComplexity int) int
 	}
 
 	Subscription struct {
@@ -4313,6 +4324,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Delivery.Sha(childComplexity), true
+	case "Delivery.startProblem":
+		if e.ComplexityRoot.Delivery.StartProblem == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Delivery.StartProblem(childComplexity), true
 	case "Delivery.startedAt":
 		if e.ComplexityRoot.Delivery.StartedAt == nil {
 			break
@@ -4486,6 +4503,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryRoot.Release(childComplexity), true
+	case "DeliveryRoot.startProblem":
+		if e.ComplexityRoot.DeliveryRoot.StartProblem == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.StartProblem(childComplexity), true
 	case "DeliveryRoot.startedAt":
 		if e.ComplexityRoot.DeliveryRoot.StartedAt == nil {
 			break
@@ -10750,6 +10773,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.Sha(childComplexity), true
+	case "Run.startProblem":
+		if e.ComplexityRoot.Run.StartProblem == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.StartProblem(childComplexity), true
 	case "Run.startedAt":
 		if e.ComplexityRoot.Run.StartedAt == nil {
 			break
@@ -11169,6 +11198,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SignedWebhook.Webhook(childComplexity), true
+
+	case "StartProblem.attemptCount":
+		if e.ComplexityRoot.StartProblem.AttemptCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StartProblem.AttemptCount(childComplexity), true
+	case "StartProblem.reason":
+		if e.ComplexityRoot.StartProblem.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StartProblem.Reason(childComplexity), true
+	case "StartProblem.retryAt":
+		if e.ComplexityRoot.StartProblem.RetryAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StartProblem.RetryAt(childComplexity), true
+	case "StartProblem.since":
+		if e.ComplexityRoot.StartProblem.Since == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StartProblem.Since(childComplexity), true
+	case "StartProblem.stalled":
+		if e.ComplexityRoot.StartProblem.Stalled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.StartProblem.Stalled(childComplexity), true
 
 	case "Subscription.chatUpdates":
 		if e.ComplexityRoot.Subscription.ChatUpdates == nil {
@@ -14491,6 +14551,8 @@ type Delivery {
   state: DeliveryState!
   "Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor."
+  startProblem: StartProblem
   "Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started."
   dryRun: Boolean!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
@@ -14512,6 +14574,8 @@ type DeliveryRoot {
   state: DeliveryRootState!
   "Why it failed or was skipped, or what it waits for; empty otherwise."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the root waits; null without one, and once its pod starts."
+  startProblem: StartProblem
   startedAt: Time
   endedAt: Time
   "A Helm root's release; null for another root."
@@ -15056,6 +15120,8 @@ type Run {
   state: RunState!
   "Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the run is queued; null without one, and once it starts."
+  startProblem: StartProblem
   "Who started it from WAITING, or re-ran it; null for any other run."
   startedBy: PrincipalRef
   "Who caused it, with their kind: who started or re-ran it, or else who pushed, annotated, reviewed or posted the event that queued it, such as a person, an agent, a job or an API key; null for a schedule's run, or once they are gone."
@@ -15284,6 +15350,20 @@ type JobArtifact {
   retention: String
   "Whether the run fails when it can't be kept, its directory empty or its upload failed."
   required: Boolean!
+}
+
+"A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read."
+type StartProblem {
+  "The step that failed, in Cobranch's words; its subject's reason says the same."
+  reason: String!
+  "When the start first failed, of the failures in a row."
+  since: Time!
+  "How many times it failed in a row."
+  attemptCount: Int!
+  "When it is tried again."
+  retryAt: Time!
+  "Whether it has failed for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start."
+  stalled: Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/mirrors.graphqls", Input: `# A repository's remote mirrors: the exact, read-only copies it keeps of itself on other Git hosts, which Cobranch alone
@@ -16847,6 +16927,10 @@ enum WebhookEventKind {
   DELIVERY_ENDED
   "A branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why."
   AUTO_MERGE_CHANGED
+  "A queued run whose start the controller has failed for ten minutes, or that got on after that, by its action."
+  RUN_STALLED
+  "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or that got on after that, by its action; a resync is none."
+  DELIVERY_STALLED
 }
 
 "What a webhook's post holds."
@@ -17855,6 +17939,8 @@ func (ec *executionContext) childFields_Delivery(ctx context.Context, field grap
 		return ec.fieldContext_Delivery_state(ctx, field)
 	case "reason":
 		return ec.fieldContext_Delivery_reason(ctx, field)
+	case "startProblem":
+		return ec.fieldContext_Delivery_startProblem(ctx, field)
 	case "dryRun":
 		return ec.fieldContext_Delivery_dryRun(ctx, field)
 	case "startedBy":
@@ -17937,6 +18023,8 @@ func (ec *executionContext) childFields_DeliveryRoot(ctx context.Context, field 
 		return ec.fieldContext_DeliveryRoot_state(ctx, field)
 	case "reason":
 		return ec.fieldContext_DeliveryRoot_reason(ctx, field)
+	case "startProblem":
+		return ec.fieldContext_DeliveryRoot_startProblem(ctx, field)
 	case "startedAt":
 		return ec.fieldContext_DeliveryRoot_startedAt(ctx, field)
 	case "endedAt":
@@ -20027,6 +20115,8 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_state(ctx, field)
 	case "reason":
 		return ec.fieldContext_Run_reason(ctx, field)
+	case "startProblem":
+		return ec.fieldContext_Run_startProblem(ctx, field)
 	case "startedBy":
 		return ec.fieldContext_Run_startedBy(ctx, field)
 	case "causedBy":
@@ -20235,6 +20325,22 @@ func (ec *executionContext) childFields_SignedWebhook(ctx context.Context, field
 		return ec.fieldContext_SignedWebhook_signingSecret(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type SignedWebhook", field.Name)
+}
+
+func (ec *executionContext) childFields_StartProblem(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "reason":
+		return ec.fieldContext_StartProblem_reason(ctx, field)
+	case "since":
+		return ec.fieldContext_StartProblem_since(ctx, field)
+	case "attemptCount":
+		return ec.fieldContext_StartProblem_attemptCount(ctx, field)
+	case "retryAt":
+		return ec.fieldContext_StartProblem_retryAt(ctx, field)
+	case "stalled":
+		return ec.fieldContext_StartProblem_stalled(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type StartProblem", field.Name)
 }
 
 func (ec *executionContext) childFields_Tag(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -34259,6 +34365,38 @@ func (ec *executionContext) fieldContext_Delivery_reason(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("Delivery", field, false, false, "String")
 }
 
+func (ec *executionContext) _Delivery_startProblem(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Delivery_startProblem(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartProblem, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *StartProblem) graphql.Marshaler {
+			return ec.marshalOStartProblem2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐStartProblem(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Delivery_startProblem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Delivery",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_StartProblem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Delivery_dryRun(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -34900,6 +35038,38 @@ func (ec *executionContext) _DeliveryRoot_reason(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_DeliveryRoot_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("DeliveryRoot", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRoot_startProblem(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_startProblem(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartProblem, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *StartProblem) graphql.Marshaler {
+			return ec.marshalOStartProblem2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐStartProblem(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_startProblem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryRoot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_StartProblem(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _DeliveryRoot_startedAt(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
@@ -59927,6 +60097,38 @@ func (ec *executionContext) fieldContext_Run_reason(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Run", field, false, false, "String")
 }
 
+func (ec *executionContext) _Run_startProblem(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_startProblem(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartProblem, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *StartProblem) graphql.Marshaler {
+			return ec.marshalOStartProblem2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐStartProblem(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_startProblem(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Run",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_StartProblem(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Run_startedBy(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -61646,6 +61848,121 @@ func (ec *executionContext) _SignedWebhook_signingSecret(ctx context.Context, fi
 }
 func (ec *executionContext) fieldContext_SignedWebhook_signingSecret(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SignedWebhook", field, false, false, "String")
+}
+
+func (ec *executionContext) _StartProblem_reason(ctx context.Context, field graphql.CollectedField, obj *StartProblem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StartProblem_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_StartProblem_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StartProblem", field, false, false, "String")
+}
+
+func (ec *executionContext) _StartProblem_since(ctx context.Context, field graphql.CollectedField, obj *StartProblem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StartProblem_since(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Since, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_StartProblem_since(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StartProblem", field, false, false, "Time")
+}
+
+func (ec *executionContext) _StartProblem_attemptCount(ctx context.Context, field graphql.CollectedField, obj *StartProblem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StartProblem_attemptCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AttemptCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_StartProblem_attemptCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StartProblem", field, false, false, "Int")
+}
+
+func (ec *executionContext) _StartProblem_retryAt(ctx context.Context, field graphql.CollectedField, obj *StartProblem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StartProblem_retryAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RetryAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_StartProblem_retryAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StartProblem", field, false, false, "Time")
+}
+
+func (ec *executionContext) _StartProblem_stalled(ctx context.Context, field graphql.CollectedField, obj *StartProblem) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_StartProblem_stalled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Stalled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_StartProblem_stalled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("StartProblem", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _Subscription_chatUpdates(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
@@ -71967,6 +72284,11 @@ func (ec *executionContext) _Delivery(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "startProblem":
+			out.Values[i] = ec._Delivery_startProblem(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "dryRun":
 			out.Values[i] = ec._Delivery_dryRun(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -72235,6 +72557,11 @@ func (ec *executionContext) _DeliveryRoot(ctx context.Context, sel ast.Selection
 		case "reason":
 			out.Values[i] = ec._DeliveryRoot_reason(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startProblem":
+			out.Values[i] = ec._DeliveryRoot_startProblem(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "startedAt":
@@ -79917,6 +80244,11 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "startProblem":
+			out.Values[i] = ec._Run_startProblem(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "startedBy":
 			out.Values[i] = ec._Run_startedBy(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -80576,6 +80908,59 @@ func (ec *executionContext) _SignedWebhook(ctx context.Context, sel ast.Selectio
 			}
 		case "signingSecret":
 			out.Values[i] = ec._SignedWebhook_signingSecret(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var startProblemImplementors = []string{"StartProblem"}
+
+func (ec *executionContext) _StartProblem(ctx context.Context, sel ast.SelectionSet, obj *StartProblem) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, startProblemImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("StartProblem")
+		case "reason":
+			out.Values[i] = ec._StartProblem_reason(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "since":
+			out.Values[i] = ec._StartProblem_since(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attemptCount":
+			out.Values[i] = ec._StartProblem_attemptCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "retryAt":
+			out.Values[i] = ec._StartProblem_retryAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "stalled":
+			out.Values[i] = ec._StartProblem_stalled(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -87206,6 +87591,13 @@ func (ec *executionContext) unmarshalOSecretInput2ᚖcobranchᚗdevᚋinternal�
 	}
 	res, err := ec.unmarshalInputSecretInput(ctx, v)
 	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOStartProblem2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐStartProblem(ctx context.Context, sel ast.SelectionSet, v *StartProblem) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._StartProblem(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOString2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {

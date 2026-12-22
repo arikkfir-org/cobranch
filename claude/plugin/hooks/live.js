@@ -3,7 +3,7 @@
 // tests check.
 
 // KINDS are the kinds of event the mod follows: all of a branch's. An issue's events name no branch.
-export const KINDS = ['push', 'branch.merged', 'branch.status_changed', 'review.submitted', 'message.posted', 'run.ended', 'delivery.ended', 'auto_merge.changed']
+export const KINDS = ['push', 'branch.merged', 'branch.status_changed', 'review.submitted', 'message.posted', 'run.ended', 'delivery.ended', 'auto_merge.changed', 'run.stalled', 'delivery.stalled']
 
 // WAIT_SECONDS is how long one read waits for an event: the longest the server allows.
 export const WAIT_SECONDS = 15
@@ -37,9 +37,11 @@ export function eventBranches(event) {
       for (const branch of event.review?.branches || []) names.push(branch.name)
       break
     case 'run.ended':
+    case 'run.stalled':
       names.push(branchName(event.run?.ref))
       break
     case 'delivery.ended':
+    case 'delivery.stalled':
       // A delivery of main names the branches whose merges it carries, before its environment's own.
       for (const branch of event.delivery?.branches || []) names.push(branch.name)
       names.push(event.delivery?.environment?.branch)
@@ -72,6 +74,11 @@ function who(event) {
   return event.actor?.name || 'Someone'
 }
 
+// lowerFirst is text with its first letter in lower case, for the middle of a sentence.
+function lowerFirst(text) {
+  return text.charAt(0).toLowerCase() + text.slice(1)
+}
+
 // carriesMerge reports whether a delivery's event names branch among the branches whose merges it carries.
 export function carriesMerge(event, branch) {
   return (event.delivery?.branches || []).some((b) => b.name === branch)
@@ -100,6 +107,14 @@ function deliveryTurn(event, branch) {
   if (delivery.state !== 'succeeded' || delivery.kind !== 'deliver' || delivery.dryRun) return ''
   const live = merged ? 'this branch’s change is live there' : `${short(delivery.sha)} is live there`
   return `${what} succeeded: ${live}. Say so, and check it works if you can.`
+}
+
+// stalledTurn is what Claude is told of a run, a delivery or a delivery's root that Cobranch has failed to start for
+// ten minutes and keeps trying: what waits and why, in Cobranch's words, and that nothing in the branch is at fault.
+// One that then starts (resumed) gives no turn: its end has one.
+function stalledTurn(event, what, reason) {
+  if (event.action !== 'stalled') return ''
+  return `${what} can’t start yet: ${reason || 'Cobranch couldn’t start it'}. Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: you get a turn when it ends.`
 }
 
 // queueTurn is what Claude is told of a change to the branch's auto-merge that moved it into the merge queue or out of
@@ -158,6 +173,12 @@ export function turnFor(event, branch, own, place = 0) {
       return `${who(event)} merged it at ${short(event.branch?.head)}. Say so. Don’t poll for its delivery: where the repository delivers main, you get a turn when the delivery that carries the merge ends.`
     case 'delivery.ended':
       return deliveryTurn(event, branch)
+    case 'run.stalled':
+      return stalledTurn(event, `Run #${event.run?.number} (${event.run?.job?.name || 'a job'})`, event.run?.reason)
+    case 'delivery.stalled': {
+      const root = event.delivery?.root ? `Root ${event.delivery.root} of ${lowerFirst(deliveryName(event))}` : deliveryName(event)
+      return stalledTurn(event, root + (carriesMerge(event, branch) ? ', which carries this branch’s merge,' : ''), event.delivery?.reason)
+    }
     case 'auto_merge.changed':
       return queueTurn(event, place)
     default:
@@ -277,6 +298,10 @@ export function eventText(event, branch) {
       return 'message from ' + who(event)
     case 'delivery.ended':
       return `delivery #${event.delivery?.number} ${event.delivery?.state}`
+    case 'run.stalled':
+      return `run #${event.run?.number} ${event.action === 'stalled' ? 'can’t start' : 'starts'}`
+    case 'delivery.stalled':
+      return `delivery #${event.delivery?.number} ${event.action === 'stalled' ? 'can’t start' : 'starts'}`
     case 'branch.status_changed':
       return 'status ' + event.branch?.status
     case 'auto_merge.changed':

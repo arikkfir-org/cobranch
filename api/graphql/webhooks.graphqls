@@ -80,6 +80,10 @@ enum WebhookEventKind {
   DELIVERY_ENDED
   "A branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why."
   AUTO_MERGE_CHANGED
+  "A queued run whose start the controller has failed for ten minutes, or that got on after that, by its action."
+  RUN_STALLED
+  "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or that got on after that, by its action; a resync is none."
+  DELIVERY_STALLED
 }
 
 "What a webhook's post holds."

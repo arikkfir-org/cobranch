@@ -556,6 +556,11 @@ async function hold($, key) {
       f.kinds = f.kinds.filter((kind) => kind !== 'message.posted')
       return
     }
+    if (answer.error?.status === 400 && f.kinds.some((kind) => kind.endsWith('.stalled'))) {
+      // An installation older than these kinds refuses them: follow the rest.
+      f.kinds = f.kinds.filter((kind) => !kind.endsWith('.stalled'))
+      return
+    }
     if (answer.error) throw new Error(answer.error.detail)
     const page = answer.value
     const recovering = f.failures > 0

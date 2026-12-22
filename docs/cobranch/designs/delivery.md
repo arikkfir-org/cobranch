@@ -511,7 +511,7 @@ annotation, since neither delivers a commit.
 | Delivery | `delivery/<target>` | When |
 | --- | --- | --- |
 | Waiting | Pending: `waits for a member to start it` | The branch's tip was pushed from outside the organization and `main`'s `repository.outsidePushes` is `wait`, the default ([the gate](jobs.md#the-outside-push-gate)): a member with `delivery.run` starts it |
-| Queued | Pending | Waiting for the controller, for the environment's running delivery to end, or for its commit's push or jobs: `waits for its commit's push to be processed`, `waits for job <names>` |
+| Queued | Pending | Waiting for the controller, for the environment's running delivery to end, for its commit's push or jobs: `waits for its commit's push to be processed`, `waits for job <names>`, or for a start that failed to be tried again |
 | Rendering | In progress | Its roots' pods run |
 | Applying | In progress | The controller applies, prunes and records |
 | Deleting | None | A teardown deletes what its environment holds, looking again until it is gone |
@@ -537,6 +537,7 @@ annotation, since neither delivers a commit.
   reconciliation](delivery-reconciliation.md#dry-mode)).
 - **What a tip holds decides what it delivers.** A tip whose `/cobranch.yaml` doesn't parse fails its deliveries with
   the file's error; a tip without the file, or without `roots`, renders nothing, so its environments hold nothing.
+- **A start that fails is kept and tried again.** When the controller can't start a queued delivery, or the pod of one of its waiting roots, for the installation's reasons (the job namespace, the cluster, a secret it can't read), the delivery stays Queued and the root Waiting. It is tried again after 15 seconds, then twice as long each time, up to an hour, and after ten minutes of failures it shows as Can't start and says so in event `delivery.stalled` ([a start that fails](jobs.md#a-start-that-fails)). Nothing gives up: a delivery behind it in its environment waits, and a member with `delivery.run` can cancel it.
 - **Each delivery has a number** in its repository, `#17`, for the Console and the reasons.
 - **Three kinds.** A delivery of a commit renders and applies it, and reports on it; a resync applies the last render
   again, and a teardown deletes; neither of those reports an annotation, since neither delivers a commit. What queued

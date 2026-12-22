@@ -4,7 +4,7 @@ import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
-import { capitalized, fromNow, shortSHA, size, subject, whenExactly } from "./format.js";
+import { cantStart, cantStartText, capitalized, fromNow, shortSHA, size, subject, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
@@ -134,7 +134,7 @@ function metaLine(at, r, commit, first) {
   const candidate = candidateFor(r.candidate, tag ? null : ref);
   const parts = [commit ? subject(commit.message) : null, cause(r, first)];
   if (r.state === "waiting") parts.push("waiting for a member to start it");
-  else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason ? "; " + r.reason : "")));
+  else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason && !cantStart(r) ? "; " + r.reason : "")));
   else {
     // A member who started a run that waited is named, unless they are who pushed it.
     const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorID ? [" by ", principal(r.startedBy)] : "";
@@ -175,8 +175,10 @@ function cause(r, first) {
 }
 
 // failure is the banner of a run that failed or was cancelled, saying why, and, for a viewer who may re-run it, what
-// Re-run does; an agent's run that succeeded says what its task found.
+// Re-run does; an agent's run that succeeded says what its task found; and a queued run that can't start says so, as
+// a warning.
 function failure(r, can) {
+  if (cantStart(r)) return banner("warning", null, cantStartText(r.startProblem));
   if (r.state === "succeeded" && r.definition.kind === "agent" && r.reason && r.reason !== "Succeeded") return banner("success", null, r.reason);
   if (r.state === "cancelled") return banner("danger", null, capitalized(r.reason || "cancelled") + ".");
   if (r.state !== "failed") return null;

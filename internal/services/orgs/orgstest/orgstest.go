@@ -66,6 +66,8 @@ type Store struct {
 	Grants      []Grant
 	Invites     map[uuid.UUID]orgs.Invitation
 	Reqs        map[uuid.UUID]orgs.JoinRequest
+	// StartProblems are what the controller can't start, oldest first: AllStartProblems' answer.
+	StartProblems []admin.StartProblem
 	// RoleList holds the organization roles, Roles' answer; installation holds the installation's, and anonymous the
 	// roles Anonymous holds, which no list names.
 	RoleList     []orgs.Role

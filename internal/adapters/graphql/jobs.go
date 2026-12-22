@@ -37,6 +37,7 @@ type Run struct {
 	IDTokenAudiences []string      `json:"idTokenAudiences,omitempty"`
 	State            RunState      `json:"state"`
 	Reason           string        `json:"reason"`
+	StartProblem     *StartProblem `json:"startProblem,omitempty"`
 	StartedBy        *PrincipalRef `json:"startedBy,omitempty"`
 	CausedBy         *Actor        `json:"causedBy,omitempty"`
 	QueuedAt         time.Time     `json:"queuedAt"`
@@ -54,7 +55,8 @@ func run(r code.Run) (*Run, error) {
 	}
 	out := &Run{ID: r.ID.String(), Number: int(r.Number), Job: commitPrincipal(&r.Job), Sha: r.SHA, Ref: r.Ref,
 		Trigger: trigger(r.Trigger), Definition: def, State: RunState(strings.ToUpper(string(r.State))), Reason: r.Reason,
-		StartedBy: commitPrincipal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(), StartedAt: utc(r.StartedAt),
+		StartProblem: startProblem(r.StartProblem),
+		StartedBy:    commitPrincipal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(), StartedAt: utc(r.StartedAt),
 		EndedAt: utc(r.EndedAt), IDTokensIssued: int(r.IDTokensIssued), IDTokenAudiences: r.IDTokenAudiences, Version: int(r.Version), repoID: r.RepoID}
 	if r.CauseRun != 0 {
 		cause := int(r.CauseRun)
@@ -321,4 +323,12 @@ func runLogLines(l code.LogLines) *RunLogLines {
 		out.Times = append(out.Times, utc(&line.At))
 	}
 	return out
+}
+
+// startProblem is a failed start as the API answers it: nil for none.
+func startProblem(p *jobs.StartProblem) *StartProblem {
+	if p == nil {
+		return nil
+	}
+	return &StartProblem{Reason: p.Reason, Since: p.Since.UTC(), AttemptCount: p.AttemptCount, RetryAt: p.RetryAt.UTC(), Stalled: p.Stalled}
 }

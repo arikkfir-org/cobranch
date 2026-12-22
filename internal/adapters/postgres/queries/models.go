@@ -176,28 +176,32 @@ type Credential struct {
 }
 
 type Delivery struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	RepoID        uuid.UUID
-	Number        int64
-	EnvironmentID uuid.UUID
-	Kind          string
-	Sha           *string
-	Trigger       string
-	PushID        *uuid.UUID
-	State         string
-	Reason        string
-	StartedBy     *uuid.UUID
-	LeaseUntil    *time.Time
-	QueuedAt      time.Time
-	StartedAt     *time.Time
-	EndedAt       *time.Time
-	Version       int64
-	Terraform     []byte
-	RootsPlanned  bool
-	DryRun        bool
-	Images        []byte
-	Buckets       []byte
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	EnvironmentID     uuid.UUID
+	Kind              string
+	Sha               *string
+	Trigger           string
+	PushID            *uuid.UUID
+	State             string
+	Reason            string
+	StartedBy         *uuid.UUID
+	LeaseUntil        *time.Time
+	QueuedAt          time.Time
+	StartedAt         *time.Time
+	EndedAt           *time.Time
+	Version           int64
+	Terraform         []byte
+	RootsPlanned      bool
+	DryRun            bool
+	Images            []byte
+	Buckets           []byte
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
+	StartError        string
+	StartStalledAt    *time.Time
 }
 
 type DeliveryBucketRoot struct {
@@ -417,27 +421,31 @@ type Issue struct {
 }
 
 type JobRun struct {
-	ID             uuid.UUID
-	OrgID          uuid.UUID
-	RepoID         uuid.UUID
-	Number         int64
-	JobID          uuid.UUID
-	Sha            string
-	Ref            string
-	Trigger        []byte
-	CauseRunID     *uuid.UUID
-	Definition     []byte
-	State          string
-	Reason         string
-	StartedBy      *uuid.UUID
-	LeaseUntil     *time.Time
-	QueuedAt       time.Time
-	StartedAt      *time.Time
-	EndedAt        *time.Time
-	Version        int64
-	Attempt        int32
-	RerunOf        *uuid.UUID
-	IDTokensIssued int32
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	JobID             uuid.UUID
+	Sha               string
+	Ref               string
+	Trigger           []byte
+	CauseRunID        *uuid.UUID
+	Definition        []byte
+	State             string
+	Reason            string
+	StartedBy         *uuid.UUID
+	LeaseUntil        *time.Time
+	QueuedAt          time.Time
+	StartedAt         *time.Time
+	EndedAt           *time.Time
+	Version           int64
+	Attempt           int32
+	RerunOf           *uuid.UUID
+	IDTokensIssued    int32
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
+	StartError        string
+	StartStalledAt    *time.Time
 }
 
 type JobRunStep struct {

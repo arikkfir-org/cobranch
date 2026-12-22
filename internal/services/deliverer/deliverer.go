@@ -54,6 +54,9 @@ type Delivery struct {
 	Images *Images
 	// Buckets are the bucket roots its pods publish, each in a pod of its own. Nil without any.
 	Buckets *Buckets
+	// StartFailedAt is when its start first failed, of StartAttemptCount failures in a row; nil for none.
+	StartFailedAt     *time.Time
+	StartAttemptCount int
 	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
 	// a commit that a push would have failed as it queued it. Empty otherwise.
 	Problem string
@@ -272,6 +275,11 @@ type Root struct {
 	Dropped bool
 	// Report is what its pod reported of its release; nil until it reports.
 	Report *ReleaseReport
+	// StartFailedAt is when its start first failed, of StartAttemptCount failures in a row, and StartRetryAt when it
+	// is tried again; nil for none.
+	StartFailedAt     *time.Time
+	StartAttemptCount int
+	StartRetryAt      *time.Time
 }
 
 // Held is a rendering delivery a controller holds while it runs its roots: the delivery, and its roots in the order
@@ -319,6 +327,12 @@ type Store interface {
 	StartRoot(ctx context.Context, rootID uuid.UUID) (bool, error)
 	// UnstartRoot puts a root StartRoot marked running back to waiting, when its pod didn't start.
 	UnstartRoot(ctx context.Context, rootID uuid.UUID) error
+	// FailStart keeps a queued delivery's failed start and puts the delivery off until it is tried again.
+	FailStart(ctx context.Context, deliveryID uuid.UUID, failed jobs.FailedStart) error
+	// FailRootStart keeps a waiting root's failed start, with when it is tried again.
+	FailRootStart(ctx context.Context, rootID uuid.UUID, failed jobs.FailedStart) error
+	// ForgetRootStart forgets a root's failed start.
+	ForgetRootStart(ctx context.Context, rootID uuid.UUID) error
 	// WaitRoot says why a waiting root waits, until it starts.
 	WaitRoot(ctx context.Context, rootID uuid.UUID, reason string) error
 	// KeepImages keeps a delivery's image roots over those its claim planned: with the run a root takes its

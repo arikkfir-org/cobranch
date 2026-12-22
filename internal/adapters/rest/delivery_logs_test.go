@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -30,8 +31,9 @@ func withRoots(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 			{ID: uuid.New(), OrgID: f.acme.ID, Name: "web", Kind: code.RootHelm, State: code.RootSucceeded, StartedAt: &started, EndedAt: &started,
 				Release: &code.DeliveryRelease{Name: "web", Namespace: "shop", Revision: 2, Status: "deployed", Chart: "web", ChartVersion: "0.1.0",
 					Changes: []string{"Deployment shop/web"}}},
-			{ID: uuid.New(), OrgID: f.acme.ID, Name: "old", Kind: code.RootHelm, State: code.RootWaiting,
-				Release: &code.DeliveryRelease{Name: "old", Namespace: "shop", Uninstalled: true}}}
+			{ID: uuid.New(), OrgID: f.acme.ID, Name: "old", Kind: code.RootHelm, State: code.RootWaiting, Reason: jobs.CouldNotCreatePod,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotCreatePod, Since: started, AttemptCount: 2, RetryAt: started.Add(45 * time.Second)},
+				Release:      &code.DeliveryRelease{Name: "old", Namespace: "shop", Uninstalled: true}}}
 		f.code.WithRunLogs(logArchive{network.ID: {"terraform": []byte("Planning\n\x1b[31mError: \x1b[0mdenied \xff\n"), "cobranch-checkout": []byte("checked out\n")}}, nil, 0)
 		if viewer == nil {
 			return nil
@@ -58,6 +60,10 @@ func TestDeliveryRootsAPI(t *testing.T) {
 				}
 				if o := got[3].Release; o == nil || !o.Uninstalled || o.Revision != nil || o.Status != nil || o.Chart != nil || o.Changes != nil {
 					t.Errorf("old's release = %+v, want uninstalled and nothing reported", o)
+				}
+				if p := got[3].StartProblem; p == nil || p.Reason != jobs.CouldNotCreatePod || p.AttemptCount != 2 || p.Stalled || p.RetryAt.Sub(p.Since) != 45*time.Second ||
+					got[2].StartProblem != nil {
+					t.Errorf("old's failed start = %+v and web's %+v, want only old's, not yet stalled", p, got[2].StartProblem)
 				}
 			}},
 		{name: "none of a delivery that planned none", viewer: withRoots(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/2/roots"),

@@ -241,7 +241,7 @@ next attempt.
 | Run | Its annotation | When |
 | --- | --- | --- |
 | Waiting | Pending: `waits for a member to start it` | The tip was pushed from outside the organization, and `main` doesn't let such runs start ([below](#the-outside-push-gate)) |
-| Queued | Pending | Waiting for the controller, or for room in the organization's quota |
+| Queued | Pending; once it [can't start](#a-start-that-fails), `Can't start yet: …` | Waiting for the controller, for room in the organization's quota, or for a start that failed to be tried again |
 | Running | In progress | Its pod started, its webhook was delivered, or its agent's task was assigned |
 | Succeeded | Successful | Exit code 0, the webhook's receiver reported Successful, or the agent's task finished |
 | Failed | Failed, with the reason | Any other exit, a timeout, a pod that vanished, a refusal: a secret the job may not read, a pod spec jobs may not use, an installation that runs no pods, an agent's task that failed or was cancelled, no agent of the job's name |
@@ -260,6 +260,72 @@ next attempt.
 
 A commit's runs also gate its deliveries: a [delivery](delivery.md#a-deliverys-life) of the commit starts once the
 newest run of every job it ran succeeded, and fails once one failed or was cancelled.
+
+## A start that fails
+
+A start the controller tries can fail on the way for reasons that are the installation's, not the run's: the cluster refuses the organization's job namespace, the API server doesn't answer, a secret can't be read. Such a failure used to be a line in the controller's log and nothing else: the run stayed Queued and said nothing, and so did a delivery and a delivery's root ([ENG-493](https://linear.app/arikkfir/issue/ENG-493)). Now it is kept on what was starting, shown to its members in Cobranch's words and to operators as it happened, and tried again on a schedule.
+
+```mermaid
+flowchart TD
+  Q["Queued run or delivery,<br/>or a delivery's waiting root"] --> T{The controller starts it}
+  T -- "it starts" --> R["Running: nothing of the failure is kept"]
+  T -- "its own fault:<br/>a pod jobs may not use,<br/>a secret it may not read" --> F[Failed, with the reason]
+  T -- "no room in the quota" --> Q
+  T -- "the start itself fails" --> K["Kept on it: since when, how often,<br/>the step for members, the error for operators"]
+  K --> W["Tried again after 15 s, then twice as long<br/>each time, up to 1 h"]
+  W --> T
+  K -- "failing for 10 min" --> S["Can't start: a warning in the lists,<br/>the annotation and event stalled, once"]
+  S -- "it starts after all" --> E["Event resumed"]
+```
+
+- **It stays as it is.** A run or a delivery stays Queued, and a root Waiting. No state is added, and nothing gives up: it is tried for as long as it is queued, and a member with `jobs.run` or `delivery.run` can still cancel it. There is no start timeout and no setting for one.
+- **The schedule.** The first retry comes 15 seconds after the first failure, and each later one after twice as long as the one before: 15 s, 30 s, 1 min, 2 min, 4 min, then 16 min, 32 min, and every hour from there. One try lands at ten minutes exactly, so the threshold below is decided by a try, not by the clock alone. A start that succeeds forgets the count, so the next failure starts at 15 seconds again.
+- **It "can't start" after ten minutes.** Something that has failed every try for 10 minutes since its first failure is stalled. Ten minutes is a constant (`jobs.StalledAfter`), not a setting. Before that the failure is quiet: the run's or the delivery's own page says why it is queued, as it says any other reason, and nothing else changes.
+- **Members read the step, operators the error.** What members read is one of Cobranch's own sentences, naming the step that failed: `Cobranch couldn't prepare this organization's job namespace`, `Cobranch couldn't create its pod`, `Cobranch couldn't reach the cluster`, or `Cobranch couldn't start it`. The cluster's own message never reaches them: it can name the cluster, its admission policies and where it runs. Operators read it whole, in the controller's log as before and in the list below. A visitor reads none of a delivery's, as they read no delivery's reason.
+
+  | Who | Reads | Where |
+  | --- | --- | --- |
+  | A member | The step, since when, how many tries, the next try, whether it is stalled | `startProblem` on a run, a delivery and a delivery's root, REST and GraphQL; the Console |
+  | An operator | The same, and the error itself | `GET /v1/start-problems` of the Admin API (`installation.manage`), the Back-office's Can't start page, `admin_list_start_problems`, the controller's log |
+
+- **Once stalled, it says so where people look.** A run's job's annotation turns Pending with `Can't start yet: <the step>`, so the branch's Jobs tab says it. The Console's Jobs table and an environment's card show a Can't start badge, and the run's or the delivery's page a warning with the tries and the next one. Events `run.stalled` and `delivery.stalled` fire once with `action: stalled`, and once more with `action: resumed` if it then starts; a delivery's names its root when one of its roots is what can't start, and, on `main`, the branches whose merges it carries. One that ends instead says only its end, and a resync says neither, as it says no end.
+- **What still waits behind it.** Cobranch doesn't fail the run, so what waits for it keeps waiting. A branch whose required job can't start stays Processing. A merge queue candidate whose run or delivery can't start stays queued until the [merge queue](merge-queue.md)'s own timeout takes it out, as before. A delivery behind a queued one of the same environment waits for it.
+- **What it doesn't cover.** A pod the cluster accepted and then can't schedule is not a failed start: the run is Running, and its timeout ends it ([ENG-540](https://linear.app/arikkfir/issue/ENG-540)). A teardown's roots that can't start are logged as before.
+
+| Kept, on `job_runs`, `deliveries` and `delivery_roots` (migration `00150`) | What it holds |
+| --- | --- |
+| `start_failed_at` | When the start first failed, of the failures in a row; `NULL` while none |
+| `start_attempt_count` | How many times it failed in a row |
+| `start_error` | The error itself, for operators |
+| `start_stalled_at` | When it had failed for ten minutes; its change records the event |
+| `reason` | The step, in Cobranch's words, as members read it |
+| `lease_until`, and `start_retry_at` on a root | When it is tried again |
+
+A trigger forgets them all when a run or a delivery leaves Queued, whatever moved it on; a root's are forgotten once its pod starts.
+
+### In the Console
+
+Figma's screens are `Run · Queued · Can't start`, `Delivery · Queued · Can't start`, `Repository · Jobs · Can't start`, `Repository · Delivery · Can't start` and `Branch · Jobs · Can't start`, each with its `· Dark`. They use existing components only: Banner Warning and Badge/Quiet Warning. Each pair below is Figma, then the Console at 1440 wide, on a demo repository whose run and delivery have failed to start for 12 minutes; the data differs, the components are the same. The times read in the viewer's locale.
+
+[![A run's page, light: Figma, then the Console](jobs/cant-start/run-light.png)](jobs/cant-start/run-light.png)
+
+[![A run's page, dark: Figma, then the Console](jobs/cant-start/run-dark.png)](jobs/cant-start/run-dark.png)
+
+[![A delivery's page, light: Figma, then the Console](jobs/cant-start/delivery-light.png)](jobs/cant-start/delivery-light.png)
+
+[![A delivery's page, dark: Figma, then the Console](jobs/cant-start/delivery-dark.png)](jobs/cant-start/delivery-dark.png)
+
+[![The Jobs table, light: Figma, then the Console](jobs/cant-start/jobs-light.png)](jobs/cant-start/jobs-light.png)
+
+[![The Jobs table, dark: Figma, then the Console](jobs/cant-start/jobs-dark.png)](jobs/cant-start/jobs-dark.png)
+
+[![The Delivery tab, light: Figma, then the Console](jobs/cant-start/environments-light.png)](jobs/cant-start/environments-light.png)
+
+[![The Delivery tab, dark: Figma, then the Console](jobs/cant-start/environments-dark.png)](jobs/cant-start/environments-dark.png)
+
+[![A branch's Jobs tab, light: Figma, then the Console](jobs/cant-start/branch-light.png)](jobs/cant-start/branch-light.png)
+
+[![A branch's Jobs tab, dark: Figma, then the Console](jobs/cant-start/branch-dark.png)](jobs/cant-start/branch-dark.png)
 
 ## The outside-push gate
 
@@ -358,6 +424,7 @@ While it runs, the REST and GraphQL servers read its pod’s logs from Kubernete
   of deleted organizations, and expired run tokens. A pod left by an earlier attempt at a run is deleted, and the run
   tried again once its lease ends.
 - **Room.** A pod the quota refuses keeps its run Queued, retried as runs end, with the reason on the run.
+- **A start that fails** for the installation's reasons keeps its run Queued too, tried again later each time, and says so ([above](#a-start-that-fails)).
 
 ### Webhooks
 

@@ -277,9 +277,14 @@ func (s *CodeStore) DeliveryRoots(ctx context.Context, repoID uuid.UUID, number 
 		if err != nil {
 			return nil, fmt.Errorf("reading delivery #%d's root %s: %w", number, r.Name, err)
 		}
-		roots = append(roots, code.DeliveryRoot{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: code.DeliveryRootKind(r.Kind),
+		root := code.DeliveryRoot{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: code.DeliveryRootKind(r.Kind),
 			DependsOn: r.DependsOn, State: code.DeliveryRootState(r.State), Reason: r.Reason, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
-			Release: release})
+			Release: release}
+		if root.State == code.RootWaiting {
+			// One that ended keeps what its last start failed with, and it is no problem of its any more.
+			root.StartProblem = startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt, r.StartStalledAt)
+		}
+		roots = append(roots, root)
 	}
 	return roots, nil
 }
@@ -481,7 +486,8 @@ func deliveryView(d queries.Delivery, target, branch string, startedBy, startedB
 	out := code.Delivery{ID: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: target, Branch: branch,
 		Subject: subject, Kind: code.DeliveryKind(d.Kind), Trigger: code.DeliveryTrigger(d.Trigger), PushID: d.PushID,
 		State: code.DeliveryState(d.State), Reason: d.Reason, StartedBy: principalOf(d.StartedBy, startedBy, startedByUsername),
-		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version, DryRun: d.DryRun}
+		QueuedAt: d.QueuedAt, StartedAt: d.StartedAt, EndedAt: d.EndedAt, Version: d.Version, DryRun: d.DryRun,
+		StartProblem: startProblem(d.Reason, d.StartFailedAt, d.StartAttemptCount, d.LeaseUntil, d.StartStalledAt)}
 	if d.Sha != nil {
 		out.SHA = *d.Sha
 	}

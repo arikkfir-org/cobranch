@@ -29,7 +29,9 @@ func withRuns(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *
 			{SHA: shaOf("b"), State: jobs.StateSucceeded},
 			{SHA: shaOf("c"), State: jobs.StateWaiting, Reason: "waits for a member to start it",
 				CausedBy: &code.Actor{ID: uuid.New(), DisplayName: "ci/test", Kind: "job"}},
-			{SHA: shaOf("c"), State: jobs.StateQueued},
+			{SHA: shaOf("c"), State: jobs.StateQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: time.Date(2026, 11, 1, 6, 50, 0, 0, time.UTC), AttemptCount: 7,
+					RetryAt: time.Date(2026, 11, 1, 7, 16, 0, 0, time.UTC), Stalled: true}},
 		} {
 			r.Job, r.Ref, r.Definition, r.QueuedAt = job, "refs/heads/main", def, at
 			r.Trigger = jobs.Event{Kind: jobs.EventPush, SHA: r.SHA, Ref: r.Ref}
@@ -69,6 +71,16 @@ var webhookSecretID, webhookActorID = uuid.New(), uuid.New()
 
 const runsPath = "/v1/orgs/acme/repos/website/runs"
 
+// checkCantStart checks that r is withRuns' queued run, with the failed start it keeps.
+func checkCantStart(t *testing.T, r Run) {
+	t.Helper()
+	want := StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: time.Date(2026, 11, 1, 6, 50, 0, 0, time.UTC), AttemptCount: 7,
+		RetryAt: time.Date(2026, 11, 1, 7, 16, 0, 0, time.UTC), Stalled: true}
+	if p := r.StartProblem; p == nil || *p != want || r.State != RunStateQueued {
+		t.Errorf("the run that can't start = %+v with %+v, want it queued with %+v", r, p, want)
+	}
+}
+
 func TestListRunsAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a Reader lists them, newest first", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath), wantStatus: 200,
@@ -81,9 +93,10 @@ func TestListRunsAPI(t *testing.T) {
 				if r.State != RunStateWaiting || r.Reason != "waits for a member to start it" || r.Job.DisplayName != "ci/build" ||
 					r.Definition.Kind != "script" || r.Definition.Script == nil || *r.Definition.Script != "make test" ||
 					r.Trigger.Kind != "push" || r.Trigger.Ref != "refs/heads/main" ||
-					r.QueuedAt.Location() != time.UTC || r.Version != 1 {
+					r.QueuedAt.Location() != time.UTC || r.Version != 1 || r.StartProblem != nil {
 					t.Errorf("run = %+v", r)
 				}
+				checkCantStart(t, got.Runs[0])
 			}},
 		{name: "at a commit", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "?sha=" + shaOf("b")), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {

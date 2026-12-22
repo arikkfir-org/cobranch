@@ -58,6 +58,9 @@ type Run struct {
 	State      jobs.State
 	// Reason says why it waits, failed or was cancelled.
 	Reason string
+	// StartProblem is its start, which the controller tried and failed and tries again, while it is queued; nil
+	// without one.
+	StartProblem *jobs.StartProblem
 	// StartedBy is who started it from Waiting, or re-ran it; nil for any other run.
 	StartedBy *Principal
 	// CausedBy is who caused it, with their kind: StartedBy, or else its trigger's actor; nil for a schedule's run, or

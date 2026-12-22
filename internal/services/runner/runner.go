@@ -36,6 +36,9 @@ type Run struct {
 	Definition jobs.Job
 	// QueuedAt is when the run was queued, which a webhook run's tries and timeout count from.
 	QueuedAt time.Time
+	// StartFailedAt is when its start first failed, of StartAttemptCount failures in a row; nil for none.
+	StartFailedAt     *time.Time
+	StartAttemptCount int
 }
 
 // Running is a run that runs: what the controller follows it by.
@@ -56,6 +59,9 @@ type Store interface {
 	Token(ctx context.Context, runID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error
 	// Defer puts a queued run off until until, with why.
 	Defer(ctx context.Context, runID uuid.UUID, until time.Time, reason string) error
+	// FailStart keeps a queued run's failed start and puts the run off until it is tried again; once stalled, its
+	// job's annotation says so.
+	FailStart(ctx context.Context, runID uuid.UUID, failed jobs.FailedStart) error
 	// MarkRunning marks a queued run running and its job's annotation In progress; false when it is no longer queued.
 	MarkRunning(ctx context.Context, runID uuid.UUID) (bool, error)
 	// Finish ends a run that hasn't ended, in state with reason, sets its job's annotation to match and deletes its

@@ -34,7 +34,7 @@ func (q *Queries) ActiveDeliveryAt(ctx context.Context, environmentID uuid.UUID,
 }
 
 const archivedBranchDeliveries = `-- name: ArchivedBranchDeliveries :many
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM branches b JOIN environments e ON e.repo_id = b.repo_id AND e.branch = b.name
     JOIN deliveries d ON d.environment_id = e.id JOIN delivery_targets t ON t.principal_id = e.target_id
@@ -107,6 +107,10 @@ func (q *Queries) ArchivedBranchDeliveries(ctx context.Context, arg ArchivedBran
 			&i.Delivery.DryRun,
 			&i.Delivery.Images,
 			&i.Delivery.Buckets,
+			&i.Delivery.StartFailedAt,
+			&i.Delivery.StartAttemptCount,
+			&i.Delivery.StartError,
+			&i.Delivery.StartStalledAt,
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
@@ -164,7 +168,7 @@ func (q *Queries) ClusterSecrets(ctx context.Context, repoID uuid.UUID, ids []uu
 }
 
 const deliveriesOf = `-- name: DeliveriesOf :many
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -229,6 +233,10 @@ func (q *Queries) DeliveriesOf(ctx context.Context, arg DeliveriesOfParams) ([]D
 			&i.Delivery.DryRun,
 			&i.Delivery.Images,
 			&i.Delivery.Buckets,
+			&i.Delivery.StartFailedAt,
+			&i.Delivery.StartAttemptCount,
+			&i.Delivery.StartError,
+			&i.Delivery.StartStalledAt,
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,
@@ -246,7 +254,7 @@ func (q *Queries) DeliveriesOf(ctx context.Context, arg DeliveriesOfParams) ([]D
 }
 
 const deliveryByNumber = `-- name: DeliveryByNumber :one
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -288,6 +296,10 @@ func (q *Queries) DeliveryByNumber(ctx context.Context, repoID uuid.UUID, number
 		&i.Delivery.DryRun,
 		&i.Delivery.Images,
 		&i.Delivery.Buckets,
+		&i.Delivery.StartFailedAt,
+		&i.Delivery.StartAttemptCount,
+		&i.Delivery.StartError,
+		&i.Delivery.StartStalledAt,
 		&i.TargetName,
 		&i.Branch,
 		&i.StartedByName,
@@ -298,7 +310,7 @@ func (q *Queries) DeliveryByNumber(ctx context.Context, repoID uuid.UUID, number
 }
 
 const deliveryForUpdate = `-- name: DeliveryForUpdate :one
-SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, e.target_id, t.name AS target_name
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, e.target_id, t.name AS target_name
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE d.repo_id = $1 AND d.number = $2
 FOR UPDATE OF d
@@ -337,6 +349,10 @@ func (q *Queries) DeliveryForUpdate(ctx context.Context, repoID uuid.UUID, numbe
 		&i.Delivery.DryRun,
 		&i.Delivery.Images,
 		&i.Delivery.Buckets,
+		&i.Delivery.StartFailedAt,
+		&i.Delivery.StartAttemptCount,
+		&i.Delivery.StartError,
+		&i.Delivery.StartStalledAt,
 		&i.TargetID,
 		&i.TargetName,
 	)
@@ -345,26 +361,30 @@ func (q *Queries) DeliveryForUpdate(ctx context.Context, repoID uuid.UUID, numbe
 
 const deliveryRootsByNumber = `-- name: DeliveryRootsByNumber :many
 SELECT r.id, r.org_id, r.name, r.kind, r.depends_on, r.state, r.reason, r.started_at, r.ended_at, r.release_name, r.release_namespace,
-    r.dropped, (r.report - 'objects')::jsonb AS report
+    r.dropped, (r.report - 'objects')::jsonb AS report, r.start_failed_at, r.start_attempt_count, r.start_retry_at, r.start_stalled_at
 FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
 WHERE d.repo_id = $1 AND d.number = $2
 ORDER BY r.position
 `
 
 type DeliveryRootsByNumberRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	Name             string
-	Kind             string
-	DependsOn        []string
-	State            string
-	Reason           string
-	StartedAt        *time.Time
-	EndedAt          *time.Time
-	ReleaseName      *string
-	ReleaseNamespace *string
-	Dropped          bool
-	Report           []byte
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	Name              string
+	Kind              string
+	DependsOn         []string
+	State             string
+	Reason            string
+	StartedAt         *time.Time
+	EndedAt           *time.Time
+	ReleaseName       *string
+	ReleaseNamespace  *string
+	Dropped           bool
+	Report            []byte
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
+	StartRetryAt      *time.Time
+	StartStalledAt    *time.Time
 }
 
 // DeliveryRootsByNumber lists the roots of a repository's delivery, in the order it planned them, each Helm root with
@@ -392,6 +412,10 @@ func (q *Queries) DeliveryRootsByNumber(ctx context.Context, repoID uuid.UUID, n
 			&i.ReleaseNamespace,
 			&i.Dropped,
 			&i.Report,
+			&i.StartFailedAt,
+			&i.StartAttemptCount,
+			&i.StartRetryAt,
+			&i.StartStalledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -906,7 +930,7 @@ func (q *Queries) InventoryOf(ctx context.Context, environmentID uuid.UUID) ([]I
 }
 
 const latestDeliveries = `-- name: LatestDeliveries :many
-SELECT DISTINCT ON (d.environment_id) d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
+SELECT DISTINCT ON (d.environment_id) d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, d.terraform, d.roots_planned, d.dry_run, d.images, d.buckets, d.start_failed_at, d.start_attempt_count, d.start_error, d.start_stalled_at, t.name AS target_name, e.branch, p.display_name AS started_by_name, p.username AS started_by_username,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -957,6 +981,10 @@ func (q *Queries) LatestDeliveries(ctx context.Context, ids []uuid.UUID) ([]Late
 			&i.Delivery.DryRun,
 			&i.Delivery.Images,
 			&i.Delivery.Buckets,
+			&i.Delivery.StartFailedAt,
+			&i.Delivery.StartAttemptCount,
+			&i.Delivery.StartError,
+			&i.Delivery.StartStalledAt,
 			&i.TargetName,
 			&i.Branch,
 			&i.StartedByName,

@@ -3,7 +3,7 @@ import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { age, fromNow, plural, shortSHA, whenExactly } from "./format.js";
+import { age, cantStart, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
@@ -42,7 +42,9 @@ const states = {
   error: ["danger", "Error"],
   paused: ["warning", "Paused"],
 };
-const stateBadge = (e) => [quiet(...(states[e.state] || states.drift)), e.dryRun ? dryBadge() : null];
+// stateBadge is how e stands; Can't start in its place while d, its delivery that hasn't ended, has failed to start for
+// ten minutes.
+const stateBadge = (e, d) => [cantStart(d) ? quiet("warning", "Can't start") : quiet(...(states[e.state] || states.drift)), e.dryRun ? dryBadge() : null];
 
 // tries is when the controller tries e again after a failed delivery, in minutes from now, or null when it doesn't.
 export const tries = (e) => (e.state === "drift" && e.retryAt ? Math.ceil((new Date(e.retryAt) - Date.now()) / 60000) : null);
@@ -87,6 +89,7 @@ function standing(d) {
   if (d.state === "failed") return ["failed " + fromNow(d.endedAt || d.queuedAt) + reason, true];
   if (d.state === "cancelled") return ["cancelled " + fromNow(d.endedAt || d.queuedAt) + reason, false];
   if (d.state === "waiting") return [plainText(d.reason) || "waits to start", false];
+  if (cantStart(d)) return ["queued " + fromNow(d.queuedAt) + " · " + plainText(d.reason), false];
   if (d.state === "queued") return ["queued" + (d.sha ? " for " + shortSHA(d.sha) : ""), false];
   if (running(d)) return [d.state + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
   if (d.dryRun) return ["dry run " + fromNow(d.endedAt), false];
@@ -141,7 +144,7 @@ function statusLines(at, e, list, head) {
       " deletes what the environment holds · " + (teardown.startedAt ? "started " + fromNow(teardown.startedAt) : "queued " + fromNow(teardown.queuedAt))))];
   }
   const [text, danger] = statusText(e, list, head);
-  return [h("p", { class: "environment-line" }, healthBadge(e.health), stateBadge(e), e.revision ? ["at", sha(at, e.revision)] : null,
+  return [h("p", { class: "environment-line" }, healthBadge(e.health), stateBadge(e, list.find((d) => !ended(d))), e.revision ? ["at", sha(at, e.revision)] : null,
     h("span", { class: "environment-text" + (danger ? " tone-danger" : "") }, (e.revision ? "· " : "") + text)), url];
 }
 
@@ -238,7 +241,7 @@ function deliveryAside(d) {
   if (d.state === "failed") return [fromNow(d.endedAt || d.queuedAt) + " · failed" + (d.reason ? ": " + plainText(d.reason) : ""), true];
   if (d.state === "cancelled") return [fromNow(d.endedAt || d.queuedAt) + " · cancelled" + (d.reason ? ": " + plainText(d.reason) : ""), false];
   if (d.state === "waiting") return ["pushed " + fromNow(d.queuedAt) + " · waiting for a member", false];
-  if (d.state === "queued") return ["queued " + fromNow(d.queuedAt), false];
+  if (d.state === "queued") return ["queued " + fromNow(d.queuedAt) + (cantStart(d) ? " · can't start yet: " + plainText(d.reason) : ""), false];
   return ["started " + fromNow(d.startedAt || d.queuedAt) + " · " + d.state, false];
 }
 
@@ -379,7 +382,7 @@ function environmentBranch(at, e, tab) {
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),
-      healthBadge(e.health), stateBadge(e), icon("git-branch"), environmentBranch(at, e, "environment")),
+      healthBadge(e.health), stateBadge(e, e.latestDelivery), icon("git-branch"), environmentBranch(at, e, "environment")),
     h("div", { class: "card-row-meta environment-meta" }, e.url ? [h("span", {}, e.url), "·"] : null, e.revision ? sha(at, e.revision) : null,
       h("span", { class: e.latestDelivery && e.latestDelivery.state === "failed" ? "tone-danger" : null }, shortStanding(at, e)))),
   h("div", { class: "card-row-actions" }, e.url && !(e.latestDelivery && e.latestDelivery.kind === "teardown" && !ended(e.latestDelivery))

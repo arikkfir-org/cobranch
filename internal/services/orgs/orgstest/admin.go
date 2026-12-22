@@ -1,6 +1,7 @@
 package orgstest
 
 import (
+	"bytes"
 	"context"
 	"maps"
 	"slices"
@@ -43,6 +44,17 @@ func (s *Store) AllOrganizations(_ context.Context, page admin.Page) ([]admin.Or
 		if holds(page.Query, o.Slug, o.Name) && len(out) < page.Limit {
 			out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Visibility: s.shown(o).Visibility, MemberCount: len(s.Memberships[id]),
 				Usage: limits.Usage{Repositories: s.repositories(id), GitData: s.GitData[id]}, Own: s.Limits[id].Overrides})
+		}
+	}
+	return out, nil
+}
+
+// AllStartProblems lists the start problems StartProblems holds, after page.After, at most page.Limit.
+func (s *Store) AllStartProblems(_ context.Context, page admin.Page) ([]admin.StartProblem, error) {
+	var out []admin.StartProblem
+	for _, sp := range s.StartProblems {
+		if bytes.Compare(sp.ID[:], page.After[:]) > 0 && len(out) < page.Limit {
+			out = append(out, sp)
 		}
 	}
 	return out, nil

@@ -3,6 +3,7 @@ package admin_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/orgs/orgstest"
 )
@@ -109,6 +111,47 @@ func TestOrganizations(t *testing.T) {
 			}
 			if !slices.Equal(slugs, tt.wantSlugs) || (got.Next != uuid.Nil) != tt.wantNext {
 				t.Errorf("Organizations() = %v, next %v; want %v, a next page %v", slugs, got.Next, tt.wantSlugs, tt.wantNext)
+			}
+		})
+	}
+}
+
+// TestStartProblems lists what can't start, a page at a time, to who holds installation.manage, the error with it.
+func TestStartProblems(t *testing.T) {
+	f := newFixture(t)
+	for i, name := range []string{"ci/build", "production", "app"} {
+		f.store.StartProblems = append(f.store.StartProblems, admin.StartProblem{ID: uuid.MustParse(fmt.Sprintf("00000000-0000-7000-8000-00000000000%d", i+1)),
+			Subject: []string{"run", "delivery", "root"}[i], OrgSlug: "acme", RepoSlug: "website", Number: 7, Name: name,
+			FailedStart: jobs.FailedStart{Error: "the cluster's own error", StartProblem: jobs.StartProblem{Reason: jobs.CouldNotStart, AttemptCount: 3}}})
+	}
+	tests := []struct {
+		name      string
+		v         auth.User
+		page      admin.Page
+		wantNames []string
+		wantNext  bool
+		wantErr   error
+	}{
+		{name: "every one", v: f.ada, wantNames: []string{"ci/build", "production", "app"}},
+		{name: "a first page names the next", v: f.ada, page: admin.Page{Limit: 2}, wantNames: []string{"ci/build", "production"}, wantNext: true},
+		{name: "the page after it", v: f.ada, page: admin.Page{Limit: 2, After: f.store.StartProblems[1].ID}, wantNames: []string{"app"}},
+		{name: "not without installation.manage", v: f.olivia, wantErr: auth.ErrForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.service.StartProblems(context.Background(), tt.v, tt.page)
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("StartProblems() error = %v, want %v", err, tt.wantErr)
+			}
+			var names []string
+			for _, p := range got.Items {
+				names = append(names, p.Name)
+				if p.Error != "the cluster's own error" || p.Reason != jobs.CouldNotStart {
+					t.Errorf("StartProblems() has %+v, want the error beside what members read", p)
+				}
+			}
+			if !slices.Equal(names, tt.wantNames) || (got.Next != uuid.Nil) != tt.wantNext {
+				t.Errorf("StartProblems() = %v, next %v; want %v, a next page %t", names, got.Next, tt.wantNames, tt.wantNext)
 			}
 		})
 	}

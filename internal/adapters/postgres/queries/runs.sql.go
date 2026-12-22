@@ -148,23 +148,25 @@ UPDATE job_runs r SET lease_until = $1::timestamptz
 FROM claimed, jobs j, repositories repo, organizations o
 WHERE r.id = claimed.id AND j.principal_id = r.job_id AND repo.id = r.repo_id AND o.id = r.org_id
 RETURNING r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.definition, r.queued_at,
-    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug
+    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug, r.start_failed_at, r.start_attempt_count
 `
 
 type ClaimRunRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Number     int64
-	JobID      uuid.UUID
-	Sha        string
-	Ref        string
-	Trigger    []byte
-	Definition []byte
-	QueuedAt   time.Time
-	JobName    string
-	RepoSlug   string
-	OrgSlug    string
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	JobID             uuid.UUID
+	Sha               string
+	Ref               string
+	Trigger           []byte
+	Definition        []byte
+	QueuedAt          time.Time
+	JobName           string
+	RepoSlug          string
+	OrgSlug           string
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
 }
 
 // ClaimRun claims the queued run of a pod or a script that has waited longest and that no controller holds, until
@@ -186,12 +188,15 @@ func (q *Queries) ClaimRun(ctx context.Context, leaseUntil time.Time) (ClaimRunR
 		&i.JobName,
 		&i.RepoSlug,
 		&i.OrgSlug,
+		&i.StartFailedAt,
+		&i.StartAttemptCount,
 	)
 	return i, err
 }
 
 const deferRun = `-- name: DeferRun :one
-UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2
+UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2, start_failed_at = NULL, start_attempt_count = 0,
+    start_error = '', start_stalled_at = NULL
 FROM jobs j
 WHERE r.id = $3 AND r.state = 'queued' AND j.principal_id = r.job_id
 RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
@@ -207,7 +212,7 @@ type DeferRunRow struct {
 }
 
 // DeferRun puts a queued run off until a time, with why: it waits for room, or for a run. It answers the run's commit and its job's
-// name; no row when the run is no longer queued.
+// name; no row when the run is no longer queued. A start that got this far didn't fail, so a failed start is forgotten.
 func (q *Queries) DeferRun(ctx context.Context, until time.Time, reason string, iD uuid.UUID) (DeferRunRow, error) {
 	row := q.db.QueryRow(ctx, deferRun, until, reason, iD)
 	var i DeferRunRow
@@ -254,6 +259,59 @@ DELETE FROM run_tokens WHERE run_id = $1
 func (q *Queries) DeleteRunToken(ctx context.Context, runID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRunToken, runID)
 	return err
+}
+
+const failRunStart = `-- name: FailRunStart :one
+UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
+    start_attempt_count = $4, start_error = $5,
+    start_stalled_at = CASE WHEN $6::boolean THEN coalesce(r.start_stalled_at, now()) END
+FROM jobs j
+WHERE r.id = $7 AND r.state = 'queued' AND j.principal_id = r.job_id
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
+`
+
+type FailRunStartParams struct {
+	RetryAt      time.Time
+	Reason       string
+	Since        time.Time
+	AttemptCount int32
+	Error        string
+	Stalled      bool
+	ID           uuid.UUID
+}
+
+type FailRunStartRow struct {
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  uuid.UUID
+	JobID   uuid.UUID
+	Sha     string
+	JobName string
+}
+
+// FailRunStart keeps a queued run's failed start: what members read of it, the error, since when and how often it
+// failed, and when it is tried again; stalled marks it stalled from now, once. It answers the run's commit and its
+// job's name; no row when the run is no longer queued.
+func (q *Queries) FailRunStart(ctx context.Context, arg FailRunStartParams) (FailRunStartRow, error) {
+	row := q.db.QueryRow(ctx, failRunStart,
+		arg.RetryAt,
+		arg.Reason,
+		arg.Since,
+		arg.AttemptCount,
+		arg.Error,
+		arg.Stalled,
+		arg.ID,
+	)
+	var i FailRunStartRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.JobID,
+		&i.Sha,
+		&i.JobName,
+	)
+	return i, err
 }
 
 const finishReportedRuns = `-- name: FinishReportedRuns :many

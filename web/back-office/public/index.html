@@ -12,7 +12,7 @@
   <meta name="color-scheme" content="light dark">
   <!-- The Back-office: where an installation's administrators run it, through the Admin API at the URL config.json
        names (docs/cobranch/designs/back-office). Its pages: the organizations (search, create one for a user, enter
-       one, set its own limits), the users, the identity providers, the ID token keys, the model catalog and the
+       one, set its own limits), the users, what can't start, the identity providers, the ID token keys, the model catalog and the
        installation's settings, its limits among them. Sign-in is the Auth server's, at the other URL config.json names, and returns here. The
        design system's tokens, typefaces and marks (docs/cobranch/designs/design-system), the Console's own files, which
        the image takes from it; their theme follows the system's. Caddy serves this page for every path, its root
@@ -224,7 +224,7 @@
       history[replace ? "replaceState" : "pushState"](null, "", base + path.replace(/^\//, ""));
       render();
     }
-    // route is the page's path under the Back-office's root: "" for its home, the organizations, "users", "providers",
+    // route is the page's path under the Back-office's root: "" for its home, the organizations, "users", "starts", "providers",
     // "id-tokens", "models" or "settings".
     const route = () => location.pathname.slice(base.length).replace(/\/$/, "");
     window.addEventListener("popstate", render);
@@ -260,8 +260,8 @@
           h("div", { class: "buttons" }, h("a", { class: "button", href: config.consoleURL }, "Open the Console"), h("button", { class: "button", type: "button", onclick: signOut }, "Sign out")));
       }
       const page = route();
-      if (!["", "users", "providers", "id-tokens", "models", "settings"].includes(page)) return go("/", true);
-      const pages = [["", "Organizations", "installation.manage"], ["users", "Users", "installation.users.manage"], ["providers", "Identity providers", "installation.manage"],
+      if (!["", "users", "starts", "providers", "id-tokens", "models", "settings"].includes(page)) return go("/", true);
+      const pages = [["", "Organizations", "installation.manage"], ["users", "Users", "installation.users.manage"], ["starts", "Can't start", "installation.manage"], ["providers", "Identity providers", "installation.manage"],
         ["id-tokens", "ID tokens", "installation.manage"], ["models", "Models", "installation.manage"], ["settings", "Settings", "installation.manage"]].filter(([, , p]) => can(p));
       if (!pages.some(([p]) => p === page)) return go("/" + pages[0][0], true);
       const bar = h("header", { class: "bar" }, h("a", { class: "brand", href: base, "data-nav": "" }, logo(), h("span", { class: "tag" }, "Back-office")),
@@ -271,7 +271,7 @@
       const main = h("main", { class: "page" });
       document.body.className = "";
       app.replaceChildren(bar, main);
-      return ({ users: showUsers, providers: showProviders, "id-tokens": showIDTokenKeys, models: showModels, settings: showSettings }[page] || showOrganizations)(main);
+      return ({ users: showUsers, starts: showStartProblems, providers: showProviders, "id-tokens": showIDTokenKeys, models: showModels, settings: showSettings }[page] || showOrganizations)(main);
     }
 
     // showSignIn offers the installation's providers and, while seeding is on, its demo users; each returns here.
@@ -301,7 +301,9 @@
 
     // list draws a searchable, paged list into panel: rows renders one item, and the More button fetches the page
     // the last one's Link names.
-    function list({ path, key, head, row, placeholder }) {
+    // list is a table of the Admin API's list at path, a page at a time, searched when placeholder says by what;
+    // empty is what it says when it holds nothing.
+    function list({ path, key, head, row, placeholder, empty = "Nothing matches." }) {
       const error = h("p", { class: "alert", hidden: true });
       const body = h("tbody");
       const more = h("button", { class: "button", type: "button", hidden: true }, "More");
@@ -311,7 +313,7 @@
       const load = (url, append) => api("GET", url).then(({ data, next: n }) => {
         if (!append) body.replaceChildren();
         body.append(...data[key].map(row));
-        if (!data[key].length && !append) body.append(h("tr", {}, h("td", { colspan: head.length }, h("p", {}, "Nothing matches."))));
+        if (!data[key].length && !append) body.append(h("tr", {}, h("td", { colspan: head.length }, h("p", {}, empty))));
         next = n;
         more.hidden = !n;
         error.hidden = true;
@@ -322,7 +324,7 @@
         return load(path + (q.value ? "?" + new URLSearchParams({ q: q.value }) : ""), false);
       };
       const panel = h("section", { class: "panel" },
-        h("form", { class: "search", onsubmit: (e) => { e.preventDefault(); search(); } }, h("label", {}, "Search", q), h("button", { class: "button", type: "submit" }, "Search")),
+        placeholder ? h("form", { class: "search", onsubmit: (e) => { e.preventDefault(); search(); } }, h("label", {}, "Search", q), h("button", { class: "button", type: "submit" }, "Search")) : null,
         error, h("table", {}, h("thead", {}, h("tr", {}, head.map((t) => h("th", {}, t)))), body), h("div", {}, more));
       search();
       return { panel, reload: search };
@@ -414,6 +416,25 @@
         h("td", {}, when(u.lastSignInAt)), h("td", {}, when(u.createdAt)));
       const users = list({ path: "/users", key: "users", head: ["User", "Emails", "Signs in with", "Installation roles", "Organizations", "Last sign-in", "Signed up"], row, placeholder: "A name or an email" });
       main.append(h("h1", {}, "Users"), users.panel);
+    }
+
+    // showStartProblems lists what the controller tried and failed to start and tries again, in every organization,
+    // oldest first: each with what its members read and the error itself, which only this page shows
+    // (docs/cobranch/designs/jobs, "A start that fails").
+    function showStartProblems(main) {
+      const moment = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+      const subjects = { run: "Run", delivery: "Delivery", root: "Root" };
+      const row = (p) => h("tr", {},
+        h("td", {}, h("strong", {}, p.subject === "root" ? "Root " + p.name + " of delivery #" + p.number : subjects[p.subject] + " #" + p.number + " of " + p.name),
+          p.stalled ? h("span", { class: "chip", title: "It has failed for ten minutes: its members' lists and events say so" }, "can't start") : null),
+        h("td", {}, p.organization + "/" + p.repository),
+        h("td", {}, h("div", {}, p.reason), h("div", { class: "muted" }, p.error)),
+        h("td", {}, moment(p.since)), h("td", { class: "number" }, String(p.attemptCount)), h("td", {}, moment(p.retryAt)));
+      const starts = list({ path: "/start-problems", key: "startProblems", head: ["What", "Repository", "Its members read, and the error", "Failing since", "Tries", "Next try"], row,
+        empty: "Everything queued starts." });
+      main.append(h("h1", {}, "Can't start"),
+        h("p", { class: "muted" }, "Runs, deliveries and roots the controller tried and failed to start. Each stays queued and is tried again, 15 seconds after it first failed, then twice as long each time, up to an hour, until it starts or someone cancels it."),
+        starts.panel);
     }
 
     // providerFields are a provider's inputs, filled from p when it has one: its client secret is never shown, and an

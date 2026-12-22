@@ -13,12 +13,13 @@ import (
 )
 
 const awaitDeliveryJobs = `-- name: AwaitDeliveryJobs :exec
-UPDATE deliveries SET lease_until = now() + make_interval(secs => $1::float8), reason = $2
+UPDATE deliveries SET lease_until = now() + make_interval(secs => $1::float8), reason = $2, start_failed_at = NULL,
+    start_attempt_count = 0, start_error = '', start_stalled_at = NULL
 WHERE id = $3 AND state = 'queued'
 `
 
 // AwaitDeliveryJobs puts a claimed delivery back in the queue for wait_seconds, saying which of its commit's jobs it
-// waits for.
+// waits for. A start that got this far didn't fail, so a failed start is forgotten.
 func (q *Queries) AwaitDeliveryJobs(ctx context.Context, waitSeconds float64, reason string, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, awaitDeliveryJobs, waitSeconds, reason, iD)
 	return err
@@ -75,29 +76,32 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
+    d.start_failed_at, d.start_attempt_count
 `
 
 type ClaimDeliveryRow struct {
-	ID              uuid.UUID
-	OrgID           uuid.UUID
-	RepoID          uuid.UUID
-	Number          int64
-	EnvironmentID   uuid.UUID
-	Kind            string
-	Sha             string
-	TargetID        uuid.UUID
-	Branch          string
-	ClusterSecretID *uuid.UUID
-	Namespace       string
-	ServiceAccount  string
-	TargetName      string
-	RepoSlug        string
-	OrgSlug         string
-	Terraform       []byte
-	DryRun          bool
-	Images          []byte
-	Buckets         []byte
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	EnvironmentID     uuid.UUID
+	Kind              string
+	Sha               string
+	TargetID          uuid.UUID
+	Branch            string
+	ClusterSecretID   *uuid.UUID
+	Namespace         string
+	ServiceAccount    string
+	TargetName        string
+	RepoSlug          string
+	OrgSlug           string
+	Terraform         []byte
+	DryRun            bool
+	Images            []byte
+	Buckets           []byte
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
 }
 
 // ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
@@ -127,6 +131,8 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.DryRun,
 		&i.Images,
 		&i.Buckets,
+		&i.StartFailedAt,
+		&i.StartAttemptCount,
 	)
 	return i, err
 }
@@ -449,27 +455,30 @@ func (q *Queries) DeliveryRender(ctx context.Context, deliveryID uuid.UUID) ([]b
 const deliveryRoots = `-- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
     coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report,
-    source_chart, source_repository, source_version
+    source_chart, source_repository, source_version, start_failed_at, start_attempt_count, start_retry_at
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position
 `
 
 type DeliveryRootsRow struct {
-	ID               uuid.UUID
-	Name             string
-	Kind             string
-	DependsOn        []string
-	State            string
-	Reason           string
-	Rendered         bool
-	StartedAt        time.Time
-	ReleaseName      *string
-	ReleaseNamespace *string
-	TimeoutSeconds   *int32
-	Dropped          bool
-	Report           []byte
-	SourceChart      string
-	SourceRepository string
-	SourceVersion    string
+	ID                uuid.UUID
+	Name              string
+	Kind              string
+	DependsOn         []string
+	State             string
+	Reason            string
+	Rendered          bool
+	StartedAt         time.Time
+	ReleaseName       *string
+	ReleaseNamespace  *string
+	TimeoutSeconds    *int32
+	Dropped           bool
+	Report            []byte
+	SourceChart       string
+	SourceRepository  string
+	SourceVersion     string
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
+	StartRetryAt      *time.Time
 }
 
 // DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in and, for
@@ -500,6 +509,9 @@ func (q *Queries) DeliveryRoots(ctx context.Context, deliveryID uuid.UUID) ([]De
 			&i.SourceChart,
 			&i.SourceRepository,
 			&i.SourceVersion,
+			&i.StartFailedAt,
+			&i.StartAttemptCount,
+			&i.StartRetryAt,
 		); err != nil {
 			return nil, err
 		}
@@ -805,6 +817,71 @@ func (q *Queries) EnvironmentReleases(ctx context.Context, environmentID uuid.UU
 	return items, nil
 }
 
+const failDeliveryRootStart = `-- name: FailDeliveryRootStart :exec
+UPDATE delivery_roots r SET start_retry_at = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
+    start_attempt_count = $4, start_error = $5,
+    start_stalled_at = CASE WHEN $6::boolean THEN coalesce(r.start_stalled_at, now()) END
+WHERE r.id = $7 AND r.state = 'waiting'
+`
+
+type FailDeliveryRootStartParams struct {
+	RetryAt      time.Time
+	Reason       string
+	Since        time.Time
+	AttemptCount int32
+	Error        string
+	Stalled      bool
+	ID           uuid.UUID
+}
+
+// FailDeliveryRootStart keeps a waiting root's failed start, as FailDeliveryStart keeps a delivery's. No row when the
+// root no longer waits.
+func (q *Queries) FailDeliveryRootStart(ctx context.Context, arg FailDeliveryRootStartParams) error {
+	_, err := q.db.Exec(ctx, failDeliveryRootStart,
+		arg.RetryAt,
+		arg.Reason,
+		arg.Since,
+		arg.AttemptCount,
+		arg.Error,
+		arg.Stalled,
+		arg.ID,
+	)
+	return err
+}
+
+const failDeliveryStart = `-- name: FailDeliveryStart :exec
+UPDATE deliveries d SET lease_until = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
+    start_attempt_count = $4, start_error = $5,
+    start_stalled_at = CASE WHEN $6::boolean THEN coalesce(d.start_stalled_at, now()) END
+WHERE d.id = $7 AND d.state = 'queued'
+`
+
+type FailDeliveryStartParams struct {
+	RetryAt      time.Time
+	Reason       string
+	Since        time.Time
+	AttemptCount int32
+	Error        string
+	Stalled      bool
+	ID           uuid.UUID
+}
+
+// FailDeliveryStart keeps a queued delivery's failed start: what members read of it, the error, since when and how
+// often it failed, and when it is tried again; stalled marks it stalled from now, once. No row when the delivery is no
+// longer queued.
+func (q *Queries) FailDeliveryStart(ctx context.Context, arg FailDeliveryStartParams) error {
+	_, err := q.db.Exec(ctx, failDeliveryStart,
+		arg.RetryAt,
+		arg.Reason,
+		arg.Since,
+		arg.AttemptCount,
+		arg.Error,
+		arg.Stalled,
+		arg.ID,
+	)
+	return err
+}
+
 const finishDelivery = `-- name: FinishDelivery :one
 UPDATE deliveries d SET state = $1::text, reason = CASE WHEN $2::text = '' AND d.kind = 'resync' THEN d.reason ELSE $2::text END,
     ended_at = now(), lease_until = NULL
@@ -844,6 +921,17 @@ func (q *Queries) FinishDelivery(ctx context.Context, state string, reason strin
 	return i, err
 }
 
+const forgetDeliveryRootStart = `-- name: ForgetDeliveryRootStart :exec
+UPDATE delivery_roots SET start_failed_at = NULL, start_attempt_count = 0, start_error = '', start_stalled_at = NULL, start_retry_at = NULL
+WHERE id = $1 AND start_failed_at IS NOT NULL
+`
+
+// ForgetDeliveryRootStart forgets a root's failed start, once its pod started or the quota alone holds it back.
+func (q *Queries) ForgetDeliveryRootStart(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetDeliveryRootStart, id)
+	return err
+}
+
 const forgetEnvironmentBuckets = `-- name: ForgetEnvironmentBuckets :exec
 UPDATE environments SET buckets_delivery_id = NULL WHERE id = $1
 `
@@ -872,29 +960,32 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
+    d.start_failed_at, d.start_attempt_count
 `
 
 type HoldDeliveryRootsRow struct {
-	ID              uuid.UUID
-	OrgID           uuid.UUID
-	RepoID          uuid.UUID
-	Number          int64
-	EnvironmentID   uuid.UUID
-	Kind            string
-	Sha             string
-	TargetID        uuid.UUID
-	Branch          string
-	ClusterSecretID *uuid.UUID
-	Namespace       string
-	ServiceAccount  string
-	TargetName      string
-	RepoSlug        string
-	OrgSlug         string
-	Terraform       []byte
-	DryRun          bool
-	Images          []byte
-	Buckets         []byte
+	ID                uuid.UUID
+	OrgID             uuid.UUID
+	RepoID            uuid.UUID
+	Number            int64
+	EnvironmentID     uuid.UUID
+	Kind              string
+	Sha               string
+	TargetID          uuid.UUID
+	Branch            string
+	ClusterSecretID   *uuid.UUID
+	Namespace         string
+	ServiceAccount    string
+	TargetName        string
+	RepoSlug          string
+	OrgSlug           string
+	Terraform         []byte
+	DryRun            bool
+	Images            []byte
+	Buckets           []byte
+	StartFailedAt     *time.Time
+	StartAttemptCount int32
 }
 
 // HoldDeliveryRoots holds a rendering delivery whose roots are planned for a controller until lease_until, once no
@@ -922,6 +1013,8 @@ func (q *Queries) HoldDeliveryRoots(ctx context.Context, leaseUntil time.Time, i
 		&i.DryRun,
 		&i.Images,
 		&i.Buckets,
+		&i.StartFailedAt,
+		&i.StartAttemptCount,
 	)
 	return i, err
 }

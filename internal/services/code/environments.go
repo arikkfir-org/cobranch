@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/secrets"
 )
@@ -243,6 +244,9 @@ type Delivery struct {
 	State  DeliveryState
 	// Reason says why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change.
 	Reason string
+	// StartProblem is its start, which the controller tried and failed and tries again, while it is queued; nil
+	// without one.
+	StartProblem *jobs.StartProblem
 	// DryRun is whether it observes its roots and applies nothing, as its environment's dry mode had it.
 	DryRun bool
 	// StartedBy is who redelivered it, resumed its environment or started it from Waiting; nil for one a push queued
@@ -471,7 +475,7 @@ func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UU
 func (s *Service) visitorDeliveries(ctx context.Context, repoID uuid.UUID, deliveries []*Delivery) error {
 	reached := map[string]bool{}
 	for _, d := range deliveries {
-		d.Reason = ""
+		d.Reason, d.StartProblem = "", nil
 		if d.Subject == "" {
 			continue
 		}
