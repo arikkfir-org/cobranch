@@ -167,7 +167,7 @@ at a phone’s width the sidebar goes off-canvas. Wider, the viewer may fold the
 - **The pane** shows the page's `subject`: the branch's chat on a branch and its commits, files, changes, runs and
   environments; an issue's comments on the issue; on an agent's page and its tasks' pages, the viewer's conversation with the agent;
   otherwise the viewer's own conversation about the repository or the organization, private to them. A
-  thread on lines of a file shows them above its messages, with Resolved beside them, or Outdated once the branch no longer shows them (it has no `position`, [reviews](reviews.md#where-a-threads-lines-are-now)); a resolved thread
+  thread on lines of a file shows them above its messages, with Resolved beside them, or Outdated once the branch no longer shows them as they were (it has no `position`, or one that says `changed`, [reviews](reviews.md#where-a-threads-lines-are-now)); a resolved thread
   folds into one row until Show opens it; a deleted branch's conversation stays, read-only; and while the pane can't
   follow, a banner says it is reconnecting. A subject is an object or a promise of one, so a file's page can ask which
   branch its ref is first. Following, the pane changes subject as the viewer moves; Pinned, it keeps the one it shows.

@@ -192,7 +192,7 @@ func chatThread(t ChatThread) chats.Thread {
 		out.Anchor = &chats.Anchor{SHA: a.Sha, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine}
 	}
 	if p := t.Position; p != nil {
-		out.Position = &chats.Position{Side: code.Side(p.Side), SHA: p.Sha, Path: p.Path, StartLine: p.StartLine, EndLine: p.EndLine}
+		out.Position = &chats.Position{Side: code.Side(p.Side), SHA: p.Sha, Path: p.Path, StartLine: p.StartLine, EndLine: p.EndLine, Changed: p.Changed}
 	}
 	for _, m := range deref(t.Messages, nil) {
 		out.Messages = append(out.Messages, chats.Message{ID: m.Id, ThreadID: m.ThreadID, Body: m.Body, Author: chatPrincipal(m.Author),

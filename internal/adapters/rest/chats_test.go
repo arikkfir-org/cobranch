@@ -64,7 +64,7 @@ func TestChats(t *testing.T) {
 	steps := []chatStep{
 		{name: "an Owner starts an anchored thread", viewer: olivia, method: "POST", path: "/threads", body: `{"body":"Why *this*?",` + anchor + `}`,
 			wantStatus: 201, want: []string{`"outdated":false`, `"html":"\u003cp\u003eWhy \u003cem\u003ethis\u003c/em\u003e?`, `"startedBy":{"displayName":"Olivia"`,
-				`"position":{"endLine":3,"path":"README.md","sha":"` + shaOf("c") + `","side":"head","startLine":2}`},
+				`"position":{"changed":false,"endLine":3,"path":"README.md","sha":"` + shaOf("c") + `","side":"head","startLine":2}`},
 			wantTag: `"1-`, wantHeader: map[string]string{"Location": chat + "/threads/{thread}"}},
 		{name: "a Reader reads the chat", viewer: maxAs(auth.RoleReader), method: "GET", path: "", wantStatus: 200,
 			want: []string{`"updatesCursor":"1"`, `"id":"{thread}"`, `"path":"README.md"`, `"side":"head","startLine":2`}},

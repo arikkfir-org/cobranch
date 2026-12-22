@@ -191,6 +191,9 @@ test("placing a file's threads", async (t) => {
       threads: [thread("t1", "old", "a.go", { anchor: { sha: "old", path: "a.go", startLine: 9, endLine: 9 }, ...movedTo("a.go") })], want: { top: [], lines: ["t1 open"] } },
     { name: "a resolved thread on an earlier commit shows folded under the line its lines are on now",
       threads: [thread("t1", "old", "a.go", { ...resolved, ...movedTo("a.go") })], want: { top: [], lines: ["t1 folded"] } },
+    { name: "a thread whose lines were rewritten since shows folded under the lines that took their place",
+      threads: [thread("t1", "old", "a.go", { outdated: true, position: { side: "head", sha: "h1", path: "a.go", startLine: 1, endLine: 1, changed: true } })],
+      want: { top: [], lines: ["t1 folded"] } },
     { name: "a thread on a file renamed since shows under its line in the file's card", card: 2,
       threads: [thread("t1", "old", "gone/c.go", movedTo("c.go"))], want: { top: [], lines: ["t1 open"] } },
     { name: "a thread on a line the branch removes shows under it at the diff's base",
@@ -228,6 +231,14 @@ test("a thread away from its lines says where they are", async (t) => {
       assert.match(textOf(find(cards[0], hasClass("app-thread-folded"))), c.want);
     });
   }
+});
+
+test("a thread under the lines that took its own's place says where it was written", async () => {
+  threads = [thread("t1", "0123456789abcdef", "a.go", { anchor: { sha: "0123456789abcdef", path: "a.go", startLine: 170, endLine: 172 }, outdated: true,
+    position: { side: "head", sha: "h1", path: "a.go", startLine: 1, endLine: 1, changed: true } })];
+  const { cards } = await drawn();
+  assert.deepEqual(placed(cards[0]), { top: [], lines: ["t1 folded"] });
+  assert.match(textOf(find(cards[0], hasClass("app-thread-folded"))), /^Outdated · written on lines 170–172 at 0123456 · 1 message · /);
 });
 
 test("a folded thread says how it starts, and opens", async () => {

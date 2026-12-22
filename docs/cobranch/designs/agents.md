@@ -67,8 +67,9 @@ their own.
   ([reviews](reviews.md#required-reviews)); anyone else needs `messages.moderate`.
 - **An anchor stays where it was made.** A thread that points at lines names the commit it read them at, and that never
   changes. Beside it, the thread answers its `position`: where Git's diff from that commit says those lines are in the
-  branch's diff now, which the Console draws it under ([reviews](reviews.md#where-a-threads-lines-are-now)). Lines the
-  branch no longer shows have no position, and the thread is marked outdated on the commit it names: nothing is guessed.
+  branch's diff now, which the Console draws it under ([reviews](reviews.md#where-a-threads-lines-are-now)). Lines that
+  were rewritten since are followed to the lines that took their place, and the position says `changed`. Lines the
+  branch no longer shows have no position, and the thread is marked outdated on the commit it names.
 - **A message may carry its own ID,** a UUIDv7 its poster picks: posting it again answers the message already there, so
   an agent that resumes, or a client that lost an answer, never posts twice.
 
@@ -600,7 +601,7 @@ land.
 | Proposal | Why | Decision |
 | --- | --- | --- |
 | A branch's chat is threads of Markdown messages; a thread may point at a file and line range at one commit | The product's branch chat; review comments point at code | Agreed |
-| An anchor stays on the commit it was made at; the thread's `position` says where Git's diff puts those lines now, and a thread whose lines are gone is marked outdated | Guessing where lines went misleads; the reader sees what the writer saw. A diff doesn't guess: lines it shows as kept are followed, and lines it shows as changed are not ([ENG-535](https://linear.app/arikkfir/issue/ENG-535)) | Agreed |
+| An anchor stays on the commit it was made at; the thread's `position` says where Git's diff puts those lines now, says `changed` when they were rewritten since, and a thread whose lines are gone is marked outdated | The reader sees what the writer saw, and is led to what became of it: lines a diff shows as kept are followed ([ENG-535](https://linear.app/arikkfir/issue/ENG-535)), and so are moved and rewritten ones, marked as changed, since a comment is usually answered by changing its line ([ENG-548](https://linear.app/arikkfir/issue/ENG-548)) | Agreed |
 | Live updates are GraphQL subscriptions woken by `NOTIFY` and replayed from `events`; REST long-polls the same feed, which the Console follows | The architecture's live updates; agents, SDKs and the Console's REST pages need no WebSocket | Proposed |
 | A message may carry its poster's own ID, and a repeat answers the first | Agents resume and clients retry without double posts | Proposed |
 | Agents are principals of kind `agent`, owned by the organization, with a row in `agents` | The principals design | Agreed |

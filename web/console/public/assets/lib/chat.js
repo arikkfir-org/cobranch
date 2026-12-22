@@ -389,11 +389,11 @@ export function threadBoard(s, o) {
       m.artifact && !m.deletedAt ? artifactCard(m.artifact) : null);
   };
   // head is a thread's anchor, when it has one: the lines it is on, whether a review opened it, and whether it is
-  // resolved or the branch no longer shows them (it moved on and they have no position now), which a line under it
-  // explains.
+  // resolved or the branch no longer shows them as they were (it moved on and they have no position now, or one at
+  // the lines that took their place), which a line under it explains.
   const head = (t) => {
     const a = t.anchor;
-    const outdated = t.outdated && !t.position;
+    const outdated = t.outdated && (!t.position || t.position.changed);
     if (o.inline || (!a && !t.reviewID && !outdated && !t.resolvedAt)) return null;
     const state = t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : outdated ? h("span", { class: "badge-quiet tone-warning" }, "Outdated") : null;
     return h("div", { class: "app-thread-head" },
