@@ -281,6 +281,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
   called, once the draw has put the page's elements in place, so a part a page awaits (an issue list) may follow what
   it read before it shows. `keepingFilter` keeps what the viewer typed in the page's filter, and its focus, across the
   draw, and `drawAgain` tries a draw that fails again, leaving the page as it was meanwhile.
+- **A start that fails shows once it has failed for ten minutes** ([ENG-493](https://linear.app/arikkfir/issue/ENG-493), [a start that fails](jobs.md#a-start-that-fails)). `cantStart` in `lib/format.js` says whether a run, a delivery or a root is stalled, and `cantStartText` what its warning says: the step that failed, how many tries since when, and the next try. A run's page and a delivery's page show it as a Banner Warning under their line, a delivery's naming each root that can't start; the Jobs table shows Badge/Quiet Warning Can't start in place of Pending, an environment's card the same badge and the step after its queued delivery, and a branch's Jobs row `Can't start yet: …`. Before ten minutes only the run's own line says why it is queued, as it says any other reason.
 - **A page's own reads go on beside its lists.** A run's page and a delivery's page hold the run's or the delivery's
   stream open (`lib/stream.js`, [live logs](live-logs.md)). Each adds each new line to its log, and closes the stream
   while the tab is hidden. A task's page, and an agent's run's page while its task works, hold the task's transcript

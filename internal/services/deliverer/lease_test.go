@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -25,9 +26,63 @@ func TestRootStartFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "the API server didn't answer") {
 		t.Errorf("Follow() = %v, want the start's error", err)
 	}
-	want := []string{"holding #7's roots until 09:02:00", "root crds running", "root crds waiting again", "let go of the roots held until 09:02:00"}
+	want := []string{"holding #7's roots until 09:02:00", "root crds running", "root crds waiting again",
+		"root crds can't start: Cobranch couldn't create its pod", "let go of the roots held until 09:02:00"}
 	if got := trimmed(w.events); !slices.Equal(got, want) {
 		t.Errorf("events = %q, want %q", got, want)
+	}
+}
+
+// TestRootStartRetries follows a root whose pod can't be made, pass after pass on a clock of its own: the root stays
+// waiting, a pass before its next try leaves it alone, each failed try waits twice as long, it is stalled once it has
+// failed for ten minutes, and the pass that starts it forgets all of it.
+func TestRootStartRetries(t *testing.T) {
+	w, d := newWorld(), delivery()
+	hold(w, d, deliverer.Root{ID: uuid.New(), Name: "crds"})
+	svc, at := service(w, settings, false), now
+	svc.SetClock(func() time.Time { return at })
+	passes := []struct {
+		after       time.Duration
+		starts      bool
+		wantTry     bool
+		wantRetryIn time.Duration
+		wantStalled bool
+	}{
+		{after: 0, wantTry: true, wantRetryIn: 15 * time.Second},
+		{after: 10 * time.Second},
+		{after: 15 * time.Second, wantTry: true, wantRetryIn: 30 * time.Second},
+		{after: 44 * time.Second},
+		{after: 45 * time.Second, wantTry: true, wantRetryIn: time.Minute},
+		{after: 10 * time.Minute, wantTry: true, wantRetryIn: 2 * time.Minute, wantStalled: true},
+		{after: 11 * time.Minute},
+		{after: 12 * time.Minute, starts: true, wantTry: true},
+	}
+	for _, pass := range passes {
+		at, w.events, w.failedStarts, w.startErr = now.Add(pass.after), nil, nil, errors.New("the API server didn't answer")
+		if pass.starts {
+			w.startErr = nil
+		}
+		err := svc.Follow(context.Background())
+		tried := slices.Contains(trimmed(w.events), "root crds running")
+		if tried != pass.wantTry || (err != nil) != (pass.wantTry && !pass.starts) {
+			t.Fatalf("after %s: Follow() = %v, with %q, want a try: %t", pass.after, err, trimmed(w.events), pass.wantTry)
+		}
+		root := w.held[d.ID].Roots[0]
+		switch {
+		case pass.starts:
+			if root.State != deliverer.RootRunning || root.StartFailedAt != nil || root.StartAttemptCount != 0 || root.StartRetryAt != nil {
+				t.Errorf("after %s: the root that started is %+v, want it running with no failed start", pass.after, root)
+			}
+		case pass.wantTry:
+			if len(w.failedStarts) != 1 {
+				t.Fatalf("after %s: kept failed starts %+v, want one", pass.after, w.failedStarts)
+			}
+			kept := w.failedStarts[0]
+			if !kept.Since.Equal(now) || kept.RetryAt.Sub(at) != pass.wantRetryIn || kept.Stalled != pass.wantStalled || kept.Reason != jobs.CouldNotCreatePod ||
+				!strings.Contains(kept.Error, "the API server didn't answer") || root.State != deliverer.RootWaiting {
+				t.Errorf("after %s: kept %+v on a root %s, want a try in %s since %s, stalled: %t", pass.after, kept, root.State, pass.wantRetryIn, now, pass.wantStalled)
+			}
+		}
 	}
 }
 

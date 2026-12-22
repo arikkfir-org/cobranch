@@ -549,7 +549,7 @@ test("the mod follows the repository's events with one read that waits, each fro
   const { s, events } = await following();
   await s.advance(1);
   await s.advance(1);
-  assert.deepEqual(events.reads[0], { org: "acme", repo: "website", kind: ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed"], limit: 100 });
+  assert.deepEqual(events.reads[0], { org: "acme", repo: "website", kind: ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed", "run.stalled", "delivery.stalled"], limit: 100 });
   assert.equal(events.reads[1].cursor, "cur-1");
   assert.equal(events.reads[1].waitSeconds, 15);
   assert.equal(events.reads[2].cursor, "cur-2");
@@ -800,6 +800,42 @@ test("a delivery that ended gives Claude a turn when it put a session's branch l
   ]);
 });
 
+test("a run, a delivery or a root that can't start gives Claude a turn once, which says to change nothing, and none when it then starts", async () => {
+  const { s, events } = await following();
+  const production = { id: "t-1", name: "production", kind: "target" };
+  const run = { number: 7, state: "queued", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "ci/build" }, reason: "Cobranch couldn't prepare this organization's job namespace" };
+  const delivery = { number: 5, kind: "deliver", state: "queued", sha: SHA_THEIRS, environment: { branch: "main" }, branches: [{ name: "fix-footer" }] };
+  events.queue.push(
+    event("run.stalled", { action: "stalled", actor: { id: "j-1", name: "ci/build", kind: "job" }, run }),
+    event("run.stalled", { action: "resumed", actor: { id: "j-1", name: "ci/build", kind: "job" }, run: { ...run, state: "running", reason: "" } }),
+    event("delivery.stalled", { action: "stalled", actor: production, delivery: { ...delivery, reason: "Cobranch couldn't reach the cluster" } }),
+    event("delivery.stalled", { action: "stalled", actor: production, delivery: { ...delivery, state: "rendering", root: "app", reason: "Cobranch couldn't create its pod" } }),
+    event("delivery.stalled", { action: "resumed", actor: production, delivery: { ...delivery, state: "rendering", root: "app" } }),
+    event("delivery.stalled", { action: "stalled", actor: production, delivery: { ...delivery, number: 6, branches: [{ name: "other" }] } }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const rest = " Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: ";
+  const ends = "you get a turn when it ends.";
+  assert.deepEqual(s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line)), [
+    "1. acme/website · fix-footer: Run #7 (ci/build) can’t start yet: Cobranch couldn't prepare this organization's job namespace." + rest + "you get a turn if it fails, and none when it succeeds.",
+    "2. acme/website · fix-footer: Delivery #5 of 2222222 to production, which carries this branch’s merge, can’t start yet: Cobranch couldn't reach the cluster." + rest + ends,
+    "3. acme/website · fix-footer: Root app of delivery #5 of 2222222 to production, which carries this branch’s merge, can’t start yet: Cobranch couldn't create its pod." + rest + ends,
+  ]);
+});
+
+test("an installation older than the stalled kinds is followed without them", async () => {
+  const events = feed();
+  const replies = answers();
+  replies.list_repository_webhook_events = (args) => (args.kind.includes("run.stalled") ? { status: 400, title: "Bad request", detail: "kind isn't one." } : events.reply(args));
+  const s = await session({ replies });
+  await s.start();
+  await s.advance(1);
+  await s.advance(1);
+  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "message.posted", "run.ended", "delivery.ended", "auto_merge.changed"]);
+});
+
 test("a delivery of main that carries two of the session's branches gives each its line", async () => {
   const { s, events } = await following();
   await s.tool({ tool: "Bash", command: "git push origin main feature-x" }, { stdout: "" });
@@ -836,6 +872,22 @@ test("a delivery of main that carries a session's branch gives one turn, the bra
   ]);
 });
 
+test("a delivery of main that can't start and carries a session's branch gives one turn, the branch's, when main is the session's too", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "Bash", command: "git push origin main" }, { stdout: "" });
+  events.queue.push(
+    pushOf("main", SHA_OWN),
+    event("delivery.stalled", { action: "stalled", actor: { id: "t-1", name: "production", kind: "target" },
+      delivery: { number: 5, kind: "deliver", state: "queued", sha: SHA_OWN, environment: { branch: "main" }, branches: [{ name: "fix-footer" }], reason: "Cobranch couldn't reach the cluster" } }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^1\. acme\/website · fix-footer: Delivery #5 of 1111111 to production, which carries this branch’s merge, can’t start yet/);
+});
+
 test("eventBranches names the branches a delivery carries, then its environment's", async () => {
   const { eventBranches } = await import("../plugin/hooks/live.js");
   const cases = [
@@ -844,7 +896,10 @@ test("eventBranches names the branches a delivery carries, then its environment'
     { name: "a delivery that names its environment's branch twice", delivery: { environment: { branch: "a" }, branches: [{ name: "a" }] }, want: ["a"] },
     { name: "a delivery with no environment", delivery: {}, want: [] },
   ];
-  for (const c of cases) assert.deepEqual(eventBranches({ kind: "delivery.ended", delivery: c.delivery }), c.want, c.name);
+  for (const kind of ["delivery.ended", "delivery.stalled"]) {
+    for (const c of cases) assert.deepEqual(eventBranches({ kind, delivery: c.delivery }), c.want, c.name);
+  }
+  assert.deepEqual(eventBranches({ kind: "run.stalled", run: { ref: "refs/heads/a" } }), ["a"]);
 });
 
 test("an approval says to merge only a branch Claude was asked to ship", async () => {
@@ -938,7 +993,7 @@ test("a viewer who may not read the repository's chats follows its other events"
   await s.start();
   await s.advance(1);
   await s.advance(1);
-  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "run.ended", "delivery.ended", "auto_merge.changed"]);
+  assert.deepEqual(events.reads[0].kind, ["push", "branch.merged", "branch.status_changed", "review.submitted", "run.ended", "delivery.ended", "auto_merge.changed", "run.stalled", "delivery.stalled"]);
   events.queue.push(event("run.ended", { run: { number: 7, state: "failed", sha: SHA_THEIRS, ref: "refs/heads/fix-footer", job: { name: "lint" } } }));
   await s.advance(1);
   await s.advance(3000);

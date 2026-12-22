@@ -59,3 +59,18 @@ export function fromNow(at) {
   if (minutes < 7 * 24 * 60) return Math.floor(minutes / (24 * 60)) + " days ago";
   return minutes < 30 * 24 * 60 ? plural(Math.floor(minutes / (7 * 24 * 60)), "week") + " ago" : "on " + when(at);
 }
+
+// cantStart is whether what x names, a run, a delivery or a delivery's root, has failed to start for ten minutes: its
+// start problem is stalled. Before that it says why it waits where its page says why it is queued, and no more.
+export const cantStart = (x) => Boolean(x && x.startProblem && x.startProblem.stalled);
+
+// cantStartText is what a warning banner says of a start problem p, at now: the step that failed, in Cobranch's
+// words, how often it was tried since when, and when it is tried next.
+export function cantStartText(p, now = Date.now()) {
+  const since = new Date(p.since);
+  const sameDay = since.toDateString() === new Date(now).toDateString();
+  const minutes = Math.ceil((new Date(p.retryAt).getTime() - now) / 60000);
+  const next = minutes < 1 ? "now" : minutes === 1 ? "in a minute" : minutes < 60 ? "in " + minutes + " minutes" : "in an hour";
+  return "Can't start yet: " + p.reason + ". It was tried " + plural(p.attemptCount, "time") + " since " +
+    (sameDay ? since.toLocaleTimeString(undefined, { timeStyle: "short" }) : whenExactly(p.since)) + ", and is tried again " + next + ".";
+}

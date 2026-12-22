@@ -119,6 +119,7 @@ This works only in sessions on your own computer: in the Mac app's Code tab and 
   | The branch merged | Say so, and not to poll for its delivery, whose end gives a turn |
   | A delivery succeeded | Say that the change is live in its target, and check it works |
   | A delivery failed | Read why, and say what went wrong |
+  | A run, a delivery or a delivery's root can't start | Tell you what waits and why. Cobranch has tried for ten minutes and keeps trying; nothing in the branch is at fault, so Claude changes nothing for it |
 
   A delivery gives a turn when it delivered a commit of one of the session's branches, or of `main` when it carries the merge of one: the delivery of the merge's own commit, or a later one that brings it. A run that passed, a status that changed, an auto-merge someone turned on or off, a delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn: a failed one does, named as what it was. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
 
@@ -185,7 +186,7 @@ Claude sets it up by itself, the first time a thread of the project starts work 
    | Field | Value |
    | --- | --- |
    | URL | `https://api.anthropic.com/v1/claude_code/routines/<the task's ID>/fire` |
-   | Events | `run.ended`, `review.submitted`, `message.posted`, `branch.merged`, `auto_merge.changed`, `issue.changed`, `delivery.ended` |
+   | Events | `run.ended`, `review.submitted`, `message.posted`, `branch.merged`, `auto_merge.changed`, `issue.changed`, `delivery.ended`, `run.stalled`, `delivery.stalled` |
    | Body format | `text` |
    | Headers | `anthropic-version`: `2023-06-01`; `anthropic-beta`: `experimental-cc-routine-2026-04-01`; `Authorization`: `Bearer <token>`, which you add |
    | Branches and issues | The branches and issues the project's threads watch |

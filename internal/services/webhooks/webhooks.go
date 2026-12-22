@@ -48,11 +48,17 @@ const (
 	// KindAutoMergeChanged is a branch's auto-merge turned on, taken over by another, queued or unqueued as the branch
 	// joins or leaves the merge queue, or off, with why.
 	KindAutoMergeChanged Kind = "auto_merge.changed"
+	// KindRunStalled is a queued run whose start the controller has failed for ten minutes (stalled), or that got on
+	// after that (resumed).
+	KindRunStalled Kind = "run.stalled"
+	// KindDeliveryStalled is a queued delivery, or a waiting root of one, whose start the controller has failed for
+	// ten minutes (stalled), or that got on after that (resumed); a resync is none.
+	KindDeliveryStalled Kind = "delivery.stalled"
 )
 
 // Kinds are the kinds of events, in the order a webhook lists them.
 var Kinds = []Kind{KindPush, KindBranchMerged, KindBranchStatusChanged, KindReviewSubmitted, KindMessagePosted, KindIssueChanged, KindRunEnded,
-	KindDeliveryEnded, KindAutoMergeChanged}
+	KindDeliveryEnded, KindAutoMergeChanged, KindRunStalled, KindDeliveryStalled}
 
 // BodyFormat is how a webhook's posts carry their event.
 type BodyFormat string

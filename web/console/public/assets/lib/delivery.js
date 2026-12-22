@@ -2,7 +2,7 @@ import { ansiLines, ansiReader, plainText } from "./ansi.js";
 import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h, replaceKeepingScroll } from "./dom.js";
-import { capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
+import { cantStart, cantStartText, capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
 import { rootCard } from "./deliveryroots.js";
 import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
@@ -65,13 +65,21 @@ export async function deliveryPage(ctx) {
   ]);
   const view = { d, e, roots, logs, reports: await rootReports(path, d, roots), reportsRead: 0, live: streamed && !visitor ? new Map() : null };
   const body = h("div", { class: "run-body" });
+  // The line under the title and its banners, drawn again as the stream brings the delivery and its roots: a start
+  // that fails shows there without a change of state.
+  const meta = h("div", { class: "run-meta-slot" });
+  const drawMeta = () => meta.replaceChildren(...[metaLine(at, view.d, e), outcome(view.d, e), ...rootsCantStart(view.roots)].filter(Boolean));
   // draw draws the body again and keeps the Roots list scrolled where it was. It runs when the viewer picks a root, and
   // when the log the page shows changed.
-  const draw = () => replaceKeepingScroll(body, ".delivery-roots > nav", ...deliveryBody(path, view, visitor, select));
+  const draw = () => {
+    drawMeta();
+    replaceKeepingScroll(body, ".delivery-roots > nav", ...deliveryBody(path, view, visitor, select));
+  };
   // refresh draws the Roots card, the shown log's header and the picked root's own card again in place, while the
   // stream fills the logs. The log stays as it is, and so do the viewer's selection and place in it. The body draws
   // again whole when the log it shows changed, as when the root's own container starts to log.
   const refresh = () => {
+    drawMeta();
     const picked = view.roots.length ? pickedRoot(view.roots) : null;
     const log = picked && view.live ? liveRootLog(view.live, picked) : null;
     const card = log && log.el.closest(".card");
@@ -96,7 +104,7 @@ export async function deliveryPage(ctx) {
     h("div", { class: "run-title-line" }, icon("globe"), h("h1", { class: "run-title" },
       h("a", { class: "delivery-target", href: at.environment(d.environmentID), "data-nav": "", title: "Open the environment" }, d.target), h("span", { class: "run-number" }, "#" + d.number)),
       stateBadge(d), d.dryRun ? dryBadge() : null),
-    metaLine(at, d, e), outcome(d, e));
+    meta);
   if (streamed) await followDelivery(path, deliveryPath, view, visitor, refresh);
   return [h("div", { class: "run-page" }, header, body)];
 }
@@ -130,10 +138,14 @@ function metaLine(at, d, e) {
 // sentence ends text with a full stop, unless it ends with one of its own.
 const sentence = (text) => (/[.!?]$/.test(text) ? text : text + ".");
 
-// outcome is the banner under a delivery's line: why it failed, and, while it is its environment's newest, when the
+// rootsCantStart are the warning banners of the roots that have failed to start for ten minutes, each named.
+const rootsCantStart = (roots) => roots.filter(cantStart).map((r) => banner("warning", null, (r.name === "*" ? "" : "Root " + r.name + ": ") + cantStartText(r.startProblem)));
+
+// outcome is the banner under a delivery's line: that it can't start yet; why it failed, and, while it is its environment's newest, when the
 // environment tries again or that it gave up; why it was cancelled; or, for a dry run that succeeded, what would
 // change, and that nothing was applied.
 function outcome(d, e) {
+  if (cantStart(d)) return banner("warning", null, cantStartText(d.startProblem) + " Nothing was delivered.");
   if (d.state === "cancelled") return banner("danger", null, sentence(capitalized(plainText(d.reason) || "cancelled")));
   if (d.state === "failed") {
     const newest = e && e.latestDelivery && e.latestDelivery.number === d.number;

@@ -79,7 +79,7 @@ func delivery(d code.Delivery) *Delivery {
 	out := &Delivery{ID: d.ID.String(), Number: int(d.Number), EnvironmentID: d.EnvironmentID.String(), Target: d.Target,
 		Branch: d.Branch, Kind: DeliveryKind(strings.ToUpper(string(d.Kind))), Sha: nonEmpty(d.SHA), Subject: d.Subject,
 		Trigger: DeliveryTrigger(strings.ToUpper(string(d.Trigger))), State: DeliveryState(strings.ToUpper(string(d.State))),
-		Reason: d.Reason, DryRun: d.DryRun, StartedBy: commitPrincipal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
+		Reason: d.Reason, StartProblem: startProblem(d.StartProblem), DryRun: d.DryRun, StartedBy: commitPrincipal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
 		EndedAt: utc(d.EndedAt), Version: int(d.Version)}
 	if d.PushID != nil {
 		out.Push = idOf(*d.PushID)
@@ -105,7 +105,7 @@ func deliveryRoot(r code.DeliveryRoot) *DeliveryRoot {
 	}
 	return &DeliveryRoot{Name: r.Name, Kind: DeliveryRootKind(strings.ToUpper(string(r.Kind))), DependsOn: dependsOn,
 		State: DeliveryRootState(strings.ToUpper(string(r.State))), Reason: r.Reason, StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt),
-		Release: deliveryRootRelease(r.Release)}
+		StartProblem: startProblem(r.StartProblem), Release: deliveryRootRelease(r.Release)}
 }
 
 // deliveryRootRelease is a Helm root's release as the API shows it, nil for another root's.

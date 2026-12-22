@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -462,12 +463,22 @@ func runForUpdate(ctx context.Context, q *queries.Queries, repoID uuid.UUID, num
 	return row, nil
 }
 
+// startProblem is the failed start a row keeps, which failed first at since and is tried again at retryAt: nil for
+// none.
+func startProblem(reason string, since *time.Time, attemptCount int32, retryAt, stalledAt *time.Time) *jobs.StartProblem {
+	if since == nil {
+		return nil
+	}
+	return &jobs.StartProblem{Reason: reason, Since: *since, AttemptCount: int(attemptCount), RetryAt: orZero(retryAt), Stalled: stalledAt != nil}
+}
+
 // runOf is the domain's view of a job_runs row, with its job's name and the display name and username of who started
 // it, if anyone; the number of the run that caused it is read when there is one.
 func runOf(ctx context.Context, q *queries.Queries, r queries.JobRun, job string, startedBy, startedByUsername *string) (code.Run, error) {
 	out := code.Run{ID: r.ID, RepoID: r.RepoID, OrgID: r.OrgID, Number: r.Number, Job: code.Principal{ID: r.JobID, DisplayName: job}, SHA: r.Sha, Ref: r.Ref,
 		State: jobs.State(r.State), Reason: r.Reason, StartedBy: principalOf(r.StartedBy, startedBy, startedByUsername), QueuedAt: r.QueuedAt,
-		StartedAt: r.StartedAt, EndedAt: r.EndedAt, IDTokensIssued: r.IDTokensIssued, Version: r.Version}
+		StartedAt: r.StartedAt, EndedAt: r.EndedAt, IDTokensIssued: r.IDTokensIssued, Version: r.Version,
+		StartProblem: startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.LeaseUntil, r.StartStalledAt)}
 	if err := json.Unmarshal(r.Trigger, &out.Trigger); err != nil {
 		return code.Run{}, fmt.Errorf("decoding run #%d's trigger: %w", r.Number, err)
 	}

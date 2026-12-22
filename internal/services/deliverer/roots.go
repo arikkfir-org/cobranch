@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -83,13 +84,28 @@ func (s *Service) next(ctx context.Context, d Delivery, root *Root, states map[s
 			ready = false
 		}
 	}
-	if !ready {
+	if !ready || (root.StartRetryAt != nil && s.now().Before(*root.StartRetryAt)) {
 		return nil
 	}
+	err := s.tryRoot(ctx, d, root)
+	if err == nil || ctx.Err() != nil || root.State != RootWaiting {
+		return err
+	}
+	// It waits still, and is tried again later each time, saying so once it is stalled (jobs.NextStart).
+	failed := jobs.NextStart(err, s.now(), root.StartFailedAt, root.StartAttemptCount)
+	return errors.Join(err, wrapIf(s.store.FailRootStart(ctx, root.ID, failed), "keeping the failed start of delivery "+d.ID.String()+"'s root "+root.Name))
+}
+
+// tryRoot starts a waiting root whose dependencies all succeeded, once the artifact it takes is kept, and forgets a
+// start of it that failed before, now that this one didn't.
+func (s *Service) tryRoot(ctx context.Context, d Delivery, root *Root) error {
 	if taken, err := s.takeArtifact(ctx, d, root); err != nil || !taken {
 		return err
 	}
-	return s.startRoot(ctx, d, root)
+	if err := s.startRoot(ctx, d, root); err != nil || root.StartFailedAt == nil {
+		return err
+	}
+	return wrapIf(s.store.ForgetRootStart(ctx, root.ID), "forgetting the failed start of delivery "+d.ID.String()+"'s root "+root.Name)
 }
 
 // startRoot marks a root running and starts its pod, unless another controller started it first: a root runs once. A
@@ -119,7 +135,8 @@ func (s *Service) startRoot(ctx context.Context, d Delivery, root *Root) error {
 	case errors.Is(err, runner.ErrNoRoom):
 		return s.unstartRoot(ctx, d, root, nil)
 	case err != nil:
-		return s.unstartRoot(ctx, d, root, fmt.Errorf("starting the pod of delivery %s's root %s: %w", d.ID, root.Name, err))
+		return s.unstartRoot(ctx, d, root, &jobs.StartError{Reason: jobs.CouldNotCreatePod,
+			Err: fmt.Errorf("starting the pod of delivery %s's root %s: %w", d.ID, root.Name, err)})
 	}
 	return nil
 }

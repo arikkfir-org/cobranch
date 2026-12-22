@@ -82,6 +82,33 @@ func (a api) ListUsers(ctx context.Context, req ListUsersRequestObject) (ListUse
 	return resp, nil
 }
 
+// ListStartProblems answers a page of what the controller tried and failed to start, oldest first, and the Link of
+// the next.
+func (a api) ListStartProblems(ctx context.Context, req ListStartProblemsRequestObject) (ListStartProblemsResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := page(nil, req.Params.Cursor, req.Params.Limit)
+	if err != nil {
+		return nil, err
+	}
+	list, err := a.admin.StartProblems(ctx, v, p)
+	if err != nil {
+		return nil, fail(err, "start problem")
+	}
+	var resp ListStartProblems200JSONResponse
+	resp.Body.StartProblems = make([]StartProblem, 0, len(list.Items))
+	for _, sp := range list.Items {
+		resp.Body.StartProblems = append(resp.Body.StartProblems, StartProblem{
+			Id: sp.ID, Subject: StartProblemSubject(sp.Subject), Organization: sp.OrgSlug, Repository: sp.RepoSlug, Number: sp.Number, Name: sp.Name,
+			Reason: sp.Reason, Error: sp.Error, Since: sp.Since.UTC(), AttemptCount: sp.AttemptCount, RetryAt: sp.RetryAt.UTC(), Stalled: sp.Stalled,
+		})
+	}
+	resp.Headers.Link = next(p, list.Next)
+	return resp, nil
+}
+
 func organization(o admin.Organization) Organization {
 	return Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Visibility: OrganizationVisibility(o.Visibility), Members: o.MemberCount,
 		Repositories: Usage{Amount: o.Usage.Repositories, Limit: o.Limits.RepositoriesPerOrganization},

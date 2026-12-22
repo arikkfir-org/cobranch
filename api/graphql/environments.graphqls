@@ -229,6 +229,8 @@ type Delivery {
   state: DeliveryState!
   "Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor."
+  startProblem: StartProblem
   "Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started."
   dryRun: Boolean!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
@@ -250,6 +252,8 @@ type DeliveryRoot {
   state: DeliveryRootState!
   "Why it failed or was skipped, or what it waits for; empty otherwise."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the root waits; null without one, and once its pod starts."
+  startProblem: StartProblem
   startedAt: Time
   endedAt: Time
   "A Helm root's release; null for another root."

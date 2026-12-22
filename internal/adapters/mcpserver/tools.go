@@ -616,6 +616,8 @@ var adminTools = []Tool{
 		Description: "Sets an organization's own limits, or clears one with null to follow the installation's."},
 	{Name: "admin_list_users", Operation: "listUsers",
 		Description: "A page of every user of the installation, newest first, those whose name or email holds q when asked; takes installation.users.manage."},
+	{Name: "admin_list_start_problems", Operation: "listStartProblems",
+		Description: "A page of what the controller tried and failed to start and tries again, in every organization, oldest first: queued runs, queued deliveries and waiting roots, each with the error its members don't read."},
 	{Name: "admin_get_settings", Operation: "getSettings",
 		Description: "The installation's settings, with those the chart's values lock, which no tool changes."},
 	{Name: "admin_change_settings", Operation: "changeSettings", Description: "Changes the installation's settings the call names; null clears one."},

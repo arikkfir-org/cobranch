@@ -378,7 +378,7 @@ func (q *Queries) RepositoryRolePermissions(ctx context.Context, name string) ([
 }
 
 const runByNumber = `-- name: RunByNumber :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, r.start_failed_at, r.start_attempt_count, r.start_error, r.start_stalled_at, j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
     c.display_name AS caused_by_name, c.username AS caused_by_username, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
@@ -422,6 +422,10 @@ func (q *Queries) RunByNumber(ctx context.Context, repoID uuid.UUID, number int6
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
 		&i.JobRun.IDTokensIssued,
+		&i.JobRun.StartFailedAt,
+		&i.JobRun.StartAttemptCount,
+		&i.JobRun.StartError,
+		&i.JobRun.StartStalledAt,
 		&i.JobName,
 		&i.StartedByName,
 		&i.StartedByUsername,
@@ -452,7 +456,7 @@ func (q *Queries) RunChainHasJob(ctx context.Context, job uuid.UUID, causeRunID 
 }
 
 const runForUpdate = `-- name: RunForUpdate :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, j.name AS job_name
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, r.start_failed_at, r.start_attempt_count, r.start_error, r.start_stalled_at, j.name AS job_name
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
 WHERE r.repo_id = $1 AND r.number = $2
 FOR UPDATE OF r
@@ -489,6 +493,10 @@ func (q *Queries) RunForUpdate(ctx context.Context, repoID uuid.UUID, number int
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
 		&i.JobRun.IDTokensIssued,
+		&i.JobRun.StartFailedAt,
+		&i.JobRun.StartAttemptCount,
+		&i.JobRun.StartError,
+		&i.JobRun.StartStalledAt,
 		&i.JobName,
 	)
 	return i, err
@@ -571,7 +579,7 @@ func (q *Queries) RunTasks(ctx context.Context, runIds []uuid.UUID) ([]RunTasksR
 }
 
 const runsOf = `-- name: RunsOf :many
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, r.start_failed_at, r.start_attempt_count, r.start_error, r.start_stalled_at, j.name AS job_name, p.display_name AS started_by_name, p.username AS started_by_username, c.id AS caused_by_id,
     c.display_name AS caused_by_name, c.username AS caused_by_username, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
@@ -660,6 +668,10 @@ func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, er
 			&i.JobRun.Attempt,
 			&i.JobRun.RerunOf,
 			&i.JobRun.IDTokensIssued,
+			&i.JobRun.StartFailedAt,
+			&i.JobRun.StartAttemptCount,
+			&i.JobRun.StartError,
+			&i.JobRun.StartStalledAt,
 			&i.JobName,
 			&i.StartedByName,
 			&i.StartedByUsername,

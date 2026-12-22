@@ -352,8 +352,8 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   | `review.submitted` | Each branch the review covers |
   | `message.posted` | The branch or issue whose chat it is in |
   | `issue.changed` | The issue |
-  | `run.ended` | The run's branch. On main, also the branch whose merge made the run's commit |
-  | `delivery.ended` | The environment's branch. On main, also each branch whose merge the delivery carries |
+  | `run.ended`, `run.stalled` | The run's branch. On main, also the branch whose merge made the run's commit |
+  | `delivery.ended`, `delivery.stalled` | The environment's branch. On main, also each branch whose merge the delivery carries |
 
   A branch's merge makes a commit on main: the branch's head after a fast-forward, or a merge commit with the branch's head as a parent. So a thread that watches its branch also learns when main ran and delivered its merge.
 - **A delivery of main names the branches it delivers** ([#396](https://github.com/arikkfir-org/cobranch/pull/396)). Its event lists, in `delivery.branches`, the branches whose merges it carries, each with its ID, name and the head merged; `delivery.dryRun` says it applied nothing; and the event's actor is the target. Whoever follows a branch, a webhook that watches it or a read of events narrowed to it, then gets the delivery by the branch's name and learns how it ended, with no need to know which commit of main holds the merge.
@@ -379,7 +379,10 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   `review.submitted`; `message.posted`, in a branch's or an issue's chat, never in a private conversation;
   `issue.changed`, with what changed; `delivery.ended`; `auto_merge.changed`, a branch's [auto-merge](auto-merge.md)
   turned on, taken over, queued or unqueued as the branch joins or leaves the [merge queue](merge-queue.md#apis), or
-  off, with why. An organization's webhook gets its repositories' events too.
+  off, with why; `run.stalled` and `delivery.stalled`, a queued run, a queued delivery or a delivery's waiting root
+  that Cobranch has failed to start for ten minutes (`action: stalled`, with the step that failed as `reason`, and a
+  root's name as `delivery.root`), and the same once it starts after all (`action: resumed`)
+  ([a start that fails](jobs.md#a-start-that-fails)). An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
   The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook, or reads its
   deliveries, must read what its events carry: `repo.read` where the webhook lives, and `issues.read` there for
