@@ -95,7 +95,8 @@ func activity(x code.Activity) *Activity {
 	case code.ActivityDelivered:
 		out.Sha = nonEmpty(x.SHA)
 		d := x.Delivery
-		out.Delivery = &ActivityDelivery{Number: int(d.Number), Kind: DeliveryKind(strings.ToUpper(string(d.Kind))), EnvironmentBranch: d.Environment,
+		out.Delivery = &ActivityDelivery{Number: int(d.Number), Kind: DeliveryKind(strings.ToUpper(string(d.Kind))), EnvironmentBranch: nonEmpty(d.Environment),
+			Tag:   nonEmpty(d.Tag),
 			State: DeliveryState(strings.ToUpper(string(d.State)))}
 	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
 		out.Mirror = activityMirror(x)

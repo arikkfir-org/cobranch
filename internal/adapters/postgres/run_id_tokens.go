@@ -112,7 +112,7 @@ func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, 
 			return code.ErrIDTokenLimit
 		}
 		tokenID, err := sign(idtokens.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID,
-			OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, Environment: row.TargetName, Ref: "refs/heads/" + row.Branch, SHA: commit,
+			OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, Environment: row.TargetName, Ref: code.DeliveryRef(derefString(row.Branch), derefString(row.Tag)), SHA: commit,
 			Workspace: workspace, Action: code.IDTokenAction(code.DeliveryKind(row.Kind), row.DryRun), Number: row.Number})
 		if err != nil {
 			return err

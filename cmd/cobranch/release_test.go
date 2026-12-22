@@ -22,6 +22,8 @@ func TestRunReleaseUsage(t *testing.T) {
 		{name: "no flags", args: []string{"release"}},
 		{name: "no root", args: slices.DeleteFunc(slices.Clone(install), func(a string) bool { return a == "--root" || a == "web" })},
 		{name: "no namespace", args: []string{"release", "--target", "production", "--branch", "main", "--commit", "abc", "--root", "web"}},
+		{name: "a branch and a tag", args: slices.Concat(install, []string{"--tag", "v1.2.3"})},
+		{name: "neither a branch nor a tag", args: []string{"release", "--target", "production", "--namespace", "shop", "--commit", "abc", "--root", "web"}},
 		{name: "a revision and adopting", args: slices.Concat(install, []string{"--revision", "2", "--adopt"})},
 		{name: "a negative revision", args: slices.Concat(install, []string{"--revision", "-1"})},
 		{name: "an uninstall without its release", args: []string{"release", "--uninstall", "--root", "web", "--timeout", "5m"}},

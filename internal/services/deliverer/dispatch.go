@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -274,8 +275,8 @@ func (s *Service) renderArgs(ctx context.Context, d Delivery, root Root) ([]stri
 	case err != nil:
 		return nil, "", &jobs.StartError{Reason: jobs.CouldNotReachCluster, Err: fmt.Errorf("reading what the cluster serves for delivery %s: %w", d.ID, err)}
 	}
-	args := []string{"render", "--target", d.Target, "--namespace", d.Namespace, "--branch", d.Branch, "--commit", d.SHA,
-		"--repository", d.RepoSlug, "--organization", d.OrgSlug}
+	args := slices.Concat([]string{"render", "--target", d.Target, "--namespace", d.Namespace}, d.refFlag(), []string{"--commit", d.SHA,
+		"--repository", d.RepoSlug, "--organization", d.OrgSlug})
 	if root.Name != EveryRoot {
 		args = append(args, "--root", root.Name)
 	}

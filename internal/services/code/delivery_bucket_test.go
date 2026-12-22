@@ -64,7 +64,7 @@ func TestParseSettingsBucketRoot(t *testing.T) {
 		{name: "a path", root: kept + "        path: dist\n", wantErr: `line 13: site takes no "path"`},
 		{name: "the rules it once took", root: kept + "        objects: []\n", wantErr: `line 13: site takes no "objects"`},
 		{name: "a prefix that starts with a slash", root: source + "        prefix: /site/\n", wantErr: "line 12: prefix starts an object's key, which starts with no /"},
-		{name: "a prefix with an unknown variable", root: source + "        prefix: ${tag}/\n", wantErr: "line 12: ${tag} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
+		{name: "a prefix with an unknown variable", root: source + "        prefix: ${version}/\n", wantErr: "line 12: ${version} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${tag}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
 		{name: "headers that are a list", root: kept + "        headers: []\n",
 			wantErr: "line 13: headers must map one to 50 patterns of files' paths, such as bundles/**, to their headers"},
 		{name: "a pattern that excludes", root: kept + "        headers:\n          \"!*.md\": {Cache-Control: no-cache}\n",

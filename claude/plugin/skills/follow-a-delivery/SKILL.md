@@ -5,7 +5,7 @@ description: Follow what Cobranch delivers - environments, their deliveries and 
 
 # Following a delivery
 
-A repository's `main` `/cobranch.yaml` maps branches to delivery targets, each a cluster and a namespace, and names the roots each branch renders: Helm charts, kustomizations, plain manifests and Terraform. A branch a target matches has an environment there, and every push to it queues a delivery of the pushed commit. The `working-in-cobranch` skill has the model and how the tools page and wait.
+A repository's `main` `/cobranch.yaml` maps branches to delivery targets, each a cluster and a namespace, and names the roots each branch renders: Helm charts, kustomizations, plain manifests and Terraform. A branch a target matches has an environment there, and every push to it queues a delivery of the pushed commit. A target may name tags instead of branches: it then has one environment, with no branch, and each pushed tag that matches it delivers the tag's commit there; the environment and its deliveries say the tag (`tag`) where others say `branch`. The `working-in-cobranch` skill has the model and how the tools page and wait.
 
 ## Before you start
 
@@ -13,7 +13,7 @@ This skill is written for Cobranch built from `main` at commit a48cd3a or later;
 
 ## 1. Find the delivery
 
-1. `list_delivery_targets`: which branches deliver where. A branch no target matches delivers nothing.
+1. `list_delivery_targets`: which branches, or tags, deliver where. A branch no target matches delivers nothing.
 2. `list_environments`, for the branch: each environment's state, health and newest delivery.
 3. `list_deliveries` for an environment, newest first, and `get_delivery` for one: its commit, state and why it ended. After a merge, look for the delivery of the commit `main` moved to.
 
@@ -41,7 +41,7 @@ A succeeded delivery of a commit means the change is live in that target: say so
 | Situation | What to do |
 | --- | --- |
 | The change itself is wrong | Fix it on a new branch and ship it with the `ship-a-branch` skill. A delivery is never fixed by hand in the cluster |
-| A failure outside the change, such as a timeout | `redeliver_environment` delivers the head of its branch again. Say why you did |
+| A failure outside the change, such as a timeout | `redeliver_environment` delivers the head of its branch again, or the tag an environment of tags was last given. Say why you did |
 | Deliveries must stop while someone fixes it | `pause_environment`, then `resume_environment` once fixed, which delivers again |
 | A delivery waits for a member, because its commit came from outside the organization | `start_delivery`, once you have read what it would apply |
 

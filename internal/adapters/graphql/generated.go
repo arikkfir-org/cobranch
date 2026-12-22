@@ -105,6 +105,7 @@ type ComplexityRoot struct {
 		Kind              func(childComplexity int) int
 		Number            func(childComplexity int) int
 		State             func(childComplexity int) int
+		Tag               func(childComplexity int) int
 	}
 
 	ActivityMirror struct {
@@ -523,6 +524,7 @@ type ComplexityRoot struct {
 		StartedBy     func(childComplexity int) int
 		State         func(childComplexity int) int
 		Subject       func(childComplexity int) int
+		Tag           func(childComplexity int) int
 		Target        func(childComplexity int) int
 		Trigger       func(childComplexity int) int
 		Version       func(childComplexity int) int
@@ -595,6 +597,8 @@ type ComplexityRoot struct {
 		ClusterSecretID func(childComplexity int) int
 		Name            func(childComplexity int) int
 		Namespace       func(childComplexity int) int
+		ReachableFrom   func(childComplexity int) int
+		Tags            func(childComplexity int) int
 		URL             func(childComplexity int) int
 	}
 
@@ -663,6 +667,7 @@ type ComplexityRoot struct {
 		State           func(childComplexity int) int
 		Sync            func(childComplexity int) int
 		SyncedAt        func(childComplexity int) int
+		Tag             func(childComplexity int) int
 		Target          func(childComplexity int) int
 		URL             func(childComplexity int) int
 		Version         func(childComplexity int) int
@@ -2616,6 +2621,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ActivityDelivery.State(childComplexity), true
+	case "ActivityDelivery.tag":
+		if e.ComplexityRoot.ActivityDelivery.Tag == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ActivityDelivery.Tag(childComplexity), true
 
 	case "ActivityMirror.driftedRefCount":
 		if e.ComplexityRoot.ActivityMirror.DriftedRefCount == nil {
@@ -4420,6 +4431,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Delivery.Subject(childComplexity), true
+	case "Delivery.tag":
+		if e.ComplexityRoot.Delivery.Tag == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Delivery.Tag(childComplexity), true
 	case "Delivery.target":
 		if e.ComplexityRoot.Delivery.Target == nil {
 			break
@@ -4716,6 +4733,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryTarget.Namespace(childComplexity), true
+	case "DeliveryTarget.reachableFrom":
+		if e.ComplexityRoot.DeliveryTarget.ReachableFrom == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryTarget.ReachableFrom(childComplexity), true
+	case "DeliveryTarget.tags":
+		if e.ComplexityRoot.DeliveryTarget.Tags == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryTarget.Tags(childComplexity), true
 	case "DeliveryTarget.url":
 		if e.ComplexityRoot.DeliveryTarget.URL == nil {
 			break
@@ -5010,6 +5039,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Environment.SyncedAt(childComplexity), true
+	case "Environment.tag":
+		if e.ComplexityRoot.Environment.Tag == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.Tag(childComplexity), true
 	case "Environment.target":
 		if e.ComplexityRoot.Environment.Target == nil {
 			break
@@ -14425,11 +14460,14 @@ type ActivityMirror {
   reason: String
 }
 
-"A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed."
+"A delivery that ended: its number, what it did, the branch of its environment or the tag it delivered, and how it ended, succeeded or failed."
 type ActivityDelivery {
   number: Int!
   kind: DeliveryKind!
-  environmentBranch: String!
+  "The branch of the environment it delivered to; null for a delivery of a tag."
+  environmentBranch: String
+  "The tag it delivered, for an environment that delivers tags; null otherwise."
+  tag: String
   state: DeliveryState!
 }
 `, BuiltIn: false},
@@ -14506,11 +14544,11 @@ extend type Branch {
 }
 
 extend type Mutation {
-  "Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
+  "Queues a delivery of the head of one of the repository's environments' branch, or of the tag an environment of tags was last given, for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
   redeliver(repositoryID: ID!, environmentID: ID!): Delivery!
   "Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying, and answers it as it now is; takes delivery.run. A paused one is refused (CONFLICT, environment.paused)."
   pauseEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
-  "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
+  "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, or of the tag it was last given, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
   resumeEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
   "Queues one of the repository's deliveries that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes delivery.run. One that doesn't wait is refused (CONFLICT, delivery.not_waiting)."
   startDelivery(repositoryID: ID!, number: Int!): Delivery!
@@ -14521,8 +14559,10 @@ type Environment {
   id: ID!
   "The target's principal, named as the target."
   target: PrincipalRef!
-  "The branch's short name."
-  branch: String!
+  "The branch's short name; null for an environment that delivers tags, which has no branch."
+  branch: String
+  "The tag an environment that delivers tags was last given, which its next delivery runs; null for a branch's environment, and before its first tag."
+  tag: String
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
@@ -14530,7 +14570,7 @@ type Environment {
   namespace: String!
   "Where it answers, its target's url in the default branch's /cobranch.yaml with its variables expanded; null when the target has none."
   url: String
-  "The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
+  "The roots its branch's head, or the commit of its tag, renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
   renders: [Render!]!
   "What it holds, in the order its last apply applied it, each with its health as last read."
   objects: [EnvironmentObject!]! @visitor
@@ -14640,8 +14680,12 @@ type EnvironmentRelease {
 "A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables."
 type DeliveryTarget {
   name: String!
-  "The branch patterns it delivers."
+  "The branch patterns it delivers; empty for a target that delivers tags."
   branches: [String!]!
+  "The tag patterns it delivers, to its one environment; empty for a target that delivers branches."
+  tags: [String!]!
+  "The branch that must reach a tag's commit for the target to deliver the tag; null when any tag's commit is delivered."
+  reachableFrom: String
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
@@ -14651,7 +14695,7 @@ type DeliveryTarget {
   url: String
 }
 
-"Whether an environment's cluster holds its branch's newest commit."
+"Whether an environment's cluster holds its branch's newest commit, or its tag's."
 enum EnvironmentSync {
   SYNCED
   "A newer commit waits, or its last delivery failed."
@@ -14660,7 +14704,7 @@ enum EnvironmentSync {
 
 "Where an environment's reconciliation stands."
 enum EnvironmentState {
-  "Its cluster holds its branch's newest commit as rendered."
+  "Its cluster holds its branch's newest commit, or its tag's, as rendered."
   SYNC
   "A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try."
   DRIFT
@@ -14697,8 +14741,10 @@ type Delivery {
   environmentID: ID!
   "Its environment's target's name."
   target: String!
-  "Its environment's branch."
-  branch: String!
+  "Its environment's branch; null for a delivery of a tag."
+  branch: String
+  "The tag it delivers, for an environment that delivers tags; null for a branch's delivery. A delivery has a branch or a tag, never both; a teardown of an environment no tag reached has neither."
+  tag: String
   kind: DeliveryKind!
   "The commit it delivers; null for a teardown."
   sha: String
@@ -17316,6 +17362,8 @@ func (ec *executionContext) childFields_ActivityDelivery(ctx context.Context, fi
 		return ec.fieldContext_ActivityDelivery_kind(ctx, field)
 	case "environmentBranch":
 		return ec.fieldContext_ActivityDelivery_environmentBranch(ctx, field)
+	case "tag":
+		return ec.fieldContext_ActivityDelivery_tag(ctx, field)
 	case "state":
 		return ec.fieldContext_ActivityDelivery_state(ctx, field)
 	}
@@ -18132,6 +18180,8 @@ func (ec *executionContext) childFields_Delivery(ctx context.Context, field grap
 		return ec.fieldContext_Delivery_target(ctx, field)
 	case "branch":
 		return ec.fieldContext_Delivery_branch(ctx, field)
+	case "tag":
+		return ec.fieldContext_Delivery_tag(ctx, field)
 	case "kind":
 		return ec.fieldContext_Delivery_kind(ctx, field)
 	case "sha":
@@ -18292,6 +18342,10 @@ func (ec *executionContext) childFields_DeliveryTarget(ctx context.Context, fiel
 		return ec.fieldContext_DeliveryTarget_name(ctx, field)
 	case "branches":
 		return ec.fieldContext_DeliveryTarget_branches(ctx, field)
+	case "tags":
+		return ec.fieldContext_DeliveryTarget_tags(ctx, field)
+	case "reachableFrom":
+		return ec.fieldContext_DeliveryTarget_reachableFrom(ctx, field)
 	case "clusterSecretID":
 		return ec.fieldContext_DeliveryTarget_clusterSecretID(ctx, field)
 	case "clusterName":
@@ -18396,6 +18450,8 @@ func (ec *executionContext) childFields_Environment(ctx context.Context, field g
 		return ec.fieldContext_Environment_target(ctx, field)
 	case "branch":
 		return ec.fieldContext_Environment_branch(ctx, field)
+	case "tag":
+		return ec.fieldContext_Environment_tag(ctx, field)
 	case "clusterSecretID":
 		return ec.fieldContext_Environment_clusterSecretID(ctx, field)
 	case "clusterName":
@@ -27456,14 +27512,37 @@ func (ec *executionContext) _ActivityDelivery_environmentBranch(ctx context.Cont
 			return obj.EnvironmentBranch, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_ActivityDelivery_environmentBranch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ActivityDelivery", field, false, false, "String")
+}
+
+func (ec *executionContext) _ActivityDelivery_tag(ctx context.Context, field graphql.CollectedField, obj *ActivityDelivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ActivityDelivery_tag(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tag, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ActivityDelivery_tag(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ActivityDelivery", field, false, false, "String")
 }
 
@@ -34596,14 +34675,37 @@ func (ec *executionContext) _Delivery_branch(ctx context.Context, field graphql.
 			return obj.Branch, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_Delivery_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Delivery", field, false, false, "String")
+}
+
+func (ec *executionContext) _Delivery_tag(ctx context.Context, field graphql.CollectedField, obj *Delivery) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Delivery_tag(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tag, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Delivery_tag(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Delivery", field, false, false, "String")
 }
 
@@ -35976,6 +36078,52 @@ func (ec *executionContext) fieldContext_DeliveryTarget_branches(_ context.Conte
 	return graphql.NewScalarFieldContext("DeliveryTarget", field, false, false, "String")
 }
 
+func (ec *executionContext) _DeliveryTarget_tags(ctx context.Context, field graphql.CollectedField, obj *DeliveryTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryTarget_tags(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tags, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryTarget_tags(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryTarget", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryTarget_reachableFrom(ctx context.Context, field graphql.CollectedField, obj *DeliveryTarget) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryTarget_reachableFrom(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReachableFrom, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryTarget_reachableFrom(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryTarget", field, false, false, "String")
+}
+
 func (ec *executionContext) _DeliveryTarget_clusterSecretID(ctx context.Context, field graphql.CollectedField, obj *DeliveryTarget) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -36705,14 +36853,37 @@ func (ec *executionContext) _Environment_branch(ctx context.Context, field graph
 			return obj.Branch, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_Environment_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Environment", field, false, false, "String")
+}
+
+func (ec *executionContext) _Environment_tag(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_tag(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tag, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_tag(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Environment", field, false, false, "String")
 }
 
@@ -70365,7 +70536,12 @@ func (ec *executionContext) _ActivityDelivery(ctx context.Context, sel ast.Selec
 			}
 		case "environmentBranch":
 			out.Values[i] = ec._ActivityDelivery_environmentBranch(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "tag":
+			out.Values[i] = ec._ActivityDelivery_tag(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "state":
@@ -72960,7 +73136,12 @@ func (ec *executionContext) _Delivery(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "branch":
 			out.Values[i] = ec._Delivery_branch(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "tag":
+			out.Values[i] = ec._Delivery_tag(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "kind":
@@ -73467,6 +73648,16 @@ func (ec *executionContext) _DeliveryTarget(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "tags":
+			out.Values[i] = ec._DeliveryTarget_tags(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reachableFrom":
+			out.Values[i] = ec._DeliveryTarget_reachableFrom(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "clusterSecretID":
 			out.Values[i] = ec._DeliveryTarget_clusterSecretID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -73815,7 +74006,12 @@ func (ec *executionContext) _Environment(ctx context.Context, sel ast.SelectionS
 			}
 		case "branch":
 			out.Values[i] = ec._Environment_branch(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "tag":
+			out.Values[i] = ec._Environment_tag(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "clusterSecretID":

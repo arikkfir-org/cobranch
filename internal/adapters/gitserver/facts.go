@@ -35,11 +35,15 @@ type pushFacts struct {
 // merge requirements of /cobranch.yaml at the default branch's new tip when the push moves that branch, and, when it
 // moves any branch, every other live branch's facts against the default branch, with the tips they were counted from
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Graph facts"), what
-// each move brings into its branch and the paths it changes; the /cobranch.yaml at each branch tip it moves; and the
-// commit each tag it moves names. A /cobranch.yaml that doesn't parse at the default branch's new tip, or that states
+// each move brings into its branch and the paths it changes; the /cobranch.yaml at each branch tip it moves and at each
+// tag's commit; and the commit each tag it moves names. A /cobranch.yaml that doesn't parse at the default branch's
+// new tip, or that states
 // what Cobranch no longer takes there, refuses the push: refusal says why.
 func (s *Server) branchFacts(ctx context.Context, dir string, env []string, updates []git.RefUpdate) (out pushFacts, refusal string, err error) {
 	if out.peeled, err = s.peelTags(ctx, dir, env, updates); err != nil {
+		return pushFacts{}, "", err
+	}
+	if out.settings, err = s.tipSettings(ctx, dir, env, updates, out.peeled); err != nil {
 		return pushFacts{}, "", err
 	}
 	moves := slices.ContainsFunc(updates, func(u git.RefUpdate) bool { _, ok := git.Branch(u.Name); return ok })
@@ -51,9 +55,6 @@ func (s *Server) branchFacts(ctx context.Context, dir string, env []string, upda
 		return pushFacts{}, "", err
 	}
 	out.tips = tips
-	if out.settings, err = s.tipSettings(ctx, dir, env, updates); err != nil {
-		return pushFacts{}, "", err
-	}
 	head, hasDefault := tips[git.DefaultBranch]
 	movesDefault := git.Push{Updates: updates}.MovesDefault()
 	if hasDefault {
@@ -137,17 +138,21 @@ func (s *Server) settings(ctx context.Context, dir string, env []string, head st
 	return settings.Branches, "", nil
 }
 
-// tipSettings reads the /cobranch.yaml at each branch tip updates move a branch to: its blob and what it says, or why
-// it doesn't parse, which the push's transaction records for the jobs of those tips.
-func (s *Server) tipSettings(ctx context.Context, dir string, env []string, updates []git.RefUpdate) ([]git.TipSettings, error) {
+// tipSettings reads the /cobranch.yaml at each branch tip updates move a branch to, and at the commit each tag they
+// create or move names, which peeled gives by ref: its blob and what it says, or why it doesn't parse, which the
+// push's transaction records for the jobs of those tips and the deliveries of those tags.
+func (s *Server) tipSettings(ctx context.Context, dir string, env []string, updates []git.RefUpdate, peeled map[string]string) ([]git.TipSettings, error) {
 	var out []git.TipSettings
 	for _, u := range updates {
-		name, ok := git.Branch(u.Name)
-		if !ok || u.New == git.ZeroSHA {
+		tip, commit := git.TipSettings{TagRef: u.Name}, peeled[u.Name]
+		if name, ok := git.Branch(u.Name); ok && u.New != git.ZeroSHA {
+			tip, commit = git.TipSettings{Branch: name}, u.New
+		}
+		if commit == "" {
 			continue
 		}
-		blob, settings, err := s.settingsAt(ctx, dir, env, u.New)
-		tip := git.TipSettings{Branch: name, Blob: blob}
+		blob, settings, err := s.settingsAt(ctx, dir, env, commit)
+		tip.Blob = blob
 		var bad *code.SettingsError
 		switch {
 		case errors.As(err, &bad):
@@ -156,7 +161,7 @@ func (s *Server) tipSettings(ctx context.Context, dir string, env []string, upda
 			return nil, err
 		case blob != "":
 			if tip.Settings, err = json.Marshal(settings); err != nil {
-				return nil, fmt.Errorf("encoding the settings at %s: %w", u.New, err)
+				return nil, fmt.Errorf("encoding the settings at %s: %w", commit, err)
 			}
 		}
 		out = append(out, tip)

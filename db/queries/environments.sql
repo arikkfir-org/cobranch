@@ -21,21 +21,48 @@ INSERT INTO delivery_numbers (repo_id, last) VALUES (@repo_id, 1)
 ON CONFLICT (repo_id) DO UPDATE SET last = delivery_numbers.last + 1
 RETURNING last;
 
--- LiveEnvironment finds a target's live environment of a branch.
+-- LiveEnvironment finds a target's live environment of a branch, or its one environment when it delivers tags and the
+-- branch is null.
 -- name: LiveEnvironment :one
-SELECT * FROM environments WHERE target_id = @target_id AND branch = @branch AND deleted_at IS NULL;
+SELECT * FROM environments WHERE target_id = @target_id AND branch IS NOT DISTINCT FROM sqlc.narg(branch)::text AND deleted_at IS NULL;
+
+-- SetEnvironmentTag gives an environment that delivers tags the tag its next delivery runs: its name, the commit it
+-- names and the /cobranch.yaml there, none with a null blob.
+-- name: SetEnvironmentTag :one
+UPDATE environments SET tag = @tag::text, tag_commit = @tag_commit::text, tag_settings_blob = sqlc.narg(tag_settings_blob)::text
+WHERE id = @id
+RETURNING *;
+
+-- EnvironmentTagSettings finds the tag an environment that delivers tags was last given, the commit it named and the
+-- /cobranch.yaml there: what it says or why it doesn't parse, both null without one.
+-- name: EnvironmentTagSettings :one
+SELECT e.tag, e.tag_commit, f.settings, f.error
+FROM environments e LEFT JOIN settings_files f ON f.repo_id = e.repo_id AND f.blob = e.tag_settings_blob
+WHERE e.id = @id;
+
+-- BranchReaches reports whether a live branch's head reaches a commit through its history: the commit is the head or
+-- one of its ancestors. The walk stops once it finds the commit.
+-- name: BranchReaches :one
+WITH RECURSIVE history (sha, parents) AS (
+    SELECT c.sha, c.parents FROM branches b JOIN commits c ON c.repo_id = b.repo_id AND c.sha = b.head
+    WHERE b.repo_id = @repo_id AND b.name = @branch AND b.archived_at IS NULL
+    UNION
+    SELECT p.sha, p.parents FROM history JOIN commits p ON p.repo_id = @repo_id AND p.sha = ANY (history.parents)
+)
+SELECT EXISTS (SELECT 1 FROM history WHERE sha = @sha::text)::boolean;
 
 -- name: InsertEnvironment :one
 INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, service_account,
     drift_interval_seconds, terraform_drift_interval_seconds, images_drift_interval_seconds, buckets_drift_interval_seconds)
-VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels, @service_account,
+VALUES (@id, @org_id, @repo_id, @target_id, sqlc.narg(branch), @cluster_secret_id, @namespace, @namespace_labels, @service_account,
     sqlc.narg(drift_interval_seconds), sqlc.narg(terraform_drift_interval_seconds), sqlc.narg(images_drift_interval_seconds),
     sqlc.narg(buckets_drift_interval_seconds))
 RETURNING *;
 
--- SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
+-- SetNamespaceLabels keeps a target's live environments' namespace labels as the default branch now sets them.
 -- name: SetNamespaceLabels :exec
-UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND namespace_labels <> @namespace_labels;
+UPDATE environments SET namespace_labels = @namespace_labels
+WHERE target_id = @target_id AND deleted_at IS NULL AND namespace_labels <> @namespace_labels;
 
 -- SetEnvironmentNamespace gives an environment that has no namespace, made while its target had Terraform roots alone,
 -- the cluster and namespace its target now names: nothing of it is anywhere to move. No row for one that has a
@@ -144,11 +171,11 @@ WHERE environment_id = @environment_id AND state IN ('waiting', 'queued', 'rende
   AND NOT (state = 'rendering' AND kind = 'deliver' AND terraform IS NOT NULL)
 RETURNING id, kind, sha;
 
--- ActiveDeliveryAt finds an environment's newest delivery of a commit that hasn't ended, locked until the transaction
--- ends.
+-- ActiveDeliveryAt finds an environment's newest delivery of a commit, and of a tag when it delivers tags, that hasn't
+-- ended, locked until the transaction ends.
 -- name: ActiveDeliveryAt :one
 SELECT id, state FROM deliveries
-WHERE environment_id = @environment_id AND sha = @sha AND state IN ('waiting', 'queued', 'rendering', 'applying')
+WHERE environment_id = @environment_id AND sha = @sha AND tag IS NOT DISTINCT FROM sqlc.narg(tag)::text AND state IN ('waiting', 'queued', 'rendering', 'applying')
 ORDER BY number DESC LIMIT 1
 FOR UPDATE;
 
@@ -171,9 +198,9 @@ SELECT EXISTS (SELECT 1 FROM environments WHERE repo_id = @repo_id AND deleted_a
 SELECT name, head FROM branches WHERE repo_id = @repo_id AND archived_at IS NULL ORDER BY name;
 
 -- name: InsertDelivery :exec
-INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, push_id, state, reason, started_by, ended_at,
+INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, tag, trigger, push_id, state, reason, started_by, ended_at,
     terraform, images, buckets)
-VALUES (@id, @org_id, @repo_id, @number, @environment_id, @kind, @sha, @trigger, @push_id, @state, @reason, @started_by,
+VALUES (@id, @org_id, @repo_id, @number, @environment_id, @kind, @sha, sqlc.narg(tag), @trigger, @push_id, @state, @reason, @started_by,
         CASE WHEN @state::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, sqlc.narg(terraform), sqlc.narg(images), sqlc.narg(buckets));
 
 -- EnvironmentsOf lists a repository's live environments, by target and then branch, of one branch when it is named,

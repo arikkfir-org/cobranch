@@ -189,6 +189,54 @@ sequenceDiagram
 - **Drift.** A look takes the run its delivery recorded, never a later one, and downloads the artifact only when a tag lacks the recorded digest. An artifact whose layout is another image than the one recorded is refused.
 - **An artifact in use is kept.** Maintenance doesn't expire an artifact while a delivery that takes it runs, or while that delivery is the one a living environment's images were last published by (`environments.images_delivery_id`), however old it is: a repair needs it. The expiry query computes this from the deliveries' recorded runs; nothing is written on the artifact. Once the environment publishes from another delivery, or is torn down, the artifact expires as any other, by [its retention](run-artifacts.md#retention).
 
+## Publishing a version
+
+An [environment of tags](delivery.md#tags) publishes a version, the tag's name, from the image an environment of `main` already published for the tagged commit: nothing new, since `source` takes the variables, and no build.
+
+```mermaid
+sequenceDiagram
+  participant M as Push to main
+  participant P as Environment production
+  participant T as Push of tag v1.2.0
+  participant R as Environment release
+  participant D as registry.example.com/acme/api
+  M->>P: deliver 3b7d0c4
+  P->>D: publish :3b7d0c4
+  T->>R: deliver 3b7d0c4, tag v1.2.0
+  R->>D: resolve :3b7d0c4, by digest
+  R->>D: publish :v1.2.0, the same digest
+```
+
+```yaml
+# /cobranch.yaml
+delivery:
+  options:
+    image:
+      registry: registry.example.com/acme
+  roots:
+    image:
+      api:
+        source: ci.example.com/acme/api:${commit.short}
+        repository: api
+        tags: ["${commit.short}"]
+        environments: [production]
+      api-version:
+        source: registry.example.com/acme/api:${commit.short}
+        repository: api
+        tags: ["${tag}"]
+        environments: [release]
+  environments:
+    production:
+      branches: [main]
+    release:
+      tags: ["v*"]
+      reachableFrom: main
+```
+
+- **A copy, by digest:** the version is, digest for digest, the image `production` published and the commit's jobs tested, however long ago: a registry keeps it, where a [run artifact](#an-image-a-job-kept) expires by its retention once no environment publishes from it.
+- **`reachableFrom: main`** holds versions to commits that `main` reached, which `production` delivered once its jobs passed. A tag of a commit `main` never delivered finds no `:${commit.short}` to copy, and its root fails, naming the source.
+- **Drift** holds what the newest delivery published: the look holds `:v1.2.0` to its digest; an older version's tag is no longer looked at.
+
 ## Drift
 
 A tag is a name anyone with the registry's credentials can move or delete. Between deliveries, an environment's published tags are looked at again, and one that lacks its image is copied again.
@@ -220,8 +268,8 @@ sequenceDiagram
 - **The digest, not the source's tag.** The look's roots name their source as `repository@sha256:…`, the recorded digest, and their pod holds every tag to it. A source tag that moved since changes nothing: what was delivered is what is restored.
 - **The pod reaches the source only to copy.** With a recorded digest it asks the source's registry nothing until a tag lacks its image, so a look at tags that are in place needs no source, and a source its registry has since deleted fails only a repair.
 - **Looking and repairing are one pod.** The pod that finds a tag without its image copies it there and then; the resync ends `Succeeded` and the environment is in sync again. The resync's reason names each tag that had drifted and what it held (`drift: image prod.example.com/acme/api:latest held sha256:…, and is copied again`), and each destination's report has `replacedDigest`, the digest the copy wrote over.
-- **A copy that fails** fails its root and the resync. The environment then retries with backoff, each try a delivery of its branch's head, and ends in `Error` once they run out, as for any root.
-- **Dry mode** looks and copies nothing: the look's roots end `pending`, the environment is Out of sync, and a dry delivery of its branch's head lists each tag (`image … is missing`, `image … holds sha256:…`). It is in sync again once a look finds every tag in place.
+- **A copy that fails** fails its root and the resync. The environment then retries with backoff, each try a delivery of its branch's head, or of the tag an environment of tags was last given, and ends in `Error` once they run out, as for any root.
+- **Dry mode** looks and copies nothing: the look's roots end `pending`, the environment is Out of sync, and a dry delivery of its branch's head, or its tag's commit, lists each tag (`image … is missing`, `image … holds sha256:…`). It is in sync again once a look finds every tag in place.
 - **A look signs in as its delivery did,** with a password or with an [ID token](#id-tokens). The token is the look's own, and says `action: plan`, as every resync's does, whether or not its pod copies: a cloud that lets an environment push holds its trust to `environment_id` and `ref`, not to `action`, or a repair is refused and the look fails.
 - **A dry delivery records too.** Its pods read each source's digest and copy nothing, so the looks that follow hold the tags to those digests, and say so while they lack them.
 
@@ -280,7 +328,7 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 | The pod exchanges, not the controller         | The controller reaches no registry or cloud, and the access token never leaves the pod that uses it         | The controller exchanging and handing the pod a password                                   |
 | `idToken` beside `username`, in `main`'s file | A branch names neither an audience nor an endpoint, so it can't have a token sent to a host of its own      | An audience on the root                                                                    |
 | One exchange, no refresh                      | A copy is bounded by `delivery.image.timeout`, shorter than a cloud's tokens live                           | Refreshing mid-copy                                                                        |
-| A look repairs in the pod that looks          | The pod that resolves a tag holds everything a copy needs; a second delivery would only resolve it again    | Terraform's two steps: a look that marks drift, then a delivery of the branch's head, which copies whatever the source's tag holds by then |
+| A look repairs in the pod that looks          | The pod that resolves a tag holds everything a copy needs; a second delivery would only resolve it again    | Terraform's two steps: a look that marks drift, then a delivery of the branch's head, or of the environment's tag, which copies whatever the source's tag holds by then |
 | A look holds tags to the recorded digest      | Drift is a registry that no longer holds what was delivered; a source tag that moved is a new push's to deliver | Resolving the source's tag again at each look                                              |
 | The environment points at its last delivery   | The plan holds credentials' secret IDs and literals: one copy of them, and one place the digests are        | Copying the roots and digests onto the environment                                         |
 | The source is read only to copy               | CI registries expire what they hold; a look must not fail because an image nobody needs again is gone       | Resolving the source first, as a delivery does                                             |
@@ -289,6 +337,7 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 | The pod downloads the artifact when it reads the source | A look at tags in place downloads nothing, where the artifact may be gigabytes; one piece of code restores for runs and roots | A restore init container, as a run has: every look would download the archive to compare digests it already has |
 | The run is recorded on the delivery's plan    | The pod, the report and every look name one run, and the hold reads it; no new column                       | Finding the latest run again at each look: a rerun of the job would change what an environment holds |
 | An artifact in use is held by the expiry query | Nothing to keep in step: the hold ends the moment the environment moves on (the owner, 2026-12-21)         | A retention written on the artifact, set and reset as deliveries come and go               |
+| A version is copied from the image an environment of `main` published | One image from test to every version, by digest, a month later as a minute later, with nothing new to build or keep ([ENG-556](https://linear.app/arikkfir/issue/ENG-556)) | A tag's job rebuilding the commit, and a run artifact, which expires |
 
 ## Security and failure modes
 
@@ -300,7 +349,7 @@ What is checked, and how: the request's shape against RFC 8693 and Google's Secu
 - A pod that dies mid-copy leaves layers without a tag; the next delivery copies again, and the tag moves only once the manifest is written.
 - A source tag that moves between two environments' deliveries gives them different digests. Name the commit in the tag (`${commit.short}`), or a digest.
 - A tag two environments publish with different images is drift to each in turn: each look copies its own over the other's. Publish a moving tag (`latest`) from one environment.
-- A repair needs the image at its source, or at least there by digest. Once the source's registry has deleted it, the look fails, the retries deliver the branch's head, whose source is gone too, and the environment ends in `Error`, which is true: it can no longer be restored. A push delivers a new image.
+- A repair needs the image at its source, or at least there by digest. Once the source's registry has deleted it, the look fails, the retries deliver the branch's head, or the environment's tag, whose source is gone too, and the environment ends in `Error`, which is true: it can no longer be restored. A push delivers a new image.
 - A look signs in as its delivery planned: with the secrets `main` named then, read again at each look, so a rotated secret's value is picked up and a renamed one waits for the next delivery.
 - A delivery deleted with its record (none is today) leaves the environment without looks until the next delivery of a commit publishes.
 - An artifact is written by a job of the delivered branch, as a pushed image is, and reaches only the environment's registry under `repository` and `tags`. Its archive is unpacked as untrusted, inside its own volume, and the pod runs nothing of it. The restore keeps links as they are, so the layout is read, and never written, through an `os.Root` of that volume: an `index.json`, an `oci-layout` or a blob that is a link out of it is refused, and the pod's own files, its token among them, stay unread.
