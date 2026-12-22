@@ -34,6 +34,8 @@ const objectStates = {
 };
 // resourceActions are what a Terraform plan does to a resource; one it deletes and creates, it replaces.
 const resourceActions = { create: ["success", "Create"], update: ["info", "Update"], delete: ["danger", "Delete"], replace: ["warning", "Replace"] };
+// resourceResults are how the apply of a plan ended for a resource.
+const resourceResults = { applied: ["success", "Applied"], failed: ["danger", "Failed"], unreached: ["neutral", "Not reached"] };
 // objectActions are what a root's apply did to an object.
 const objectActions = { created: ["success", "Created"], configured: ["info", "Configured"], unchanged: ["neutral", "Unchanged"],
   pruned: ["warning", "Pruned"] };
@@ -135,25 +137,45 @@ export const planSentence = (t) => [[t.addCount, "add"], [t.changeCount, "change
 // resourceAction is what a plan does to a resource, as its row says it.
 export const resourceAction = (actions) => (actions.includes("delete") && actions.includes("create") ? "replace" : actions[0]);
 
-// terraformCard is a Terraform root's card: why it failed, its plan's counts, and each resource the plan touches with
-// what it does to it and the names of the attributes it changes. The plan's values are never reported; how far a
-// failed apply got is in its log.
+// resultsSentence counts a plan's resources by how its apply ended for them: 4 planned · 1 applied · 1 failed · 2 not
+// reached.
+export const resultsSentence = (resources) => [resources.length + " planned", ...Object.entries(resourceResults)
+  .map(([result, [, word]]) => [resources.filter((res) => res.result === result).length, word.toLowerCase()])
+  .filter(([n]) => n).map(([n, word]) => n + " " + word)].join(" · ");
+
+// resultCell is how the apply ended for a resource, with Terraform's error beneath the badge of one that failed.
+const resultCell = (res) => (res.error ? h("td", { class: "cell-two-lines" }, h("span", {}, badge(resourceResults, res.result)), h("span", {}, res.error))
+  : h("td", {}, res.result ? badge(resourceResults, res.result) : none()));
+
+// outputsTable is a Terraform root's outputs: each one's name, and its value or that it is sensitive.
+const outputsTable = (outputs) => table("root-outputs", ["Output", "Value"], outputs.map((o) => h("tr", {}, h("td", { class: "cell-mono", title: o.name }, o.name),
+  o.sensitive ? h("td", {}, quiet("neutral", "Sensitive")) : h("td", { class: "cell-mono" }, o.value || none()))));
+
+// terraformCard is a Terraform root's card: why it failed, its plan's counts, each resource the plan touches with what
+// it does to it, the names of the attributes it changes and, once its apply ended, how it ended for the resource, and
+// the root's outputs. The plan's values are never reported, and neither are sensitive outputs'; how far a failed apply
+// got is in its log when its pod reported no results.
 function terraformCard(r, terraform) {
   const resources = terraform.resources || [];
+  const outputs = terraform.outputs || [];
   const failed = terraform.state === "failed";
+  const ended = resources.some((res) => res.result);
   const row = (res) => h("tr", {}, h("td", { class: "cell-mono", title: res.address }, res.address),
     h("td", {}, badge(resourceActions, resourceAction(res.actions || []))),
-    h("td", { class: "cell-mono" }, res.attributes && res.attributes.length ? res.attributes.join(", ") : "–"));
-  const meta = !resources.length ? "none touched" : failed ? resources.length + " planned · which of them were applied is only in the log"
-    : resources.length + (terraform.state === "planned" || terraform.state === "applying" ? " planned" : " touched") + " · the plan’s values are never shown";
+    h("td", { class: "cell-mono" }, res.attributes && res.attributes.length ? res.attributes.join(", ") : "–"), ended ? resultCell(res) : null);
+  const meta = !resources.length ? "none touched" : failed && ended ? resultsSentence(resources)
+    : failed ? resources.length + " planned · which of them were applied is only in the log"
+      : resources.length + (terraform.state === "planned" || terraform.state === "applying" ? " planned" : " touched") + " · the plan’s values are never shown";
+  const reason = [r.reason ? capitalized(r.reason).replace(/[.!?]?$/, ".") : "", ended ? "" : "The log says how far the apply got."].filter(Boolean).join(" ");
+  const sensitiveCount = outputs.filter((o) => o.sensitive).length;
   return card("Terraform", badge(terraformStates, terraform.state), terraform.reportedAt,
-    h("div", { class: "facts" },
-      failed ? fact("Reason", (r.reason ? capitalized(r.reason).replace(/[.!?]?$/, ".") + " " : "") + "The log says how far the apply got.") : null,
-      fact("Plan", planSentence(terraform)), dependsOn(r)),
+    h("div", { class: "facts" }, failed && reason ? fact("Reason", reason) : null, fact("Plan", planSentence(terraform)), dependsOn(r)),
     section("Resources", meta),
-    resources.length ? [table("root-resources", ["Resource", "Action", "Changed attributes"], resources.map(row)),
-      resources.length >= reportedResourceCount ? note("Showing the first " + resources.length + " resources its plan touches; its log has them all.") : null]
-      : note(failed ? "It failed before its plan was reported." : "Its plan touches no resources: what is live matches the commit."));
+    resources.length ? [table(ended ? "root-resources-applied" : "root-resources", ["Resource", "Action", "Changed attributes", ended ? "Apply" : null]
+      .filter(Boolean), resources.map(row)),
+    resources.length >= reportedResourceCount ? note("Showing the first " + resources.length + " resources its plan touches; its log has them all.") : null]
+      : note(failed ? "It failed before its plan was reported." : "Its plan touches no resources: what is live matches the commit."),
+    outputs.length ? [section("Outputs", plural(outputs.length, "output") + (sensitiveCount ? " · " + sensitiveCount + " sensitive" : "")), outputsTable(outputs)] : null);
 }
 
 // touchedObjects are the objects a root's card lists: those its environment holds of it, held, each with what the

@@ -20,24 +20,27 @@ func runningTerraform(other bool) func(*orgFixture) *auth.Authentication {
 	}
 }
 
+// keptTerraformReports checks that delivery #2 kept reports of its Terraform roots in the states want, in order.
+func keptTerraformReports(want ...code.TerraformRootState) func(*testing.T, *orgFixture, []byte) {
+	return func(t *testing.T, f *orgFixture, _ []byte) {
+		reports := f.codeStore.TerraformReports[f.codeStore.DeliveryList[f.website.ID][1].ID]
+		if len(reports) != len(want) {
+			t.Fatalf("kept %+v, want %d reports", reports, len(want))
+		}
+		for i, r := range reports {
+			if r.State != want[i] {
+				t.Errorf("kept %+v, want it %s", r, want[i])
+			}
+		}
+	}
+}
+
 func TestReportDeliveryTerraformRootAPI(t *testing.T) {
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/terraform-roots"
 	const planned = `{"name":"network","state":"planned","addCount":1,"changeCount":2,"resources":[
 		{"address":"example_network.this","actions":["update"],"attributes":["name"]}]}`
 	json := http.Header{"Content-Type": {"application/json"}}
-	kept := func(want ...code.TerraformRootState) func(*testing.T, *orgFixture, []byte) {
-		return func(t *testing.T, f *orgFixture, _ []byte) {
-			reports := f.codeStore.TerraformReports[f.codeStore.DeliveryList[f.website.ID][1].ID]
-			if len(reports) != len(want) {
-				t.Fatalf("kept %+v, want %d reports", reports, len(want))
-			}
-			for i, r := range reports {
-				if r.State != want[i] {
-					t.Errorf("kept %+v, want it %s", r, want[i])
-				}
-			}
-		}
-	}
+	kept := keptTerraformReports
 	runOrgCases(t, []orgCase{
 		{name: "its pod reports a plan", viewer: runningTerraform(false), method: http.MethodPost, path: fixed(path), body: planned, header: json,
 			wantStatus: 201, wantHeader: http.Header{"Location": {path}}, check: func(t *testing.T, f *orgFixture, body []byte) {

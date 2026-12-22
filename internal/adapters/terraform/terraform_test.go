@@ -304,16 +304,7 @@ func TestDriverSaysHowAnApplyEnded(t *testing.T) {
 	for _, tt := range applyCases() {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			exits := map[string]string{"plan.network": "2"}
-			if tt.exit != "" {
-				exits["apply.network"] = tt.exit
-			}
-			f := newFixture(t, exits)
-			for name, content := range map[string]string{"apply.json": tt.apply, "output.json": cmp.Or(tt.output, "{}")} {
-				if err := os.WriteFile(filepath.Join(f.fake, name), []byte(content), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
+			f := applyFixture(t, tt)
 			run := f.run(delivery.TerraformDeliver, "default")
 			run.Roots = run.Roots[:1]
 			err := f.driver.Do(context.Background(), run)
@@ -321,19 +312,46 @@ func TestDriverSaysHowAnApplyEnded(t *testing.T) {
 				t.Fatalf("Do() = %v, want it to end with %q", err, tt.wantErr)
 			}
 			last := f.reports[len(f.reports)-1]
-			var resources, outputs []string
-			for _, r := range last.Resources {
-				resources = append(resources, r.Address+" "+string(r.Result)+" "+r.Error)
-			}
-			for _, o := range last.Outputs {
-				outputs = append(outputs, cmp.Or(map[bool]string{true: o.Name + " (sensitive)" + o.Value}[o.Sensitive], o.Name+"="+o.Value))
-			}
+			resources, outputs := reportLines(last)
 			if last.State != tt.wantState || last.AddCount != 2 || !slices.Equal(resources, tt.wantResources) || !slices.Equal(outputs, tt.wantOutputs) {
 				t.Errorf("reported %s, %d to add, %q and outputs %q, want %s, 2 to add, %q and %q", last.State, last.AddCount, resources, outputs,
 					tt.wantState, tt.wantResources, tt.wantOutputs)
 			}
 		})
 	}
+}
+
+// applyFixture is a fixture whose root network plans changes, and whose fake command prints what tt says for apply and
+// output and exits from apply as it says.
+func applyFixture(t *testing.T, tt applyCase) *fixture {
+	t.Helper()
+	exits := map[string]string{"plan.network": "2"}
+	if tt.exit != "" {
+		exits["apply.network"] = tt.exit
+	}
+	f := newFixture(t, exits)
+	for name, content := range map[string]string{"apply.json": tt.apply, "output.json": cmp.Or(tt.output, "{}")} {
+		if err := os.WriteFile(filepath.Join(f.fake, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return f
+}
+
+// reportLines are a report's resources as address result error, and its outputs as name=value, a sensitive one as
+// name (sensitive) followed by any value it wrongly holds.
+func reportLines(report code.TerraformRootReport) (resources, outputs []string) {
+	for _, r := range report.Resources {
+		resources = append(resources, r.Address+" "+string(r.Result)+" "+r.Error)
+	}
+	for _, o := range report.Outputs {
+		if o.Sensitive {
+			outputs = append(outputs, o.Name+" (sensitive)"+o.Value)
+		} else {
+			outputs = append(outputs, o.Name+"="+o.Value)
+		}
+	}
+	return resources, outputs
 }
 
 func TestSummarize(t *testing.T) {
