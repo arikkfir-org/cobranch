@@ -1324,7 +1324,8 @@ const markDeliveryRendering = `-- name: MarkDeliveryRendering :one
 UPDATE deliveries d SET state = 'rendering', reason = '', started_at = now(), lease_until = NULL
 FROM environments e, delivery_targets t
 WHERE d.id = $1 AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name
 `
 
 type MarkDeliveryRenderingRow struct {
@@ -1335,8 +1336,9 @@ type MarkDeliveryRenderingRow struct {
 	TargetName string
 }
 
-// MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its commit and its
-// target; no row when it is no longer queued.
+// MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its target and, for
+// a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it is no longer
+// queued.
 func (q *Queries) MarkDeliveryRendering(ctx context.Context, id uuid.UUID) (MarkDeliveryRenderingRow, error) {
 	row := q.db.QueryRow(ctx, markDeliveryRendering, id)
 	var i MarkDeliveryRenderingRow
@@ -1539,6 +1541,38 @@ func (q *Queries) RootRendersLength(ctx context.Context, deliveryID uuid.UUID) (
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const sayDeliveryDoing = `-- name: SayDeliveryDoing :one
+UPDATE deliveries d SET reason = $1
+FROM environments e, delivery_targets t
+WHERE d.id = $2 AND d.state = 'rendering' AND d.reason <> $1 AND e.id = d.environment_id AND t.principal_id = e.target_id
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name
+`
+
+type SayDeliveryDoingRow struct {
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Sha        string
+	TargetID   uuid.UUID
+	TargetName string
+}
+
+// SayDeliveryDoing says what the roots of a delivery are doing while it renders, as its reason, and answers its
+// target and, for a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it
+// says so already.
+func (q *Queries) SayDeliveryDoing(ctx context.Context, doing string, iD uuid.UUID) (SayDeliveryDoingRow, error) {
+	row := q.db.QueryRow(ctx, sayDeliveryDoing, doing, iD)
+	var i SayDeliveryDoingRow
+	err := row.Scan(
+		&i.OrgID,
+		&i.RepoID,
+		&i.Sha,
+		&i.TargetID,
+		&i.TargetName,
+	)
+	return i, err
 }
 
 const setDeliveryBuckets = `-- name: SetDeliveryBuckets :exec

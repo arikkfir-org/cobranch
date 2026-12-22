@@ -784,7 +784,7 @@ type Delivery struct {
 	// The push that queued it; null for any other.
 	Push  *string       `json:"push,omitempty"`
 	State DeliveryState `json:"state"`
-	// Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
+	// Why it waits, failed or was cancelled; while it renders, what its roots are doing where that isn't rendering, such as publishing files or copying images; and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
 	Reason string `json:"reason"`
 	// Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor.
 	StartProblem *StartProblem `json:"startProblem,omitempty"`
