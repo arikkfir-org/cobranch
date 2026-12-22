@@ -249,7 +249,7 @@ var jobTools = []Tool{
 	{Name: "list_delivery_image_roots", Operation: "listDeliveryImageRoots",
 		Description: "What a delivery's pods reported of its image roots, in the order it planned them: each one's state, its source and the source's digest, and each destination with the digest it holds and whether the image was copied there."},
 	{Name: "list_delivery_bucket_roots", Operation: "listDeliveryBucketRoots",
-		Description: "What a delivery's pods reported of its bucket roots, in the order it planned them: each one's state, the artifact it publishes, the bucket and prefix it publishes to, how many objects it found in each state, and its objects, each written, unchanged or deleted, or for a dry delivery, which changes nothing, missing, differs or extra."},
+		Description: "What a delivery's pods reported of its bucket roots, in the order it planned them: each one's state, the artifact it publishes, the bucket, by its name where its environment names several, and prefix it publishes to, how many objects it found in each state, and its objects, each written, unchanged or deleted, or for a dry delivery, which changes nothing, missing, differs or extra."},
 	{Name: "read_delivery_log", Operation: "getDeliveryLog", Defaults: logLines,
 		Description: "The log of one container of one of a delivery's roots: its last 200 lines, or 200 from line fromLine, counted from 1; lineCount asks for another number. container is terraform for a Terraform root's command, render for a Kubernetes root's render, for an image root's copy and for a bucket root's upload."},
 	{Name: "read_delivery_logs", Operation: "getDeliveryLogs", Defaults: logLines,

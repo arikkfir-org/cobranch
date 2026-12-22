@@ -1,6 +1,6 @@
 # Bucket delivery
 
-An environment syncs files to a bucket. A **bucket root** names an artifact a job kept and a prefix of the environment's bucket, and each delivery makes the prefix hold the artifact's files: it writes what is missing or changed and, unless told not to, deletes what the artifact doesn't hold. It is a plain synchronizer of one directory to another, as `rsync --delete` is. The job that makes the files holds no credentials for the bucket: only the environment signs in to it.
+An environment syncs files to a bucket, or to several. A **bucket root** names an artifact a job kept and a prefix of one of the environment's buckets, and each delivery makes the prefix hold the artifact's files: it writes what is missing or changed and, unless told not to, deletes what the artifact doesn't hold. It is a plain synchronizer of one directory to another, as `rsync --delete` is. The job that makes the files holds no credentials for the bucket: only the environment signs in to it.
 
 ```mermaid
 flowchart LR
@@ -59,20 +59,73 @@ delivery:
 | Key | Read from | Holds |
 | --- | --- | --- |
 | `roots.bucket.<name>.source` | The delivered branch | `{artifact: <name>}`, an artifact a job of the file keeps. Nothing else is a source |
+| `roots.bucket.<name>.bucket` | The delivered branch | Which of its environment's `buckets` it publishes to, by name. Required where the environment names `buckets`, refused where it names one `bucket`: [several buckets](#several-buckets) |
 | `roots.bucket.<name>.prefix` | The delivered branch | What each object's key starts with, before the file's path in the artifact; may name [variables](delivery.md), and starts with no `/`. `""` is the whole bucket. Required while `deleteAbsent` is on |
 | `roots.bucket.<name>.deleteAbsent` | The delivered branch | Whether objects under `prefix` that the artifact holds no file for are deleted. `true` by default |
 | `roots.bucket.<name>.headers` | The delivered branch | At most 50 patterns of files' paths (`*`, `**`, `?`), each with the headers its objects carry: `Cache-Control`, `Content-Type`, `Content-Disposition`, `Content-Encoding` and `Content-Language`, those a store takes through Go Cloud |
 | `roots.bucket.<name>.dependsOn` | The delivered branch | The roots that succeed before it starts, of any kind |
 | `roots.bucket.<name>.environments` | The delivered branch | The environments that deliver it; every environment without it. An environment it doesn't name needs no `bucket` for it: [a root for some environments](delivery-reconciliation.md#a-root-for-some-environments) |
-| `environments.<name>.bucket.url`, `options.bucket.url` | `main` | The bucket, as [Go Cloud](https://gocloud.dev/howto/blob/) names it: `gs://<bucket>`. Google Cloud Storage is the one store today, and any other scheme is refused with its line |
-| `…bucket.driftInterval` | `main` | How often the objects an environment published are [looked at again](#drift), from `1m` to `24h`. The installation's `delivery.driftInterval` by default |
-| `…bucket.credentials` | `main` | `idToken`, [as a registry's](image-delivery.md#id-tokens), or `key: {secret: <ID>}`, a secret that holds a service account's key, which the environment's principal reads. A key is never written in the file |
+| `environments.<name>.buckets.<bucket>` | `main` | A bucket of the environment, by a name of 1 to 40 lowercase letters, digits and `-`: its `url`, `credentials` and `driftInterval`, each `options.bucket`'s where it sets none |
+| `environments.<name>.bucket` | `main` | The environment's one bucket, with the same keys. Deprecated, and never beside `buckets`: [moving from `bucket` to `buckets`](#moving-from-bucket-to-buckets) |
+| `…url`, `options.bucket.url` | `main` | The bucket, as [Go Cloud](https://gocloud.dev/howto/blob/) names it: `gs://<bucket>`. Google Cloud Storage is the one store today, and any other scheme is refused with its line |
+| `…driftInterval` | `main` | How often the objects an environment published are [looked at again](#drift), from `1m` to `24h`. The installation's `delivery.driftInterval` by default. One look syncs every bucket of an environment, so its `buckets` share one interval: buckets that differ, one set beside one left to the default included, are refused with their line |
+| `…credentials` | `main` | `idToken`, [as a registry's](image-delivery.md#id-tokens), or `key: {secret: <ID>}`, a secret that holds a service account's key, which the environment's principal reads. A key is never written in the file |
 
 - **Headers.** A file takes the headers of every pattern that matches it, in the order the file writes them, a later pattern's header over an earlier one's. So a general pattern comes first and its exceptions after it, and no two patterns are ever ambiguous.
 - **Content-Type comes from the extension.** Where no pattern sets one, an object carries the type Cobranch's own table names for its file's extension, whatever its case: `html` and `htm`, `css`, `js` and `mjs`, `json`, `map`, `webmanifest`, `xml`, `txt`, `md` (`text/markdown`), `sh` (`text/x-shellscript`), `yaml` and `yml`, `csv`, `svg`, `png`, `jpg` and `jpeg`, `gif`, `webp`, `avif`, `ico`, `woff`, `woff2`, `ttf`, `otf`, `pdf`, `wasm`, `gz` and `tgz` (`application/gzip`), `tar` and `zip`. Text types say `charset=utf-8`. Only a file with another extension, or none, is left to the store, which reads its type from its first bytes.
 - **Bytes are stored as they are.** Cobranch sets no `Content-Encoding` of its own, compresses nothing and sets no per-object access: a `.tar.gz` is stored as `application/gzip` and served byte for byte, so its checksum holds after a plain download. An object that carries a `Content-Encoding` the root doesn't name is written again without it.
 - **A root that deletes says where.** `deleteAbsent` is on by default, and a root that leaves it on must write its `prefix`. A root at the bucket's top writes `prefix: ""`, which says the whole bucket is the root's: every object in it that the artifact lacks is deleted. That is too sharp to be what a forgotten key means, so it is never the default.
-- **Prefixes hold none of each other's objects.** Two bucket roots of one file whose prefixes are one, or where one starts the other, are refused with the file, and again when a delivery is planned, once their variables are expanded. Deletion is confined to the root's prefix, so no root deletes another's objects. The same bucket shared by two environments, or by two repositories, is the operator's to keep apart by prefix: Cobranch sees one file at a time.
+- **Prefixes hold none of each other's objects.** Two bucket roots of one file that name the same bucket, or none, and whose prefixes are one, or where one starts the other, are refused with the file. A delivery's plan refuses them again by the bucket's URL, once their variables are expanded, which also catches two names of one bucket. Two roots to two buckets may share a prefix. Deletion is confined to the root's prefix, so no root deletes another's objects. The same bucket shared by two environments, or by two repositories, is the operator's to keep apart by prefix: Cobranch sees one file at a time.
+
+## Several buckets
+
+```mermaid
+flowchart LR
+  subgraph Production["Environment production, one delivery"]
+    X["Bucket root bundle<br/>bucket: releases"] --> App["Helm root app<br/>dependsOn: bundle"] --> Z["Bucket root pages<br/>bucket: site, dependsOn: app"]
+  end
+  X -->|"syncs"| Y[("gs://example-releases")]
+  Z -->|"syncs"| W[("gs://example-site")]
+```
+
+```yaml
+delivery:
+  roots:
+    bucket:
+      bundle: {source: {artifact: bundle}, bucket: releases, prefix: bundles/, deleteAbsent: false}
+      pages: {source: {artifact: site}, bucket: site, prefix: "", dependsOn: [app]}
+    helm:
+      app: {path: deploy/chart, dependsOn: [bundle]}
+  environments:
+    production:
+      branches: [main]
+      buckets:
+        releases: {url: gs://example-releases, credentials: {idToken: {…}}}
+        site: {url: gs://example-site, credentials: {key: {secret: <ID>}}}
+```
+
+- **The environment names its buckets, the root names one of them.** `buckets` is read from `main`, as `bucket` is: a name is all a branch can say about where its files go.
+- **A root always names its bucket** where the environment names `buckets`, even where it names one: a second bucket added later then changes no root's destination.
+- **The name must be one of every environment's that delivers the root.** A push is refused with the file's line where the same file's environments lack it. A delivery is planned against `main`'s environments, so its plan checks again, and fails the root with `its bucket key names cdn, which environment production doesn't name under buckets`.
+- **Each bucket has its own credentials,** and so its own `key` secret, or its own `idToken` exchange. The ID token itself is unchanged: one identity per environment's delivery, which the operator grants on each bucket.
+- **`options.bucket` is each bucket's default,** key by key. In practice that is the credentials or the drift interval, which an environment's buckets share: a `url` there would be several names of one bucket.
+- **One status, one order.** The roots of several buckets are roots of one delivery, so `dependsOn` joins them with each other and with roots of other kinds, and the environment is in sync when all of them are.
+- **A delivery records the bucket it published to,** by name and URL. [A look](#drift) syncs to the recorded URL with the recorded credentials. A bucket renamed, or moved to another URL, in `main` moves nothing by itself: the next delivery of a commit plans against the new file, and fails as above if a root still writes the old name.
+
+### Moving from `bucket` to `buckets`
+
+`environments.<name>.bucket` is deprecated. It works unchanged until its users have moved, and is then removed ([ENG-537](https://linear.app/arikkfir/issue/ENG-537)).
+
+| Before | After |
+| --- | --- |
+| `environments.production.bucket: {url: …, credentials: …}` | `environments.production.buckets: {site: {url: …, credentials: …}}` |
+| `roots.bucket.docs: {source: …, prefix: docs/}` | `roots.bucket.docs: {source: …, bucket: site, prefix: docs/}` |
+
+1. Rename the key in every environment that delivers the file's bucket roots, giving the bucket the same name in each.
+2. Write `bucket: <name>` on every bucket root, in the same change: a root that names a bucket is refused where an environment still names one `bucket`, and a root that names none is refused where one names `buckets`.
+3. Merge. A branch pushed before the merge fails its bucket roots' plans, saying which key to write, until it takes `main`'s file in.
+
+The bucket's URL, its credentials and the objects are unchanged, so the first delivery after the move finds every object as it is and writes nothing.
 
 ## A delivery
 
@@ -150,6 +203,7 @@ The delivery's page lists the root with its state and its log, as it does any ro
 | --- | --- |
 | `state` | `publishing`, then `published` (it wrote or deleted at least one object), `unchanged` (neither), `pending` (a dry delivery would) or `failed` |
 | `source` | `artifact <name> of run #<number>` |
+| `bucket` | The bucket's name among its environment's `buckets`; left out where the environment names one `bucket` |
 | `destination` | The bucket's URL and the root's prefix |
 | `counts` | How many objects it found in each state |
 | `objects` | Each object's key with `written`, `unchanged` or `deleted`, or from a pod that only looked `missing`, `differs` or `extra`. The first 1,000, those changed or to change first; the log names every one |
@@ -173,6 +227,9 @@ A bucket's `idToken` is [a registry's](image-delivery.md#id-tokens), parsed and 
 | Content-Type from a table of Cobranch's own | The same file gets the same type on every installation, and an SVG is an image and Markdown is Markdown | **Go's `mime.TypeByExtension`:** it reads the image's system tables, so the answer changes with the image. **The store's sniffing alone:** an SVG is stored as XML and Markdown as plain text |
 | Compare by size, MD5 and headers, as the store reports them | One read of metadata per object, and no download | Comparing by a manifest Cobranch keeps: it says what was written, not what the bucket holds |
 | A look runs the sync again, from the held artifact | One code path decides what a prefix should hold, and the files are there to write from | **Recording each object's MD5 on the delivery and only comparing:** it finds drift but can't repair it without the artifact. **Queueing a delivery of the head to repair:** it would wait for the keeper's run again, and can publish another commit's files than the one that drifted |
+| An environment names several buckets, and a root names one ([ENG-536](https://linear.app/arikkfir/issue/ENG-536)) | A bundle and the pages that link it are one production: one delivery, one status, one identity, and `dependsOn` between them and the chart that serves them | **A second environment per bucket:** `dependsOn` can't cross environments, and one production becomes two identities and two statuses. **A URL on the root:** the bucket and its credentials are `main`'s to say, not a branch's |
+| A root must name its bucket even where `buckets` names one | Adding a second bucket then moves no root | The only bucket by default: the destination of a root that says nothing would change with a line added elsewhere |
+| A look syncs to the bucket its delivery recorded | A look is that delivery's sync run again, credentials included, as it was with one bucket | **Resolving the name against `main`'s current file:** a look would publish a commit's files to a bucket no delivery of it planned, with no push to say why |
 | Google Cloud Storage alone, through Go Cloud | It is the case that asked. Go Cloud opens the others by URL too, but each signs in its own way | S3 and Azure with static keys: they would work, but nobody has run them, and their MD5 and listing behave differently enough to need tests against the real stores |
 | A stored key is a secret's ID, never a value | A service account's key in Git is leaked | A literal, as a registry's password may be |
 | One timeout with image roots | Same kind of work, one bound for the operator | A `delivery.bucket.timeout` of its own: a knob nobody asked for |
@@ -190,7 +247,7 @@ A bucket's `idToken` is [a registry's](image-delivery.md#id-tokens), parsed and 
 
 ## Rollout
 
-Migration `00144_bucket_roots.sql` adds the root kind, `deliveries.buckets` and table `delivery_bucket_roots`, and `00145_bucket_drift.sql` what an environment keeps for its looks. Nothing changes for a file that declares no bucket root. The chart is unchanged: the pod is the image the installation already runs, and it reaches the store as an image root's pod reaches a registry.
+Migration `00144_bucket_roots.sql` adds the root kind, `deliveries.buckets` and table `delivery_bucket_roots`, and `00145_bucket_drift.sql` what an environment keeps for its looks. Migration `00149_bucket_root_bucket.sql` adds the bucket's name to a root's report. Nothing changes for a file that declares no bucket root, nor for one whose environments name one `bucket`. The chart is unchanged: the pod is the image the installation already runs, and it reaches the store as an image root's pod reaches a registry.
 
 The root was first built with `objects` rules and `overwrite`, and never deleted. Nothing used those keys before they became `headers` and `deleteAbsent`: a file that still writes `objects` is refused with its line.
 
@@ -201,6 +258,7 @@ The root was first built with `objects` rules and `overwrite`, and never deleted
 | 1 | The keys, planning, the pod and `cobranch bucket`, uploads, reports through REST and MCP, dry mode, and the hold on the artifact while a delivery runs |
 | 2 | [Drift](#drift): looks at what the last delivery published, `driftInterval`, and the hold while the environment's files are that delivery's |
 | 3 | The sync: `deleteAbsent` and `headers` in place of the ordered rules and `overwrite` |
+| 4 | [Several buckets](#several-buckets): `buckets` on an environment and `bucket` on a root ([ENG-536](https://linear.app/arikkfir/issue/ENG-536)) |
 
 ## Open questions
 

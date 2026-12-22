@@ -19,14 +19,15 @@ const maxObjectKey = 1024
 
 // BucketRoot is a bucket root ready to publish, with every variable expanded: its name, the names of the roots it
 // depends on, the artifact its files come from, which its pod unpacks at the artifact's Target, with the run that
-// kept it once the root starts, when Source says which, for people; the bucket's URL, the Prefix every object's key
-// starts with, whether the objects under it that the artifact lacks are deleted, the headers its objects carry, and
+// kept it once the root starts, when Source says which, for people; the bucket's name among its environment's,
+// empty where the environment names one, and its URL, the Prefix every object's key starts with, whether the objects under it that the artifact lacks are deleted, the headers its objects carry, and
 // the credentials that sign in to the bucket.
 type BucketRoot struct {
 	Name         string                  `json:"name"`
 	DependsOn    []string                `json:"dependsOn,omitempty"`
 	Source       string                  `json:"source"`
 	Artifact     *jobs.TakenArtifact     `json:"artifact"`
+	Bucket       string                  `json:"bucket,omitempty"`
 	URL          string                  `json:"url"`
 	Prefix       string                  `json:"prefix,omitempty"`
 	DeleteAbsent bool                    `json:"deleteAbsent"`
@@ -46,7 +47,7 @@ const (
 
 // BucketRun is what a delivery's pod does with one bucket root, as the controller hands it over: what to do, the
 // artifact it downloads from RunsURL, the repository's runs in the REST API, and unpacks at the artifact's Target,
-// the bucket and the prefix its files go to, whether it deletes what the artifact lacks, the headers its objects
+// the bucket, by its name where the environment names several and by its URL, and the prefix its files go to, whether it deletes what the artifact lacks, the headers its objects
 // carry, and how it signs in, the secret read.
 type BucketRun struct {
 	Action       BucketAction       `json:"action"`
@@ -54,6 +55,7 @@ type BucketRun struct {
 	Source       string             `json:"source"`
 	Artifact     jobs.TakenArtifact `json:"artifact"`
 	RunsURL      string             `json:"runsURL"`
+	Bucket       string             `json:"bucket,omitempty"`
 	URL          string             `json:"url"`
 	Prefix       string             `json:"prefix,omitempty"`
 	DeleteAbsent bool               `json:"deleteAbsent"`
@@ -68,11 +70,30 @@ type BucketLogin struct {
 	IDToken *code.RegistryIDToken `json:"idToken,omitempty"`
 }
 
-// addBucket adds bucket root r to what p publishes for target, refusing one whose environment names no bucket, or
-// whose prefix, its variables expanded, holds another of p's bucket roots' or is held by it.
+// bucketOf is the bucket of target that a root naming name publishes to: the one target names, for a root that
+// names none, or the one of that name among those it names.
+func bucketOf(target code.Target, name string) (code.BucketOptions, error) {
+	switch o, named := target.Buckets[name]; {
+	case named:
+		return o, nil
+	case len(target.Buckets) > 0 && name == "":
+		return o, fmt.Errorf("it is a bucket root, and environment %s names several buckets: name one with the root's bucket key", target.Name)
+	case len(target.Buckets) > 0:
+		return o, fmt.Errorf("its bucket key names %s, which environment %s doesn't name under buckets", name, target.Name)
+	case target.Bucket == nil:
+		return o, fmt.Errorf("it is a bucket root, and environment %s names no bucket to publish it to: name one there, or the root's environments", target.Name)
+	case name != "":
+		return o, fmt.Errorf("its bucket key names %s, and environment %s names one bucket, not buckets", name, target.Name)
+	}
+	return *target.Bucket, nil
+}
+
+// addBucket adds bucket root r to what p publishes for target, refusing one whose environment names no bucket for
+// it, or whose prefix, its variables expanded, holds that of another of p's roots in the same bucket or is held by it.
 func (p *Plan) addBucket(r code.Root, target code.Target, vars map[string]string) error {
-	if target.Bucket == nil {
-		return fmt.Errorf("it is a bucket root, and environment %s names no bucket to publish it to: name one there, or the root's environments", target.Name)
+	bucket, err := bucketOf(target, r.Bucket.Bucket)
+	if err != nil {
+		return err
 	}
 	prefix, err := code.Expand(r.Bucket.Prefix, vars)
 	switch {
@@ -82,14 +103,14 @@ func (p *Plan) addBucket(r code.Root, target code.Target, vars map[string]string
 		return fmt.Errorf("prefix %q starts no object's key: one line of %d bytes at most, with no / first", prefix, maxObjectKey/2)
 	}
 	for _, other := range p.Buckets {
-		if strings.HasPrefix(prefix, other.Prefix) || strings.HasPrefix(other.Prefix, prefix) {
-			return fmt.Errorf("it publishes under %q, where root %s publishes too: give one of them a prefix of its own", prefix, other.Name)
+		if other.URL == bucket.URL && (strings.HasPrefix(prefix, other.Prefix) || strings.HasPrefix(other.Prefix, prefix)) {
+			return fmt.Errorf("it publishes under %q of %s, where root %s publishes too: give one of them a prefix of its own", prefix, bucket.URL, other.Name)
 		}
 	}
 	artifact := *r.Bucket.Artifact
 	artifact.Target = BucketFilesDir + "/" + artifact.Name
-	p.Buckets = append(p.Buckets, BucketRoot{Name: r.Name, DependsOn: r.DependsOn, Artifact: &artifact, URL: target.Bucket.URL, Prefix: prefix,
-		DeleteAbsent: r.Bucket.DeleteAbsent, Headers: r.Bucket.Headers, Credentials: target.Bucket.Credentials})
+	p.Buckets = append(p.Buckets, BucketRoot{Name: r.Name, DependsOn: r.DependsOn, Artifact: &artifact, Bucket: r.Bucket.Bucket, URL: bucket.URL, Prefix: prefix,
+		DeleteAbsent: r.Bucket.DeleteAbsent, Headers: r.Bucket.Headers, Credentials: bucket.Credentials})
 	return nil
 }
 

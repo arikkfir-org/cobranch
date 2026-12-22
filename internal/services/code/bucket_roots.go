@@ -61,9 +61,11 @@ const MaxReportedObjects = 1000
 // publishes, the bucket and prefix it publishes to, how many objects it found in each state, and the objects, the
 // first MaxReportedObjects of them, those it wrote or would write first.
 type BucketRootReport struct {
-	Name        string
-	State       BucketRootState
-	Source      string
+	Name   string
+	State  BucketRootState
+	Source string
+	// Bucket is the bucket's name among its environment's; empty where the environment names one alone.
+	Bucket      string
 	Destination string
 	Counts      map[ObjectState]int
 	Objects     []BucketObject
@@ -160,6 +162,8 @@ func checkBucketReport(r BucketRootReport) error {
 		return &orgs.ValidationError{Field: "state", Code: "state.invalid", Message: fmt.Sprintf("%q is not a state of a bucket root.", r.State)}
 	case !text(r.Source):
 		return &orgs.ValidationError{Field: "source", Code: "source.invalid", Message: "A report names its source, in at most 1024 bytes."}
+	case len(r.Bucket) > 40:
+		return &orgs.ValidationError{Field: "bucket", Code: "bucket.invalid", Message: "A report names its bucket in at most 40 bytes."}
 	case !text(r.Destination):
 		return &orgs.ValidationError{Field: "destination", Code: "destination.invalid", Message: "A report names its destination, in at most 1024 bytes."}
 	case len(r.Objects) > MaxReportedObjects:

@@ -21,7 +21,7 @@ func publishingBuckets(other bool) func(*orgFixture) *auth.Authentication {
 
 func TestReportDeliveryBucketRootAPI(t *testing.T) {
 	const path = "/v1/orgs/acme/repos/website/deliveries/2/bucket-roots"
-	const start = `{"name":"site","state":"published","source":"artifact dist of run #4","destination":"gs://example-bucket/"`
+	const start = `{"name":"site","state":"published","source":"artifact dist of run #4","bucket":"web","destination":"gs://example-bucket/"`
 	published := start + `,"counts":{"written":1,"deleted":1},"objects":[{"key":"setup.sh","state":"written"},{"key":"bundles/a.tar.gz","state":"deleted"}]}`
 	json := http.Header{"Content-Type": {"application/json"}}
 	kept := func(want ...code.BucketRootState) func(*testing.T, *orgFixture, []byte) {
@@ -46,7 +46,7 @@ func TestReportDeliveryBucketRootAPI(t *testing.T) {
 			wantStatus: 201, wantHeader: http.Header{"Location": {path}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				kept(code.BucketPublished)(t, f, body)
 				r := f.codeStore.BucketReports[f.codeStore.DeliveryList[f.website.ID][1].ID][0]
-				want := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Destination: "gs://example-bucket/",
+				want := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Bucket: "web", Destination: "gs://example-bucket/",
 					Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectDeleted: 1},
 					Objects: []code.BucketObject{{Key: "setup.sh", State: code.ObjectWritten}, {Key: "bundles/a.tar.gz", State: code.ObjectDeleted}}}
 				if !reflect.DeepEqual(r, want) {
@@ -76,7 +76,7 @@ func TestListDeliveryBucketRootsAPI(t *testing.T) {
 	reported := func(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 		return withEnvironments(func(f *orgFixture) *auth.Authentication {
 			f.codeStore.BucketReports[f.codeStore.DeliveryList[f.website.ID][1].ID] = []code.BucketRootReport{
-				{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Destination: "gs://example-bucket/",
+				{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Bucket: "web", Destination: "gs://example-bucket/",
 					Counts:  map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectUnchanged: 7},
 					Objects: []code.BucketObject{{Key: "setup.sh", State: code.ObjectWritten}}},
 				{Name: "docs", State: code.BucketPublishing, Source: "artifact docs of run #4", Destination: "gs://example-bucket/docs/"}}
@@ -95,8 +95,8 @@ func TestListDeliveryBucketRootsAPI(t *testing.T) {
 				got := decode[listed](t, body).Roots
 				if len(got) != 2 || got[0].Name != "site" || got[0].State != "published" || got[0].Destination != "gs://example-bucket/" ||
 					got[0].Counts["written"] != 1 || got[0].Counts["unchanged"] != 7 || len(got[0].Objects) != 1 || got[0].Objects[0].State != "written" ||
-					got[1].Name != "docs" || got[1].Objects == nil || got[1].Counts == nil {
-					t.Errorf("roots = %+v, want site published, with its counts and its object, then docs publishing, nothing null", got)
+					got[1].Name != "docs" || got[1].Objects == nil || got[1].Counts == nil || deref(got[0].Bucket) != "web" || got[1].Bucket != nil {
+					t.Errorf("roots = %+v, want site published to bucket web, with its counts and its object, then docs publishing, nothing null", got)
 				}
 			}},
 		{name: "none reported", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(path), wantStatus: 200,

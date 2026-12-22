@@ -54,7 +54,7 @@ func (p Publisher) Do(ctx context.Context, run delivery.BucketRun) (err error) {
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.bucket.root", run.Name), attribute.String("cobranch.bucket.action", string(run.Action)),
 		attribute.String("cobranch.bucket.url", run.URL))
-	report := code.BucketRootReport{Name: run.Name, State: code.BucketPublishing, Source: run.Source, Destination: run.URL + "/" + run.Prefix}
+	report := code.BucketRootReport{Name: run.Name, State: code.BucketPublishing, Source: run.Source, Bucket: run.Bucket, Destination: run.URL + "/" + run.Prefix}
 	var objects []code.BucketObject
 	defer func() {
 		if err == nil {

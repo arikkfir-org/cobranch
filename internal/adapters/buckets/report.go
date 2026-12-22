@@ -20,6 +20,7 @@ type rootReport struct {
 	Name        string                   `json:"name"`
 	State       code.BucketRootState     `json:"state"`
 	Source      string                   `json:"source"`
+	Bucket      string                   `json:"bucket,omitempty"`
 	Destination string                   `json:"destination"`
 	Counts      map[code.ObjectState]int `json:"counts"`
 	Objects     []code.BucketObject      `json:"objects"`
@@ -32,7 +33,7 @@ func (r Reporter) Report(ctx context.Context, report code.BucketRootReport) erro
 	if counts == nil {
 		counts = map[code.ObjectState]int{}
 	}
-	body, err := json.Marshal(rootReport{Name: report.Name, State: report.State, Source: report.Source, Destination: report.Destination,
+	body, err := json.Marshal(rootReport{Name: report.Name, State: report.State, Source: report.Source, Bucket: report.Bucket, Destination: report.Destination,
 		Counts: counts, Objects: append([]code.BucketObject{}, report.Objects...)})
 	if err != nil {
 		return fmt.Errorf("encoding root %s's report: %w", report.Name, err)
