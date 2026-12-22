@@ -20,7 +20,7 @@ const maxObjectKey = 1024
 // BucketRoot is a bucket root ready to publish, with every variable expanded: its name, the names of the roots it
 // depends on, the artifact its files come from, which its pod unpacks at the artifact's Target, with the run that
 // kept it once the root starts, when Source says which, for people; the bucket's name among its environment's,
-// empty where the environment names one, and its URL, the Prefix every object's key starts with, whether the objects under it that the artifact lacks are deleted, the headers its objects carry, and
+// empty in a plan from when an environment named one alone, and its URL, the Prefix every object's key starts with, whether the objects under it that the artifact lacks are deleted, the headers its objects carry, and
 // the credentials that sign in to the bucket.
 type BucketRoot struct {
 	Name         string                  `json:"name"`
@@ -70,30 +70,12 @@ type BucketLogin struct {
 	IDToken *code.RegistryIDToken `json:"idToken,omitempty"`
 }
 
-// bucketOf is the bucket of target that a root naming name publishes to: the one target names, for a root that
-// names none, or the one of that name among those it names.
-func bucketOf(target code.Target, name string) (code.BucketOptions, error) {
-	switch o, named := target.Buckets[name]; {
-	case named:
-		return o, nil
-	case len(target.Buckets) > 0 && name == "":
-		return o, fmt.Errorf("it is a bucket root, and environment %s names several buckets: name one with the root's bucket key", target.Name)
-	case len(target.Buckets) > 0:
-		return o, fmt.Errorf("its bucket key names %s, which environment %s doesn't name under buckets", name, target.Name)
-	case target.Bucket == nil:
-		return o, fmt.Errorf("it is a bucket root, and environment %s names no bucket to publish it to: name one there, or the root's environments", target.Name)
-	case name != "":
-		return o, fmt.Errorf("its bucket key names %s, and environment %s names one bucket, not buckets", name, target.Name)
-	}
-	return *target.Bucket, nil
-}
-
-// addBucket adds bucket root r to what p publishes for target, refusing one whose environment names no bucket for
-// it, or whose prefix, its variables expanded, holds that of another of p's roots in the same bucket or is held by it.
+// addBucket adds bucket root r to what p publishes for target, refusing one whose environment doesn't name its
+// bucket, or whose prefix, its variables expanded, holds that of another of p's roots in the same bucket or is held by it.
 func (p *Plan) addBucket(r code.Root, target code.Target, vars map[string]string) error {
-	bucket, err := bucketOf(target, r.Bucket.Bucket)
-	if err != nil {
-		return err
+	bucket, named := target.Buckets[r.Bucket.Bucket]
+	if !named {
+		return fmt.Errorf("it is a bucket root, and environment %s names no bucket %q under buckets: name it there, or the root's environments", target.Name, r.Bucket.Bucket)
 	}
 	prefix, err := code.Expand(r.Bucket.Prefix, vars)
 	switch {

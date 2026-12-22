@@ -15322,7 +15322,7 @@ components:
           maxLength: 1024
         bucket:
           type: string
-          description: The bucket's name among those its environment names; left out where the environment names one bucket alone.
+          description: The bucket's name among those its environment names; left out by a delivery from when an environment named one bucket alone.
           maxLength: 40
         destination:
           type: string
@@ -15351,7 +15351,7 @@ components:
           description: "The artifact it publishes: `artifact <name> of run #<number>`."
         bucket:
           type: string
-          description: The bucket's name among those its environment names; left out where the environment names one bucket alone.
+          description: The bucket's name among those its environment names; left out by a delivery from when an environment named one bucket alone.
         destination:
           type: string
           description: Where its files go, the bucket's URL and the root's prefix, such as gs://example-bucket/site/.

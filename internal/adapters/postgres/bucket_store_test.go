@@ -23,7 +23,7 @@ import (
 )
 
 // bucketFile is a /cobranch.yaml whose job ci/site keeps artifact dist, which bucket root site publishes to prod's
-// bucket, signed in with an ID token.
+// bucket web, signed in with an ID token.
 const bucketFile = `jobs:
   ci/site:
     on: {push: }
@@ -34,19 +34,21 @@ delivery:
     bucket:
       site:
         source: {artifact: dist}
+        bucket: web
         prefix: ${environment}/
         headers:
           "bundles/**": {Cache-Control: immutable}
   environments:
     prod:
       branches: [main]
-      bucket:
-        url: gs://example-bucket
-        driftInterval: 1h
-        credentials:
-          idToken:
-            audience: //iam.example.com/pool
-            exchange: {url: https://sts.example.com/v1/token}
+      buckets:
+        web:
+          url: gs://example-bucket
+          driftInterval: 1h
+          credentials:
+            idToken:
+              audience: //iam.example.com/pool
+              exchange: {url: https://sts.example.com/v1/token}
 `
 
 // publishing is a delivery of file, bucketFile or one like it, whose root site took artifact dist from the run with
@@ -75,7 +77,7 @@ func (f *deliveryFixture) publishBucket(t *testing.T, runs *RunStore, file strin
 		t.Fatal(err)
 	}
 	d := f.claim(t)
-	want := deliverer.Buckets{Commit: shaA, Roots: []plans.BucketRoot{{Name: "site", URL: "gs://example-bucket", Prefix: "prod/",
+	want := deliverer.Buckets{Commit: shaA, Roots: []plans.BucketRoot{{Name: "site", Bucket: "web", URL: "gs://example-bucket", Prefix: "prod/",
 		DeleteAbsent: true, Headers: []code.HeaderRule{{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "immutable"}}},
 		Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Target: "/cobranch-bucket/dist", Required: true},
 		Credentials: &code.BucketCredentials{IDToken: &code.RegistryIDToken{Audience: "//iam.example.com/pool",
@@ -235,7 +237,8 @@ func siteReport(state code.BucketRootState, objects ...code.BucketObject) code.B
 // TestDeliveryStoreLooksAtBuckets has the schedule queue a look at the files an environment published once their
 // drift interval passed: a resync whose bucket root is the delivery's, taking the artifact that delivery took. A
 // look whose pod wrote an object again ends with the environment in sync and says what had drifted, and one that
-// found every object as its file is says nothing.
+// found every object as its file is says nothing. A delivery recorded when an environment named one bucket, whose
+// root names none, is looked at where it published all the same.
 func TestDeliveryStoreLooksAtBuckets(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
@@ -251,6 +254,7 @@ func TestDeliveryStoreLooksAtBuckets(t *testing.T) {
 	f.scheduleNothing(t, 24*time.Hour, "its files were published just now")
 	for _, tt := range []struct {
 		name       string
+		unnamed    bool
 		report     code.BucketRootReport
 		wantReason string
 	}{
@@ -260,11 +264,20 @@ func TestDeliveryStoreLooksAtBuckets(t *testing.T) {
 		{name: "an object without a file", report: siteReport(code.BucketPublished, code.BucketObject{Key: "prod/stray", State: code.ObjectDeleted}),
 			wantReason: "drift: object prod/stray of gs://example-bucket/prod/ had no file, and is deleted"},
 		{name: "every object as its file is", report: siteReport(code.BucketUnchanged, code.BucketObject{Key: "prod/setup.sh", State: code.ObjectUnchanged})},
+		{name: "an object of a delivery whose root names no bucket", unnamed: true, report: siteReport(code.BucketPublished, code.BucketObject{Key: "prod/setup.sh", State: code.ObjectWritten}),
+			wantReason: "drift: object prod/setup.sh of gs://example-bucket/prod/ was missing or changed, and is written again"},
 	} {
+		if tt.unnamed {
+			exec(ctx, t, f.pool, `UPDATE deliveries SET buckets = buckets #- '{roots,0,bucket}' WHERE id = $1`, d.ID)
+			d.Buckets.Roots[0].Bucket = ""
+		}
 		look := f.lookAtBucket(t, d, tt.report)
 		f.wantState(t, d.EnvironmentID, code.InSync, "after a look that found "+tt.name)
 		if ended, err := f.c.Delivery(ctx, f.website.ID, look.Number); err != nil || ended.Trigger != code.TriggeredBySchedule || ended.Reason != tt.wantReason {
 			t.Errorf("Delivery(#%d) = %+v, %v, want the schedule's look, saying %q", look.Number, ended, err, tt.wantReason)
+		}
+		if reports, err := f.c.BucketRoots(ctx, look.ID); err != nil || len(reports) != 1 || reports[0].Bucket != "" || reports[0].Destination != "gs://example-bucket/prod/" {
+			t.Errorf("BucketRoots(#%d) = %+v, %v, want root site's report of gs://example-bucket/prod/, naming no bucket", look.Number, reports, err)
 		}
 		f.scheduleNothing(t, 24*time.Hour, "its files were looked at just now")
 		if got := expiredRuns(t, runs); len(got) != 0 {

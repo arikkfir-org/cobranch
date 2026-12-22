@@ -12,9 +12,9 @@ import (
 // root site as production; roots replaces its roots' environments keys.
 func heldFile(image, bucket string) string {
 	return bucketJob + "delivery:\n  roots:\n    image:\n      api:\n        source: ci.example.com/api:1\n        repository: api\n        tags: [latest]\n" + image +
-		"    bucket:\n      site:\n        source: {artifact: dist}\n        prefix: site/\n" + bucket +
+		"    bucket:\n      site:\n        source: {artifact: dist}\n        bucket: web\n        prefix: site/\n" + bucket +
 		"  environments:\n    dev:\n      branches: [\"**\", \"!main\"]\n      image: {registry: dev.example.com}\n" +
-		"    production:\n      branches: [main]\n      image: {registry: example.com}\n      bucket: " + bucketKey + "\n"
+		"    production:\n      branches: [main]\n      image: {registry: example.com}\n      buckets: {web: " + bucketKey + "}\n"
 }
 
 // TestParseSettingsRootEnvironments reads the environments a root names, so that an environment needs a bucket or a
@@ -27,12 +27,12 @@ func TestParseSettingsRootEnvironments(t *testing.T) {
 	}{
 		{name: "a bucket root for production alone", bucket: "        environments: [production]\n", want: map[string][]string{"api": nil, "site": {"production"}}},
 		{name: "each root for one environment", image: "        environments: [dev]\n", bucket: "        environments: [production]\n",
-			wantErr: "line 26: roots declares no image root for production, so it takes no image"},
+			wantErr: "line 27: roots declares no image root for production, so it takes no image"},
 		{name: "every environment without the key",
-			wantErr: "line 20: roots declares a bucket root for dev, so it needs bucket's url and credentials, its own or options', or the root names its environments"},
-		{name: "an empty list", bucket: "        environments: []\n", wantErr: "line 18: environments must list one or more environments' names"},
-		{name: "a name twice", bucket: "        environments: [production, production]\n", wantErr: `line 18: environments names "production" twice`},
-		{name: "a pattern", bucket: "        environments: [\"prod*\"]\n", wantErr: "line 18: environments must list one or more environments' names"},
+			wantErr: "line 21: roots declares a bucket root for dev, so it needs buckets, each with a url and credentials, its own or options', or the root names its environments"},
+		{name: "an empty list", bucket: "        environments: []\n", wantErr: "line 19: environments must list one or more environments' names"},
+		{name: "a name twice", bucket: "        environments: [production, production]\n", wantErr: `line 19: environments names "production" twice`},
+		{name: "a pattern", bucket: "        environments: [\"prod*\"]\n", wantErr: "line 19: environments must list one or more environments' names"},
 		{name: "an environment the file doesn't declare", bucket: "        environments: [staging]\n",
 			wantErr: `line 9: site names environment "staging", which environments doesn't declare`},
 	}
@@ -77,8 +77,8 @@ func TestParseSettingsRootEnvironmentsOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dev := settings.Delivery.Targets[0]; dev.Bucket != nil || dev.Image == nil {
-		t.Errorf("dev = %+v, want a registry and no bucket", dev)
+	if dev := settings.Delivery.Targets[0]; len(dev.Buckets) > 0 || dev.Image == nil {
+		t.Errorf("dev = %+v, want a registry and no buckets", dev)
 	}
 }
 

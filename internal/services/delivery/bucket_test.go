@@ -17,12 +17,13 @@ func TestPlanForBucket(t *testing.T) {
 	bucket := &code.BucketOptions{URL: "gs://example-bucket", Credentials: credentials}
 	rules := []code.HeaderRule{{Pattern: "bundles/**", Headers: code.ObjectHeaders{CacheControl: "immutable"}}}
 	root := func(name, prefix string) code.Root {
-		return code.Root{Name: name, Bucket: &code.BucketRoot{Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Required: true}, Prefix: prefix, DeleteAbsent: true, Headers: rules}}
+		return code.Root{Name: name, Bucket: &code.BucketRoot{Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Required: true}, Bucket: "web", Prefix: prefix, DeleteAbsent: true, Headers: rules}}
 	}
 	planned := func(name, prefix string) delivery.BucketRoot {
-		return delivery.BucketRoot{Name: name, URL: "gs://example-bucket", Prefix: prefix, DeleteAbsent: true, Headers: rules, Credentials: credentials,
+		return delivery.BucketRoot{Name: name, Bucket: "web", URL: "gs://example-bucket", Prefix: prefix, DeleteAbsent: true, Headers: rules, Credentials: credentials,
 			Artifact: &jobs.TakenArtifact{Name: "dist", Job: "ci/site", Required: true, Target: "/cobranch-bucket/dist"}}
 	}
+	one := map[string]code.BucketOptions{"web": *bucket}
 	several := map[string]code.BucketOptions{"web": *bucket, "files": {URL: "gs://example-files", Credentials: credentials}}
 	in := func(r code.Root, bucket string) code.Root {
 		named := *r.Bucket
@@ -40,16 +41,16 @@ func TestPlanForBucket(t *testing.T) {
 		wantBuckets []delivery.BucketRoot
 		wantErr     string
 	}{
-		{name: "a root at the bucket's top", target: code.Target{Name: "prod", Bucket: bucket}, roots: []code.Root{root("site", "")},
+		{name: "a root at the bucket's top", target: code.Target{Name: "prod", Buckets: one}, roots: []code.Root{root("site", "")},
 			wantBuckets: []delivery.BucketRoot{planned("site", "")}},
-		{name: "two roots under prefixes of their own, variables expanded", target: code.Target{Name: "prod", Bucket: bucket},
+		{name: "two roots under prefixes of their own, variables expanded", target: code.Target{Name: "prod", Buckets: one},
 			roots:       []code.Root{root("site", "${environment}/site/"), root("docs", "${environment}/docs/${commit.short}/")},
 			wantBuckets: []delivery.BucketRoot{planned("site", "prod/site/"), planned("docs", "prod/docs/3b7d0c4/")}},
-		{name: "an environment with no bucket", target: code.Target{Name: "prod"}, roots: []code.Root{root("site", "")},
-			wantErr: "root site: it is a bucket root, and environment prod names no bucket to publish it to"},
-		{name: "two roots under one prefix", target: code.Target{Name: "prod", Bucket: bucket}, roots: []code.Root{root("site", "a/"), root("docs", "a/")},
+		{name: "an environment with no buckets", target: code.Target{Name: "prod"}, roots: []code.Root{root("site", "")},
+			wantErr: `root site: it is a bucket root, and environment prod names no bucket "web" under buckets: name it there, or the root's environments`},
+		{name: "two roots under one prefix", target: code.Target{Name: "prod", Buckets: one}, roots: []code.Root{root("site", "a/"), root("docs", "a/")},
 			wantErr: `root docs: it publishes under "a/" of gs://example-bucket, where root site publishes too: give one of them a prefix of its own`},
-		{name: "a root under another's prefix", target: code.Target{Name: "prod", Bucket: bucket}, roots: []code.Root{root("site", ""), root("docs", "docs/")},
+		{name: "a root under another's prefix", target: code.Target{Name: "prod", Buckets: one}, roots: []code.Root{root("site", ""), root("docs", "docs/")},
 			wantErr: `root docs: it publishes under "docs/" of gs://example-bucket, where root site publishes too`},
 		{name: "one prefix in two buckets, each root to the one it names", target: code.Target{Name: "prod", Buckets: several},
 			roots:       []code.Root{in(root("site", "a/"), "web"), in(root("docs", "a/"), "files")},
@@ -58,12 +59,8 @@ func TestPlanForBucket(t *testing.T) {
 			roots:   []code.Root{in(root("site", "a/"), "web"), in(root("docs", "a/"), "site")},
 			wantErr: `root docs: it publishes under "a/" of gs://example-bucket, where root site publishes too`},
 		{name: "a bucket the environment doesn't name", target: code.Target{Name: "prod", Buckets: several}, roots: []code.Root{in(root("site", ""), "cdn")},
-			wantErr: "root site: its bucket key names cdn, which environment prod doesn't name under buckets"},
-		{name: "no bucket named among several", target: code.Target{Name: "prod", Buckets: several}, roots: []code.Root{root("site", "")},
-			wantErr: "root site: it is a bucket root, and environment prod names several buckets: name one with the root's bucket key"},
-		{name: "a bucket named where the environment names one", target: code.Target{Name: "prod", Bucket: bucket}, roots: []code.Root{in(root("site", ""), "web")},
-			wantErr: "root site: its bucket key names web, and environment prod names one bucket, not buckets"},
-		{name: "a prefix too long", target: code.Target{Name: "prod", Bucket: bucket}, roots: []code.Root{root("site", strings.Repeat("a", 513))},
+			wantErr: `root site: it is a bucket root, and environment prod names no bucket "cdn" under buckets`},
+		{name: "a prefix too long", target: code.Target{Name: "prod", Buckets: one}, roots: []code.Root{root("site", strings.Repeat("a", 513))},
 			wantErr: "starts no object's key: one line of 512 bytes at most, with no / first"},
 	}
 	for _, tt := range tests {

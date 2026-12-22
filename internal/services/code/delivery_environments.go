@@ -383,7 +383,11 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, every []Ro
 	if listed := valueOf(node, "roots"); listed != nil {
 		return t, &SettingsError{Line: listed.Line, Message: name + " lists roots, and an environment delivers every root: order them with their dependsOn"}
 	}
-	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform", "image", "bucket", "buckets"); err != nil {
+	// The key that named one bucket for every root, before buckets: say what took its place.
+	if key := keyOf(node, "bucket"); key != nil {
+		return t, &SettingsError{Line: key.Line, Message: name + " names a bucket under bucket, which is read no more: name it under buckets, and have each bucket root name it with its bucket key"}
+	}
+	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform", "image", "buckets"); err != nil {
 		return t, err
 	}
 	if dry := valueOf(node, "dryRun"); dry != nil {

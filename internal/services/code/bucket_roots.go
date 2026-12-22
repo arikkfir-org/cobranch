@@ -64,7 +64,7 @@ type BucketRootReport struct {
 	Name   string
 	State  BucketRootState
 	Source string
-	// Bucket is the bucket's name among its environment's; empty where the environment names one alone.
+	// Bucket is the bucket's name among its environment's; empty in a report from when an environment named one alone.
 	Bucket      string
 	Destination string
 	Counts      map[ObjectState]int
