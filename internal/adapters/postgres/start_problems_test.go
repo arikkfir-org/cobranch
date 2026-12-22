@@ -267,6 +267,10 @@ func TestDeliveryStoreForgetsRootsFailedStarts(t *testing.T) {
 	if finished, err := f.d.Finish(ctx, d.ID, code.DeliveryFailed, "a root failed"); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}
+	// A controller that was failing the root's start as the delivery ended keeps nothing.
+	if err := f.d.FailRootStart(ctx, extra.ID, failedStart(jobs.CouldNotCreatePod, since, 8, true)); err != nil {
+		t.Fatal(err)
+	}
 	roots, err := f.c.DeliveryRoots(ctx, repo, 1)
 	if err != nil || len(roots) == 0 {
 		t.Fatalf("DeliveryRoots() = %+v, %v", roots, err)

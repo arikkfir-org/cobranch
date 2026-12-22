@@ -53,12 +53,13 @@ UPDATE deliveries d SET lease_until = @retry_at::timestamptz, reason = @reason, 
 WHERE d.id = @id AND d.state = 'queued';
 
 -- FailDeliveryRootStart keeps a waiting root's failed start, as FailDeliveryStart keeps a delivery's. No row when the
--- root no longer waits.
+-- root no longer waits, or its delivery ended meanwhile: nothing starts that root any more.
 -- name: FailDeliveryRootStart :exec
 UPDATE delivery_roots r SET start_retry_at = @retry_at::timestamptz, reason = @reason, start_failed_at = @since::timestamptz,
     start_attempt_count = @attempt_count, start_error = @error,
     start_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(r.start_stalled_at, now()) END
-WHERE r.id = @id AND r.state = 'waiting';
+WHERE r.id = @id AND r.state = 'waiting'
+  AND EXISTS (SELECT 1 FROM deliveries d WHERE d.id = r.delivery_id AND d.ended_at IS NULL);
 
 -- ForgetDeliveryRootStart forgets a root's failed start, once its pod started or the quota alone holds it back.
 -- name: ForgetDeliveryRootStart :exec

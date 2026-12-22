@@ -823,6 +823,7 @@ UPDATE delivery_roots r SET start_retry_at = $1::timestamptz, reason = $2, start
     start_attempt_count = $4, start_error = $5,
     start_stalled_at = CASE WHEN $6::boolean THEN coalesce(r.start_stalled_at, now()) END
 WHERE r.id = $7 AND r.state = 'waiting'
+  AND EXISTS (SELECT 1 FROM deliveries d WHERE d.id = r.delivery_id AND d.ended_at IS NULL)
 `
 
 type FailDeliveryRootStartParams struct {
@@ -836,7 +837,7 @@ type FailDeliveryRootStartParams struct {
 }
 
 // FailDeliveryRootStart keeps a waiting root's failed start, as FailDeliveryStart keeps a delivery's. No row when the
-// root no longer waits.
+// root no longer waits, or its delivery ended meanwhile: nothing starts that root any more.
 func (q *Queries) FailDeliveryRootStart(ctx context.Context, arg FailDeliveryRootStartParams) error {
 	_, err := q.db.Exec(ctx, failDeliveryRootStart,
 		arg.RetryAt,

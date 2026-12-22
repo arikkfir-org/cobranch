@@ -675,8 +675,9 @@ async function flush($) {
   // session's, each such branch gets its line, and main's is left out.
   const deliveriesTold = new Set()
   for (const { event, org, repo, branch } of state.burst.splice(0)) {
-    const carried = event.kind === 'delivery.ended' && carriesMerge(event, branch)
-    if (event.kind === 'delivery.ended' && !carried && deliveriesTold.has(event.id)) continue
+    const delivery = event.kind === 'delivery.ended' || event.kind === 'delivery.stalled'
+    const carried = delivery && carriesMerge(event, branch)
+    if (delivery && !carried && deliveriesTold.has(event.id)) continue
     const place = state.branches.get(keyOf(org, repo, branch))?.value?.autoMerge?.queue?.position || 0
     let line = turnFor(event, branch, own, place)
     if (line && carried) deliveriesTold.add(event.id)

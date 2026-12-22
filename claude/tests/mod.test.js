@@ -816,11 +816,12 @@ test("a run, a delivery or a root that can't start gives Claude a turn once, whi
   await s.advance(1);
   await s.advance(3000);
   assert.equal(s.prompts.length, 1);
-  const rest = " Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: you get a turn when it ends.";
+  const rest = " Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: ";
+  const ends = "you get a turn when it ends.";
   assert.deepEqual(s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line)), [
-    "1. acme/website · fix-footer: Run #7 (ci/build) can’t start yet: Cobranch couldn't prepare this organization's job namespace." + rest,
-    "2. acme/website · fix-footer: Delivery #5 of 2222222 to production, which carries this branch’s merge, can’t start yet: Cobranch couldn't reach the cluster." + rest,
-    "3. acme/website · fix-footer: Root app of delivery #5 of 2222222 to production, which carries this branch’s merge, can’t start yet: Cobranch couldn't create its pod." + rest,
+    "1. acme/website · fix-footer: Run #7 (ci/build) can’t start yet: Cobranch couldn't prepare this organization's job namespace." + rest + "you get a turn if it fails, and none when it succeeds.",
+    "2. acme/website · fix-footer: Delivery #5 of 2222222 to production, which carries this branch’s merge, can’t start yet: Cobranch couldn't reach the cluster." + rest + ends,
+    "3. acme/website · fix-footer: Root app of delivery #5 of 2222222 to production, which carries this branch’s merge, can’t start yet: Cobranch couldn't create its pod." + rest + ends,
   ]);
 });
 
@@ -869,6 +870,22 @@ test("a delivery of main that carries a session's branch gives one turn, the bra
     "1. acme/website · fix-footer: Delivery #5 of 1111111 to production succeeded: this branch’s change is live there. Say so, and check it works if you can.",
     "2. acme/website · main: Delivery #6 of 1111111 to production succeeded: 1111111 is live there. Say so, and check it works if you can.",
   ]);
+});
+
+test("a delivery of main that can't start and carries a session's branch gives one turn, the branch's, when main is the session's too", async () => {
+  const { s, events } = await following();
+  await s.tool({ tool: "Bash", command: "git push origin main" }, { stdout: "" });
+  events.queue.push(
+    pushOf("main", SHA_OWN),
+    event("delivery.stalled", { action: "stalled", actor: { id: "t-1", name: "production", kind: "target" },
+      delivery: { number: 5, kind: "deliver", state: "queued", sha: SHA_OWN, environment: { branch: "main" }, branches: [{ name: "fix-footer" }], reason: "Cobranch couldn't reach the cluster" } }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  const lines = s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line));
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^1\. acme\/website · fix-footer: Delivery #5 of 1111111 to production, which carries this branch’s merge, can’t start yet/);
 });
 
 test("eventBranches names the branches a delivery carries, then its environment's", async () => {

@@ -111,10 +111,10 @@ function deliveryTurn(event, branch) {
 
 // stalledTurn is what Claude is told of a run, a delivery or a delivery's root that Cobranch has failed to start for
 // ten minutes and keeps trying: what waits and why, in Cobranch's words, and that nothing in the branch is at fault.
-// One that then starts (resumed) gives no turn: its end has one.
-function stalledTurn(event, what, reason) {
+// One that then starts (resumed) gives no turn: next says which turn follows, a delivery's end or a run's failure.
+function stalledTurn(event, what, reason, next) {
   if (event.action !== 'stalled') return ''
-  return `${what} can’t start yet: ${reason || 'Cobranch couldn’t start it'}. Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: you get a turn when it ends.`
+  return `${what} can’t start yet: ${reason || 'Cobranch couldn’t start it'}. Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: ${next}.`
 }
 
 // queueTurn is what Claude is told of a change to the branch's auto-merge that moved it into the merge queue or out of
@@ -174,10 +174,10 @@ export function turnFor(event, branch, own, place = 0) {
     case 'delivery.ended':
       return deliveryTurn(event, branch)
     case 'run.stalled':
-      return stalledTurn(event, `Run #${event.run?.number} (${event.run?.job?.name || 'a job'})`, event.run?.reason)
+      return stalledTurn(event, `Run #${event.run?.number} (${event.run?.job?.name || 'a job'})`, event.run?.reason, 'you get a turn if it fails, and none when it succeeds')
     case 'delivery.stalled': {
       const root = event.delivery?.root ? `Root ${event.delivery.root} of ${lowerFirst(deliveryName(event))}` : deliveryName(event)
-      return stalledTurn(event, root + (carriesMerge(event, branch) ? ', which carries this branch’s merge,' : ''), event.delivery?.reason)
+      return stalledTurn(event, root + (carriesMerge(event, branch) ? ', which carries this branch’s merge,' : ''), event.delivery?.reason, 'you get a turn when it ends')
     }
     case 'auto_merge.changed':
       return queueTurn(event, place)
