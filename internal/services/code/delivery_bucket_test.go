@@ -190,8 +190,7 @@ func TestParseSettingsBucketPrefixes(t *testing.T) {
 // environment that delivers it, and two roots under one prefix of one bucket; an environment that names one bucket
 // with its bucket key reads as it always did, and takes no root that names one.
 func TestParseSettingsBuckets(t *testing.T) {
-	secret := uuid.MustParse(bucketSecret)
-	credentials := &code.BucketCredentials{KeySecretID: &secret}
+	credentials := &code.BucketCredentials{KeySecretID: new(uuid.MustParse(bucketSecret))}
 	both := "      buckets:\n        web: " + bucketKey + "\n        files: {url: gs://example-files}\n"
 	named := func(site, docs string) string {
 		return "        source: {artifact: dist}\n        prefix: a/\n" + site + "      docs:\n        source: {artifact: dist}\n        prefix: a/\n" + docs
@@ -217,6 +216,12 @@ func TestParseSettingsBuckets(t *testing.T) {
 			wantErr: "line 21: root site names bucket web, and production names one bucket: name its buckets under buckets"},
 		{name: "a bucket with no URL", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      buckets:\n        web: " + bucketKey + "\n        files: {}\n",
 			wantErr: "line 25: bucket files needs a url and credentials, its own or options'"},
+		{name: "one bucket with an interval beside one without", roots: named("        bucket: web\n", "        bucket: files\n"),
+			environment: "      buckets:\n        web: " + strings.Replace(bucketKey, "{url", "{driftInterval: 1h, url", 1) + "\n        files: {url: gs://example-files}\n",
+			wantErr:     "line 25: production's buckets are looked at together: give them one driftInterval, or set options.bucket's alone"},
+		{name: "one bucket without an interval beside one with", roots: named("        bucket: web\n", "        bucket: files\n"),
+			environment: "      buckets:\n        web: " + bucketKey + "\n        files: {url: gs://example-files, driftInterval: 1h}\n",
+			wantErr:     "line 25: production's buckets are looked at together: give them one driftInterval, or set options.bucket's alone"},
 		{name: "a bucket's name that is none", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      buckets:\n        Web: " + bucketKey + "\n",
 			wantErr: "line 24: a bucket's name: 1 to 40 lowercase letters, digits and '-', starting with a letter"},
 		{name: "buckets that are a list", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      buckets: [web]\n",
@@ -247,7 +252,7 @@ func TestParseSettingsBuckets(t *testing.T) {
 	}
 }
 
-// TestBucketsDriftInterval is a target's bucket's interval, or the shortest of those its buckets set.
+// TestBucketsDriftInterval is a target's bucket's interval, or the one its buckets share.
 func TestBucketsDriftInterval(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -256,8 +261,9 @@ func TestBucketsDriftInterval(t *testing.T) {
 	}{
 		{name: "no bucket"},
 		{name: "one bucket", target: code.Target{Bucket: &code.BucketOptions{DriftInterval: time.Hour}}, want: time.Hour},
-		{name: "the shortest of several, one of which sets none", want: 5 * time.Minute,
-			target: code.Target{Buckets: map[string]code.BucketOptions{"web": {DriftInterval: time.Hour}, "files": {DriftInterval: 5 * time.Minute}, "cdn": {}}}},
+		{name: "several buckets' one interval", want: 5 * time.Minute,
+			target: code.Target{Buckets: map[string]code.BucketOptions{"web": {DriftInterval: 5 * time.Minute}, "files": {DriftInterval: 5 * time.Minute}}}},
+		{name: "several buckets that set none", target: code.Target{Buckets: map[string]code.BucketOptions{"web": {}, "files": {}}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

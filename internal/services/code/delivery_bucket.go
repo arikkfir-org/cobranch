@@ -310,7 +310,7 @@ func environmentBucket(name string, node *yaml.Node, defaults BucketOptions, roo
 }
 
 // environmentBuckets reads the buckets the environment named name names under buckets, node, each over defaults,
-// into t, and refuses a root of roots that names none of them.
+// into t, and refuses buckets whose drift intervals differ and a root of roots that names none of them.
 func environmentBuckets(name string, node *yaml.Node, defaults BucketOptions, roots []Root, t *Target) error {
 	if node.Kind != yaml.MappingNode || len(node.Content) == 0 {
 		return &SettingsError{Line: node.Line, Message: "buckets must map buckets' names to their url and credentials"}
@@ -331,27 +331,33 @@ func environmentBuckets(name string, node *yaml.Node, defaults BucketOptions, ro
 		if o.URL == "" || o.Credentials == nil {
 			return &SettingsError{Line: value.Line, Message: "bucket " + key.Value + " needs a url and credentials, its own or options'"}
 		}
+		// One look syncs every bucket of the environment, so they share one interval.
+		if len(t.Buckets) > 0 && o.DriftInterval != t.BucketsDriftInterval() {
+			return &SettingsError{Line: value.Line, Message: name + "'s buckets are looked at together: give them one driftInterval, or set options.bucket's alone"}
+		}
 		t.Buckets[key.Value] = o
 	}
+	return namedBuckets(name, node, roots, t.Buckets)
+}
+
+// namedBuckets refuses a root of roots that names none of buckets, those the environment named name names at node.
+func namedBuckets(name string, node *yaml.Node, roots []Root, buckets map[string]BucketOptions) error {
 	for _, r := range roots {
-		if _, ok := t.Buckets[r.Bucket.Bucket]; !ok {
-			return &SettingsError{Line: node.Line, Message: fmt.Sprintf("root %s must name one of %s's buckets with its bucket key: %s", r.Name, name, strings.Join(slices.Sorted(maps.Keys(t.Buckets)), ", "))}
+		if _, ok := buckets[r.Bucket.Bucket]; !ok {
+			return &SettingsError{Line: node.Line, Message: fmt.Sprintf("root %s must name one of %s's buckets with its bucket key: %s", r.Name, name, strings.Join(slices.Sorted(maps.Keys(buckets)), ", "))}
 		}
 	}
 	return nil
 }
 
 // BucketsDriftInterval is how often t's environments look at the objects they published: its bucket's interval, or
-// the shortest its buckets set; zero leaves it to the installation.
+// the one its buckets share; zero leaves it to the installation.
 func (t Target) BucketsDriftInterval() time.Duration {
-	var shortest time.Duration
 	if t.Bucket != nil {
-		shortest = t.Bucket.DriftInterval
+		return t.Bucket.DriftInterval
 	}
 	for _, o := range t.Buckets {
-		if o.DriftInterval > 0 && (shortest == 0 || o.DriftInterval < shortest) {
-			shortest = o.DriftInterval
-		}
+		return o.DriftInterval
 	}
-	return shortest
+	return 0
 }

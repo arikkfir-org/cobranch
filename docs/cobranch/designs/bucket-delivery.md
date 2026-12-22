@@ -68,7 +68,7 @@ delivery:
 | `environments.<name>.buckets.<bucket>` | `main` | A bucket of the environment, by a name of 1 to 40 lowercase letters, digits and `-`: its `url`, `credentials` and `driftInterval`, each `options.bucket`'s where it sets none |
 | `environments.<name>.bucket` | `main` | The environment's one bucket, with the same keys. Deprecated, and never beside `buckets`: [moving from `bucket` to `buckets`](#moving-from-bucket-to-buckets) |
 | `…url`, `options.bucket.url` | `main` | The bucket, as [Go Cloud](https://gocloud.dev/howto/blob/) names it: `gs://<bucket>`. Google Cloud Storage is the one store today, and any other scheme is refused with its line |
-| `…driftInterval` | `main` | How often the objects an environment published are [looked at again](#drift), from `1m` to `24h`. The installation's `delivery.driftInterval` by default. An environment looks at all its buckets together, as often as the shortest of theirs |
+| `…driftInterval` | `main` | How often the objects an environment published are [looked at again](#drift), from `1m` to `24h`. The installation's `delivery.driftInterval` by default. One look syncs every bucket of an environment, so its `buckets` share one interval: buckets that differ, one set beside one left to the default included, are refused with their line |
 | `…credentials` | `main` | `idToken`, [as a registry's](image-delivery.md#id-tokens), or `key: {secret: <ID>}`, a secret that holds a service account's key, which the environment's principal reads. A key is never written in the file |
 
 - **Headers.** A file takes the headers of every pattern that matches it, in the order the file writes them, a later pattern's header over an earlier one's. So a general pattern comes first and its exceptions after it, and no two patterns are ever ambiguous.
@@ -108,7 +108,7 @@ delivery:
 - **A root always names its bucket** where the environment names `buckets`, even where it names one: a second bucket added later then changes no root's destination.
 - **The name must be one of every environment's that delivers the root.** A push is refused with the file's line where the same file's environments lack it. A delivery is planned against `main`'s environments, so its plan checks again, and fails the root with `its bucket key names cdn, which environment production doesn't name under buckets`.
 - **Each bucket has its own credentials,** and so its own `key` secret, or its own `idToken` exchange. The ID token itself is unchanged: one identity per environment's delivery, which the operator grants on each bucket.
-- **`options.bucket` is each bucket's default,** key by key. In practice that is the credentials or the drift interval: a `url` there would be several names of one bucket.
+- **`options.bucket` is each bucket's default,** key by key. In practice that is the credentials or the drift interval, which an environment's buckets share: a `url` there would be several names of one bucket.
 - **One status, one order.** The roots of several buckets are roots of one delivery, so `dependsOn` joins them with each other and with roots of other kinds, and the environment is in sync when all of them are.
 - **A delivery records the bucket it published to,** by name and URL. [A look](#drift) syncs to the recorded URL with the recorded credentials. A bucket renamed, or moved to another URL, in `main` moves nothing by itself: the next delivery of a commit plans against the new file, and fails as above if a root still writes the old name.
 
