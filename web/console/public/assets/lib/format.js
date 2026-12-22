@@ -68,6 +68,9 @@ export const cantStart = (x) => Boolean(x && x.startProblem && x.startProblem.st
 // doing is what delivery d's roots are doing while it renders, where it says so: publishing files, copying images.
 export const doing = (d) => (d.state === "rendering" && d.reason ? plainText(d.reason) : "");
 
+// doingOrState is what a running delivery's rows say of it: what its roots are doing, or its state.
+export const doingOrState = (d) => doing(d) || d.state;
+
 // cantStartText is what a warning banner says of a start problem p, at now: the step that failed, in Cobranch's
 // words, how often it was tried since when, and when it is tried next.
 export function cantStartText(p, now = Date.now()) {
