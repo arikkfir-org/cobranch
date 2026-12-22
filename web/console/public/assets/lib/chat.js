@@ -17,17 +17,6 @@ export const lineLabel = (a) => a.path + ":" + a.startLine + (a.endLine > a.star
 // linesAnchor is the anchor of a file's page that marks lines: #L3, or #L3-L5.
 export const linesAnchor = (start, end) => "#L" + start + (end > start ? "-L" + end : "");
 
-// threadWatchers are told of each thread a conversation pane draws as it is now, so that other views of the same
-// threads (Badge/Threads on a diff) follow what the pane, and the updates it reads, change. Each is keyed by the address
-// of the conversation it watches, so a page drawn again replaces its watcher rather than adding one.
-const threadWatchers = new Map();
-
-// watchThreads calls fn with each thread of conversation chat that a pane draws.
-export const watchThreads = (chat, fn) => threadWatchers.set(chat, fn);
-
-// threadDrawn tells the watcher of conversation chat of thread t, as a pane draws it now.
-export const threadDrawn = (chat, t) => threadWatchers.get(chat)?.(t);
-
 // The elements a chat message's HTML keeps, of those the API's sanitizer lets through: messageBody copies these
 // alone, with the few attributes Markdown writes, into the page's own elements, so a message draws as written and
 // runs nothing.
@@ -141,31 +130,21 @@ export const agentSubject = (org, agent, can) => ({
   none: can("agents.assign") ? "Ask " + agent.name + " for work, or about its tasks and queue." : "Asking " + agent.name + " takes the Assign tasks permission.",
 });
 
-// conversation draws a subject's conversation for the pane (lib/pane.js), which it follows live until signal stops it:
-// its threads, oldest at the top, each perhaps on lines of a file at a commit, with their messages in Markdown, to
-// which a viewer who may post (s.post) replies, and which one who moderates (s.moderate) resolves and deletes; below
-// them the composer, which starts a thread. It reads the conversation's updates as they come, each read waiting up to
-// 15 seconds for one; a conversation that stays as it was (s.gone) shows to be read, and nothing follows it. A viewer
-// who may ask the organization's agents (s.ask) picks one with Ask, in the composer and in a reply, and the message
-// then gives the agent a task in its thread; in an agent's conversation (s.asks) every thread asks the agent.
-export async function conversation(s, signal) {
-  const chat = s.chat;
-  const [page, gone] = await Promise.all([apiPage(chat).catch((err) => err.status === 404 ? null : Promise.reject(err)),
-    typeof s.gone === "function" ? s.gone() : !!s.gone]);
-  if (!page) return h("p", { class: "app-pane-none" }, "This conversation is gone.");
-  const post = s.post && !gone, moderate = s.moderate && !gone;
-  const error = h("p", { class: "alert", hidden: true });
-  const fail = (err) => { error.textContent = err.message; error.hidden = false; };
-  const live = h("div", { class: "banner banner-warning app-pane-live", role: "status", hidden: true }, icon("triangle-alert"), h("div", { class: "banner-text" }, h("p", {})));
-  const list = h("div", { class: "app-pane-threads" });
-  const empty = gone ? goneState(s) : emptyState(s);
-  const more = h("button", { class: "btn btn-ghost btn-sm", type: "button", hidden: true }, "Older threads");
-  const messages = h("div", { class: "app-pane-messages" }, more, empty, list);
+// threadBoard draws the threads of subject s's conversation, for the pane and for a diff's lines alike: place(t) draws
+// a thread, or draws it again as it is now, and apply(u) one of the conversation's updates. o says what its viewer may
+// do (post, moderate), what stops it (signal) and where a failure shows (fail(err, v), v the thread's view when one
+// failed); o.attach(v, older) puts a new thread's element (v.el) where it shows, and o.drawn(v) hears of each thread
+// drawn. o.atBottom and o.keepDown keep a list that scrolls at its newest messages. With o.inline, a diff's, a thread
+// has no head, since it shows where its lines are, its row says how it starts, o.folded(t) folds one that isn't
+// resolved, and o.actions(v) adds to its actions.
+export function threadBoard(s, o) {
+  const chat = s.chat, { post, moderate, signal } = o;
+  const fail = (err, v) => o.fail(err, v);
+  const atBottom = o.atBottom || (() => false), keepDown = o.keepDown || (() => {});
+  const avatarSize = o.inline ? 24 : 32; // Comment's avatars are the smaller size
+  const idOf = (id) => o.inline ? null : id; // the pane's elements alone carry the IDs its links name
   const threadViews = new Map(); // each thread's view, by its ID: the thread as last read, its element, and its messages'
   const org = chat.split("/")[2];
-  // atBottom says whether the viewer reads the newest messages, which the list then keeps in view as more come.
-  const atBottom = () => messages.scrollHeight - messages.scrollTop - messages.clientHeight < 24;
-  const keepDown = (was) => { if (was) messages.scrollTop = messages.scrollHeight; };
   let roster = null; // the agents that work here, read once Ask first opens them or a status needs them
   let agentRoster = null; // the same, once read
   // The agents asked here are the organization's, and a repository's own in its branches' chats; never a retired one.
@@ -189,13 +168,15 @@ export async function conversation(s, signal) {
   const follow = (n, v) => {
     let e = askedTasks.get(n);
     if (!e) {
+      if (!askedTasks.size) readTasks();
       askedTasks.set(n, e = { task: null, badges: new Set(), threads: new Set() });
       readTask(n);
     }
     e.threads.add(v);
     return e;
   };
-  (async () => {
+  // readTasks starts with the first task asked for: a conversation that asks none reads none.
+  const readTasks = async () => {
     while (!signal.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 5000));
       for (const [n, e] of askedTasks) {
@@ -203,7 +184,7 @@ export async function conversation(s, signal) {
         if (e.task && !ended(e.task) && e.badges.size && !document.hidden) readTask(n);
       }
     }
-  })();
+  };
 
   const artifacts = new Map(); // the artifacts the thread's cards name, by ID, read once each
 
@@ -276,7 +257,7 @@ export async function conversation(s, signal) {
   const byAgent = (m) => !!m.taskNumber || !!(m.author && agents.has(m.author.id));
   // statusRow is a reply of Cobranch's own under a thread's messages (Figma "Pane · Status replies"), which says why
   // nobody answers: drawn from how things stand, never stored, and gone once they change.
-  const statusRow = (at, ...body) => h("div", { class: "chat-message chat-message-status", role: "status" }, machineAvatar("Cobranch", 32),
+  const statusRow = (at, ...body) => h("div", { class: "chat-message chat-message-status", role: "status" }, machineAvatar("Cobranch", avatarSize),
     h("div", { class: "chat-message-text-column" },
       h("div", { class: "chat-message-header" }, h("strong", {}, "Cobranch"), at ? h("time", { datetime: at, title: whenExactly(at) }, ago(at)) : null),
       h("p", { class: "chat-message-body" }, body)));
@@ -358,7 +339,7 @@ export async function conversation(s, signal) {
       const form = h("form", { class: "app-pane-form", onsubmit: (e) => {
         e.preventDefault();
         save.disabled = true;
-        api("PATCH", target, { body: text.value }, { "If-Match": `"${m.version}"` }).then(done).catch((err) => { save.disabled = false; fail(err); });
+        api("PATCH", target, { body: text.value }, { "If-Match": `"${m.version}"` }).then(done).catch((err) => { save.disabled = false; fail(err, v); });
       } }, markCode(text), h("div", { class: "app-pane-form-actions" }, h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => done(entry.pending) }, "Cancel"), save));
       content.replaceWith(form);
       text.focus();
@@ -374,11 +355,11 @@ export async function conversation(s, signal) {
         button.replaceChildren(icon("check"));
         button.title = "Copied";
         setTimeout(() => { button.replaceChildren(icon("copy")); button.title = "Copy"; }, 1500);
-      }, fail);
+      }, (err) => fail(err, v));
     };
     const actions = m.deletedAt ? [] : [act("copy", "Copy", copy), mine && post ? act("pencil", "Edit", edit) : null,
       (mine && post) || moderate ? act("x", "Delete", remove) : null].filter(Boolean);
-    const who = m.author ? principalParts(m.author, { agent, size: 32 }) : { avatar: avatar("Someone since gone", agent, 32), name: h("strong", {}, "Someone since gone") };
+    const who = m.author ? principalParts(m.author, { agent, size: avatarSize }) : { avatar: avatar("Someone since gone", agent, avatarSize), name: h("strong", {}, "Someone since gone") };
     const tag = !agent ? null : m.taskNumber ? h("a", { class: "tag tone-ai", href: taskAt(m.author, m.taskNumber), "data-nav": "",
       title: "An agent posted it, working task #" + m.taskNumber + "." }, icon("sparkles"), "Agent") : h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent");
     // A message that asked an agent names it, links the task it asked for, and shows the task's state as it changes.
@@ -391,7 +372,7 @@ export async function conversation(s, signal) {
       e.badges.add(state);
       if (e.task) taskState(state, e.task);
     }
-    return h("div", { class: "chat-message", id: "message-" + m.id }, who.avatar,
+    return h("div", { class: "chat-message", id: idOf("message-" + m.id) }, who.avatar,
       h("div", { class: "chat-message-text-column" },
         h("div", { class: "chat-message-header" }, who.name, tag,
           h("time", { datetime: m.createdAt, title: whenExactly(m.createdAt) }, ago(m.createdAt)),
@@ -404,7 +385,7 @@ export async function conversation(s, signal) {
   // resolved or the branch has moved on from them, which a line under it explains.
   const head = (t) => {
     const a = t.anchor;
-    if (!a && !t.reviewID && !t.outdated && !t.resolvedAt) return null;
+    if (o.inline || (!a && !t.reviewID && !t.outdated && !t.resolvedAt)) return null;
     const state = t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : t.outdated ? h("span", { class: "badge-quiet tone-warning" }, "Outdated") : null;
     return h("div", { class: "app-thread-head" },
       h("div", { class: "app-thread-anchor" },
@@ -413,36 +394,41 @@ export async function conversation(s, signal) {
         t.reviewID ? h("span", { class: "tag tone-neutral", title: "A comment of a review, which opened this thread." }, "review") : null, state),
       t.outdated && a && !t.resolvedAt ? h("p", { class: "app-thread-note" }, "The lines changed after " + shortSHA(a.sha) + "; this thread is about that version.") : null);
   };
-  // resolvedRow stands for a resolved thread's messages, which Show opens: who resolved it, when, and how many it has.
-  const resolvedRow = (v) => {
-    const t = v.t;
+  // foldedRow stands for a folded thread's messages, which Show opens: who resolved it and when, or why else it is
+  // folded (o.folded), and how many it has; a diff's also says who started it and how it starts.
+  const foldedRow = (v) => {
+    const t = v.t, first = [...v.messages.values()][0];
     const show = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-expanded": String(!!v.open), onclick: () => { v.open = !v.open; fold(v); } }, v.open ? "Hide" : "Show");
-    return h("div", { class: "app-thread-resolved" }, icon("circle-check"),
-      h("span", {}, separated([["Resolved", t.resolvedBy ? [" by ", principal(t.resolvedBy)] : null], ago(t.resolvedAt), v.messages.size === 1 ? "1 message" : v.messages.size + " messages"])), show);
+    const why = [...(t.resolvedAt ? [["Resolved", t.resolvedBy ? [" by ", principal(t.resolvedBy)] : null], ago(t.resolvedAt)] : []), o.folded && o.folded(t)];
+    const starts = o.inline && first && !first.m.deletedAt ? [first.m.author ? first.m.author.displayName + ": " : null, first.m.body.split("\n")[0]] : null;
+    return h("div", { class: "app-thread-resolved" + (t.resolvedAt ? "" : " app-thread-folded") }, icon(t.resolvedAt ? "circle-check" : "clock"),
+      h("span", {}, separated([...why, v.messages.size === 1 ? "1 message" : v.messages.size + " messages", starts].filter(Boolean))), show);
   };
-  // fold shows a resolved thread as its row until the viewer opens it, and an open thread whole.
+  // fold shows a resolved thread, and one o.folded names, as its row until the viewer opens it, and any other whole.
   const fold = (v) => {
-    const folded = !!v.t.resolvedAt && !v.open;
-    const row = v.t.resolvedAt ? resolvedRow(v) : h("span", { hidden: true });
+    const folds = !!v.t.resolvedAt || !!(o.folded && o.folded(v.t)), folded = folds && !v.open;
+    const row = folds ? foldedRow(v) : h("span", { hidden: true });
     v.row.replaceWith(row);
     v.row = row;
     v.list.hidden = folded;
     v.status.hidden = folded;
     v.foot.hidden = folded;
+    if (v.reply) v.reply.hidden = folded;
   };
   // foot is a thread's actions: replying, for a viewer who may post, and resolving or reopening it, for its starter
   // or a moderator.
   const foot = (v) => {
     const t = v.t;
-    const may = moderate || (post && t.startedBy && t.startedBy.id === me.id);
+    const may = moderate || (post && me && t.startedBy && t.startedBy.id === me.id);
     const toggle = (e) => {
       e.target.disabled = true;
       api("PATCH", chat + "/threads/" + t.id, { resolved: !t.resolvedAt }, { "If-Match": `"${t.version}"` }).then((updatedThread) => place(updatedThread))
-        .catch((err) => { e.target.disabled = false; fail(err); });
+        .catch((err) => { e.target.disabled = false; fail(err, v); });
     };
-    if (!post && !may) return null;
+    const more = o.actions ? o.actions(v) : null;
+    if (!post && !may && !more) return null;
     return h("div", { class: "app-thread-foot" }, post ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => replying(v) }, "Reply") : null,
-      may ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: toggle }, t.resolvedAt ? "Reopen" : "Resolve") : null);
+      may ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: toggle }, t.resolvedAt ? "Reopen" : "Resolve") : null, more);
   };
   // replying opens a thread's reply under its actions: a box like the composer, where Enter sends and Escape closes it,
   // with Ask for a viewer who may ask an agent, or a Reply button.
@@ -451,8 +437,14 @@ export async function conversation(s, signal) {
     const close = () => { v.reply.remove(); v.reply = null; };
     v.reply = composerBox("Reply in Markdown", "Reply", { ask: s.ask, button: "Reply", cancel: close }, (text, picker, done) => {
       const was = atBottom();
-      return api("POST", chat + "/threads/" + v.t.id + "/messages", { body: text.value, ...asking(picker) }).then((m) => { close(); message(v, m); keepDown(was); }).finally(done);
-    });
+      return api("POST", chat + "/threads/" + v.t.id + "/messages", { body: text.value, ...asking(picker) }).then((m) => {
+        close();
+        message(v, m);
+        keepDown(was);
+        // A reply changes its thread's version, which Resolve sends; the chat's updates bring it if this read fails.
+        return api("GET", chat + "/threads/" + v.t.id).then(place, () => {});
+      }).finally(done);
+    }, (err) => fail(err, v));
     v.reply.classList.add("app-pane-reply");
     v.el.append(v.reply);
     v.reply.querySelector("textarea").focus();
@@ -460,8 +452,7 @@ export async function conversation(s, signal) {
   // composerBox is a form that sends one message: its text, which grows with what is written, Enter sending it and
   // Shift+Enter starting a new line, Escape calling o.cancel when given; at its end Ask, when o.ask, or else the
   // button o.button names, if any. submit(text, picker, done) sends it, calling done once it is through.
-  const composerBox = (placeholder, label, o, submit) => {
-    const { ask, button, cancel } = o;
+  const composerBox = (placeholder, label, { ask, button, cancel }, submit, failed = fail) => {
     const text = h("textarea", { name: "body", required: true, maxlength: 20000, rows: 1, placeholder, "aria-label": label });
     const grow = () => { text.style.height = "auto"; text.style.height = Math.min(text.scrollHeight, 200) + "px"; };
     const form = h("form", { class: "app-pane-composer" });
@@ -479,7 +470,7 @@ export async function conversation(s, signal) {
       if (busy || !text.value.trim()) return;
       busy = true;
       if (send) send.disabled = true;
-      submit(text, picker, () => { busy = false; if (send) send.disabled = false; }).then(() => { text.value = ""; grow(); if (picker) picker.clear(); }, fail);
+      submit(text, picker, () => { busy = false; if (send) send.disabled = false; }).then(() => { text.value = ""; grow(); if (picker) picker.clear(); }, failed);
     });
     form.append(...[picker && picker.tag, markCode(text), picker ? picker.ask : send].filter(Boolean));
     return form;
@@ -493,10 +484,9 @@ export async function conversation(s, signal) {
         row: h("span", { hidden: true }) };
       v.head = head(t) || h("span", { hidden: true });
       v.foot = foot(v) || h("span", { hidden: true });
-      v.el = h("article", { class: "app-thread", id: "thread-" + t.id }, v.head, v.row, v.list, v.status, v.foot);
+      v.el = h("article", { class: "app-thread", id: idOf("thread-" + t.id) }, v.head, v.row, v.list, v.status, v.foot);
       threadViews.set(t.id, v);
-      if (older) list.prepend(v.el);
-      else list.append(v.el);
+      o.attach(v, older);
     } else if (t.version >= v.t.version) {
       v.t = t;
       const again = head(t) || h("span", { hidden: true });
@@ -506,11 +496,10 @@ export async function conversation(s, signal) {
       v.foot.replaceWith(after);
       v.foot = after;
     }
-    threadDrawn(chat, t);
     (t.messages || []).forEach((m) => message(v, m));
     if (location.hash === "#thread-" + t.id) v.open = true;
     fold(v);
-    empty.hidden = threadViews.size > 0;
+    if (o.drawn) o.drawn(v);
   };
   // An update to a thread of a page not read yet shows when that page is.
   const apply = (u) => {
@@ -521,6 +510,34 @@ export async function conversation(s, signal) {
     fold(threadViews.get(u.thread.id));
     keepDown(was);
   };
+  return { views: threadViews, place, apply, fold, composerBox, asking };
+}
+
+// conversation draws a subject's conversation for the pane (lib/pane.js), which it follows live until signal stops it:
+// its threads, oldest at the top, each perhaps on lines of a file at a commit, with their messages in Markdown, to
+// which a viewer who may post (s.post) replies, and which one who moderates (s.moderate) resolves and deletes; below
+// them the composer, which starts a thread. It reads the conversation's updates as they come, each read waiting up to
+// 15 seconds for one; a conversation that stays as it was (s.gone) shows to be read, and nothing follows it. A viewer
+// who may ask the organization's agents (s.ask) picks one with Ask, in the composer and in a reply, and the message
+// then gives the agent a task in its thread; in an agent's conversation (s.asks) every thread asks the agent.
+export async function conversation(s, signal) {
+  const chat = s.chat;
+  const [page, gone] = await Promise.all([apiPage(chat).catch((err) => err.status === 404 ? null : Promise.reject(err)),
+    typeof s.gone === "function" ? s.gone() : !!s.gone]);
+  if (!page) return h("p", { class: "app-pane-none" }, "This conversation is gone.");
+  const post = s.post && !gone, moderate = s.moderate && !gone;
+  const error = h("p", { class: "alert", hidden: true });
+  const fail = (err) => { error.textContent = err.message; error.hidden = false; };
+  const live = h("div", { class: "banner banner-warning app-pane-live", role: "status", hidden: true }, icon("triangle-alert"), h("div", { class: "banner-text" }, h("p", {})));
+  const list = h("div", { class: "app-pane-threads" });
+  const empty = gone ? goneState(s) : emptyState(s);
+  const more = h("button", { class: "btn btn-ghost btn-sm", type: "button", hidden: true }, "Older threads");
+  const messages = h("div", { class: "app-pane-messages" }, more, empty, list);
+  // atBottom says whether the viewer reads the newest messages, which the list then keeps in view as more come.
+  const atBottom = () => messages.scrollHeight - messages.scrollTop - messages.clientHeight < 24;
+  const keepDown = (was) => { if (was) messages.scrollTop = messages.scrollHeight; };
+  const { views: threadViews, place, apply, fold, composerBox, asking } = threadBoard(s, { post, moderate, signal, fail, atBottom, keepDown,
+    attach: (v, older) => { if (older) list.prepend(v.el); else list.append(v.el); empty.hidden = true; } });
   let next = null; // the page of older threads, while there is one
   const show = (p) => {
     const height = messages.scrollHeight;
@@ -593,7 +610,7 @@ const goneBanner = (s) => h("div", { class: "banner app-pane-live", role: "statu
 // followChat applies a chat's updates after cursor after as they come, until signal stops it (the pane stops it when it
 // closes, shows another conversation or a card replaces the shell) or the chat is gone; its banner, live, says when it doesn't follow, and it tries again,
 // waiting longer each time, when a read fails.
-async function followChat(chat, after, apply, live, signal) {
+export async function followChat(chat, after, apply, live, signal) {
   let delay = 1000;
   while (!signal.aborted) {
     try {

@@ -333,9 +333,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   `…/changes/<branch>` sends there), its tab counting the files the diff changes, shows the branch's diff against
   `main`: a card listing its files, then file by
   file, Unified or Split, with the reviews of its head beneath; a reviewer drafts comments on lines, then submits
-  Approve, Request changes or Comment with a body. The branch chat's open threads on the diff's lines (at its head,
-  or on a removed line at its base, a review's comments among them) show under their lines, with Reply, Resolve and
-  Open in conversation; resolved and outdated threads stay in the conversation pane. Each file's card has Viewed, which
+  Approve, Request changes or Comment with a body. Every thread of the branch's chat about a line of a file the diff changes (a review's comments among them) shows in the diff, drawn as the conversation pane draws it and by the same code: its messages oldest first, each with its author and when, then Reply, Resolve or Reopen for a viewer who may, and Open in conversation. A thread on a line the diff shows (at its head, or a removed line at its base) sits under that line; a resolved one folds to a row of who resolved it, how many messages it holds and how it starts, until Show opens it. A thread on a line the diff doesn't show, because the branch moved on from the commit it names or the line is outside the change, heads its file's card, folded to a row naming its line and commit, and moves under its line once the viewer shows that line. The diff follows the chat's updates itself, so a thread started, a reply, an edit, a deletion, a resolution or a reopening shows without a reload, whether the pane is open or not. A thread on a file the diff no longer changes shows in the conversation pane alone. Cobranch doesn't yet carry a thread's line from the commit it was written at to the branch's head, so a push sends the threads before it to the top of their files. Each file's card has Viewed, which
   folds it and checks it off in the Files card: a signed-in viewer's own marks, kept on the branch so they follow them to
   every browser, each holding the object of the file's content it was marked at, so a file changed since shows
   unviewed again. Beside the counts, Viewed X / Y shows how many files the viewer has marked. Hide viewed hides the
@@ -354,10 +352,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   ([ENG-465](https://linear.app/arikkfir/issue/ENG-465)).
   A file that holds review threads counts them as open / resolved, on its row in the Files card and in its own
   header. The count is amber while any thread is open and grey once all are resolved. It changes as threads
-  resolve or reopen, under their lines or in the conversation pane. The open count takes every open thread on the
-  file at the branch's head, or on a removed line at its base. A thread on a line the diff doesn't show counts too:
-  Full file shows it. The resolved count takes resolved threads from any commit. An open thread whose lines changed
-  since counts nowhere ([ENG-464](https://linear.app/arikkfir/issue/ENG-464)).
+  resolve or reopen, under their lines or in the conversation pane. Both counts take every thread on a line of the file, from any commit, since the file's card shows each of them.
 - **A commit's page** shows its diff against its parent and its reviews, read-only: reviewers review on its branch.
 - **More of the file, on request,** in every diff: each hunk's header, and a row after a file's last hunk while the
   file goes on, show 20 more of the unchanged lines over the change below or under the change above (all that are left

@@ -4,7 +4,7 @@
 .diff-parts { display: contents; }
 .diff-stats .checkbox { flex: none; }
 .diff-stats { display: flex; align-items: center; gap: var(--space-8); min-height: 30px; color: var(--color-fg-default); font: var(--text-body-medium); }
-.diff-stats .spacer, .diff-card-header .spacer, .draft-comment-header .spacer, .diff-files-row .spacer, .diff-thread-resolved .spacer { flex: 1; }
+.diff-stats .spacer, .diff-card-header .spacer, .draft-comment-header .spacer, .diff-files-row .spacer { flex: 1; }
 .diff-layout { flex: none; width: 240px; }
 .diff-added { color: var(--color-status-success-fg); font-variant-numeric: tabular-nums; }
 .diff-removed { color: var(--color-status-danger-fg); font-variant-numeric: tabular-nums; }
@@ -155,14 +155,16 @@
 .draft-comment-text { margin: 0; color: var(--color-fg-default); white-space: pre-wrap; overflow-wrap: anywhere; }
 .draft-comment-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
 
-/* A thread under its line (Comment): a 560px box on bg/sunken, its messages with 24px avatars, then its actions as
-   small ghost buttons; resolved here, one row. */
+/* A thread under its line (Comment): a 560px box on bg/sunken that holds the conversation's thread (lib/chat.js), its
+   messages with 24px avatars, then its actions; folded, one row. Those on no line the diff shows head their file. */
 .diff-thread { padding: var(--space-12) var(--space-16); border-block: 1px solid var(--color-border-subtle); background: var(--color-bg-surface); font: var(--text-body-medium); white-space: normal; }
-.diff-thread-comment { display: flex; flex-direction: column; gap: var(--space-8); width: 560px; max-width: 100%; padding: var(--space-12); border-radius: var(--radius-lg); background: var(--color-bg-sunken); }
-.diff-thread-message { display: flex; align-items: flex-start; gap: var(--space-8); min-width: 0; }
-.diff-thread-text { display: flex; flex: 1; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.diff-thread-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); }
-.diff-thread-reply { display: grid; gap: var(--space-8); }
-.diff-thread-resolved { flex-direction: row; align-items: center; padding: var(--space-8) var(--space-12); color: var(--color-fg-muted); font: var(--text-body-small); }
-.diff-thread-resolved > .icon { color: var(--color-status-success-fg); }
+.diff-threads > .diff-thread { border-top: 0; }
+.diff-thread-comment { width: 560px; max-width: 100%; padding: var(--space-12); border-radius: var(--radius-lg); background: var(--color-bg-sunken); }
+.diff-thread-comment :is(.app-thread, .app-thread-messages) { display: flex; flex-direction: column; gap: var(--space-8); }
+.diff-thread-comment .chat-message { gap: var(--space-8); padding: 0; }
+.diff-thread-comment .chat-message-text-column { gap: var(--space-2); }
+.diff-thread-comment .chat-message-actions { top: calc(-1 * var(--space-4)); right: 0; }
+.diff-thread-comment :is(.app-thread-foot, .app-pane-form) { padding-inline: 0; }
+.diff-thread-comment .app-thread-resolved { padding-left: 0; }
+.diff-thread-comment .app-thread-status:empty { display: none; }
 .diff-thread > .alert { margin-top: var(--space-8); }

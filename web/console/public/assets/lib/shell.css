@@ -161,6 +161,7 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 .app-thread-note { color: var(--color-fg-muted); font: var(--text-caption); }
 .app-thread-resolved { display: flex; align-items: center; gap: var(--space-6); min-width: 0; padding-left: var(--space-8); color: var(--color-fg-muted); font: var(--text-caption); }
 .app-thread-resolved .icon { color: var(--color-status-success-fg); }
+.app-thread-folded .icon { color: var(--color-fg-muted); }
 .app-thread-resolved > span:not(.icon) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-thread-foot, .app-pane-form { padding: 0 var(--space-16) 0 calc(var(--space-16) + var(--space-32) + var(--space-12)); }
 .app-thread-foot { display: flex; gap: var(--space-4); }
