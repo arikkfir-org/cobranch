@@ -14372,9 +14372,9 @@ components:
           allOf:
             - $ref: "#/components/schemas/ChatPosition"
           description: >-
-            Where its anchor's lines are in the branch's diff now; absent once the branch shows them no longer, removed
-            or rewritten since the anchor's commit or in a commit the repository lost, on the default branch, which has
-            no diff, and without an anchor.
+            Where its anchor's lines are in the branch's diff now, or, once rewritten, the lines that took their place;
+            absent once the branch shows neither, the lines removed since the anchor's commit with nothing in their
+            place or in a commit the repository lost, on the default branch, which has no diff, and without an anchor.
         reviewID:
           type: string
           format: uuid

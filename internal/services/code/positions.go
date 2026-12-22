@@ -46,17 +46,21 @@ type block struct {
 	was, now []uint64
 }
 
-// weigh is a number for a line's text less the space around it, the same for the same text, and 0 for a line too
-// short to tell where it went, such as a closing brace: lines are followed by it, without their text being kept.
+// weigh is a number for a line's text less the space around it, the same for the same text: lines are compared and
+// followed by it, without their text being kept. It is even for a line too short to tell where it went, such as a
+// closing brace, and odd for any other (telling).
 func weigh(text string) uint64 {
 	text = strings.TrimSpace(text)
-	if len(text) < 8 {
-		return 0
-	}
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(text)) // a hash's Write never fails
+	if len(text) < 8 {
+		return h.Sum64() &^ 1
+	}
 	return h.Sum64() | 1
 }
+
+// telling reports whether weight is of a line long enough to follow.
+func telling(weight uint64) bool { return weight&1 == 1 }
 
 // fileLines is how a file's lines moved from one commit to another: its path there, "" once the file is gone or its
 // change can't be read (a binary file, one past a diff's limits, that both commits hold), which unread tells apart,
@@ -173,7 +177,7 @@ func (moved fileLines) went(b block, start, end int) (newStart, newEnd int, how 
 		return 0, 0, lost
 	}
 	if at := newStart - b.new; start >= b.old && end < b.old+len(b.was) && newEnd-newStart == end-start &&
-		slices.Equal(b.was[start-b.old:end-b.old+1], b.now[at:at+end-start+1]) && !slices.Contains(b.now[at:at+end-start+1], 0) {
+		slices.Equal(b.was[start-b.old:end-b.old+1], b.now[at:at+end-start+1]) {
 		return newStart, newEnd, followed // rewritten in the space around their text alone
 	}
 	return newStart, newEnd, changed
@@ -208,7 +212,7 @@ const maxFollowed = 32
 // in, and changed unless that run has their very text there. Lines too short to tell apart lead nowhere.
 func (moved fileLines) found(b block, first, last int) (newStart, newEnd int, how fate) {
 	for _, i := range nearest(first, last, len(b.was)) {
-		if b.was[i] == 0 {
+		if !telling(b.was[i]) {
 			continue
 		}
 		var to *block
@@ -291,7 +295,7 @@ func (c *lineMoves) put(k moveKey, moved fileLines) {
 }
 
 // BranchPositions answers where each of anchors' lines is in the branch's diff now, in their order: nil for lines the
-// branch no longer shows, removed or rewritten since their commit or in a commit the repository lost, and for every
+// branch no longer shows, removed since their commit with nothing in their place or in a commit the repository lost, and for every
 // one on the default branch, which has no diff. A branch's chat places its threads by it. It takes repo.read.
 func (s *Service) BranchPositions(ctx context.Context, v Viewer, repoID uuid.UUID, branch string, anchors []Anchor) ([]*Position, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.BranchPositions")

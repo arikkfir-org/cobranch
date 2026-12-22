@@ -20,10 +20,10 @@ func hunkOf(oldStart, newStart int, lines string) code.Hunk {
 			h.OldLines++
 			h.NewLines++
 		case '-':
-			h.Lines = append(h.Lines, code.DiffLine{Kind: code.LineRemoved, Old: oldStart + h.OldLines})
+			h.Lines = append(h.Lines, code.DiffLine{Kind: code.LineRemoved, Old: oldStart + h.OldLines, Text: "-"})
 			h.OldLines++
 		case '+':
-			h.Lines = append(h.Lines, code.DiffLine{Kind: code.LineAdded, New: newStart + h.NewLines})
+			h.Lines = append(h.Lines, code.DiffLine{Kind: code.LineAdded, New: newStart + h.NewLines, Text: "+"})
 			h.NewLines++
 		}
 	}
@@ -117,6 +117,9 @@ func TestFileDiffRelocateFollows(t *testing.T) {
 		textHunk(1, 1, " package a", "+var limit = 10 * time.Second", " ", " ", " ", "-var limit = 10 * time.Second", " ", " ", " ", "+var limit = 10 * time.Second")}}
 	gone := code.FileDiff{Status: code.FileModified, Path: "a.go", Hunks: []code.Hunk{
 		textHunk(4, 4, " ", "-var limit = 10 * time.Second", "-}", " ", "+var other = 1")}}
+	// closed moves lines 5 and 6 up to lines 2 and 3, its short line rewritten on the way.
+	closed := code.FileDiff{Status: code.FileModified, Path: "a.go", Hunks: []code.Hunk{
+		textHunk(1, 1, " package a", "+var limit = 10 * time.Second", "+)", " ", " ", " ", "-var limit = 10 * time.Second", "-}", " ")}}
 	tests := []struct {
 		name               string
 		file               code.FileDiff
@@ -124,6 +127,7 @@ func TestFileDiffRelocateFollows(t *testing.T) {
 		wantStart, wantEnd int
 		rewritten, gone    bool
 	}{
+		{name: "moved lines whose short line was rewritten, changed", file: closed, start: 5, end: 6, wantStart: 2, wantEnd: 3, rewritten: true},
 		{name: "a line reindented alone, unchanged", file: rewritten, start: 10, end: 10, wantStart: 10, wantEnd: 10},
 		{name: "a line rewritten, the line as far into what replaced it", file: rewritten, start: 11, end: 11, wantStart: 11, wantEnd: 11, rewritten: true},
 		{name: "a line past what replaced its run, the last of it", file: rewritten, start: 12, end: 12, wantStart: 11, wantEnd: 11, rewritten: true},

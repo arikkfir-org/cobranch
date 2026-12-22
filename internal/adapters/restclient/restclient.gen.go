@@ -1423,7 +1423,7 @@ type ChatThread struct {
 	// Outdated Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool `json:"outdated"`
 
-	// Position Where its anchor's lines are in the branch's diff now; absent once the branch shows them no longer, removed or rewritten since the anchor's commit or in a commit the repository lost, on the default branch, which has no diff, and without an anchor.
+	// Position Where its anchor's lines are in the branch's diff now, or, once rewritten, the lines that took their place; absent once the branch shows neither, the lines removed since the anchor's commit with nothing in their place or in a commit the repository lost, on the default branch, which has no diff, and without an anchor.
 	Position *ChatPosition `json:"position,omitempty"`
 
 	// ResolvedAt When it was resolved; absent while it is open.
