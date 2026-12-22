@@ -218,10 +218,10 @@ WHERE d.environment_id = @environment_id AND (@before::bigint = 0 OR d.number < 
 ORDER BY d.number DESC
 LIMIT @lim;
 
--- InventoryOf lists what an environment holds, in the order its last apply applied it, each with the number of the
--- delivery whose apply recorded it.
+-- InventoryOf lists what an environment holds, in the order its last apply applied it, each with the root that applied
+-- it and the number of the delivery whose apply recorded it.
 -- name: InventoryOf :many
-SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.readiness, o.created_at, d.number AS delivery_number
+SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.readiness, o.created_at, o.root, d.number AS delivery_number
 FROM environment_objects o LEFT JOIN deliveries d ON d.id = o.delivery_id
 WHERE o.environment_id = @environment_id
 ORDER BY o.position;

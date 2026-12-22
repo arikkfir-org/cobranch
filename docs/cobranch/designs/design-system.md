@@ -421,6 +421,16 @@ Researcher waits for a task.
 | [Repository · Environment · Release notes](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=554-2944) | Notes opens what Helm rendered from the chart's NOTES.txt for that revision, line by line, numbered; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=554-3858) mode beside it |
 | [Delivery · Helm release](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=552-125177) | A delivery's page on a Helm root: its Release card above the log, with Helm's status, the revision, release, namespace, chart and notes; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=553-125448) mode beside it |
 | [Delivery · Helm release · States](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=553-125518) | The Release card of a dry run, with what it would change, of an uninstall, and of a root Helm hasn't finished; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=554-891) mode beside it |
+| [Delivery · Root · Image · Published](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=674-157787) | A delivery's page on an image root: its card above the log, with its state, when its pod reported, its source and digest, and each destination with what happened there and the digest a copy wrote over; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=674-158263) mode beside it |
+| [Delivery · Root · Image · Drift repaired](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-158883) | The card of a look for drift, with how many tags held another image and were put back; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-159340) mode beside it |
+| [Delivery · Root · Image · Dry run](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=679-169740) | The card of a dry delivery: Would copy, and what a delivery would do at each destination; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=679-170137) mode beside it |
+| [Delivery · Root · Bucket · Published, long list](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-159437) | A bucket root's card: its source, its bucket's name and URL, its objects counted by state, and the objects it changed, the first eight under Show all, the unchanged counted and not listed; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-159998) mode beside it |
+| [Delivery · Root · Bucket · Dry run](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-160123) | The card of a dry delivery: Would publish, each object it found missing, different or extra, and what a delivery would do about it; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-160683) mode beside it |
+| [Delivery · Root · Terraform · Applied](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-160813) | A Terraform root's card: its plan's counts and each resource the plan touches, with its action and the names of the attributes it changes; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-161298) mode beside it |
+| [Delivery · Root · Terraform · Failed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-164500) | The card of a failed apply: why, and its plan, with a line that the log says how far the apply got; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-165017) mode beside it |
+| [Delivery · Root · Terraform · Nothing changed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-165125) | The card of a plan that touches nothing; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-165500) mode beside it |
+| [Delivery · Root · Kubernetes · Applied](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-165568) | A Kubernetes root's card: the worst health among its objects, its namespace, its objects counted by health, and each object with its kind, health and readiness; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-166103) mode beside it |
+| [Delivery · Root · Helm · Deployed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-166238) | A Helm root's Release card with the release's objects above its notes; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=675-166755) mode beside it |
 | [Delivery · Many roots](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=581-133333) | A delivery's page scrolled down, with more roots than fit: the Roots card stays in view beside the log, no taller than the window, and its list scrolls on its own; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=581-133756) mode beside it |
 | [Issues](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=70-3370) | The organization's open issues as a table: labels, repository, assignee, branch, last change |
 | [Issues · Closed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=156-16863) | The Closed tab: done issues and canceled ones, each by its state's icon |
@@ -518,6 +528,28 @@ Researcher waits for a task.
 | [Account · Change username](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117382) | Account's Profile names the username, whose button changes it in a dialog that checks the name as it is typed: [Taken](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117687) says so; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=492-117536) mode beside each |
 | [Person](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-119914) | A person's page at `/@username`: Avatar 40, their name and @username, and a Profile card with the username and the organizations the viewer shares with them; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120719) one too |
 | [Person · Not found](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120254) | A username no one holds, or one the viewer shares no organization with: an Empty state, "No one goes by @nobody here"; the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=506-120741) one too |
+
+The cards of a delivery's roots, each Figma screen beside the Console as built, at 1440 wide, light above dark. The Console ran on demo data, with the delivery's API answers set to each screen's content:
+
+[![An image root, published: the Figma screen beside the Console, light and dark](delivery-roots/image-published.webp)](delivery-roots/image-published.webp)
+
+[![An image root after a look for drift: the Figma screen beside the Console, light and dark](delivery-roots/image-drift.webp)](delivery-roots/image-drift.webp)
+
+[![An image root of a dry delivery: the Figma screen beside the Console, light and dark](delivery-roots/image-dry.webp)](delivery-roots/image-dry.webp)
+
+[![A bucket root, published, with a long list: the Figma screen beside the Console, light and dark](delivery-roots/bucket-published.webp)](delivery-roots/bucket-published.webp)
+
+[![A bucket root of a dry delivery: the Figma screen beside the Console, light and dark](delivery-roots/bucket-dry.webp)](delivery-roots/bucket-dry.webp)
+
+[![A Terraform root, applied: the Figma screen beside the Console, light and dark](delivery-roots/terraform-applied.webp)](delivery-roots/terraform-applied.webp)
+
+[![A Terraform root whose apply failed: the Figma screen beside the Console, light and dark](delivery-roots/terraform-failed.webp)](delivery-roots/terraform-failed.webp)
+
+[![A Terraform root with nothing to change: the Figma screen beside the Console, light and dark](delivery-roots/terraform-unchanged.webp)](delivery-roots/terraform-unchanged.webp)
+
+[![A Kubernetes root, applied: the Figma screen beside the Console, light and dark](delivery-roots/kubernetes-applied.webp)](delivery-roots/kubernetes-applied.webp)
+
+[![A Helm root, deployed: the Figma screen beside the Console, light and dark](delivery-roots/helm-deployed.webp)](delivery-roots/helm-deployed.webp)
 
 Error states are drawn beside the screen they belong to.
 

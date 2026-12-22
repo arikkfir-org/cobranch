@@ -150,7 +150,7 @@ func (s *CodeStore) EnvironmentObjects(ctx context.Context, repoID, environmentI
 	out := make([]code.EnvironmentObject, 0, len(rows))
 	for _, r := range rows {
 		o := code.EnvironmentObject{Group: r.ApiGroup, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name,
-			Health: code.Health(r.Health), Message: r.Message, Ready: r.Readiness, CreatedAt: r.CreatedAt}
+			Health: code.Health(r.Health), Message: r.Message, Ready: r.Readiness, CreatedAt: r.CreatedAt, Root: r.Root}
 		if r.DeliveryNumber != nil {
 			o.DeliveryNumber = *r.DeliveryNumber
 		}

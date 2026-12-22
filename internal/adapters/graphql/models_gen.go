@@ -1008,6 +1008,8 @@ type EnvironmentObject struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 	// The number of the delivery whose apply recorded it; null once that delivery is gone.
 	Delivery *int `json:"delivery,omitempty"`
+	// The name of the root whose apply last held it, * for the one root of a delivery to a target that lists none; null for one applied before roots applied apart.
+	Root *string `json:"root,omitempty"`
 }
 
 // A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it.

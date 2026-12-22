@@ -283,7 +283,7 @@ func withPlans(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 			{Kind: "helm", Chart: &code.RenderChart{Name: "oci://ghcr.io/example/charts/metrics", Version: "1.0.0"}}}
 		f.codeStore.Clusters = []code.ClusterSecret{{ID: clusterID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "prod-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
-			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Healthy, Ready: "2/2", CreatedAt: &created, DeliveryNumber: 1},
+			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Healthy, Ready: "2/2", CreatedAt: &created, DeliveryNumber: 1, Root: "app"},
 			{Version: "v1", Kind: "Service", Namespace: "shop", Name: "api", Health: code.Missing, Message: "it is gone"}}
 		f.codeStore.Targets[f.website.ID] = []code.Target{
 			{Name: "production", Branches: []string{"main"}, ClusterSecretID: &clusterID, Namespace: "shop", URL: "https://shop.example.com"},
@@ -328,10 +328,10 @@ func TestEnvironmentObjectsAPI(t *testing.T) {
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[struct{ Objects []EnvironmentObject }](t, body).Objects
 				if len(got) != 2 || got[0].Group == nil || *got[0].Group != "apps" || got[0].Readiness == nil || *got[0].Readiness != "2/2" ||
-					got[0].CreatedAt == nil || got[0].CreatedAt.Location() != time.UTC || got[0].Delivery == nil || *got[0].Delivery != 1 {
+					got[0].CreatedAt == nil || got[0].CreatedAt.Location() != time.UTC || got[0].Delivery == nil || *got[0].Delivery != 1 || got[0].Root == nil || *got[0].Root != "app" {
 					t.Fatalf("objects = %s", body)
 				}
-				if s := got[1]; s.Group != nil || s.Readiness != nil || s.CreatedAt != nil || s.Delivery != nil || s.Health != "missing" || s.Message != "it is gone" {
+				if s := got[1]; s.Group != nil || s.Readiness != nil || s.CreatedAt != nil || s.Delivery != nil || s.Root != nil || s.Health != "missing" || s.Message != "it is gone" {
 					t.Errorf("the Service = %+v", s)
 				}
 			}},
