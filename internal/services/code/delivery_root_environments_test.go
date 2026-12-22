@@ -71,7 +71,8 @@ func TestParseSettingsRootEnvironmentsOptions(t *testing.T) {
 	}
 }
 
-// TestParseSettingsRootEnvironmentsEveryKind takes the key on a root of every kind.
+// TestParseSettingsRootEnvironmentsEveryKind takes the key on a root of every kind, and leaves an environment it
+// doesn't name without Terraform's settings, but with its namespace.
 func TestParseSettingsRootEnvironmentsEveryKind(t *testing.T) {
 	for _, kind := range []string{"kustomize", "manifests", "helm", "terraform"} {
 		t.Run(kind, func(t *testing.T) {
@@ -87,8 +88,9 @@ func TestParseSettingsRootEnvironmentsEveryKind(t *testing.T) {
 			if got := settings.Delivery.Roots[0].Targets; !reflect.DeepEqual(got, []string{"production"}) {
 				t.Errorf("app's environments = %v, want [production]", got)
 			}
-			if dev := settings.Delivery.Targets[0]; dev.Terraform != nil || dev.NamespaceOmitted {
-				t.Errorf("dev = %+v, want an environment that delivers no root", dev)
+			// dev keeps its place in the cluster, where a Kubernetes root held away from it is pruned.
+			if dev := settings.Delivery.Targets[0]; dev.Terraform != nil || dev.NamespaceOmitted != (kind != "terraform") {
+				t.Errorf("dev = %+v, want no Terraform settings, and a namespace only beside a Kubernetes root", dev)
 			}
 		})
 	}

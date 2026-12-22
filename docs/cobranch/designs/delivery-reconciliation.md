@@ -7,7 +7,7 @@
 **Status**: Agreed 2026-12-12 · v9 · dry mode · Reworks [delivery](delivery.md#applying) · Uses [run ID
 tokens](run-id-tokens.md) · Six slices
 
-An environment names the branches it serves and runs every root the file declares, of any kind, Terraform, Kustomize,
+An environment names the branches it serves and runs every root the file declares, but those that [name other environments](#a-root-for-some-environments), of any kind, Terraform, Kustomize,
 Helm, plain manifests, [an image](image-delivery.md) or [files for a bucket](bucket-delivery.md), each after the roots it depends on. It is always in one of four states, sync, drift, error or
 paused: the controller keeps observing it, applies a drift, retries with backoff and gives up in error, and a member can
 Sync now or Pause. Terraform runs in a sandboxed pod through an optional adapter, in a workspace per environment.
@@ -161,8 +161,8 @@ delivery:
   Terraform root's turn is a pod that destroys it. The namespace goes with the last Kubernetes root. Objects no root
   applied (an environment of today's `targets`, or one delivered before this) go first.
 - **An environment's `roots` list is gone:** a file that still has one fails its check, saying so. Every environment
-  then needs what the file's roots need: a namespace when it declares a Kubernetes root, Terraform's image when it
-  declares a Terraform root.
+  then needs what the roots it delivers need: Terraform's image when one of them is a Terraform root, and a namespace
+  when the file declares a Kubernetes root, [whichever environments deliver it](#a-root-for-some-environments).
 - **Today's `targets` shape** keeps rendering its roots together, in file order, in one pod.
 
 Rejected: one pod whose containers wait for each other through a board the controller keeps, which needs a second
@@ -195,9 +195,10 @@ delivery:
 
 - **The list** holds one or more distinct environment names, no patterns. A name the same file's `environments` doesn't declare is refused when the file is pushed, with its line. The root's file is the branch's and the environments are `main`'s, so a name `main` doesn't declare yet is no error at delivery: no environment of that name exists to deliver it.
 - **An environment's delivery leaves the other roots out:** they aren't planned, rendered, looked at for drift or shown among its roots. A root it keeps doesn't wait for one it leaves out; a `dependsOn` that names a root the file doesn't declare is still refused.
-- **An environment needs a kind's settings only for the roots it delivers:** no `bucket` without a bucket root of its own, and so for `image`, `terraform` and `kubernetes`. A bucket or image root that does reach an environment with no bucket or registry still fails its delivery, and the reason names the key.
+- **An environment needs a kind's settings only for the roots it delivers:** no `bucket` without a bucket root of its own, and so for `image` and `terraform`. A bucket or image root that does reach an environment with no bucket or registry still fails its delivery, and the reason names the key.
+- **`kubernetes` goes by the file, not the environment:** while the file declares a Kubernetes root, every environment keeps its cluster and namespace, its own or the default, whether or not it delivers one. An environment a root is held away from then prunes it where it delivered it, and never moves to another cluster for it.
 - **An environment left with no root** delivers nothing and succeeds, as one whose file declares none.
-- **Holding a root away from an environment that delivered it** is, there, removing the root from the file: the next delivery prunes a Kubernetes root's objects and uninstalls a Helm root's release, and what a Terraform, image or bucket root made stays.
+- **Holding a root away from an environment that delivered it** is, there, removing the root from the file: the next delivery prunes a Kubernetes root's objects and uninstalls a Helm root's release. What a Terraform, image or bucket root made stays, and the environment forgets the root: no look returns to it, and its teardown doesn't destroy it. Destroy a Terraform root's resources before holding it away.
 
 ## The state machine
 

@@ -370,10 +370,12 @@ func parseEnvironments(node *yaml.Node, defaults options, roots []Root) ([]Targe
 
 // parseEnvironment reads one environment's settings: its branches, under kubernetes where it delivers the Kubernetes
 // roots among roots, under terraform how it runs the Terraform ones, and under image and bucket where it publishes the image
-// and the bucket ones. It delivers every root that doesn't name other environments, so it lists none.
-func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Root) (Target, error) {
+// and the bucket ones. It delivers every root that doesn't name other environments, so it lists none, and needs those
+// settings only for the roots it delivers; all but kubernetes, which it keeps while the file declares a Kubernetes
+// root at all, so that one held away from it is pruned where it was delivered.
+func parseEnvironment(name string, node *yaml.Node, defaults options, every []Root) (Target, error) {
 	t := Target{Name: name, EveryRoot: true}
-	roots = slices.DeleteFunc(slices.Clone(roots), func(r Root) bool { return !r.DeliveredTo(name) })
+	roots := slices.DeleteFunc(slices.Clone(every), func(r Root) bool { return !r.DeliveredTo(name) })
 	if isNull(node) {
 		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
@@ -411,7 +413,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Ro
 	if err := environmentBucket(name, node, defaults.bucket, declaresBucket, &t); err != nil {
 		return t, err
 	}
-	return t, environmentKubernetes(name, node, defaults.kubernetes, kubernetesRootCount(roots) > 0, &t)
+	return t, environmentKubernetes(name, node, defaults.kubernetes, kubernetesRootCount(every) > 0, &t)
 }
 
 // environmentTerraform reads how the environment named name runs the file's Terraform roots, from its terraform key
@@ -449,7 +451,7 @@ func environmentKubernetes(name string, node *yaml.Node, defaults kubernetesOpti
 	set := kubernetes != nil && !isNull(kubernetes)
 	switch {
 	case !declaresKubernetes && set:
-		return &SettingsError{Line: kubernetes.Line, Message: "roots declares no Kubernetes root for " + name + ", so it takes no kubernetes"}
+		return &SettingsError{Line: kubernetes.Line, Message: "roots declares no Kubernetes root, so " + name + " takes no kubernetes"}
 	case !declaresKubernetes:
 		return nil
 	case !set:

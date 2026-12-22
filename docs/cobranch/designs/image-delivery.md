@@ -86,7 +86,7 @@ A registry that takes short-lived tokens names an [ID token](#id-tokens) in the 
 | `…idToken.exchange.scope`       | `main`              | The scopes the endpoint is asked for. None when left out                                                                             |
 | `image.driftInterval`           | `main`              | How often the tags an environment published are looked at again, one minute to 24 hours. Without it, the installation's `delivery.driftInterval` |
 
-A username or a password is a string, or `{secret: <ID>}`: an organization or repository secret the environment's target reads, with Secret reader on it, as a Terraform root's `env` does. A string is taken as written, without variables. An environment needs `image.registry` exactly when the file declares an image root, and the check that refuses a file says which is missing.
+A username or a password is a string, or `{secret: <ID>}`: an organization or repository secret the environment's target reads, with Secret reader on it, as a Terraform root's `env` does. A string is taken as written, without variables. An environment needs `image.registry` exactly when the file declares an image root [it delivers](delivery-reconciliation.md#a-root-for-some-environments), and the check that refuses a file says which is missing.
 
 Where an image goes, and every credential, is `main`'s to say: a branch chooses what to copy and under which name, never the registry it goes to or a secret. A source's credentials are sent only to the host `main` names them for, and a source on any other host is read as anyone, so a branch that names a host of its own gets no secret there. Two image roots of one environment may not publish the same tag.
 

@@ -1499,7 +1499,8 @@ func (q *Queries) SetDeliveryTerraform(ctx context.Context, terraform []byte, iD
 const setEnvironmentDelivered = `-- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::text, observed_at = now(),
     failure_count = 0, failure_reason = '', retry_at = NULL, dry_run = $3::boolean,
-    terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = $4 AND p.kind = 'deliver'), e.terraform),
+    terraform = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.kind = 'deliver')
+        THEN (SELECT p.terraform FROM deliveries p WHERE p.id = $4) ELSE e.terraform END,
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
     images_delivery_id = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $4 AND p.kind = 'deliver')
@@ -1539,7 +1540,7 @@ type SetEnvironmentDeliveredParams struct {
 // A dry delivery records the same, having applied nothing: dry_run says so, and what it found of each side
 // (terraform_drifted, kubernetes_drifted, images_drifted, buckets_drifted) leaves the environment Out of sync when any differs. A
 // delivery of a commit leaves the environment holding its image roots, or none when it copied none, just looked at,
-// and its bucket roots likewise.
+// and its bucket and Terraform roots likewise, so no look returns to a root the commit no longer delivers there.
 func (q *Queries) SetEnvironmentDelivered(ctx context.Context, arg SetEnvironmentDeliveredParams) error {
 	_, err := q.db.Exec(ctx, setEnvironmentDelivered,
 		arg.Revision,

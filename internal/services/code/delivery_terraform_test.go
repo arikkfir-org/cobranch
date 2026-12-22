@@ -55,7 +55,7 @@ func terraformCases() []terraformCase {
 			wantErr: "/cobranch.yaml: line 15: roots declares no Terraform root for production, so it takes no terraform"},
 		{name: "kubernetes without a Kubernetes root", settings: terraformFile(terraformOptions, "    terraform:\n      dns:\n        path: infra/dns\n",
 			"    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n"),
-			wantErr: "/cobranch.yaml: line 14: roots declares no Kubernetes root for production, so it takes no kubernetes"},
+			wantErr: "/cobranch.yaml: line 14: roots declares no Kubernetes root, so production takes no kubernetes"},
 		{name: "a command with a space", settings: terraformFile("    terraform: {image: a, command: tofu apply}\n", terraformRoots, ""),
 			wantErr: "/cobranch.yaml: line 3: command must be the command the image runs, such as terraform or tofu"},
 		{name: "an image with a space", settings: terraformFile("    terraform: {image: a b}\n", terraformRoots, ""),
