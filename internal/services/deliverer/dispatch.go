@@ -131,7 +131,7 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 // cluster route; or a Kubernetes root's, which renders it for what the environment's cluster serves by now and
 // uploads the render as that root's. It answers why it can't when the root should fail for it.
 func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, string, error) {
-	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root), Checkout: true}
+	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root), Checkout: true, Subject: d.subject(root)}
 	var copyEnv map[string]string
 	sha := d.SHA
 	deliveryURL := s.deliveryURL(d.OrgSlug, d.RepoSlug, d.Number)
@@ -176,6 +176,8 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 	if err != nil {
 		return Render{}, "", err
 	}
+	// The commit the pod checks out: for a look at Terraform roots, the one they were delivered at.
+	r.Subject.SHA = sha
 	r.Env = map[string]string{"COBRANCH_TOKEN": token, "COBRANCH_SHA": sha, "COBRANCH_GIT_URL": s.gitURL(d.OrgSlug, d.RepoSlug)}
 	switch {
 	case root.Helm:

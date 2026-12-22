@@ -276,7 +276,7 @@ Every arrow into REST / GraphQL or Git carries the task token, so each is checke
 - **The controller runs agent tasks** as a queue and a loop of their own, beside [jobs' runs](jobs.md#a-runs-life):
   a replica claims a queued task `FOR UPDATE SKIP LOCKED` under a lease kept in `agent_task_pods`, prepares the
   organization's namespace, opens the provider's key and the agent's secrets through the same call runs use, issues the
-  task a token, creates its pod, `task-<id>-1`, labelled `cobranch.dev/task` and never `cobranch.dev/run`, then the
+  task a token, creates its pod, `task-<id>-1`, labelled `cobranch.dev/task` and never `cobranch.dev/run`, with [what it runs for](jobs.md#what-a-pod-says-it-runs-for), then the
   pod's Secret, and marks the task Running. A task that can't start fails, naming why (a secret its agent may not read by its name and where it lives, and what the agent does with it); one the quota refuses waits for
   room, as a run does.
 - **One pod per task, for as long as the task lives.** A task can take hours and many turns of conversation; its pod
