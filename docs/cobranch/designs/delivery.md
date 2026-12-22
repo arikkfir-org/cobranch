@@ -365,6 +365,9 @@ flowchart LR
   `configured`; the window is one request.
 - **A Kubernetes root's actions are those of its own apply.** The delivery applies the whole render once more before it
   prunes; that apply records nothing, as it changes nothing the roots' applies didn't.
+- **A root applied again records its last apply only.** A Kubernetes root whose apply is taken again, as the
+  controller stopped before recording it or its lease lapsed, finds what the first attempt created or configured
+  already applied, and lists those objects `unchanged`.
 - **A Helm root's actions compare manifests,** as Helm says nothing of what an upgrade changed: an object whose
   manifest is the same may still have been put back by Helm where someone changed it live.
 - **A pruned object is listed under the root that applied it,** as the inventory names it. One whose root the commit
@@ -967,7 +970,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   card made for its kind above its log, from what its pod reported: an image root its source, the digest and each
   destination with what happened there; a bucket root its source, its bucket, its objects counted by state and those it
   changed; a Terraform root its plan's counts and each resource the plan touches, with the names of the attributes it
-  changes; a Kubernetes root the objects its environment holds of it, each with its health, which the objects' `root`
+  changes and how the apply ended for it, a failed one's error beneath, and its outputs, a sensitive one's value never
+  ([how an apply ended](delivery-reconciliation.md#how-an-apply-ended)); a Kubernetes root the objects its environment holds of it, each with its health, which the objects' `root`
   tells apart. A Helm root shows its
   release: its status and revision, name, namespace and chart, the release's objects, and the chart's notes, or what a dry run
   would change, or, while Helm is at work and when it ended without a report, why there is nothing yet. A root that
