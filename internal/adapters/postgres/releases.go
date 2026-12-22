@@ -197,7 +197,7 @@ func (s *DeliveryStore) RecordRelease(ctx context.Context, rootID uuid.UUID, env
 // ForgetRelease ends a Helm root's turn Succeeded once its release is uninstalled, in one transaction that holds its
 // environment: the environment no longer holds the release, nor left, what the uninstall let go, of what it holds
 // under the root a delivery recorded the release of, which a dropped root may no longer be named; an object another
-// root's release took is that root's now (deliverer.Store).
+// root's release took is that root's now. Of left, the root keeps those the uninstall deleted (deliverer.Store).
 func (s *DeliveryStore) ForgetRelease(ctx context.Context, rootID uuid.UUID, env deliverer.Environment, r deliverer.Release, left []deliverer.Object) error {
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "forgetting the release", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		releases, err := releasesOf(ctx, q, env.ID)
@@ -215,6 +215,9 @@ func (s *DeliveryStore) ForgetRelease(ctx context.Context, rootID uuid.UUID, env
 		}
 		if err := q.DeleteEnvironmentRelease(ctx, env.ID, r.Namespace, r.Name); err != nil {
 			return fmt.Errorf("forgetting environment %s's release %s: %w", env.ID, r, err)
+		}
+		if err := q.SetDeliveryRootObjects(ctx, touched(left), rootID); err != nil {
+			return fmt.Errorf("keeping what root %s's uninstall deleted: %w", rootID, err)
 		}
 		return wrapIf(q.EndDeliveryRoot(ctx, string(deliverer.RootSucceeded), "", rootID), "ending root "+rootID.String())
 	})

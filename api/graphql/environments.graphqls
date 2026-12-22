@@ -250,7 +250,7 @@ type Delivery {
   version: Int!
 }
 
-"One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml."
+"One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml; or, after them, a root of the environment's that the delivery didn't run but pruned the objects of, as its commit dropped it or its render no longer holds it, a KUBERNETES root that SUCCEEDED without starting."
 type DeliveryRoot {
   "Its name in /cobranch.yaml; * for the one root of a delivery to a target that lists none."
   name: String!
@@ -266,7 +266,7 @@ type DeliveryRoot {
   endedAt: Time
   "A Helm root's release; null for another root."
   release: DeliveryRootRelease
-  "The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing."
+  "The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing."
   objects: [DeliveryRootObject!]!
 }
 
@@ -290,7 +290,7 @@ enum DeliveryObjectAction {
   CONFIGURED
   "It found it as the render holds it."
   UNCHANGED
-  "It deleted it, or found it gone, once the render held it no longer."
+  "It deleted it, or found it gone, once the render held it no longer or Helm uninstalled its release."
   PRUNED
 }
 
