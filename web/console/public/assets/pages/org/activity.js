@@ -185,9 +185,11 @@ function happened(x) {
   }
 }
 
-// deliveryPhrase says what a delivery that ended did to its environment.
-function deliveryPhrase(d, sha) {
+// deliveryPhrase says what a delivery that ended did to its environment, which it names by its branch, or by the tag
+// it delivered; a teardown of an environment no tag reached names neither.
+export function deliveryPhrase(d, sha) {
   const failed = d.state !== "succeeded";
-  if (d.kind === "teardown") return (failed ? "failed to tear down" : "tore down") + " environment " + d.environmentBranch;
-  return (failed ? "failed to sync" : "synced") + " environment " + d.environmentBranch + (sha ? " to " + shortSHA(sha) : "");
+  const environment = d.environmentBranch ? "environment " + d.environmentBranch : d.tag ? "the environment of tag " + d.tag : "an environment of tags";
+  if (d.kind === "teardown") return (failed ? "failed to tear down " : "tore down ") + environment;
+  return (failed ? "failed to sync " : "synced ") + environment + (sha ? " to " + shortSHA(sha) : "");
 }

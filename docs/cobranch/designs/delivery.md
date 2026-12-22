@@ -256,7 +256,9 @@ delivery:
 - **Its ID token says the tag:** `ref` is `refs/tags/v1.2.0` and `ref_type` `tag`, so a cloud can grant a version's
   delivery apart from `main`'s ([run ID tokens](../guides/run-id-tokens.md#from-a-delivery-of-a-tag)).
 - **Events and APIs name it:** an environment of tags answers `tag` in `branch`'s place, on REST, GraphQL and MCP, and
-  each of its deliveries names its tag; a delivery's event says `tag`, and its `environment` names no branch.
+  each of its deliveries names its tag; a delivery's event says `tag`, and its `environment` names no branch. The
+  Console shows the tag where it shows a branch, and Claude Code's mod gives the session that pushed the tag a turn
+  for its deliveries ([Claude Code](claude-code.md)).
 
 ## Roots and rendering
 
