@@ -130,7 +130,7 @@ func activity(x code.Activity) Activity {
 			out.Sha = &x.SHA
 		}
 		d := x.Delivery
-		out.Delivery = &ActivityDelivery{Number: d.Number, Kind: string(d.Kind), EnvironmentBranch: d.Environment,
+		out.Delivery = &ActivityDelivery{Number: d.Number, Kind: string(d.Kind), EnvironmentBranch: optional(d.Environment), Tag: optional(d.Tag),
 			State: DeliveryState(d.State)}
 	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
 		out.Mirror = activityMirror(x)

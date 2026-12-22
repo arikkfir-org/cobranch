@@ -69,6 +69,14 @@ func queueDeliveries(ctx context.Context, q *queries.Queries, e jobs.Event) erro
 // queueBranch queues a delivery of branch's tip, e's commit, to each of targets, waiting for a member when wait is
 // true.
 func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch string, tip branchTip, targets []code.Target, wait bool) error {
+	return queueRef(ctx, q, pushDelivery{event: e, branch: branch, wait: wait}, tip, targets)
+}
+
+// queueRef queues a delivery of tip, the commit of d's event, to each of targets: d names the branch or the tag
+// delivered, and a target whose reachableFrom branch doesn't reach the commit gets a delivery that failed, saying so,
+// or, before a tag has made its environment, its annotation on the commit failed, saying so.
+func queueRef(ctx context.Context, q *queries.Queries, d pushDelivery, tip branchTip, targets []code.Target) error {
+	e := d.event
 	orgID, err := q.CommitOrg(ctx, e.RepoID, e.SHA)
 	if err != nil {
 		return fmt.Errorf("finding commit %s: %w", e.SHA, err)
@@ -78,13 +86,18 @@ func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch s
 		return fmt.Errorf("reading the repository's slugs: %w", err)
 	}
 	for _, t := range targets {
-		plan, planErr := delivery.PlanFor(tip.roots, t, delivery.Context{Branch: branch, Commit: e.SHA,
+		plan, planErr := delivery.PlanFor(tip.roots, t, delivery.Context{Branch: d.branch, Tag: d.tag, Commit: e.SHA,
 			Repository: slugs.RepoSlug, Organization: slugs.OrgSlug})
 		if tip.settingsProblem != "" {
 			planErr = errors.New(tip.settingsProblem)
 		}
-		d := pushDelivery{orgID: orgID, event: e, branch: branch, target: t, namespace: plan.Namespace,
-			account: delivery.ServiceAccountOf(t, slugs.RepoSlug), planErr: planErr, wait: wait}
+		d.orgID, d.target, d.namespace, d.account = orgID, t, plan.Namespace, delivery.ServiceAccountOf(t, slugs.RepoSlug)
+		if d.unreachable, err = unreachable(ctx, q, e, d.tag, t); err != nil {
+			return err
+		}
+		if d.planErr = planErr; d.unreachable != "" {
+			d.planErr = errors.New(d.unreachable)
+		}
 		if err := queuePushDelivery(ctx, q, d); err != nil {
 			return err
 		}
@@ -138,8 +151,9 @@ func tearDownUnwanted(ctx context.Context, q *queries.Queries, e jobs.Event, mai
 	}
 	held := make(map[string]bool, len(envs))
 	for _, env := range envs {
-		held[env.TargetName+"\x00"+env.Environment.Branch] = true
-		if git.Hidden(env.Environment.Branch) || wanted(main, env.TargetName, env.Environment.Branch, live[env.Environment.Branch]) {
+		branch := derefString(env.Environment.Branch)
+		held[env.TargetName+"\x00"+branch] = true
+		if git.Hidden(branch) || wanted(main, env.TargetName, env.Environment.Branch, live[branch]) {
 			continue
 		}
 		if err := queueTeardown(ctx, q, env.Environment, env.TargetName, code.TriggeredByPush, &e.PushID); err != nil {
@@ -168,12 +182,17 @@ func queueHead(ctx context.Context, q *queries.Queries, e jobs.Event, branch, he
 	return restatusAt(ctx, q, e.RepoID, head)
 }
 
-// wanted reports whether main's targets still give target's environment of branch, live when it still is.
-func wanted(main code.Settings, target, branch string, live bool) bool {
+// wanted reports whether main's targets still give target's environment of branch, live when it still is. One of no
+// branch is the environment of a target that delivers tags, wanted while the target still does.
+func wanted(main code.Settings, target string, branch *string, live bool) bool {
+	if branch == nil {
+		t, err := delivery.Target(main.Delivery, target)
+		return err == nil && len(t.Tags) > 0
+	}
 	if !live {
 		return false
 	}
-	for _, t := range delivery.TargetsOf(main.Delivery, branch) {
+	for _, t := range delivery.TargetsOf(main.Delivery, *branch) {
 		if t.Name == target {
 			return true
 		}
@@ -417,7 +436,7 @@ func forgetPublished(ctx context.Context, q *queries.Queries, environmentID uuid
 
 // stillWanted reports whether the environment of row still has a branch to deliver: its organization lives, its
 // branch does, and the default branch's targets still give its target the branch. A merge queue's candidate is given
-// its environments by the queued branch's name.
+// its environments by the queued branch's name. One that delivers tags is wanted while its target names tags.
 func stillWanted(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, live bool) (bool, error) {
 	if !live {
 		return false, nil
@@ -426,15 +445,19 @@ func stillWanted(ctx context.Context, q *queries.Queries, row queries.Environmen
 	if err != nil {
 		return false, err
 	}
-	tip, err := tipOf(ctx, q, row.Environment.RepoID, row.Environment.Branch)
+	branch := row.Environment.Branch
+	if branch == nil {
+		return wanted(main, row.TargetName, nil, true), nil
+	}
+	tip, err := tipOf(ctx, q, row.Environment.RepoID, *branch)
 	if err != nil {
 		return false, err
 	}
-	matched, err := matchedBranch(ctx, q, row.Environment.RepoID, row.Environment.Branch)
+	matched, err := matchedBranch(ctx, q, row.Environment.RepoID, *branch)
 	if err != nil {
 		return false, err
 	}
-	return wanted(main, row.TargetName, matched, tip.head != "" && matched != ""), nil
+	return wanted(main, row.TargetName, &matched, tip.head != "" && matched != ""), nil
 }
 
 // observationOf is what comparing the environment of row with its cluster takes: where it is, and the render of its
@@ -558,6 +581,8 @@ type branchTip struct {
 	head            string
 	roots           []code.Root
 	settingsProblem string
+	// tag is the tag that names head, for an environment that delivers tags.
+	tag string
 }
 
 // tipOf reads a live branch's tip; an empty head without the branch.
@@ -569,37 +594,57 @@ func tipOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branch str
 	if err != nil {
 		return branchTip{}, fmt.Errorf("reading the settings of branch %s: %w", branch, err)
 	}
-	t := branchTip{head: row.Head}
+	return tipAt(row.Head, row.Settings, row.Error)
+}
+
+// tipAt is the tip at commit head, whose /cobranch.yaml says settings, as JSON, or doesn't parse for settingsErr;
+// both nil without the file.
+func tipAt(head string, settings []byte, settingsErr *string) (branchTip, error) {
+	t := branchTip{head: head}
 	switch {
-	case row.Error != nil && *row.Error != "":
-		t.settingsProblem = *row.Error
-	case row.Settings != nil:
-		var settings code.Settings
-		if err := json.Unmarshal(row.Settings, &settings); err != nil {
-			return branchTip{}, fmt.Errorf("decoding the settings of branch %s: %w", branch, err)
+	case settingsErr != nil && *settingsErr != "":
+		t.settingsProblem = *settingsErr
+	case settings != nil:
+		var decoded code.Settings
+		if err := json.Unmarshal(settings, &decoded); err != nil {
+			return branchTip{}, fmt.Errorf("decoding the settings at %s: %w", head, err)
 		}
-		t.roots = settings.Delivery.Roots
+		t.roots = decoded.Delivery.Roots
 	}
 	return t, nil
 }
 
-// pushDelivery is a delivery queuePushDelivery queues: of event's commit of branch to its environment of target, in
+// pushDelivery is a delivery queuePushDelivery queues: of event's commit of branch, or of a tag, to its environment of
+// target, in
 // namespace and as account when it is made; failed for planErr; waiting for a member when wait is true.
 type pushDelivery struct {
-	orgID     uuid.UUID
-	event     jobs.Event
-	branch    string
-	target    code.Target
-	namespace string
-	account   string
-	planErr   error
-	wait      bool
+	orgID  uuid.UUID
+	event  jobs.Event
+	branch string
+	// tag is the tag delivered, by an environment that has no branch, and tagSettingsBlob the /cobranch.yaml at its
+	// commit; unreachable is why the environment doesn't take the tag, when its reachableFrom branch doesn't reach it.
+	tag             string
+	tagSettingsBlob *string
+	unreachable     string
+	target          code.Target
+	namespace       string
+	account         string
+	planErr         error
+	wait            bool
+}
+
+// environment names d's environment in errors: its target's, of its branch when it has one.
+func (d pushDelivery) environment() string {
+	if d.branch == "" {
+		return "the environment of " + d.target.Name
+	}
+	return "the environment of " + d.target.Name + " and " + d.branch
 }
 
 // queuePushDelivery queues one delivery of a push, unless its environment has one at the same commit that hasn't
 // ended: one waiting for a member gives way to one that doesn't, which supersedes it. An environment whose cluster's
 // namespace another environment holds is refused, and a paused one takes none; either way its target's annotation on
-// the commit says so.
+// the commit says so. A tag its reachableFrom branch doesn't reach is a failed delivery, paused or not.
 func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) error {
 	name := code.DeliveryAnnotation(d.target.Name)
 	targetID, err := targetPrincipal(ctx, q, d.orgID, d.event.RepoID, d.target.Name)
@@ -607,13 +652,16 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 		return err
 	}
 	env, refusal, err := environmentOf(ctx, q, d, targetID)
+	if err == nil && refusal == "" {
+		env, err = tagged(ctx, q, d, env)
+	}
 	switch {
 	case err != nil:
 		return err
 	case refusal != "":
 		_, err := setJobAnnotation(ctx, q, d.orgID, targetID, d.event.RepoID, d.event.SHA, name, deliveryAnnotation(code.DeliveryFailed, refusal))
 		return err
-	case env.Paused:
+	case env.Paused && d.unreachable == "":
 		if err := q.MarkOutOfSync(ctx, env.ID); err != nil {
 			return fmt.Errorf("marking environment %s out of sync: %w", env.ID, err)
 		}
@@ -622,7 +670,7 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 		return err
 	}
 	sha := d.event.SHA
-	activeDelivery, err := q.ActiveDeliveryAt(ctx, env.ID, &sha)
+	activeDelivery, err := q.ActiveDeliveryAt(ctx, env.ID, &sha, optional(d.tag))
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
@@ -638,32 +686,32 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 		state, reason = code.DeliveryWaiting, reasonWaiting
 	}
 	pushID := d.event.PushID
-	_, err = enqueue(ctx, q, queuedDelivery{env: env, target: d.target.Name, kind: code.DeliverCommit, sha: sha, trigger: code.TriggeredByPush,
-		pushID: &pushID, state: state, reason: reason})
+	_, err = enqueue(ctx, q, queuedDelivery{env: env, target: d.target.Name, kind: code.DeliverCommit, sha: sha, tag: d.tag,
+		trigger: code.TriggeredByPush, pushID: &pushID, state: state, reason: reason, refused: d.unreachable != ""})
 	return err
 }
 
 // environmentOf finds the target's live environment of the push's branch, or makes it in the namespace the push
 // planned: refused, saying why, when that namespace is no DNS label or another live environment holds it in the
 // target's cluster. A live environment without a namespace, made of Terraform roots alone, takes the one the push
-// planned, refused the same way.
+// planned, refused the same way. A tag its reachableFrom branch doesn't reach makes none: it is refused, saying so.
 func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targetID uuid.UUID) (queries.Environment, string, error) {
 	labels, err := namespaceLabels(d.target)
 	if err != nil {
 		return queries.Environment{}, "", err
 	}
-	env, err := q.LiveEnvironment(ctx, targetID, d.branch)
+	env, err := q.LiveEnvironment(ctx, targetID, optional(d.branch))
 	if err == nil {
-		if err := q.SetNamespaceLabels(ctx, labels, env.ID); err != nil {
-			return env, "", fmt.Errorf("keeping the namespace labels of %s and %s: %w", d.target.Name, d.branch, err)
-		}
 		if env.Namespace != "" || d.namespace == "" {
 			return env, "", nil
 		}
 		return namespaced(ctx, q, d, env)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return env, "", fmt.Errorf("finding the environment of %s and %s: %w", d.target.Name, d.branch, err)
+		return env, "", fmt.Errorf("finding %s: %w", d.environment(), err)
+	}
+	if d.unreachable != "" {
+		return env, capitalize(d.unreachable), nil
 	}
 	if d.namespace == "" && (d.target.Namespace != "" || d.target.NamespaceOmitted) && d.planErr != nil {
 		return env, capitalize(d.planErr.Error()), nil
@@ -676,10 +724,10 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 		return env, "", fmt.Errorf("making an ID: %w", err)
 	}
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
-		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels, ServiceAccount: d.account,
+		TargetID: targetID, Branch: optional(d.branch), ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels, ServiceAccount: d.account,
 		DriftIntervalSeconds: driftIntervalSeconds(d.target), TerraformDriftIntervalSeconds: terraformIntervalSeconds(d.target),
 		ImagesDriftIntervalSeconds: imagesIntervalSeconds(d.target), BucketsDriftIntervalSeconds: bucketsIntervalSeconds(d.target)})
-	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
+	return env, "", wrapIf(err, "making "+d.environment())
 }
 
 // namespaced gives env, which has no namespace, the cluster and namespace the push planned for its target, which now
@@ -690,7 +738,7 @@ func namespaced(ctx context.Context, q *queries.Queries, d pushDelivery, env que
 	}
 	moved, err := q.SetEnvironmentNamespace(ctx, d.target.ClusterSecretID, d.namespace, env.ID)
 	if err != nil {
-		return env, "", fmt.Errorf("giving the environment of %s and %s namespace %s: %w", d.target.Name, d.branch, d.namespace, err)
+		return env, "", fmt.Errorf("giving %s namespace %s: %w", d.environment(), d.namespace, err)
 	}
 	return moved, "", nil
 }
@@ -704,8 +752,10 @@ func heldNamespace(ctx context.Context, q *queries.Queries, d pushDelivery) (str
 		return "", nil
 	case err != nil:
 		return "", err
+	case holder.RepoID == d.event.RepoID && holder.Branch == nil:
+		return fmt.Sprintf("Namespace %s is environment %s's", d.namespace, holder.TargetName), nil
 	case holder.RepoID == d.event.RepoID:
-		return fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.TargetName, holder.Branch), nil
+		return fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.TargetName, *holder.Branch), nil
 	}
 	return fmt.Sprintf("Namespace %s is another repository's environment's", d.namespace), nil
 }
@@ -763,7 +813,7 @@ func bucketsIntervalSeconds(target code.Target) *int32 {
 
 // keepTargetSettings sets how often each of the default branch's targets has its live environments compared, their
 // Terraform roots planned and their images looked at, and the account they deliver as in this installation's own cluster, as its
-// /cobranch.yaml, main, now says; a target no environment was made for yet has nothing to keep.
+// /cobranch.yaml, main, now says, with their namespaces' labels; a target no environment was made for yet has nothing to keep.
 func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUID, main code.Settings) error {
 	slugs, err := q.Slugs(ctx, repoID)
 	if err != nil {
@@ -784,6 +834,13 @@ func keepTargetSettings(ctx context.Context, q *queries.Queries, repoID uuid.UUI
 		}
 		if err := q.SetServiceAccounts(ctx, delivery.ServiceAccountOf(t, slugs.RepoSlug), targetID); err != nil {
 			return fmt.Errorf("keeping target %s's account: %w", t.Name, err)
+		}
+		labels, err := namespaceLabels(t)
+		if err != nil {
+			return err
+		}
+		if err := q.SetNamespaceLabels(ctx, labels, targetID); err != nil {
+			return fmt.Errorf("keeping target %s's namespace labels: %w", t.Name, err)
 		}
 	}
 	return nil
@@ -824,7 +881,8 @@ func targetPrincipal(ctx context.Context, q *queries.Queries, orgID, repoID uuid
 }
 
 // queuedDelivery is a delivery enqueue records: of kind, to env, its target's name, of commit sha (none for a
-// teardown), for trigger, from a push or started by someone, in state for reason. terraform is what a resync that
+// teardown), of tag for an environment that delivers tags (the environment's own when empty), for trigger, from a
+// push or started by someone, in state for reason. terraform is what a resync that
 // looks at the environment's Terraform roots plans, and images what one that looks at the images it published
 // copies; a teardown takes the environment's own Terraform, and a commit's delivery gets its own as it is claimed.
 type queuedDelivery struct {
@@ -832,6 +890,7 @@ type queuedDelivery struct {
 	target    string
 	kind      code.DeliveryKind
 	sha       string
+	tag       string
 	trigger   code.DeliveryTrigger
 	pushID    *uuid.UUID
 	startedBy *uuid.UUID
@@ -840,6 +899,9 @@ type queuedDelivery struct {
 	terraform []byte
 	images    []byte
 	buckets   []byte
+	// refused is whether the environment doesn't take what the delivery brings, a tag its branch doesn't reach: the
+	// delivery records why, failed, and the environment and its other deliveries stay as they stand.
+	refused bool
 }
 
 // looks reports whether d, a resync, is a look at its environment's Terraform roots, published images or published
@@ -867,8 +929,10 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 		return 0, fmt.Errorf("numbering the delivery: %w", err)
 	}
 	reason := fmt.Sprintf("superseded by #%d", number)
-	if err := cancelDeliveries(ctx, q, d.env, d.target, reason, d.sha, true); err != nil {
-		return 0, err
+	if !d.refused {
+		if err := cancelDeliveries(ctx, q, d.env, d.target, reason, d.sha, true); err != nil {
+			return 0, err
+		}
 	}
 	if d.kind == code.DeliverCommit {
 		name := code.DeliveryAnnotation(d.target)
@@ -890,10 +954,16 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 	} else {
 		d.terraform = d.env.Terraform
 	}
+	if d.tag == "" {
+		d.tag = derefString(d.env.Tag)
+	}
 	if err := q.InsertDelivery(ctx, queries.InsertDeliveryParams{ID: id, OrgID: d.env.OrgID, RepoID: d.env.RepoID, Number: number,
-		EnvironmentID: d.env.ID, Kind: string(d.kind), Sha: sha, Trigger: string(d.trigger), PushID: d.pushID,
+		EnvironmentID: d.env.ID, Kind: string(d.kind), Sha: sha, Tag: optional(d.tag), Trigger: string(d.trigger), PushID: d.pushID,
 		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy, Terraform: d.terraform, Images: d.images, Buckets: d.buckets}); err != nil {
 		return 0, fmt.Errorf("queueing delivery #%d of %s: %w", number, d.target, err)
+	}
+	if d.refused {
+		return number, nil
 	}
 	return number, reconciling(ctx, q, d)
 }

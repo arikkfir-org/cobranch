@@ -155,7 +155,8 @@ type Push struct {
 	// its row lives again, under the name the push creates, at the head it was archived at. uuid.Nil for a push that
 	// restores none; a client's push never does.
 	RestoredBranchID uuid.UUID
-	// Settings are the SettingsFile at each branch tip the push moves a branch to, which the jobs of that tip read.
+	// Settings are the SettingsFile at each branch tip the push moves a branch to, which the jobs of that tip read, and
+	// at the commit of each tag it creates or moves, which that tag's deliveries read.
 	Settings []TipSettings
 	// Peeled names the commit each tag the push creates or moves names, by ref, through any annotated tags; a tag that
 	// names no commit is absent.
@@ -246,10 +247,12 @@ func CandidateNumber(name string) (int64, bool) {
 	return n, err == nil && n > 0 && strconv.FormatInt(n, 10) == digits
 }
 
-// TipSettings is the SettingsFile at a branch's tip: its object's name and what it says, as JSON, or why it doesn't
-// parse. A tip without the file has no Blob.
+// TipSettings is the SettingsFile at a branch's tip, or at the commit of the tag TagRef names when the push creates or
+// moves a tag: its object's name and what it says, as JSON, or why it doesn't parse. A tip without the file has no
+// Blob.
 type TipSettings struct {
 	Branch   string
+	TagRef   string
 	Blob     string
 	Settings []byte
 	Error    string

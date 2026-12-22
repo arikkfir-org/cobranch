@@ -374,7 +374,7 @@ func (s *DeliveryStore) TakeTeardown(ctx context.Context, deliveryID uuid.UUID, 
 		env := deliverer.Environment{ID: row.EnvironmentID, OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID, Target: row.TargetName,
 			Cluster: row.ClusterSecretID, Namespace: row.Namespace, ServiceAccount: row.ServiceAccount}
 		t = deliverer.Teardown{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, Number: row.Number, Environment: env, StartedAt: row.StartedAt,
-			Branch: row.Branch, OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug}
+			Branch: derefString(row.Branch), Tag: derefString(row.Tag), OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug}
 		if err := addHoldings(ctx, q, &t, row.Terraform); err != nil {
 			return err
 		}

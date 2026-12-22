@@ -16,7 +16,7 @@ WITH claimed AS (
 UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
-RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
+RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch, d.tag,
     e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
     d.start_failed_at, d.start_attempt_count;
 
@@ -113,8 +113,8 @@ UPDATE environments e SET
             AND NOT coalesce(sqlc.narg(kubernetes_drifted)::boolean, e.kubernetes_drifted)
             AND NOT coalesce(sqlc.narg(images_drifted)::boolean, e.images_drifted)
             AND NOT coalesce(sqlc.narg(buckets_drifted)::boolean, e.buckets_drifted)
-            AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
-                AND b.head = e.revision)
+            AND ((e.branch IS NULL AND e.tag_commit = e.revision) OR EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch
+                AND b.archived_at IS NULL AND b.head = e.revision))
             AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
                 AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = @id
@@ -160,7 +160,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
-RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
+RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch, d.tag,
     e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
     d.start_failed_at, d.start_attempt_count;
 
@@ -435,7 +435,7 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.service_account, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
+    e.cluster_secret_id, e.namespace, e.service_account, e.target_id, e.branch, d.tag, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
     o.slug AS org_slug;
 
 -- KubernetesRootDependencies lists what each Kubernetes or Helm root of an environment depends on, as the newest
@@ -517,8 +517,8 @@ UPDATE environments e SET revision = @revision::text, synced_at = now(), health 
     images_drifted = @images_drifted::boolean, buckets_drifted = @buckets_drifted::boolean,
     sync_status = CASE WHEN NOT (@terraform_drifted::boolean OR @kubernetes_drifted::boolean OR @images_drifted::boolean
             OR @buckets_drifted::boolean)
-        AND EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
-            AND b.head = @revision::text)
+        AND ((e.branch IS NULL AND e.tag_commit = @revision::text) OR EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch
+            AND b.archived_at IS NULL AND b.head = @revision::text))
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = @id;
@@ -552,8 +552,8 @@ UPDATE environments e SET failure_count = 0, failure_reason = '', retry_at = NUL
         THEN now() ELSE e.images_observed_at END,
     buckets_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.buckets IS NOT NULL)
         THEN now() ELSE e.buckets_observed_at END,
-    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
-            AND b.head = e.revision)
+    sync_status = CASE WHEN ((e.branch IS NULL AND e.tag_commit = e.revision) OR EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch
+            AND b.archived_at IS NULL AND b.head = e.revision))
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = @id;

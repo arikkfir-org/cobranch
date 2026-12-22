@@ -50,7 +50,8 @@ func (q *Queries) ArchiveBranch(ctx context.Context, arg ArchiveBranchParams) (A
 }
 
 const claimPush = `-- name: ClaimPush :one
-SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled FROM pushes
+SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled,
+    tag_settings_blobs FROM pushes
 WHERE processed_at IS NULL AND retry_at <= now()
 ORDER BY retry_at, committed_at
 LIMIT 1
@@ -58,17 +59,18 @@ FOR UPDATE SKIP LOCKED
 `
 
 type ClaimPushRow struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	RepoID      uuid.UUID
-	PusherID    *uuid.UUID
-	ReceivedAt  time.Time
-	CommittedAt time.Time
-	Attempts    int32
-	Traceparent string
-	MergedHeads []byte
-	RefUpdates  []byte
-	Peeled      []byte
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	RepoID           uuid.UUID
+	PusherID         *uuid.UUID
+	ReceivedAt       time.Time
+	CommittedAt      time.Time
+	Attempts         int32
+	Traceparent      string
+	MergedHeads      []byte
+	RefUpdates       []byte
+	Peeled           []byte
+	TagSettingsBlobs []byte
 }
 
 // ClaimPush locks the push that has waited longest for the push worker and may be tried now, skipping those another
@@ -88,6 +90,7 @@ func (q *Queries) ClaimPush(ctx context.Context) (ClaimPushRow, error) {
 		&i.MergedHeads,
 		&i.RefUpdates,
 		&i.Peeled,
+		&i.TagSettingsBlobs,
 	)
 	return i, err
 }
@@ -237,22 +240,25 @@ func (q *Queries) InsertPack(ctx context.Context, arg InsertPackParams) error {
 }
 
 const insertPush = `-- name: InsertPush :exec
-INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled,
+    tag_settings_blobs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11,
+    $12)
 `
 
 type InsertPushParams struct {
-	ID          uuid.UUID
-	OrgID       uuid.UUID
-	RepoID      uuid.UUID
-	PusherID    *uuid.UUID
-	Transport   string
-	RefUpdates  []byte
-	Pack        string
-	ReceivedAt  time.Time
-	Traceparent string
-	MergedHeads []byte
-	Peeled      []byte
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	RepoID           uuid.UUID
+	PusherID         *uuid.UUID
+	Transport        string
+	RefUpdates       []byte
+	Pack             string
+	ReceivedAt       time.Time
+	Traceparent      string
+	MergedHeads      []byte
+	Peeled           []byte
+	TagSettingsBlobs []byte
 }
 
 func (q *Queries) InsertPush(ctx context.Context, arg InsertPushParams) error {
@@ -268,6 +274,7 @@ func (q *Queries) InsertPush(ctx context.Context, arg InsertPushParams) error {
 		arg.Traceparent,
 		arg.MergedHeads,
 		arg.Peeled,
+		arg.TagSettingsBlobs,
 	)
 	return err
 }

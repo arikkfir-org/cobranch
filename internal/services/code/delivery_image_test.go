@@ -107,7 +107,7 @@ func imageRefusals() []imageCase {
 		{name: "a tag twice", settings: imageFile(imageOptions, "    image:\n      api:\n        source: a.example.com/api:1\n        repository: api\n        tags: [latest, latest]\n", imageEnvironments),
 			wantErr: `/cobranch.yaml: line 10: tags names "latest" twice`},
 		{name: "a tag's unknown variable", settings: imageFile(imageOptions, "    image:\n      api:\n        source: a.example.com/api:1\n        repository: api\n        tags: [\"${sha}\"]\n", imageEnvironments),
-			wantErr: "/cobranch.yaml: line 10: ${sha} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
+			wantErr: "/cobranch.yaml: line 10: ${sha} is not a variable: use ${environment}, ${target}, ${branch}, ${branch.slug}, ${tag}, ${commit}, ${commit.short}, ${namespace}, ${repository}, ${organization}"},
 		{name: "a drift interval under a minute", settings: imageFile("    image:\n      registry: dev.example.com\n      driftInterval: 5s\n", imageRoots, imageEnvironments),
 			wantErr: "/cobranch.yaml: line 5: driftInterval must be a duration such as 10m or 1h, from 1m to 24h"},
 		{name: "a drift interval that is no duration", settings: imageFile(imageOptions, imageRoots,

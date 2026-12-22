@@ -144,8 +144,9 @@ type Job struct {
 	Name string    `json:"name"`
 }
 
-// EventDelivery is a delivery into an environment, by its number in its repository, and how it ended. DryRun says
-// it applied nothing. Branches are the branches whose merges into main it carries since the environment's delivery
+// EventDelivery is a delivery into an environment, by its number in its repository, and how it ended. Tag is the tag
+// it delivers into a target's environment of tags. DryRun says it applied nothing. Branches are the branches whose
+// merges into main it carries since the environment's delivery
 // that last succeeded, each with the head merged, the 50 merged last at most: a delivery of main's commit names them,
 // so whoever follows a branch learns when its merge is delivered. One that is stalled, or whose root Root is, says why
 // it can't start, in Cobranch's words.
@@ -155,6 +156,7 @@ type EventDelivery struct {
 	Kind        string      `json:"kind"`
 	State       string      `json:"state"`
 	SHA         string      `json:"sha,omitempty"`
+	Tag         string      `json:"tag,omitempty"`
 	DryRun      bool        `json:"dryRun,omitempty"`
 	Root        string      `json:"root,omitempty"`
 	Reason      string      `json:"reason,omitempty"`
@@ -163,10 +165,11 @@ type EventDelivery struct {
 	URL         string      `json:"url,omitempty"`
 }
 
-// Environment is the environment a delivery went into, by the branch it delivers.
+// Environment is the environment a delivery went into, by the branch it delivers; none for a target's environment of
+// tags.
 type Environment struct {
 	ID     uuid.UUID `json:"id"`
-	Branch string    `json:"branch"`
+	Branch string    `json:"branch,omitempty"`
 }
 
 // WithURLs is event, as the transaction that recorded it wrote it, with the REST URL of each thing it names under

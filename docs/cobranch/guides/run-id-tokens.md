@@ -63,14 +63,32 @@ A delivery that runs Terraform roots gets ID tokens the same way: the container 
 | --- | --- |
 | `sub` | `repo:<repository ID>:ref:<ref>:environment:<environment name>` |
 | `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID |
-| `workspace` | The Terraform workspace the roots run in: `default` on `main`, the branch's slug otherwise; empty in a delivery that runs no Terraform root |
+| `workspace` | The Terraform workspace the roots run in: `default` on `main` and for an environment of tags, the branch's slug otherwise; empty in a delivery that runs no Terraform root |
 | `action` | `plan` when the delivery only looks for drift, `apply` when it delivers a commit, `destroy` when it tears the environment down |
-| `ref`, `ref_type`, `sha` | The environment's branch as a full ref, `branch`, and the commit whose roots run |
+| `ref`, `ref_type`, `sha` | The environment's branch as a full ref, `branch`, or the tag a [tag's delivery](#from-a-delivery-of-a-tag) runs, `tag`, and the commit whose roots run |
 | `delivery_id`, `delivery_number` | The delivery |
 
 A delivery's image roots ask for the same token, to sign in to a registry that takes one in a password's place ([signing in to a registry with an ID token](image-registry-id-tokens.md)), and its bucket roots to sign in to a bucket ([publishing files to a bucket](publishing-files.md#signing-in-to-google-cloud-storage-with-an-id-token)); `workspace` is empty in a delivery that runs no Terraform root.
 
 It carries `iss`, `aud`, `org_id`, `org`, `repo_id` and `repo` as a run's token does, and none of `job`, `job_id`, `definition_ref`, `event`, `run_id`, `run_number`, `attempt` or `outside_push`. Grant an identity that may change production only where `ref` is `refs/heads/main`; an identity that only reads can be held to `action` `plan`.
+
+### From a delivery of a tag
+
+An [environment of tags](../designs/delivery.md#tags) delivers each pushed tag that matches it, and its token says so: `ref` is the tag, `refs/tags/v1.2.0`, `ref_type` is `tag`, and `environment` the environment's name. Only `main`'s file names environments, so a grant by the repository, the environment's name and `ref_type` holds to the tags that environment takes, `reachableFrom` included. Grant by name, not `environment_id`: the environment and its ID are made with the first tag that reaches it, whose delivery needs the grant already, and the ID then stays for every tag after.
+
+For environment `release`, in Google Cloud, map an attribute that joins the three and grant on it:
+
+```sh
+gcloud iam workload-identity-pools providers create-oidc cobranch-deliveries \
+  --location=global --workload-identity-pool=cobranch \
+  --issuer-uri="<issuer>" \
+  --attribute-mapping="google.subject=assertion.delivery_id,attribute.delivery=assertion.repo_id + '/' + assertion.environment + '/' + assertion.ref_type" \
+  --attribute-condition="assertion.repo_id == '<repository ID>'"
+gcloud artifacts repositories add-iam-policy-binding <repository> --location=<location> --role=roles/artifactregistry.writer \
+  --member="principalSet://iam.googleapis.com/projects/<number>/locations/global/workloadIdentityPools/cobranch/attribute.delivery/<repository ID>/release/tag"
+```
+
+In AWS, hold the role's trust policy to the subject with `StringLike`: `repo:<repository ID>:ref:refs/tags/v*:environment:release`.
 
 ## Google Cloud
 

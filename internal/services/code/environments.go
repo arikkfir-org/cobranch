@@ -136,11 +136,14 @@ func (s DeliveryState) Active() bool {
 }
 
 // Environment is a target and a live branch: where the branch delivers, and what the target's cluster holds of it.
+// One whose target delivers tags has no branch, and is the one environment every tag of the target delivers to.
 type Environment struct {
 	ID uuid.UUID
 	// Target is the target's principal, named as the target.
 	Target Principal
 	Branch string
+	// Tag is the tag an environment that delivers tags, which has no Branch, was last given; empty before its first.
+	Tag string
 	// Candidate is the merge queue's candidate whose hidden branch Branch is; nil for any other branch, and for a
 	// visitor.
 	Candidate *CandidateRef
@@ -232,9 +235,11 @@ type Delivery struct {
 	// Number counts the repository's deliveries from 1.
 	Number        int64
 	EnvironmentID uuid.UUID
-	// Target and Branch name its environment.
+	// Target and Branch name its environment; Tag is the tag it delivers instead, for an environment that delivers
+	// tags and has no branch.
 	Target string
 	Branch string
+	Tag    string
 	Kind   DeliveryKind
 	// SHA is the commit it delivers; empty for a teardown.
 	SHA string

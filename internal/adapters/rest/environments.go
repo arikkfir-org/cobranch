@@ -12,7 +12,7 @@ import (
 
 // environment is e as the API shows it.
 func environment(e code.Environment) Environment {
-	out := Environment{Id: e.ID, Target: Principal{Id: e.Target.ID, DisplayName: e.Target.DisplayName}, Branch: e.Branch,
+	out := Environment{Id: e.ID, Target: Principal{Id: e.Target.ID, DisplayName: e.Target.DisplayName}, Branch: optional(e.Branch), Tag: optional(e.Tag),
 		ClusterSecretID: e.ClusterSecretID, ClusterName: optional(e.ClusterName), Namespace: e.Namespace, Url: optional(e.URL),
 		Renders: make([]Render, 0, len(e.Renders)), SyncedAt: utc(e.SyncedAt), Sync: EnvironmentSync(e.Sync),
 		Health: EnvironmentHealth(e.Health), Paused: e.Paused, DryRun: e.DryRun, CreatedAt: e.CreatedAt.UTC(), Version: e.Version}
@@ -40,7 +40,7 @@ func environment(e code.Environment) Environment {
 
 // delivery is d as the API shows it.
 func delivery(d code.Delivery) Delivery {
-	out := Delivery{Id: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: d.Target, Branch: d.Branch,
+	out := Delivery{Id: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: d.Target, Branch: optional(d.Branch), Tag: optional(d.Tag),
 		Kind: DeliveryKind(d.Kind), Subject: d.Subject, Trigger: DeliveryTrigger(d.Trigger), Push: d.PushID, State: DeliveryState(d.State),
 		Reason: d.Reason, StartProblem: startProblem(d.StartProblem), DryRun: d.DryRun, StartedBy: principal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
 		EndedAt: utc(d.EndedAt), Version: d.Version}
@@ -62,8 +62,8 @@ func environmentObject(o code.EnvironmentObject) EnvironmentObject {
 
 // deliveryTarget is t as the API shows it.
 func deliveryTarget(t code.DeliveryTarget) DeliveryTarget {
-	return DeliveryTarget{Name: t.Name, Branches: t.Branches, ClusterSecretID: t.ClusterSecretID, ClusterName: optional(t.ClusterName),
-		Namespace: t.Namespace, Url: optional(t.URL)}
+	return DeliveryTarget{Name: t.Name, Branches: nonNil(t.Branches), Tags: nonNil(t.Tags), ReachableFrom: optional(t.ReachableFrom),
+		ClusterSecretID: t.ClusterSecretID, ClusterName: optional(t.ClusterName), Namespace: t.Namespace, Url: optional(t.URL)}
 }
 
 // taggedEnvironment is e as the API shows it, with its ETag, which digests how it reads: its newest delivery, its

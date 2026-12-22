@@ -32,10 +32,10 @@ type Delivery struct {
 	ID, OrgID, RepoID, EnvironmentID, TargetID uuid.UUID
 	Number                                     int64
 	Kind                                       code.DeliveryKind
-	// Target is the target's name, Branch and SHA what it delivers (no commit for a teardown), and Namespace the
-	// environment's.
-	Target, Branch, SHA string
-	OrgSlug, RepoSlug   string
+	// Target is the target's name, Branch and SHA what it delivers (no commit for a teardown), Tag the tag it delivers
+	// instead of a branch for an environment that delivers tags, and Namespace the environment's.
+	Target, Branch, Tag, SHA string
+	OrgSlug, RepoSlug        string
 	// Cluster is the secret holding the kubeconfig of the environment's cluster; nil for this installation's own.
 	Cluster   *uuid.UUID
 	Namespace string
@@ -174,8 +174,8 @@ type Teardown struct {
 	Roots []Root
 	// Terraform is what the environment holds of Terraform, whose roots its pods destroy; nil without any. Branch and
 	// the slugs name what those pods check out.
-	Terraform                 *Terraform
-	Branch, OrgSlug, RepoSlug string
+	Terraform                      *Terraform
+	Branch, Tag, OrgSlug, RepoSlug string
 	// Releases are the Helm releases the environment holds, which its pods uninstall.
 	Releases []Release
 }
@@ -231,21 +231,26 @@ func (r Root) kind() string {
 	return "kubernetes"
 }
 
+// refFlag is the flag of `cobranch render` and `cobranch release` that names what d delivers: its branch, or its tag
+// for an environment that delivers tags.
+func (d Delivery) refFlag() []string {
+	if d.Branch == "" {
+		return []string{"--tag", d.Tag}
+	}
+	return []string{"--branch", d.Branch}
+}
+
 // subject is what the pod of d's root runs for.
 func (d Delivery) subject(root Root) runner.Subject {
-	s := runner.Subject{OrgSlug: d.OrgSlug, RepoSlug: d.RepoSlug, RepoID: d.RepoID, SHA: d.SHA, DeliveryID: d.ID,
-		DeliveryNumber: d.Number, DeliveryKind: string(d.Kind), EnvironmentID: d.EnvironmentID, EnvironmentName: d.Target,
+	return runner.Subject{OrgSlug: d.OrgSlug, RepoSlug: d.RepoSlug, RepoID: d.RepoID, Ref: code.DeliveryRef(d.Branch, d.Tag), SHA: d.SHA,
+		DeliveryID: d.ID, DeliveryNumber: d.Number, DeliveryKind: string(d.Kind), EnvironmentID: d.EnvironmentID, EnvironmentName: d.Target,
 		RootName: root.Name, RootKind: root.kind()}
-	if d.Branch != "" {
-		s.Ref = "refs/heads/" + d.Branch
-	}
-	return s
 }
 
 // subject is what the pod that takes t's root apart runs for.
 func (t Teardown) subject(root Root) runner.Subject {
 	return Delivery{ID: t.ID, RepoID: t.RepoID, Number: t.Number, Kind: code.Teardown, EnvironmentID: t.Environment.ID,
-		Target: t.Environment.Target, Branch: t.Branch, OrgSlug: t.OrgSlug, RepoSlug: t.RepoSlug}.subject(root)
+		Target: t.Environment.Target, Branch: t.Branch, Tag: t.Tag, OrgSlug: t.OrgSlug, RepoSlug: t.RepoSlug}.subject(root)
 }
 
 // Observation is a live environment the schedule found due to be compared with its cluster: the commit it holds and

@@ -27,7 +27,7 @@ ORDER BY audience;
 -- roots, image roots or bucket roots, and locks the delivery until the transaction ends, so that its tokens are counted one at a
 -- time; no row for one that ended or runs none of them.
 -- name: DeliveryIdentity :one
-SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.environment_id, d.terraform, d.images, d.buckets, e.branch, e.target_id, t.name AS target_name,
+SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.environment_id, d.terraform, d.images, d.buckets, e.branch, d.tag, e.target_id, t.name AS target_name,
     o.slug AS org_slug, p.slug AS repo_slug, d.dry_run
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     JOIN organizations o ON o.id = d.org_id JOIN repositories p ON p.id = d.repo_id

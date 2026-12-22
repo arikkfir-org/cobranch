@@ -213,6 +213,40 @@ delivery:
 - **The artifact outlives its day** while an environment publishes from it, so a tag that moves can be repaired; it expires once the environment publishes another.
 - **Not checked on a real run here:** that kaniko v1.23.2 writes the layout into a kept volume as this job has it. Its README documents both flags, and its source writes the layout before `--no-push` returns.
 
+## Publishing a version without a rebuild
+
+A version is a tag pushed on a commit `main` already delivered. An [environment of tags](../designs/delivery.md#tags) copies the image `main`'s environment published for that commit under the tag's name, so the version is the image that was tested, and nothing builds again:
+
+```yaml
+# /cobranch.yaml, beside the job and the roots above
+delivery:
+  roots:
+    image:
+      api-version:
+        source: prod.example.com/acme/api:${commit.short}   # what prod published for the commit
+        repository: api
+        tags: ["${tag}"]
+        environments: [release]
+  environments:
+    release:
+      tags: ["v*"]
+      reachableFrom: main
+      image:
+        registry: prod.example.com/acme
+        credentials:
+          username: robot
+          password: {secret: 0195d3c4-0000-7000-8000-0000000000f1}
+```
+
+Then `git tag v1.2.0 && git push origin v1.2.0` publishes `prod.example.com/acme/api:v1.2.0`, by digest, the image `prod` published as `:<commit>`.
+
+- **`environments: [release]`** on the root: `${tag}` is set only in a tag's delivery, and the file's check refuses a root that uses it unless it lists only environments of tags.
+- **Give root `api` its environments too,** `environments: [dev, prod]`: a root that lists none goes to every environment, `release` among them, which would then wait for the artifact of the tagged commit and publish it again.
+- **`reachableFrom: main`** refuses a tag whose commit `main` doesn't reach: its delivery fails, saying so, and nothing is copied.
+- **Copy from the registry, not from the artifact.** `{artifact: image}` would take the run artifact kept for the commit, which expires by its retention once `prod` publishes from another delivery; the registry keeps the image a month later as a minute later.
+- **No job need run on the tag.** One that does, with `on.tag`, runs first: the delivery waits for every job at its commit.
+- **Granting the registry** with an [ID token](run-id-tokens.md#from-a-delivery-of-a-tag) goes by the environment's name and `ref_type` `tag`.
+
 ## What the Dockerfile can reach
 
 A `RUN` step runs in the job's container, so it has what the job has: the same network, and the run's own token in its environment. That is the trust the job's script already holds, since both come from the commit. A base image's `ONBUILD` steps run there too, so build from base images you trust, pinned by digest.

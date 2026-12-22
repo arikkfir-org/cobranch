@@ -89,12 +89,15 @@ type Activity struct {
 	Mirror   *ActivityMirror   `json:"mirror,omitempty"`
 }
 
-// A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed.
+// A delivery that ended: its number, what it did, the branch of its environment or the tag it delivered, and how it ended, succeeded or failed.
 type ActivityDelivery struct {
-	Number            int           `json:"number"`
-	Kind              DeliveryKind  `json:"kind"`
-	EnvironmentBranch string        `json:"environmentBranch"`
-	State             DeliveryState `json:"state"`
+	Number int          `json:"number"`
+	Kind   DeliveryKind `json:"kind"`
+	// The branch of the environment it delivered to; null for a delivery of a tag.
+	EnvironmentBranch *string `json:"environmentBranch,omitempty"`
+	// The tag it delivered, for an environment that delivers tags; null otherwise.
+	Tag   *string       `json:"tag,omitempty"`
+	State DeliveryState `json:"state"`
 }
 
 // What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and how the sync that found them ended, or why it began to fail.
@@ -773,9 +776,11 @@ type Delivery struct {
 	EnvironmentID string `json:"environmentID"`
 	// Its environment's target's name.
 	Target string `json:"target"`
-	// Its environment's branch.
-	Branch string       `json:"branch"`
-	Kind   DeliveryKind `json:"kind"`
+	// Its environment's branch; null for a delivery of a tag.
+	Branch *string `json:"branch,omitempty"`
+	// The tag it delivers, for an environment that delivers tags; null for a branch's delivery. A delivery has a branch or a tag, never both; a teardown of an environment no tag reached has neither.
+	Tag  *string      `json:"tag,omitempty"`
+	Kind DeliveryKind `json:"kind"`
 	// The commit it delivers; null for a teardown.
 	Sha *string `json:"sha,omitempty"`
 	// The first line of that commit's message; empty for a teardown, and to a visitor while no live branch or tag reaches the commit.
@@ -897,8 +902,12 @@ type DeliveryRootRelease struct {
 // A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables.
 type DeliveryTarget struct {
 	Name string `json:"name"`
-	// The branch patterns it delivers.
+	// The branch patterns it delivers; empty for a target that delivers tags.
 	Branches []string `json:"branches"`
+	// The tag patterns it delivers, to its one environment; empty for a target that delivers branches.
+	Tags []string `json:"tags"`
+	// The branch that must reach a tag's commit for the target to deliver the tag; null when any tag's commit is delivered.
+	ReachableFrom *string `json:"reachableFrom,omitempty"`
 	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private.
 	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
@@ -978,8 +987,10 @@ type Environment struct {
 	ID string `json:"id"`
 	// The target's principal, named as the target.
 	Target *PrincipalRef `json:"target"`
-	// The branch's short name.
-	Branch string `json:"branch"`
+	// The branch's short name; null for an environment that delivers tags, which has no branch.
+	Branch *string `json:"branch,omitempty"`
+	// The tag an environment that delivers tags was last given, which its next delivery runs; null for a branch's environment, and before its first tag.
+	Tag *string `json:"tag,omitempty"`
 	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private.
 	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
@@ -987,7 +998,7 @@ type Environment struct {
 	Namespace   string  `json:"namespace"`
 	// Where it answers, its target's url in the default branch's /cobranch.yaml with its variables expanded; null when the target has none.
 	URL *string `json:"url,omitempty"`
-	// The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned.
+	// The roots its branch's head, or the commit of its tag, renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned.
 	Renders []*Render `json:"renders"`
 	// What it holds, in the order its last apply applied it, each with its health as last read.
 	Objects []*EnvironmentObject `json:"objects"`
@@ -5093,7 +5104,7 @@ func (e EnvironmentHealth) MarshalJSON() ([]byte, error) {
 type EnvironmentState string
 
 const (
-	// Its cluster holds its branch's newest commit as rendered.
+	// Its cluster holds its branch's newest commit, or its tag's, as rendered.
 	EnvironmentStateSync EnvironmentState = "SYNC"
 	// A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try.
 	EnvironmentStateDrift EnvironmentState = "DRIFT"
@@ -5153,7 +5164,7 @@ func (e EnvironmentState) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Whether an environment's cluster holds its branch's newest commit.
+// Whether an environment's cluster holds its branch's newest commit, or its tag's.
 type EnvironmentSync string
 
 const (

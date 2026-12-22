@@ -50,6 +50,9 @@ func TestRunRender(t *testing.T) {
 		{name: "a namespace that isn't one", args: slices.Concat(flags, []string{"--target", "staging", "--namespace", "Shop"}), wantCode: 1,
 			wantStderr: "cobranch render: planning: invalid delivery: target staging's namespace \"Shop\" is not a DNS label: 1 to 63 lowercase letters, digits and '-'\n"},
 		{name: "no target", args: flags, wantCode: 2, wantStderr: renderUsage + "\n"},
+		{name: "a branch and a tag", args: slices.Concat(flags, []string{"--target", "previews", "--tag", "v1.2.3"}), wantCode: 2, wantStderr: renderUsage + "\n"},
+		{name: "neither a branch nor a tag", args: []string{"render", "--dir", checkout, "--target", "previews", "--commit", "abc"}, wantCode: 2,
+			wantStderr: renderUsage + "\n"},
 		{name: "no flags", args: []string{"render"}, wantCode: 2, wantStderr: renderUsage + "\n"},
 		{name: "an unknown flag", args: slices.Concat(flags, []string{"--target", "previews", "--context", "prod"}), wantCode: 2, wantStderr: renderUsage + "\n"},
 		{name: "an argument", args: slices.Concat(flags, []string{"--target", "previews", "deploy"}), wantCode: 2, wantStderr: renderUsage + "\n"},
@@ -115,6 +118,22 @@ func TestRunRenderRoot(t *testing.T) {
 				t.Errorf("run() printed %q and %q, want %q and %q", stdout.String(), stderr.String(), tt.wantStdout, tt.wantStderr)
 			}
 		})
+	}
+}
+
+// TestRunRenderTag renders a root of an environment that delivers tags, as its pod does, with the tag delivered.
+func TestRunRenderTag(t *testing.T) {
+	checkout := checkoutOf(t, map[string]string{
+		"cobranch.yaml": "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, substitute: true, environments: [release]}\n" +
+			"  environments:\n    release:\n      tags: [\"v*\"]\n",
+		"deploy/cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\ndata:\n  version: ${tag}\n",
+	})
+	args := []string{"render", "--dir", checkout, "--tag", "v1.2.3", "--commit", "3b7d0c4e9f0a", "--target", "release", "--namespace", "shop", "--root", "app"}
+	t.Setenv("COBRANCH_UPLOAD_URL", "")
+	var stdout, stderr bytes.Buffer
+	want := "---\napiVersion: v1\ndata:\n  version: v1.2.3\nkind: ConfigMap\nmetadata:\n  name: settings\n"
+	if got := run(context.Background(), args, &stdout, &stderr); got != 0 || stdout.String() != want {
+		t.Errorf("run() = %d, printing %q and %q, want 0 and %q", got, stdout.String(), stderr.String(), want)
 	}
 }
 

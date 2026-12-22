@@ -280,7 +280,7 @@ that guesses.
 | `list_archived_branch_deliveries` | An archived branch's deliveries | `repo.read` |
 | `list_delivery_roots`, `list_delivery_terraform_roots`, `list_delivery_image_roots`, `list_delivery_bucket_roots` | A delivery's roots, with how each ended and a Helm root's release; what its Terraform roots change, how their applies ended and their outputs; what its image roots copied; what its bucket roots wrote and deleted | `repo.read` |
 | `read_delivery_log`, `read_delivery_logs` | One container's log of a delivery's root, or each one's: its last 200 lines unless a range is asked for | `repo.read` |
-| `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the head of the environment's branch again; pauses or resumes it | `delivery.run` |
+| `redeliver_environment`, `pause_environment`, `resume_environment` | Delivers the head of the environment's branch, or the tag it was last given, again; pauses or resumes it | `delivery.run` |
 | `start_delivery` | Starts a delivery that waits for a member, its commit pushed from outside the organization | `delivery.run` |
 
 A log tool answers the log as `text`, a field of data. The REST API and GraphQL take the same range: `lineCount` lines
@@ -353,7 +353,7 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   | `message.posted` | The branch or issue whose chat it is in |
   | `issue.changed` | The issue |
   | `run.ended`, `run.stalled` | The run's branch. On main, also the branch whose merge made the run's commit |
-  | `delivery.ended`, `delivery.stalled` | The environment's branch. On main, also each branch whose merge the delivery carries |
+  | `delivery.ended`, `delivery.stalled` | The environment's branch, none for an environment of tags. On main, also each branch whose merge the delivery carries |
 
   A branch's merge makes a commit on main: the branch's head after a fast-forward, or a merge commit with the branch's head as a parent. So a thread that watches its branch also learns when main ran and delivered its merge.
 - **A delivery of main names the branches it delivers** ([#396](https://github.com/arikkfir-org/cobranch/pull/396)). Its event lists, in `delivery.branches`, the branches whose merges it carries, each with its ID, name and the head merged; `delivery.dryRun` says it applied nothing; and the event's actor is the target. Whoever follows a branch, a webhook that watches it or a read of events narrowed to it, then gets the delivery by the branch's name and learns how it ended, with no need to know which commit of main holds the merge.
