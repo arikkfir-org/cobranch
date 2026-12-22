@@ -107,7 +107,7 @@ func (c Client) Deliver(ctx context.Context, req Request, chrt *chart.Chart, val
 	case err != nil:
 		return code.ReleaseReport{}, err
 	case len(reasons) == 0:
-		return s.current(ctx, req, last, report)
+		return s.current(ctx, req, last, last, report)
 	case req.DryRun:
 		return s.dryRun(ctx, req, last, reasons, chrt, values, report)
 	}
@@ -115,7 +115,7 @@ func (c Client) Deliver(ctx context.Context, req Request, chrt *chart.Chart, val
 	if err != nil {
 		return code.ReleaseReport{}, err
 	}
-	return s.current(ctx, req, rel, report)
+	return s.current(ctx, req, last, rel, report)
 }
 
 // last is the newest revision of req's release the cluster holds, nil when it holds none. A revision left pending
@@ -343,38 +343,42 @@ func cut(text string, limit int) string {
 }
 
 // current reports rel, the revision req's release is at: its number, its status, its chart and notes, and the objects
-// it holds, its manifest's and its chart's CRDs, which Helm installs once and leaves.
-func (s session) current(ctx context.Context, req Request, rel *release.Release, report code.ReleaseReport) (code.ReleaseReport, error) {
+// it holds, its manifest's and its chart's CRDs, which Helm installs once and leaves, each with what the revision did
+// to it after before, the revision it was at, which is rel when Helm made none.
+func (s session) current(ctx context.Context, req Request, before, rel *release.Release, report code.ReleaseReport) (code.ReleaseReport, error) {
 	report = described(report, rel)
 	if req.DryRun {
 		return report, nil
 	}
-	objects, err := s.objects(ctx, req, rel)
-	if err != nil {
-		return code.ReleaseReport{}, err
+	var previous []string
+	if before != nil && before.Info.Status != rcommon.StatusUninstalled {
+		previous = manifests(before)
 	}
-	report.Objects = objects
+	refs, err := s.cluster.ReleaseChanges(ctx, req.Namespace, previous, manifests(rel))
+	if err != nil {
+		return code.ReleaseReport{}, fmt.Errorf("listing release %s's objects: %w", req.Name, err)
+	}
+	if len(refs) > code.MaxReleaseObjects {
+		return code.ReleaseReport{}, fmt.Errorf("release %s holds %d objects, more than the %d Cobranch records", req.Name, len(refs), code.MaxReleaseObjects)
+	}
+	report.Objects = reported(refs)
 	return report, nil
 }
 
-// objects are the objects rel holds: its manifest's, and its chart's CRDs.
-func (s session) objects(ctx context.Context, req Request, rel *release.Release) ([]code.ReleaseObject, error) {
-	refs, err := s.refs(ctx, req, rel)
-	if err != nil {
-		return nil, err
-	}
-	return reported(refs), nil
-}
-
-// refs are the objects rel holds, as objects lists them, as the cluster names them.
-func (s session) refs(ctx context.Context, req Request, rel *release.Release) ([]cluster.Ref, error) {
-	manifests := []string{rel.Manifest}
+// manifests are the manifests of the objects rel holds: its own, and its chart's CRDs.
+func manifests(rel *release.Release) []string {
+	held := []string{rel.Manifest}
 	if rel.Chart != nil {
 		for _, crd := range rel.Chart.CRDObjects() {
-			manifests = append(manifests, string(crd.File.Data))
+			held = append(held, string(crd.File.Data))
 		}
 	}
-	refs, err := s.cluster.ReleaseObjects(ctx, req.Namespace, manifests...)
+	return held
+}
+
+// refs are the objects rel holds, as the cluster names them.
+func (s session) refs(ctx context.Context, req Request, rel *release.Release) ([]cluster.Ref, error) {
+	refs, err := s.cluster.ReleaseObjects(ctx, req.Namespace, manifests(rel)...)
 	if err != nil {
 		return nil, fmt.Errorf("listing release %s's objects: %w", req.Name, err)
 	}
@@ -388,7 +392,7 @@ func (s session) refs(ctx context.Context, req Request, rel *release.Release) ([
 func reported(refs []cluster.Ref) []code.ReleaseObject {
 	objects := make([]code.ReleaseObject, 0, len(refs))
 	for _, r := range refs {
-		objects = append(objects, code.ReleaseObject{Group: r.Group, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name})
+		objects = append(objects, code.ReleaseObject{Group: r.Group, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name, Action: r.Action})
 	}
 	return slices.Clip(objects)
 }

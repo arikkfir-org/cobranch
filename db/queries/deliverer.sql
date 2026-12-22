@@ -238,6 +238,15 @@ WHERE d.environment_id = @environment_id AND r.kind = 'helm' AND r.release_name 
 UPDATE delivery_roots SET state = @state::text, reason = @reason, ended_at = now(), lease_until = NULL
 WHERE id = @id AND state IN ('waiting', 'running', 'applying');
 
+-- SetDeliveryRootObjects keeps the objects a root's apply touched, each with what it did to it.
+-- name: SetDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = @objects WHERE id = @id;
+
+-- AddDeliveryRootObjects adds, to the objects a delivery's root touched, those its delivery pruned once every root
+-- had applied; a root the delivery doesn't run keeps none.
+-- name: AddDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = objects || @objects::jsonb WHERE delivery_id = @delivery_id AND name = @name;
+
 -- KeepRootRender keeps the render of one of a delivery's Kubernetes roots, once, while the root runs: no row when it
 -- doesn't, or has one. A root still waiting runs too, as its pod may upload before the controller marks it running.
 -- name: KeepRootRender :execrows

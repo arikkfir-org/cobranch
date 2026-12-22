@@ -61,6 +61,19 @@ type DeliveryRoot struct {
 	EndedAt      *time.Time
 	// Release is a Helm root's release, nil for another kind of root.
 	Release *DeliveryRelease
+	// Objects are the objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned
+	// last.
+	Objects []DeliveryObject
+}
+
+// DeliveryObject is an object one of a delivery's roots touched, and what its apply did to it.
+type DeliveryObject struct {
+	Group     string       `json:"group"`
+	Version   string       `json:"version"`
+	Kind      string       `json:"kind"`
+	Namespace string       `json:"namespace"`
+	Name      string       `json:"name"`
+	Action    ObjectAction `json:"action"`
 }
 
 // DeliveryLog is the log of one of the containers of a delivery's root's pod, with the values the delivery masks

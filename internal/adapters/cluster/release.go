@@ -2,6 +2,7 @@ package cluster
 
 import (
 	"bytes"
+	"cobranch.dev/internal/services/code"
 	"compress/gzip"
 	"context"
 	"encoding/base64"
@@ -13,6 +14,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -228,19 +230,68 @@ func (c *Cluster) disown(ctx context.Context, env Environment, r Ref) error {
 func (c *Cluster) ReleaseObjects(ctx context.Context, namespace string, manifests ...string) ([]Ref, error) {
 	_, span := tracer.Start(ctx, "cluster.ReleaseObjects", trace.WithAttributes(attribute.String("cobranch.release.namespace", namespace)))
 	defer span.End()
+	held, err := c.releaseObjects(namespace, manifests)
+	if err != nil {
+		return nil, recordFailure(span, err)
+	}
+	refs := make([]Ref, 0, len(held))
+	for _, u := range held {
+		refs = append(refs, refOf(u))
+	}
+	return refs, nil
+}
+
+// ReleaseChanges lists the objects ReleaseObjects does for current, each with what a revision of current's manifests
+// did to it after one of previous's, none for a release's first: created what previous lacks, configured what its
+// manifest holds otherwise, and left the rest unchanged. It compares manifests, as Helm applies every object of a
+// revision whatever the cluster holds.
+func (c *Cluster) ReleaseChanges(ctx context.Context, namespace string, previous, current []string) ([]Ref, error) {
+	_, span := tracer.Start(ctx, "cluster.ReleaseChanges", trace.WithAttributes(attribute.String("cobranch.release.namespace", namespace)))
+	defer span.End()
+	before, err := c.releaseObjects(namespace, previous)
+	if err != nil {
+		return nil, recordFailure(span, err)
+	}
+	held, err := c.releaseObjects(namespace, current)
+	if err != nil {
+		return nil, recordFailure(span, err)
+	}
+	was := map[string]*unstructured.Unstructured{}
+	for _, u := range before {
+		was[refOf(u).key()] = u
+	}
+	refs := make([]Ref, 0, len(held))
+	for _, u := range held {
+		ref := refOf(u)
+		switch earlier, ok := was[ref.key()]; {
+		case !ok:
+			ref.Action = code.ActionCreated
+		case equality.Semantic.DeepEqual(earlier.Object, u.Object):
+			ref.Action = code.ActionUnchanged
+		default:
+			ref.Action = code.ActionConfigured
+		}
+		refs = append(refs, ref)
+	}
+	return refs, nil
+}
+
+// releaseObjects are the objects manifests hold, of the kinds the cluster serves, each in the namespace Helm applies
+// it to: namespace for a namespaced one that names none.
+func (c *Cluster) releaseObjects(namespace string, manifests []string) ([]*unstructured.Unstructured, error) {
 	var renderedObjects []*unstructured.Unstructured
 	for _, m := range manifests {
 		decoded, err := Decode([]byte(m))
 		if err != nil {
-			return nil, recordFailure(span, fmt.Errorf("reading the release's manifest: %w", err))
+			return nil, fmt.Errorf("reading the release's manifest: %w", err)
 		}
 		renderedObjects = append(renderedObjects, decoded...)
 	}
 	objs, _, err := c.resolve(renderedObjects) // a kind no longer served holds nothing
 	if err != nil {
-		return nil, recordFailure(span, err)
+		return nil, err
 	}
-	refs := make([]Ref, 0, len(objs))
+	held := make([]*unstructured.Unstructured, 0, len(objs))
 	for _, o := range objs {
 		switch {
 		case !o.namespaced:
@@ -248,9 +299,9 @@ func (c *Cluster) ReleaseObjects(ctx context.Context, namespace string, manifest
 		case o.u.GetNamespace() == "":
 			o.u.SetNamespace(namespace)
 		}
-		refs = append(refs, refOf(o.u))
+		held = append(held, o.u)
 	}
-	return refs, nil
+	return held, nil
 }
 
 // OtherReleasesObjects lists those of refs that Helm's annotations give to a release other than name in namespace:

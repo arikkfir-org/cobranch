@@ -262,7 +262,7 @@ WHERE d.repo_id = @repo_id AND d.number = @number;
 -- its release and what its pod reported of it, but the objects.
 -- name: DeliveryRootsByNumber :many
 SELECT r.id, r.org_id, r.name, r.kind, r.depends_on, r.state, r.reason, r.started_at, r.ended_at, r.release_name, r.release_namespace,
-    r.dropped, (r.report - 'objects')::jsonb AS report, r.start_failed_at, r.start_attempt_count, r.start_retry_at, r.start_stalled_at
+    r.dropped, (r.report - 'objects')::jsonb AS report, r.objects, r.start_failed_at, r.start_attempt_count, r.start_retry_at, r.start_stalled_at
 FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
 WHERE d.repo_id = @repo_id AND d.number = @number
 ORDER BY r.position;

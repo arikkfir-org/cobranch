@@ -560,11 +560,21 @@ type ComplexityRoot struct {
 		EndedAt      func(childComplexity int) int
 		Kind         func(childComplexity int) int
 		Name         func(childComplexity int) int
+		Objects      func(childComplexity int) int
 		Reason       func(childComplexity int) int
 		Release      func(childComplexity int) int
 		StartProblem func(childComplexity int) int
 		StartedAt    func(childComplexity int) int
 		State        func(childComplexity int) int
+	}
+
+	DeliveryRootObject struct {
+		Action    func(childComplexity int) int
+		Group     func(childComplexity int) int
+		Kind      func(childComplexity int) int
+		Name      func(childComplexity int) int
+		Namespace func(childComplexity int) int
+		Version   func(childComplexity int) int
 	}
 
 	DeliveryRootRelease struct {
@@ -4546,6 +4556,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryRoot.Name(childComplexity), true
+	case "DeliveryRoot.objects":
+		if e.ComplexityRoot.DeliveryRoot.Objects == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRoot.Objects(childComplexity), true
 	case "DeliveryRoot.reason":
 		if e.ComplexityRoot.DeliveryRoot.Reason == nil {
 			break
@@ -4576,6 +4592,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.DeliveryRoot.State(childComplexity), true
+
+	case "DeliveryRootObject.action":
+		if e.ComplexityRoot.DeliveryRootObject.Action == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootObject.Action(childComplexity), true
+	case "DeliveryRootObject.group":
+		if e.ComplexityRoot.DeliveryRootObject.Group == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootObject.Group(childComplexity), true
+	case "DeliveryRootObject.kind":
+		if e.ComplexityRoot.DeliveryRootObject.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootObject.Kind(childComplexity), true
+	case "DeliveryRootObject.name":
+		if e.ComplexityRoot.DeliveryRootObject.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootObject.Name(childComplexity), true
+	case "DeliveryRootObject.namespace":
+		if e.ComplexityRoot.DeliveryRootObject.Namespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootObject.Namespace(childComplexity), true
+	case "DeliveryRootObject.version":
+		if e.ComplexityRoot.DeliveryRootObject.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.DeliveryRootObject.Version(childComplexity), true
 
 	case "DeliveryRootRelease.changes":
 		if e.ComplexityRoot.DeliveryRootRelease.Changes == nil {
@@ -14677,6 +14730,32 @@ type DeliveryRoot {
   endedAt: Time
   "A Helm root's release; null for another root."
   release: DeliveryRootRelease
+  "The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing."
+  objects: [DeliveryRootObject!]!
+}
+
+"An object one of a delivery's roots touched, and what its apply did to it."
+type DeliveryRootObject {
+  "Its API group; empty for the core group."
+  group: String!
+  version: String!
+  kind: String!
+  "Its namespace; empty for an object of the cluster's."
+  namespace: String!
+  name: String!
+  action: DeliveryObjectAction!
+}
+
+"What a delivery's apply did to an object. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision."
+enum DeliveryObjectAction {
+  "It made it."
+  CREATED
+  "It changed it."
+  CONFIGURED
+  "It found it as the render holds it."
+  UNCHANGED
+  "It deleted it, or found it gone, once the render held it no longer."
+  PRUNED
 }
 
 "The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled."
@@ -18148,8 +18227,28 @@ func (ec *executionContext) childFields_DeliveryRoot(ctx context.Context, field 
 		return ec.fieldContext_DeliveryRoot_endedAt(ctx, field)
 	case "release":
 		return ec.fieldContext_DeliveryRoot_release(ctx, field)
+	case "objects":
+		return ec.fieldContext_DeliveryRoot_objects(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type DeliveryRoot", field.Name)
+}
+
+func (ec *executionContext) childFields_DeliveryRootObject(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "group":
+		return ec.fieldContext_DeliveryRootObject_group(ctx, field)
+	case "version":
+		return ec.fieldContext_DeliveryRootObject_version(ctx, field)
+	case "kind":
+		return ec.fieldContext_DeliveryRootObject_kind(ctx, field)
+	case "namespace":
+		return ec.fieldContext_DeliveryRootObject_namespace(ctx, field)
+	case "name":
+		return ec.fieldContext_DeliveryRootObject_name(ctx, field)
+	case "action":
+		return ec.fieldContext_DeliveryRootObject_action(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type DeliveryRootObject", field.Name)
 }
 
 func (ec *executionContext) childFields_DeliveryRootRelease(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -35439,6 +35538,176 @@ func (ec *executionContext) fieldContext_DeliveryRoot_release(_ context.Context,
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryRoot_objects(ctx context.Context, field graphql.CollectedField, obj *DeliveryRoot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRoot_objects(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Objects, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*DeliveryRootObject) graphql.Marshaler {
+			return ec.marshalNDeliveryRootObject2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootObjectᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRoot_objects(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "DeliveryRoot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryRootObject(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _DeliveryRootObject_group(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootObject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootObject_group(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Group, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootObject_group(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootObject", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootObject_version(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootObject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootObject_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootObject_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootObject", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootObject_kind(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootObject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootObject_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootObject_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootObject", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootObject_namespace(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootObject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootObject_namespace(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Namespace, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootObject_namespace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootObject", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootObject_name(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootObject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootObject_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootObject_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootObject", field, false, false, "String")
+}
+
+func (ec *executionContext) _DeliveryRootObject_action(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootObject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_DeliveryRootObject_action(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Action, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DeliveryObjectAction) graphql.Marshaler {
+			return ec.marshalNDeliveryObjectAction2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryObjectAction(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_DeliveryRootObject_action(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("DeliveryRootObject", field, false, false, "DeliveryObjectAction")
 }
 
 func (ec *executionContext) _DeliveryRootRelease_name(ctx context.Context, field graphql.CollectedField, obj *DeliveryRootRelease) (ret graphql.Marshaler) {
@@ -72979,6 +73248,69 @@ func (ec *executionContext) _DeliveryRoot(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "objects":
+			out.Values[i] = ec._DeliveryRoot_objects(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var deliveryRootObjectImplementors = []string{"DeliveryRootObject"}
+
+func (ec *executionContext) _DeliveryRootObject(ctx context.Context, sel ast.SelectionSet, obj *DeliveryRootObject) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, deliveryRootObjectImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("DeliveryRootObject")
+		case "group":
+			out.Values[i] = ec._DeliveryRootObject_group(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._DeliveryRootObject_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._DeliveryRootObject_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "namespace":
+			out.Values[i] = ec._DeliveryRootObject_namespace(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._DeliveryRootObject_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "action":
+			out.Values[i] = ec._DeliveryRootObject_action(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -83799,6 +84131,16 @@ func (ec *executionContext) marshalNDeliveryLogEventKind2cobranchᚗdevᚋintern
 	return v
 }
 
+func (ec *executionContext) unmarshalNDeliveryObjectAction2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryObjectAction(ctx context.Context, v any) (DeliveryObjectAction, error) {
+	var res DeliveryObjectAction
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDeliveryObjectAction2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryObjectAction(ctx context.Context, sel ast.SelectionSet, v DeliveryObjectAction) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNDeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryPage(ctx context.Context, sel ast.SelectionSet, v *DeliveryPage) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "DeliveryPage!")
@@ -83823,6 +84165,30 @@ func (ec *executionContext) unmarshalNDeliveryRootKind2cobranchᚗdevᚋinternal
 
 func (ec *executionContext) marshalNDeliveryRootKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootKind(ctx context.Context, sel ast.SelectionSet, v DeliveryRootKind) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNDeliveryRootObject2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootObjectᚄ(ctx context.Context, sel ast.SelectionSet, v []*DeliveryRootObject) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNDeliveryRootObject2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootObject(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNDeliveryRootObject2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootObject(ctx context.Context, sel ast.SelectionSet, v *DeliveryRootObject) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "DeliveryRootObject!")
+		return graphql.Null
+	}
+	return ec._DeliveryRootObject(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNDeliveryRootState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryRootState(ctx context.Context, v any) (DeliveryRootState, error) {

@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const addDeliveryRootObjects = `-- name: AddDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = objects || $1::jsonb WHERE delivery_id = $2 AND name = $3
+`
+
+// AddDeliveryRootObjects adds, to the objects a delivery's root touched, those its delivery pruned once every root
+// had applied; a root the delivery doesn't run keeps none.
+func (q *Queries) AddDeliveryRootObjects(ctx context.Context, objects []byte, deliveryID uuid.UUID, name string) error {
+	_, err := q.db.Exec(ctx, addDeliveryRootObjects, objects, deliveryID, name)
+	return err
+}
+
 const awaitDeliveryJobs = `-- name: AwaitDeliveryJobs :exec
 UPDATE deliveries SET lease_until = now() + make_interval(secs => $1::float8), reason = $2, start_failed_at = NULL,
     start_attempt_count = 0, start_error = '', start_stalled_at = NULL
@@ -1612,6 +1623,16 @@ UPDATE deliveries SET reason = $1 WHERE id = $2
 // SetDeliveryReason says why an ended look ended as it did: the drift it found, and repaired.
 func (q *Queries) SetDeliveryReason(ctx context.Context, reason string, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setDeliveryReason, reason, iD)
+	return err
+}
+
+const setDeliveryRootObjects = `-- name: SetDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = $1 WHERE id = $2
+`
+
+// SetDeliveryRootObjects keeps the objects a root's apply touched, each with what it did to it.
+func (q *Queries) SetDeliveryRootObjects(ctx context.Context, objects []byte, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDeliveryRootObjects, objects, iD)
 	return err
 }
 
