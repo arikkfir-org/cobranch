@@ -25,6 +25,7 @@ var adminListings = []listedTool{
 	{tool: "admin_get_organization_limits", wantRequired: []string{"org"}, wantOptional: []string{"ifNoneMatch"}, wantReadOnly: true, wantAnswered: "gitData"},
 	{tool: "admin_change_organization_limits", wantRequired: []string{"ifMatch", "org"}, wantOptional: []string{"gitData", "repositories"}, wantAnswered: "gitData"},
 	{tool: "admin_list_users", wantOptional: []string{"cursor", "limit", "q"}, wantReadOnly: true, wantAnswered: "users"},
+	{tool: "admin_list_start_problems", wantOptional: []string{"cursor", "limit"}, wantReadOnly: true, wantAnswered: "startProblems"},
 	{tool: "admin_get_settings", wantOptional: []string{"ifNoneMatch"}, wantReadOnly: true, wantAnswered: "locked"},
 	{tool: "admin_change_settings", wantRequired: []string{"ifMatch"}, wantOptional: []string{"githubApp", "publicAccess", "signUp"}, wantAnswered: "locked"},
 	{tool: "admin_remove_github_app", wantRequired: []string{"ifMatch"}, wantDestructive: true},

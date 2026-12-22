@@ -23,7 +23,8 @@ type Event struct {
 	Organization Organization `json:"organization"`
 	Repository   *Repository  `json:"repository,omitempty"`
 	// Action is what happened to an issue of an issue.changed event: created, changed, deleted, branch_linked or
-	// branch_unlinked; or to the auto-merge of an auto_merge.changed event: on, taken_over, queued, unqueued or off.
+	// branch_unlinked; to the auto-merge of an auto_merge.changed event: on, taken_over, queued, unqueued or off; or to
+	// the run or the delivery of a run.stalled or delivery.stalled event: stalled or resumed.
 	Action    string         `json:"action,omitempty"`
 	Push      *Push          `json:"push,omitempty"`
 	Branch    *Branch        `json:"branch,omitempty"`
@@ -124,13 +125,15 @@ type Message struct {
 	URL string    `json:"url,omitempty"`
 }
 
-// Run is a run of a job, by its number in its repository, and how it ended.
+// Run is a run of a job, by its number in its repository, and how it ended; one that is stalled says why it can't
+// start, in Cobranch's words.
 type Run struct {
 	ID     uuid.UUID `json:"id"`
 	Number int64     `json:"number"`
 	State  string    `json:"state"`
 	SHA    string    `json:"sha"`
 	Ref    string    `json:"ref"`
+	Reason string    `json:"reason,omitempty"`
 	Job    *Job      `json:"job,omitempty"`
 	URL    string    `json:"url,omitempty"`
 }
@@ -144,7 +147,8 @@ type Job struct {
 // EventDelivery is a delivery into an environment, by its number in its repository, and how it ended. DryRun says
 // it applied nothing. Branches are the branches whose merges into main it carries since the environment's delivery
 // that last succeeded, each with the head merged, the 50 merged last at most: a delivery of main's commit names them,
-// so whoever follows a branch learns when its merge is delivered.
+// so whoever follows a branch learns when its merge is delivered. One that is stalled, or whose root Root is, says why
+// it can't start, in Cobranch's words.
 type EventDelivery struct {
 	ID          uuid.UUID   `json:"id"`
 	Number      int64       `json:"number"`
@@ -152,6 +156,8 @@ type EventDelivery struct {
 	State       string      `json:"state"`
 	SHA         string      `json:"sha,omitempty"`
 	DryRun      bool        `json:"dryRun,omitempty"`
+	Root        string      `json:"root,omitempty"`
+	Reason      string      `json:"reason,omitempty"`
 	Environment Environment `json:"environment"`
 	Branches    []Branch    `json:"branches,omitempty"`
 	URL         string      `json:"url,omitempty"`

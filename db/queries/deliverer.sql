@@ -17,7 +17,8 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
+    d.start_failed_at, d.start_attempt_count;
 
 -- CommitJobRuns lists the newest run of each job at a delivery's commit, by the job's name, with its state: what
 -- a delivery of the commit waits for. None for a commit the environment already holds, whose jobs it passed when
@@ -36,10 +37,34 @@ SELECT EXISTS (SELECT 1 FROM pushes WHERE repo_id = @repo_id AND processed_at IS
     AND ref_updates @> jsonb_build_array(jsonb_build_object('new', @sha::text)));
 
 -- AwaitDeliveryJobs puts a claimed delivery back in the queue for wait_seconds, saying which of its commit's jobs it
--- waits for.
+-- waits for. A start that got this far didn't fail, so a failed start is forgotten.
 -- name: AwaitDeliveryJobs :exec
-UPDATE deliveries SET lease_until = now() + make_interval(secs => @wait_seconds::float8), reason = @reason
+UPDATE deliveries SET lease_until = now() + make_interval(secs => @wait_seconds::float8), reason = @reason, start_failed_at = NULL,
+    start_attempt_count = 0, start_error = '', start_stalled_at = NULL
 WHERE id = @id AND state = 'queued';
+
+-- FailDeliveryStart keeps a queued delivery's failed start: what members read of it, the error, since when and how
+-- often it failed, and when it is tried again; stalled marks it stalled from now, once. No row when the delivery is no
+-- longer queued.
+-- name: FailDeliveryStart :exec
+UPDATE deliveries d SET lease_until = @retry_at::timestamptz, reason = @reason, start_failed_at = @since::timestamptz,
+    start_attempt_count = @attempt_count, start_error = @error,
+    start_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(d.start_stalled_at, now()) END
+WHERE d.id = @id AND d.state = 'queued';
+
+-- FailDeliveryRootStart keeps a waiting root's failed start, as FailDeliveryStart keeps a delivery's. No row when the
+-- root no longer waits, or its delivery ended meanwhile: nothing starts that root any more.
+-- name: FailDeliveryRootStart :exec
+UPDATE delivery_roots r SET start_retry_at = @retry_at::timestamptz, reason = @reason, start_failed_at = @since::timestamptz,
+    start_attempt_count = @attempt_count, start_error = @error,
+    start_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(r.start_stalled_at, now()) END
+WHERE r.id = @id AND r.state = 'waiting'
+  AND EXISTS (SELECT 1 FROM deliveries d WHERE d.id = r.delivery_id AND d.ended_at IS NULL);
+
+-- ForgetDeliveryRootStart forgets a root's failed start, once its pod started or the quota alone holds it back.
+-- name: ForgetDeliveryRootStart :exec
+UPDATE delivery_roots SET start_failed_at = NULL, start_attempt_count = 0, start_error = '', start_stalled_at = NULL, start_retry_at = NULL
+WHERE id = @id AND start_failed_at IS NOT NULL;
 
 -- SetDeliveryDryRun marks a claimed delivery dry: it observes its environment's roots and applies nothing.
 -- name: SetDeliveryDryRun :exec
@@ -126,7 +151,8 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
   AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets;
+    e.cluster_secret_id, e.namespace, e.service_account, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform, d.dry_run, d.images, d.buckets,
+    d.start_failed_at, d.start_attempt_count;
 
 -- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots until held_until: no row
 -- once another controller holds it.
@@ -144,7 +170,7 @@ WHERE id = @id AND state IN ('rendering', 'applying') AND lease_until = @held_un
 -- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
     coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report,
-    source_chart, source_repository, source_version
+    source_chart, source_repository, source_version, start_failed_at, start_attempt_count, start_retry_at
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position;
 
 -- ReportDeliveryRelease keeps what a Helm root's pod reported of its release, over what it reported before, while the

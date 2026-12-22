@@ -8,6 +8,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // Two environments of website: production of main and previews of feature/login, by these IDs.
@@ -29,7 +30,8 @@ func withEnvironments(next func(*orgFixture) *auth.Authentication) func(*orgFixt
 			Branch: "feature/login", ClusterSecretID: &cluster, Namespace: "shop-feature-login", Sync: code.OutOfSync, Health: code.Unknown, CreatedAt: at})
 		for _, d := range []code.Delivery{
 			{EnvironmentID: productionID, SHA: shaOf("b"), State: code.DeliverySucceeded, EndedAt: &at},
-			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued},
+			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: at, AttemptCount: 7, RetryAt: at.Add(26 * time.Minute), Stalled: true}},
 			{EnvironmentID: previewID, SHA: shaOf("c"), State: code.DeliveryWaiting, Reason: "waits for a member to start it"},
 		} {
 			d.Kind, d.Trigger, d.QueuedAt = code.DeliverCommit, code.TriggeredByPush, at
@@ -65,6 +67,10 @@ func TestEnvironmentQueries(t *testing.T) {
 		{name: "an ID that isn't one", viewer: reader, document: repo(`environment(id: "production") { id }`), want: []string{`"environment":null`}},
 		{name: "a delivery by number", viewer: reader, document: repo(`delivery(number: 3) { number state reason branch startedBy { displayName } }`),
 			want: []string{`"delivery":{"number":3,"state":"WAITING","reason":"waits for a member to start it","branch":"feature/login","startedBy":null}`}},
+		{name: "a delivery that can't start, and one that can", viewer: reader,
+			document: repo(`delivery(number: 2) { state startProblem { reason since attemptCount retryAt stalled } } waits: delivery(number: 3) { startProblem { reason } }`),
+			want: []string{`"delivery":{"state":"QUEUED","startProblem":{"reason":"Cobranch couldn't prepare this organization's job namespace",` +
+				`"since":"2026-11-02T07:00:00Z","attemptCount":7,"retryAt":"2026-11-02T07:26:00Z","stalled":true}}`, `"waits":{"startProblem":null}`}},
 		{name: "a delivery that isn't there", viewer: reader, document: repo(`delivery(number: 9) { number }`), want: []string{`"delivery":null`}},
 		{name: "a cursor of nothing", viewer: reader, document: repo(`environment(id: "` + productionID.String() + `") { deliveries(after: "next") { nextCursor } }`),
 			wantCode: badUserInput, wantReason: "cursor.invalid"},

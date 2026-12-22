@@ -3,7 +3,7 @@ import { plainText } from "./ansi.js";
 import { api, apiPage } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h } from "./dom.js";
-import { capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
+import { cantStart, capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
 import { icon, machineAvatar } from "./icons.js";
 import { candidateFor, candidateName, candidateWords } from "./mergequeue.js";
 import { principalFace } from "./principal.js";
@@ -27,8 +27,10 @@ export const runStatuses = {
   successful: { word: "Successful", tone: "success", states: ["succeeded"] },
   failed: { word: "Failed", tone: "danger", states: ["failed", "cancelled"] },
 };
-// runStatus is a run's status as Badge/Quiet draws it in a table, its state and why in its tooltip.
+// runStatus is a run's status as Badge/Quiet draws it in a table, its state and why in its tooltip; Can't start, as a
+// warning, for a queued run that can't.
 export function runStatus(r) {
+  if (cantStart(r)) return h("span", { class: "badge-quiet tone-warning", title: "Queued: " + r.startProblem.reason }, "Can't start");
   const s = Object.values(runStatuses).find((v) => v.states.includes(r.state));
   return h("span", { class: "badge-quiet tone-" + s.tone, title: runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : "") }, s.word);
 }
@@ -188,7 +190,8 @@ async function pushCard(path, at, b, sha, can, fail) {
 function jobRow(at, r, found) {
   const status = Object.entries(runStatuses).find(([, v]) => v.states.includes(r.state))[0];
   const s = annotationStatuses[status];
-  const why = r.state === "waiting" ? "Waiting for a member to start it" : found || (r.reason ? capitalized(r.reason) : "");
+  const why = r.state === "waiting" ? "Waiting for a member to start it" : cantStart(r) ? "Can't start yet: " + r.startProblem.reason
+    : found || (r.reason ? capitalized(r.reason) : "");
   return h("li", { class: "annotation-row" },
     h("span", { class: "tone-" + s.tone }, icon(s.icon, runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : ""))),
     h("a", { class: "row-title", href: at.run(r.number), "data-nav": "", title: r.job.displayName + " #" + r.number }, r.job.displayName),

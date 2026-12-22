@@ -31,6 +31,8 @@ type store struct {
 	tokens   map[uuid.UUID]time.Time
 	events   []string
 	fail     error
+	// failedStarts are the failed starts the Service kept, in order.
+	failedStarts []jobs.FailedStart
 	// ended is a run a member cancels while its pod is made: MarkRunning finds it no longer queued.
 	ended bool
 	// scheduled are the repositories with scheduled jobs; QueueSlot fails for the jobs slotFails names.
@@ -65,6 +67,11 @@ func (s *store) Token(_ context.Context, runID uuid.UUID, hash []byte, hint stri
 
 func (s *store) Defer(_ context.Context, _ uuid.UUID, until time.Time, reason string) error {
 	s.events = append(s.events, fmt.Sprintf("deferred until %s: %s", until.Format(time.TimeOnly), reason))
+	return nil
+}
+
+func (s *store) FailStart(_ context.Context, _ uuid.UUID, failed jobs.FailedStart) error {
+	s.failedStarts = append(s.failedStarts, failed)
 	return nil
 }
 
@@ -191,13 +198,15 @@ type cluster struct {
 	pods     map[uuid.UUID]map[uuid.UUID]runner.Pod
 	started  []runner.Launch
 	startErr error
-	podsErr  map[uuid.UUID]error
-	events   []string
+	// prepareErr fails Prepare.
+	prepareErr error
+	podsErr    map[uuid.UUID]error
+	events     []string
 }
 
 func (c *cluster) Prepare(_ context.Context, orgID uuid.UUID) error {
 	c.events = append(c.events, "prepared "+orgID.String()[:4])
-	return nil
+	return c.prepareErr
 }
 
 func (c *cluster) Start(_ context.Context, l runner.Launch) error {
@@ -364,6 +373,88 @@ func TestDispatch(t *testing.T) {
 			}
 			checkDispatched(t, s, c, tt.wantEvents, tt.wantImage, tt.wantRemove)
 		})
+	}
+}
+
+// TestDispatchFailedStart keeps a start that failed on the way on its run, which stays queued: what members read names
+// the step and never the error, which operators read; it is tried again later each time, and is stalled once it has
+// failed for ten minutes. A run that starts, fails for its own reasons or waits for room keeps none.
+func TestDispatchFailedStart(t *testing.T) {
+	forbidden := errors.New(`namespaces "cobranch-jobs-0001" is forbidden: admission webhook "pss.internal.example" denied the request`)
+	ago := func(d time.Duration) *time.Time { at := now.Add(-d); return &at }
+	failing := func(since *time.Time, attemptCount int) runner.Run {
+		r := scriptRun(nil)
+		r.StartFailedAt, r.StartAttemptCount = since, attemptCount
+		return r
+	}
+	problem := func(reason string, since time.Time, attemptCount int, retryIn time.Duration, stalled bool) *jobs.StartProblem {
+		return &jobs.StartProblem{Reason: reason, Since: since, AttemptCount: attemptCount, RetryAt: now.Add(retryIn), Stalled: stalled}
+	}
+	tests := []struct {
+		name       string
+		run        runner.Run
+		prepareErr error
+		startErr   error
+		vault      vault
+		cancelled  bool
+		want       *jobs.StartProblem
+		wantError  string
+	}{
+		{name: "a run that starts", run: failing(ago(time.Minute), 3)},
+		{name: "no room", run: failing(ago(time.Minute), 3), startErr: runner.ErrNoRoom},
+		{name: "a pod the cluster refuses", run: scriptRun(nil), startErr: runner.ErrRefused},
+		{name: "a namespace the cluster won't prepare", run: scriptRun(nil), prepareErr: forbidden,
+			want:      problem(jobs.CouldNotPrepareNamespace, now, 1, 15*time.Second, false),
+			wantError: "preparing run aaaa0000-0000-7000-8000-000000000000's namespace: " + forbidden.Error()},
+		{name: "a pod the cluster fails to create", run: scriptRun(nil), startErr: errors.New("connection refused"),
+			want:      problem(jobs.CouldNotCreatePod, now, 1, 15*time.Second, false),
+			wantError: "starting run aaaa0000-0000-7000-8000-000000000000's pod: connection refused"},
+		{name: "secrets that can't be read", run: scriptRun(nil), vault: vault{err: errors.New("vault sealed")},
+			want:      problem(jobs.CouldNotStart, now, 1, 15*time.Second, false),
+			wantError: "receiving run aaaa0000-0000-7000-8000-000000000000's secrets: vault sealed"},
+		{name: "a fourth failure waits two minutes", run: failing(ago(105*time.Second), 3), prepareErr: forbidden,
+			want: problem(jobs.CouldNotPrepareNamespace, now.Add(-105*time.Second), 4, 2*time.Minute, false)},
+		{name: "ten minutes of failures stall it", run: failing(ago(10*time.Minute), 6), prepareErr: forbidden,
+			want: problem(jobs.CouldNotPrepareNamespace, now.Add(-10*time.Minute), 7, 16*time.Minute, true)},
+		{name: "a controller that is stopping failed nothing", run: scriptRun(nil), prepareErr: context.Canceled, cancelled: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{queued: []runner.Run{tt.run}, tokens: map[uuid.UUID]time.Time{}}
+			if tt.vault.err == nil {
+				tt.vault.values = map[uuid.UUID][]byte{id("5ec1"): []byte("s3cret")}
+			}
+			svc := runner.NewService(s, &cluster{prepareErr: tt.prepareErr, startErr: tt.startErr}, tt.vault, archive{}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.cancelled {
+				cancel()
+			}
+			_, err := svc.Dispatch(ctx)
+			checkFailedStarts(t, s.failedStarts, err, tt.want, tt.wantError)
+		})
+	}
+}
+
+// checkFailedStarts checks that a Dispatch that answered err kept the failed start want, none for nil: what members
+// read without the cluster's own words, and err itself, wantError when it names one, for operators.
+func checkFailedStarts(t *testing.T, kept []jobs.FailedStart, err error, want *jobs.StartProblem, wantError string) {
+	t.Helper()
+	if want == nil {
+		if len(kept) != 0 {
+			t.Fatalf("kept failed starts %+v, want none", kept)
+		}
+		return
+	}
+	if len(kept) != 1 || kept[0].StartProblem != *want {
+		t.Fatalf("kept failed starts %+v, want %+v", kept, *want)
+	}
+	if err == nil || kept[0].Error != err.Error() || (wantError != "" && kept[0].Error != wantError) {
+		t.Errorf("operators read %q, Dispatch() = %v, want both %q", kept[0].Error, err, wantError)
+	}
+	if strings.Contains(kept[0].Reason, "forbidden") || strings.Contains(kept[0].Reason, "example") {
+		t.Errorf("members read the cluster's own error: %q", kept[0].Reason)
 	}
 }
 

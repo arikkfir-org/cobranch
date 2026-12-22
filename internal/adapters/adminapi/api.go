@@ -32,6 +32,7 @@ type Administration interface {
 	Permissions(ctx context.Context, v auth.User) ([]string, error)
 	Organizations(ctx context.Context, v auth.User, p admin.Page) (admin.List[admin.Organization], error)
 	Users(ctx context.Context, v auth.User, p admin.Page) (admin.List[admin.User], error)
+	StartProblems(ctx context.Context, v auth.User, p admin.Page) (admin.List[admin.StartProblem], error)
 	CreateOrganization(ctx context.Context, v auth.User, slug, name, ownerEmail string) (admin.Organization, error)
 	Enter(ctx context.Context, v auth.User, slug, reason string) (orgs.Organization, error)
 	Settings(ctx context.Context, v auth.User) (admin.Settings, error)

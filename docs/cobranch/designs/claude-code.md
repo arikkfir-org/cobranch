@@ -138,7 +138,11 @@ folded in by [ENG-475](https://linear.app/arikkfir/issue/ENG-475).
   delivered one of its branches, or `main` with the merge of one: its event names the branches whose merges it carries
   ([Events](mcp-server.md#events)), so the session that merged a branch is told when its change is live, and where,
   without polling. A delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn; a failed one does, named as
-  what it was. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
+  what it was. A run, a delivery or a delivery's root that Cobranch can't start gives one turn when it has failed for
+  ten minutes (`run.stalled`, `delivery.stalled`): it says what waits and why, that Cobranch keeps trying, and that
+  nothing in the branch is at fault, so Claude tells its person instead of changing the branch; its start after that
+  gives none ([a start that fails](jobs.md#a-start-that-fails)). An installation older than these kinds refuses
+  them, and the mod then follows the rest. Events within 3 seconds, or while Claude works, come in one turn. An approval says to merge
   only a branch the person asked Claude to ship. Claude's own pushes, messages and reviews, its review's comments
   included, give no turn, nor do those of the other sessions on the same computer.
 - **It reads, and acts only by starting turns.** The mod calls read tools only, through the session's connection

@@ -120,7 +120,8 @@ func awaitJobs(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) e
 func claimedDelivery(row queries.ClaimDeliveryRow) deliverer.Delivery {
 	return deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
 		Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
-		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, ServiceAccount: row.ServiceAccount, DryRun: row.DryRun}
+		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, ServiceAccount: row.ServiceAccount, DryRun: row.DryRun,
+		StartFailedAt: row.StartFailedAt, StartAttemptCount: int(row.StartAttemptCount)}
 }
 
 // settleDryRun marks claimed delivery d of a commit, or its resync, dry when the default branch's /cobranch.yaml has
@@ -370,7 +371,8 @@ func rootsOf(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]d
 	for _, r := range rows {
 		root := deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, Image: r.Kind == rootKindImage, Bucket: r.Kind == rootKindBucket,
 			DependsOn: r.DependsOn,
-			State:     deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt}
+			State:     deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt,
+			StartFailedAt: r.StartFailedAt, StartAttemptCount: int(r.StartAttemptCount), StartRetryAt: r.StartRetryAt}
 		if r.Kind == rootKindHelm {
 			root.Helm, root.Dropped = true, r.Dropped
 			root.Release = deliverer.Release{Root: r.Name, Name: derefString(r.ReleaseName), Namespace: derefString(r.ReleaseNamespace),
@@ -634,6 +636,26 @@ func (s *DeliveryStore) StartRoot(ctx context.Context, rootID uuid.UUID) (bool, 
 // UnstartRoot puts a root StartRoot marked running back to waiting (deliverer.Store).
 func (s *DeliveryStore) UnstartRoot(ctx context.Context, rootID uuid.UUID) error {
 	return wrapIf(s.db.Everywhere(controllerQueues).UnstartDeliveryRoot(ctx, rootID), "putting root "+rootID.String()+" back to waiting")
+}
+
+// FailStart keeps a queued delivery's failed start and puts the delivery off until it is tried again
+// (deliverer.Store).
+func (s *DeliveryStore) FailStart(ctx context.Context, deliveryID uuid.UUID, failed jobs.FailedStart) error {
+	err := s.db.Everywhere(controllerQueues).FailDeliveryStart(ctx, queries.FailDeliveryStartParams{ID: deliveryID, RetryAt: failed.RetryAt,
+		Reason: failed.Reason, Since: failed.Since, AttemptCount: int32(failed.AttemptCount), Error: failed.Error, Stalled: failed.Stalled})
+	return wrapIf(err, "keeping delivery "+deliveryID.String()+"'s failed start")
+}
+
+// FailRootStart keeps a waiting root's failed start, with when it is tried again (deliverer.Store).
+func (s *DeliveryStore) FailRootStart(ctx context.Context, rootID uuid.UUID, failed jobs.FailedStart) error {
+	err := s.db.Everywhere(controllerQueues).FailDeliveryRootStart(ctx, queries.FailDeliveryRootStartParams{ID: rootID, RetryAt: failed.RetryAt,
+		Reason: failed.Reason, Since: failed.Since, AttemptCount: int32(failed.AttemptCount), Error: failed.Error, Stalled: failed.Stalled})
+	return wrapIf(err, "keeping root "+rootID.String()+"'s failed start")
+}
+
+// ForgetRootStart forgets a root's failed start (deliverer.Store).
+func (s *DeliveryStore) ForgetRootStart(ctx context.Context, rootID uuid.UUID) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).ForgetDeliveryRootStart(ctx, rootID), "forgetting root "+rootID.String()+"'s failed start")
 }
 
 // WaitRoot says why a waiting root waits (deliverer.Store).

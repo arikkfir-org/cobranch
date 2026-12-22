@@ -14774,6 +14774,10 @@ components:
         reason:
           type: string
           description: Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on.
+        startProblem:
+          description: Its start, which the controller tried and failed, and tries again, while the run is queued; absent without one, and once it starts.
+          allOf:
+            - $ref: "#/components/schemas/StartProblem"
         startedBy:
           description: Who started it from Waiting, or re-ran it; absent for any other run.
           allOf:
@@ -15585,6 +15589,10 @@ components:
         reason:
           type: string
           description: Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
+        startProblem:
+          description: Its start, which the controller tried and failed, and tries again, while the delivery is queued; absent without one, once it starts, and to a visitor.
+          allOf:
+            - $ref: "#/components/schemas/StartProblem"
         dryRun:
           type: boolean
           description: Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started.
@@ -15639,6 +15647,10 @@ components:
         reason:
           type: string
           description: Why it failed or was skipped, or what it waits for; empty otherwise.
+        startProblem:
+          description: Its start, which the controller tried and failed, and tries again, while the root waits; absent without one, and once its pod starts.
+          allOf:
+            - $ref: "#/components/schemas/StartProblem"
         startedAt:
           type: string
           format: date-time
@@ -15647,6 +15659,33 @@ components:
           format: date-time
         release:
           $ref: "#/components/schemas/DeliveryRootRelease"
+    StartProblem:
+      type: object
+      description: >-
+        A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery,
+        which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each
+        failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so
+        it names the step that failed and never what the cluster answered, which operators read (the Admin API's
+        start-problems).
+      required: [reason, since, attemptCount, retryAt, stalled]
+      properties:
+        reason:
+          type: string
+          description: The step that failed, in Cobranch's words, such as "Cobranch couldn't prepare this organization's job namespace"; its subject's reason says the same.
+        since:
+          type: string
+          format: date-time
+          description: When the start first failed, of the failures in a row.
+        attemptCount:
+          type: integer
+          description: How many times it failed in a row.
+        retryAt:
+          type: string
+          format: date-time
+          description: When it is tried again.
+        stalled:
+          type: boolean
+          description: Whether it has failed for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start.
     DeliveryRootRelease:
       type: object
       description: >-
@@ -16860,9 +16899,11 @@ components:
         private conversation's; issue.changed, an issue created, changed, deleted, or linked to a branch or unlinked from
         one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
         none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the
-        branch joins or leaves the merge queue, or off, with why.
+        branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has
+        failed for ten minutes, or that got on after that; delivery.stalled, the same of a queued delivery or a waiting
+        root of one, a resync none.
       enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended,
-        auto_merge.changed]
+        auto_merge.changed, run.stalled, delivery.stalled]
     WebhookBodyFormat:
       type: string
       description: >-
@@ -17325,8 +17366,9 @@ components:
         reads through the API with its own credential. Each kind names its own: push a push; branch.merged and
         branch.status_changed a branch; review.submitted a review, with the live branches at its commit; message.posted a
         thread and a message, and the branch or the issue whose chat they are in; issue.changed an issue and the action;
-        run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action. URLs are
-        absent when the installation's REST API has no public URL.
+        run.ended a run; delivery.ended a delivery; auto_merge.changed a branch, its auto-merge and the action; run.stalled
+        a run and the action; delivery.stalled a delivery and the action. URLs are absent when the installation's REST API
+        has no public URL.
       required: [id, kind, at, actor, organization]
       properties:
         id:
@@ -17358,8 +17400,9 @@ components:
           description: >-
             What happened to the issue of an issue.changed event, or to the auto-merge of an auto_merge.changed event: on,
             taken_over by another, queued as its branch joins the merge queue, unqueued as the branch leaves the queue
-            with auto-merge still on, or off.
-          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off"]
+            with auto-merge still on, or off; or to the run or the delivery of a run.stalled or delivery.stalled event:
+            stalled once the controller has failed to start it for ten minutes, and resumed once it got on after that.
+          enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
           required: [id, commitCount, refCount, refs]
@@ -17469,6 +17512,9 @@ components:
               type: string
             ref:
               type: string
+            reason:
+              type: string
+              description: Of a run.stalled event's stalled run, the step of its start that failed, in Cobranch's words; absent otherwise.
             job:
               type: object
               required: [id, name]
@@ -17484,7 +17530,8 @@ components:
           type: object
           description: >-
             The delivery of a delivery.ended event: its number, kind (deliver or teardown; a resync's end is no event),
-            the state it ended in and its commit. The event's actor is the target it delivered to.
+            the state it ended in and its commit. The event's actor is the target it delivered to. A delivery.stalled
+            event's is the same delivery in the state it is in.
           required: [id, number, kind, state, environment]
           properties:
             id:
@@ -17502,6 +17549,12 @@ components:
             dryRun:
               type: boolean
               description: Present and true when the delivery ran dry, so it applied nothing.
+            root:
+              type: string
+              description: Of a delivery.stalled event, the root whose start failed; absent when the delivery's own did.
+            reason:
+              type: string
+              description: Of a delivery.stalled event's stalled delivery or root, the step of its start that failed, in Cobranch's words; absent otherwise.
             environment:
               type: object
               required: [id, branch]

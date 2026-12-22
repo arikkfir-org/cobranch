@@ -147,6 +147,10 @@ their installation roles, how many organizations they belong to, when they signe
 they are suspended. It searches by email or name. Suspending and restoring users and revoking their sessions come later;
 `installation.users.manage` already covers them.
 
+## What can't start
+
+The Back-office's Can't start page lists every start the controller tried and failed and tries again, in every organization, oldest first: queued runs, queued deliveries and deliveries' waiting roots. Each row has what its organization's members read, which names only the step that failed, and the error itself, which only operators read: it can name the cluster and its policies. It also has since when it fails, how many tries, and the next one. A row leaves once its start succeeds, or it ends or is cancelled. It is `GET /v1/start-problems` of the Admin API, which takes `installation.manage` ([a start that fails](jobs.md#a-start-that-fails)).
+
 ## Installation settings
 
 **A setting the chart’s values give is theirs; any other is the Back-office’s**

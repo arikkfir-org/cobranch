@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs"
 )
@@ -110,4 +111,20 @@ func validateReason(reason string) error {
 		return &orgs.ValidationError{Field: "reason", Code: "reason.invalid", Message: "say why you enter, in 1 to 500 characters"}
 	}
 	return nil
+}
+
+// StartProblem is a start the controller tried and failed and tries again, as an operator reads it: what couldn't
+// start, what its organization's members read of it, and the error itself, which may name what only the installation
+// knows (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "A start that fails").
+type StartProblem struct {
+	// ID is the run's, the delivery's or the root's.
+	ID uuid.UUID
+	// Subject is what couldn't start: run, delivery or root.
+	Subject string
+	// OrgSlug and RepoSlug name where it is, and Number its run or its delivery there.
+	OrgSlug, RepoSlug string
+	Number            int64
+	// Name is the run's job, the delivery's target or the root's name.
+	Name string
+	jobs.FailedStart
 }

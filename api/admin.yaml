@@ -273,6 +273,42 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /start-problems:
+    get:
+      operationId: listStartProblems
+      summary: >-
+        What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a
+        time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is
+        and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its
+        members read only the step that failed; each entry here has the error itself. One leaves the list once it
+        starts, ends or is cancelled.
+      parameters:
+        - $ref: "#/components/parameters/cursor"
+        - $ref: "#/components/parameters/limit"
+      responses:
+        "200":
+          description: A page of start problems. Link names the next page, when there is one.
+          headers:
+            Link:
+              $ref: "#/components/headers/Link"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [startProblems]
+                properties:
+                  startProblems:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/StartProblem"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /settings:
     get:
       operationId: getSettings
@@ -777,6 +813,52 @@ components:
           type: string
         reason:
           type: string
+    StartProblem:
+      type: object
+      description: A start the controller tried and failed, and tries again, as an operator reads it.
+      required: [id, subject, organization, repository, number, name, reason, error, since, attemptCount, retryAt, stalled]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The run's, the delivery's or the root's.
+        subject:
+          type: string
+          description: What couldn't start; a root is one of a delivery's.
+          enum: [run, delivery, root]
+        organization:
+          type: string
+          description: Its organization's slug.
+        repository:
+          type: string
+          description: Its repository's slug.
+        number:
+          type: integer
+          format: int64
+          description: The run's number in its repository, or the delivery's, a root's delivery's too.
+        name:
+          type: string
+          description: The run's job, the delivery's target, or the root's name.
+        reason:
+          type: string
+          description: What its organization's members read of it, the step that failed, in Cobranch's words.
+        error:
+          type: string
+          description: The error itself, as the controller logged it, which may name what only the installation knows.
+        since:
+          type: string
+          format: date-time
+          description: When the start first failed, of the failures in a row.
+        attemptCount:
+          type: integer
+          description: How many times it failed in a row.
+        retryAt:
+          type: string
+          format: date-time
+          description: When it is tried again.
+        stalled:
+          type: boolean
+          description: Whether it has failed for ten minutes, which is when its members' lists and events say so.
     User:
       type: object
       description: A user as an administrator sees them.

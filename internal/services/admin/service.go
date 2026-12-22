@@ -23,6 +23,9 @@ type Store interface {
 	// AllUsers lists the users whose display name or an email holds page.Query, in any case, newest first, after
 	// page.After, at most page.Limit.
 	AllUsers(ctx context.Context, page Page) ([]User, error)
+	// AllStartProblems lists what the controller tried and failed to start and tries again, in every organization,
+	// oldest first, after page.After, at most page.Limit.
+	AllStartProblems(ctx context.Context, page Page) ([]StartProblem, error)
 	// BySlug finds an organization by any slug it has had, or orgs.ErrNotFound.
 	BySlug(ctx context.Context, slug string) (orgs.Organization, error)
 	// VerifiedEmailHolder finds the user who holds email, verified, or orgs.ErrNotFound.
@@ -146,6 +149,20 @@ func (s *Service) Users(ctx context.Context, v auth.User, p Page) (List[User], e
 		return List[User]{}, fmt.Errorf("listing the users: %w", err)
 	}
 	return page(items, p.Limit, func(u User) uuid.UUID { return u.ID }), nil
+}
+
+// StartProblems lists a page of what the controller tried and failed to start and tries again, in every organization,
+// oldest first, each with the error its members don't read; it takes installation.manage.
+func (s *Service) StartProblems(ctx context.Context, v auth.User, p Page) (List[StartProblem], error) {
+	if err := s.require(ctx, v, PermManage); err != nil {
+		return List[StartProblem]{}, err
+	}
+	p = p.normalize()
+	items, err := s.store.AllStartProblems(ctx, Page{After: p.After, Limit: p.Limit + 1})
+	if err != nil {
+		return List[StartProblem]{}, fmt.Errorf("listing what can't start: %w", err)
+	}
+	return page(items, p.Limit, func(sp StartProblem) uuid.UUID { return sp.ID }), nil
 }
 
 // CreateOrganization makes an organization with slug and name whose first Owner is the user who holds ownerEmail,

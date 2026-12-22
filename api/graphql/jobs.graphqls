@@ -68,6 +68,8 @@ type Run {
   state: RunState!
   "Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on."
   reason: String!
+  "Its start, which the controller tried and failed, and tries again, while the run is queued; null without one, and once it starts."
+  startProblem: StartProblem
   "Who started it from WAITING, or re-ran it; null for any other run."
   startedBy: PrincipalRef
   "Who caused it, with their kind: who started or re-ran it, or else who pushed, annotated, reviewed or posted the event that queued it, such as a person, an agent, a job or an API key; null for a schedule's run, or once they are gone."
@@ -296,4 +298,18 @@ type JobArtifact {
   retention: String
   "Whether the run fails when it can't be kept, its directory empty or its upload failed."
   required: Boolean!
+}
+
+"A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read."
+type StartProblem {
+  "The step that failed, in Cobranch's words; its subject's reason says the same."
+  reason: String!
+  "When the start first failed, of the failures in a row."
+  since: Time!
+  "How many times it failed in a row."
+  attemptCount: Int!
+  "When it is tried again."
+  retryAt: Time!
+  "Whether it has failed for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start."
+  stalled: Boolean!
 }

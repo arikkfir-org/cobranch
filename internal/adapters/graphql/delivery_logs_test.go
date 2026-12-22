@@ -30,8 +30,9 @@ func withRoots(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *a
 		f.codeStore.RootList[f.codeStore.DeliveryList[f.website.ID][2].ID] = []code.DeliveryRoot{
 			{ID: uuid.New(), OrgID: f.acme.ID, Name: "web", Kind: code.RootHelm, State: code.RootSucceeded, Release: &code.DeliveryRelease{Name: "web",
 				Namespace: "shop-feature-login", Revision: 2, Status: "deployed", Chart: "web", ChartVersion: "0.1.0", Notes: "Visit the preview."}},
-			{ID: uuid.New(), OrgID: f.acme.ID, Name: "old", Kind: code.RootHelm, State: code.RootWaiting,
-				Release: &code.DeliveryRelease{Name: "old", Namespace: "shop-feature-login", Uninstalled: true, Changes: []string{"ConfigMap old"}}}}
+			{ID: uuid.New(), OrgID: f.acme.ID, Name: "old", Kind: code.RootHelm, State: code.RootWaiting, Reason: jobs.CouldNotCreatePod,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotCreatePod, Since: started, AttemptCount: 2, RetryAt: started.Add(45 * time.Second)},
+				Release:      &code.DeliveryRelease{Name: "old", Namespace: "shop-feature-login", Uninstalled: true, Changes: []string{"ConfigMap old"}}}}
 		f.code.WithRunLogs(logArchive{network.ID: {"terraform": []byte("Planning\n\x1b[31mError: \x1b[0mdenied \xff"), "cobranch-checkout": []byte("checked out")}}, nil, 0)
 		return next(f)
 	})
@@ -54,6 +55,9 @@ func TestDeliveryRootsAndLogs(t *testing.T) {
 				`"status":"deployed","chart":"web","chartVersion":"0.1.0","notes":"Visit the preview.","changes":[]}},{"name":"old","release":{"name":"old",` +
 				`"namespace":"shop-feature-login","uninstalled":true,"revision":null,"status":null,"chart":null,"chartVersion":null,"notes":null,` +
 				`"changes":["ConfigMap old"]}}]`}},
+		{name: "a root that can't start, and one that did", viewer: reader, document: repo(`deliveryRoots(number: 3) { name startProblem { reason attemptCount since retryAt stalled } }`),
+			want: []string{`"deliveryRoots":[{"name":"web","startProblem":null},{"name":"old","startProblem":{"reason":"Cobranch couldn't create its pod",` +
+				`"attemptCount":2,"since":"2026-11-02T07:00:00Z","retryAt":"2026-11-02T07:00:45Z","stalled":false}}]`}},
 		{name: "no release of another root", viewer: reader, document: repo(`deliveryRoots(number: 1) { release { name } }`),
 			want: []string{`"deliveryRoots":[{"release":null},{"release":null}]`}},
 		{name: "none of a delivery that planned none", viewer: reader, document: repo(`deliveryRoots(number: 2) { name }`), want: []string{`"deliveryRoots":[]`}},

@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/limits"
 )
 
@@ -68,6 +69,21 @@ func (s *OrgStore) AllUsers(ctx context.Context, page admin.Page) ([]admin.User,
 			u.Emails = append(u.Emails, auth.Email{Email: e, Verified: i < len(r.Verified) && r.Verified[i]})
 		}
 		out = append(out, u)
+	}
+	return out, nil
+}
+
+// AllStartProblems lists a page of what the controller tried and failed to start, in every organization, oldest first.
+func (s *OrgStore) AllStartProblems(ctx context.Context, page admin.Page) ([]admin.StartProblem, error) {
+	rows, err := s.db.Everywhere(adminAPI).AdminStartProblems(ctx, after(page.After), int32(page.Limit))
+	if err != nil {
+		return nil, fmt.Errorf("listing what can't start: %w", err)
+	}
+	out := make([]admin.StartProblem, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, admin.StartProblem{ID: r.ID, Subject: r.Subject, OrgSlug: r.OrgSlug, RepoSlug: r.RepoSlug, Number: r.Number, Name: r.Name,
+			FailedStart: jobs.FailedStart{Error: r.Error, StartProblem: jobs.StartProblem{Reason: r.Reason, Since: r.Since,
+				AttemptCount: int(r.AttemptCount), RetryAt: r.RetryAt, Stalled: r.Stalled}}})
 	}
 	return out, nil
 }

@@ -101,6 +101,82 @@ func (q *Queries) AdminOrganizations(ctx context.Context, arg AdminOrganizations
 	return items, nil
 }
 
+const adminStartProblems = `-- name: AdminStartProblems :many
+SELECT p.id, p.subject::text AS subject, o.slug AS org_slug, repo.slug AS repo_slug, p.number::bigint AS number, p.name::text AS name,
+    p.reason::text AS reason, p.error::text AS error, p.since::timestamptz AS since, p.attempt_count::integer AS attempt_count,
+    coalesce(p.retry_at, p.since)::timestamptz AS retry_at, p.stalled::boolean AS stalled
+FROM (
+    SELECT r.id, 'run' AS subject, r.org_id, r.repo_id, r.number, j.name, r.reason, r.start_error AS error, r.start_failed_at AS since,
+        r.start_attempt_count AS attempt_count, r.lease_until AS retry_at, r.start_stalled_at IS NOT NULL AS stalled
+    FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
+    WHERE r.start_failed_at IS NOT NULL
+    UNION ALL
+    SELECT d.id, 'delivery', d.org_id, d.repo_id, d.number, t.name, d.reason, d.start_error, d.start_failed_at, d.start_attempt_count,
+        d.lease_until, d.start_stalled_at IS NOT NULL
+    FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
+    WHERE d.start_failed_at IS NOT NULL
+    UNION ALL
+    SELECT r.id, 'root', r.org_id, d.repo_id, d.number, r.name, r.reason, r.start_error, r.start_failed_at, r.start_attempt_count,
+        r.start_retry_at, r.start_stalled_at IS NOT NULL
+    FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
+    WHERE r.start_failed_at IS NOT NULL AND r.state = 'waiting' AND d.ended_at IS NULL
+) p JOIN organizations o ON o.id = p.org_id JOIN repositories repo ON repo.id = p.repo_id
+WHERE $1::uuid IS NULL OR p.id > $1::uuid
+ORDER BY p.id
+LIMIT $2
+`
+
+type AdminStartProblemsRow struct {
+	ID           uuid.UUID
+	Subject      string
+	OrgSlug      string
+	RepoSlug     string
+	Number       int64
+	Name         string
+	Reason       string
+	Error        string
+	Since        time.Time
+	AttemptCount int32
+	RetryAt      time.Time
+	Stalled      bool
+}
+
+// AdminStartProblems lists what the controller tried and failed to start and tries again, in every organization: the
+// queued runs, the queued deliveries and the waiting roots of deliveries, oldest first, each with what names it (a
+// run's job, a delivery's target, a root's name), what its members read of the failure, and the error itself.
+func (q *Queries) AdminStartProblems(ctx context.Context, after *uuid.UUID, maxRows int32) ([]AdminStartProblemsRow, error) {
+	rows, err := q.db.Query(ctx, adminStartProblems, after, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdminStartProblemsRow
+	for rows.Next() {
+		var i AdminStartProblemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Subject,
+			&i.OrgSlug,
+			&i.RepoSlug,
+			&i.Number,
+			&i.Name,
+			&i.Reason,
+			&i.Error,
+			&i.Since,
+			&i.AttemptCount,
+			&i.RetryAt,
+			&i.Stalled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const adminUsers = `-- name: AdminUsers :many
 SELECT p.id, p.display_name, p.username, p.suspended, p.created_at,
     coalesce((SELECT array_agg(e.email ORDER BY e.email) FROM principal_emails e WHERE e.principal_id = p.id), '{}')::text[] AS emails,

@@ -770,6 +770,8 @@ type Delivery struct {
 	State DeliveryState `json:"state"`
 	// Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
 	Reason string `json:"reason"`
+	// Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
 	// Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started.
 	DryRun bool `json:"dryRun"`
 	// Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited.
@@ -832,9 +834,11 @@ type DeliveryRoot struct {
 	DependsOn []string          `json:"dependsOn"`
 	State     DeliveryRootState `json:"state"`
 	// Why it failed or was skipped, or what it waits for; empty otherwise.
-	Reason    string     `json:"reason"`
-	StartedAt *time.Time `json:"startedAt,omitempty"`
-	EndedAt   *time.Time `json:"endedAt,omitempty"`
+	Reason string `json:"reason"`
+	// Its start, which the controller tried and failed, and tries again, while the root waits; null without one, and once its pod starts.
+	StartProblem *StartProblem `json:"startProblem,omitempty"`
+	StartedAt    *time.Time    `json:"startedAt,omitempty"`
+	EndedAt      *time.Time    `json:"endedAt,omitempty"`
 	// A Helm root's release; null for another root.
 	Release *DeliveryRootRelease `json:"release,omitempty"`
 }
@@ -2908,6 +2912,20 @@ type SignedWebhook struct {
 	Webhook *Webhook `json:"webhook"`
 	// The secret each post's X-Cobranch-Signature is an HMAC-SHA256 of the body with, as sha256=<hex>.
 	SigningSecret string `json:"signingSecret"`
+}
+
+// A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read.
+type StartProblem struct {
+	// The step that failed, in Cobranch's words; its subject's reason says the same.
+	Reason string `json:"reason"`
+	// When the start first failed, of the failures in a row.
+	Since time.Time `json:"since"`
+	// How many times it failed in a row.
+	AttemptCount int `json:"attemptCount"`
+	// When it is tried again.
+	RetryAt time.Time `json:"retryAt"`
+	// Whether it has failed for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start.
+	Stalled bool `json:"stalled"`
 }
 
 type Subscription struct {
@@ -7678,6 +7696,10 @@ const (
 	WebhookEventKindDeliveryEnded WebhookEventKind = "DELIVERY_ENDED"
 	// A branch's auto-merge turned on, taken over by another, queued or unqueued as the branch joins or leaves the merge queue, or off, with why.
 	WebhookEventKindAutoMergeChanged WebhookEventKind = "AUTO_MERGE_CHANGED"
+	// A queued run whose start the controller has failed for ten minutes, or that got on after that, by its action.
+	WebhookEventKindRunStalled WebhookEventKind = "RUN_STALLED"
+	// A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or that got on after that, by its action; a resync is none.
+	WebhookEventKindDeliveryStalled WebhookEventKind = "DELIVERY_STALLED"
 )
 
 var AllWebhookEventKind = []WebhookEventKind{
@@ -7690,11 +7712,13 @@ var AllWebhookEventKind = []WebhookEventKind{
 	WebhookEventKindRunEnded,
 	WebhookEventKindDeliveryEnded,
 	WebhookEventKindAutoMergeChanged,
+	WebhookEventKindRunStalled,
+	WebhookEventKindDeliveryStalled,
 }
 
 func (e WebhookEventKind) IsValid() bool {
 	switch e {
-	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded, WebhookEventKindAutoMergeChanged:
+	case WebhookEventKindPush, WebhookEventKindBranchMerged, WebhookEventKindBranchStatusChanged, WebhookEventKindReviewSubmitted, WebhookEventKindMessagePosted, WebhookEventKindIssueChanged, WebhookEventKindRunEnded, WebhookEventKindDeliveryEnded, WebhookEventKindAutoMergeChanged, WebhookEventKindRunStalled, WebhookEventKindDeliveryStalled:
 		return true
 	}
 	return false

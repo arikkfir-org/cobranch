@@ -30,8 +30,7 @@ const tokenSlack = 15 * time.Minute
 var ErrRefused = errors.New("the cluster refused the run's pod")
 
 // Dispatch claims the queued run that waited longest and starts it, and reports whether one waited. A run that can't
-// start fails, naming why; one the quota refuses waits for room; one that fails on the way is taken again once its
-// claim lapses.
+// start fails, naming why; one the quota refuses waits for room; one that fails on the way says so and is tried again.
 func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	ctx, span := tracer.Start(ctx, "runner.Service.Dispatch")
 	defer span.End()
@@ -45,7 +44,17 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	}
 	span.SetAttributes(runAttrs(run.ID, run.OrgID, run.RepoID, run.Number)...)
 	span.SetAttributes(attribute.String("cobranch.job", run.JobName))
-	return true, s.start(ctx, run)
+	return true, s.failedStart(ctx, run, s.start(ctx, run))
+}
+
+// failedStart keeps err, why a claimed run's start failed, on the run, which is tried again later each time and says
+// so once it is stalled (jobs.NextStart); nil without one. A controller that is stopping failed nothing.
+func (s *Service) failedStart(ctx context.Context, run Run, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	failed := jobs.NextStart(err, s.now(), run.StartFailedAt, run.StartAttemptCount)
+	return errors.Join(err, wrapIf(s.store.FailStart(ctx, run.ID, failed), "keeping run "+run.ID.String()+"'s failed start"))
 }
 
 // start starts a claimed run: a webhook's it delivers; an agent's it assigns; for a pod's or a script's it makes the
@@ -74,7 +83,7 @@ func (s *Service) start(ctx context.Context, run Run) error {
 		return s.fail(ctx, run.ID, refusal)
 	}
 	if err := s.cluster.Prepare(ctx, run.OrgID); err != nil {
-		return fmt.Errorf("preparing run %s's namespace: %w", run.ID, err)
+		return &jobs.StartError{Reason: jobs.CouldNotPrepareNamespace, Err: fmt.Errorf("preparing run %s's namespace: %w", run.ID, err)}
 	}
 	switch err := s.cluster.Start(ctx, launch); {
 	case errors.Is(err, ErrNoRoom):
@@ -82,7 +91,7 @@ func (s *Service) start(ctx context.Context, run Run) error {
 	case errors.Is(err, ErrRefused):
 		return s.fail(ctx, run.ID, err.Error())
 	case err != nil:
-		return fmt.Errorf("starting run %s's pod: %w", run.ID, err)
+		return &jobs.StartError{Reason: jobs.CouldNotCreatePod, Err: fmt.Errorf("starting run %s's pod: %w", run.ID, err)}
 	}
 	marked, err := s.store.MarkRunning(ctx, run.ID)
 	switch {

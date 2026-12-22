@@ -17,6 +17,7 @@ import (
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/auth/authtest"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/orgs/orgstest"
 )
@@ -289,6 +290,48 @@ func TestEnterOrganization(t *testing.T) {
 		{name: "no reason", viewer: ada, method: "POST", path: fixed("/v1/orgs/acme/entries"), body: `{"reason":""}`, wantStatus: 400, wantCode: "reason.invalid"},
 		{name: "an organization that isn't there", viewer: ada, method: "POST", path: fixed("/v1/orgs/nope/entries"), body: `{"reason":"Support"}`, wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "not without installation.manage", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/entries"), body: `{"reason":"Support"}`, wantStatus: 403, wantCode: "auth.forbidden"},
+	})
+}
+
+func TestListStartProblems(t *testing.T) {
+	since := time.Date(2026, 12, 20, 18, 16, 0, 0, time.UTC)
+	failing := func(f *fixture) {
+		f.store.StartProblems = []admin.StartProblem{
+			{ID: uuid.MustParse("00000000-0000-7000-8000-000000000001"), Subject: "run", OrgSlug: "acme", RepoSlug: "website", Number: 7, Name: "ci/build",
+				FailedStart: jobs.FailedStart{Error: `namespaces "cobranch-jobs-acme" is forbidden`, StartProblem: jobs.StartProblem{
+					Reason: jobs.CouldNotPrepareNamespace, Since: since, AttemptCount: 7, RetryAt: since.Add(26 * time.Minute), Stalled: true}}},
+			{ID: uuid.MustParse("00000000-0000-7000-8000-000000000002"), Subject: "root", OrgSlug: "acme", RepoSlug: "website", Number: 3, Name: "app",
+				FailedStart: jobs.FailedStart{Error: "connection refused", StartProblem: jobs.StartProblem{Reason: jobs.CouldNotCreatePod, Since: since,
+					AttemptCount: 1, RetryAt: since.Add(15 * time.Second)}}},
+		}
+	}
+	runCases(t, []apiCase{
+		{name: "what can't start, with the error itself", viewer: ada, method: "GET", path: fixed("/v1/start-problems"), before: failing, wantStatus: 200,
+			check: func(t *testing.T, _ *fixture, rec *httptest.ResponseRecorder) {
+				got := decode[struct {
+					StartProblems []StartProblem `json:"startProblems"`
+				}](t, rec.Body.Bytes())
+				want := StartProblem{Id: uuid.MustParse("00000000-0000-7000-8000-000000000001"), Subject: "run", Organization: "acme", Repository: "website", Number: 7,
+					Name: "ci/build", Reason: jobs.CouldNotPrepareNamespace, Error: `namespaces "cobranch-jobs-acme" is forbidden`, Since: since, AttemptCount: 7,
+					RetryAt: since.Add(26 * time.Minute), Stalled: true}
+				if len(got.StartProblems) != 2 || got.StartProblems[0] != want || got.StartProblems[1].Subject != "root" || got.StartProblems[1].Stalled {
+					t.Errorf("start problems = %s, want the run, stalled, then the root", rec.Body)
+				}
+			}},
+		{name: "none is an empty list", viewer: ada, method: "GET", path: fixed("/v1/start-problems"), wantStatus: 200,
+			check: func(t *testing.T, _ *fixture, rec *httptest.ResponseRecorder) {
+				if got := strings.TrimSpace(rec.Body.String()); got != `{"startProblems":[]}` {
+					t.Errorf("start problems = %s, want an empty list", got)
+				}
+			}},
+		{name: "a first page names the next", viewer: ada, method: "GET", path: fixed("/v1/start-problems?limit=1"), before: failing, wantStatus: 200,
+			check: func(t *testing.T, _ *fixture, rec *httptest.ResponseRecorder) {
+				if !strings.HasPrefix(rec.Header().Get("Link"), "<?cursor=") {
+					t.Errorf("Link = %q, want the next page", rec.Header().Get("Link"))
+				}
+			}},
+		{name: "not without installation.manage", viewer: olivia, method: "GET", path: fixed("/v1/start-problems"), before: failing, wantStatus: 403,
+			wantCode: "auth.forbidden"},
 	})
 }
 

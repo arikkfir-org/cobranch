@@ -16,6 +16,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 	"cobranch.dev/internal/services/secrets"
 )
@@ -70,7 +71,11 @@ type world struct {
 	pods     map[uuid.UUID]map[uuid.UUID]runner.Pod
 	started  []deliverer.Render
 	startErr error
-	logs     map[string][]byte
+	// namespaceErr is what preparing an organization's job namespace fails with, and failedStarts the failed starts
+	// the Service kept, in order.
+	namespaceErr error
+	failedStarts []jobs.FailedStart
+	logs         map[string][]byte
 	// The cluster's: what each call answers.
 	prepareErr, applyErr, pruneErr, healthErr, capErr error
 	applied                                           []deliverer.Object
@@ -213,6 +218,27 @@ func (s store) StartRoot(_ context.Context, rootID uuid.UUID) (bool, error) {
 func (s store) WaitRoot(_ context.Context, rootID uuid.UUID, reason string) error {
 	s.root(rootID).Reason = reason
 	s.log("root %s waits: %s", s.root(rootID).Name, reason)
+	return nil
+}
+
+func (s store) FailStart(_ context.Context, _ uuid.UUID, failed jobs.FailedStart) error {
+	// The store keeps it only on a delivery that is still queued, so it is no event of the delivery's.
+	s.failedStarts = append(s.failedStarts, failed)
+	return nil
+}
+
+func (s store) FailRootStart(_ context.Context, rootID uuid.UUID, failed jobs.FailedStart) error {
+	r := s.root(rootID)
+	r.Reason, r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt = failed.Reason, &failed.Since, failed.AttemptCount, &failed.RetryAt
+	s.failedStarts = append(s.failedStarts, failed)
+	s.log("root %s can't start: %s", r.Name, failed.Reason)
+	return nil
+}
+
+func (s store) ForgetRootStart(_ context.Context, rootID uuid.UUID) error {
+	r := s.root(rootID)
+	r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt = nil, 0, nil
+	s.log("root %s forgot its failed start", r.Name)
 	return nil
 }
 
@@ -401,7 +427,7 @@ type pods struct{ *world }
 
 func (p pods) Prepare(_ context.Context, orgID uuid.UUID) error {
 	p.log("prepared job namespace %s", orgID.String()[:4])
-	return nil
+	return p.namespaceErr
 }
 
 func (p pods) StartRender(_ context.Context, r deliverer.Render) error {
@@ -643,6 +669,48 @@ func TestDispatch(t *testing.T) {
 			}
 			if got := trimmed(w.events); !slices.Equal(got, tt.want) {
 				t.Errorf("events = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestDispatchFailedStart keeps a start that failed on the way on its delivery, which stays queued: what members read
+// names the step and never the error, which operators read; it is tried again later each time, and is stalled once it
+// has failed for ten minutes.
+func TestDispatchFailedStart(t *testing.T) {
+	forbidden := errors.New(`namespaces "cobranch-jobs-0001" is forbidden: admission webhook "pss.internal.example" denied the request`)
+	ago := func(d time.Duration) *time.Time { at := now.Add(-d); return &at }
+	tests := []struct {
+		name         string
+		since        *time.Time
+		attemptCount int
+		moveErr      bool
+		want         jobs.StartProblem
+	}{
+		{name: "a first failure", want: jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: now, AttemptCount: 1, RetryAt: now.Add(15 * time.Second)}},
+		{name: "a fourth failure waits two minutes", since: ago(105 * time.Second), attemptCount: 3,
+			want: jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: now.Add(-105 * time.Second), AttemptCount: 4, RetryAt: now.Add(2 * time.Minute)}},
+		{name: "ten minutes of failures stall it", since: ago(10 * time.Minute), attemptCount: 6,
+			want: jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: now.Add(-10 * time.Minute), AttemptCount: 7, RetryAt: now.Add(16 * time.Minute),
+				Stalled: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld()
+			w.namespaceErr = forbidden
+			d := delivery()
+			d.StartFailedAt, d.StartAttemptCount = tt.since, tt.attemptCount
+			w.queued = []deliverer.Delivery{d}
+			started, err := service(w, settings, false).Dispatch(context.Background())
+			if !started || err == nil {
+				t.Fatalf("Dispatch() = %t, %v, want the failure", started, err)
+			}
+			if len(w.failedStarts) != 1 || w.failedStarts[0].StartProblem != tt.want {
+				t.Fatalf("kept failed starts %+v, want %+v", w.failedStarts, tt.want)
+			}
+			if kept := w.failedStarts[0]; kept.Error != err.Error() || !strings.Contains(kept.Error, forbidden.Error()) ||
+				strings.Contains(kept.Reason, "forbidden") {
+				t.Errorf("members read %q and operators %q, of %v", kept.Reason, kept.Error, err)
 			}
 		})
 	}

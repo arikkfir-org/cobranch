@@ -52,10 +52,13 @@ type DeliveryRoot struct {
 	// DependsOn names the roots that must succeed before it starts.
 	DependsOn []string
 	State     DeliveryRootState
-	// Reason is why it failed or was skipped; empty otherwise.
-	Reason    string
-	StartedAt *time.Time
-	EndedAt   *time.Time
+	// Reason is why it waits, failed or was skipped; empty otherwise.
+	Reason string
+	// StartProblem is its start, which the controller tried and failed and tries again, while it waits; nil without
+	// one.
+	StartProblem *jobs.StartProblem
+	StartedAt    *time.Time
+	EndedAt      *time.Time
 	// Release is a Helm root's release, nil for another kind of root.
 	Release *DeliveryRelease
 }

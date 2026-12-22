@@ -2,6 +2,7 @@ package deliverer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/delivery"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // tokenSlack is how long a delivery's token outlives its render's timeout: the pod's deadline counts from when its
@@ -32,7 +34,7 @@ const (
 
 // Dispatch claims the queued delivery that waited longest and starts it, and reports whether one waited: a commit's
 // roots, a resync's apply, or the roots of one that looks at Terraform roots or published images, or a teardown's deleting. A delivery that can't render fails, naming why; one that
-// fails on the way is taken again once its claim lapses.
+// fails on the way says so and is tried again.
 func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.Dispatch")
 	defer span.End()
@@ -47,21 +49,37 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	span.SetAttributes(deliveryAttrs(d.ID, d.OrgID, d.RepoID, d.Number)...)
 	span.SetAttributes(attribute.String("cobranch.delivery.target", d.Target), attribute.String("cobranch.delivery.kind", string(d.Kind)),
 		attribute.String("cobranch.environment.id", d.EnvironmentID.String()))
+	return true, s.failedStart(ctx, d, s.dispatch(ctx, d))
+}
+
+// dispatch starts claimed delivery d, as Dispatch says.
+func (s *Service) dispatch(ctx context.Context, d Delivery) error {
 	if err := s.leaveCluster(ctx, &d); err != nil {
-		return true, err
+		return err
 	}
 	switch {
 	case d.Problem != "":
-		return true, s.fail(ctx, d.ID, d.Problem)
+		return s.fail(ctx, d.ID, d.Problem)
 	case d.Awaits != "":
-		return true, nil
+		return nil
 	case d.Kind == code.Resync && d.Terraform == nil && d.Images == nil && d.Buckets == nil:
 		_, err := s.apply(ctx, Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind, State: code.DeliveryQueued})
-		return true, err
+		return err
 	case d.Kind == code.Teardown:
-		return true, s.startTeardown(ctx, d)
+		return s.startTeardown(ctx, d)
 	}
-	return true, s.start(ctx, d)
+	return s.start(ctx, d)
+}
+
+// failedStart keeps err, why a claimed delivery's start failed, on the delivery while it is still queued, which is
+// tried again later each time and says so once it is stalled (jobs.NextStart); nil without one. A controller that is
+// stopping failed nothing.
+func (s *Service) failedStart(ctx context.Context, d Delivery, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	failed := jobs.NextStart(err, s.now(), d.StartFailedAt, d.StartAttemptCount)
+	return errors.Join(err, wrapIf(s.store.FailStart(ctx, d.ID, failed), "keeping delivery "+d.ID.String()+"'s failed start"))
 }
 
 // leaveCluster moves claimed delivery d's environment from the cluster a secret's kubeconfig reaches to this
@@ -99,7 +117,7 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 		return s.fail(ctx, d.ID, noGit)
 	}
 	if err := s.pods.Prepare(ctx, d.OrgID); err != nil {
-		return fmt.Errorf("preparing delivery %s's job namespace: %w", d.ID, err)
+		return &jobs.StartError{Reason: jobs.CouldNotPrepareNamespace, Err: fmt.Errorf("preparing delivery %s's job namespace: %w", d.ID, err)}
 	}
 	if _, err := s.store.MarkRendering(ctx, d.ID); err != nil {
 		return fmt.Errorf("marking delivery %s rendering: %w", d.ID, err)
@@ -252,7 +270,7 @@ func (s *Service) renderArgs(ctx context.Context, d Delivery, root Root) ([]stri
 	case err != nil && d.Cluster != nil:
 		return nil, "reaching the cluster failed: " + err.Error(), nil
 	case err != nil:
-		return nil, "", fmt.Errorf("reading what the cluster serves for delivery %s: %w", d.ID, err)
+		return nil, "", &jobs.StartError{Reason: jobs.CouldNotReachCluster, Err: fmt.Errorf("reading what the cluster serves for delivery %s: %w", d.ID, err)}
 	}
 	args := []string{"render", "--target", d.Target, "--namespace", d.Namespace, "--branch", d.Branch, "--commit", d.SHA,
 		"--repository", d.RepoSlug, "--organization", d.OrgSlug}

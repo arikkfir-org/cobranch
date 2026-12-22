@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 )
 
 // Two environments of website: production of main and previews of feature/login, by these IDs.
@@ -31,7 +32,8 @@ func withEnvironments(viewer func(*orgFixture) *auth.Authentication) func(*orgFi
 			Branch: "feature/login", Namespace: "shop-feature-login", Sync: code.OutOfSync, Health: code.Unknown, CreatedAt: at})
 		for _, d := range []code.Delivery{
 			{EnvironmentID: productionID, SHA: shaOf("b"), State: code.DeliverySucceeded, EndedAt: &at},
-			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued},
+			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: at, AttemptCount: 7, RetryAt: at.Add(26 * time.Minute), Stalled: true}},
 			{EnvironmentID: previewID, SHA: shaOf("c"), State: code.DeliveryWaiting, Reason: "waits for a member to start it"},
 		} {
 			d.Kind, d.Trigger, d.QueuedAt = code.DeliverCommit, code.TriggeredByPush, at
@@ -201,8 +203,18 @@ func TestDeliveryAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one by number", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || d.Branch != "feature/login" {
+				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || d.Branch != "feature/login" ||
+					d.StartProblem != nil {
 					t.Errorf("delivery = %s", body)
+				}
+			}},
+		{name: "one that can't start says so, and since when", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/2"),
+			wantStatus: 200, wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				at := time.Date(2026, 11, 2, 7, 0, 0, 0, time.UTC)
+				want := StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: at, AttemptCount: 7, RetryAt: at.Add(26 * time.Minute), Stalled: true}
+				if d := decode[Delivery](t, body); d.State != "queued" || d.StartProblem == nil || *d.StartProblem != want ||
+					!strings.Contains(string(body), `"since":"2026-11-02T07:00:00Z"`) {
+					t.Errorf("delivery = %s, want it queued with %+v", body, want)
 				}
 			}},
 		{name: "one the caller holds", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"),

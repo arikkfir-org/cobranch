@@ -33,7 +33,9 @@ func withRuns(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *au
 		for _, r := range []code.Run{
 			{SHA: shaOf("b"), Definition: build, State: jobs.StateSucceeded},
 			{SHA: shaOf("c"), Definition: build, State: jobs.StateWaiting, Reason: "waits for a member to start it"},
-			{SHA: shaOf("c"), Definition: deploy, State: jobs.StateQueued},
+			{SHA: shaOf("c"), Definition: deploy, State: jobs.StateQueued, Reason: jobs.CouldNotPrepareNamespace,
+				StartProblem: &jobs.StartProblem{Reason: jobs.CouldNotPrepareNamespace, Since: time.Date(2026, 11, 1, 6, 50, 0, 0, time.UTC), AttemptCount: 7,
+					RetryAt: time.Date(2026, 11, 1, 7, 16, 0, 0, time.UTC), Stalled: true}},
 		} {
 			r.Job, r.Ref = code.Principal{ID: uuid.New(), DisplayName: r.Definition.Name}, "refs/heads/main"
 			r.QueuedAt = time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
@@ -78,6 +80,20 @@ func TestAgentRunQueries(t *testing.T) {
 				`"logs":[]`, `"steps":[]`}},
 		{name: "a script's run names no task", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { taskNumber definition { agent } }`),
 			want: []string{`"taskNumber":null`, `"definition":{"agent":null}`}},
+	})
+}
+
+// TestRunStartProblemQuery reads the failed start a queued run keeps, and none of a run that keeps none.
+func TestRunStartProblemQuery(t *testing.T) {
+	repo := func(fields string) func(*orgFixture) string {
+		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { ` + fields + ` } } }`)
+	}
+	runOrgCases(t, []orgCase{
+		{name: "one that can't start, and one that can", viewer: withRuns(maxHolding(auth.RoleReader)),
+			document: repo(`run(number: 3) { state reason startProblem { reason since attemptCount retryAt stalled } } waits: run(number: 2) { startProblem { reason } }`),
+			want: []string{`"run":{"state":"QUEUED","reason":"Cobranch couldn't prepare this organization's job namespace","startProblem":{` +
+				`"reason":"Cobranch couldn't prepare this organization's job namespace","since":"2026-11-01T06:50:00Z","attemptCount":7,` +
+				`"retryAt":"2026-11-01T07:16:00Z","stalled":true}}`, `"waits":{"startProblem":null}`}},
 	})
 }
 
