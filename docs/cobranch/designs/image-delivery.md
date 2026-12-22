@@ -235,7 +235,7 @@ sequenceDiagram
 | `pending`    | A dry delivery, or a dry look, found a tag that lacks it    |
 | `failed`     | The source isn't there, a registry refused, or a copy broke |
 
-Each destination says `copied`, `present`, `missing` or `differs`, with the digest it holds, and `replacedDigest`, the digest a copy wrote over, when it wrote over one. `GET /v1/orgs/{org}/repos/{repo}/deliveries/{number}/image-roots` lists them, the MCP server's `list_delivery_image_roots` reads it, and a root's kind is `image` wherever roots are listed. The pod reports with the delivery's token to `POST` of the same path.
+Each destination says `copied`, `present`, `missing` or `differs`, with the digest it holds, and `replacedDigest`, the digest a copy wrote over, when it wrote over one. `GET /v1/orgs/{org}/repos/{repo}/deliveries/{number}/image-roots` lists them, the MCP server's `list_delivery_image_roots` reads it, and a root's kind is `image` wherever roots are listed. The delivery's page shows the report in the root's card above its log: its source and digest, and each destination with what happened there. The pod reports with the delivery's token to `POST` of the same path.
 
 ## ID tokens
 

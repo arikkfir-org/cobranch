@@ -133,7 +133,7 @@ func withPlans(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *a
 		f.codeStore.Clusters = []code.ClusterSecret{{ID: *e.ClusterSecretID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "previews-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
 			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Progressing, Message: "Ready: 1/2",
-				Ready: "1/2", CreatedAt: &created, DeliveryNumber: 1},
+				Ready: "1/2", CreatedAt: &created, DeliveryNumber: 1, Root: "app"},
 			{Version: "v1", Kind: "Service", Namespace: "shop", Name: "api", Health: code.Healthy}}
 		f.codeStore.Releases[productionID] = []code.EnvironmentRelease{
 			{Name: "api", Namespace: "shop", Root: "api", Revision: 3, Status: "deployed", Chart: "api", ChartVersion: "1.2.0", Notes: "Visit the shop.", DeliveryNumber: 1},
@@ -162,10 +162,10 @@ func TestEnvironmentPlanQueries(t *testing.T) {
 			want: []string{`"environment":{"clusterSecretID":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b","clusterName":null}`}},
 		{name: "one without a URL or renders", viewer: reader, document: repo(production + ` { url renders { path } }`),
 			want: []string{`"environment":{"url":null,"renders":[]}`}},
-		{name: "what it holds", viewer: reader, document: repo(production + ` { objects { group version kind namespace name health message readiness createdAt delivery } }`),
+		{name: "what it holds", viewer: reader, document: repo(production + ` { objects { group version kind namespace name health message readiness createdAt delivery root } }`),
 			want: []string{`"objects":[{"group":"apps","version":"v1","kind":"Deployment","namespace":"shop","name":"api","health":"PROGRESSING",` +
-				`"message":"Ready: 1/2","readiness":"1/2","createdAt":"2026-11-02T07:00:00Z","delivery":1},` +
-				`{"group":"","version":"v1","kind":"Service","namespace":"shop","name":"api","health":"HEALTHY","message":"","readiness":null,"createdAt":null,"delivery":null}]`}},
+				`"message":"Ready: 1/2","readiness":"1/2","createdAt":"2026-11-02T07:00:00Z","delivery":1,"root":"app"},` +
+				`{"group":"","version":"v1","kind":"Service","namespace":"shop","name":"api","health":"HEALTHY","message":"","readiness":null,"createdAt":null,"delivery":null,"root":null}]`}},
 		{name: "its Helm releases", viewer: reader,
 			document: repo(production + ` { releases { name namespace root revision status chart chartVersion notes delivery } }`),
 			want: []string{`"releases":[{"name":"api","namespace":"shop","root":"api","revision":3,"status":"deployed","chart":"api","chartVersion":"1.2.0",` +

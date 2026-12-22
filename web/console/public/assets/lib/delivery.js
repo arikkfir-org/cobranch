@@ -3,21 +3,21 @@ import { api } from "./api.js";
 import { copyBranchName } from "./code.js";
 import { h, replaceKeepingScroll } from "./dom.js";
 import { cantStart, cantStartText, capitalized, fromNow, plural, subject, whenExactly } from "./format.js";
-import { deliveryGlyphs, dryBadge, emptyCentred, ended, fact, notesLog, releaseBadge, section, sha, took, tries, wouldChange } from "./environments.js";
+import { rootCard } from "./deliveryroots.js";
+import { deliveryGlyphs, dryBadge, emptyCentred, ended, sha, took, tries, wouldChange } from "./environments.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { newLines, shownLog } from "./livelog.js";
 import { logText } from "./logtext.js";
 import { candidateFor } from "./mergequeue.js";
 import { principal } from "./principal.js";
-import { changesSentence, chartOf, releaseNoteText } from "./releases.js";
 import { render } from "./router.js";
 import { candidateParts, duration } from "./runs.js";
 import { config, follows } from "./state.js";
 import { followStream } from "./stream.js";
 
 // A delivery's page (Delivery · Dry run, Delivery · Root failed): what it delivered and how it went, and its roots
-// beside the log of the one selected.
+// beside the selected one's card, made for its kind (lib/deliveryroots.js), and its log.
 
 // rootStates are how a root's state draws in its row: its icon, its tone, and, for one that hasn't run, quiet.
 const rootStates = {
@@ -37,7 +37,7 @@ const causes = { push: "pushed", redeliver: "Sync now", resume: "resumed", sched
 // deliveryPage is a delivery's page: its environment's target and its number, its state, and Dry run when it applied
 // nothing; a line of its branch, its commit and the commit's subject, what queued it, when it started and how long it
 // took; a banner that says why it failed or was cancelled, or what a dry run found; and its Roots card beside the
-// selected root's log. To a visitor, and for a delivery that planned no roots, an Empty state takes the cards' place.
+// selected root's card and log. To a visitor, and for a delivery that planned no roots, an Empty state takes the cards' place.
 // Until the delivery ends, the page follows its stream: its roots, and their logs' lines as they are written
 // (followDelivery). It draws again whole once the delivery's state changes.
 export async function deliveryPage(ctx) {
@@ -63,7 +63,7 @@ export async function deliveryPage(ctx) {
     visitor || streamed ? [] : api("GET", deliveryPath + "/roots").then((answer) => answer.roots, () => []),
     visitor || streamed ? [] : api("GET", deliveryPath + "/logs").then((answer) => answer.logs, (err) => err),
   ]);
-  const view = { d, roots, logs, live: streamed && !visitor ? new Map() : null };
+  const view = { d, e, roots, logs, reports: await rootReports(path, d, roots), reportsRead: 0, live: streamed && !visitor ? new Map() : null };
   const body = h("div", { class: "run-body" });
   // The line under the title and its banners, drawn again as the stream brings the delivery and its roots: a start
   // that fails shows there without a change of state.
@@ -75,7 +75,7 @@ export async function deliveryPage(ctx) {
     drawMeta();
     replaceKeepingScroll(body, ".delivery-roots > nav", ...deliveryBody(path, view, visitor, select));
   };
-  // refresh draws the Roots card, the shown log's header and a Helm root's Release card again in place, while the
+  // refresh draws the Roots card, the shown log's header and the picked root's own card again in place, while the
   // stream fills the logs. The log stays as it is, and so do the viewer's selection and place in it. The body draws
   // again whole when the log it shows changed, as when the root's own container starts to log.
   const refresh = () => {
@@ -83,7 +83,8 @@ export async function deliveryPage(ctx) {
     const picked = view.roots.length ? pickedRoot(view.roots) : null;
     const log = picked && view.live ? liveRootLog(view.live, picked) : null;
     const card = log && log.el.closest(".card");
-    if (!card || log !== view.shown || Boolean(picked.release) !== card.parentElement.classList.contains("delivery-root")) return draw();
+    const ownCard = picked ? cardOf(view, picked) : null;
+    if (!card || log !== view.shown || Boolean(ownCard) !== card.parentElement.classList.contains("delivery-root")) return draw();
     // The Roots card keeps where its list was scrolled to.
     const shownRoots = body.querySelector(".run-columns").firstElementChild;
     const scrolledTo = shownRoots.querySelector("nav").scrollTop;
@@ -91,7 +92,7 @@ export async function deliveryPage(ctx) {
     shownRoots.replaceWith(roots);
     roots.querySelector("nav").scrollTop = scrolledTo;
     card.firstElementChild.replaceWith(rootLogHeader(path, view.d, picked, log, true));
-    if (picked.release) card.previousElementSibling.replaceWith(releaseCard(view.d, picked));
+    if (ownCard) card.previousElementSibling.replaceWith(ownCard);
   };
   // select shows a root's log and names the root in the address, so a reload or a link keeps it.
   const select = (name) => {
@@ -104,7 +105,7 @@ export async function deliveryPage(ctx) {
       h("a", { class: "delivery-target", href: at.environment(d.environmentID), "data-nav": "", title: "Open the environment" }, d.target), h("span", { class: "run-number" }, "#" + d.number)),
       stateBadge(d), d.dryRun ? dryBadge() : null),
     meta);
-  if (streamed) await followDelivery(deliveryPath, view, visitor, refresh);
+  if (streamed) await followDelivery(path, deliveryPath, view, visitor, refresh);
   return [h("div", { class: "run-page" }, header, body)];
 }
 
@@ -168,7 +169,8 @@ function deliveryBody(path, view, visitor, select) {
   if (!roots.length) return [noRoots(d)];
   const picked = pickedRoot(roots);
   const log = rootLog(path, view, picked);
-  return [h("div", { class: "run-columns" }, rootsCard(d, roots, picked, select), picked.release ? h("div", { class: "delivery-root" }, releaseCard(d, picked), log) : log)];
+  const ownCard = cardOf(view, picked);
+  return [h("div", { class: "run-columns" }, rootsCard(d, roots, picked, select), ownCard ? h("div", { class: "delivery-root" }, ownCard, log) : log)];
 }
 
 // pickedRoot is the root whose log a delivery's page shows: the one the address names, else pick's.
@@ -181,26 +183,20 @@ function rootsCard(d, roots, picked, select) {
     d.startedAt ? h("span", { class: "card-meta" }, took(d.startedAt, d.endedAt)) : null), h("nav", { "aria-label": "Roots" }, rows));
 }
 
-// releaseCard is a Helm root's Release card above its log (Delivery · Helm release): Helm's status of the revision and
-// its number, the release's name, namespace and chart, what a dry run would change, and the notes Helm rendered from
-// the chart's NOTES.txt; or, until its pod reports, why it shows no more.
-function releaseCard(d, r) {
-  const rel = r.release;
-  const changes = rel.changes || [];
-  const chart = chartOf(rel);
-  return h("section", { class: "card delivery-release" },
-    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Release", rel.status ? releaseBadge(rel.status) : null),
-      rel.revision ? h("span", { class: "card-meta" }, "revision " + rel.revision) : null),
-    h("div", { class: "facts" }, fact("Name", rel.name, true), fact("Namespace", rel.namespace, true), chart ? fact("Chart", chart, true) : null,
-      changes.length ? fact("Would change", changesSentence(changes)) : null),
-    rel.notes ? [section("Notes", rel.revision ? "NOTES.txt of revision " + rel.revision : "NOTES.txt as an install would render it"), notesLog(rel.notes)]
-      : releaseNote(d, r));
-}
+// cardOf is the card of root r that a delivery's page shows above its log, or null for one with none.
+const cardOf = (view, r) => rootCard(r, { e: view.e, reports: view.reports, ended: ended(view.d), look: view.d.kind === "resync" });
 
-// releaseNote is the note a Helm root's release card ends with when its release shows no notes, where that needs saying.
-function releaseNote(d, r) {
-  const text = releaseNoteText(r.release, r.state, ended(d));
-  return text ? h("p", { class: "card-body card-note" }, text) : null;
+// rootReports reads what a delivery's page shows of its roots beyond their rows: what its pods reported of its image,
+// bucket and Terraform roots, and the objects its environment holds, for the roots that apply some. It reads only the
+// kinds the delivery has. A read that fails, as of an environment torn down since, leaves its roots their logs alone.
+async function rootReports(path, d, roots) {
+  const has = (...kinds) => roots.some((r) => kinds.includes(r.kind));
+  const read = (wanted, readPath, key) => (wanted ? api("GET", readPath).then((answer) => answer[key], () => []) : []);
+  const deliveryPath = path + "/deliveries/" + d.number;
+  const [image, bucket, terraform, objects] = await Promise.all([read(has("image"), deliveryPath + "/image-roots", "roots"),
+    read(has("bucket"), deliveryPath + "/bucket-roots", "roots"), read(has("terraform"), deliveryPath + "/terraform-roots", "roots"),
+    read(has("kubernetes", "helm"), path + "/environments/" + d.environmentID + "/objects", "objects")]);
+  return { image, bucket, terraform, objects };
 }
 
 // noRoots is the Empty state of a delivery with no roots to show: it hasn't planned them yet, or it ended without any,
@@ -295,15 +291,26 @@ function addRootLines(live, lines) {
 
 // followDelivery follows a delivery that hasn't ended through its stream (lib/stream.js), while its page shows. The
 // page draws again whole once the delivery's state changes or it ends. Its Roots card and its log's header draw again
-// in place (refresh) when its roots change, and every five seconds for their durations, without a read. Each log's
+// in place (refresh) when its roots change, and every five seconds, for their durations and for what their pods
+// reported, which is read again each time. Each log's
 // new lines are added to its end, and the body draws again once the picked root's shown log changes. A visitor's
 // stream holds the delivery alone. followDelivery answers once the page can draw: at once for a visitor, else once
 // the roots came, within a second and a half.
-function followDelivery(deliveryPath, view, visitor, refresh) {
+function followDelivery(path, deliveryPath, view, visitor, refresh) {
   const stop = new AbortController();
   follows(stop, "own");
+  // readReports reads again what the roots' pods reported, which no event of the stream tells; an answer a later read
+  // overtook is dropped.
+  const readReports = () => {
+    const read = ++view.reportsRead;
+    rootReports(path, view.d, view.roots).then((reports) => {
+      if (read !== view.reportsRead || stop.signal.aborted) return;
+      view.reports = reports;
+      refresh();
+    });
+  };
   if (!visitor) {
-    const ticks = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    const ticks = setInterval(() => { if (!document.hidden) readReports(); }, 5000);
     stop.signal.addEventListener("abort", () => clearInterval(ticks), { once: true });
   }
   let ready;
@@ -322,6 +329,7 @@ function followDelivery(deliveryPath, view, visitor, refresh) {
       view.roots = data.roots;
       ready();
       refresh();
+      readReports();
     } else if (kind === "lines") {
       addRootLines(view.live, data);
       const picked = view.roots.length ? pickedRoot(view.roots) : null;

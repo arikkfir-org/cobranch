@@ -94,8 +94,23 @@ a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underlin
 .delivery-target { color: inherit; text-decoration: none; }
 .delivery-target:hover { text-decoration: underline; }
 .delivery-root { display: flex; flex-direction: column; gap: var(--space-24); min-width: 0; }
-.delivery-release .card-title { display: flex; align-items: center; gap: var(--space-8); }
-.delivery-release > .card-note { padding-top: 0; }
+/* A root's card above its log (Delivery · Root · Image, Bucket, Terraform, Kubernetes, Helm): its tables' first column
+   takes what the others leave, and a long list's line holds Show all at its end. */
+.root-card .card-title { display: flex; align-items: center; gap: var(--space-8); }
+.root-card > .card-note { padding-top: 0; }
+.root-card > .environment-section + .card-note { padding-top: var(--space-12); }
+.root-card > .card-note.root-more { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding-block: var(--space-8); border-top: 1px solid var(--color-border-subtle); }
+.root-table { table-layout: fixed; }
+.root-table td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.root-table td:last-child { overflow-wrap: anywhere; }
+.root-table + .environment-section { border-top: 1px solid var(--color-border-subtle); }
+.root-destinations th:nth-child(2) { width: 166px; }
+.root-destinations th:nth-child(3) { width: 202px; }
+.root-objects-written th:nth-child(2) { width: 182px; }
+.root-resources th:nth-child(2) { width: 126px; }
+.root-resources th:nth-child(3) { width: 262px; }
+.root-objects th:nth-child(2), .root-objects th:nth-child(3) { width: 146px; }
+.root-objects th:nth-child(4) { width: 88px; }
 /* The Roots card stays in view beside the log (Delivery · Many roots). It is never taller than the visible area, and
    its rows scroll on their own, so a long list of roots never pushes the log out of view. When the card stacks above
    the log, it doesn't stick, and it is at most half the window tall, so the log shows below it. */
