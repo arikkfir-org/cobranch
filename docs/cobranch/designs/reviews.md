@@ -242,7 +242,7 @@ flowchart TD
 - **Any commit the repository holds.** The anchor's commit need not be an ancestor of the head: a commit a forced push left behind still maps, through the same diff. One the repository no longer holds leaves the thread without a position.
 - **No position** means the branch no longer shows the lines: they were removed or rewritten since, or their commit is lost. The default branch has no diff, so its threads have none either. `outdated` keeps its meaning, that the branch moved on from the anchor's commit; a thread can be outdated and still have a position.
 - **Cost.** The threads of a page are placed in one call: one diff per anchor commit for all its files, and for those gone at the head one count that finds the merge base and one diff to it. How a file's lines moved between two commits never changes, so the code service keeps it in memory (10,000 files, then it starts over): the threads of a file cost one diff however often the chat is read. A lost commit is asked about again each time.
-- **Failure.** A chat's read fails when the Git server can't answer, as the diff beside it does; an installation without a Git server answers threads without positions.
+- **Failure.** A chat's read fails when the Git server can't answer, as the diff beside it does; an installation without a Git server answers threads without positions. A change that is already committed, a thread started or resolved, never fails on it: it answers its thread without a position, which the next read gives it.
 
 ### A reviewer settles its own threads
 

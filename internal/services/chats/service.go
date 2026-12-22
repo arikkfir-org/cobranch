@@ -496,7 +496,7 @@ func (s *Service) StartThread(ctx context.Context, v Viewer, subj Subject, in Th
 		t, err = s.store.Thread(ctx, subj, id)
 	}
 	if err == nil {
-		err = s.present(ctx, v, subj, &t)
+		err = s.presentWritten(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "starting the thread", err)
 }
@@ -709,7 +709,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.U
 		t, err = s.store.Resolve(ctx, v.ID, subj, id, version, resolved)
 	}
 	if err == nil {
-		err = s.present(ctx, v, subj, &t)
+		err = s.presentWritten(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "resolving the thread", err)
 }
@@ -928,6 +928,20 @@ func (s *Service) present(ctx context.Context, v Viewer, subj Subject, threads .
 	if err := s.place(ctx, v, subj, threads); err != nil {
 		return err
 	}
+	return s.show(ctx, subj, threads...)
+}
+
+// presentWritten presents t, a thread a change just wrote: the change is committed, so lines that can't be placed
+// leave it without a position, which the next read gives it, rather than fail what already happened.
+func (s *Service) presentWritten(ctx context.Context, v Viewer, subj Subject, t *Thread) error {
+	if err := s.place(ctx, v, subj, []*Thread{t}); err != nil {
+		slog.WarnContext(ctx, "A written thread's lines couldn't be placed", "thread", t.ID, "error", err)
+	}
+	return s.show(ctx, subj, t)
+}
+
+// show works out whether each of threads is outdated, and renders its messages.
+func (s *Service) show(ctx context.Context, subj Subject, threads ...*Thread) error {
 	for _, t := range threads {
 		if t.Anchor != nil {
 			t.Outdated = cmp.Or(t.ReviewedSHA, t.Anchor.SHA) != subj.Head

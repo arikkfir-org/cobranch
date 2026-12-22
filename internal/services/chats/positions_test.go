@@ -85,3 +85,35 @@ func TestThreadsWithoutAnchorsAskNoPosition(t *testing.T) {
 		t.Errorf("Threads() = %v, placing with %v; want no call", err, placer.Calls)
 	}
 }
+
+// A change that is committed answers its thread even when its lines can't be placed: failing it would have the
+// caller try again what already happened.
+func TestWritesSurviveLinesThatCannotBePlaced(t *testing.T) {
+	failed := errors.New("the Git server is away")
+	anchor := &chats.Anchor{SHA: sha(1), Path: "main.go", StartLine: 3, EndLine: 3}
+	tests := []struct {
+		name  string
+		write func(f *fixture, th chats.Thread) (chats.Thread, error)
+	}{
+		{name: "starting a thread", write: func(f *fixture, _ chats.Thread) (chats.Thread, error) {
+			return f.service.StartThread(context.Background(), f.dev, f.feature, chats.ThreadInput{Body: "There", Anchor: anchor})
+		}},
+		{name: "resolving one", write: func(f *fixture, th chats.Thread) (chats.Thread, error) {
+			return f.service.Resolve(context.Background(), f.dev, f.feature, th.ID, true, th.Version)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			th, err := f.service.StartThread(context.Background(), f.dev, f.feature, chats.ThreadInput{Body: "Here", Anchor: anchor})
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.service.WithLines(&chatstest.Lines{Head: sha(2), Fail: failed})
+			got, err := tt.write(f, th)
+			if err != nil || got.ID == uuid.Nil || got.Position != nil {
+				t.Errorf("the write = %+v, %v; want the thread without a position", got, err)
+			}
+		})
+	}
+}
