@@ -283,8 +283,10 @@ func (s *Service) startDestroy(ctx context.Context, t Teardown, root *Root) erro
 	if err := s.pods.Prepare(ctx, t.OrgID); err != nil {
 		return &jobs.StartError{Reason: jobs.CouldNotPrepareNamespace, Err: fmt.Errorf("preparing teardown %s's job namespace: %w", t.ID, err)}
 	}
+	subject := t.subject(*root)
+	subject.SHA = t.Terraform.Commit
 	err = s.pods.StartRender(ctx, Render{ID: root.ID, OrgID: t.OrgID, Env: env, MaskedValues: append(masked, token), Timeout: s.settings.TerraformTimeout,
-		Checkout: true, Terraform: pod, Subject: t.subject(*root)})
+		Checkout: true, Terraform: pod, Subject: subject})
 	return s.started(ctx, t, root, err)
 }
 

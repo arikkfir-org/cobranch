@@ -176,6 +176,8 @@ func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, s
 	if err != nil {
 		return Render{}, "", err
 	}
+	// The commit the pod checks out: for a look at Terraform roots, the one they were delivered at.
+	r.Subject.SHA = sha
 	r.Env = map[string]string{"COBRANCH_TOKEN": token, "COBRANCH_SHA": sha, "COBRANCH_GIT_URL": s.gitURL(d.OrgSlug, d.RepoSlug)}
 	switch {
 	case root.Helm:
