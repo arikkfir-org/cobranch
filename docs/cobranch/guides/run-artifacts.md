@@ -13,6 +13,7 @@ jobs:
       make test > /reports/test.txt
     artifacts:
       - source: /workspace/dist
+      - source: /workspace/docs   # a directory of the commit, kept as it is: no step copies it
       - source: /reports
         name: test-report
         size: 100Mi
@@ -23,8 +24,8 @@ jobs:
 
 ```mermaid
 flowchart LR
-  C["Step cobranch-artifacts-check<br/>the API and the store are within reach"] --> V["An empty volume<br/>at each source"]
-  V --> J["The job's containers<br/>write into it"]
+  C["Step cobranch-artifacts-check<br/>the API and the store are within reach"] --> V["An empty volume at each source<br/>outside the workspace"]
+  V --> J["The job's containers<br/>write their files"]
   J --> S["Step cobranch-artifacts<br/>archives and uploads"]
   S --> K{"The run"}
   K -- "succeeded, or saveOnFailures" --> A["Kept for its retention"]
@@ -35,13 +36,14 @@ flowchart LR
 | --- | --- | --- |
 | `source` | Required | The directory to keep, as an absolute path. Not `/`, `/workspace` itself or a path that starts `/cobranch`, and not inside another artifact's `source` |
 | `name` | The last part of `source` | The artifact's name: up to 100 letters, digits, dots, dashes and underscores. One name per `/cobranch.yaml`, whichever job keeps it |
-| `size` | The installation's (`1Gi`) | The volume's size, such as `2Gi`; at most the installation's (`10Gi`) |
+| `size` | The installation's (`1Gi`) | The volume's size, such as `2Gi`, or the most the archive of a `source` in the workspace may be; at most the installation's (`10Gi`) |
 | `saveOnFailures` | `false` | Keep it when the run fails too: a test report, not a broken build |
 | `retention` | The installation's (`24h`) | How long it is kept, such as `72h`: `1h` at least, and at most the installation's longest, which is its default unless the operator set one. A push whose file asks for more is refused, with the longest |
 | `required` | `true` | Fail the run when the artifact can't be kept: its directory ends empty, or its upload fails. `false` only says so in the step's log |
 
-- **The directory starts empty.** Cobranch mounts a new volume at `source` in every container of the job, over whatever the image or the checkout holds there. Write into it; a file moved in from elsewhere is copied.
-- **It fills at `size`.** A write past it fails with "no space left on device".
+- **A `source` in the workspace is kept as it ends.** A directory under `/workspace` gets no volume: the checkout's files are there, the job's containers add, change or remove what they like, and Cobranch archives what the directory holds once they end. So a directory of the commit, such as `/workspace/docs`, is an artifact without a step that copies it. A directory that isn't there, or is empty, fails the run when the artifact is required, and so does an archive larger than `size`.
+- **Any other directory starts empty.** Cobranch mounts a new volume at `source` in every container of the job, over whatever the image holds there. Write into it; a file moved in from elsewhere is copied.
+- **A volume fills at `size`.** A write past it fails with "no space left on device".
 - **Step `cobranch-artifacts-check`** runs after the checkout and before the job's containers, and checks when an artifact is required: a run that can't reach Cobranch's API or its object store fails there, in seconds, with the reason in the step's log.
 - **Step `cobranch-artifacts`** archives and uploads once the job's containers end. Its log names each artifact kept or skipped, and why a run failed there. It reads as root, so it keeps what any container of the job wrote, as any user and with any mode. Where the job namespaces enforce Pod Security level `restricted`, it reads as the pod's user, and keeps only what that user may read.
 - **An organization may have a limit.** An installation can cap the bytes of artifacts an organization keeps at once, and those all its organizations keep together. A run whose archive would cross one fails in step `cobranch-artifacts`, and its reason says which limit, what is kept and what the archive adds: `keeping its artifacts failed: artifact image wasn't kept: registering it: 409 Conflict: This organization keeps 9 GiB of run artifacts, and this one adds 2 GiB: over its limit of 10 GiB. It wasn't kept; artifacts make room as they expire, and an administrator can raise the limit.` A run that starts when its organization is already full fails in step `cobranch-artifacts-check`, before its containers run. Keep less, or for a shorter `retention`, or ask an administrator; the organization's Settings, Usage shows what it keeps against its limit.

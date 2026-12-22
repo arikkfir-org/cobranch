@@ -63,6 +63,9 @@ const cloudStateDir = "/cobranch-cloud-state"
 // ArtifactsDir is where the artifacts' container finds each artifact's volume, by the artifact's name.
 const ArtifactsDir = "/cobranch-artifacts"
 
+// WorkspaceDir is the workspace, where the artifacts' container reads an artifact whose source is in it.
+const WorkspaceDir = workspace
+
 // TakesDir is where the container that restores taken artifacts finds each one's volume, by the artifact's name.
 const TakesDir = "/cobranch-takes"
 
@@ -70,7 +73,7 @@ const TakesDir = "/cobranch-takes"
 // (runner.Cluster). A pod left by an earlier attempt, which may have started with an older token, is removed instead,
 // and the run starts again once its claim lapses.
 func (c *Cluster) Start(ctx context.Context, l runner.Launch) error {
-	return c.start(ctx, runs, l)
+	return c.start(ctx, runs, l, l.Run.Subject())
 }
 
 // The parts of a delivery's pod that run its Terraform roots.
@@ -112,15 +115,18 @@ func (c *Cluster) StartRender(ctx context.Context, r deliverer.Render) error {
 		return fmt.Errorf("encoding pod %s: %w", r.ID, err)
 	}
 	l.Pod = spec
-	return c.start(ctx, renders, l)
+	return c.start(ctx, renders, l, r.Subject)
 }
 
-// start creates the pod of the workload l launches, and its Secret.
-func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch) (err error) {
+// start creates the pod of the workload l launches, which says it runs for subject, and its Secret.
+func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch, subject runner.Subject) (err error) {
 	ctx, span := tracer.Start(ctx, "jobcluster.Cluster.Start", w.attrs(l.Run.OrgID, l.Run.ID))
 	defer span.End()
 	defer func() { record(span, err) }()
 	pod, err := c.podOf(l, w)
+	if err == nil {
+		describe(&pod.ObjectMeta, w.kind, l.Run.OrgID, subject)
+	}
 	if err != nil {
 		return fmt.Errorf("%w: %w", runner.ErrRefused, err)
 	}
@@ -241,7 +247,7 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		dress(&spec.Containers[i], slices.Concat(env, envOf(l.ContainerEnv[spec.Containers[i].Name], secret)))
 	}
 	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: w.name(l.Run.ID), Namespace: c.namespace(l.Run.OrgID),
-		Labels: map[string]string{labelManagedBy: "cobranch", w.label: l.Run.ID.String()}}, Spec: spec}, nil
+		Labels: map[string]string{w.label: l.Run.ID.String()}}, Spec: spec}, nil
 }
 
 // cloudAccess gives the pod what signs the job's containers in to the clouds the job names, and answers Cobranch's
@@ -293,8 +299,8 @@ var cobranchResources = corev1.ResourceRequirements{
 	Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("256Mi")}}
 
 // keepArtifacts gives the pod what keeps the run's artifacts: for each, a volume of its size mounted at its source in
-// the job's containers, a container that checks first that the run can keep them, and a sidecar of Cobranch's that
-// archives and uploads them once the job's containers end. The pod's grace period is the run's timeout, since
+// the job's containers, unless its source is in the workspace, a container that checks first that the run can keep
+// them, and a sidecar of Cobranch's that archives and uploads them once the job's containers end. The pod's grace period is the run's timeout, since
 // Kubernetes gives the sidecar no longer to upload.
 func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
 	if len(l.Artifacts) == 0 {
@@ -303,6 +309,10 @@ func (c *Cluster) keepArtifacts(spec *corev1.PodSpec, l runner.Launch) {
 	sidecar := corev1.Container{Name: runner.ArtifactsContainer, Image: c.cfg.CheckoutImage, Args: []string{"artifacts"},
 		RestartPolicy: new(corev1.ContainerRestartPolicyAlways), Resources: cobranchResources, SecurityContext: c.asRoot("DAC_OVERRIDE")}
 	for i, a := range l.Artifacts {
+		// A volume there would hide the checkout's files: the sidecar reads the workspace, which every container holds.
+		if strings.HasPrefix(a.Source, workspace+"/") {
+			continue
+		}
 		name := volumeArtifact + strconv.Itoa(i)
 		c.mountArtifact(spec, name, a.Source, a.Size)
 		sidecar.VolumeMounts = append(sidecar.VolumeMounts, corev1.VolumeMount{Name: name, MountPath: ArtifactsDir + "/" + a.Name, ReadOnly: true})

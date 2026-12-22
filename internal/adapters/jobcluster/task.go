@@ -17,6 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
+	"cobranch.dev/internal/services/runner"
 	"cobranch.dev/internal/services/taskrunner"
 )
 
@@ -150,8 +151,10 @@ func (c *Cluster) taskPodOf(l taskrunner.Launch) *corev1.Pod {
 		container.SecurityContext = &corev1.SecurityContext{AllowPrivilegeEscalation: new(false),
 			Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}}
 	}
-	labels := map[string]string{labelManagedBy: "cobranch", labelTask: l.Task.ID.String(), labelTaskPod: strconv.Itoa(l.Pod)}
-	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: c.namespace(l.Task.OrgID), Labels: labels},
+	meta := metav1.ObjectMeta{Name: name, Namespace: c.namespace(l.Task.OrgID),
+		Labels: map[string]string{labelTask: l.Task.ID.String(), labelTaskPod: strconv.Itoa(l.Pod)}}
+	describe(&meta, "task", l.Task.OrgID, runner.Subject{OrgSlug: l.Task.OrgSlug, AgentID: l.Task.AgentID, TaskNumber: l.Task.Number})
+	return &corev1.Pod{ObjectMeta: meta,
 		Spec: corev1.PodSpec{InitContainers: []corev1.Container{copyBin, proxy}, Containers: []corev1.Container{harness},
 			RestartPolicy: corev1.RestartPolicyNever, ActiveDeadlineSeconds: &deadline, EnableServiceLinks: new(false),
 			AutomountServiceAccountToken: new(false), NodeSelector: c.cfg.NodeSelector, Tolerations: c.cfg.Tolerations, Affinity: c.cfg.Affinity,

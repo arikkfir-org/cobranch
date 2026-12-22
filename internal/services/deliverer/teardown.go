@@ -233,7 +233,7 @@ func (s *Service) startUninstall(ctx context.Context, t Teardown, root *Root, ti
 		return &jobs.StartError{Reason: jobs.CouldNotPrepareNamespace, Err: fmt.Errorf("preparing teardown %s's job namespace: %w", t.ID, err)}
 	}
 	err = s.pods.StartRender(ctx, Render{ID: root.ID, OrgID: t.OrgID, Args: uninstallArgs(*root, false), Env: env,
-		MaskedValues: []string{token}, Timeout: timeout})
+		MaskedValues: []string{token}, Timeout: timeout, Subject: t.subject(*root)})
 	return s.started(ctx, t, root, err)
 }
 
@@ -283,8 +283,10 @@ func (s *Service) startDestroy(ctx context.Context, t Teardown, root *Root) erro
 	if err := s.pods.Prepare(ctx, t.OrgID); err != nil {
 		return &jobs.StartError{Reason: jobs.CouldNotPrepareNamespace, Err: fmt.Errorf("preparing teardown %s's job namespace: %w", t.ID, err)}
 	}
+	subject := t.subject(*root)
+	subject.SHA = t.Terraform.Commit
 	err = s.pods.StartRender(ctx, Render{ID: root.ID, OrgID: t.OrgID, Env: env, MaskedValues: append(masked, token), Timeout: s.settings.TerraformTimeout,
-		Checkout: true, Terraform: pod})
+		Checkout: true, Terraform: pod, Subject: subject})
 	return s.started(ctx, t, root, err)
 }
 

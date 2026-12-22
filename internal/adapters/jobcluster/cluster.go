@@ -115,8 +115,9 @@ type Config struct {
 // workload is what a pod the controller starts in a job namespace is: a run, or a delivery's render. Each names its
 // pods, and labels them, by its own ID.
 type workload struct {
-	// prefix starts its pods' and Secrets' names, which its ID ends; label names its ID on them; attr in spans.
-	prefix, label, attr string
+	// kind is what its pods say they are (labelWorkload); prefix starts its pods' and Secrets' names, which its ID ends;
+	// label names its ID on them; attr in spans.
+	kind, prefix, label, attr string
 	// keepsEarlier is whether a pod already there for its ID is kept rather than started again: a delivery's root runs
 	// once, whichever controller starts it, while a run's pod from an earlier attempt may hold an older token.
 	keepsEarlier bool
@@ -124,8 +125,8 @@ type workload struct {
 
 // The workloads of a job namespace.
 var (
-	runs    = workload{prefix: "run-", label: labelRun, attr: "cobranch.run.id"}
-	renders = workload{prefix: "render-", label: labelDelivery, attr: "cobranch.delivery.id", keepsEarlier: true}
+	runs    = workload{kind: "run", prefix: "run-", label: labelRun, attr: "cobranch.run.id"}
+	renders = workload{kind: "delivery", prefix: "render-", label: labelDelivery, attr: "cobranch.delivery.id", keepsEarlier: true}
 )
 
 // name is the name of the pod, and of the Secret, of the workload's id.

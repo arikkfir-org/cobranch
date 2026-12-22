@@ -94,7 +94,8 @@ func checkTerraformPod(t *testing.T, w *world, d deliverer.Delivery, r deliverer
 		pod.Env["COBRANCH_ID_TOKEN_URL"] != deliveryURL+"/id-token" {
 		t.Errorf("Terraform part = %+v, want it reporting to the delivery and asking it for ID tokens", pod)
 	}
-	if r.ID != rootID || r.Env["COBRANCH_SHA"] != wantSHA || r.Env["COBRANCH_UPLOAD_URL"] != "" || len(r.Args) > 0 ||
+	if r.ID != rootID || r.Env["COBRANCH_SHA"] != wantSHA || r.Subject.SHA != wantSHA || r.Subject.RootKind != "terraform" ||
+		r.Env["COBRANCH_UPLOAD_URL"] != "" || len(r.Args) > 0 ||
 		r.Env["COBRANCH_TERRAFORM"] != "" || r.Timeout != time.Hour {
 		t.Errorf("pod = key %s, args %q, env %v, timeout %s, want root network's, at commit %s, within 1h", r.ID, r.Args, r.Env, r.Timeout, wantSHA)
 	}
@@ -290,7 +291,8 @@ func (tt teardownCase) run(t *testing.T) {
 func checkDestroyPod(t *testing.T, w *world, name string, id uuid.UUID) {
 	t.Helper()
 	r, run := started(t, w)
-	if run.Action != plans.TerraformDestroy || r.Env["COBRANCH_SHA"] != strings.Repeat("b", 40) ||
+	if run.Action != plans.TerraformDestroy || r.Env["COBRANCH_SHA"] != strings.Repeat("b", 40) || r.Subject.SHA != strings.Repeat("b", 40) ||
+		r.Subject.DeliveryKind != "teardown" ||
 		r.Env["COBRANCH_GIT_URL"] != "http://git/acme/site.git" || r.Timeout != time.Hour || len(r.Args) != 0 ||
 		r.Terraform.Env["COBRANCH_TERRAFORM_REPORT_URL"] != deliveryURL+"/terraform-roots" {
 		t.Errorf("pod = %+v running %+v, want it to destroy at commit b, alone", r, run)

@@ -81,6 +81,9 @@ func TestRootBucket(t *testing.T) {
 func checkBucketPod(t *testing.T, w *world, d deliverer.Delivery, rootID uuid.UUID, dry bool, wantLogin plans.BucketLogin) {
 	t.Helper()
 	r := w.started[0]
+	if r.Subject.DeliveryID != d.ID || r.Subject.RootName != "site" || r.Subject.RootKind != "bucket" || r.Subject.RepoSlug != d.RepoSlug {
+		t.Errorf("the pod runs for %+v, want delivery %s's bucket root site", r.Subject, d.ID)
+	}
 	taken := jobs.TakenArtifact{Name: "dist", Job: "ci/site", Target: "/cobranch-bucket/dist", Required: true, RunNumber: 4, Size: 1 << 20}
 	want := plans.BucketRun{Action: plans.BucketPublish, Name: "site", Source: "artifact dist of run #4", Artifact: taken,
 		RunsURL: "http://rest/v1/orgs/acme/repos/site/runs", URL: "gs://example-bucket", Prefix: "site/", DeleteAbsent: true, Headers: bucketHeaders,

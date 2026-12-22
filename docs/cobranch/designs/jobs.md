@@ -424,7 +424,7 @@ While it runs, the REST and GraphQL servers read its pod’s logs from Kubernete
   ones, and variables read from the namespace's Secrets or ConfigMaps, which hold the other runs'. Its field names count
   only as Kubernetes spells them: one spelt in another case, or given twice, is refused. It sets what every run needs:
   `restartPolicy: Never`, `activeDeadlineSeconds` from the timeout, the operator's `jobs.nodeSelector`,
-  `jobs.tolerations` and `jobs.affinity`, its labels, and no service links.
+  `jobs.tolerations` and `jobs.affinity`, its labels ([below](#what-a-pod-says-it-runs-for)), and no service links.
 - **`script`** is shorthand for a pod of one container in `image`, the chart's `jobs.script.image` by default, which is
   Cobranch's own image, carrying Bash and Git, running the script with `bash -eo pipefail`. The script travels in the
   run's Secret, never in the pod's command line.
@@ -451,6 +451,42 @@ While it runs, the REST and GraphQL servers read its pod’s logs from Kubernete
   tried again once its lease ends.
 - **Room.** A pod the quota refuses keeps its run Queued, retried as runs end, with the reason on the run.
 - **A start that fails** for the installation's reasons keeps its run Queued too, tried again later each time, and says so ([above](#a-start-that-fails)).
+
+### What a pod says it runs for
+
+Every pod the controller creates in a job namespace, a job's run, a delivery's root or an agent's task, says what it runs for ([ENG-553](https://linear.app/arikkfir/issue/ENG-553)), and its Secret carries the same labels. Whoever operates the cluster reads a pod by them, and selects with them: `kubectl get pods -A -l cobranch.dev/repository-slug=site,cobranch.dev/workload=run`. A pod carries the keys of the facts it has, and one key means one thing on every kind of pod.
+
+| Key                              | Holds                                                          | On               |
+|----------------------------------|----------------------------------------------------------------|------------------|
+| `app.kubernetes.io/managed-by`   | `cobranch`                                                     | Every pod        |
+| `cobranch.dev/workload`          | `run`, `delivery` or `task`                                    | Every pod        |
+| `cobranch.dev/organization`      | The organization's ID, as its namespace's label                | Every pod        |
+| `cobranch.dev/organization-slug` | The organization's slug                                        | Every pod        |
+| `cobranch.dev/repository`        | The repository's ID                                            | Runs, deliveries |
+| `cobranch.dev/repository-slug`   | The repository's slug                                          | Runs, deliveries |
+| `cobranch.dev/commit`            | The commit the pod checks out, in full; none where it has none | Runs, deliveries |
+| `cobranch.dev/ref`               | The branch or tag, in full (`refs/heads/main`): an annotation  | Runs, deliveries |
+| `cobranch.dev/run`               | The run's ID, which the controller selects by                  | Runs             |
+| `cobranch.dev/run-number`        | The run's number                                               | Runs             |
+| `cobranch.dev/job`               | The job's ID                                                   | Runs             |
+| `cobranch.dev/job-name`          | The job's name (`ci/go`): an annotation                        | Runs             |
+| `cobranch.dev/delivery`          | The root's ID, which the controller selects by                 | Deliveries       |
+| `cobranch.dev/delivery-id`       | The delivery's ID                                              | Deliveries       |
+| `cobranch.dev/delivery-number`   | The delivery's number                                          | Deliveries       |
+| `cobranch.dev/delivery-kind`     | `deliver`, `resync` or `teardown`                              | Deliveries       |
+| `cobranch.dev/environment`       | The environment's ID, as its namespace's label                 | Deliveries       |
+| `cobranch.dev/environment-name`  | The environment's name                                         | Deliveries       |
+| `cobranch.dev/root`              | The root's name                                                | Deliveries       |
+| `cobranch.dev/root-kind`         | `helm`, `terraform`, `image`, `bucket` or `kubernetes`         | Deliveries       |
+| `cobranch.dev/task`              | The task's ID, which the controller selects by                 | Tasks            |
+| `cobranch.dev/task-pod`          | The number of the task's pod, from 1                           | Tasks            |
+| `cobranch.dev/task-number`       | The task's number                                              | Tasks            |
+| `cobranch.dev/agent`             | The agent's ID                                                 | Tasks            |
+
+- **Labels, unless the value can't be one.** Each key is a label, which a selector takes. A value Kubernetes refuses as a label's (more than 63 characters, a character outside letters, digits, `-`, `_` and `.`, or a first or last character that is no letter or digit) is an annotation under the same key instead, whole: nothing is cut short. A job's name may hold a `/` or run to 100 characters, and a ref holds a `/`, so both are always annotations, and a job is selected by its ID.
+- **`cobranch.dev/delivery` holds the root's ID**, not the delivery's: a delivery runs a pod per root, named `render-<the root's ID>`, and the controller finds it by that label. The delivery's own ID is `cobranch.dev/delivery-id`.
+- **Nothing secret:** IDs, slugs, names and numbers that a member of the organization reads in the Console. No token, no secret's value, nobody's email.
+- **Not yet there:** an agent's username and the Console's URL of the run, the delivery or the task, which the controller doesn't know.
 
 ### Webhooks
 

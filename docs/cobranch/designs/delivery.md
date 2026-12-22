@@ -191,7 +191,7 @@ needs no namespace.
   delivery renders in a pod in the organization's [job namespace](jobs.md#job-namespaces), which has no ingress and
   reaches only DNS and the internet, under its LimitRange, as a run does.
 - **The render pod** is Cobranch's own image running `cobranch render`, after the [checkout](jobs.md#pods-and-scripts)
-  init container fetches the commit. It reads the roots from the commit's `/cobranch.yaml` and the target from the
+  init container fetches the commit. Like every pod of a delivery, it says [what it runs for](jobs.md#what-a-pod-says-it-runs-for): the delivery, its environment and its root. It reads the roots from the commit's `/cobranch.yaml` and the target from the
   controller, its name and the environment's namespace, which `main`'s grants (`--target`, `--namespace`), since the
   commit's own targets count for nothing; it renders its root (`--root`), or each root in order for a target that isn't an environment, and uploads the manifests with
   `POST /v1/orgs/{org}/repos/{repo}/deliveries/{n}/manifests`, using a token scoped to that one delivery, `cbd_…`, valid
@@ -836,7 +836,11 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   "delivered".
 - **A delivery's page** opens from its number: its target, number and state, Dry run when it applied nothing, its
   branch, commit and what queued it, and a banner that says why it failed, and when its environment tries again, or
-  what a dry run found. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
+  what a dry run found. While it is queued, the banner says what it waits for
+  ([ENG-554](https://linear.app/arikkfir/issue/ENG-554)): each job of its commit that has yet to end, linked to its
+  run and read again every five seconds, else the reason in the server's words, else the delivery of its environment
+  that runs before it; its environment's card and its row in the
+  environment's deliveries say the same reason, and a root that waits for the roots it depends on names them. Under it, its roots, each with its state, what runs it and for how long, beside the log of the
   one selected, numbered, with Raw to open it as text; the root that failed is the one shown. The roots stay in view
   beside the log, and a long list scrolls on its own, so the log never leaves the screen. The selected root shows a
   card made for its kind above its log, from what its pod reported: an image root its source, the digest and each
