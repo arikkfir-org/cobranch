@@ -116,11 +116,11 @@ func (f *deliveryFixture) checkLook(t *testing.T, look, d deliverer.Delivery) {
 }
 
 // checkLookSaysDoing has a rendering look say what its roots are doing, as its reason, and nothing once they are
-// done, so that it ends with no reason of its own; its commit's annotation stays its delivery's.
-func (f *deliveryFixture) checkLookSaysDoing(t *testing.T, look deliverer.Delivery) {
+// done, so that it ends with no reason of its own; its commit's annotation stays annotation, as its delivery left
+// it before the look started.
+func (f *deliveryFixture) checkLookSaysDoing(t *testing.T, look deliverer.Delivery, annotation string) {
 	t.Helper()
 	ctx := context.Background()
-	annotation := f.note(t, look.RepoID, shaA, "delivery/prod")
 	for _, doing := range []string{"copying images", ""} {
 		if err := f.d.SayDoing(ctx, look.ID, doing); err != nil {
 			t.Fatalf("SayDoing(%q) of a look = %v", doing, err)
@@ -146,6 +146,10 @@ func TestDeliveryStoreLooksAtImages(t *testing.T) {
 	d := f.publishImages(t, imageFile)
 	f.wantState(t, d.EnvironmentID, code.InSync, "after its images are copied")
 	f.scheduleNothing(t, 24*time.Hour, "its images were copied just now")
+	delivered := f.note(t, d.RepoID, shaA, "delivery/prod")
+	if !strings.HasPrefix(delivered, "successful: ") {
+		t.Fatalf("annotation after the delivery = %q, want it successful", delivered)
+	}
 	f.queueLook(t, d.EnvironmentID)
 	f.scheduleNothing(t, time.Nanosecond, "the look is queued")
 	repaired := imageReports(code.ImagePresent)
@@ -153,7 +157,7 @@ func TestDeliveryStoreLooksAtImages(t *testing.T) {
 	repaired[0].Destinations[1].State, repaired[0].Destinations[1].ReplacedDigest = code.ImageCopied, otherDigest
 	look, _ := f.runImages(t, repaired)
 	f.checkLook(t, look, d)
-	f.checkLookSaysDoing(t, look)
+	f.checkLookSaysDoing(t, look, delivered)
 	f.wantState(t, d.EnvironmentID, code.InSync, "while a look at its images runs")
 	working, err := f.d.Working(ctx)
 	if err != nil || len(working) != 1 || !working[0].Images || working[0].Terraform || working[0].Kind != code.Resync {
@@ -164,6 +168,9 @@ func TestDeliveryStoreLooksAtImages(t *testing.T) {
 	}
 	if finished, err := f.d.Finish(ctx, look.ID, code.DeliverySucceeded, ""); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	if got := f.note(t, d.RepoID, shaA, "delivery/prod"); got != delivered {
+		t.Errorf("annotation after the look = %q, want it as its delivery left it, %q", got, delivered)
 	}
 	f.wantState(t, d.EnvironmentID, code.InSync, "after a look that copied again")
 	wantReason := "drift: image prod.example.com/acme/website/api:prod held " + otherDigest + ", and is copied again"

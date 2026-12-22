@@ -275,13 +275,15 @@ ON CONFLICT (delivery_id) DO NOTHING;
 -- name: LockEnvironment :exec
 SELECT 1 FROM environments WHERE id = $1 FOR UPDATE;
 
--- MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its commit and its
--- target; no row when it is no longer queued.
+-- MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its target and, for
+-- a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it is no longer
+-- queued.
 -- name: MarkDeliveryRendering :one
 UPDATE deliveries d SET state = 'rendering', reason = '', started_at = now(), lease_until = NULL
 FROM environments e, delivery_targets t
 WHERE d.id = @id AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name;
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name;
 
 -- SayDeliveryDoing says what the roots of a delivery are doing while it renders, as its reason, and answers its
 -- target and, for a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it
