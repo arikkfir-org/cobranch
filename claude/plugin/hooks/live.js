@@ -180,7 +180,7 @@ export function turnFor(event, branch, own, place = 0) {
       return stalledTurn(event, root + (carriesMerge(event, branch) ? ', which carries this branch’s merge,' : ''), event.delivery?.reason, 'you get a turn when it ends')
     }
     case 'task.stalled':
-      return stalledTurn(event, `Task #${event.task?.number} of ${who(event)}`, event.task?.reason, 'you get no turn when it starts, so read it with get_task when your person asks')
+      return stalledTurn(event, `Task #${event.task?.number} of ${who(event)}`, event.task?.reason, 'you get no turn when it no longer waits, so read it with get_task when your person asks')
     case 'auto_merge.changed':
       return queueTurn(event, place)
     default:
@@ -305,7 +305,7 @@ export function eventText(event, branch) {
     case 'delivery.stalled':
       return `delivery #${event.delivery?.number} ${event.action === 'stalled' ? 'can’t start' : 'starts'}`
     case 'task.stalled':
-      return `task #${event.task?.number} ${event.action === 'stalled' ? 'can’t start' : 'starts'}`
+      return `task #${event.task?.number} ${event.action === 'stalled' ? 'can’t start' : 'no longer waits'}`
     case 'branch.status_changed':
       return 'status ' + event.branch?.status
     case 'auto_merge.changed':

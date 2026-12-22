@@ -838,7 +838,7 @@ test("an installation older than the stalled kinds is followed without them, and
   }
 });
 
-test("an agent's task on the branch that can't start gives Claude a turn once, which says to change nothing, and none when it then starts", async () => {
+test("an agent's task on the branch that can't start gives Claude a turn once, which says to change nothing, and none when its pod no longer waits", async () => {
   const { s, events } = await following();
   const scout = { id: "a-1", name: "Scout", kind: "agent" };
   const task = { id: "t-9", number: 9, state: "running" };
@@ -851,8 +851,9 @@ test("an agent's task on the branch that can't start gives Claude a turn once, w
   await s.advance(3000);
   assert.equal(s.prompts.length, 1);
   assert.deepEqual(s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line)), [
-    "1. acme/website · fix-footer: Task #9 of Scout can’t start yet: The cluster has no node for its pod. Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: you get no turn when it starts, so read it with get_task when your person asks.",
+    "1. acme/website · fix-footer: Task #9 of Scout can’t start yet: The cluster has no node for its pod. Cobranch keeps trying, and it starts once it can. Nothing in the branch is at fault, so change nothing for it: an operator of the installation has to fix what fails. Tell your person, and don’t poll: you get no turn when it no longer waits, so read it with get_task when your person asks.",
   ]);
+  assert.match(textOf(await s.pane()), /Last event: task #9 no longer waits/);
 });
 
 test("a delivery of main that carries two of the session's branches gives each its line", async () => {
