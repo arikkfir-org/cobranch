@@ -53,9 +53,11 @@ UPDATE agent_task_pods SET attempt = @attempt, pod_started_at = now(), lease_unt
 WHERE task_id = @task_id;
 
 -- StopTaskPod records that the controller stops a waiting task's pod numbered attempt, and answers whether it does: no
--- row when the task no longer waits, its pod stopped already, or a newer pod took attempt's place.
+-- row when the task no longer waits, its pod stopped already, or a newer pod took attempt's place. A stopped pod waits
+-- for nothing: what it waited for is forgotten.
 -- name: StopTaskPod :one
-UPDATE agent_task_pods p SET stopped_at = now(), stop_count = p.stop_count + 1
+UPDATE agent_task_pods p SET stopped_at = now(), stop_count = p.stop_count + 1,
+    wait_since = NULL, wait_reason = '', wait_error = '', wait_fails_at = NULL, wait_stalled_at = NULL
 FROM agent_tasks t
 WHERE p.task_id = @task_id AND p.attempt = @attempt AND t.id = p.task_id AND t.state = 'waiting' AND p.stopped_at IS NULL
 RETURNING p.task_id;

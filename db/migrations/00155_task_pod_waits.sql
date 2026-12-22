@@ -21,13 +21,14 @@ CREATE TRIGGER notify_changes AFTER UPDATE ON agent_task_pods FOR EACH ROW
 -- record_task_stall records event task.stalled, by the task's agent: stalled as its pod has waited long enough, and
 -- resumed once it no longer waits while the task goes on. Only a task that works in a repository says it, and never a
 -- private one: those show only to their assigner and the organization's admins, and events to the repository's readers.
--- It names the task by its number, never its kind, which a kind's guard may keep from a reader (an issue's task).
+-- It names the task by its number, never its kind, which a kind's guard may keep from a reader (an issue's task). A
+-- stop, which forgets what the stopped pod waited for, says nothing: the task waits for an answer, not the cluster.
 CREATE FUNCTION record_task_stall() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     t agent_tasks;
 BEGIN
     SELECT * INTO t FROM agent_tasks WHERE id = NEW.task_id;
-    IF t.repo_id IS NULL OR t.private OR t.ended_at IS NOT NULL THEN
+    IF t.repo_id IS NULL OR t.private OR t.ended_at IS NOT NULL OR NEW.stopped_at IS NOT NULL THEN
         RETURN NULL;
     END IF;
     PERFORM record_event(t.org_id, t.repo_id, 'task.stalled',

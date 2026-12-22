@@ -238,12 +238,21 @@ func TestTaskPodStoreStopsAWaitingTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.checkIdle(t, "once it waits", false, 0, false)
+	if err := f.s.KeepPodWait(ctx, task.ID, 1, podWait(time.Now().Add(-11*time.Minute), true)); err != nil {
+		t.Fatal(err)
+	}
 	for i, want := range []bool{true, false} {
 		if stopped, err := f.s.Stop(ctx, task.ID, 1); err != nil || stopped != want {
 			t.Fatalf("Stop() #%d = %t, %v, want %t", i+1, stopped, err, want)
 		}
 	}
 	f.checkIdle(t, "once its pod stopped", true, 1, false)
+	if read, err := f.a.Task(ctx, f.acme.ID, task.Number); err != nil || read.StartProblem != nil {
+		t.Errorf("a task whose pod stopped = %+v, %v, want nothing kept of what the pod waited for", read.StartProblem, err)
+	}
+	if got, want := f.taskStalls(t), []string{"stalled #1 on feature: " + jobs.PodUnscheduled}; !slices.Equal(got, want) {
+		t.Errorf("events once its stalled pod stopped = %q, want %q, and no resumed", got, want)
+	}
 	if _, _, err := chat.Post(ctx, chats.Poster{ID: f.scout.ID, TaskID: task.ID}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Still here."}); err != nil {
 		t.Fatal(err)
 	}
