@@ -152,7 +152,8 @@ func (s *DeliveryStore) MoveToOwnCluster(ctx context.Context, environmentID uuid
 	return refusal, err
 }
 
-// MarkRendering marks a queued delivery rendering and its target's annotation In progress (deliverer.Store).
+// MarkRendering marks a queued delivery rendering and, for a delivery of a commit, its target's annotation In
+// progress (deliverer.Store).
 func (s *DeliveryStore) MarkRendering(ctx context.Context, deliveryID uuid.UUID) (bool, error) {
 	marked := false
 	err := s.db.Everywhere(controllerQueues).Transact(ctx, "marking the delivery rendering", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -167,6 +168,21 @@ func (s *DeliveryStore) MarkRendering(ctx context.Context, deliveryID uuid.UUID)
 		return annotate(ctx, q, deliveryTarget(row), deliveryAnnotation(code.DeliveryRendering, ""))
 	})
 	return marked, err
+}
+
+// SayDoing says what a rendering delivery's roots are doing, on the delivery and, for a delivery of a commit, on
+// its target's annotation (deliverer.Store).
+func (s *DeliveryStore) SayDoing(ctx context.Context, deliveryID uuid.UUID, doing string) error {
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "saying what the delivery's roots are doing", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		row, err := q.SayDeliveryDoing(ctx, doing, deliveryID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("saying what delivery %s's roots are doing: %w", deliveryID, err)
+		}
+		return annotate(ctx, q, deliveryTarget(row), deliveryAnnotation(code.DeliveryRendering, doing))
+	})
 }
 
 // MarkDeleting marks a queued teardown deleting (deliverer.Store).
@@ -319,6 +335,9 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 			return fmt.Errorf("ending delivery %s: %w", a.ID, err)
 		}
 		if err := setInventory(ctx, q, a.EnvironmentID, a.ID, o.Inventory); err != nil {
+			return err
+		}
+		if err := addPruned(ctx, q, a.ID, o.Pruned); err != nil {
 			return err
 		}
 		if o.State == code.DeliverySucceeded {

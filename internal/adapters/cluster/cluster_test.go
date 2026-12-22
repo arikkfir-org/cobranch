@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
 	"cobranch.dev/internal/adapters/cluster"
+	"cobranch.dev/internal/services/code"
 )
 
 var (
@@ -132,6 +133,15 @@ func render(t *testing.T, docs ...string) []*unstructured.Unstructured {
 	return objs
 }
 
+// actions is what an apply did to each of refs, in order.
+func actions(refs []cluster.Ref) []code.ObjectAction {
+	out := make([]code.ObjectAction, 0, len(refs))
+	for _, r := range refs {
+		out = append(out, r.Action)
+	}
+	return out
+}
+
 // names is refs' kind/name, in order.
 func names(refs []cluster.Ref) []string {
 	out := make([]string, 0, len(refs))
@@ -221,6 +231,22 @@ func (f *fixture) checkApplied(t *testing.T, first []cluster.Ref) {
 	}
 }
 
+// checkUnchanged applies docs, which the environment holds as they are, and checks that the apply says it left each
+// unchanged.
+func (f *fixture) checkUnchanged(t *testing.T, docs ...string) {
+	t.Helper()
+	again, err := f.cluster.Apply(context.Background(), f.env, render(t, docs...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range again {
+		if r.Action != code.ActionUnchanged {
+			t.Errorf("the same Apply() again did %v, want every object unchanged", actions(again))
+			return
+		}
+	}
+}
+
 func TestApplyPruneAndHealth(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -235,6 +261,9 @@ func TestApplyPruneAndHealth(t *testing.T) {
 	if got, want := names(first), []string{"Secret/b", "ConfigMap/a", "ConfigMap/c"}; !slices.Equal(got, want) {
 		t.Fatalf("Apply() = %v, want %v", got, want)
 	}
+	if got, want := actions(first), []code.ObjectAction{code.ActionCreated, code.ActionCreated, code.ActionCreated}; !slices.Equal(got, want) {
+		t.Errorf("Apply() did %v, want %v", got, want)
+	}
 	f.checkApplied(t, first)
 
 	f.takeMode(t, "a") // someone else takes a field, and the next apply takes it back
@@ -247,14 +276,24 @@ func TestApplyPruneAndHealth(t *testing.T) {
 	if mode := f.mode(t, "a"); mode != "second" {
 		t.Errorf("ConfigMap/a's mode = %q, want second", mode)
 	}
+	if got, want := actions(second), []code.ObjectAction{code.ActionConfigured, code.ActionCreated}; !slices.Equal(got, want) {
+		t.Errorf("the second Apply() did %v, want %v", got, want)
+	}
+	f.checkUnchanged(t, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: a\ndata:\n  mode: second",
+		"apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: d")
 
 	// An object the inventory names but someone else now owns stays, and so does one recreated since it was applied,
 	// though it carries the environment's label.
 	f.create(t, configMap(f.env.Namespace, "x", nil, nil))
 	f.recreate(t, "c")
 	stale := append(slices.Clone(first), cluster.Ref{Version: "v1", Kind: "ConfigMap", Namespace: f.env.Namespace, Name: "x", UID: "gone"})
-	if err := f.cluster.Prune(ctx, f.env, stale, second); err != nil {
+	pruned, err := f.cluster.Prune(ctx, f.env, stale, second)
+	if err != nil {
 		t.Fatal(err)
+	}
+	// What it left to someone else, or found recreated, it didn't prune.
+	if got, want := names(pruned), []string{"Secret/b"}; !slices.Equal(got, want) {
+		t.Errorf("Prune() = %v, want %v", got, want)
 	}
 	if got, want := f.configMapsIn(t), []string{"a", "c", "d", "x"}; !slices.Equal(got, want) {
 		t.Errorf("after the prune, ConfigMaps = %v, want %v", got, want)
@@ -262,7 +301,7 @@ func TestApplyPruneAndHealth(t *testing.T) {
 
 	// A teardown deletes the rest, and is safe to repeat.
 	for range 2 {
-		if err := f.cluster.Prune(ctx, f.env, second, nil); err != nil {
+		if _, err := f.cluster.Prune(ctx, f.env, second, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -381,7 +420,7 @@ spec:
 	if got, want := names(refs), []string{"CustomResourceDefinition/widgets." + group, "Widget/w"}; !slices.Equal(got, want) {
 		t.Fatalf("Apply() = %v, want %v", got, want)
 	}
-	if err := f.cluster.Prune(ctx, f.env, refs, nil); err != nil {
+	if _, err := f.cluster.Prune(ctx, f.env, refs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.dyn.Resource(crds).Get(ctx, "widgets."+group, metav1.GetOptions{}); err != nil {
@@ -614,7 +653,7 @@ func TestAdopt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.cluster.Prune(ctx, f.env, refs, current); err != nil {
+	if _, err := f.cluster.Prune(ctx, f.env, refs, current); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := f.configMapsIn(t), []string{"fresh"}; !slices.Equal(got, want) {
@@ -641,7 +680,7 @@ func TestApplyBeyondTheNamespace(t *testing.T) {
 	if err != nil || ns.GetLabels()[cluster.EnvironmentLabel] != f.env.ID {
 		t.Errorf("Namespace/%s = %v, %v, want it the environment's", extra, ns, err)
 	}
-	if err := f.cluster.Prune(ctx, f.env, refs, nil); err != nil {
+	if _, err := f.cluster.Prune(ctx, f.env, refs, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.dyn.Resource(configMaps).Namespace("default").Get(ctx, "elsewhere", metav1.GetOptions{}); !apierrors.IsNotFound(err) {

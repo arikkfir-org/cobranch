@@ -48,9 +48,9 @@ func (t *target) Drift(ctx context.Context, env deliverer.Environment, manifests
 }
 
 // Prune deletes what previous holds and current doesn't, as env's account (deliverer.Target).
-func (t *target) Prune(ctx context.Context, env deliverer.Environment, previous, current []deliverer.Object) error {
+func (t *target) Prune(ctx context.Context, env deliverer.Environment, previous, current []deliverer.Object) ([]deliverer.Object, error) {
 	if _, err := t.cluster.ready(ctx, env); err != nil {
-		return err
+		return nil, err
 	}
 	return t.account.target.Prune(ctx, env, previous, current) //nolint:wrapcheck // cluster.Target wraps its errors
 }

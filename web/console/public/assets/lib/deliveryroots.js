@@ -34,6 +34,9 @@ const objectStates = {
 };
 // resourceActions are what a Terraform plan does to a resource; one it deletes and creates, it replaces.
 const resourceActions = { create: ["success", "Create"], update: ["info", "Update"], delete: ["danger", "Delete"], replace: ["warning", "Replace"] };
+// objectActions are what a root's apply did to an object.
+const objectActions = { created: ["success", "Created"], configured: ["info", "Configured"], unchanged: ["neutral", "Unchanged"],
+  pruned: ["warning", "Pruned"] };
 // worstFirst are an object's healths, the one a root's card takes first.
 const worstFirst = ["degraded", "missing", "progressing", "unknown", "healthy"];
 
@@ -63,7 +66,7 @@ export function rootCard(r, { e, reports, ended, look }) {
   if (r.kind === "bucket") return named(reports.bucket) ? bucketCard(r, named(reports.bucket)) : null;
   if (r.kind === "terraform") return named(reports.terraform) ? terraformCard(r, named(reports.terraform)) : null;
   // An object applied before roots applied apart names none, as the one root of a delivery that lists none.
-  const objects = (reports.objects || []).filter((o) => (o.root || "*") === r.name);
+  const objects = touchedObjects((reports.objects || []).filter((o) => (o.root || "*") === r.name), r.objects || []);
   if (r.kind === "helm") return r.release ? releaseCard(r, objects, ended) : null;
   return objects.length ? kubernetesCard(r, e, objects) : null;
 }
@@ -153,30 +156,41 @@ function terraformCard(r, terraform) {
       : note(failed ? "It failed before its plan was reported." : "Its plan touches no resources: what is live matches the commit."));
 }
 
+// touchedObjects are the objects a root's card lists: those its environment holds of it, held, each with what the
+// delivery's apply did to it where touched says, and then those the apply pruned, which the environment holds no more.
+export function touchedObjects(held, touched) {
+  const key = (o) => [o.group || "", o.kind, o.namespace || "", o.name].join("/");
+  const actions = new Map(touched.map((o) => [key(o), o.action]));
+  const kept = new Set(held.map(key));
+  return [...held.map((o) => ({ ...o, action: actions.get(key(o)) })), ...touched.filter((o) => o.action === "pruned" && !kept.has(key(o)))];
+}
+
 // objectsSentence counts a root's objects by health: 6 applied · 5 healthy · 1 progressing.
 export const objectsSentence = (objects) => [objects.length + " applied", ...worstFirst.slice().reverse()
   .map((health) => [objects.filter((o) => o.health === health).length, health]).filter(([n]) => n).map(([n, health]) => n + " " + health)].join(" · ");
 
-// objectsTable is the objects a root applied, as its environment holds them now: each with its kind, its health and
-// how much of it is ready.
-const objectsTable = (objects) => table("root-objects", ["Object", "Kind", "Health", "Ready"], objects.map((o) => h("tr", {},
+// objectsTable is the objects a root applied, as its environment holds them now, and those it pruned: each with its
+// kind, what the delivery's apply did to it, its health and how much of it is ready.
+const objectsTable = (objects) => table("root-objects", ["Object", "Kind", "Apply", "Health", "Ready"], objects.map((o) => h("tr", {},
   h("td", { class: "cell-mono", title: (o.namespace ? o.namespace + "/" : "") + o.name }, o.name), h("td", { class: "cell-muted" }, o.kind),
-  h("td", { title: o.message || null }, healthBadge(o.health)), h("td", {}, o.readiness || none()))));
+  h("td", {}, o.action ? badge(objectActions, o.action) : none()),
+  h("td", { title: o.message || null }, o.action === "pruned" ? none() : healthBadge(o.health)), h("td", {}, o.readiness || none()))));
 
 // kubernetesCard is the card of a root that applies manifests: the worst health among its objects, its environment's
-// namespace, its objects counted by health, and each object as the environment holds it now, with the delivery that
-// last applied them.
+// namespace, its objects counted by health, and each object as the environment holds it now, with what the delivery's
+// apply did to it and the delivery that last applied them, and then those it pruned.
 function kubernetesCard(r, e, objects) {
-  const worst = worstFirst.find((health) => objects.some((o) => (healths[o.health] ? o.health : "unknown") === health));
-  const latestDelivery = Math.max(...objects.map((o) => o.delivery || 0));
-  return card("Kubernetes", healthBadge(worst), null,
-    h("div", { class: "facts" }, e && e.namespace ? fact("Namespace", e.namespace, true) : null, fact("Objects", objectsSentence(objects)), dependsOn(r)),
-    section("Objects", objects.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "")), objectsTable(objects));
+  const held = objects.filter((o) => o.action !== "pruned");
+  const worst = worstFirst.find((health) => held.some((o) => (healths[o.health] ? o.health : "unknown") === health));
+  const latestDelivery = Math.max(0, ...held.map((o) => o.delivery || 0));
+  return card("Kubernetes", worst ? healthBadge(worst) : null, null,
+    h("div", { class: "facts" }, e && e.namespace ? fact("Namespace", e.namespace, true) : null, fact("Objects", objectsSentence(held)), dependsOn(r)),
+    section("Objects", held.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "")), objectsTable(objects));
 }
 
 // releaseCard is a Helm root's Release card (Delivery · Root · Helm): Helm's status of the revision and its number,
 // the release's name, namespace and chart, what a dry run would change, the objects of the release as the environment
-// holds them now, and the notes Helm rendered from the chart's NOTES.txt; or, until its pod reports, why it shows no
+// holds them now with what the revision did to each, those it pruned, and the notes Helm rendered from the chart's NOTES.txt; or, until its pod reports, why it shows no
 // more.
 function releaseCard(r, objects, ended) {
   const rel = r.release;
@@ -188,7 +202,7 @@ function releaseCard(r, objects, ended) {
       rel.revision ? h("span", { class: "card-meta" }, "revision " + rel.revision) : null),
     h("div", { class: "facts" }, fact("Name", rel.name, true), fact("Namespace", rel.namespace, true), chart ? fact("Chart", chart, true) : null,
       changes.length ? fact("Would change", changesSentence(changes)) : null, dependsOn(r)),
-    objects.length ? [section("Objects", objects.length + " in the release"), objectsTable(objects)] : null,
+    objects.length ? [section("Objects", objects.filter((o) => o.action !== "pruned").length + " in the release"), objectsTable(objects)] : null,
     rel.notes ? [section("Notes", rel.revision ? "NOTES.txt of revision " + rel.revision : "NOTES.txt as an install would render it"), notesLog(rel.notes)]
       : noteText ? note(noteText) : null);
 }

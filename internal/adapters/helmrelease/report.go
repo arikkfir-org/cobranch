@@ -43,6 +43,7 @@ type releaseObject struct {
 	Kind      string `json:"kind"`
 	Namespace string `json:"namespace,omitempty"`
 	Name      string `json:"name"`
+	Action    string `json:"action,omitempty"`
 }
 
 // Report posts report, again while the server can't be reached or answers that it failed, and fails with the
@@ -52,7 +53,8 @@ func (r Reporter) Report(ctx context.Context, report code.ReleaseReport) error {
 		ChartVersion: report.ChartVersion, Notes: report.Notes, ChartDigest: report.ChartDigest, ValuesDigest: report.ValuesDigest,
 		Changes: append([]string{}, report.Changes...), Objects: make([]releaseObject, 0, len(report.Objects))}
 	for _, o := range report.Objects {
-		in.Objects = append(in.Objects, releaseObject(o))
+		in.Objects = append(in.Objects, releaseObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace,
+			Name: o.Name, Action: string(o.Action)})
 	}
 	body, err := json.Marshal(in)
 	if err != nil {

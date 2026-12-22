@@ -238,6 +238,15 @@ WHERE d.environment_id = @environment_id AND r.kind = 'helm' AND r.release_name 
 UPDATE delivery_roots SET state = @state::text, reason = @reason, ended_at = now(), lease_until = NULL
 WHERE id = @id AND state IN ('waiting', 'running', 'applying');
 
+-- SetDeliveryRootObjects keeps the objects a root's apply touched, each with what it did to it.
+-- name: SetDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = @objects WHERE id = @id;
+
+-- AddDeliveryRootObjects adds, to the objects a delivery's root touched, those its delivery pruned once every root
+-- had applied; a root the delivery doesn't run keeps none.
+-- name: AddDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = objects || @objects::jsonb WHERE delivery_id = @delivery_id AND name = @name;
+
 -- KeepRootRender keeps the render of one of a delivery's Kubernetes roots, once, while the root runs: no row when it
 -- doesn't, or has one. A root still waiting runs too, as its pod may upload before the controller marks it running.
 -- name: KeepRootRender :execrows
@@ -275,13 +284,25 @@ ON CONFLICT (delivery_id) DO NOTHING;
 -- name: LockEnvironment :exec
 SELECT 1 FROM environments WHERE id = $1 FOR UPDATE;
 
--- MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its commit and its
--- target; no row when it is no longer queued.
+-- MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its target and, for
+-- a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it is no longer
+-- queued.
 -- name: MarkDeliveryRendering :one
 UPDATE deliveries d SET state = 'rendering', reason = '', started_at = now(), lease_until = NULL
 FROM environments e, delivery_targets t
 WHERE d.id = @id AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name;
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name;
+
+-- SayDeliveryDoing says what the roots of a delivery are doing while it renders, as its reason, and answers its
+-- target and, for a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it
+-- says so already.
+-- name: SayDeliveryDoing :one
+UPDATE deliveries d SET reason = @doing
+FROM environments e, delivery_targets t
+WHERE d.id = @id AND d.state = 'rendering' AND d.reason <> @doing AND e.id = d.environment_id AND t.principal_id = e.target_id
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name;
 
 -- MarkDeliveryDeleting marks a queued teardown deleting, for the controller to follow until what its environment holds
 -- is gone; false when it is no longer queued.

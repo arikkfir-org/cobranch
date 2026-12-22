@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const addDeliveryRootObjects = `-- name: AddDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = objects || $1::jsonb WHERE delivery_id = $2 AND name = $3
+`
+
+// AddDeliveryRootObjects adds, to the objects a delivery's root touched, those its delivery pruned once every root
+// had applied; a root the delivery doesn't run keeps none.
+func (q *Queries) AddDeliveryRootObjects(ctx context.Context, objects []byte, deliveryID uuid.UUID, name string) error {
+	_, err := q.db.Exec(ctx, addDeliveryRootObjects, objects, deliveryID, name)
+	return err
+}
+
 const awaitDeliveryJobs = `-- name: AwaitDeliveryJobs :exec
 UPDATE deliveries SET lease_until = now() + make_interval(secs => $1::float8), reason = $2, start_failed_at = NULL,
     start_attempt_count = 0, start_error = '', start_stalled_at = NULL
@@ -1328,7 +1339,8 @@ const markDeliveryRendering = `-- name: MarkDeliveryRendering :one
 UPDATE deliveries d SET state = 'rendering', reason = '', started_at = now(), lease_until = NULL
 FROM environments e, delivery_targets t
 WHERE d.id = $1 AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name
 `
 
 type MarkDeliveryRenderingRow struct {
@@ -1339,8 +1351,9 @@ type MarkDeliveryRenderingRow struct {
 	TargetName string
 }
 
-// MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its commit and its
-// target; no row when it is no longer queued.
+// MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its target and, for
+// a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it is no longer
+// queued.
 func (q *Queries) MarkDeliveryRendering(ctx context.Context, id uuid.UUID) (MarkDeliveryRenderingRow, error) {
 	row := q.db.QueryRow(ctx, markDeliveryRendering, id)
 	var i MarkDeliveryRenderingRow
@@ -1545,6 +1558,38 @@ func (q *Queries) RootRendersLength(ctx context.Context, deliveryID uuid.UUID) (
 	return column_1, err
 }
 
+const sayDeliveryDoing = `-- name: SayDeliveryDoing :one
+UPDATE deliveries d SET reason = $1
+FROM environments e, delivery_targets t
+WHERE d.id = $2 AND d.state = 'rendering' AND d.reason <> $1 AND e.id = d.environment_id AND t.principal_id = e.target_id
+RETURNING d.org_id, d.repo_id, (CASE WHEN d.kind = 'deliver' THEN coalesce(d.sha, '') ELSE '' END)::text AS sha, e.target_id,
+    t.name AS target_name
+`
+
+type SayDeliveryDoingRow struct {
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Sha        string
+	TargetID   uuid.UUID
+	TargetName string
+}
+
+// SayDeliveryDoing says what the roots of a delivery are doing while it renders, as its reason, and answers its
+// target and, for a delivery of a commit, its commit, for the annotation, which a look leaves alone; no row when it
+// says so already.
+func (q *Queries) SayDeliveryDoing(ctx context.Context, doing string, iD uuid.UUID) (SayDeliveryDoingRow, error) {
+	row := q.db.QueryRow(ctx, sayDeliveryDoing, doing, iD)
+	var i SayDeliveryDoingRow
+	err := row.Scan(
+		&i.OrgID,
+		&i.RepoID,
+		&i.Sha,
+		&i.TargetID,
+		&i.TargetName,
+	)
+	return i, err
+}
+
 const setDeliveryBuckets = `-- name: SetDeliveryBuckets :exec
 UPDATE deliveries SET buckets = $1 WHERE id = $2
 `
@@ -1582,6 +1627,16 @@ UPDATE deliveries SET reason = $1 WHERE id = $2
 // SetDeliveryReason says why an ended look ended as it did: the drift it found, and repaired.
 func (q *Queries) SetDeliveryReason(ctx context.Context, reason string, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setDeliveryReason, reason, iD)
+	return err
+}
+
+const setDeliveryRootObjects = `-- name: SetDeliveryRootObjects :exec
+UPDATE delivery_roots SET objects = $1 WHERE id = $2
+`
+
+// SetDeliveryRootObjects keeps the objects a root's apply touched, each with what it did to it.
+func (q *Queries) SetDeliveryRootObjects(ctx context.Context, objects []byte, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDeliveryRootObjects, objects, iD)
 	return err
 }
 

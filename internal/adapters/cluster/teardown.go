@@ -21,7 +21,7 @@ func (c *Cluster) Teardown(ctx context.Context, env Environment, refs []Ref) ([]
 	ctx, span := tracer.Start(ctx, "cluster.Teardown", trace.WithAttributes(attribute.String("cobranch.environment.id", env.ID),
 		attribute.Int("cobranch.delivery.objects", len(refs))))
 	defer span.End()
-	pruneErr := c.Prune(ctx, env, refs, nil)
+	_, pruneErr := c.Prune(ctx, env, refs, nil)
 	var remaining []Ref
 	var errs []error
 	for _, r := range refs {

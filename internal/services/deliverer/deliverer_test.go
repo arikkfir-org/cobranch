@@ -29,6 +29,8 @@ type world struct {
 	events []string
 	// listedRepositoryIDs are the repositories the operator lets into the installation's own cluster.
 	listedRepositoryIDs []uuid.UUID
+	// doing is what SayDoing last said a delivery's roots are doing.
+	doing string
 	// moveRefusal is why MoveToOwnCluster moves no environment, empty when it does.
 	moveRefusal string
 	// The store's: the queued deliveries, those that work, the applies TakeApply answers, where each stands, the
@@ -44,6 +46,8 @@ type world struct {
 	progressing []deliverer.Environment
 	objects     map[uuid.UUID][]deliverer.Object
 	recorded    []deliverer.Outcome
+	// pruned are the objects RecordRelease was told its release's root pruned.
+	pruned []deliverer.Object
 	// held are the rendering deliveries HoldRoots answers, with their roots as they stand, rootApplies the applies
 	// TakeRootApply answers, by root, and joinWhy why JoinRenders can't.
 	held map[uuid.UUID]*deliverer.Held
@@ -308,6 +312,11 @@ func (s store) MarkRendering(context.Context, uuid.UUID) (bool, error) {
 	return true, nil
 }
 
+func (s store) SayDoing(_ context.Context, _ uuid.UUID, doing string) error {
+	s.doing = doing
+	return nil
+}
+
 func (s store) MarkDeleting(context.Context, uuid.UUID) (bool, error) {
 	s.log("deleting")
 	return true, nil
@@ -350,8 +359,9 @@ func (s store) Releases(_ context.Context, environmentID uuid.UUID) ([]deliverer
 	return s.releases[environmentID], nil
 }
 
-func (s store) RecordRelease(_ context.Context, rootID uuid.UUID, _ deliverer.Environment, r deliverer.Release, held, left []deliverer.Object) error {
+func (s store) RecordRelease(_ context.Context, rootID uuid.UUID, _ deliverer.Environment, r deliverer.Release, held, left, pruned []deliverer.Object) error {
 	root := s.root(rootID)
+	s.pruned = append(s.pruned, pruned...)
 	root.State, root.Reason = deliverer.RootSucceeded, ""
 	s.log("recorded release %s at revision %d (%s, chart %s %s, notes %q) of %s and %s, holding %q, letting go of %q", r, r.Revision, r.Status,
 		r.Chart, r.ChartVersion, r.Notes, r.ChartDigest, r.ValuesDigest, inventory(held), inventory(left))
@@ -515,9 +525,19 @@ func (t target) Drift(_ context.Context, env deliverer.Environment, manifests []
 	return t.differences[env.Namespace], nil
 }
 
-func (t target) Prune(_ context.Context, _ deliverer.Environment, previous, current []deliverer.Object) error {
+func (t target) Prune(_ context.Context, _ deliverer.Environment, previous, current []deliverer.Object) ([]deliverer.Object, error) {
 	t.log("pruned %d against %d", len(previous), len(current))
-	return t.pruneErr
+	held := map[string]bool{}
+	for _, o := range current {
+		held[o.Kind+"/"+o.Name] = true
+	}
+	var pruned []deliverer.Object
+	for _, o := range previous {
+		if !held[o.Kind+"/"+o.Name] {
+			pruned = append(pruned, deliverer.Object{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
+		}
+	}
+	return pruned, t.pruneErr
 }
 
 func (t target) Health(_ context.Context, objects []deliverer.Object) ([]deliverer.Object, code.Health, error) {

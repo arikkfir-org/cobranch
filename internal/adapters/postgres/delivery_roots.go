@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -728,6 +729,9 @@ func (s *DeliveryStore) RecordRoot(ctx context.Context, rootID uuid.UUID, a deli
 			if err := setInventory(ctx, q, a.Environment.ID, a.DeliveryID, deliverer.Merge(inventory, applied)); err != nil {
 				return err
 			}
+			if err := q.SetDeliveryRootObjects(ctx, touched(applied), rootID); err != nil {
+				return fmt.Errorf("keeping what root %s's apply touched: %w", rootID, err)
+			}
 		}
 		return wrapIf(q.EndDeliveryRoot(ctx, string(state), reason, rootID), "ending root "+rootID.String())
 	})
@@ -749,4 +753,34 @@ func (s *DeliveryStore) JoinRenders(ctx context.Context, deliveryID uuid.UUID) (
 		return wrapIf(q.JoinRootRenders(ctx, deliveryID), "keeping delivery "+deliveryID.String()+"'s render")
 	})
 	return why, err
+}
+
+// touched are the objects of objects an apply acted on, each with what it did to it, as delivery_roots.objects holds
+// them.
+func touched(objects []deliverer.Object) []byte {
+	acted := make([]code.DeliveryObject, 0, len(objects))
+	for _, o := range objects {
+		if o.Action != "" {
+			acted = append(acted, code.DeliveryObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
+				Action: o.Action})
+		}
+	}
+	encoded, _ := json.Marshal(acted) // strings alone: it can't fail
+	return encoded
+}
+
+// addPruned adds the objects a delivery pruned to its roots' objects, each under the root that held it: * for one
+// applied before roots applied apart.
+func addPruned(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID, pruned []deliverer.Object) error {
+	byRoot := map[string][]deliverer.Object{}
+	for _, o := range pruned {
+		name := cmp.Or(o.Root, deliverer.EveryRoot)
+		byRoot[name] = append(byRoot[name], o)
+	}
+	for name, objects := range byRoot {
+		if err := q.AddDeliveryRootObjects(ctx, touched(objects), deliveryID, name); err != nil {
+			return fmt.Errorf("keeping what delivery %s pruned of root %s: %w", deliveryID, name, err)
+		}
+	}
+	return nil
 }

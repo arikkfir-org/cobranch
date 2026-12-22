@@ -30,7 +30,11 @@ func deliveryRoot(r code.DeliveryRoot) DeliveryRoot {
 		dependsOn = []string{}
 	}
 	return DeliveryRoot{Name: r.Name, Kind: DeliveryRootKind(r.Kind), DependsOn: dependsOn, State: DeliveryRootState(r.State), Reason: r.Reason,
-		StartProblem: startProblem(r.StartProblem), StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt), Release: deliveryRootRelease(r.Release)}
+		StartProblem: startProblem(r.StartProblem), StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt), Release: deliveryRootRelease(r.Release),
+		Objects: mapAll(r.Objects, func(o code.DeliveryObject) DeliveryRootObject {
+			return DeliveryRootObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
+				Action: DeliveryObjectAction(o.Action)}
+		})}
 }
 
 // GetDeliveryLogs answers the logs of one of the repository's deliveries' roots, each as UTF-8 text held to the lines

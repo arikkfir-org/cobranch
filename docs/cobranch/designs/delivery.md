@@ -338,6 +338,42 @@ objects that still carry the environment’s label, and never a CRD.
   unless its configuration sets a rate. So a look at 500 objects takes about 20 seconds
   ([why](../root-causes/2026-12-18-in-sync-after-deletions.md)).
 
+### What an apply did
+
+A delivery keeps, with each Kubernetes or Helm root, the objects its apply touched and what it did to each, so that its
+page says so long after the environment moved on: the inventory holds only what the environment holds now, and nothing
+of an object a delivery pruned.
+
+```mermaid
+flowchart LR
+  A[A Kubernetes root's apply] -->|the API server's answer, per object| O[delivery_roots.objects]
+  H[A Helm root's pod] -->|its report: each object of the revision,<br/>compared with the revision before| O
+  P[The delivery's prune] -->|each object it deleted,<br/>under the root that applied it| O
+  O --> R["DeliveryRoot.objects<br/>REST, GraphQL, MCP, the roots stream"]
+```
+
+| Action | When |
+|--------|------|
+| `created` | The object wasn't in the cluster (Kubernetes), or in the release's revision before (Helm) |
+| `configured` | The apply changed it: the API server answered another `resourceVersion`, or its manifest differs from the revision before |
+| `unchanged` | The apply left it as it was |
+| `pruned` | The delivery deleted it, or found it gone, as the commit holds it no more |
+
+- **A Kubernetes root's apply reads each object just before it applies it,** and compares that read's
+  `resourceVersion` with the answer's. Another writer between the two, a controller's status update, still reads as
+  `configured`; the window is one request.
+- **A Kubernetes root's actions are those of its own apply.** The delivery applies the whole render once more before it
+  prunes; that apply records nothing, as it changes nothing the roots' applies didn't.
+- **A Helm root's actions compare manifests,** as Helm says nothing of what an upgrade changed: an object whose
+  manifest is the same may still have been put back by Helm where someone changed it live.
+- **A pruned object is listed under the root that applied it,** as the inventory names it. One whose root the commit
+  dropped, or that the delivery of an environment that lists no roots pruned, is listed nowhere, and neither are the
+  objects of a release Helm uninstalled ([ENG-562](https://linear.app/arikkfir/issue/ENG-562)).
+- **A look and a dry delivery record nothing:** neither applies.
+
+`GET /deliveries/{n}/roots` and `Repository.deliveryRoots` answer them as each root's `objects`, and the Console's root
+card shows the action beside each object's health, the pruned ones last.
+
 ### Adoption
 
 **A root that sets `adopt: true` takes objects another tool applied, without recreating them**
@@ -596,7 +632,7 @@ annotation, since neither delivers a commit.
 | --- | --- | --- |
 | Waiting | Pending: `waits for a member to start it` | The branch's tip was pushed from outside the organization and `main`'s `repository.outsidePushes` is `wait`, the default ([the gate](jobs.md#the-outside-push-gate)): a member with `delivery.run` starts it |
 | Queued | Pending | Waiting for the controller, for the environment's running delivery to end, for its commit's push or jobs: `waits for its commit's push to be processed`, `waits for job <names>`, or for a start that failed to be tried again |
-| Rendering | In progress | Its roots' pods run |
+| Rendering | In progress: what its roots are doing, where that isn't rendering | Its roots' pods run. Its `reason` says what the running ones do, or the waiting ones while none runs: `publishing files`, `copying images`, `running Terraform`, `running Helm`, `applying`, or for a dry delivery `comparing files`, `comparing images`, `planning with Terraform`; several are joined with commas, and rendering alone says nothing. A look says so too, and leaves its commit's annotation as its delivery set it |
 | Applying | In progress | The controller applies, prunes and records |
 | Deleting | None | A teardown deletes what its environment holds, looking again until it is gone |
 | Succeeded | In progress until Healthy, then Successful | Applied and pruned; the environment is Synced at the commit |

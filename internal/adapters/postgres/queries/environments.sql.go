@@ -384,7 +384,7 @@ func (q *Queries) DeliveryForUpdate(ctx context.Context, repoID uuid.UUID, numbe
 
 const deliveryRootsByNumber = `-- name: DeliveryRootsByNumber :many
 SELECT r.id, r.org_id, r.name, r.kind, r.depends_on, r.state, r.reason, r.started_at, r.ended_at, r.release_name, r.release_namespace,
-    r.dropped, (r.report - 'objects')::jsonb AS report, r.start_failed_at, r.start_attempt_count, r.start_retry_at, r.start_stalled_at
+    r.dropped, (r.report - 'objects')::jsonb AS report, r.objects, r.start_failed_at, r.start_attempt_count, r.start_retry_at, r.start_stalled_at
 FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
 WHERE d.repo_id = $1 AND d.number = $2
 ORDER BY r.position
@@ -404,6 +404,7 @@ type DeliveryRootsByNumberRow struct {
 	ReleaseNamespace  *string
 	Dropped           bool
 	Report            []byte
+	Objects           []byte
 	StartFailedAt     *time.Time
 	StartAttemptCount int32
 	StartRetryAt      *time.Time
@@ -435,6 +436,7 @@ func (q *Queries) DeliveryRootsByNumber(ctx context.Context, repoID uuid.UUID, n
 			&i.ReleaseNamespace,
 			&i.Dropped,
 			&i.Report,
+			&i.Objects,
 			&i.StartFailedAt,
 			&i.StartAttemptCount,
 			&i.StartRetryAt,

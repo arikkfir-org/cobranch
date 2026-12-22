@@ -202,8 +202,11 @@ func TestDeliveryLogEvent(t *testing.T) {
 			wantFrame: "event: lines\nid: network/cobranch-checkout:2,network/terraform:5\n" +
 				`data: {"container":"terraform","fromLine":4,"lines":["Plan: 1 to add","ok �"],"root":"network"}` + "\n\n"},
 		{name: "the delivery's roots", event: code.DeliveryLogEvent{Kind: code.LogEventRoots,
-			Roots: []code.DeliveryRoot{{Name: "network", Kind: code.RootTerraform, State: code.RootRunning}}},
-			wantFrame: "event: roots\n" + `data: {"roots":[{"dependsOn":[],"kind":"terraform","name":"network","reason":"","state":"running"}]}` + "\n\n"},
+			Roots: []code.DeliveryRoot{{Name: "network", Kind: code.RootTerraform, State: code.RootRunning}, {Name: "app", Kind: code.RootKubernetes,
+				State: code.RootSucceeded, Objects: []code.DeliveryObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "settings", Action: code.ActionConfigured}}}}},
+			wantFrame: "event: roots\n" + `data: {"roots":[{"dependsOn":[],"kind":"terraform","name":"network","objects":[],"reason":"","state":"running"},` +
+				`{"dependsOn":[],"kind":"kubernetes","name":"app","objects":[{"action":"configured","group":"","kind":"ConfigMap","name":"settings",` +
+				`"namespace":"shop","version":"v1"}],"reason":"","state":"succeeded"}]}` + "\n\n"},
 		{name: "an event a delivery's stream doesn't have", event: code.DeliveryLogEvent{Kind: code.LogEventSteps}, wantErr: true},
 	}
 	for _, tt := range tests {

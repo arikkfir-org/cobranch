@@ -109,8 +109,8 @@ a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underlin
 .root-objects-written th:nth-child(2) { width: 182px; }
 .root-resources th:nth-child(2) { width: 126px; }
 .root-resources th:nth-child(3) { width: 262px; }
-.root-objects th:nth-child(2), .root-objects th:nth-child(3) { width: 146px; }
-.root-objects th:nth-child(4) { width: 88px; }
+.root-objects th:nth-child(2), .root-objects th:nth-child(3), .root-objects th:nth-child(4) { width: 146px; }
+.root-objects th:nth-child(5) { width: 88px; }
 /* The Roots card stays in view beside the log (Delivery · Many roots). It is never taller than the visible area, and
    its rows scroll on their own, so a long list of roots never pushes the log out of view. When the card stacks above
    the log, it doesn't stick, and it is at most half the window tall, so the log shows below it. */

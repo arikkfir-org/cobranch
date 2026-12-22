@@ -37,6 +37,7 @@ type storedReleaseObject struct {
 	Kind      string `json:"kind"`
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
+	Action    string `json:"action,omitempty"`
 }
 
 // storedReport is r as delivery_roots.report holds it.
@@ -44,7 +45,8 @@ func storedReport(r code.ReleaseReport) storedReleaseReport {
 	out := storedReleaseReport{Revision: r.Revision, Status: r.Status, Chart: r.Chart, ChartVersion: r.ChartVersion, Notes: r.Notes,
 		ChartDigest: r.ChartDigest, ValuesDigest: r.ValuesDigest, Changes: r.Changes}
 	for _, o := range r.Objects {
-		out.Objects = append(out.Objects, storedReleaseObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
+		out.Objects = append(out.Objects, storedReleaseObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
+			Action: string(o.Action)})
 	}
 	return out
 }
@@ -61,7 +63,8 @@ func reportOf(encoded []byte) (*deliverer.ReleaseReport, error) {
 	r := &deliverer.ReleaseReport{Revision: stored.Revision, Status: stored.Status, Chart: stored.Chart, ChartVersion: stored.ChartVersion,
 		Notes: stored.Notes, ChartDigest: stored.ChartDigest, ValuesDigest: stored.ValuesDigest, Changes: stored.Changes}
 	for _, o := range stored.Objects {
-		r.Objects = append(r.Objects, deliverer.Object{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name})
+		r.Objects = append(r.Objects, deliverer.Object{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
+			Action: code.ObjectAction(o.Action)})
 	}
 	return r, nil
 }
@@ -168,10 +171,10 @@ func (s *DeliveryStore) Releases(ctx context.Context, environmentID uuid.UUID) (
 }
 
 // RecordRelease ends a Helm root's turn Succeeded and records its release, in one transaction that holds its
-// environment: the environment's inventory holds held in place of left, and the environment holds the release
-// (deliverer.Store).
+// environment: the environment's inventory holds held in place of left, the environment holds the release, and the
+// root keeps what the release did to held, and pruned (deliverer.Store).
 func (s *DeliveryStore) RecordRelease(ctx context.Context, rootID uuid.UUID, env deliverer.Environment, r deliverer.Release,
-	held, left []deliverer.Object) error {
+	held, left, pruned []deliverer.Object) error {
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording the release", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		deliveryID, err := s.replaceObjects(ctx, q, rootID, env.ID, held, keyedBy(left))
 		if err != nil {
@@ -183,6 +186,9 @@ func (s *DeliveryStore) RecordRelease(ctx context.Context, rootID uuid.UUID, env
 			TimeoutSeconds: seconds(r.Timeout), DeliveryID: &deliveryID, SourceChart: r.Source.Chart, SourceRepository: r.Source.Repository,
 			SourceVersion: r.Source.Version}); err != nil {
 			return fmt.Errorf("recording environment %s's release %s: %w", env.ID, r, err)
+		}
+		if err := q.SetDeliveryRootObjects(ctx, touched(append(slices.Clone(held), pruned...)), rootID); err != nil {
+			return fmt.Errorf("keeping what root %s's release touched: %w", rootID, err)
 		}
 		return wrapIf(q.EndDeliveryRoot(ctx, string(deliverer.RootSucceeded), "", rootID), "ending root "+rootID.String())
 	})

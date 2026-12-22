@@ -131,15 +131,31 @@ func (s *Service) deliver(ctx context.Context, target Target, a Apply) Outcome {
 	case err != nil:
 		return failure(a, Merge(a.Inventory, appliedObjects), "applying failed: "+err.Error())
 	}
-	if err := target.Prune(ctx, env, previous, appliedObjects); err != nil {
-		return failure(a, Merge(appliedObjects, a.Inventory), "applied, but deleting what the render no longer holds failed: "+err.Error())
+	pruned, err := target.Prune(ctx, env, previous, appliedObjects)
+	pruned = prunedOf(previous, pruned)
+	if err != nil {
+		o := failure(a, Merge(appliedObjects, a.Inventory), "applied, but deleting what the render no longer holds failed: "+err.Error())
+		o.Pruned = pruned
+		return o
 	}
 	held := Merge(appliedObjects, released)
 	liveObjects, health, err := target.Health(ctx, held)
 	if err != nil {
 		liveObjects, health = held, code.Unknown
 	}
-	return Outcome{Apply: a, Inventory: liveObjects, Health: health, State: code.DeliverySucceeded, Report: report(health, liveObjects)}
+	return Outcome{Apply: a, Inventory: liveObjects, Pruned: pruned, Health: health, State: code.DeliverySucceeded, Report: report(health, liveObjects)}
+}
+
+// prunedOf is pruned as a delivery records it: each object pruned, under the root previous holds it under.
+func prunedOf(previous, pruned []Object) []Object {
+	roots := map[string]string{}
+	for _, o := range previous {
+		roots[o.key()] = o.Root
+	}
+	for i := range pruned {
+		pruned[i].Root, pruned[i].Action = roots[pruned[i].key()], code.ActionPruned
+	}
+	return pruned
 }
 
 // unrefused is err's message without ErrRefused's name, which the reason says in its own words.

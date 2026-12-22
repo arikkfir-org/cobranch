@@ -245,6 +245,39 @@ func TestDeliveryStoreFails(t *testing.T) {
 	}
 }
 
+// TestDeliveryStoreSaysDoing says what a rendering delivery's roots are doing on its target's annotation, and nothing
+// of a delivery that doesn't render.
+func TestDeliveryStoreSaysDoing(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.pushTwoDeliveries(t)
+	d := f.claim(t)
+	queued := f.note(t, d.RepoID, shaA, "delivery/production")
+	if err := f.d.SayDoing(ctx, d.ID, "publishing files"); err != nil {
+		t.Fatalf("SayDoing() of a queued delivery = %v", err)
+	}
+	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != queued {
+		t.Errorf("annotation of a queued delivery = %q, want it as it was, %q", got, queued)
+	}
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	for _, tt := range []struct{ name, doing, want string }{
+		{name: "what its roots do", doing: "publishing files", want: "in_progress: Publishing files by production"},
+		{name: "the same again", doing: "publishing files", want: "in_progress: Publishing files by production"},
+		{name: "something else", doing: "copying images, publishing files", want: "in_progress: Copying images, publishing files by production"},
+		{name: "rendering alone", doing: "", want: "in_progress: Rendering by production"},
+	} {
+		if err := f.d.SayDoing(ctx, d.ID, tt.doing); err != nil {
+			t.Fatalf("%s: SayDoing() = %v", tt.name, err)
+		}
+		if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != tt.want {
+			t.Errorf("%s: annotation = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // deliverOnce takes the delivery that waited longest through its render, uploaded before it is marked rendering, as
 // a fast pod's may be, and its apply, which ends in state.
 func (f *deliveryFixture) deliverOnce(t *testing.T, state code.DeliveryState) deliverer.Delivery {

@@ -25,13 +25,30 @@ const (
 	maxReleaseRevision = 1 << 30
 )
 
-// ReleaseObject is an object a Helm release's manifest holds.
+// ObjectAction is what a delivery's apply did to an object.
+type ObjectAction string
+
+// What an apply did to an object: made it (created), changed it (configured), found it as the render holds it
+// (unchanged), or deleted it once the render held it no longer (pruned).
+const (
+	ActionCreated    ObjectAction = "created"
+	ActionConfigured ObjectAction = "configured"
+	ActionUnchanged  ObjectAction = "unchanged"
+	ActionPruned     ObjectAction = "pruned"
+)
+
+// objectActions are the actions a pod may report.
+var objectActions = []ObjectAction{"", ActionCreated, ActionConfigured, ActionUnchanged}
+
+// ReleaseObject is an object a Helm release's manifest holds, with what the revision the pod made did to it; no
+// action from a pod that made none.
 type ReleaseObject struct {
 	Group     string
 	Version   string
 	Kind      string
 	Namespace string
 	Name      string
+	Action    ObjectAction
 }
 
 // ReleaseReport is what a Helm root's pod reports of its release once Helm is done: the revision it reached and
@@ -144,8 +161,10 @@ func checkReleaseReport(r ReleaseReport) error {
 		return &orgs.ValidationError{Field: "changes", Code: "changes.invalid", Message: "A difference is at most 1024 bytes."}
 	}
 	for _, o := range r.Objects {
-		if o.Version == "" || o.Kind == "" || o.Name == "" || len(o.Group)+len(o.Version)+len(o.Kind)+len(o.Namespace)+len(o.Name) > maxReleaseText {
-			return &orgs.ValidationError{Field: "objects", Code: "objects.invalid", Message: "An object names its version, kind and name, in at most 1024 bytes."}
+		if o.Version == "" || o.Kind == "" || o.Name == "" || len(o.Group)+len(o.Version)+len(o.Kind)+len(o.Namespace)+len(o.Name) > maxReleaseText ||
+			!slices.Contains(objectActions, o.Action) {
+			return &orgs.ValidationError{Field: "objects", Code: "objects.invalid",
+				Message: "An object names its version, kind and name, in at most 1024 bytes, and an action or none: created, configured or unchanged."}
 		}
 	}
 	return nil

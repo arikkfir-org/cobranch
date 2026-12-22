@@ -235,7 +235,7 @@ type Delivery {
   "The push that queued it; null for any other."
   push: ID
   state: DeliveryState!
-  "Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
+  "Why it waits, failed or was cancelled; while it renders, what its roots are doing where that isn't rendering, such as publishing files or copying images; and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
   "Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor."
   startProblem: StartProblem
@@ -266,6 +266,32 @@ type DeliveryRoot {
   endedAt: Time
   "A Helm root's release; null for another root."
   release: DeliveryRootRelease
+  "The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing."
+  objects: [DeliveryRootObject!]!
+}
+
+"An object one of a delivery's roots touched, and what its apply did to it."
+type DeliveryRootObject {
+  "Its API group; empty for the core group."
+  group: String!
+  version: String!
+  kind: String!
+  "Its namespace; empty for an object of the cluster's."
+  namespace: String!
+  name: String!
+  action: DeliveryObjectAction!
+}
+
+"What a delivery's apply did to an object. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision."
+enum DeliveryObjectAction {
+  "It made it."
+  CREATED
+  "It changed it."
+  CONFIGURED
+  "It found it as the render holds it."
+  UNCHANGED
+  "It deleted it, or found it gone, once the render held it no longer."
+  PRUNED
 }
 
 "The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled."

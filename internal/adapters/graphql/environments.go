@@ -103,9 +103,14 @@ func deliveryRoot(r code.DeliveryRoot) *DeliveryRoot {
 	if dependsOn == nil {
 		dependsOn = []string{}
 	}
+	objects := make([]*DeliveryRootObject, 0, len(r.Objects))
+	for _, o := range r.Objects {
+		objects = append(objects, &DeliveryRootObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
+			Action: DeliveryObjectAction(strings.ToUpper(string(o.Action)))})
+	}
 	return &DeliveryRoot{Name: r.Name, Kind: DeliveryRootKind(strings.ToUpper(string(r.Kind))), DependsOn: dependsOn,
 		State: DeliveryRootState(strings.ToUpper(string(r.State))), Reason: r.Reason, StartedAt: utc(r.StartedAt), EndedAt: utc(r.EndedAt),
-		StartProblem: startProblem(r.StartProblem), Release: deliveryRootRelease(r.Release)}
+		StartProblem: startProblem(r.StartProblem), Release: deliveryRootRelease(r.Release), Objects: objects}
 }
 
 // deliveryRootRelease is a Helm root's release as the API shows it, nil for another root's.

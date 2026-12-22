@@ -789,7 +789,7 @@ type Delivery struct {
 	// The push that queued it; null for any other.
 	Push  *string       `json:"push,omitempty"`
 	State DeliveryState `json:"state"`
-	// Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
+	// Why it waits, failed or was cancelled; while it renders, what its roots are doing where that isn't rendering, such as publishing files or copying images; and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
 	Reason string `json:"reason"`
 	// Its start, which the controller tried and failed, and tries again, while the delivery is queued; null without one, once it starts, and to a visitor.
 	StartProblem *StartProblem `json:"startProblem,omitempty"`
@@ -862,6 +862,20 @@ type DeliveryRoot struct {
 	EndedAt      *time.Time    `json:"endedAt,omitempty"`
 	// A Helm root's release; null for another root.
 	Release *DeliveryRootRelease `json:"release,omitempty"`
+	// The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
+	Objects []*DeliveryRootObject `json:"objects"`
+}
+
+// An object one of a delivery's roots touched, and what its apply did to it.
+type DeliveryRootObject struct {
+	// Its API group; empty for the core group.
+	Group   string `json:"group"`
+	Version string `json:"version"`
+	Kind    string `json:"kind"`
+	// Its namespace; empty for an object of the cluster's.
+	Namespace string               `json:"namespace"`
+	Name      string               `json:"name"`
+	Action    DeliveryObjectAction `json:"action"`
 }
 
 // The Helm release a Helm root installs, upgrades or uninstalls, with what its pod reported of it once Helm was done. Before its pod reports, and when it ended without reporting, it has only its name, namespace and uninstalled.
@@ -4503,6 +4517,70 @@ func (e *DeliveryLogEventKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeliveryLogEventKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a delivery's apply did to an object. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision.
+type DeliveryObjectAction string
+
+const (
+	// It made it.
+	DeliveryObjectActionCreated DeliveryObjectAction = "CREATED"
+	// It changed it.
+	DeliveryObjectActionConfigured DeliveryObjectAction = "CONFIGURED"
+	// It found it as the render holds it.
+	DeliveryObjectActionUnchanged DeliveryObjectAction = "UNCHANGED"
+	// It deleted it, or found it gone, once the render held it no longer.
+	DeliveryObjectActionPruned DeliveryObjectAction = "PRUNED"
+)
+
+var AllDeliveryObjectAction = []DeliveryObjectAction{
+	DeliveryObjectActionCreated,
+	DeliveryObjectActionConfigured,
+	DeliveryObjectActionUnchanged,
+	DeliveryObjectActionPruned,
+}
+
+func (e DeliveryObjectAction) IsValid() bool {
+	switch e {
+	case DeliveryObjectActionCreated, DeliveryObjectActionConfigured, DeliveryObjectActionUnchanged, DeliveryObjectActionPruned:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryObjectAction) String() string {
+	return string(e)
+}
+
+func (e *DeliveryObjectAction) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryObjectAction(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryObjectAction", str)
+	}
+	return nil
+}
+
+func (e DeliveryObjectAction) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryObjectAction) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryObjectAction) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

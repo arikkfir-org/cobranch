@@ -25,6 +25,7 @@ const image = (state, destinations) => ({ image: [{ name: "site", state, source:
 const bucket = (state, counts, objects, name) => ({ bucket: [{ name: "pages", state, source: "artifact pages of run #42",
   destination: "gs://example-docs/", bucket: name, counts, objects }] });
 const terraform = (report) => ({ terraform: [{ name: "storage", resources: [], ...report }] });
+const touched = (name, kind, action) => ({ group: "", version: "v1", kind, namespace: "shop", name, action });
 const object = (name, kind, health, more) => ({ version: "v1", kind, namespace: "shop", name, health, message: "", root: "app", delivery: 18, ...more });
 
 test("rootCard", async (t) => {
@@ -83,20 +84,27 @@ test("rootCard", async (t) => {
         ...Array.from({ length: 500 }, (_, i) => ["r" + i, "Create", "–"]).flat(), "Showing the first 500 resources its plan touches; its log has them all."] },
     { name: "a Terraform root with nothing to change", root: { name: "storage", kind: "terraform" }, reports: terraform({ state: "unchanged" }),
       want: ["Terraform", "Unchanged", "Plan", "No changes", "Resources", "none touched", "Its plan touches no resources: what is live matches the commit."] },
-    { name: "a Kubernetes root's objects, another root's left out", root: { name: "app", kind: "kubernetes" }, e: { namespace: "shop" },
+    { name: "a Kubernetes root's objects, another root's left out, with what its apply did and what it pruned",
+      root: { name: "app", kind: "kubernetes", objects: [touched("api", "Deployment", "configured"), touched("api", "Service", "unchanged"),
+        touched("crd", "CustomResourceDefinition", "created"), touched("old", "ConfigMap", "pruned")] }, e: { namespace: "shop" },
       reports: { objects: [object("api", "Deployment", "healthy", { readiness: "2/2" }), object("worker", "Deployment", "progressing", { readiness: "1/2" }),
         object("api", "Service", "healthy"), object("crd", "CustomResourceDefinition", "healthy", { root: "crds" })] },
       want: ["Kubernetes", "Progressing", "Namespace", "shop", "Objects", "3 applied · 2 healthy · 1 progressing", "Objects", "3 applied by #18",
-        "Object", "Kind", "Health", "Ready", "api", "Deployment", "Healthy", "2/2", "worker", "Deployment", "Progressing", "1/2", "api", "Service", "Healthy", "—"] },
+        "Object", "Kind", "Apply", "Health", "Ready", "api", "Deployment", "Configured", "Healthy", "2/2", "worker", "Deployment", "—", "Progressing", "1/2",
+        "api", "Service", "Unchanged", "Healthy", "—", "old", "ConfigMap", "Pruned", "—", "—"] },
     { name: "the one root of a delivery that lists none holds the objects that name no root", root: { name: "*", kind: "kubernetes" },
       reports: { objects: [object("api", "Service", "healthy", { root: undefined, delivery: undefined })] },
-      want: ["Kubernetes", "Healthy", "Objects", "1 applied · 1 healthy", "Objects", "1 applied", "Object", "Kind", "Health", "Ready", "api", "Service", "Healthy", "—"] },
+      want: ["Kubernetes", "Healthy", "Objects", "1 applied · 1 healthy", "Objects", "1 applied", "Object", "Kind", "Apply", "Health", "Ready", "api", "Service", "—", "Healthy", "—"] },
+    { name: "a Kubernetes root that pruned all it held", root: { name: "app", kind: "kubernetes", objects: [touched("old", "ConfigMap", "pruned")] },
+      reports: { objects: [] },
+      want: ["Kubernetes", "Objects", "0 applied", "Objects", "0 applied", "Object", "Kind", "Apply", "Health", "Ready", "old", "ConfigMap", "Pruned", "—", "—"] },
     { name: "a Kubernetes root whose environment holds none of its objects", root: { name: "app", kind: "kubernetes" }, reports: { objects: [] }, want: null },
     { name: "a Helm root's release, its objects and its notes", root: { name: "app", kind: "helm", state: "succeeded", dependsOn: ["cache"],
-      release: { name: "shop", namespace: "shop", revision: 3, status: "deployed", chart: "shop", chartVersion: "0.4.0", notes: "Installed." } },
+      release: { name: "shop", namespace: "shop", revision: 3, status: "deployed", chart: "shop", chartVersion: "0.4.0", notes: "Installed." },
+      objects: [touched("shop", "ConfigMap", "created"), touched("old", "Secret", "pruned")] },
       reports: { objects: [object("shop", "ConfigMap", "healthy")] },
       want: ["Release", "Deployed", "revision 3", "Name", "shop", "Namespace", "shop", "Chart", "shop 0.4.0", "Depends on", "cache", "Objects", "1 in the release",
-        "Object", "Kind", "Health", "Ready", "shop", "ConfigMap", "Healthy", "—", "Notes", "NOTES.txt of revision 3", "1", "Installed."] },
+        "Object", "Kind", "Apply", "Health", "Ready", "shop", "ConfigMap", "Created", "Healthy", "—", "old", "Secret", "Pruned", "—", "—", "Notes", "NOTES.txt of revision 3", "1", "Installed."] },
     { name: "a Helm root Helm is at work on", root: { name: "app", kind: "helm", state: "running", release: { name: "shop", namespace: "shop" } }, reports: {},
       want: ["Release", "Name", "shop", "Namespace", "shop", "Helm is at work on it; its revision, status and chart show here once it is done."] },
     { name: "a Helm root planned before deliveries kept releases", root: { name: "app", kind: "helm" }, reports: {}, want: null },
