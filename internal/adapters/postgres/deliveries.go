@@ -752,10 +752,11 @@ func imagesIntervalSeconds(target code.Target) *int32 {
 // bucketsIntervalSeconds is how often target has the files its environments published looked at, in seconds, as an
 // environment keeps it; nil when it leaves that to the installation, or publishes none.
 func bucketsIntervalSeconds(target code.Target) *int32 {
-	if target.Bucket == nil || target.Bucket.DriftInterval <= 0 {
+	interval := target.BucketsDriftInterval()
+	if interval <= 0 {
 		return nil
 	}
-	seconds := int32(target.Bucket.DriftInterval / time.Second)
+	seconds := int32(interval / time.Second)
 	return &seconds
 }
 

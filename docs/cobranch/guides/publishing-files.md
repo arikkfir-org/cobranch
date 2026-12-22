@@ -48,6 +48,7 @@ delivery:
 - **`deleteAbsent` is on by default,** so the root must write its `prefix`. `prefix: ""` makes the whole bucket the root's: everything in it that the artifact lacks is deleted.
 - **Deletions come last,** once every file is written, and only under the prefix.
 - **Every environment delivers the root,** so each needs a `bucket`. Where branches have an environment that publishes no files, hold the root to those that do with `environments: [production]` on it.
+- **`bucket` is one bucket for every root, and deprecated.** Write `buckets` in its place, also for one bucket: see [several buckets](#several-buckets-in-one-environment).
 - **A file takes every pattern that matches it,** in the order written, a later one's header over an earlier one's: `assets/app.js` is cached for a year, `index.html` for five minutes.
 
 ## A bundle named by its content, and the script that names it
@@ -131,6 +132,31 @@ The root's pod asks Cobranch for an ID token that says which environment deliver
 
 A stored service account key works too, where federation isn't set up: keep the key's JSON in a secret, grant the environment's principal Secret reader on it, and write `credentials: {key: {secret: <the secret's ID>}}`.
 
+## Several buckets in one environment
+
+An environment names its buckets under `buckets`, and each bucket root says which one it publishes to. They are roots of one delivery, so `dependsOn` orders them with each other and with the environment's other roots:
+
+```yaml
+delivery:
+  roots:
+    bucket:
+      bundle: {source: {artifact: bundle}, bucket: releases, prefix: bundles/, deleteAbsent: false}
+      pages: {source: {artifact: site}, bucket: site, prefix: "", dependsOn: [app]}
+    helm:
+      app: {path: deploy/chart, dependsOn: [bundle]}
+  environments:
+    production:
+      branches: [main]
+      buckets:
+        releases: {url: gs://example-releases, credentials: {idToken: {…}}}
+        site: {url: gs://example-site, credentials: {idToken: {…}}}
+```
+
+- **A bucket's name** is 1 to 40 lowercase letters, digits and `-`. It has its own `url` and `credentials`; `options.bucket` gives each what it leaves out.
+- **Every bucket root names one,** with `bucket: <name>`, also where the environment names a single bucket. A name an environment that delivers the root lacks is refused at the push.
+- **One identity signs in to them all.** Grant the environment's principal on each bucket, as [above](#signing-in-to-google-cloud-storage-with-an-id-token).
+- **`bucket` and `buckets` never go together** on one environment. To move from `bucket`, rename it to `buckets: {<name>: {…}}` and write `bucket: <name>` on each bucket root, in one change ([the design](../designs/bucket-delivery.md#moving-from-bucket-to-buckets)).
+
 ## Between deliveries
 
 Every `bucket.driftInterval` (the installation's drift interval by default), the prefix is synced again from the files the last delivery published: an object someone changed or removed is put back and, where the root deletes, one someone added is deleted.
@@ -138,7 +164,7 @@ Every `bucket.driftInterval` (the installation's drift interval by default), the
 ## Reading what a delivery published
 
 - The delivery's page shows the root's card above its log: its source, the bucket, its objects counted by state, and each object it wrote or deleted, or, for a dry delivery, would. The log has one line per object. A look that repaired something appears among the environment's deliveries with what had drifted as its reason.
-- `GET /v1/orgs/<org>/repos/<repo>/deliveries/<number>/bucket-roots`, or the MCP tool `list_delivery_bucket_roots`, answers each root's state, its counts and each object with `written`, `unchanged` or `deleted`, or for a dry delivery, which changes nothing, `missing`, `differs` or `extra`.
+- `GET /v1/orgs/<org>/repos/<repo>/deliveries/<number>/bucket-roots`, or the MCP tool `list_delivery_bucket_roots`, answers each root's state, its bucket's name and URL, its counts and each object with `written`, `unchanged` or `deleted`, or for a dry delivery, which changes nothing, `missing`, `differs` or `extra`.
 
 ## When it fails
 

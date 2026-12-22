@@ -1,6 +1,7 @@
 package code
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/url"
@@ -16,12 +17,14 @@ import (
 
 // BucketRoot is what a bucket root sets: Artifact, the artifact a job of the file keeps its files in; Prefix, what
 // each object's key starts with before the file's path, which may name Variables; DeleteAbsent, whether the objects
-// under Prefix that the artifact holds no file for are deleted; and Headers, the headers its objects carry, by their
-// files' paths. It names neither a bucket nor credentials: a branch declares it, and a branch must not say where
-// files go or which secret goes there. A delivery syncs the files, it builds nothing
+// under Prefix that the artifact holds no file for are deleted; Headers, the headers its objects carry, by their
+// files' paths; and Bucket, which of its environment's buckets it publishes to, by name, empty for an environment
+// that names one alone. It holds neither a bucket's URL nor credentials: a branch declares it, and a branch must not
+// say where files go or which secret goes there. A delivery syncs the files, it builds nothing
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/bucket-delivery.md).
 type BucketRoot struct {
 	Artifact     *jobs.TakenArtifact `json:"artifact"`
+	Bucket       string              `json:"bucket,omitempty"`
 	Prefix       string              `json:"prefix,omitempty"`
 	DeleteAbsent bool                `json:"deleteAbsent"`
 	Headers      []HeaderRule        `json:"headers,omitempty"`
@@ -140,8 +143,8 @@ func bucketCredentials(node *yaml.Node) (*BucketCredentials, error) {
 	return c, nil
 }
 
-// bucketRoot reads what a bucket root named name sets in its mapping, node: its source, its prefix, whether it
-// deletes what its artifact lacks and its headers. One that deletes says under which prefix, since without one the
+// bucketRoot reads what a bucket root named name sets in its mapping, node: its source, its bucket, its prefix,
+// whether it deletes what its artifact lacks and its headers. One that deletes says under which prefix, since without one the
 // whole bucket is its own.
 func bucketRoot(name string, node *yaml.Node) (*BucketRoot, error) {
 	source := valueOf(node, "source")
@@ -157,6 +160,9 @@ func bucketRoot(name string, node *yaml.Node) (*BucketRoot, error) {
 		if r.DeleteAbsent, err = flag(n, "deleteAbsent"); err != nil {
 			return nil, err
 		}
+	}
+	if r.Bucket, err = bucketName(valueOf(node, "bucket")); err != nil {
+		return nil, err
 	}
 	prefix := valueOf(node, "prefix")
 	switch {
@@ -174,6 +180,19 @@ func bucketRoot(name string, node *yaml.Node) (*BucketRoot, error) {
 	}
 	r.Headers, err = headerRules(valueOf(node, "headers"))
 	return r, err
+}
+
+// bucketName reads which of its environment's buckets a bucket root names, from its bucket key, node; none without it.
+func bucketName(node *yaml.Node) (string, error) {
+	if node == nil || isNull(node) {
+		return "", nil
+	}
+	message := "bucket must be the name of one of the environment's buckets"
+	name, err := stringOf(node, message)
+	if err == nil && !rootName.MatchString(name) {
+		err = &SettingsError{Line: node.Line, Message: message}
+	}
+	return name, err
 }
 
 // headerNames are the headers a bucket root sets, as its file writes them, each with its field of into.
@@ -233,8 +252,9 @@ func headerRule(key, value *yaml.Node) (HeaderRule, error) {
 	return rule, nil
 }
 
-// distinctPrefixes refuses two bucket roots of roots whose prefixes, as written, hold each other: each root's
-// objects are its own, to write and to delete. node is the file's delivery key.
+// distinctPrefixes refuses two bucket roots of roots that name one bucket and whose prefixes, as written, hold each
+// other: each root's objects are its own, to write and to delete. Two names of one URL are caught as a delivery is
+// planned. node is the file's delivery key.
 func distinctPrefixes(node *yaml.Node, roots []Root) error {
 	var seen []Root
 	for _, r := range roots {
@@ -242,6 +262,9 @@ func distinctPrefixes(node *yaml.Node, roots []Root) error {
 			continue
 		}
 		for _, other := range seen {
+			if r.Bucket.Bucket != other.Bucket.Bucket {
+				continue
+			}
 			if strings.HasPrefix(r.Bucket.Prefix, other.Bucket.Prefix) || strings.HasPrefix(other.Bucket.Prefix, r.Bucket.Prefix) {
 				return &SettingsError{Line: valueOf(node, "roots").Line, Message: fmt.Sprintf("bucket roots %s and %s publish under one prefix: give each a prefix that holds none of the other's objects",
 					other.Name, r.Name)}
@@ -252,20 +275,25 @@ func distinctPrefixes(node *yaml.Node, roots []Root) error {
 	return nil
 }
 
-// environmentBucket reads where the environment named name publishes the file's bucket roots, from its bucket key
-// over defaults, into t: nothing in a file that declares none, where it takes no bucket key, and a bucket with its
-// credentials in one that does.
-func environmentBucket(name string, node *yaml.Node, defaults BucketOptions, declaresBucket bool, t *Target) error {
-	bucket := valueOf(node, "bucket")
-	set := bucket != nil && !isNull(bucket)
+// environmentBucket reads where the environment named name publishes roots, the bucket roots it delivers, into t:
+// from its bucket key, one bucket for them all, or from buckets, several by name, of which each root names one. Each
+// is read over defaults. It takes neither key where it delivers no bucket root, and not both.
+func environmentBucket(name string, node *yaml.Node, defaults BucketOptions, roots []Root, t *Target) error {
+	bucket, buckets := valueOf(node, "bucket"), valueOf(node, "buckets")
+	one, several := bucket != nil && !isNull(bucket), buckets != nil && !isNull(buckets)
+	roots = slices.DeleteFunc(slices.Clone(roots), func(r Root) bool { return r.Bucket == nil })
 	switch {
-	case !declaresBucket && set:
-		return &SettingsError{Line: bucket.Line, Message: "roots declares no bucket root for " + name + ", so it takes no bucket"}
-	case !declaresBucket:
+	case one && several:
+		return &SettingsError{Line: buckets.Line, Message: name + " names bucket and buckets: name its buckets under buckets alone"}
+	case len(roots) == 0 && (one || several):
+		return &SettingsError{Line: cmp.Or(bucket, buckets).Line, Message: "roots declares no bucket root for " + name + ", so it takes no bucket"}
+	case len(roots) == 0:
 		return nil
+	case several:
+		return environmentBuckets(name, buckets, defaults, roots, t)
 	}
 	o := defaults
-	if set {
+	if one {
 		var err error
 		if o, err = bucketSettings(bucket, defaults); err != nil {
 			return err
@@ -274,6 +302,62 @@ func environmentBucket(name string, node *yaml.Node, defaults BucketOptions, dec
 	if o.URL == "" || o.Credentials == nil {
 		return &SettingsError{Line: node.Line, Message: "roots declares a bucket root for " + name + ", so it needs bucket's url and credentials, its own or options', or the root names its environments"}
 	}
+	if i := slices.IndexFunc(roots, func(r Root) bool { return r.Bucket.Bucket != "" }); i >= 0 {
+		return &SettingsError{Line: node.Line, Message: fmt.Sprintf("root %s names bucket %s, and %s names one bucket: name its buckets under buckets", roots[i].Name, roots[i].Bucket.Bucket, name)}
+	}
 	t.Bucket = &o
 	return nil
+}
+
+// environmentBuckets reads the buckets the environment named name names under buckets, node, each over defaults,
+// into t, and refuses buckets whose drift intervals differ and a root of roots that names none of them.
+func environmentBuckets(name string, node *yaml.Node, defaults BucketOptions, roots []Root, t *Target) error {
+	if node.Kind != yaml.MappingNode || len(node.Content) == 0 {
+		return &SettingsError{Line: node.Line, Message: "buckets must map buckets' names to their url and credentials"}
+	}
+	if err := uniqueKeys(node, "buckets"); err != nil {
+		return err
+	}
+	t.Buckets = map[string]BucketOptions{}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i], node.Content[i+1]
+		if key.Kind != yaml.ScalarNode || key.Tag != "!!str" || !rootName.MatchString(key.Value) {
+			return &SettingsError{Line: key.Line, Message: "a bucket's name: 1 to 40 lowercase letters, digits and '-', starting with a letter"}
+		}
+		o, err := bucketSettings(value, defaults)
+		if err != nil {
+			return err
+		}
+		if o.URL == "" || o.Credentials == nil {
+			return &SettingsError{Line: value.Line, Message: "bucket " + key.Value + " needs a url and credentials, its own or options'"}
+		}
+		// One look syncs every bucket of the environment, so they share one interval.
+		if len(t.Buckets) > 0 && o.DriftInterval != t.BucketsDriftInterval() {
+			return &SettingsError{Line: value.Line, Message: name + "'s buckets are looked at together: give them one driftInterval, or set options.bucket's alone"}
+		}
+		t.Buckets[key.Value] = o
+	}
+	return namedBuckets(name, node, roots, t.Buckets)
+}
+
+// namedBuckets refuses a root of roots that names none of buckets, those the environment named name names at node.
+func namedBuckets(name string, node *yaml.Node, roots []Root, buckets map[string]BucketOptions) error {
+	for _, r := range roots {
+		if _, ok := buckets[r.Bucket.Bucket]; !ok {
+			return &SettingsError{Line: node.Line, Message: fmt.Sprintf("root %s must name one of %s's buckets with its bucket key: %s", r.Name, name, strings.Join(slices.Sorted(maps.Keys(buckets)), ", "))}
+		}
+	}
+	return nil
+}
+
+// BucketsDriftInterval is how often t's environments look at the objects they published: its bucket's interval, or
+// the one its buckets share; zero leaves it to the installation.
+func (t Target) BucketsDriftInterval() time.Duration {
+	if t.Bucket != nil {
+		return t.Bucket.DriftInterval
+	}
+	for _, o := range t.Buckets {
+		return o.DriftInterval
+	}
+	return 0
 }

@@ -101,7 +101,7 @@ func (w *world) do(action delivery.BucketAction, deleteAbsent bool, restoreErr e
 	publisher := buckets.Publisher{Open: w.open, Stdout: &w.log, Restore: func(context.Context) error { return restoreErr },
 		Report: func(_ context.Context, r code.BucketRootReport) error { w.reports = append(w.reports, r); return nil }}
 	if err := publisher.Do(context.Background(), delivery.BucketRun{Action: action, Name: "site", Source: "artifact dist of run #4",
-		Artifact: jobs.TakenArtifact{Name: "dist", Target: w.files}, URL: "gs://example-bucket", Prefix: "site/", DeleteAbsent: deleteAbsent,
+		Artifact: jobs.TakenArtifact{Name: "dist", Target: w.files}, Bucket: "web", URL: "gs://example-bucket", Prefix: "site/", DeleteAbsent: deleteAbsent,
 		Headers: headers}); err != nil {
 		return fmt.Errorf("publishing: %w", err)
 	}
@@ -214,7 +214,7 @@ func TestSyncReport(t *testing.T) {
 	if err := w.do(delivery.BucketPublish, true, nil); err != nil {
 		t.Fatal(err)
 	}
-	want := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Destination: "gs://example-bucket/site/",
+	want := code.BucketRootReport{Name: "site", State: code.BucketPublished, Source: "artifact dist of run #4", Bucket: "web", Destination: "gs://example-bucket/site/",
 		Counts: map[code.ObjectState]int{code.ObjectWritten: 1, code.ObjectUnchanged: 3, code.ObjectDeleted: 1},
 		Objects: []code.BucketObject{object("site/setup.sh", code.ObjectWritten), object("site/zz", code.ObjectDeleted), object("site/bundles/a", code.ObjectUnchanged),
 			object("site/bundles/b", code.ObjectUnchanged), object("site/index.html", code.ObjectUnchanged)}}
@@ -249,7 +249,7 @@ func TestLook(t *testing.T) {
 			if err := w.do(delivery.BucketLook, tt.deleteAbsent, nil); err != nil {
 				t.Fatal(err)
 			}
-			tt.want.Name, tt.want.Source, tt.want.Destination = "site", "artifact dist of run #4", "gs://example-bucket/site/"
+			tt.want.Name, tt.want.Source, tt.want.Bucket, tt.want.Destination = "site", "artifact dist of run #4", "web", "gs://example-bucket/site/"
 			if len(w.reports) != 1 || !reflect.DeepEqual(w.last(), tt.want) {
 				t.Errorf("reported %+v, want once, %+v", w.reports, tt.want)
 			}

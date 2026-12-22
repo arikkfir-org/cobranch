@@ -29,7 +29,7 @@ func (s *CodeStore) ReportBucketRoot(ctx context.Context, deliveryID uuid.UUID, 
 		return fmt.Errorf("writing bucket root %s's counts: %w", report.Name, err)
 	}
 	kept, err := s.db.Of(Deliveries, deliveryID).UpsertBucketRoot(ctx, queries.UpsertBucketRootParams{DeliveryID: deliveryID, Name: report.Name,
-		State: string(report.State), Source: report.Source, Destination: report.Destination, Counts: encodedCounts, Objects: objects})
+		State: string(report.State), Source: report.Source, Bucket: report.Bucket, Destination: report.Destination, Counts: encodedCounts, Objects: objects})
 	if err != nil {
 		return fmt.Errorf("keeping delivery %s's report of bucket root %s: %w", deliveryID, report.Name, err)
 	}
@@ -53,7 +53,7 @@ func bucketReports(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID
 	}
 	reports := make([]code.BucketRootReport, 0, len(rows))
 	for _, row := range rows {
-		report := code.BucketRootReport{Name: row.Name, State: code.BucketRootState(row.State), Source: row.Source, Destination: row.Destination,
+		report := code.BucketRootReport{Name: row.Name, State: code.BucketRootState(row.State), Source: row.Source, Bucket: row.Bucket, Destination: row.Destination,
 			ReportedAt: row.ReportedAt}
 		if err := json.Unmarshal(row.Counts, &report.Counts); err != nil {
 			return nil, fmt.Errorf("decoding bucket root %s's counts: %w", row.Name, err)

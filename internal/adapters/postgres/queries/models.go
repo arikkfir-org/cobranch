@@ -211,6 +211,7 @@ type DeliveryBucketRoot struct {
 	Counts      []byte
 	Objects     []byte
 	ReportedAt  time.Time
+	Bucket      string
 }
 
 type DeliveryImageRoot struct {

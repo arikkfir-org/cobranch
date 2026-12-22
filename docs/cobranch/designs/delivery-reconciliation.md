@@ -365,7 +365,8 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
   copies again where a tag lacks its image ([image delivery](image-delivery.md#drift)): an image root's look repairs in
   the pod that looks, where a Terraform root's waits for the delivery that follows.
 - **And the objects it published to their files,** every `options.bucket.driftInterval`, writing again what is missing
-  or changed and deleting what has no file, where the root deletes ([bucket delivery](bucket-delivery.md#drift)).
+  or changed and deleting what has no file, where the root deletes, each root in the bucket its delivery recorded
+  ([bucket delivery](bucket-delivery.md#drift)).
 - **A delivery whose pod runs Terraform roots is never cancelled:** a newer push queues its own delivery, which waits
   until the running one ends, since stopping a pod could stop an apply midway.
 - **An environment of a file that declares no Kubernetes root** needs no namespace and no cluster. While the file declares one, every environment has both, [whichever deliver it](#a-root-for-some-environments).

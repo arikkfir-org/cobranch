@@ -48,6 +48,9 @@ func (a api) ReportDeliveryBucketRoot(ctx context.Context, req ReportDeliveryBuc
 	}
 	report := code.BucketRootReport{Name: req.Body.Name, State: code.BucketRootState(req.Body.State), Source: req.Body.Source,
 		Destination: req.Body.Destination, Counts: map[code.ObjectState]int{}}
+	if req.Body.Bucket != nil {
+		report.Bucket = *req.Body.Bucket
+	}
 	if req.Body.Counts != nil {
 		for state, count := range *req.Body.Counts {
 			report.Counts[code.ObjectState(state)] = count
@@ -74,6 +77,10 @@ func deliveryBucketRoot(r code.BucketRootReport) DeliveryBucketRoot {
 	objects := mapAll(r.Objects, func(o code.BucketObject) DeliveryBucketObject {
 		return DeliveryBucketObject{Key: o.Key, State: DeliveryBucketObjectState(o.State)}
 	})
-	return DeliveryBucketRoot{Name: r.Name, State: DeliveryBucketRootState(r.State), Source: r.Source, Destination: r.Destination,
+	root := DeliveryBucketRoot{Name: r.Name, State: DeliveryBucketRootState(r.State), Source: r.Source, Destination: r.Destination,
 		Counts: counts, Objects: objects, ReportedAt: r.ReportedAt}
+	if r.Bucket != "" {
+		root.Bucket = &r.Bucket
+	}
+	return root
 }
