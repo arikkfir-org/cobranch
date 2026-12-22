@@ -305,6 +305,8 @@ function noLog(view, r, log) {
   if (!ended(d) && rootWaitNote(r, view.roots)) return rootWaitNote(r, view.roots);
   if (r.state === "waiting") return ended(d) ? "It never started." : "It hasn't started yet.";
   if (r.state === "running" || r.state === "applying") return "Nothing logged yet.";
+  // A root that succeeded without starting is one the delivery didn't run but pruned the objects of.
+  if (r.state === "succeeded" && !r.startedAt) return "This root didn't run: the delivery deleted what it had applied, which the render no longer holds.";
   return "No log was kept for this root.";
 }
 

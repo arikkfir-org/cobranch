@@ -176,33 +176,40 @@ const objectsTable = (objects) => table("root-objects", ["Object", "Kind", "Appl
   h("td", {}, o.action ? badge(objectActions, o.action) : none()),
   h("td", { title: o.message || null }, o.action === "pruned" ? none() : healthBadge(o.health)), h("td", {}, o.readiness || none()))));
 
+// prunedSentence counts the objects of a root that holds none but those its delivery pruned: 3 objects pruned.
+const prunedSentence = (objects) => plural(objects.length, "object") + " pruned";
+
 // kubernetesCard is the card of a root that applies manifests: the worst health among its objects, its environment's
 // namespace, its objects counted by health, and each object as the environment holds it now, with what the delivery's
-// apply did to it and the delivery that last applied them, and then those it pruned.
+// apply did to it and the delivery that last applied them, and then those it pruned; of a root the delivery didn't
+// run, those it pruned alone.
 function kubernetesCard(r, e, objects) {
   const held = objects.filter((o) => o.action !== "pruned");
   const worst = worstFirst.find((health) => held.some((o) => (healths[o.health] ? o.health : "unknown") === health));
   const latestDelivery = Math.max(0, ...held.map((o) => o.delivery || 0));
   return card("Kubernetes", worst ? healthBadge(worst) : null, null,
-    h("div", { class: "facts" }, e && e.namespace ? fact("Namespace", e.namespace, true) : null, fact("Objects", objectsSentence(held)), dependsOn(r)),
-    section("Objects", held.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "")), objectsTable(objects));
+    h("div", { class: "facts" }, e && e.namespace ? fact("Namespace", e.namespace, true) : null,
+      fact("Objects", held.length ? objectsSentence(held) : prunedSentence(objects)), dependsOn(r)),
+    section("Objects", held.length ? held.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "") : prunedSentence(objects)),
+    objectsTable(objects));
 }
 
 // releaseCard is a Helm root's Release card (Delivery · Root · Helm): Helm's status of the revision and its number,
 // the release's name, namespace and chart, what a dry run would change, the objects of the release as the environment
 // holds them now with what the revision did to each, those it pruned, and the notes Helm rendered from the chart's NOTES.txt; or, until its pod reports, why it shows no
-// more.
+// more. Of an uninstall, the objects are those it deleted, pruned.
 function releaseCard(r, objects, ended) {
   const rel = r.release;
   const changes = rel.changes || [];
   const chart = chartOf(rel);
   const noteText = rel.notes ? null : releaseNoteText(rel, r.state, ended);
+  const heldCount = objects.filter((o) => o.action !== "pruned").length;
   return h("section", { class: "card root-card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Release", rel.status ? releaseBadge(rel.status) : null),
       rel.revision ? h("span", { class: "card-meta" }, "revision " + rel.revision) : null),
     h("div", { class: "facts" }, fact("Name", rel.name, true), fact("Namespace", rel.namespace, true), chart ? fact("Chart", chart, true) : null,
       changes.length ? fact("Would change", changesSentence(changes)) : null, dependsOn(r)),
-    objects.length ? [section("Objects", objects.filter((o) => o.action !== "pruned").length + " in the release"), objectsTable(objects)] : null,
+    objects.length ? [section("Objects", heldCount ? heldCount + " in the release" : prunedSentence(objects)), objectsTable(objects)] : null,
     rel.notes ? [section("Notes", rel.revision ? "NOTES.txt of revision " + rel.revision : "NOTES.txt as an install would render it"), notesLog(rel.notes)]
       : noteText ? note(noteText) : null);
 }
