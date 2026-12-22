@@ -70,8 +70,9 @@ func artifactsKeeper(stdout io.Writer) (runartifacts.Keeper, []jobs.Artifact, er
 	if err := json.Unmarshal([]byte(cfg.Artifacts), &artifacts); err != nil {
 		return runartifacts.Keeper{}, nil, fmt.Errorf("configuring: reading COBRANCH_ARTIFACTS, the artifacts: %w", err)
 	}
-	return runartifacts.Keeper{Token: cfg.Token, Dir: jobcluster.ArtifactsDir, Client: &http.Client{}, Stdout: stdout, Patience: artifactsCheckPatience,
-		URL: strings.TrimSuffix(cfg.URL, "/") + "/v1/orgs/" + url.PathEscape(cfg.Org) + "/repos/" + url.PathEscape(cfg.Repo) + "/runs/" + cfg.Run + "/artifacts"}, artifacts, nil
+	return runartifacts.Keeper{Token: cfg.Token, Dir: jobcluster.ArtifactsDir, Workspace: jobcluster.WorkspaceDir, Client: &http.Client{}, Stdout: stdout,
+		Patience: artifactsCheckPatience,
+		URL:      strings.TrimSuffix(cfg.URL, "/") + "/v1/orgs/" + url.PathEscape(cfg.Org) + "/repos/" + url.PathEscape(cfg.Repo) + "/runs/" + cfg.Run + "/artifacts"}, artifacts, nil
 }
 
 // runArtifactsRestore puts the artifacts a run takes into their directories, before the job's containers start.

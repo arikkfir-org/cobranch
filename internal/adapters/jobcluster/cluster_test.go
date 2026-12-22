@@ -326,7 +326,8 @@ func TestStartKeepsArtifacts(t *testing.T) {
 			cfg := config()
 			cfg.ArtifactStorageClass, cfg.PodSecurity = tt.class, tt.podSecurity
 			l := launch(func(l *runner.Launch) {
-				l.Artifacts = []jobs.Artifact{{Name: "dist", Source: "/app/dist", Size: 2 << 30}, {Name: "report", Source: "/report", Size: 1 << 20}}
+				l.Artifacts = []jobs.Artifact{{Name: "dist", Source: "/app/dist", Size: 2 << 30}, {Name: "report", Source: "/report", Size: 1 << 20},
+					{Name: "docs", Source: "/workspace/docs", Size: 1 << 20}}
 				l.ContainerEnv = map[string]map[string]string{runner.ArtifactsContainer: {runner.ArtifactsVariable: "[]"}}
 			})
 			if err := New(client, cfg).Start(ctx, l); err != nil {
@@ -568,6 +569,12 @@ func checkArtifactsPod(t *testing.T, s corev1.PodSpec, class *string) {
 		!mounted(sidecar, "cobranch-artifact-0", "/cobranch-artifacts/dist") || !mounted(sidecar, "cobranch-artifact-1", "/cobranch-artifacts/report") ||
 		mounted(s.InitContainers[0], "cobranch-artifact-0", "/app/dist") {
 		t.Errorf("mounts: main %+v, sidecar %+v, checkout %+v", s.Containers[0].VolumeMounts, sidecar.VolumeMounts, s.InitContainers[0].VolumeMounts)
+	}
+	// docs is in the workspace: no volume hides the checkout's files there, and the sidecar reads them in place.
+	if slices.ContainsFunc(s.Volumes, func(v corev1.Volume) bool { return v.Name == "cobranch-artifact-2" }) ||
+		slices.ContainsFunc(s.Containers[0].VolumeMounts, func(m corev1.VolumeMount) bool { return m.MountPath == "/workspace/docs" }) ||
+		!mounted(sidecar, "cobranch-workspace", "/workspace") {
+		t.Errorf("an artifact in the workspace: volumes %+v, main %+v, sidecar %+v", s.Volumes, s.Containers[0].VolumeMounts, sidecar.VolumeMounts)
 	}
 	if !slices.ContainsFunc(sidecar.Env, func(e corev1.EnvVar) bool { return e.Name == runner.ArtifactsVariable }) ||
 		slices.ContainsFunc(s.Containers[0].Env, func(e corev1.EnvVar) bool { return e.Name == runner.ArtifactsVariable }) {

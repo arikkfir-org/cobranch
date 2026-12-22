@@ -15009,11 +15009,11 @@ components:
           description: The artifact's name, one among its repository's jobs' artifacts.
         source:
           type: string
-          description: The directory, an absolute path, where the run's pod mounts an empty volume.
+          description: The directory, an absolute path, where the run's pod mounts an empty volume, or a directory of the workspace, kept as the run leaves it.
         sizeBytes:
           type: integer
           format: int64
-          description: The volume's size; the installation's default when absent.
+          description: The volume's size, or the most the archive of a directory of the workspace may be; the installation's default when absent.
         saveOnFailures:
           type: boolean
           description: Whether it is kept when the run fails too.
