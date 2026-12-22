@@ -15535,6 +15535,9 @@ components:
           type: integer
           format: int64
           description: The number of the delivery whose apply recorded it; absent once that delivery is gone.
+        root:
+          type: string
+          description: The name of the root whose apply last held it, * for the one root of a delivery to a target that lists none; absent for one applied before roots applied apart.
     DeliveryTarget:
       type: object
       description: A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables.

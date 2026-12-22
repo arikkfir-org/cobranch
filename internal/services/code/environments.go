@@ -205,6 +205,8 @@ type EnvironmentObject struct {
 	CreatedAt *time.Time
 	// DeliveryNumber is the number of the delivery whose apply recorded it; 0 once that delivery is gone.
 	DeliveryNumber int64
+	// Root is the name of the root whose apply last held it; empty for one applied before roots applied apart.
+	Root string
 }
 
 // DeliveryTarget is a target the default branch's /cobranch.yaml declares, with the name of its cluster's secret for a
