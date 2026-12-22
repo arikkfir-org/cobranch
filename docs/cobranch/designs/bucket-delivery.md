@@ -61,7 +61,7 @@ delivery:
 | Key | Read from | Holds |
 | --- | --- | --- |
 | `roots.bucket.<name>.source` | The delivered branch | `{artifact: <name>}`, an artifact a job of the file keeps. Nothing else is a source |
-| `roots.bucket.<name>.bucket` | The delivered branch | Which of its environment's `buckets` it publishes to, by name. Required: [several buckets](#several-buckets) |
+| `roots.bucket.<name>.bucket` | The delivered branch | Which of its environment's `buckets` it publishes to, by name. Required on every bucket root, also where the environment names one bucket: [several buckets](#several-buckets) |
 | `roots.bucket.<name>.prefix` | The delivered branch | What each object's key starts with, before the file's path in the artifact; may name [variables](delivery.md), and starts with no `/`. `""` is the whole bucket. Required while `deleteAbsent` is on |
 | `roots.bucket.<name>.deleteAbsent` | The delivered branch | Whether objects under `prefix` that the artifact holds no file for are deleted. `true` by default |
 | `roots.bucket.<name>.headers` | The delivered branch | At most 50 patterns of files' paths (`*`, `**`, `?`), each with the headers its objects carry: `Cache-Control`, `Content-Type`, `Content-Disposition`, `Content-Encoding` and `Content-Language`, those a store takes through Go Cloud |
@@ -176,7 +176,7 @@ flowchart LR
   P -->|"reports each object"| R["The look's reason:<br/>what had drifted"]
 ```
 
-Between deliveries, the objects an environment published are looked at again, every `bucket.driftInterval`, by the same schedule that [looks at its images and its Terraform roots](delivery-reconciliation.md#terraform-roots).
+Between deliveries, the objects an environment published are looked at again, every `driftInterval` of its buckets, by the same schedule that [looks at its images and its Terraform roots](delivery-reconciliation.md#terraform-roots).
 
 - **A look is the delivery's sync, run again.** It is a resync whose bucket roots are those the last delivery of a commit to succeed planned, each with the run that delivery took its artifact from. Its pod does what a delivery's does. There is one code path, so a look and a delivery can't disagree on what a prefix should hold.
 - **It repairs in place.** The environment stays in sync while a look runs and after it changed something. The look's reason says what had drifted: `drift: object docs/index.html of gs://example-bucket/docs/ was missing or changed, and is written again`.
