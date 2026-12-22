@@ -34,25 +34,53 @@ const (
 var terraformRootStates = []TerraformRootState{TerraformUnchanged, TerraformPlanned, TerraformApplying, TerraformApplied,
 	TerraformDestroying, TerraformDestroyed, TerraformFailed}
 
-// The most a report of a Terraform root holds: resources, and for each resource the attributes it names. A plan that
-// touches more is cut there by the pod, and its counts still say how many it touches.
+// The most a report of a Terraform root holds: resources, for each resource the attributes it names, outputs, and the
+// bytes of an error or of an output's value. A plan that touches more is cut there by the pod, and its counts still
+// say how many it touches.
 const (
 	MaxTerraformResources  = 500
 	MaxTerraformAttributes = 50
+	MaxTerraformOutputs    = 100
+	MaxTerraformTextBytes  = 4096
 	maxTerraformNameLength = 1024
 )
 
+// TerraformResult is how the apply of a root's plan ended for one resource the plan touches.
+type TerraformResult string
+
+// A resource's results: the apply did all the plan does to it, Terraform reported an error for it, or the apply
+// failed before it got to it.
+const (
+	TerraformResourceApplied   TerraformResult = "applied"
+	TerraformResourceFailed    TerraformResult = "failed"
+	TerraformResourceUnreached TerraformResult = "unreached"
+)
+
+// terraformResults are the results a report may give a resource; none before the plan's apply ended.
+var terraformResults = []TerraformResult{"", TerraformResourceApplied, TerraformResourceFailed, TerraformResourceUnreached}
+
 // TerraformResource is a resource a Terraform root's plan touches: its address, what the plan does to it (create,
-// update, delete, in the order Terraform does them), and the names of the attributes that change. Never their values:
-// a plan's values hold secrets Cobranch has no way to tell from the rest.
+// update, delete, in the order Terraform does them), the names of the attributes that change, and, once the plan's
+// apply ended, how it ended for the resource, with Terraform's error for one that failed. Never the attributes'
+// values: a plan's values hold secrets Cobranch has no way to tell from the rest.
 type TerraformResource struct {
-	Address    string   `json:"address"`
-	Actions    []string `json:"actions"`
-	Attributes []string `json:"attributes"`
+	Address    string          `json:"address"`
+	Actions    []string        `json:"actions"`
+	Attributes []string        `json:"attributes"`
+	Result     TerraformResult `json:"result,omitempty"`
+	Error      string          `json:"error,omitempty"`
+}
+
+// TerraformOutput is an output of a Terraform root: its name, whether Terraform marks it sensitive, and its value as
+// text, a string as it is and anything else as JSON, which a sensitive one never has.
+type TerraformOutput struct {
+	Name      string `json:"name"`
+	Sensitive bool   `json:"sensitive"`
+	Value     string `json:"value,omitempty"`
 }
 
 // TerraformRootReport is what a delivery's pod reports of one of its Terraform roots: where it stands, how many
-// resources its plan adds, changes and destroys, and which.
+// resources its plan adds, changes and destroys, which, and the root's outputs once it holds what its commit says.
 type TerraformRootReport struct {
 	Name         string
 	State        TerraformRootState
@@ -60,6 +88,7 @@ type TerraformRootReport struct {
 	ChangeCount  int
 	DestroyCount int
 	Resources    []TerraformResource
+	Outputs      []TerraformOutput
 	// ReportedAt is when the pod last reported it; the store sets it.
 	ReportedAt time.Time
 }
@@ -154,6 +183,28 @@ func checkTerraformReport(r TerraformRootReport) error {
 		}
 		if slices.ContainsFunc(append(slices.Clone(resource.Attributes), resource.Actions...), func(name string) bool { return len(name) > maxTerraformNameLength }) {
 			return &orgs.ValidationError{Field: "resources", Code: "resources.invalid", Message: "An action or attribute name is at most 1024 bytes."}
+		}
+		if !slices.Contains(terraformResults, resource.Result) || len(resource.Error) > MaxTerraformTextBytes {
+			return &orgs.ValidationError{Field: "resources", Code: "resources.invalid",
+				Message: fmt.Sprintf("A resource's result is applied, failed or unreached, and its error at most %d bytes.", MaxTerraformTextBytes)}
+		}
+	}
+	return checkTerraformOutputs(r.Outputs)
+}
+
+// checkTerraformOutputs refuses outputs the store would not keep as they are: too many, one with no name or too much
+// text, and a sensitive one that has a value, which must never leave its pod.
+func checkTerraformOutputs(outputs []TerraformOutput) error {
+	if len(outputs) > MaxTerraformOutputs {
+		return &orgs.ValidationError{Field: "outputs", Code: "outputs.invalid", Message: fmt.Sprintf("A report names at most %d outputs.", MaxTerraformOutputs)}
+	}
+	for _, output := range outputs {
+		switch {
+		case output.Name == "" || len(output.Name) > maxTerraformNameLength || len(output.Value) > MaxTerraformTextBytes:
+			return &orgs.ValidationError{Field: "outputs", Code: "outputs.invalid",
+				Message: fmt.Sprintf("An output has a name of at most 1024 bytes and a value of at most %d.", MaxTerraformTextBytes)}
+		case output.Sensitive && output.Value != "":
+			return &orgs.ValidationError{Field: "outputs", Code: "outputs.invalid", Message: "A sensitive output's value is never reported."}
 		}
 	}
 	return nil

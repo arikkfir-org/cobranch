@@ -13,7 +13,7 @@ class Element {
   append(...children) { this.children.push(...children); }
 }
 globalThis.document = { getElementById: () => null, createElement: (tag) => new Element(tag) };
-const { countsSentence, objectsSentence, planSentence, resourceAction, rootCard } = await import("../public/assets/lib/deliveryroots.js");
+const { countsSentence, objectsSentence, planSentence, resourceAction, resultsSentence, rootCard } = await import("../public/assets/lib/deliveryroots.js");
 
 // texts are the texts of el's cells, in order: each element that holds text alone.
 const texts = (el) => (typeof el === "string" ? [el] : el.children.every((c) => typeof c === "string") ? [el.children.join("")]
@@ -78,6 +78,21 @@ test("rootCard", async (t) => {
       reports: terraform({ state: "failed", addCount: 1, resources: [{ address: "google_iam.writer", actions: ["create"] }] }),
       want: ["Terraform", "Failed", "Reason", "Terraform apply failed: exit status 1. The log says how far the apply got.", "Plan", "1 to add", "Resources",
         "1 planned · which of them were applied is only in the log", "Resource", "Action", "Changed attributes", "google_iam.writer", "Create", "–"] },
+    { name: "a Terraform root's apply, each resource applied, and its outputs", root: { name: "storage", kind: "terraform" },
+      reports: terraform({ state: "applied", addCount: 1, resources: [{ address: "google_storage_bucket.docs", actions: ["create"], result: "applied" }],
+        outputs: [{ name: "bucket_url", sensitive: false, value: "gs://example-docs" }, { name: "empty", sensitive: false, value: "" },
+          { name: "deploy_key", sensitive: true }] }),
+      want: ["Terraform", "Applied", "Plan", "1 to add", "Resources", "1 touched · the plan’s values are never shown", "Resource", "Action",
+        "Changed attributes", "Apply", "google_storage_bucket.docs", "Create", "–", "Applied", "Outputs", "3 outputs · 1 sensitive", "Output", "Value",
+        "bucket_url", "gs://example-docs", "empty", "—", "deploy_key", "Sensitive"] },
+    { name: "a Terraform root whose apply failed, each resource with how it ended", root: { name: "storage", kind: "terraform",
+      reason: "terraform apply exited 1: Error 403" },
+      reports: terraform({ state: "failed", addCount: 2, changeCount: 1, resources: [{ address: "google_storage_bucket.docs", actions: ["update"], result: "applied" },
+        { address: "google_iam.writer", actions: ["create"], result: "failed", error: "Error 403: Permission denied" },
+        { address: "google_iam.reader", actions: ["create"], result: "unreached" }] }),
+      want: ["Terraform", "Failed", "Reason", "Terraform apply exited 1: Error 403.", "Plan", "2 to add · 1 to change", "Resources",
+        "3 planned · 1 applied · 1 failed · 1 not reached", "Resource", "Action", "Changed attributes", "Apply", "google_storage_bucket.docs", "Update", "–",
+        "Applied", "google_iam.writer", "Create", "–", "Failed", "Error 403: Permission denied", "google_iam.reader", "Create", "–", "Not reached"] },
     { name: "a Terraform root whose plan touches more than its pod reports", root: { name: "storage", kind: "terraform" },
       reports: terraform({ state: "planned", addCount: 600, resources: Array.from({ length: 500 }, (_, i) => ({ address: "r" + i, actions: ["create"] })) }),
       want: ["Terraform", "Planned", "Plan", "600 to add", "Resources", "500 planned · the plan’s values are never shown", "Resource", "Action", "Changed attributes",
@@ -137,6 +152,8 @@ test("the sentences of a root's card", async (t) => {
     { name: "a plan that changes nothing", got: planSentence({}), want: "No changes" },
     { name: "a resource a plan creates before it deletes is replaced", got: resourceAction(["create", "delete"]), want: "replace" },
     { name: "a resource a plan updates", got: resourceAction(["update"]), want: "update" },
+    { name: "an apply's results, those with none left out", got: resultsSentence([{ result: "unreached" }, { result: "applied" }, { result: "unreached" }]),
+      want: "3 planned · 1 applied · 2 not reached" },
     { name: "objects by health, the healthy first", got: objectsSentence([{ health: "degraded" }, { health: "healthy" }, { health: "healthy" }]),
       want: "3 applied · 2 healthy · 1 degraded" },
   ];

@@ -109,6 +109,10 @@ a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underlin
 .root-objects-written th:nth-child(2) { width: 182px; }
 .root-resources th:nth-child(2) { width: 126px; }
 .root-resources th:nth-child(3) { width: 262px; }
+.root-resources-applied th:nth-child(2) { width: 126px; }
+.root-resources-applied th:nth-child(3) { width: 202px; }
+.root-resources-applied th:nth-child(4) { width: 232px; }
+.root-outputs th:nth-child(2) { width: 518px; }
 .root-objects th:nth-child(2), .root-objects th:nth-child(3), .root-objects th:nth-child(4) { width: 146px; }
 .root-objects th:nth-child(5) { width: 88px; }
 /* The Roots card stays in view beside the log (Delivery · Many roots). It is never taller than the visible area, and

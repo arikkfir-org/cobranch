@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -127,6 +128,33 @@ func TestDeliveryStorePlansTerraform(t *testing.T) {
 	}
 	if e := f.state(t, infra.ID); e.State != code.Drift {
 		t.Errorf("infra while it is delivered = %+v, want drift", e)
+	}
+}
+
+// TestDeliveryStoreKeepsHowATerraformApplyEnded keeps, over a root's plan, how its apply ended for each resource and
+// the root's outputs, as its pod's last report says them.
+func TestDeliveryStoreKeepsHowATerraformApplyEnded(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.pushTerraform(t)
+	d := f.claim(t)
+	report := code.TerraformRootReport{Name: "network", State: code.TerraformPlanned, AddCount: 2, Resources: []code.TerraformResource{
+		{Address: "example_network.this", Actions: []string{"create"}, Attributes: []string{"name"}},
+		{Address: "example_record.www", Actions: []string{"create"}, Attributes: []string{}}}}
+	if err := f.c.ReportTerraformRoot(ctx, d.ID, report); err != nil {
+		t.Fatalf("ReportTerraformRoot() = %v", err)
+	}
+	report.State = code.TerraformApplied
+	report.Resources[0].Result = code.TerraformResourceApplied
+	report.Resources[1].Result, report.Resources[1].Error = code.TerraformResourceFailed, "Quota exceeded"
+	report.Outputs = []code.TerraformOutput{{Name: "url", Value: "https://example.com"}, {Name: "token", Sensitive: true}}
+	if err := f.c.ReportTerraformRoot(ctx, d.ID, report); err != nil {
+		t.Fatalf("ReportTerraformRoot() = %v", err)
+	}
+	reports, err := f.c.TerraformRoots(ctx, d.ID)
+	if err != nil || len(reports) != 1 || !reflect.DeepEqual(reports[0].Resources, report.Resources) || !slices.Equal(reports[0].Outputs, report.Outputs) {
+		t.Fatalf("TerraformRoots() = %+v, %v, want network's resources %+v and outputs %+v", reports, err, report.Resources, report.Outputs)
 	}
 }
 

@@ -30,13 +30,15 @@ type rootReport struct {
 	ChangeCount  int                      `json:"changeCount"`
 	DestroyCount int                      `json:"destroyCount"`
 	Resources    []code.TerraformResource `json:"resources"`
+	Outputs      []code.TerraformOutput   `json:"outputs"`
 }
 
 // Report posts report, again while the server can't be reached or answers that it failed, and fails with the
 // server's problem when it refuses it.
 func (r Reporter) Report(ctx context.Context, report code.TerraformRootReport) error {
 	body, err := json.Marshal(rootReport{Name: report.Name, State: report.State, AddCount: report.AddCount, ChangeCount: report.ChangeCount,
-		DestroyCount: report.DestroyCount, Resources: append([]code.TerraformResource{}, report.Resources...)})
+		DestroyCount: report.DestroyCount, Resources: append([]code.TerraformResource{}, report.Resources...),
+		Outputs: append([]code.TerraformOutput{}, report.Outputs...)})
 	if err != nil {
 		return fmt.Errorf("encoding root %s's report: %w", report.Name, err)
 	}

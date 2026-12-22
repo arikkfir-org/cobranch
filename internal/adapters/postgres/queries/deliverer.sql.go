@@ -2105,7 +2105,7 @@ func (q *Queries) TerraformApplyLeft(ctx context.Context, deliveryID uuid.UUID) 
 }
 
 const terraformRoots = `-- name: TerraformRoots :many
-SELECT delivery_id, org_id, name, position, state, apply_started, add_count, change_count, destroy_count, resources, reported_at FROM delivery_terraform_roots WHERE delivery_id = $1 ORDER BY position
+SELECT delivery_id, org_id, name, position, state, apply_started, add_count, change_count, destroy_count, resources, reported_at, outputs FROM delivery_terraform_roots WHERE delivery_id = $1 ORDER BY position
 `
 
 // TerraformRoots lists what a delivery's pod reported of its Terraform roots, in the order it runs them.
@@ -2130,6 +2130,7 @@ func (q *Queries) TerraformRoots(ctx context.Context, deliveryID uuid.UUID) ([]D
 			&i.DestroyCount,
 			&i.Resources,
 			&i.ReportedAt,
+			&i.Outputs,
 		); err != nil {
 			return nil, err
 		}
@@ -2306,12 +2307,13 @@ func (q *Queries) UpsertImageRoot(ctx context.Context, arg UpsertImageRootParams
 
 const upsertTerraformRoot = `-- name: UpsertTerraformRoot :exec
 INSERT INTO delivery_terraform_roots (delivery_id, org_id, name, position, state, apply_started, add_count, change_count, destroy_count,
-    resources)
+    resources, outputs)
 VALUES ($1, $2, $3, $4, $5, $5::text IN ('applying', 'destroying'), $6, $7,
-    $8, $9)
+    $8, $9, $10)
 ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state,
     apply_started = delivery_terraform_roots.apply_started OR excluded.apply_started, add_count = excluded.add_count,
-    change_count = excluded.change_count, destroy_count = excluded.destroy_count, resources = excluded.resources, reported_at = now()
+    change_count = excluded.change_count, destroy_count = excluded.destroy_count, resources = excluded.resources, outputs = excluded.outputs,
+    reported_at = now()
 `
 
 type UpsertTerraformRootParams struct {
@@ -2324,6 +2326,7 @@ type UpsertTerraformRootParams struct {
 	ChangeCount  int32
 	DestroyCount int32
 	Resources    []byte
+	Outputs      []byte
 }
 
 // UpsertTerraformRoot keeps what a delivery's pod reported of one of its Terraform roots, over what it reported before.
@@ -2339,6 +2342,7 @@ func (q *Queries) UpsertTerraformRoot(ctx context.Context, arg UpsertTerraformRo
 		arg.ChangeCount,
 		arg.DestroyCount,
 		arg.Resources,
+		arg.Outputs,
 	)
 	return err
 }
