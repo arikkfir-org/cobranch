@@ -19,6 +19,7 @@ import { conversation, emptyState } from "./chat.js";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
 import { popover } from "./menu.js";
+import { paneKeyARIA, paneKeyName, togglePane } from "./shortcuts.js";
 
 const openKey = "cobranch.pane";
 const opened = () => { try { return localStorage.getItem(openKey) === "open"; } catch { return false; } };
@@ -29,8 +30,11 @@ let pinned = false; // whether it stays on its subject while the viewer moves to
 let drawn = null; // { key, stop } of the conversation drawn, while the pane is open
 let draft = null; // the text compose leaves for the composer of the page's conversation, until the pane draws it
 const pane = h("aside", { class: "app-pane", "aria-label": "Conversation", hidden: !opened() });
-const toggle = h("button", { class: "icon-btn app-pane-toggle", type: "button", "aria-label": "Conversation", title: "Conversation", "aria-pressed": String(opened()),
+const toggle = h("button", { class: "icon-btn app-pane-toggle", type: "button", "aria-label": "Conversation", title: `Conversation (${paneKeyName()})`, "aria-keyshortcuts": paneKeyARIA(), "aria-pressed": String(opened()),
   onclick: () => setOpen(pane.hidden) }, icon("message-square"));
+
+// The pane's shortcut opens and closes it from anywhere on a page that has one, its own composer included.
+addEventListener("keydown", (e) => togglePane(e, toggle, pane, setOpen));
 
 // paneElement and paneToggle are the pane and the top bar's button that opens and closes it, which the shell places.
 export const paneElement = () => pane;
