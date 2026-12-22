@@ -6,6 +6,7 @@ import { h } from "./dom.js";
 import { fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
 import { failure, field, input, textarea } from "./forms.js";
 import { icon } from "./icons.js";
+import { followingBranch } from "./listchange.js";
 import { readTagged } from "./live.js";
 import { renderedFrame } from "./markdown.js";
 import { mentionMenu } from "./mentionmenu.js";
@@ -19,7 +20,8 @@ import { base, config } from "./state.js";
 // or a file's card, with its lines, its rendered Markdown, its image, or why it isn't shown. Its URL's parts after
 // tree/ or blob/ are a ref, then a path: the longest branch or tag name they start with, or else their first part, a
 // commit's full name. A repository nothing was pushed to says so, with the command that clones it. On a branch, it
-// follows the branches with follow(path, tag), so that a push to it shows.
+// follows the branches with follow(path, tag, same), so that a push to it shows; a push to another branch only
+// brings the ref picker's branches up to date, and draws nothing again.
 export async function repositoryFiles(org, repo, path, at, isFile, rest, can, follow) {
   const { branches, tags, tag } = await refs(path);
   if (!branches.length) return [noFiles(org, repo)];
@@ -27,7 +29,7 @@ export async function repositoryFiles(org, repo, path, at, isFile, rest, can, fo
   const toolbar = h("div", { class: "files-toolbar" }, refPicker(branches, tags, ref, (r) => (isFile ? at.blob(r, file) : at.tree(r, file))),
     filePath(repo, at, ref, file), goToFile(path, at, ref, isFile ? file.split("/").slice(0, -1).join("/") : file));
   const onBranch = branches.some((b) => b.name === ref) ? ref : null;
-  if (onBranch) follow(path + "/branches", tag);
+  if (onBranch) follow(path + "/branches", tag, followingBranch(branches, ref));
   const content = isFile ? await repositoryFile(repo, path, at, ref, file, onBranch, can) : await repositoryTree(repo, path, at, ref, file);
   return [toolbar, ...content];
 }

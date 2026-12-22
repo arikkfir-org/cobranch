@@ -306,7 +306,11 @@ makes every page live, a group of pages a slice. The organization switcher was f
   changes, with the tabs' counts, and shows the route anew once the repository is gone. A list a page names once drawn
   (its filter typed, which reads its first page anew) takes the place of the one it named at that path, and the shell
   follows them anew. A page that shows the first page of a longer list stops following once the viewer reads further,
-  which a draw would drop. Settings · General follows the repository itself, which the shell read for the route, and
+  which a draw would drop. A page that shows only some of a list names it with `ctx.follow(path, tag, same)`, and
+  the shell asks past a change for which `same(data)` answers true, counting the tabs again and drawing nothing
+  else: a branch's files follow the repository's branches, and draw again only once their own branch moves
+  (`lib/listchange.js`), so a push to another branch, and each change of its status after, leaves the page as it is
+  ([ENG-545](https://linear.app/arikkfir/issue/ENG-545)). Settings · General follows the repository itself, which the shell read for the route, and
   shows the route anew once it changes, its heading with it.
 
 | Page | Follows | Woken by changes to |
@@ -332,7 +336,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | A branch's page | The branch, with its head's annotations and reviews and the issue it works on; on Jobs, its runs | `branches`, `annotations`, `reviews`, `pushes`, `branch_issues`, `job_runs`; the issue's own title and state show within one wait |
 | Commits | The first page of the history it shows | `branches`, `pushes` |
 | A commit's page | Its annotations and its reviews | `annotations`, `reviews` |
-| Files | The branches, while it shows a branch's | `branches`, `pushes` |
+| Files | The branches, while it shows a branch's, drawing again only once that branch moves | `branches`, `pushes` |
 | Jobs | The first page of runs the filters keep | `job_runs` |
 | Delivery | Its environments and the targets main declares | `environments`, `deliveries`, `branches` (a push to main declares the targets) |
 | An environment's page, and a branch's Environment tab | The environment, or the branch's; each one's objects and first page of deliveries | `environments`, `environment_objects` (an object's health as a rollout runs), `deliveries` |

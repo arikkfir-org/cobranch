@@ -30,7 +30,9 @@ const repoSubject = (org, repo, orgCan) => privateSubject("repo:" + org.slug + "
 // above it (a page about one branch, commit or run shows its own instead); its crumbs name it in the breadcrumbs after
 // the repository, and its subject the conversation the pane shows (lib/pane.js); its count(ctx), when it has one,
 // answers how many its tab holds, which the tab shows once it arrives. A page follows the lists it read with
-// ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js). Any
+// ctx.follow(path, tag), and draws itself again, with the tabs' counts, once one changes or is gone (lib/live.js); one
+// that shows only some of a list follows it with ctx.follow(path, tag, same), and is drawn again only once same(data)
+// answers false for the list as it is then. Any
 // other route opens the repository's branches, its first tab.
 export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, sub, rest) {
   let repo;
@@ -101,10 +103,11 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     let drawn = false;
     const followAll = () => followLists([...lists.values()], still,
       () => drawAgain(() => draw(true).catch((err) => { if (err.status !== 404) throw err; render(); }), still), { gone: true });
-    const follow = (path, tag) => {
+    const follow = (path, tag, same) => {
       const at = path.split("?")[0];
       if (!tag || generation !== drawing || (lists.get(at)?.[0] === path && lists.get(at)[1] === tag)) return;
-      lists.set(at, [path, tag]);
+      // A change the page asks past still counts the tabs again, in place: a branch pushed while its files show.
+      lists.set(at, [path, tag, same && ((data) => same(data) && (counted.again(), true))]);
       if (drawn) followAll();
     };
     const mirrorsCounted = headed && !visiting(org); // a visitor reads no mirror

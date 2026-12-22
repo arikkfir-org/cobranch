@@ -98,7 +98,7 @@ func replaceRequirements(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	rows := make([]queries.InsertMergeRequirementsParams, 0, len(push.Requirements))
 	for _, r := range push.Requirements {
 		row := queries.InsertMergeRequirementsParams{RepoID: push.RepoID, Branch: r.Branch, OrgID: orgID,
-			Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, Reviewers: []string{}}
+			Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory, Reviewers: []string{}, ResolvedThreads: r.ResolvedThreads}
 		if r.Reviews != nil {
 			row.Approvals, row.Reviewers = int32Of(&r.Reviews.Approvals), nonNil(r.Reviews.Reviewers)
 		}
@@ -219,12 +219,16 @@ func restatus(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branche
 	if err != nil {
 		return err
 	}
+	openThreads, err := openThreadsOf(ctx, q, branches)
+	if err != nil {
+		return err
+	}
 	var readyIDs, otherIDs []uuid.UUID
 	var readyHeads []string
 	for _, b := range branches {
 		merged := b.MergedHead != nil && *b.MergedHead == b.Head
 		status, err := setStatus(ctx, q, b.ID, code.Standing{Requirements: requirements[b.Base], Facts: b.Facts, Annotations: annotations[b.Head],
-			Reviews: reviews[b.Head], Authors: authors[b.Head], Required: reviewing[b.ID].required, Tasks: reviewing[b.ID].tasks, Merged: merged})
+			Reviews: reviews[b.Head], Authors: authors[b.Head], Required: reviewing[b.ID].required, Tasks: reviewing[b.ID].tasks, OpenThreads: openThreads[b.ID], Merged: merged})
 		if err != nil {
 			return err
 		}
@@ -235,6 +239,41 @@ func restatus(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branche
 		}
 	}
 	return queueAutoMerges(ctx, q, readyIDs, readyHeads, otherIDs)
+}
+
+// openThreadsOf counts the open threads that reviews' comments started in each of branches' chats.
+func openThreadsOf(ctx context.Context, q *queries.Queries, branches []statusBranch) (map[uuid.UUID]int, error) {
+	ids := make([]uuid.UUID, 0, len(branches))
+	for _, b := range branches {
+		ids = append(ids, b.ID)
+	}
+	rows, err := q.OpenReviewThreads(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("counting the branches' open review comments: %w", err)
+	}
+	out := make(map[uuid.UUID]int, len(rows))
+	for _, r := range rows {
+		if r.BranchID != nil {
+			out[*r.BranchID] = int(r.OpenCount)
+		}
+	}
+	return out, nil
+}
+
+// restatusCommented works out again the status of the repository's live branch of branchID, in the transaction of a
+// change to its review comments, since they hold its merge wherever its head is, and with it that of the branches
+// whose head is the commit a review brought them with, nil without one, in one lock; but those that wait for the push
+// worker, which then works theirs out. A review without comments names no branch: uuid.Nil.
+func restatusCommented(ctx context.Context, q *queries.Queries, repoID, branchID uuid.UUID, sha *string) error {
+	rows, err := q.BranchesCommentedOn(ctx, branchID, repoID, sha)
+	if err != nil {
+		return fmt.Errorf("finding branch %s: %w", branchID, err)
+	}
+	branches := make([]queries.BranchesWaitingForRow, len(rows))
+	for i, r := range rows {
+		branches[i] = queries.BranchesWaitingForRow(r)
+	}
+	return restatusEach(ctx, q, branches)
 }
 
 // setStatus works out the status of the branch of branchID from where it stands, and stores it with the checks behind
@@ -252,17 +291,17 @@ func setStatus(ctx context.Context, q *queries.Queries, branchID uuid.UUID, stan
 }
 
 // requirementsOf is what a merge into the repository's branch needs: nothing when /cobranch.yaml names no such branch,
-// but the default branch's merge queue.
+// but the default branch's merge queue and its review comments resolved.
 func requirementsOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branch string) (git.Requirements, error) {
 	row, err := q.MergeRequirementsOf(ctx, repoID, branch)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return git.Requirements{Branch: branch, MergeQueue: mergeQueueOf(branch, nil)}, nil
+		return git.Requirements{Branch: branch, MergeQueue: mergeQueueOf(branch, nil), ResolvedThreads: branch == git.DefaultBranch}, nil
 	}
 	if err != nil {
 		return git.Requirements{}, fmt.Errorf("reading the merge requirements of branch %s: %w", branch, err)
 	}
 	req := git.Requirements{Branch: branch, Annotations: row.Annotations, LinearHistory: row.LinearHistory,
-		MergeQueue: mergeQueueOf(branch, row.MergeQueueTimeoutSeconds)}
+		MergeQueue: mergeQueueOf(branch, row.MergeQueueTimeoutSeconds), ResolvedThreads: row.ResolvedThreads}
 	if row.Approvals != nil {
 		req.Reviews = &git.ReviewRequirements{Approvals: int(*row.Approvals), Reviewers: row.Reviewers}
 	}

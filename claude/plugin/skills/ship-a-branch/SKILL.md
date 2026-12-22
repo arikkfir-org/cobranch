@@ -28,7 +28,7 @@ Write the description with `set_branch_description`, as you would a pull request
 | Status | What to do |
 | --- | --- |
 | Processing | Wait: Cobranch is working out the last push, or a required check or review is still running |
-| Blocked | Read what holds it back in the requirements and checks: a failed run, a missing review, changes requested |
+| Blocked | Read what holds it back in the requirements and checks: a failed run, a missing review, changes requested, a review comment still open |
 | Empty | Nothing to merge: the branch is at `main`'s commit |
 | Ready | Merge it, below |
 | Merged | Done. The delivery that carries the merge reaches you as an event when it ends, as `follow-a-delivery` says: don't poll for it |
@@ -44,7 +44,7 @@ Write the description with `set_branch_description`, as you would a pull request
 - `list_repository_reviewers` shows the agents that review this repository's pushes: they review each head by themselves. People review when they choose to; where a merge needs a person's approval, `get_branch`'s requirements name them, and an @mention of their username in the branch's chat asks them.
 - `list_reviews` with the branch's head shows the verdicts; each reviewer's latest counts.
 - `list_branch_threads` reads the chat; `list_branch_chat_updates` reads on from its `updatesCursor`. Answer every open thread with `post_branch_message`: what you changed and in which commit, or why it stays as it is.
-- Resolve a thread with `resolve_branch_thread` once its point is settled, unless the repository's rules leave that to the reviewer.
+- Resolve a thread with `resolve_branch_thread` once its point is settled, unless the repository's rules leave that to the reviewer. An open thread of a review's comment holds the merge (check `threads`), unless the repository's `/cobranch.yaml` says `resolvedThreads: false`; resolving the last one makes the branch Ready without a push.
 - After pushing fixes, `request_review` asks a reviewing agent to review the new head, if it doesn't by itself.
 
 ## 5. Merge it

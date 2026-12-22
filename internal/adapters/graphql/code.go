@@ -409,7 +409,7 @@ func branch(b code.Branch) *Branch {
 		if annotations == nil {
 			annotations = []string{}
 		}
-		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory}
+		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory, ResolvedThreads: r.ResolvedThreads}
 		if r.Reviews != nil {
 			reviewers := append([]string{}, r.Reviews.Reviewers...)
 			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Reviewers: reviewers}
@@ -614,6 +614,7 @@ var branchStatuses = map[code.BranchStatus]BranchStatus{
 // checkKinds maps the domain's kinds of checks to the schema's.
 var checkKinds = map[code.CheckKind]BranchCheckKind{
 	code.CheckAnnotation: BranchCheckKindAnnotation, code.CheckApprovals: BranchCheckKindApprovals, code.CheckReviewer: BranchCheckKindReviewer,
+	code.CheckThreads: BranchCheckKindThreads,
 	// The kinds Cobranch works out no more, which a branch's stored checks hold until its status is worked out again.
 	"changes_requested": BranchCheckKindChangesRequested, "ai": BranchCheckKindAi,
 }
@@ -630,6 +631,8 @@ func check(c code.Check) *BranchCheck {
 		}
 	case "changes_requested":
 		out.Name = &c.Name
+	case code.CheckThreads:
+		out.Count = &c.Count
 	case code.CheckApprovals:
 		out.Count, out.Required = &c.Count, &c.Required
 		if c.Reviewer != "" {

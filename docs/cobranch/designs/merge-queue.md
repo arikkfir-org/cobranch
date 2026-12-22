@@ -227,7 +227,7 @@ A push that bypasses the queue while a branch is tested keeps the branch Tested:
 | Someone holding `repo.merge` takes it out | Auto-merge off. Its candidate, if any, is dropped |
 | A push by someone who may merge it | Leaves its place. Joins at the back once Ready again |
 | A push by someone who may not merge it | Auto-merge off |
-| It stops being Ready, such as after a review that asks for changes | Leaves its place. Joins at the back once Ready again |
+| It stops being Ready, such as after a review that asks for changes or comments on it | Leaves its place. Joins at the back once Ready again |
 | `main` moves by a push that bypasses the queue, while the branch is tested | Keeps its place. Its candidate is built again |
 | Whoever added it loses `repo.merge`, or is suspended or deleted | Auto-merge off, saying so, as today |
 

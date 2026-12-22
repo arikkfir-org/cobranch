@@ -246,7 +246,7 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 | --- | --- | --- |
 | `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, its review comments and discussion; one thread, with its messages; one message. A thread on lines of a file answers its `anchor`, the lines at the commit it was written at, and its `position`, where they are in the branch's diff now, with `changed` when they were rewritten since and these lines took their place ([reviews](reviews.md#where-a-threads-lines-are-now)) | `repo.read` |
 | `start_branch_thread`, `post_branch_message` | Starts a thread, on lines of a file at a commit with `anchor`; replies in one. `askedAgentID` asks one of the organization's agents, whose task answers in the thread | `messages.post` |
-| `resolve_branch_thread` | Resolves a thread, or reopens it | `messages.post`, or `messages.moderate` for another's |
+| `resolve_branch_thread` | Resolves a thread, or reopens it | `messages.post` for one's own, and for a review's comment on a branch whose head one wrote or pushed; `messages.moderate` for another's |
 | `edit_branch_message`, `delete_branch_message` | Changes the caller's own message; deletes one, which keeps its place | `messages.post`, or `messages.moderate` to delete another's |
 | `list_branch_chat_updates` | The chat's changes after a cursor, to follow it | `repo.read` |
 | The same nine for an archived branch's chat (`…_archived_branch_…`) and an issue's (`…_issue_…`) | An archived branch's chat stays open; an issue's chat is its comments | `repo.read` and `messages.post`; `issues.read` and `issues.write` |

@@ -48,7 +48,7 @@ builds the branch's candidate, tests it and lands it, for the same principal ([l
 ejecting](merge-queue.md#landing-or-ejecting)).
 
 - **The transaction that makes the branch Ready queues its merge,** whatever made it Ready: a push's processing, an
-  annotation, a review, an agent's review task ending ([when the status changes](branch-status.md#when-it-changes)). It
+  annotation, a review, an agent's review task ending, the last open review comment resolved ([when the status changes](branch-status.md#when-it-changes)). It
   queues the merge at that head and notifies, in the same transaction, so no Ready branch is missed and none is merged
   twice.
 - **The merge queue makes it,** on the Git server, since only it builds merges. Each replica claims the first queued

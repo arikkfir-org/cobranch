@@ -487,7 +487,7 @@ type BranchCheck struct {
 	AgentID *string `json:"agentID,omitempty"`
 	// The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION.
 	Status *AnnotationStatus `json:"status,omitempty"`
-	// For APPROVALS, the approvals that count; null otherwise.
+	// For APPROVALS, the approvals that count; for THREADS, the review comments' threads that are open; null otherwise.
 	Count *int `json:"count,omitempty"`
 	// For APPROVALS, how many the base requires; null otherwise.
 	Required *int `json:"required,omitempty"`
@@ -1601,6 +1601,8 @@ type MergeRequirements struct {
 	Annotations []string `json:"annotations"`
 	// Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits.
 	LinearHistory bool `json:"linearHistory"`
+	// Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false.
+	ResolvedThreads bool `json:"resolvedThreads"`
 	// The reviews a merge needs of the incoming head; null when it requires none.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
 	// Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main.
@@ -4118,6 +4120,8 @@ const (
 	BranchCheckKindApprovals BranchCheckKind = "APPROVALS"
 	// A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head.
 	BranchCheckKindReviewer BranchCheckKind = "REVIEWER"
+	// Every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false.
+	BranchCheckKindThreads BranchCheckKind = "THREADS"
 	// A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again.
 	BranchCheckKindChangesRequested BranchCheckKind = "CHANGES_REQUESTED"
 	// The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again.
@@ -4131,6 +4135,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 	BranchCheckKindLinearHistory,
 	BranchCheckKindApprovals,
 	BranchCheckKindReviewer,
+	BranchCheckKindThreads,
 	BranchCheckKindChangesRequested,
 	BranchCheckKindAi,
 	BranchCheckKindUpToDate,
@@ -4138,7 +4143,7 @@ var AllBranchCheckKind = []BranchCheckKind{
 
 func (e BranchCheckKind) IsValid() bool {
 	switch e {
-	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindReviewer, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
+	case BranchCheckKindAnnotation, BranchCheckKindLinearHistory, BranchCheckKindApprovals, BranchCheckKindReviewer, BranchCheckKindThreads, BranchCheckKindChangesRequested, BranchCheckKindAi, BranchCheckKindUpToDate:
 		return true
 	}
 	return false

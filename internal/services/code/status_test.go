@@ -17,6 +17,7 @@ func TestEvaluate(t *testing.T) {
 		return []code.Annotation{{Name: "ci/build", Status: s}}
 	}
 	requireBuild := git.Requirements{Branch: "main", Annotations: []string{"ci/build"}}
+	resolved := git.Requirements{Branch: "main", ResolvedThreads: true}
 	tests := []struct {
 		name       string
 		in         code.Standing
@@ -46,6 +47,14 @@ func TestEvaluate(t *testing.T) {
 		{name: "a required annotation pending on a branch behind its base", in: code.Standing{Requirements: requireBuild, Facts: git.Facts{Ahead: 1, Behind: 1},
 			Annotations: build(code.AnnotationPending)},
 			want: code.StatusProcessing, wantChecks: []code.Check{{Kind: code.CheckAnnotation, Name: "ci/build", Status: code.AnnotationPending}}},
+		{name: "every review comment resolved", in: code.Standing{Requirements: resolved, Facts: git.Facts{Ahead: 1}},
+			want: code.StatusReady, wantChecks: []code.Check{{Kind: code.CheckThreads, Met: true}}},
+		{name: "review comments open", in: code.Standing{Requirements: resolved, Facts: git.Facts{Ahead: 1}, OpenThreads: 2},
+			want: code.StatusBlocked, wantChecks: []code.Check{{Kind: code.CheckThreads, Count: 2}}},
+		{name: "review comments open with nothing to merge", in: code.Standing{Requirements: resolved, OpenThreads: 1},
+			want: code.StatusEmpty, wantChecks: []code.Check{{Kind: code.CheckThreads, Count: 1}}},
+		{name: "review comments open where the base doesn't require them resolved", in: code.Standing{Facts: git.Facts{Ahead: 1}, OpenThreads: 2},
+			want: code.StatusReady, wantChecks: []code.Check{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

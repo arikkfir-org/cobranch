@@ -31,6 +31,12 @@ function stepsLeft() {
 // differences to mark: lines that differ almost entirely show tinted alone, marks over most of them saying nothing.
 const sharedShare = 0.5;
 
+// keptShare is how much of the shorter line's text outside its whitespace the longer line must hold for their
+// differences to mark though they share less than sharedShare: a line that grew or shrank a lot around text that
+// stayed is still that line, changed (ENG-547). keptLength is the least such text, in characters, so a brace or a
+// short statement found somewhere in a long line doesn't make the two alike.
+const keptShare = 0.8, keptLength = 24;
+
 // tokensOf is text cut into its tokens, each with where it starts.
 function tokensOf(text) {
   return [...text.matchAll(tokenPattern)].map((m) => ({ text: m[0], start: m.index, blank: /^\s+$/.test(m[0]) }));
@@ -112,7 +118,8 @@ function rangesOf(text, tokens, shared) {
 const textLength = (tokens, keep) => tokens.reduce((sum, t, i) => sum + (keep(i) && !t.blank ? t.text.length : 0), 0);
 
 // changedRanges are the stretches of removed line before and added line after that differ, { before, after }, each a
-// list of [start, end); null when the lines differ almost entirely, differ in too much to compare, or come after the
+// list of [start, end); null when the lines differ almost entirely (they share less than sharedShare of the longer, and
+// the longer doesn't hold the shorter, keptShare), differ in too much to compare, or come after the
 // comparisons of this task used up their budget. Lines that differ in whitespace alone mark the whitespace that changed.
 export function changedRanges(before, after) {
   const a = tokensOf(before), b = tokensOf(after);
@@ -120,8 +127,9 @@ export function changedRanges(before, after) {
   stepsSpent += steps;
   if (!shared) return null;
   const [inA, inB] = shared;
-  const longest = Math.max(textLength(a, () => true), textLength(b, () => true));
-  if (longest && textLength(a, (i) => inA[i]) < sharedShare * longest) return null;
+  const lengths = [textLength(a, () => true), textLength(b, () => true)], sharedLength = textLength(a, (i) => inA[i]);
+  const kept = sharedLength >= keptLength && sharedLength >= keptShare * Math.min(...lengths);
+  if (Math.max(...lengths) && sharedLength < sharedShare * Math.max(...lengths) && !kept) return null;
   return { before: rangesOf(before, a, inA), after: rangesOf(after, b, inB) };
 }
 

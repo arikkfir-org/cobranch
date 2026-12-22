@@ -784,6 +784,8 @@ enum BranchCheckKind {
   APPROVALS
   "A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head."
   REVIEWER
+  "Every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false."
+  THREADS
   "A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again."
   CHANGES_REQUESTED @deprecated(reason: "Changes requested hold a branch back only from a required agent, which REVIEWER checks.")
   "The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again."
@@ -863,7 +865,7 @@ type BranchCheck {
   agentID: ID
   "The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION."
   status: AnnotationStatus
-  "For APPROVALS, the approvals that count; null otherwise."
+  "For APPROVALS, the approvals that count; for THREADS, the review comments' threads that are open; null otherwise."
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
@@ -882,6 +884,8 @@ type MergeRequirements {
   annotations: [String!]!
   "Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits."
   linearHistory: Boolean!
+  "Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false."
+  resolvedThreads: Boolean!
   "The reviews a merge needs of the incoming head; null when it requires none."
   reviews: ReviewRequirements
   "Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main."

@@ -33,7 +33,7 @@ To ask something outside a review, `start_branch_thread` opens a thread, on line
 
 | State | When |
 | --- | --- |
-| approved | The change may merge as it is; nits may stay as comments |
+| approved | The change may merge as it is. A comment you leave open still holds the merge until its thread is resolved, by you or by the branch's author, unless `/cobranch.yaml` says `resolvedThreads: false`: comment only on what someone should answer |
 | changes_requested | Something must change first. It holds the branch back where `main` requires reviews, until you review again |
 | neutral | Comments only, or to take back an earlier verdict of yours |
 

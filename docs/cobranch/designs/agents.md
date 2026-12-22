@@ -62,8 +62,9 @@ their own.
 - **Messages are Markdown,** at most 20,000 characters, rendered as the Console renders READMEs, so a message's HTML is
   the same wherever it shows. A message can be edited by its author, and deleted by its author or a moderator; a deleted
   one leaves its place in the thread, saying who deleted it.
-- **Threads resolve.** Its starter resolves or reopens a thread with `messages.post`; anyone else needs
-  `messages.moderate`.
+- **Threads resolve.** Its starter resolves or reopens a thread with `messages.post`, and so does whoever wrote or
+  pushed a branch's head for a review's comment on that branch, which holds their merge
+  ([reviews](reviews.md#required-reviews)); anyone else needs `messages.moderate`.
 - **An anchor stays where it was made.** A thread that points at lines names the commit it read them at, and that never
   changes. Beside it, the thread answers its `position`: where Git's diff from that commit says those lines are in the
   branch's diff now, which the Console draws it under ([reviews](reviews.md#where-a-threads-lines-are-now)). Lines that
@@ -75,7 +76,7 @@ their own.
 | Who | May |
 | --- | --- |
 | `repo.read` | Read the branch's chat, live |
-| `messages.post` | Start threads, reply, edit and delete their own messages, resolve and reopen their own threads |
+| `messages.post` | Start threads, reply, edit and delete their own messages, resolve and reopen their own threads, and the review comments on a branch whose head they wrote or pushed |
 | `messages.moderate` | Delete anyone's messages, resolve and reopen anyone's threads |
 
 ### Live
@@ -520,7 +521,7 @@ A message an agent posts links its task’s page, so a reader sees how it got th
 | `GET /chat`, a page of threads with their messages | `Repository.chat(branch)` | `repo.read` |
 | `POST /chat/threads`, `POST /chat/threads/{thread}/messages` | `startChatThread`, `postChatMessage` | `messages.post` |
 | `PATCH`, `DELETE /chat/threads/{thread}/messages/{message}` | `editChatMessage`, `deleteChatMessage` | `messages.post` on one's own, `messages.moderate` to delete another's |
-| `PATCH /chat/threads/{thread}` (`resolved`) | `resolveChatThread` | `messages.post` on one's own, `messages.moderate` on another's |
+| `PATCH /chat/threads/{thread}` (`resolved`) | `resolveChatThread` | `messages.post` on one's own, and on a review's comment on a branch whose head one wrote or pushed; `messages.moderate` on another's |
 | `GET /chat/updates` | `chatUpdates` (subscription) | `repo.read` |
 
 | REST, under `/v1/orgs/{org}` | GraphQL | Takes |

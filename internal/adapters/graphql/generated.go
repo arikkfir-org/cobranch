@@ -994,10 +994,11 @@ type ComplexityRoot struct {
 	}
 
 	MergeRequirements struct {
-		Annotations   func(childComplexity int) int
-		LinearHistory func(childComplexity int) int
-		MergeQueue    func(childComplexity int) int
-		Reviews       func(childComplexity int) int
+		Annotations     func(childComplexity int) int
+		LinearHistory   func(childComplexity int) int
+		MergeQueue      func(childComplexity int) int
+		ResolvedThreads func(childComplexity int) int
+		Reviews         func(childComplexity int) int
 	}
 
 	MergeResult struct {
@@ -6344,6 +6345,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MergeRequirements.MergeQueue(childComplexity), true
+	case "MergeRequirements.resolvedThreads":
+		if e.ComplexityRoot.MergeRequirements.ResolvedThreads == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MergeRequirements.ResolvedThreads(childComplexity), true
 	case "MergeRequirements.reviews":
 		if e.ComplexityRoot.MergeRequirements.Reviews == nil {
 			break
@@ -13184,7 +13191,7 @@ extend type Mutation {
   editChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes messages.post for the viewer's own and messages.moderate for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   deleteChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
-  "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
+  "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started, and for a review's comment on a branch whose head the viewer wrote or pushed, and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
   resolveChatThread(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
@@ -14004,6 +14011,8 @@ enum BranchCheckKind {
   APPROVALS
   "A person or an agent whose own approval of its head is required: one whose username the base names under reviews.reviewers, or the agent of a required reviewer of the organization's that takes the head."
   REVIEWER
+  "Every thread that a review's comment started in its chat resolved, which the base requires unless its requires.resolvedThreads is false."
+  THREADS
   "A reviewer whose latest review of its head requested changes; a branch shows it only until its status is worked out again."
   CHANGES_REQUESTED @deprecated(reason: "Changes requested hold a branch back only from a required agent, which REVIEWER checks.")
   "The built-in reviewer's approval of its head; a branch shows it only until its status is worked out again."
@@ -14083,7 +14092,7 @@ type BranchCheck {
   agentID: ID
   "The required annotation's status on the head; null while it carries none, and unless kind is ANNOTATION."
   status: AnnotationStatus
-  "For APPROVALS, the approvals that count; null otherwise."
+  "For APPROVALS, the approvals that count; for THREADS, the review comments' threads that are open; null otherwise."
   count: Int
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
@@ -14102,6 +14111,8 @@ type MergeRequirements {
   annotations: [String!]!
   "Whether no merge commit may come in by a push; never true of main, whose merge queue lands merge commits."
   linearHistory: Boolean!
+  "Whether a merge waits for every thread that a review's comment started in the incoming branch's chat to be resolved; true unless the file's requires.resolvedThreads is false."
+  resolvedThreads: Boolean!
   "The reviews a merge needs of the incoming head; null when it requires none."
   reviews: ReviewRequirements
   "Main's merge queue, which every merge into main goes through; null for every other branch. Only the queue, or a push by someone holding repo.bypass, moves main."
@@ -18999,6 +19010,8 @@ func (ec *executionContext) childFields_MergeRequirements(ctx context.Context, f
 		return ec.fieldContext_MergeRequirements_annotations(ctx, field)
 	case "linearHistory":
 		return ec.fieldContext_MergeRequirements_linearHistory(ctx, field)
+	case "resolvedThreads":
+		return ec.fieldContext_MergeRequirements_resolvedThreads(ctx, field)
 	case "reviews":
 		return ec.fieldContext_MergeRequirements_reviews(ctx, field)
 	case "mergeQueue":
@@ -42350,6 +42363,29 @@ func (ec *executionContext) _MergeRequirements_linearHistory(ctx context.Context
 	)
 }
 func (ec *executionContext) fieldContext_MergeRequirements_linearHistory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MergeRequirements", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MergeRequirements_resolvedThreads(ctx context.Context, field graphql.CollectedField, obj *MergeRequirements) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MergeRequirements_resolvedThreads(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResolvedThreads, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MergeRequirements_resolvedThreads(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MergeRequirements", field, false, false, "Boolean")
 }
 
@@ -75738,6 +75774,11 @@ func (ec *executionContext) _MergeRequirements(ctx context.Context, sel ast.Sele
 			}
 		case "linearHistory":
 			out.Values[i] = ec._MergeRequirements_linearHistory(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resolvedThreads":
+			out.Values[i] = ec._MergeRequirements_resolvedThreads(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

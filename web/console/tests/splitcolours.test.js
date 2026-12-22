@@ -1,6 +1,6 @@
 // Tests of how Split colours a branch's changed lines (lib/diff.js splitRows): a removed line beside the added line that
-// replaced it shows on both sides as changed; a line added or removed alone shows on its side, with nothing on the
-// other. Run with `node --test web/console/tests/`.
+// replaced it shows on both sides as changed, one unlike it beside it on their own tints, and a line with none at its
+// place on its side, with nothing on the other. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -89,6 +89,10 @@ const context = (text) => ({ kind: "context", text, oldLine: 1, newLine: 1 });
 const removed = (text) => ({ kind: "removed", text, oldLine: 2 });
 const added = (text) => ({ kind: "added", text, newLine: 2 });
 
+// grown is the line of ENG-547: its old text, and the same with two sentences added in its middle.
+const grown = ["global config (`.claude.json`), replacing servers of the same name. Running it again changes nothing. If anything fails",
+  "global config (`.claude.json`), replacing servers of the same name. Given a Google credential in `GOOGLE_APPLICATION_CREDENTIALS_B64`, its JSON in base64, it also writes it to `~/.config/gcloud/application_default_credentials.json`, for that user alone ([why](docs/claude-code-setup/designs/claude-code-cluster-access.md#a-credential-file-from-the-setup-script)). Running it again changes nothing. If anything fails"];
+
 test("colouring Split's lines", async (t) => {
   const cases = [
     { name: "a changed line shows on both sides as changed", lines: [context("x"), removed("count := 1"), added("count := 2")],
@@ -97,14 +101,19 @@ test("colouring Split's lines", async (t) => {
       want: ["context | context", "empty | added"] },
     { name: "a removed line alone leaves the right empty", lines: [removed("y := 3"), context("x")],
       want: ["removed | empty", "context | context"] },
-    { name: "lines that differ entirely don't pair", lines: [removed("return fmt.Errorf(\"acknowledging\")"), added("}")],
-      want: ["removed | empty", "empty | added"] },
-    { name: "after a changed line, the rest stand alone, removed first",
+    { name: "lines that differ entirely share a row on their own tints", lines: [removed("return fmt.Errorf(\"acknowledging\")"), added("}")],
+      want: ["removed | added"] },
+    { name: "a line that grew a lot around its text is a changed line", lines: [removed(grown[0]), added(grown[1])],
+      want: ["changed removed | changed added"] },
+    { name: "the longer run's other lines follow, the other side empty",
       lines: [removed("count := 1"), removed("return fmt.Errorf(\"acknowledging\")"), added("count := 2"), added("}"), added("ok := true")],
-      want: ["changed removed | changed added", "removed | empty", "empty | added", "empty | added"] },
-    { name: "a changed line after lines alone keeps its place",
-      lines: [removed("return fmt.Errorf(\"acknowledging\")"), removed("count := 1"), added("}"), added("count := 2")],
-      want: ["removed | empty", "empty | added", "changed removed | changed added"] },
+      want: ["changed removed | changed added", "removed | added", "empty | added"] },
+    { name: "more removed lines than added leave the right empty",
+      lines: [removed("return fmt.Errorf(\"acknowledging\")"), removed("count := 1"), removed("ok := true"), added("}"), added("count := 2")],
+      want: ["removed | added", "changed removed | changed added", "removed | empty"] },
+    { name: "runs apart from each other pair within themselves",
+      lines: [removed("count := 1"), context("x"), added("count := 2")],
+      want: ["removed | empty", "context | context", "empty | added"] },
   ];
   for (const c of cases) {
     await t.test(c.name, async () => {

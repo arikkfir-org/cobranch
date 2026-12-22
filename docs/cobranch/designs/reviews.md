@@ -78,6 +78,15 @@ branches:
         reviewers: [security, dana] # people's and agents' usernames, whose own approval is required
 ```
 
+Whoever is behind a branch's head, its author and the pusher who first brought it, the two whose approvals of it don't
+count, resolves and reopens the review comments on that branch with `messages.post` alone, a person or an agent: they
+hold their merge, so the choice is theirs, to resolve a comment themselves or to push a fix and leave it to its
+reviewer. Anyone else's thread still takes `messages.moderate`.
+
+Beside them, `resolvedThreads` holds a merge while a review's comment is open in the incoming branch's chat: on unless
+the file says `resolvedThreads: false` ([branch status](branch-status.md#merge-requirements)). The check is kind
+`threads`, with the count of open ones.
+
 `reviews: {}` requires one approval, `reviewers` alone none beyond theirs, and no `reviews` none at all
 ([review agents](review-agents.md)).
 
@@ -403,12 +412,15 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   right after it, the first removed line pairs with the first added line, the second with the second, as Split shows
   them side by side, and each pair's differing words, punctuation and whitespace show on a stronger tint of the line's
   own (status/danger/border on a removed line, status/success/border on an added one). Lines that share less than half
-  their text, outside whitespace, show tinted alone, and so do pairs too costly to compare, or past the comparisons one draw may make. The Console finds the marks
+  their text, outside whitespace, show tinted alone, unless the longer holds at least four fifths of the shorter's, 24 characters or more: a line that grew or shrank a lot around text that stayed is still that line ([ENG-547](https://linear.app/arikkfir/issue/ENG-547)). Pairs too costly to compare, or past the comparisons one draw may make, show tinted alone too. The Console finds the marks
   itself, from the lines the API answers ([ENG-426](https://linear.app/arikkfir/issue/ENG-426)). It compares the pair with Myers' diff, whose work grows with the lines' length times their differences, rather than with the square of their length, so a long paragraph with a few edits marks them ([ENG-468](https://linear.app/arikkfir/issue/ENG-468)).
   In Split, a pair whose words are marked is a changed line: it shares a row, on status/info on both sides, its
-  removed words marked on the left and its new words on the right. Every other removed or added line has a row of
-  its own, on its own tint, with nothing on the other side. Those rows come before the next changed line, the removed
-  ones first ([ENG-466](https://linear.app/arikkfir/issue/ENG-466)).
+  removed words marked on the left and its new words on the right ([ENG-466](https://linear.app/arikkfir/issue/ENG-466)). A removed line and the added line at its place in the change share a row whether or not they are alike, each on its own tint when they aren't, so a line and what replaced it read across; the longer run's other lines follow, with nothing on the other side ([ENG-547](https://linear.app/arikkfir/issue/ENG-547)).
+
+  [![A line that grew, before and after: Split, light](reviews/changed-lines/split-light.webp)](reviews/changed-lines/split-light.webp)
+
+  [![A line that grew, before and after: Split, dark](reviews/changed-lines/split-dark.webp)](reviews/changed-lines/split-dark.webp)
+
 - **A file's header stays in view** in every diff: while a file's lines are on screen, its header (its path, Copy path, what it
   adds and removes, Full file, its menu and Viewed) stays at the top of the content, and when the file ends, the next
   file's header takes its place. Viewed checked there folds the file and brings the next one to the top, to read on from its first line ([ENG-440](https://linear.app/arikkfir/issue/ENG-440)).

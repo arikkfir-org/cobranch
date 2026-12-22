@@ -119,8 +119,8 @@
 
 /* Split: the old half beside the new, a border/subtle between; a long line wraps within its half, so both stay in
    step, and a hunk's header is cut short. A changed line shows on status/info on both sides, its removed words on
-   status/danger's border colour on the left and its new words on status/success's on the right. A line added or
-   removed alone shows on one side, with nothing on the other. */
+   status/danger's border colour on the left and its new words on status/success's on the right. A removed line beside
+   an added one unlike it keep their own tints, and a line with none at its place has nothing on the other side. */
 .diff-split { display: grid; overflow-x: visible; }
 .diff-split-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .diff-split-row > .diff-half:first-child { border-right: 1px solid var(--color-border-subtle); }

@@ -28,6 +28,9 @@ type statusRow struct {
 	Checks []map[string]any
 }
 
+// resolvedThreads is the check every branch into main carries last while none of its review comments is open.
+var resolvedThreads = map[string]any{"kind": "threads", "met": true}
+
 // branchStatus reads branch name's row in Acme's website.
 func branchStatus(t *testing.T, s *stack, name string) statusRow {
 	t.Helper()
@@ -107,6 +110,7 @@ func TestBranchStatus(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			tt.want.Checks = append(tt.want.Checks, resolvedThreads)
 			if got := branchStatus(t, s, "feature"); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("feature = %+v, want %+v", got, tt.want)
 			}
@@ -308,6 +312,7 @@ func TestReviewsHoldBranches(t *testing.T) {
 				t.Fatalf("%s: %v", step.name, err)
 			}
 		}
+		step.want.Checks = append(step.want.Checks, resolvedThreads)
 		if got := branchStatus(t, s, "feature"); !reflect.DeepEqual(got, step.want) {
 			t.Errorf("%s: feature = %+v, want %+v", step.name, got, step.want)
 		}
