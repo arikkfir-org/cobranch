@@ -38,10 +38,10 @@ const (
 )
 
 // objectActions are the actions a pod may report.
-var objectActions = []ObjectAction{"", ActionCreated, ActionConfigured, ActionUnchanged}
+var objectActions = []ObjectAction{"", ActionCreated, ActionConfigured, ActionUnchanged, ActionPruned}
 
-// ReleaseObject is an object a Helm release's manifest holds, with what the revision the pod made did to it; no
-// action from a pod that made none.
+// ReleaseObject is an object a Helm release's manifest holds, with what the revision the pod made did to it, or
+// pruned for one its uninstall deleted; no action from a pod that made none.
 type ReleaseObject struct {
 	Group     string
 	Version   string
@@ -164,7 +164,7 @@ func checkReleaseReport(r ReleaseReport) error {
 		if o.Version == "" || o.Kind == "" || o.Name == "" || len(o.Group)+len(o.Version)+len(o.Kind)+len(o.Namespace)+len(o.Name) > maxReleaseText ||
 			!slices.Contains(objectActions, o.Action) {
 			return &orgs.ValidationError{Field: "objects", Code: "objects.invalid",
-				Message: "An object names its version, kind and name, in at most 1024 bytes, and an action or none: created, configured or unchanged."}
+				Message: "An object names its version, kind and name, in at most 1024 bytes, and an action or none: created, configured, unchanged or pruned."}
 		}
 	}
 	return nil

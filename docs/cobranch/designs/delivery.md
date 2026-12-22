@@ -350,6 +350,7 @@ flowchart LR
   A[A Kubernetes root's apply] -->|the API server's answer, per object| O[delivery_roots.objects]
   H[A Helm root's pod] -->|its report: each object of the revision,<br/>compared with the revision before| O
   P[The delivery's prune] -->|each object it deleted,<br/>under the root that applied it| O
+  U[A Helm root's uninstall] -->|each object Helm deleted| O
   O --> R["DeliveryRoot.objects<br/>REST, GraphQL, MCP, the roots stream"]
 ```
 
@@ -358,7 +359,7 @@ flowchart LR
 | `created` | The object wasn't in the cluster (Kubernetes), or in the release's revision before (Helm) |
 | `configured` | The apply changed it: the API server answered another `resourceVersion`, or its manifest differs from the revision before |
 | `unchanged` | The apply left it as it was |
-| `pruned` | The delivery deleted it, or found it gone, as the commit holds it no more |
+| `pruned` | The delivery deleted it, or found it gone, as the commit holds it no more, or Helm's uninstall of its release deleted it |
 
 - **A Kubernetes root's apply reads each object just before it applies it,** and compares that read's
   `resourceVersion` with the answer's. Another writer between the two, a controller's status update, still reads as
@@ -370,9 +371,15 @@ flowchart LR
   already applied, and lists those objects `unchanged`.
 - **A Helm root's actions compare manifests,** as Helm says nothing of what an upgrade changed: an object whose
   manifest is the same may still have been put back by Helm where someone changed it live.
-- **A pruned object is listed under the root that applied it,** as the inventory names it. One whose root the commit
-  dropped, or that the delivery of an environment that lists no roots pruned, is listed nowhere, and neither are the
-  objects of a release Helm uninstalled ([ENG-562](https://linear.app/arikkfir/issue/ENG-562)).
+- **A pruned object is listed under the root that applied it,** as the inventory names it, and one applied before roots
+  applied apart under `*`. A root the delivery didn't run but pruned the objects of, as its commit dropped it, or a
+  Kubernetes root of a resync, which runs none, gets a row of its own after the others: a Kubernetes root that
+  succeeded without starting, which lists only what it pruned, and whose page says why it has no log.
+- **A Helm root's uninstall lists the objects Helm deleted,** pruned: those of its release the cluster no longer holds
+  once Helm is done, as Helm waits for what it deletes to be gone. What Helm leaves isn't listed: the CRDs of a chart's
+  `crds/`, an object with a resource policy and one the release doesn't own. That covers the release of a root the
+  commit dropped and a teardown's Helm roots; a teardown's Kubernetes roots list nothing yet
+  ([ENG-563](https://linear.app/arikkfir/issue/ENG-563)).
 - **A look and a dry delivery record nothing:** neither applies.
 
 `GET /deliveries/{n}/roots` and `Repository.deliveryRoots` answer them as each root's `objects`, and the Console's root
@@ -510,7 +517,8 @@ delivery:
   that the release doesn't hold is pruned.
 - **Removal is Helm's `uninstall`.** Dropping a Helm root from the file uninstalls its release, after every other root
   of the delivery, and so does deleting the branch, in the graph's reverse order. What Helm leaves, Cobranch leaves: CRDs
-  of the chart's `crds/`, objects annotated `helm.sh/resource-policy: keep`, and a namespace `createNamespace` made.
+  of the chart's `crds/`, objects annotated `helm.sh/resource-policy`, whatever its value, and a namespace `createNamespace` made.
+  The root lists what Helm deleted, pruned ([What an apply did](#what-an-apply-did)).
 - **What stays Helm's own:** the release's state is Secrets in its namespace, so the environment's identity needs to
   read and write Secrets there; CRDs in `crds/` are installed once and never upgraded, unless the chart templates
   them; `helm test` isn't run.

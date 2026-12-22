@@ -220,6 +220,20 @@ func TestReleaseChanges(t *testing.T) {
 	}
 }
 
+// TestGone names the objects the cluster holds no more: those not found, and those of a kind it doesn't serve.
+func TestGone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	f.create(t, configMap(f.env.Namespace, "here", nil, nil))
+	refs := []cluster.Ref{{Version: "v1", Kind: "ConfigMap", Namespace: f.env.Namespace, Name: "here"},
+		{Version: "v1", Kind: "ConfigMap", Namespace: f.env.Namespace, Name: "gone"},
+		{Group: "example.com", Version: "v1", Kind: "Gadget", Namespace: f.env.Namespace, Name: "unserved"}}
+	got, err := f.cluster.Gone(context.Background(), refs)
+	if err != nil || !slices.Equal(names(got), []string{"ConfigMap/gone", "Gadget/unserved"}) {
+		t.Errorf("Gone() = %v, %v, want ConfigMap/gone and Gadget/unserved", names(got), err)
+	}
+}
+
 // TestOtherReleasesObjects names the objects Helm's annotations give to another release, in another namespace too,
 // and none that are the release's own, name no release, are gone or are of a kind the cluster doesn't serve.
 func TestOtherReleasesObjects(t *testing.T) {

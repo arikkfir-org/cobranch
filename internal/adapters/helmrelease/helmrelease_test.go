@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 	"helm.sh/helm/v4/pkg/chart/v2/loader"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -194,7 +196,8 @@ type releaseStep struct {
 	wantChanges                []string
 	wantGreeting               string
 	wantRevisions, wantObjects int
-	// wantActions is what the revision did to the release's objects, sorted; empty where the report says none.
+	// wantActions is what the revision, or the uninstall, did to the release's objects, sorted; empty where the report
+	// says none.
 	wantActions []code.ObjectAction
 }
 
@@ -231,7 +234,9 @@ func TestDeliver(t *testing.T) {
 			wantActions: []code.ObjectAction{code.ActionUnchanged, code.ActionUnchanged}},
 		{name: "a dry uninstall", uninstall: true, dryRun: true, wantRevision: 3, wantStatus: "deployed", wantChart: "web 0.1.0",
 			wantChanges: []string{"would be uninstalled, with what Helm owns of the 2 objects it holds"}, wantGreeting: "hi", wantRevisions: 3},
-		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantChart: "web 0.1.0", wantObjects: 2},
+		// It deletes the ConfigMap, and leaves the CRD.
+		{name: "the uninstall", uninstall: true, wantRevision: 3, wantStatus: "uninstalled", wantChart: "web 0.1.0", wantObjects: 2,
+			wantActions: []code.ObjectAction{code.ActionPruned}},
 		{name: "an uninstall of nothing", uninstall: true},
 	}
 	for _, s := range steps {
@@ -356,6 +361,66 @@ func TestUninstallLeavesTakenObjects(t *testing.T) {
 	if got := f.greeting(t); got != "hello" {
 		t.Errorf("greeting after the uninstall = %q, want release site's ConfigMap left, saying hello", got)
 	}
+}
+
+// TestUninstallPrunesWhatItDeleted reports pruned the objects Helm's uninstall deleted, and with no action those it
+// left: the CRD, and an object a resource policy names, whatever the policy, as Helm leaves every one but keeps only
+// what it reads as keep.
+func TestUninstallPrunesWhatItDeleted(t *testing.T) {
+	cases := []struct {
+		name, policy string
+		wantLeft     bool
+	}{
+		{name: "no policy"},
+		{name: "keep", policy: "keep", wantLeft: true},
+		{name: "keep as Helm reads it", policy: " Keep ", wantLeft: true},
+		{name: "another policy", policy: "delete", wantLeft: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, left := uninstalledWithPolicy(t, c.policy)
+			want := map[string]code.ObjectAction{"ConfigMap/web-settings": code.ActionPruned, "ConfigMap/extra": code.ActionPruned,
+				"CustomResourceDefinition/widgets.example.com": ""}
+			if c.wantLeft {
+				want["ConfigMap/extra"] = ""
+			}
+			if !maps.Equal(got, want) {
+				t.Errorf("report's objects = %v, want %v", got, want)
+			}
+			if left != c.wantLeft {
+				t.Errorf("ConfigMap extra left after the uninstall = %v, want %v", left, c.wantLeft)
+			}
+		})
+	}
+}
+
+// uninstalledWithPolicy installs release web with a ConfigMap extra that names resource policy policy, or none, and
+// uninstalls it: it answers what the uninstall's report did to each object, and whether extra is left.
+func uninstalledWithPolicy(t *testing.T, policy string) (map[string]code.ObjectAction, bool) {
+	t.Helper()
+	f := newFixture(t)
+	ctx := context.Background()
+	extra := "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: extra\n"
+	if policy != "" {
+		extra += "  annotations:\n    helm.sh/resource-policy: " + strconv.Quote(policy) + "\n"
+	}
+	req := helmrelease.Request{Name: "web", Namespace: f.ns, Timeout: time.Minute}
+	if _, err := f.client.Deliver(ctx, req, writeChart(t, map[string]string{"templates/extra.yaml": extra}), nil); err != nil {
+		t.Fatal(err)
+	}
+	report, err := f.client.Uninstall(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]code.ObjectAction{}
+	for _, o := range report.Objects {
+		got[o.Kind+"/"+o.Name] = o.Action
+	}
+	_, err = f.dyn.Resource(configMaps).Namespace(f.ns).Get(ctx, "extra", metav1.GetOptions{})
+	if err != nil && !apierrors.IsNotFound(err) {
+		t.Fatal(err)
+	}
+	return got, err == nil
 }
 
 // TestDeliverAfterStoppedHelm takes a release on from a revision a Helm that Cobranch stopped left pending, once every

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -783,15 +784,16 @@ func touched(objects []deliverer.Object) []byte {
 }
 
 // addPruned adds the objects a delivery pruned to its roots' objects, each under the root that held it: * for one
-// applied before roots applied apart.
+// applied before roots applied apart. A root the delivery doesn't run gets a row, the roots by name.
 func addPruned(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID, pruned []deliverer.Object) error {
 	byRoot := map[string][]deliverer.Object{}
 	for _, o := range pruned {
 		name := cmp.Or(o.Root, deliverer.EveryRoot)
 		byRoot[name] = append(byRoot[name], o)
 	}
-	for name, objects := range byRoot {
-		if err := q.AddDeliveryRootObjects(ctx, touched(objects), deliveryID, name); err != nil {
+	for _, name := range slices.Sorted(maps.Keys(byRoot)) {
+		objects := byRoot[name]
+		if err := q.AddDeliveryRootObjects(ctx, name, touched(objects), deliveryID); err != nil {
 			return fmt.Errorf("keeping what delivery %s pruned of root %s: %w", deliveryID, name, err)
 		}
 	}

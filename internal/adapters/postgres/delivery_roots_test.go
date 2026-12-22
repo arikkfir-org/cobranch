@@ -331,8 +331,8 @@ func TestDeliveryStoreTearsDownRoots(t *testing.T) {
 }
 
 // TestDeliveryStoreKeepsWhatRootsTouched keeps, with each root, the objects its apply acted on and what it did to
-// each, and adds those the delivery pruned once every root applied, under the root that held each: none for a root
-// the delivery doesn't run.
+// each, and adds those the delivery pruned once every root applied, under the root that held each: a root the
+// delivery doesn't run gets a row after the others, a Kubernetes root that succeeded without starting.
 func TestDeliveryStoreKeepsWhatRootsTouched(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
@@ -361,9 +361,25 @@ func TestDeliveryStoreKeepsWhatRootsTouched(t *testing.T) {
 		t.Fatalf("Record() = %v", err)
 	}
 	f.checkTouched(t, d, map[string][]string{
-		"extra": {"new-extra created", "changed-extra configured", "same-extra unchanged"},
-		"app":   {"new-app created", "changed-app configured", "same-app unchanged", "gone pruned"},
+		"extra":   {"new-extra created", "changed-extra configured", "same-extra unchanged"},
+		"app":     {"new-app created", "changed-app configured", "same-app unchanged", "gone pruned"},
+		"dropped": {"of-a-dropped-root pruned"},
+		"*":       {"older pruned"},
 	})
+	read, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unrun []string
+	for _, r := range read[2:] {
+		if r.Kind != code.RootKubernetes || r.State != code.RootSucceeded || r.StartedAt != nil || r.EndedAt == nil || len(r.DependsOn) != 0 {
+			t.Errorf("root %s = %+v, want a Kubernetes root that succeeded without starting", r.Name, r)
+		}
+		unrun = append(unrun, r.Name)
+	}
+	if want := []string{"*", "dropped"}; !slices.Equal(unrun, want) {
+		t.Errorf("the roots after those the delivery ran = %q, want %q", unrun, want)
+	}
 }
 
 // applyRootsTouching applies each root of rendering delivery d, recording for each an object its apply created, one

@@ -15497,8 +15497,8 @@ components:
           description: Its name.
         action:
           type: string
-          description: What the revision the pod made did to it, by its manifest and the revision before's; left out by a pod that made none.
-          enum: [created, configured, unchanged]
+          description: What the revision the pod made did to it, by its manifest and the revision before's, or pruned when its uninstall deleted it; left out by a pod that made none, and for an object an uninstall left, as Helm leaves CRDs and what a resource policy keeps.
+          enum: [created, configured, unchanged, pruned]
     DeliveryTerraformRootInput:
       type: object
       description: What a delivery's pod reports of one of its Terraform roots.
@@ -15728,7 +15728,7 @@ components:
             $ref: "#/components/schemas/DeliveryRoot"
     DeliveryRoot:
       type: object
-      description: One of the roots a delivery runs, each in a pod of its own, a root of its commit's /cobranch.yaml.
+      description: One of the roots a delivery runs, each in a pod of its own, a root of its commit's /cobranch.yaml; or, after them, a root of the environment's that the delivery didn't run but pruned the objects of, as its commit dropped it or its render no longer holds it, a Kubernetes root that succeeded without starting.
       required: [name, kind, dependsOn, state, reason, objects]
       properties:
         name:
@@ -15764,7 +15764,7 @@ components:
           $ref: "#/components/schemas/DeliveryRootRelease"
         objects:
           type: array
-          description: The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
+          description: The objects a Kubernetes or Helm root's apply touched, each with what it did to it, those it pruned last, or those a Helm root's uninstall deleted; empty for another kind of root, before the root applies, and for a dry delivery, which applies nothing.
           items:
             $ref: "#/components/schemas/DeliveryRootObject"
     DeliveryRootObject:
@@ -15791,7 +15791,7 @@ components:
           $ref: "#/components/schemas/DeliveryObjectAction"
     DeliveryObjectAction:
       type: string
-      description: What a delivery's apply did to an object. created, it made it; configured, it changed it; unchanged, it found it as the render holds it; pruned, it deleted it, or found it gone, once the render held it no longer. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision.
+      description: What a delivery's apply did to an object. created, it made it; configured, it changed it; unchanged, it found it as the render holds it; pruned, it deleted it, or found it gone, once the render held it no longer or Helm uninstalled its release. A Kubernetes root's apply says what the cluster answered; a Helm root's compares its release's manifest with the revision before, as Helm applies every object of a revision.
       enum: [created, configured, unchanged, pruned]
     StartProblem:
       type: object

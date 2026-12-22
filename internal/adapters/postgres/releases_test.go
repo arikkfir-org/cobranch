@@ -226,7 +226,8 @@ func (f *deliveryFixture) reportRelease(t *testing.T, d deliverer.Delivery) {
 
 // dropRelease pushes file, which drops release site, and takes the delivery of it, which plans the roots planned,
 // root dropped the uninstall of installed, through it: the environment then holds neither the release nor its
-// objects, but one another root's release took, and a report of the ended root is refused.
+// objects, but one another root's release took, the root keeps the one the uninstall deleted, and a report of the
+// ended root is refused.
 func (f *deliveryFixture) dropRelease(t *testing.T, installed deliverer.Release, file string, planned []string, dropped string) {
 	t.Helper()
 	ctx := context.Background()
@@ -253,8 +254,14 @@ func (f *deliveryFixture) dropRelease(t *testing.T, installed deliverer.Release,
 	}
 	exec(ctx, t, f.pool, `INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, root)
 		VALUES ($1, 99, '', 'v1', 'ConfigMap', 'shop', 'taken', 'uid-taken', 'api')`, d.EnvironmentID)
-	if err := f.d.ForgetRelease(ctx, web.ID, deliveredEnvironment(d), web.Release, inventory(code.Healthy, "site", "taken")); err != nil {
+	left := inventory(code.Healthy, "site", "taken")
+	left[0].Action = code.ActionPruned
+	if err := f.d.ForgetRelease(ctx, web.ID, deliveredEnvironment(d), web.Release, left); err != nil {
 		t.Fatalf("ForgetRelease() = %v", err)
+	}
+	deleted := []code.DeliveryObject{{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: "site", Action: code.ActionPruned}}
+	if roots, err := f.c.DeliveryRoots(ctx, f.website.ID, d.Number); err != nil || !slices.Equal(roots[len(roots)-1].Objects, deleted) {
+		t.Errorf("DeliveryRoots() = %+v, %v, want root %s to keep %+v", roots, err, dropped, deleted)
 	}
 	if releases, err := f.d.Releases(ctx, d.EnvironmentID); err != nil || len(releases) != 0 {
 		t.Errorf("Releases() = %+v, %v, want none", releases, err)
