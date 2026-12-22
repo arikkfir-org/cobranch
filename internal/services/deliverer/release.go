@@ -93,8 +93,8 @@ func (s *Service) helmArgs(ctx context.Context, d Delivery, root Root) ([]string
 			return nil, false, "preparing namespace " + env.Namespace + " failed: " + unrefused(err), nil
 		}
 	}
-	args := []string{"release", "--target", d.Target, "--namespace", d.Namespace, "--branch", d.Branch, "--commit", d.SHA,
-		"--repository", d.RepoSlug, "--organization", d.OrgSlug, "--root", root.Name}
+	args := slices.Concat([]string{"release", "--target", d.Target, "--namespace", d.Namespace}, d.refFlag(), []string{"--commit", d.SHA,
+		"--repository", d.RepoSlug, "--organization", d.OrgSlug, "--root", root.Name})
 	recorded, rendered, err := s.releaseHistory(ctx, env.ID, root)
 	switch {
 	case err != nil:

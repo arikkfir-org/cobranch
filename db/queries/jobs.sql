@@ -18,6 +18,10 @@ SELECT b.head, f.settings, f.error
 FROM branches b LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NULL;
 
+-- SettingsFile reads a /cobranch.yaml a push recorded: what it says or why it doesn't parse.
+-- name: SettingsFile :one
+SELECT settings, error FROM settings_files WHERE repo_id = @repo_id AND blob = @blob;
+
 -- PrincipalStanding finds what a principal is and whether they are a member of an organization.
 -- name: PrincipalStanding :one
 SELECT p.kind, EXISTS (SELECT 1 FROM memberships m WHERE m.org_id = @org_id AND m.user_id = p.id)::boolean AS member

@@ -148,7 +148,8 @@ func TestSignDelivery(t *testing.T) {
 	}
 }
 
-// TestSignRefType checks that a run on a tag says so.
+// TestSignRefType checks that a run on a tag, and a delivery of one, say so, and that the delivery's subject names
+// the tag.
 func TestSignRefType(t *testing.T) {
 	t.Parallel()
 	s := NewService(&memoryStore{}, plainSealer{}).WithIssuers("https://api.example.com")
@@ -163,6 +164,15 @@ func TestSignRefType(t *testing.T) {
 	}
 	if _, payload := verified(t, s, token.Signed); payload["ref_type"] != "tag" {
 		t.Errorf("ref_type = %v, want tag", payload["ref_type"])
+	}
+	d := Delivery{ID: uuid.New(), OrgID: tokenRun.OrgID, RepoID: tokenRun.RepoID, Environment: "release", Ref: "refs/tags/v1.2.0", SHA: "4f2a",
+		Action: ActionApply}
+	if token, err = s.SignDelivery(context.Background(), d, "sts.example"); err != nil {
+		t.Fatal(err)
+	}
+	_, payload := verified(t, s, token.Signed)
+	if want := "repo:" + d.RepoID.String() + ":ref:refs/tags/v1.2.0:environment:release"; payload["ref_type"] != "tag" || payload["sub"] != want {
+		t.Errorf("the delivery's ref_type = %v and sub = %v, want tag and %s", payload["ref_type"], payload["sub"], want)
 	}
 }
 

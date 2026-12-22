@@ -38,8 +38,13 @@ type DeliverySettings struct {
 // root that doesn't name other targets, in the file's order. DriftInterval is how often its environments are compared
 // with their clusters; zero leaves it to the installation.
 type Target struct {
-	Name             string            `json:"name"`
-	Branches         []string          `json:"branches"`
+	Name     string   `json:"name"`
+	Branches []string `json:"branches"`
+	// Tags, when set, makes it an environment that delivers tags rather than branches: each pushed tag its patterns
+	// match delivers the commit it names to the target's one environment. ReachableFrom, when set, is the branch that
+	// must reach that commit.
+	Tags             []string          `json:"tags,omitempty"`
+	ReachableFrom    string            `json:"reachableFrom,omitempty"`
 	ClusterSecretID  *uuid.UUID        `json:"cluster,omitempty"`
 	Namespace        string            `json:"namespace"`
 	NamespaceOmitted bool              `json:"namespaceOmitted,omitempty"`
@@ -138,7 +143,7 @@ type KustomizeRoot struct{}
 
 // Variables are the names a delivery's strings may use as ${name}, and that a root with Substitute may use in its
 // files.
-var Variables = []string{"environment", "target", "branch", "branch.slug", "commit", "commit.short", "namespace", "repository", "organization"}
+var Variables = []string{"environment", "target", "branch", "branch.slug", "tag", "commit", "commit.short", "namespace", "repository", "organization"}
 
 // ErrUnknownVariable is a ${name} that Variables doesn't list, or that has no value where it is expanded.
 var ErrUnknownVariable = errors.New("unknown variable")
@@ -164,13 +169,13 @@ func Expand(s string, values map[string]string) (string, error) {
 	return out, bad
 }
 
-// namespaceForbiddenVariables are the Variables a namespace takes none of: itself, and the commit, since an environment keeps
-// one namespace whatever commit it delivers.
-var namespaceForbiddenVariables = []string{"namespace", "commit", "commit.short"}
+// namespaceForbiddenVariables are the Variables a namespace takes none of: itself, and the commit and the tag, since an
+// environment keeps one namespace whatever commit or tag it delivers.
+var namespaceForbiddenVariables = []string{"namespace", "commit", "commit.short", "tag"}
 
-// urlRefuses are the Variables a target's URL takes none of: the commit, since an environment keeps one URL whatever
-// commit it delivers.
-var urlRefuses = []string{"commit", "commit.short"}
+// urlRefuses are the Variables a target's URL takes none of: the commit and the tag, since an environment keeps one
+// URL whatever commit or tag it delivers.
+var urlRefuses = []string{"commit", "commit.short", "tag"}
 
 // checkVariables reports a ${name} in s that Variables doesn't list or that refuses lists, for what s is.
 func checkVariables(s, what string, refuses []string) error {
@@ -226,6 +231,9 @@ func parseTargetsShape(node *yaml.Node) (DeliverySettings, error) {
 			return d, err
 		}
 		d.Roots = roots
+	}
+	if used := usedVariable(valueOf(node, "roots"), []string{"tag"}); used != nil {
+		return d, &SettingsError{Line: used.Line, Message: "${tag} is set only in a tag's delivery, which only environments make: declare environments rather than targets"}
 	}
 	return d, nil
 }

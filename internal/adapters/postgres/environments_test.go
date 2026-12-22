@@ -52,15 +52,15 @@ func (f *jobsFixture) deliveries(t *testing.T, repoID uuid.UUID) []string {
 	slices.SortFunc(all, func(a, b code.Delivery) int { return int(a.Number - b.Number) })
 	out := make([]string, 0, len(all))
 	for _, d := range all {
-		out = append(out, deliveryLine(d.Number, d.Target, d.Branch, d.SHA, d.Kind, d.State, d.Reason))
+		out = append(out, deliveryLine(d.Number, d.Target, d.Branch+d.Tag, d.SHA, d.Kind, d.State, d.Reason))
 	}
 	return out
 }
 
-// deliveryLine is a delivery as "#n target branch@sha kind state: reason": its kind named unless it delivers a commit,
-// and no commit for a teardown, which has none.
-func deliveryLine(number int64, target, branch, sha string, kind code.DeliveryKind, state code.DeliveryState, reason string) string {
-	line := fmt.Sprintf("#%d %s %s", number, target, branch)
+// deliveryLine is a delivery as "#n target ref@sha kind state: reason", ref its branch or its tag: its kind named
+// unless it delivers a commit, and no commit for a teardown, which has none.
+func deliveryLine(number int64, target, ref, sha string, kind code.DeliveryKind, state code.DeliveryState, reason string) string {
+	line := fmt.Sprintf("#%d %s %s", number, target, ref)
 	if sha != "" {
 		line += "@" + sha[:1]
 	}
@@ -288,7 +288,7 @@ func TestCodeStoreWaitsForAQueueingPush(t *testing.T) {
 		{name: "a pause cancels the push's delivery",
 			push: func(t *testing.T, _ *jobsFixture, tx pgx.Tx, production code.Environment) {
 				q := queries.New(tx)
-				env, err := q.LiveEnvironment(context.Background(), production.Target.ID, "main")
+				env, err := q.LiveEnvironment(context.Background(), production.Target.ID, optional("main"))
 				if err == nil {
 					_, err = enqueue(context.Background(), q, queuedDelivery{env: env, target: "production", kind: code.DeliverCommit, sha: shaA,
 						trigger: code.TriggeredByPush, state: code.DeliveryQueued})

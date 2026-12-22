@@ -247,8 +247,8 @@ func environmentRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(
 	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedEnvironmentsRow, error) {
 		return q.PublishedEnvironments(ctx, repoID, after, rowPage)
 	}, func(r queries.PublishedEnvironmentsRow) uuid.UUID { return r.ID }, func(r queries.PublishedEnvironmentsRow) publication.Row {
-		return publication.Row{Kind: publication.ObjectEnvironment, ID: r.ID, Path: r.Branch,
-			Fields: fields("branch", r.Branch, "namespace", r.Namespace, "revision", r.Revision, "objects", r.Objects)}
+		return publication.Row{Kind: publication.ObjectEnvironment, ID: r.ID, Path: derefString(r.Branch),
+			Fields: fields("branch", derefString(r.Branch), "namespace", r.Namespace, "revision", r.Revision, "objects", r.Objects)}
 	}, visit)
 }
 

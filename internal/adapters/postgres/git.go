@@ -277,10 +277,20 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 	if err != nil {
 		return fmt.Errorf("encoding the push's tags: %w", err)
 	}
+	tagSettingsBlobs := map[string]string{}
+	for _, tip := range push.Settings {
+		if tip.TagRef != "" && tip.Blob != "" {
+			tagSettingsBlobs[tip.TagRef] = tip.Blob
+		}
+	}
+	tagSettings, err := json.Marshal(tagSettingsBlobs)
+	if err != nil {
+		return fmt.Errorf("encoding the settings of the push's tags: %w", err)
+	}
 	if err := q.InsertPush(ctx, queries.InsertPushParams{
 		ID: push.ID, OrgID: orgID, RepoID: push.RepoID, PusherID: &push.PusherID, Transport: string(push.Transport),
 		RefUpdates: updates, Pack: pack, ReceivedAt: push.ReceivedAt, Traceparent: traceparent(ctx), MergedHeads: mergedHeadsJSON,
-		Peeled: peeled,
+		Peeled: peeled, TagSettingsBlobs: tagSettings,
 	}); err != nil {
 		return fmt.Errorf("recording the push: %w", err)
 	}

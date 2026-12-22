@@ -1136,10 +1136,13 @@ type ActivityMirror {
   reason: String
 }
 
-"A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed."
+"A delivery that ended: its number, what it did, the branch of its environment or the tag it delivered, and how it ended, succeeded or failed."
 type ActivityDelivery {
   number: Int!
   kind: DeliveryKind!
-  environmentBranch: String!
+  "The branch of the environment it delivered to; null for a delivery of a tag."
+  environmentBranch: String
+  "The tag it delivered, for an environment that delivers tags; null otherwise."
+  tag: String
   state: DeliveryState!
 }

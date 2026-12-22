@@ -81,7 +81,8 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 		a.SHA, a.Branch = r.Sha, r.Branch
 	case code.ActivityDelivered:
 		a.SHA = r.Sha
-		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: r.EnvironmentBranch,
+		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: derefString(r.EnvironmentBranch),
+			Tag:   derefString(r.DeliveryTag),
 			State: code.DeliveryState(r.DeliveryState)}
 	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
 		a.Mirror = &code.ActivityMirror{URL: r.MirrorUrl, DriftedRefCount: int(r.MirrorDriftedRefCount), SyncResult: mirrors.Result(r.MirrorSyncResult), Reason: r.MirrorReason}

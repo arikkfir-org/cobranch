@@ -13121,8 +13121,8 @@ components:
           type: string
     ActivityDelivery:
       type: object
-      description: A delivery that ended, by its number, what it did, the branch of its environment and how it ended, succeeded or failed.
-      required: [number, kind, environmentBranch, state]
+      description: A delivery that ended, by its number, what it did, the branch of its environment or the tag it delivered, and how it ended, succeeded or failed.
+      required: [number, kind, state]
       properties:
         number:
           type: integer
@@ -13132,7 +13132,10 @@ components:
           description: What it did, deliver or teardown, as a Delivery's kind says.
         environmentBranch:
           type: string
-          description: The branch of the environment it delivered to.
+          description: The branch of the environment it delivered to; absent for a delivery of a tag.
+        tag:
+          type: string
+          description: The tag it delivered, for an environment that delivers tags; absent otherwise.
         state:
           $ref: "#/components/schemas/DeliveryState"
     ActivityMirror:
@@ -15111,8 +15114,8 @@ components:
             type: string
     Environment:
       type: object
-      description: A target of the repository and one of its live branches, delivered to the target's cluster in a namespace of its own. Its sync and health are as the controller last read them.
-      required: [id, target, branch, namespace, renders, sync, state, health, paused, dryRun, createdAt, version]
+      description: A target of the repository and one of its live branches, delivered to the target's cluster in a namespace of its own; a target that delivers tags has one environment, of no branch, for all of them. Its sync and health are as the controller last read them.
+      required: [id, target, namespace, renders, sync, state, health, paused, dryRun, createdAt, version]
       properties:
         id:
           type: string
@@ -15121,7 +15124,10 @@ components:
           $ref: "#/components/schemas/Principal"
         branch:
           type: string
-          description: The branch's short name.
+          description: The branch's short name; absent for an environment that delivers tags, which has no branch.
+        tag:
+          type: string
+          description: The tag an environment that delivers tags was last given, which its next delivery runs; absent for a branch's environment, and before its first tag.
         clusterSecretID:
           type: string
           format: uuid
@@ -15558,15 +15564,23 @@ components:
     DeliveryTarget:
       type: object
       description: A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables.
-      required: [name, branches, namespace]
+      required: [name, branches, tags, namespace]
       properties:
         name:
           type: string
         branches:
           type: array
-          description: The branch patterns it delivers.
+          description: The branch patterns it delivers; empty for a target that delivers tags.
           items:
             type: string
+        tags:
+          type: array
+          description: The tag patterns it delivers, to its one environment; empty for a target that delivers branches.
+          items:
+            type: string
+        reachableFrom:
+          type: string
+          description: The branch that must reach a tag's commit for the target to deliver the tag; absent when any tag's commit is delivered.
         clusterSecretID:
           type: string
           format: uuid
@@ -15594,7 +15608,7 @@ components:
     Delivery:
       type: object
       description: One delivery of an environment, numbered in its repository. Its target's annotation on its commit, delivery/<target>, says how it goes.
-      required: [id, number, environmentID, target, branch, kind, subject, trigger, state, reason, dryRun, queuedAt, version]
+      required: [id, number, environmentID, target, kind, subject, trigger, state, reason, dryRun, queuedAt, version]
       properties:
         id:
           type: string
@@ -15612,7 +15626,10 @@ components:
           description: Its environment's target's name.
         branch:
           type: string
-          description: Its environment's branch.
+          description: Its environment's branch; absent for a delivery of a tag.
+        tag:
+          type: string
+          description: The tag it delivers, for an environment that delivers tags; absent for a branch's delivery. A delivery has a branch or a tag, never both; a teardown of an environment no tag reached has neither.
         kind:
           $ref: "#/components/schemas/DeliveryKind"
         sha:
@@ -17591,6 +17608,9 @@ components:
               type: string
             sha:
               type: string
+            tag:
+              type: string
+              description: The tag it delivers, for an environment that delivers tags, which names no branch; absent otherwise.
             dryRun:
               type: boolean
               description: Present and true when the delivery ran dry, so it applied nothing.
@@ -17602,13 +17622,14 @@ components:
               description: Of a delivery.stalled event's stalled delivery or root, the step of its start that failed, in Cobranch's words; absent otherwise.
             environment:
               type: object
-              required: [id, branch]
+              required: [id]
               properties:
                 id:
                   type: string
                   format: uuid
                 branch:
                   type: string
+                  description: Its branch; absent for an environment that delivers tags.
             branches:
               type: array
               description: >-

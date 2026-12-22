@@ -1039,7 +1039,7 @@ FROM environments e WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND e.id > $2 
 
 type PublishedEnvironmentsRow struct {
 	ID        uuid.UUID
-	Branch    string
+	Branch    *string
 	Namespace string
 	Revision  string
 	Objects   string

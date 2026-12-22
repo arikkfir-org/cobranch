@@ -202,6 +202,7 @@ type Delivery struct {
 	StartAttemptCount int32
 	StartError        string
 	StartStalledAt    *time.Time
+	Tag               *string
 }
 
 type DeliveryBucketRoot struct {
@@ -249,7 +250,7 @@ type Environment struct {
 	OrgID                         uuid.UUID
 	RepoID                        uuid.UUID
 	TargetID                      uuid.UUID
-	Branch                        string
+	Branch                        *string
 	ClusterSecretID               *uuid.UUID
 	Namespace                     string
 	Revision                      *string
@@ -281,6 +282,9 @@ type Environment struct {
 	BucketsDeliveryID             *uuid.UUID
 	BucketsDriftIntervalSeconds   *int32
 	BucketsObservedAt             *time.Time
+	Tag                           *string
+	TagCommit                     *string
+	TagSettingsBlob               *string
 }
 
 type EnvironmentObject struct {

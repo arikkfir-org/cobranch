@@ -88,7 +88,7 @@ func parseEnvironmentsShape(node *yaml.Node) (DeliverySettings, error) {
 			return d, err
 		}
 	}
-	return d, nil
+	return d, checkRefVariables(valueOf(node, "roots"), d)
 }
 
 // checkRootEnvironments checks that each environment one of roots, which node declares, names is one environments
@@ -369,7 +369,8 @@ func parseEnvironments(node *yaml.Node, defaults options, roots []Root) ([]Targe
 	return targets, nil
 }
 
-// parseEnvironment reads one environment's settings: its branches, under kubernetes where it delivers the Kubernetes
+// parseEnvironment reads one environment's settings: its branches, or the tags it delivers instead, under kubernetes
+// where it delivers the Kubernetes
 // roots among roots, under terraform how it runs the Terraform ones, and under image and bucket where it publishes the image
 // and the bucket ones. It delivers every root that doesn't name other environments, so it lists none, and needs those
 // settings only for the roots it delivers; all but kubernetes, which it keeps while the file declares a Kubernetes
@@ -378,7 +379,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, every []Ro
 	t := Target{Name: name, EveryRoot: true}
 	roots := slices.DeleteFunc(slices.Clone(every), func(r Root) bool { return !r.DeliveredTo(name) })
 	if isNull(node) {
-		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
+		return t, &SettingsError{Line: node.Line, Message: name + " needs branches, or tags"}
 	}
 	if listed := valueOf(node, "roots"); listed != nil {
 		return t, &SettingsError{Line: listed.Line, Message: name + " lists roots, and an environment delivers every root: order them with their dependsOn"}
@@ -387,7 +388,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, every []Ro
 	if key := keyOf(node, "bucket"); key != nil {
 		return t, &SettingsError{Line: key.Line, Message: name + " names a bucket under bucket, which is read no more: name it under buckets, and have each bucket root name it with its bucket key"}
 	}
-	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform", "image", "buckets"); err != nil {
+	if err := onlyKeys(node, name, "branches", "tags", "reachableFrom", "dryRun", "kubernetes", "terraform", "image", "buckets"); err != nil {
 		return t, err
 	}
 	if dry := valueOf(node, "dryRun"); dry != nil {
@@ -398,12 +399,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, every []Ro
 			return t, &SettingsError{Line: dry.Line, Message: name + "'s dryRun must be true or false"}
 		}
 	}
-	branches := valueOf(node, "branches")
-	if branches == nil {
-		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
-	}
-	var err error
-	if t.Branches, err = patternList(branches, "branches", "branches must list one or more branch patterns"); err != nil {
+	if err := environmentRefs(name, node, &t); err != nil {
 		return t, err
 	}
 	declaresTerraform := slices.ContainsFunc(roots, func(r Root) bool { return r.Terraform != nil })
@@ -417,7 +413,10 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, every []Ro
 	if err := environmentBucket(name, node, defaults.bucket, roots, &t); err != nil {
 		return t, err
 	}
-	return t, environmentKubernetes(name, node, defaults.kubernetes, kubernetesRootCount(every) > 0, &t)
+	if err := environmentKubernetes(name, node, defaults.kubernetes, kubernetesRootCount(every) > 0, &t); err != nil {
+		return t, err
+	}
+	return t, checkPlaceOfTags(name, node, t)
 }
 
 // environmentTerraform reads how the environment named name runs the file's Terraform roots, from its terraform key

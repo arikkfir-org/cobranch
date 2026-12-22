@@ -298,7 +298,7 @@ func TestDeliveryStoreEndsATeardownInTheQueue(t *testing.T) {
 		t.Fatalf("EndTeardown() = %v while a push holds the queue, want it to wait", err)
 	case <-time.After(200 * time.Millisecond):
 	}
-	env, err := q.LiveEnvironment(ctx, preview.Target.ID, "feature/login")
+	env, err := q.LiveEnvironment(ctx, preview.Target.ID, optional("feature/login"))
 	if err != nil {
 		t.Fatal(err)
 	}

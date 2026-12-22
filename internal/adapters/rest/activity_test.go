@@ -66,7 +66,7 @@ func TestOrganizationActivity(t *testing.T) {
 					*reviewed.Branch != "feature" || reviewed.Refs != nil || reviewed.Delivery != nil {
 					t.Errorf("a review = %+v", reviewed)
 				}
-				if d := delivered.Delivery; d == nil || d.Number != 4 || d.Kind != "deliver" || d.EnvironmentBranch != "main" || d.State != "succeeded" ||
+				if d := delivered.Delivery; d == nil || d.Number != 4 || d.Kind != "deliver" || orEmpty(d.EnvironmentBranch) != "main" || d.State != "succeeded" ||
 					delivered.Actor.DisplayName != "production" || delivered.Actor.Kind != "target" || delivered.Sha == nil || *delivered.Sha != shaOf("c") {
 					t.Errorf("a delivery = %+v", delivered)
 				}

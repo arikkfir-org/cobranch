@@ -31,8 +31,10 @@ ON CONFLICT (repo_id, name) DO UPDATE SET upload_id = EXCLUDED.upload_id, state 
 WHERE packs.state <> 'active';
 
 -- name: InsertPush :exec
-INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled)
-VALUES (@id, @org_id, @repo_id, @pusher_id, @transport, @ref_updates, @pack, @received_at, @traceparent, @merged_heads, @peeled);
+INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled,
+    tag_settings_blobs)
+VALUES (@id, @org_id, @repo_id, @pusher_id, @transport, @ref_updates, @pack, @received_at, @traceparent, @merged_heads, @peeled,
+    @tag_settings_blobs);
 
 -- InsertCommit records a commit a push brought, with the branch it brought it to, unless another push brought it
 -- first; the push worker fills in its author's and committer's principals.
@@ -97,7 +99,8 @@ LISTEN cobranch_pushes;
 -- ClaimPush locks the push that has waited longest for the push worker and may be tried now, skipping those another
 -- push worker holds.
 -- name: ClaimPush :one
-SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled FROM pushes
+SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled,
+    tag_settings_blobs FROM pushes
 WHERE processed_at IS NULL AND retry_at <= now()
 ORDER BY retry_at, committed_at
 LIMIT 1
