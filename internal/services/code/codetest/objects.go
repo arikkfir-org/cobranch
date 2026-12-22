@@ -349,7 +349,8 @@ func heldTo(path string, paths []string) bool {
 	})
 }
 
-// fileDiff is the change at path from old, when the base had it, to content, when the head has it: one hunk.
+// fileDiff is the change at path from old, when the base had it, to content, when the head has it: one hunk, or, for
+// content that holds a NUL on either side, a binary file's change, which has none.
 func fileDiff(path, old string, had bool, content string, has bool) code.FileDiff {
 	f := code.FileDiff{Status: code.FileModified, Path: path, OldMode: "100644", Mode: "100644"}
 	switch {
@@ -357,6 +358,10 @@ func fileDiff(path, old string, had bool, content string, has bool) code.FileDif
 		f.Status, f.OldMode = code.FileAdded, ""
 	case !has:
 		f.Status, f.Mode = code.FileDeleted, ""
+	}
+	if strings.ContainsRune(old+content, 0) {
+		f.Binary = true
+		return f
 	}
 	h := code.Hunk{OldStart: 1, NewStart: 1}
 	for i, line := range lines(old) {

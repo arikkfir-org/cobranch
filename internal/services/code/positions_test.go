@@ -77,10 +77,14 @@ func TestFileDiffRelocate(t *testing.T) {
 }
 
 // withPositions gives withDiffs' fixture commit 8, which holds README.md as feature/x's head does, beside a file of
-// its own.
+// its own, and binary, a branch at 10 on main's 9, which changes a binary file.
 func withPositions(f *fixture) *fixture {
 	withDiffs(f)
 	f.objects.Commit(sha(8), map[string]string{"README.md": "# Hi\n", "notes.txt": "Note\n"})
+	f.objects.Commit(sha(9), map[string]string{"logo.png": "\x00one\n"}, "trunk")
+	f.objects.Commit(sha(10), map[string]string{"logo.png": "\x00two\n"})
+	f.store.SetBranch(f.repo, "binary", sha(10))
+	f.store.UpdateBranch(f.repo, "binary", func(b *code.Branch) { b.Base = "trunk" })
 	return f
 }
 
@@ -108,12 +112,14 @@ func TestBranchPositions(t *testing.T) {
 			wantDiffs: 5},
 		{name: "a line rewritten since, on neither side", branch: "feature/x", anchors: []code.Anchor{at(4, "a.txt", 1), at(8, "notes.txt", 1)},
 			want: []*code.Position{nil, nil}, wantDiffs: 8},
-		{name: "a commit the repository lost", branch: "feature/x", anchors: []code.Anchor{at(9, "README.md", 1)}, want: []*code.Position{nil},
+		{name: "a commit the repository lost", branch: "feature/x", anchors: []code.Anchor{at(7, "README.md", 1)}, want: []*code.Position{nil},
 			wantDiffs: 3},
 		{name: "several threads of a file cost one diff", branch: "feature/x",
 			anchors: []code.Anchor{at(8, "README.md", 1), {SHA: sha(8), Path: "README.md", StartLine: 1, EndLine: 3}, at(8, "README.md", 7)},
 			want: []*code.Position{position(code.SideHead, 6, "README.md", 1), {Side: code.SideHead, SHA: sha(6), Path: "README.md", StartLine: 1, EndLine: 3},
 				position(code.SideHead, 6, "README.md", 7)}, wantDiffs: 1},
+		{name: "a file whose change can't be read, on neither side, though the base holds the line", branch: "binary",
+			anchors: []code.Anchor{at(9, "logo.png", 1)}, want: []*code.Position{nil}, wantDiffs: 1},
 		{name: "the default branch has no diff to be in", branch: "main", anchors: []code.Anchor{at(5, "a.txt", 1)}, want: []*code.Position{nil}},
 		{name: "no anchors", branch: "feature/x", want: []*code.Position{}},
 	}

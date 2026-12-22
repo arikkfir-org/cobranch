@@ -39,15 +39,20 @@ type Position struct {
 type block struct{ old, removed, added int }
 
 // fileLines is how a file's lines moved from one commit to another: its path there, "" once the file is gone or its
-// change can't be read (a binary file, one past a diff's limits), and the blocks its change replaced, in order.
+// change can't be read (a binary file, one past a diff's limits), which unread tells apart, and the blocks its change
+// replaced, in order.
 type fileLines struct {
 	path   string
+	unread bool
 	blocks []block
 }
 
 // linesOf is how the lines of the old file of f moved: every run of removed and added lines of its hunks is a block.
 func linesOf(f FileDiff) fileLines {
-	if f.Status == FileDeleted || f.Status == FileAdded || f.Binary || f.Truncated {
+	if f.Binary || f.Truncated {
+		return fileLines{unread: true}
+	}
+	if f.Status == FileDeleted || f.Status == FileAdded {
 		return fileLines{}
 	}
 	moved := fileLines{path: f.Path}
@@ -173,15 +178,16 @@ func (s *Service) placed(ctx context.Context, span trace.Span, repoID uuid.UUID,
 }
 
 // positions places anchors in the diff req asks for: at its head, and those gone from there at its base, where the
-// lines the diff removes are. The base is read with a count of the files those anchors name alone.
+// lines the diff removes are. The base is read with a count of the files those anchors name alone. An anchor in a
+// file whose change to the head can't be read has no position: its lines aren't known to be removed.
 func (s *Service) positions(ctx context.Context, repoID uuid.UUID, req DiffRequest, anchors []Anchor) ([]*Position, error) {
-	positions := make([]*Position, len(anchors))
-	if err := s.place(ctx, repoID, req.Head, SideHead, anchors, positions); err != nil {
+	positions, unread := make([]*Position, len(anchors)), make([]bool, len(anchors))
+	if err := s.place(ctx, repoID, req.Head, SideHead, anchors, positions, unread); err != nil {
 		return nil, err
 	}
 	var gone []string
 	for i, a := range anchors {
-		if positions[i] == nil && !slices.Contains(gone, a.Path) && len(gone) < MaxDiffPaths {
+		if positions[i] == nil && !unread[i] && !slices.Contains(gone, a.Path) && len(gone) < MaxDiffPaths {
 			gone = append(gone, a.Path)
 		}
 	}
@@ -194,28 +200,29 @@ func (s *Service) positions(ctx context.Context, repoID uuid.UUID, req DiffReque
 		return nil, fmt.Errorf("reading the diff's base: %w", err)
 	}
 	if ends.Base != "" {
-		err = s.place(ctx, repoID, ends.Base, SideBase, anchors, positions)
+		err = s.place(ctx, repoID, ends.Base, SideBase, anchors, positions, unread)
 	}
 	return positions, err
 }
 
 // place fills in the position at commit to, a diff's side, of each of anchors that has none yet and whose lines are
-// there.
-func (s *Service) place(ctx context.Context, repoID uuid.UUID, to string, side Side, anchors []Anchor, positions []*Position) error {
+// there, and marks as unread those in a file whose change can't be read, which it places no more.
+func (s *Service) place(ctx context.Context, repoID uuid.UUID, to string, side Side, anchors []Anchor, positions []*Position, unread []bool) error {
 	paths := map[string][]string{}
 	for i, a := range anchors {
-		if positions[i] == nil && !slices.Contains(paths[a.SHA], a.Path) {
+		if positions[i] == nil && !unread[i] && !slices.Contains(paths[a.SHA], a.Path) {
 			paths[a.SHA] = append(paths[a.SHA], a.Path)
 		}
 	}
 	for i, a := range anchors {
-		if positions[i] != nil {
+		if positions[i] != nil || unread[i] {
 			continue
 		}
 		moved, err := s.moved(ctx, repoID, a.SHA, to, a.Path, paths[a.SHA])
 		if err != nil {
 			return err
 		}
+		unread[i] = moved.unread
 		if start, end, ok := moved.relocate(a.StartLine, a.EndLine); ok {
 			positions[i] = &Position{Side: side, SHA: to, Path: moved.path, StartLine: start, EndLine: end}
 		}
