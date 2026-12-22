@@ -60,6 +60,17 @@ func TestParseSettingsRootEnvironments(t *testing.T) {
 	}
 }
 
+// TestParseSettingsRootEnvironmentsUndeclared refuses a root's environments in a file that declares none.
+func TestParseSettingsRootEnvironmentsUndeclared(t *testing.T) {
+	for _, environments := range []string{"", "  environments:\n"} {
+		file := "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, environments: [production]}\n" + environments
+		_, err := code.ParseSettings([]byte(file))
+		if want := `/cobranch.yaml: line 3: app names environment "production", which environments doesn't declare`; err == nil || err.Error() != want {
+			t.Errorf("ParseSettings() = %v, want %q", err, want)
+		}
+	}
+}
+
 // TestParseSettingsRootEnvironmentsOptions gives an environment a bucket root doesn't name no bucket.
 func TestParseSettingsRootEnvironmentsOptions(t *testing.T) {
 	settings, err := code.ParseSettings([]byte(heldFile("", "        environments: [production]\n")))

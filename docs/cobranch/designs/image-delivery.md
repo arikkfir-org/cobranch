@@ -120,7 +120,7 @@ sequenceDiagram
 - **The controller reaches no registry.** It plans the root, reads the secrets as the environment's target and starts the pod, in the organization's job namespace, under that namespace's NetworkPolicies: registries on the internet, and nothing of `jobs.egress.except`.
 - **The pod** runs Cobranch's own image with `cobranch image`. It has no checkout: it reads nothing of the commit. Its run, the passwords included, is in the pod's Secret, and the passwords are masked in its log.
 - **Registries are reached over TLS**, with a username and a password, or as anyone. The password is a stored one, or the access token an [ID token](#id-tokens) was exchanged for.
-- **The root succeeds with its pod.** An environment whose roots are all image roots has no namespace and ends `Applied`, as one of Terraform roots alone does.
+- **The root succeeds with its pod.** An environment of a file that declares no Kubernetes root has no namespace and ends `Applied`, whatever its image roots.
 - **Dry mode** looks and copies nothing: the root ends `pending` where a tag lacks the source's digest.
 - **A teardown leaves images.** A registry's tags outlive the environment that published them; nothing deletes them.
 - **`delivery.image.timeout`** (30 minutes) bounds one root's copy.

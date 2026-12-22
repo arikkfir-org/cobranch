@@ -79,10 +79,11 @@ func parseEnvironmentsShape(node *yaml.Node) (DeliverySettings, error) {
 			return d, err
 		}
 	}
-	if n := valueOf(node, "environments"); n != nil && !isNull(n) {
-		if err := checkRootEnvironments(valueOf(node, "roots"), n, d.Roots); err != nil {
-			return d, err
-		}
+	n := valueOf(node, "environments")
+	if err := checkRootEnvironments(valueOf(node, "roots"), n, d.Roots); err != nil {
+		return d, err
+	}
+	if n != nil && !isNull(n) {
 		if d.Targets, err = parseEnvironments(n, defaults, d.Roots); err != nil {
 			return d, err
 		}
@@ -91,11 +92,11 @@ func parseEnvironmentsShape(node *yaml.Node) (DeliverySettings, error) {
 }
 
 // checkRootEnvironments checks that each environment one of roots, which node declares, names is one environments
-// declares: a misspelt name would otherwise deliver the root nowhere, silently.
+// declares, none when it is nil: a misspelt name would otherwise deliver the root nowhere, silently.
 func checkRootEnvironments(node, environments *yaml.Node, roots []Root) error {
 	for _, r := range roots {
 		for _, name := range r.Targets {
-			if valueOf(environments, name) == nil {
+			if environments == nil || valueOf(environments, name) == nil {
 				return &SettingsError{Line: node.Line, Message: fmt.Sprintf("%s names environment %q, which environments doesn't declare", r.Name, name)}
 			}
 		}

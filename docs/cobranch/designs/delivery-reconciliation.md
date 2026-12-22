@@ -193,7 +193,7 @@ delivery:
       bucket: { url: gs://example-bucket, credentials: { idToken: { … } } }
 ```
 
-- **The list** holds one or more distinct environment names, no patterns. A name the same file's `environments` doesn't declare is refused when the file is pushed, with its line. The root's file is the branch's and the environments are `main`'s, so a name `main` doesn't declare yet is no error at delivery: no environment of that name exists to deliver it.
+- **The list** holds one or more distinct environment names, no patterns. A name the same file's `environments` doesn't declare is refused when the file is pushed, with its line, as is any name in a file that declares no environments. The root's file is the branch's and the environments are `main`'s, so a name `main` doesn't declare yet is no error at delivery: no environment of that name exists to deliver it.
 - **An environment's delivery leaves the other roots out:** they aren't planned, rendered, looked at for drift or shown among its roots. A root it keeps doesn't wait for one it leaves out; a `dependsOn` that names a root the file doesn't declare is still refused.
 - **An environment needs a kind's settings only for the roots it delivers:** no `bucket` without a bucket root of its own, and so for `image` and `terraform`. A bucket or image root that does reach an environment with no bucket or registry still fails its delivery, and the reason names the key.
 - **`kubernetes` goes by the file, not the environment:** while the file declares a Kubernetes root, every environment keeps its cluster and namespace, its own or the default, whether or not it delivers one. An environment a root is held away from then prunes it where it delivered it, and never moves to another cluster for it.
@@ -367,7 +367,7 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
   or changed and deleting what has no file, where the root deletes ([bucket delivery](bucket-delivery.md#drift)).
 - **A delivery whose pod runs Terraform roots is never cancelled:** a newer push queues its own delivery, which waits
   until the running one ends, since stopping a pod could stop an apply midway.
-- **An environment of Terraform roots alone** needs no namespace and no cluster.
+- **An environment of a file that declares no Kubernetes root** needs no namespace and no cluster. While the file declares one, every environment has both, [whichever deliver it](#a-root-for-some-environments).
 - **Destroying** runs in a pod too, one per root, at the last commit whose roots began to apply (a commit that failed
   before any did left nothing of its own to destroy), when the root's turn in the teardown comes: `destroy`, then
   `workspace delete`, never of `default`. A destroy that fails once a root began puts the environment in error, and
