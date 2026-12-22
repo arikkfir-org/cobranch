@@ -656,6 +656,7 @@ type ComplexityRoot struct {
 		Name      func(childComplexity int) int
 		Namespace func(childComplexity int) int
 		Readiness func(childComplexity int) int
+		Root      func(childComplexity int) int
 		Version   func(childComplexity int) int
 	}
 
@@ -4951,6 +4952,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.EnvironmentObject.Readiness(childComplexity), true
+	case "EnvironmentObject.root":
+		if e.ComplexityRoot.EnvironmentObject.Root == nil {
+			break
+		}
+
+		return e.ComplexityRoot.EnvironmentObject.Root(childComplexity), true
 	case "EnvironmentObject.version":
 		if e.ComplexityRoot.EnvironmentObject.Version == nil {
 			break
@@ -14395,6 +14402,8 @@ type EnvironmentObject {
   createdAt: Time
   "The number of the delivery whose apply recorded it; null once that delivery is gone."
   delivery: Int
+  "The name of the root whose apply last held it, * for the one root of a delivery to a target that lists none; null for one applied before roots applied apart."
+  root: String
 }
 
 "A Helm release an environment holds, as the delivery that last installed or upgraded it recorded it."
@@ -18151,6 +18160,8 @@ func (ec *executionContext) childFields_EnvironmentObject(ctx context.Context, f
 		return ec.fieldContext_EnvironmentObject_createdAt(ctx, field)
 	case "delivery":
 		return ec.fieldContext_EnvironmentObject_delivery(ctx, field)
+	case "root":
+		return ec.fieldContext_EnvironmentObject_root(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type EnvironmentObject", field.Name)
 }
@@ -36773,6 +36784,29 @@ func (ec *executionContext) _EnvironmentObject_delivery(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_EnvironmentObject_delivery(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("EnvironmentObject", field, false, false, "Int")
+}
+
+func (ec *executionContext) _EnvironmentObject_root(ctx context.Context, field graphql.CollectedField, obj *EnvironmentObject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_EnvironmentObject_root(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Root, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_EnvironmentObject_root(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("EnvironmentObject", field, false, false, "String")
 }
 
 func (ec *executionContext) _EnvironmentRelease_name(ctx context.Context, field graphql.CollectedField, obj *EnvironmentRelease) (ret graphql.Marshaler) {
@@ -72902,6 +72936,11 @@ func (ec *executionContext) _EnvironmentObject(ctx context.Context, sel ast.Sele
 			}
 		case "delivery":
 			out.Values[i] = ec._EnvironmentObject_delivery(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "root":
+			out.Values[i] = ec._EnvironmentObject_root(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

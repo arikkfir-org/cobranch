@@ -69,7 +69,7 @@ func (f *deliveryFixture) rootToken(t *testing.T, deliveryID, rootID uuid.UUID, 
 func inventory(health code.Health, names ...string) []deliverer.Object {
 	out := make([]deliverer.Object, 0, len(names))
 	for _, n := range names {
-		out = append(out, deliverer.Object{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: n, UID: "uid-" + n, Health: health})
+		out = append(out, deliverer.Object{Version: "v1", Kind: "ConfigMap", Namespace: "shop", Name: n, UID: "uid-" + n, Health: health, Root: deliverer.EveryRoot})
 	}
 	return out
 }
@@ -203,8 +203,8 @@ func (f *deliveryFixture) checkHealth(t *testing.T, d deliverer.Delivery) {
 	}
 	listed, err := f.c.EnvironmentObjects(ctx, d.RepoID, d.EnvironmentID)
 	if err != nil || len(listed) != 2 || listed[0].CreatedAt != nil || listed[1].Ready != "1/1" || listed[1].CreatedAt == nil ||
-		!listed[1].CreatedAt.Equal(created) || listed[1].DeliveryNumber != d.Number || listed[1].Health != code.Healthy {
-		t.Errorf("EnvironmentObjects() = %+v, %v, want settings ready 1/1, created at 09:00, applied by #%d", listed, err, d.Number)
+		!listed[1].CreatedAt.Equal(created) || listed[1].DeliveryNumber != d.Number || listed[1].Health != code.Healthy || listed[1].Root != deliverer.EveryRoot {
+		t.Errorf("EnvironmentObjects() = %+v, %v, want settings ready 1/1, created at 09:00, applied by root * of #%d", listed, err, d.Number)
 	}
 	if _, err := f.c.EnvironmentObjects(ctx, f.secret.ID, d.EnvironmentID); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("another repository's EnvironmentObjects() = %v, want %v", err, repos.ErrNotFound)

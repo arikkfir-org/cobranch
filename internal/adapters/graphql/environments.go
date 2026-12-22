@@ -41,7 +41,7 @@ func environment(repositoryID string, e code.Environment) *Environment {
 func environmentObject(o code.EnvironmentObject) *EnvironmentObject {
 	out := &EnvironmentObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
 		Health: EnvironmentHealth(strings.ToUpper(string(o.Health))), Message: o.Message, Readiness: nonEmpty(o.Ready),
-		CreatedAt: utc(o.CreatedAt)}
+		CreatedAt: utc(o.CreatedAt), Root: nonEmpty(o.Root)}
 	if o.DeliveryNumber != 0 {
 		number := int(o.DeliveryNumber)
 		out.Delivery = &number

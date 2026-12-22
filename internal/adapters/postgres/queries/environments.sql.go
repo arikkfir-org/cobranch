@@ -853,7 +853,7 @@ func (q *Queries) InsertTarget(ctx context.Context, arg InsertTargetParams) erro
 }
 
 const inventoryOf = `-- name: InventoryOf :many
-SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.readiness, o.created_at, d.number AS delivery_number
+SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.readiness, o.created_at, o.root, d.number AS delivery_number
 FROM environment_objects o LEFT JOIN deliveries d ON d.id = o.delivery_id
 WHERE o.environment_id = $1
 ORDER BY o.position
@@ -869,11 +869,12 @@ type InventoryOfRow struct {
 	Message        string
 	Readiness      string
 	CreatedAt      *time.Time
+	Root           string
 	DeliveryNumber *int64
 }
 
-// InventoryOf lists what an environment holds, in the order its last apply applied it, each with the number of the
-// delivery whose apply recorded it.
+// InventoryOf lists what an environment holds, in the order its last apply applied it, each with the root that applied
+// it and the number of the delivery whose apply recorded it.
 func (q *Queries) InventoryOf(ctx context.Context, environmentID uuid.UUID) ([]InventoryOfRow, error) {
 	rows, err := q.db.Query(ctx, inventoryOf, environmentID)
 	if err != nil {
@@ -893,6 +894,7 @@ func (q *Queries) InventoryOf(ctx context.Context, environmentID uuid.UUID) ([]I
 			&i.Message,
 			&i.Readiness,
 			&i.CreatedAt,
+			&i.Root,
 			&i.DeliveryNumber,
 		); err != nil {
 			return nil, err

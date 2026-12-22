@@ -53,7 +53,7 @@ func delivery(d code.Delivery) Delivery {
 // environmentObject is o as the API shows it.
 func environmentObject(o code.EnvironmentObject) EnvironmentObject {
 	out := EnvironmentObject{Group: optional(o.Group), Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
-		Health: EnvironmentHealth(o.Health), Message: o.Message, Readiness: optional(o.Ready), CreatedAt: utc(o.CreatedAt)}
+		Health: EnvironmentHealth(o.Health), Message: o.Message, Readiness: optional(o.Ready), CreatedAt: utc(o.CreatedAt), Root: optional(o.Root)}
 	if o.DeliveryNumber != 0 {
 		out.Delivery = &o.DeliveryNumber
 	}
