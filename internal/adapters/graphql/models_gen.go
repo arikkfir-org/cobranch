@@ -1417,9 +1417,9 @@ type Job struct {
 type JobArtifact struct {
 	// Its name, one among its repository's jobs' artifacts.
 	Name string `json:"name"`
-	// The directory, an absolute path, where the run's pod mounts an empty volume.
+	// The directory, an absolute path, where the run's pod mounts an empty volume, or a directory of the workspace, kept as the run leaves it.
 	Source string `json:"source"`
-	// The volume's size; null for the installation's default.
+	// The volume's size, or the most the archive of a directory of the workspace may be; null for the installation's default.
 	SizeBytes *int64 `json:"sizeBytes,omitempty"`
 	// Whether it is kept when the run fails too.
 	SaveOnFailures bool `json:"saveOnFailures"`

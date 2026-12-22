@@ -234,7 +234,7 @@ func TestUnpackWhatArchiveWrote(t *testing.T) {
 		t.Fatal(err)
 	}
 	var archived bytes.Buffer
-	if _, err := archive(&archived, kept); err != nil {
+	if _, err := archive(&archived, kept, true); err != nil {
 		t.Fatal(err)
 	}
 	for tr := tar.NewReader(bytes.NewReader(archived.Bytes())); ; {
