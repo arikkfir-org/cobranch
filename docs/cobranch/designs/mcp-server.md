@@ -385,8 +385,8 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   that long (`action: stalled`, with the step that failed, or what the pod waits for, as `reason`, and a root's name
   as `delivery.root`), and the same once it starts after all (`action: resumed`)
   ([a start that fails](jobs.md#a-start-that-fails)); `task.stalled`, the same of an agent's task whose pod the
-  cluster hasn't started, in `task`, with the branch it works on, only for a task that works in a repository and isn't
-  private ([a pod the cluster doesn't start](jobs.md#a-pod-the-cluster-doesnt-start)). An organization's webhook gets its repositories' events too.
+  cluster hasn't started, in `task`, with the branch it works on, resumed too once the pod it stalled on stops for want
+  of an answer or another replaces it, only for a task that works in a repository and isn't private ([a pod the cluster doesn't start](jobs.md#a-pod-the-cluster-doesnt-start)). An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
   The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook, or reads its
   deliveries, must read what its events carry: `repo.read` where the webhook lives, and `issues.read` there for

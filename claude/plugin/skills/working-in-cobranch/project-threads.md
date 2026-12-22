@@ -124,7 +124,7 @@ Cobranch event · <kind> · <where> · <what> · by <actor> · <at>
     starts
   - delivery.stalled: as delivery.ended, with action, stalled or resumed, in place of delivery.state
   - task.stalled: "branch " and branch.name, then " · task " and task.number, then " · " and action, stalled for a
-    task whose pod the cluster can't start or resumed once it starts
+    task whose pod the cluster can't start or resumed once that pod no longer waits
 - <actor> is actor.name, or actor.kind when it has no name.
 - <at> is the event's at, as it is.
 

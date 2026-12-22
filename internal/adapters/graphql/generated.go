@@ -17162,7 +17162,7 @@ enum WebhookEventKind {
   RUN_STALLED
   "A queued delivery, or a waiting root of one, whose start the controller has failed for ten minutes, or a running root whose pod the cluster hasn't started for that long, or that got on after that, by its action; a resync is none."
   DELIVERY_STALLED
-  "An agent's task whose pod the cluster hasn't started for ten minutes, or that got on after that, by its action; only a task that works in a repository and isn't private."
+  "An agent's task whose pod the cluster hasn't started for ten minutes, or once that pod no longer waits, by its action; only a task that works in a repository and isn't private."
   TASK_STALLED
 }
 

@@ -17540,7 +17540,7 @@ components:
             taken_over by another, queued as its branch joins the merge queue, unqueued as the branch leaves the queue
             with auto-merge still on, or off; or to the run, the delivery or the task of a run.stalled, delivery.stalled
             or task.stalled event: stalled once the controller has failed to start it, or the cluster its pod, for ten
-            minutes, and resumed once it got on after that.
+            minutes, and resumed once it got on after that, or a task's pod that stalled stopped or another replaced it.
           enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
