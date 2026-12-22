@@ -51,8 +51,10 @@ type Target struct {
 	Terraform        *TerraformOptions `json:"terraform,omitempty"`
 	// Image is where its environments publish the file's image roots; nil in a file that declares none.
 	Image *ImageOptions `json:"image,omitempty"`
-	// Bucket is where its environments publish the file's bucket roots; nil in a file that declares none.
-	Bucket *BucketOptions `json:"bucket,omitempty"`
+	// Bucket is where its environments publish the file's bucket roots, where it names one bucket for them all,
+	// and Buckets where it names several, of which each root names one; both empty in a file that declares none.
+	Bucket  *BucketOptions           `json:"bucket,omitempty"`
+	Buckets map[string]BucketOptions `json:"buckets,omitempty"`
 	// DryRun is whether the environment is in dry mode: its deliveries observe its roots and apply nothing.
 	DryRun bool `json:"dryRun,omitempty"`
 }

@@ -184,3 +184,92 @@ func TestParseSettingsBucketPrefixes(t *testing.T) {
 		})
 	}
 }
+
+// TestParseSettingsBuckets reads the buckets an environment names under buckets, each over options', and the one
+// each bucket root names with its bucket key. It refuses bucket beside buckets, a root that names no bucket of an
+// environment that delivers it, and two roots under one prefix of one bucket; an environment that names one bucket
+// with its bucket key reads as it always did, and takes no root that names one.
+func TestParseSettingsBuckets(t *testing.T) {
+	credentials := &code.BucketCredentials{KeySecretID: new(uuid.MustParse(bucketSecret))}
+	both := "      buckets:\n        web: " + bucketKey + "\n        files: {url: gs://example-files}\n"
+	named := func(site, docs string) string {
+		return "        source: {artifact: dist}\n        prefix: a/\n" + site + "      docs:\n        source: {artifact: dist}\n        prefix: a/\n" + docs
+	}
+	tests := []struct {
+		name, roots, environment, wantErr string
+		wantBuckets                       map[string]code.BucketOptions
+	}{
+		{name: "two buckets, one prefix in each", roots: named("        bucket: web\n", "        bucket: files\n"), environment: both,
+			wantBuckets: map[string]code.BucketOptions{"web": {URL: "gs://example-bucket", Credentials: credentials}, "files": {URL: "gs://example-files", Credentials: credentials}}},
+		{name: "one prefix in one bucket", roots: named("        bucket: web\n", "        bucket: web\n"), environment: both,
+			wantErr: "line 11: bucket roots site and docs publish under one prefix: give each a prefix that holds none of the other's objects"},
+		{name: "a root that names a bucket the environment lacks", roots: named("        bucket: web\n", "        bucket: cdn\n"), environment: both,
+			wantErr: "line 24: root docs must name one of production's buckets with its bucket key: files, web"},
+		{name: "a root that names none", roots: named("        bucket: web\n", "        deleteAbsent: false\n"), environment: both,
+			wantErr: "line 24: root docs must name one of production's buckets with its bucket key: files, web"},
+		{name: "a root another environment delivers", roots: named("        bucket: web\n        environments: [production]\n", "        environments: [dev]\n"),
+			environment: both + "    dev:\n      branches: [dev]\n      bucket: {url: gs://example-dev}\n",
+			wantBuckets: map[string]code.BucketOptions{"web": {URL: "gs://example-bucket", Credentials: credentials}, "files": {URL: "gs://example-files", Credentials: credentials}}},
+		{name: "bucket beside buckets", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      bucket: " + bucketKey + "\n" + both,
+			wantErr: "line 25: production names bucket and buckets: name its buckets under buckets alone"},
+		{name: "a root that names a bucket of an environment with one", roots: named("        bucket: web\n", ""), environment: "      bucket: " + bucketKey + "\n",
+			wantErr: "line 21: root site names bucket web, and production names one bucket: name its buckets under buckets"},
+		{name: "a bucket with no URL", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      buckets:\n        web: " + bucketKey + "\n        files: {}\n",
+			wantErr: "line 25: bucket files needs a url and credentials, its own or options'"},
+		{name: "one bucket with an interval beside one without", roots: named("        bucket: web\n", "        bucket: files\n"),
+			environment: "      buckets:\n        web: " + strings.Replace(bucketKey, "{url", "{driftInterval: 1h, url", 1) + "\n        files: {url: gs://example-files}\n",
+			wantErr:     "line 25: production's buckets are looked at together: give them one driftInterval, or set options.bucket's alone"},
+		{name: "one bucket without an interval beside one with", roots: named("        bucket: web\n", "        bucket: files\n"),
+			environment: "      buckets:\n        web: " + bucketKey + "\n        files: {url: gs://example-files, driftInterval: 1h}\n",
+			wantErr:     "line 25: production's buckets are looked at together: give them one driftInterval, or set options.bucket's alone"},
+		{name: "a bucket's name that is none", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      buckets:\n        Web: " + bucketKey + "\n",
+			wantErr: "line 24: a bucket's name: 1 to 40 lowercase letters, digits and '-', starting with a letter"},
+		{name: "buckets that are a list", roots: named("        bucket: web\n", "        bucket: files\n"), environment: "      buckets: [web]\n",
+			wantErr: "line 23: buckets must map buckets' names to their url and credentials"},
+		{name: "a root's bucket that is a URL", roots: named("        bucket: gs://example-bucket\n", ""), environment: both,
+			wantErr: "line 15: bucket must be the name of one of the environment's buckets"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			file := bucketJob + "delivery:\n  options:\n    bucket: {credentials: {key: {secret: " + bucketSecret + "}}}\n  roots:\n    bucket:\n      site:\n" + tt.roots +
+				"  environments:\n    production:\n      branches: [main]\n" + tt.environment
+			settings, err := code.ParseSettings([]byte(file))
+			if tt.wantErr != "" {
+				var bad *code.SettingsError
+				if !errors.As(err, &bad) || err.Error() != "/cobranch.yaml: "+tt.wantErr {
+					t.Fatalf("ParseSettings() = %v, want *SettingsError %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			production := settings.Delivery.Targets[0]
+			if production.Bucket != nil || !reflect.DeepEqual(production.Buckets, tt.wantBuckets) || settings.Delivery.Roots[0].Bucket.Bucket != "web" {
+				t.Errorf("production's buckets = %+v beside %+v, root site's %q, want %+v and web", production.Buckets, production.Bucket, settings.Delivery.Roots[0].Bucket.Bucket, tt.wantBuckets)
+			}
+		})
+	}
+}
+
+// TestBucketsDriftInterval is a target's bucket's interval, or the one its buckets share.
+func TestBucketsDriftInterval(t *testing.T) {
+	tests := []struct {
+		name   string
+		target code.Target
+		want   time.Duration
+	}{
+		{name: "no bucket"},
+		{name: "one bucket", target: code.Target{Bucket: &code.BucketOptions{DriftInterval: time.Hour}}, want: time.Hour},
+		{name: "several buckets' one interval", want: 5 * time.Minute,
+			target: code.Target{Buckets: map[string]code.BucketOptions{"web": {DriftInterval: 5 * time.Minute}, "files": {DriftInterval: 5 * time.Minute}}}},
+		{name: "several buckets that set none", target: code.Target{Buckets: map[string]code.BucketOptions{"web": {}, "files": {}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.target.BucketsDriftInterval(); got != tt.want {
+				t.Errorf("BucketsDriftInterval() = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}

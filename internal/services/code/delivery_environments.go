@@ -281,7 +281,7 @@ func rootKeys(kind, name string) (keys []string, needs string) {
 	case "image":
 		return append(every, "source", "repository", "tags"), name + " needs a source, a repository and tags"
 	case "bucket":
-		return append(every, "source", "prefix", "deleteAbsent", "headers"), name + " needs a source"
+		return append(every, "source", "bucket", "prefix", "deleteAbsent", "headers"), name + " needs a source"
 	}
 	return append(every, "path", "substitute", "adopt"), name + " needs a path"
 }
@@ -383,7 +383,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, every []Ro
 	if listed := valueOf(node, "roots"); listed != nil {
 		return t, &SettingsError{Line: listed.Line, Message: name + " lists roots, and an environment delivers every root: order them with their dependsOn"}
 	}
-	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform", "image", "bucket"); err != nil {
+	if err := onlyKeys(node, name, "branches", "dryRun", "kubernetes", "terraform", "image", "bucket", "buckets"); err != nil {
 		return t, err
 	}
 	if dry := valueOf(node, "dryRun"); dry != nil {
@@ -410,8 +410,7 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, every []Ro
 	if err := environmentImage(name, node, defaults.image, declaresImage, &t); err != nil {
 		return t, err
 	}
-	declaresBucket := slices.ContainsFunc(roots, func(r Root) bool { return r.Bucket != nil })
-	if err := environmentBucket(name, node, defaults.bucket, declaresBucket, &t); err != nil {
+	if err := environmentBucket(name, node, defaults.bucket, roots, &t); err != nil {
 		return t, err
 	}
 	return t, environmentKubernetes(name, node, defaults.kubernetes, kubernetesRootCount(every) > 0, &t)
