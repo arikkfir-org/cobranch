@@ -885,7 +885,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
   card made for its kind above its log, from what its pod reported: an image root its source, the digest and each
   destination with what happened there; a bucket root its source, its bucket, its objects counted by state and those it
   changed; a Terraform root its plan's counts and each resource the plan touches, with the names of the attributes it
-  changes; a Kubernetes root the objects its environment holds of it, each with its health, which the objects' `root`
+  changes and how the apply ended for it, a failed one's error beneath, and its outputs, a sensitive one's value never
+  ([how an apply ended](delivery-reconciliation.md#how-an-apply-ended)); a Kubernetes root the objects its environment holds of it, each with its health, which the objects' `root`
   tells apart. A Helm root shows its
   release: its status and revision, name, namespace and chart, the release's objects, and the chart's notes, or what a dry run
   would change, or, while Helm is at work and when it ended without a report, why there is nothing yet. A root that

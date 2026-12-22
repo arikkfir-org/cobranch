@@ -278,11 +278,11 @@ func applyCases() []applyCase {
 	return []applyCase{
 		{name: "an apply that succeeds applied every resource, and reads the outputs",
 			apply: complete("example_network.this") + "not an event\n" + complete("example_record.www"),
-			output: `{"url":{"sensitive":false,"value":"https://example.com"},"token":{"sensitive":true,"value":"s3cret"},"ports":{"value":[80, 443]},` +
+			output: `{"url":{"sensitive":false,"value":"https://example.com"},"token":{"sensitive":true,"value":"s3cret"},"ports":{"value":[80, 443]},"none":{"value":null},` +
 				`"long":{"value":"` + strings.Repeat("é", code.MaxTerraformTextBytes) + `"}}`,
 			wantState:     code.TerraformApplied,
 			wantResources: []string{"example_network.this applied ", "example_record.www applied ", "example_disk.data applied "},
-			wantOutputs: []string{"long=" + strings.Repeat("é", code.MaxTerraformTextBytes/2-2) + "…", "ports=[80,443]", "token (sensitive)",
+			wantOutputs: []string{"long=" + strings.Repeat("é", code.MaxTerraformTextBytes/2-2) + "…", "none=null", "ports=[80,443]", "token (sensitive)",
 				"url=https://example.com"}},
 		{name: "an apply that fails says which resource failed, with Terraform's error, and which it never reached", exit: "1",
 			apply: complete("example_network.this") + `{"@message":"failed","type":"apply_errored","hook":{"resource":{"addr":"example_record.www"}}}` +

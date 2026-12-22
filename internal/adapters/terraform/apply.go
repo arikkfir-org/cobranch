@@ -174,11 +174,11 @@ func (c command) outputs(ctx context.Context) []code.TerraformOutput {
 	return outputs
 }
 
-// outputText is an output's value as text: a string as it is, anything else as compact JSON.
+// outputText is an output's value as text: a string as it is, anything else as compact JSON, null among it.
 func outputText(value json.RawMessage) string {
-	var text string
-	if err := json.Unmarshal(value, &text); err == nil {
-		return text
+	var text *string
+	if err := json.Unmarshal(value, &text); err == nil && text != nil {
+		return *text
 	}
 	var compact bytes.Buffer
 	if err := json.Compact(&compact, value); err != nil {
