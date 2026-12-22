@@ -456,7 +456,7 @@ trades it for its own credentials.
 
 ![Each environment has its own Terraform workspace](delivery-reconciliation/workspaces.svg)
 
-An environment on main uses workspace `default`; any other uses its branch’s slug.
+An environment on main, and one of tags, uses workspace `default`; any other uses its branch’s slug.
 
 - **Every environment has its own Terraform workspace.** Cobranch selects it before each plan: `default` for an
   environment on `main` and for an [environment of tags](delivery.md#tags), the branch's slug for any other.
@@ -507,7 +507,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | Helm | Kept, as a fourth kind of root; since [ENG-428](https://linear.app/arikkfir/issue/ENG-428) a real Helm release, installed by Helm ([Helm releases](delivery.md#helm-releases)) |
 | A new commit while in error | It resets the environment to drift and triggers a reconcile |
 | Deleting a branch | Destroys its environment: its roots in the reverse of the order they deliver in, a Kubernetes root's objects deleted and a Terraform root destroyed with its workspace, the namespace with the last Kubernetes root. `main`'s environments are never destroyed; destroying one on a member's confirmation comes later |
-| A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
+| A workspace per environment | Yes: `default` on `main` and for an environment of tags, the branch's slug otherwise |
 | Plan-only environments | Per environment: one with `dryRun: true` observes and applies nothing; any other applies, and its delivery's log shows the plan and the apply |
 | Dry mode | A setting on the environment, `dryRun`, so each environment observes or applies by itself |
 | A root for some environments | The root names them, `environments: [production]`; every environment without the key. Rejected: an environment that names no bucket or registry skipping the roots of that kind, where a forgotten bucket would succeed having published nothing; and an environment naming its roots, since roots are the branch's and environments `main`'s, so a root added on a branch would be delivered nowhere until `main` listed it |

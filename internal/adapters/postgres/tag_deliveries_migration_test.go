@@ -9,7 +9,7 @@ import (
 	"cobranch.dev/db/migrations"
 )
 
-// TestTagDeliveriesMigrationDown checks that rolling migration 00154 back forgets the environments of tags, with their
+// TestTagDeliveriesMigrationDown checks that rolling migration 00155 back forgets the environments of tags, with their
 // deliveries, and keeps the environments of branches, whose branch is required again.
 func TestTagDeliveriesMigrationDown(t *testing.T) {
 	t.Parallel()
@@ -29,8 +29,8 @@ func TestTagDeliveriesMigrationDown(t *testing.T) {
 		VALUES ($1, $2, $3, $4, 'shop-release', 'website', 'v1.0.0', 'abc')`, tagEnv, org, repo, release)
 	exec(ctx, t, pool, `INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, tag, trigger, state)
 		VALUES (uuidv7(), $1, $2, 1, $3, 'teardown', 'v1.0.0', 'push', 'queued')`, org, repo, tagEnv)
-	if _, err := schema.provider.DownTo(ctx, 153); err != nil {
-		t.Fatalf("rolling 00154 back = %v", err)
+	if _, err := schema.provider.DownTo(ctx, 154); err != nil {
+		t.Fatalf("rolling 00155 back = %v", err)
 	}
 	var environments, deliveries int
 	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM environments WHERE repo_id = $1), (SELECT count(*) FROM deliveries WHERE repo_id = $1)",
