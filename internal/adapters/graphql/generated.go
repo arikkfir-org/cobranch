@@ -429,12 +429,21 @@ type ComplexityRoot struct {
 		UpdatesCursor func(childComplexity int) int
 	}
 
+	ChatPosition struct {
+		EndLine   func(childComplexity int) int
+		Path      func(childComplexity int) int
+		Sha       func(childComplexity int) int
+		Side      func(childComplexity int) int
+		StartLine func(childComplexity int) int
+	}
+
 	ChatThread struct {
 		Anchor     func(childComplexity int) int
 		CreatedAt  func(childComplexity int) int
 		ID         func(childComplexity int) int
 		Messages   func(childComplexity int) int
 		Outdated   func(childComplexity int) int
+		Position   func(childComplexity int) int
 		ResolvedAt func(childComplexity int) int
 		ResolvedBy func(childComplexity int) int
 		ReviewID   func(childComplexity int) int
@@ -3964,6 +3973,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ChatPage.UpdatesCursor(childComplexity), true
 
+	case "ChatPosition.endLine":
+		if e.ComplexityRoot.ChatPosition.EndLine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatPosition.EndLine(childComplexity), true
+	case "ChatPosition.path":
+		if e.ComplexityRoot.ChatPosition.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatPosition.Path(childComplexity), true
+	case "ChatPosition.sha":
+		if e.ComplexityRoot.ChatPosition.Sha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatPosition.Sha(childComplexity), true
+	case "ChatPosition.side":
+		if e.ComplexityRoot.ChatPosition.Side == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatPosition.Side(childComplexity), true
+	case "ChatPosition.startLine":
+		if e.ComplexityRoot.ChatPosition.StartLine == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatPosition.StartLine(childComplexity), true
+
 	case "ChatThread.anchor":
 		if e.ComplexityRoot.ChatThread.Anchor == nil {
 			break
@@ -3994,6 +4034,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ChatThread.Outdated(childComplexity), true
+	case "ChatThread.position":
+		if e.ComplexityRoot.ChatThread.Position == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatThread.Position(childComplexity), true
 	case "ChatThread.resolvedAt":
 		if e.ComplexityRoot.ChatThread.ResolvedAt == nil {
 			break
@@ -12899,6 +12945,26 @@ type ChatPage {
   updatesCursor: String!
 }
 
+"The end of a branch's diff that lines are at."
+enum DiffSide {
+  "Its head, where the lines it adds and keeps are."
+  HEAD
+  "Its base, where the lines it removes are."
+  BASE
+}
+
+"Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, and to the file's new path when it was renamed."
+type ChatPosition {
+  side: DiffSide!
+  "The commit at that end, by its full name."
+  sha: String!
+  "The file's path there, from the repository's root."
+  path: String!
+  startLine: Int!
+  "The last line, at or after startLine."
+  endLine: Int!
+}
+
 "One of a branch's chat threads."
 type ChatThread {
   id: ID!
@@ -12906,6 +12972,8 @@ type ChatThread {
   anchor: ChatAnchor
   "Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor."
   outdated: Boolean!
+  "Where its anchor's lines are in the branch's diff now; null once the branch shows them no longer, removed or rewritten since the anchor's commit or in a commit the repository lost, on the default branch, which has no diff, and without an anchor."
+  position: ChatPosition
   "The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone."
   reviewID: ID
   "Who started it; null once they are gone."
@@ -17695,6 +17763,22 @@ func (ec *executionContext) childFields_ChatPage(ctx context.Context, field grap
 	return nil, fmt.Errorf("no field named %q was found under type ChatPage", field.Name)
 }
 
+func (ec *executionContext) childFields_ChatPosition(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "side":
+		return ec.fieldContext_ChatPosition_side(ctx, field)
+	case "sha":
+		return ec.fieldContext_ChatPosition_sha(ctx, field)
+	case "path":
+		return ec.fieldContext_ChatPosition_path(ctx, field)
+	case "startLine":
+		return ec.fieldContext_ChatPosition_startLine(ctx, field)
+	case "endLine":
+		return ec.fieldContext_ChatPosition_endLine(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ChatPosition", field.Name)
+}
+
 func (ec *executionContext) childFields_ChatThread(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -17703,6 +17787,8 @@ func (ec *executionContext) childFields_ChatThread(ctx context.Context, field gr
 		return ec.fieldContext_ChatThread_anchor(ctx, field)
 	case "outdated":
 		return ec.fieldContext_ChatThread_outdated(ctx, field)
+	case "position":
+		return ec.fieldContext_ChatThread_position(ctx, field)
 	case "reviewID":
 		return ec.fieldContext_ChatThread_reviewID(ctx, field)
 	case "startedBy":
@@ -32763,6 +32849,121 @@ func (ec *executionContext) fieldContext_ChatPage_updatesCursor(_ context.Contex
 	return graphql.NewScalarFieldContext("ChatPage", field, false, false, "String")
 }
 
+func (ec *executionContext) _ChatPosition_side(ctx context.Context, field graphql.CollectedField, obj *ChatPosition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatPosition_side(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Side, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DiffSide) graphql.Marshaler {
+			return ec.marshalNDiffSide2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffSide(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChatPosition_side(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatPosition", field, false, false, "DiffSide")
+}
+
+func (ec *executionContext) _ChatPosition_sha(ctx context.Context, field graphql.CollectedField, obj *ChatPosition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatPosition_sha(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChatPosition_sha(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatPosition", field, false, false, "String")
+}
+
+func (ec *executionContext) _ChatPosition_path(ctx context.Context, field graphql.CollectedField, obj *ChatPosition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatPosition_path(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChatPosition_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatPosition", field, false, false, "String")
+}
+
+func (ec *executionContext) _ChatPosition_startLine(ctx context.Context, field graphql.CollectedField, obj *ChatPosition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatPosition_startLine(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartLine, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChatPosition_startLine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatPosition", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ChatPosition_endLine(ctx context.Context, field graphql.CollectedField, obj *ChatPosition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatPosition_endLine(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EndLine, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChatPosition_endLine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatPosition", field, false, false, "Int")
+}
+
 func (ec *executionContext) _ChatThread_id(ctx context.Context, field graphql.CollectedField, obj *ChatThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -32839,6 +33040,38 @@ func (ec *executionContext) _ChatThread_outdated(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_ChatThread_outdated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ChatThread", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ChatThread_position(ctx context.Context, field graphql.CollectedField, obj *ChatThread) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatThread_position(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Position, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ChatPosition) graphql.Marshaler {
+			return ec.marshalOChatPosition2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐChatPosition(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ChatThread_position(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ChatThread",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ChatPosition(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _ChatThread_reviewID(ctx context.Context, field graphql.CollectedField, obj *ChatThread) (ret graphql.Marshaler) {
@@ -71470,6 +71703,59 @@ func (ec *executionContext) _ChatPage(ctx context.Context, sel ast.SelectionSet,
 	return out
 }
 
+var chatPositionImplementors = []string{"ChatPosition"}
+
+func (ec *executionContext) _ChatPosition(ctx context.Context, sel ast.SelectionSet, obj *ChatPosition) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, chatPositionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ChatPosition")
+		case "side":
+			out.Values[i] = ec._ChatPosition_side(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sha":
+			out.Values[i] = ec._ChatPosition_sha(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "path":
+			out.Values[i] = ec._ChatPosition_path(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startLine":
+			out.Values[i] = ec._ChatPosition_startLine(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "endLine":
+			out.Values[i] = ec._ChatPosition_endLine(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var chatThreadImplementors = []string{"ChatThread"}
 
 func (ec *executionContext) _ChatThread(ctx context.Context, sel ast.SelectionSet, obj *ChatThread) graphql.Marshaler {
@@ -71494,6 +71780,11 @@ func (ec *executionContext) _ChatThread(ctx context.Context, sel ast.SelectionSe
 		case "outdated":
 			out.Values[i] = ec._ChatThread_outdated(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "position":
+			out.Values[i] = ec._ChatThread_position(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "reviewID":
@@ -83108,6 +83399,16 @@ func (ec *executionContext) marshalNDiffLine2ᚖcobranchᚗdevᚋinternalᚋadap
 	return ec._DiffLine(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNDiffSide2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffSide(ctx context.Context, v any) (DiffSide, error) {
+	var res DiffSide
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDiffSide2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffSide(ctx context.Context, sel ast.SelectionSet, v DiffSide) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNDiffWhitespace2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffWhitespace(ctx context.Context, v any) (DiffWhitespace, error) {
 	var res DiffWhitespace
 	err := res.UnmarshalGQL(v)
@@ -86352,6 +86653,13 @@ func (ec *executionContext) marshalOChatPage2ᚖcobranchᚗdevᚋinternalᚋadap
 		return graphql.Null
 	}
 	return ec._ChatPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOChatPosition2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐChatPosition(ctx context.Context, sel ast.SelectionSet, v *ChatPosition) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ChatPosition(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOCommit2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐCommit(ctx context.Context, sel ast.SelectionSet, v *Commit) graphql.Marshaler {

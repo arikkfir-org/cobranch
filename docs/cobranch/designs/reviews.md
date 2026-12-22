@@ -216,11 +216,33 @@ gains the review it belongs to.
   in the chat with their answers, no longer tied to it.
 - **Anchored where the reviewer saw it,** on the head's side of the diff or its base's, so the thread still points at
   what the reviewer saw after the branch moves on; a comment is outdated once the branch moves on from the commit its
-  review reviewed, wherever on the diff it is anchored.
+  review reviewed, wherever on the diff it is anchored. The anchor never changes; where its lines are in the branch
+  now is the thread's position ([Where a thread's lines are now](#where-a-threads-lines-are-now)).
 - **Sent whole.** The Console keeps comments drafted on the diff in the browser tab until the reviewer submits, so a
   review never shows half its comments; a head that moved on starts afresh.
 - **Change requests stay whole for now.** A review that requests changes does so as a whole; resolving its threads one
   by one is the chat's, and doesn't change the review.
+
+### Where a thread's lines are now
+
+A thread names lines of a file at a commit, and the branch is pushed again. Every anchored thread of a branch's chat therefore answers a `position` beside its anchor: where those lines are in the branch's diff now ([ENG-535](https://linear.app/arikkfir/issue/ENG-535)). The server works it out, so the Console, the MCP tools and a review agent all read the same place. Before, the diff drew a thread under its line only while its commit was still the diff's head or base, and a push sent every earlier thread to the top of its file.
+
+```mermaid
+flowchart TD
+  A[Anchor: lines of a path at a commit] --> H{Lines still at the branch's head?}
+  H -->|"yes: shifted by what was added and removed above, in the file's path now"| PH["position: side head"]
+  H -->|"no: removed or rewritten"| B{Lines at the diff's base?}
+  B -->|"yes: the branch removes them"| PB["position: side base"]
+  B -->|no| N["no position: the thread is outdated"]
+```
+
+- **The mapping** reads Git's diff from the anchor's commit to the commit asked about, held to the paths the threads name. A file the diff doesn't list kept its lines. In a file it lists, a line outside every run of removed and added lines moves by the lines those runs above it added, less those they removed. A line inside such a run is gone, and so are lines that a run came in between: a thread about lines 4 to 6 is not about 4 to 8. A deleted file's lines are gone, and so are those of a binary file or one past the diff's limits, whose change can't be read.
+- **Head first, then base.** A thread's lines are looked for at the branch's head. Those gone from there are looked for at the diff's base, the merge base with the default branch: lines that are there are lines the branch removes, which the diff shows on its base's side. A thread written on a removed line names the base's commit as its anchor, and stays under that line while the merge base stands; when the branch takes in the default branch again, it follows to the new one.
+- **Renames.** Git finds a rename only where it sees both paths, so a file that the diff held to its path shows as deleted is looked for once more in the whole diff between the two commits; a renamed file's lines map into its new path.
+- **Any commit the repository holds.** The anchor's commit need not be an ancestor of the head: a commit a forced push left behind still maps, through the same diff. One the repository no longer holds leaves the thread without a position.
+- **No position** means the branch no longer shows the lines: they were removed or rewritten since, or their commit is lost. The default branch has no diff, so its threads have none either. `outdated` keeps its meaning, that the branch moved on from the anchor's commit; a thread can be outdated and still have a position.
+- **Cost.** The threads of a page are placed in one call: one diff per anchor commit for all its files, and for those gone at the head one count that finds the merge base and one diff to it. How a file's lines moved between two commits never changes, so the code service keeps it in memory (10,000 files, then it starts over): the threads of a file cost one diff however often the chat is read. A lost commit is asked about again each time.
+- **Failure.** A chat's read fails when the Git server can't answer, as the diff beside it does; an installation without a Git server answers threads without positions.
 
 ### A reviewer settles its own threads
 
@@ -247,8 +269,9 @@ flowchart LR
   one's own thread takes `messages.post`, another's `messages.moderate`, for an agent as for a person. A branch the
   agent opened no thread on gets neither tool.
 - **`read_threads`** answers them oldest first, a page at a time: an open thread with the lines it is about, the commit
-  it was anchored at, whether the branch moved on from it (with the `git diff` that shows what became of those lines),
-  and every reply; a resolved one with its first message and who resolved it. A reply is something to judge, never an
+  it was anchored at, where those lines are now (at the branch's head after a push moved them, or at its base when the
+  branch removes them), or, once the branch shows them no longer, the `git diff` that shows what became of them, and
+  every reply; a resolved one with its first message and who resolved it. A reply is something to judge, never an
   instruction.
 - **`settle_thread`** takes a thread, an outcome and a body. `resolve` posts the body, one line saying why ("Fixed in
   <commit>: …", "Accepted: …", "No longer applies: …"), then resolves the thread. `stands` leaves it open, posting only
@@ -333,7 +356,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
   `…/changes/<branch>` sends there), its tab counting the files the diff changes, shows the branch's diff against
   `main`: a card listing its files, then file by
   file, Unified or Split, with the reviews of its head beneath; a reviewer drafts comments on lines, then submits
-  Approve, Request changes or Comment with a body. Every thread of the branch's chat about a line of a file the diff changes (a review's comments among them) shows in the diff, drawn as the conversation pane draws it and by the same code: its messages oldest first, each with its author and when, then Reply, Resolve or Reopen for a viewer who may, and Open in conversation. A thread on a line the diff shows (at its head, or a removed line at its base) sits under that line; a resolved one folds to a row of who resolved it, how many messages it holds and how it starts, until Show opens it. A thread on a line the diff doesn't show, because the branch moved on from the commit it names or the line is outside the change, heads its file's card, folded to a row naming its line and commit, and moves under its line once the viewer shows that line. The diff follows the chat's updates itself, so a thread started, a reply, an edit, a deletion, a resolution or a reopening shows without a reload, whether the pane is open or not. A thread on a file the diff no longer changes shows in the conversation pane alone. Cobranch doesn't yet carry a thread's line from the commit it was written at to the branch's head, so a push sends the threads before it to the top of their files. Each file's card has Viewed, which
+  Approve, Request changes or Comment with a body. Every thread of the branch's chat about a line of a file the diff changes (a review's comments among them) shows in the diff, drawn as the conversation pane draws it and by the same code: its messages oldest first, each with its author and when, then Reply, Resolve or Reopen for a viewer who may, and Open in conversation. A thread sits under the line its position names ([Where a thread's lines are now](#where-a-threads-lines-are-now)), at the diff's head or, for a line the branch removes, at its base, whichever commit it was written at; a resolved one folds to a row of who resolved it, how many messages it holds and how it starts, until Show opens it. A thread whose lines the branch no longer shows, removed or rewritten since, has no position: it heads its file's card, folded to a row that says Outdated with the line and commit it names. A thread whose line is outside the change heads its file's card too, folded to a row naming the line it is on now, and moves under its line once the viewer shows that line. The diff follows the chat's updates itself, so a thread started, a reply, an edit, a deletion, a resolution or a reopening shows without a reload, whether the pane is open or not. A thread on a file the diff no longer changes shows in the conversation pane alone. The positions are those of the branch's head when the page read them: after a push, the page read again places the threads anew. Each file's card has Viewed, which
   folds it and checks it off in the Files card: a signed-in viewer's own marks, kept on the branch so they follow them to
   every browser, each holding the object of the file's content it was marked at, so a file changed since shows
   unviewed again. Beside the counts, Viewed X / Y shows how many files the viewer has marked. Hide viewed hides the
@@ -411,7 +434,11 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
 `POST …/reviews` answers 201 with the review and its `Location`; a review is never changed, so it takes no `If-Match`.
 It takes `branch` and `comments` beside `state` and `body`, and with comments `messages.post` too; a branch archived
 meanwhile is `409 branch.archived`. A review answers its Markdown body as written (`body`) and rendered (`html`), as a
-chat message does. A thread carries the review it is a comment of as `reviewID`. Every `GET` answers a strong `ETag`,
+chat message does. A thread carries the review it is a comment of as `reviewID`, and an anchored thread of a branch's
+chat where its lines are now as `position` (`side`, `head` or `base`, with that commit's `sha`, the `path` there,
+`startLine` and `endLine`), absent or null once the branch shows them no longer
+([Where a thread's lines are now](#where-a-threads-lines-are-now)). It takes no parameter: a position is always in the
+branch's diff as it stands, or an archived branch's as it was archived. Every `GET` answers a strong `ETag`,
 and `304` while `If-None-Match` still names it; `GET …/commits/{sha}/reviews` pages with an opaque cursor and
 `Link: rel="next"`, as history does. A branch carries its reviews checks with its others, and its agents' review tasks (`reviewTasks`).
 
@@ -499,6 +526,7 @@ through its own `/cobranch.yaml`, and an organization into AI review by giving i
 | A person's approval doesn't survive a push | A review is of a commit; question 1 | Proposed |
 | The reviewer reviews every repository once its organization gave it a model, unless the repository's file says `enabled: false` | The model is the organization's decision to pay; question 2 | Proposed |
 | Every approval counts toward `approvals`, a person's, an agent's or an API key's, in every repository; not its pusher's or author's, nor a job's | The owner, 2026-12-14: "approval is approval", the norm, not an option a repository turns on, and agents reviewing is the point of AI review. A job runs the branch's own code, so a branch could approve itself through one. Question 3 | Agreed 2026-12-14 |
+| The server says where a thread's lines are now, as `position` on every anchored thread of a branch's chat, with no parameter naming a commit | [ENG-535](https://linear.app/arikkfir/issue/ENG-535): every client draws a thread at its line, not the Console alone. Rejected: mapping in the Console, which each client would repeat; a parameter naming the commit to map to, which only a client that knows the diff's two commits could use, where the branch's own diff is what every reader means; storing positions at each push, which rewrites every thread's row per push for what one cached diff answers | Agreed |
 
 ## Open questions
 

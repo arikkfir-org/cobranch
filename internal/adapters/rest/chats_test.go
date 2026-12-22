@@ -63,10 +63,11 @@ func TestChats(t *testing.T) {
 	anchor := `"anchor":{"sha":"` + shaOf("c") + `","path":"README.md","startLine":1,"endLine":2}`
 	steps := []chatStep{
 		{name: "an Owner starts an anchored thread", viewer: olivia, method: "POST", path: "/threads", body: `{"body":"Why *this*?",` + anchor + `}`,
-			wantStatus: 201, want: []string{`"outdated":false`, `"html":"\u003cp\u003eWhy \u003cem\u003ethis\u003c/em\u003e?`, `"startedBy":{"displayName":"Olivia"`},
+			wantStatus: 201, want: []string{`"outdated":false`, `"html":"\u003cp\u003eWhy \u003cem\u003ethis\u003c/em\u003e?`, `"startedBy":{"displayName":"Olivia"`,
+				`"position":{"endLine":3,"path":"README.md","sha":"` + shaOf("c") + `","side":"head","startLine":2}`},
 			wantTag: `"1-`, wantHeader: map[string]string{"Location": chat + "/threads/{thread}"}},
 		{name: "a Reader reads the chat", viewer: maxAs(auth.RoleReader), method: "GET", path: "", wantStatus: 200,
-			want: []string{`"updatesCursor":"1"`, `"id":"{thread}"`, `"path":"README.md"`}},
+			want: []string{`"updatesCursor":"1"`, `"id":"{thread}"`, `"path":"README.md"`, `"side":"head","startLine":2`}},
 		{name: "a Reader may not post", viewer: maxAs(auth.RoleReader), method: "POST", path: "/threads/{thread}/messages", body: `{"body":"Hi"}`,
 			wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "a Developer replies", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads/{thread}/messages", body: `{"body":"Because"}`,

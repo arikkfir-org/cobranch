@@ -102,6 +102,8 @@ type Service struct {
 	authz    *auth.Authorizer
 	agents   Agents
 	tasks    Tasks
+	// lines places the branches' anchored threads; nil in a Service that places none.
+	lines Lines
 }
 
 // NewService returns a Service over store, rendering messages with markdown and checking permissions with authz;
@@ -109,6 +111,21 @@ type Service struct {
 // follower reads its chat once a minute.
 func NewService(store Store, notifier Notifier, markdown code.Renderer, authz *auth.Authorizer) *Service {
 	return &Service{store: store, notifier: notifier, markdown: markdown, authz: authz}
+}
+
+// Lines says where anchored lines are in a branch's diff now, as the code service knows it.
+type Lines interface {
+	// BranchPositions answers where each of anchors' lines is in the branch's diff now, nil for lines it no longer
+	// shows, and ArchivedBranchPositions in an archived branch's.
+	BranchPositions(ctx context.Context, v Viewer, repoID uuid.UUID, branch string, anchors []Anchor) ([]*Position, error)
+	ArchivedBranchPositions(ctx context.Context, v Viewer, repoID, id uuid.UUID, anchors []Anchor) ([]*Position, error)
+}
+
+// WithLines has the service say where each anchored thread's lines are now, through lines, and answers it. Without
+// it, a thread has no position.
+func (s *Service) WithLines(lines Lines) *Service {
+	s.lines = lines
+	return s
 }
 
 // rules are the permissions a kind of chat takes, and where they are granted.
@@ -356,7 +373,7 @@ func (s *Service) Threads(ctx context.Context, v Viewer, subj Subject, before uu
 		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	if viewerAccess.thread != uuid.Nil {
-		return s.threadPage(ctx, span, subj, viewerAccess.thread)
+		return s.threadPage(ctx, span, v, subj, viewerAccess.thread)
 	}
 	threads, after, err := s.store.Threads(ctx, subj, before, limit+1)
 	if err != nil {
@@ -367,17 +384,15 @@ func (s *Service) Threads(ctx context.Context, v Viewer, subj Subject, before uu
 		page.Threads = threads[:limit]
 		page.Next = threads[limit-1].ID
 	}
-	for i := range page.Threads {
-		if err := s.present(ctx, subj, &page.Threads[i]); err != nil {
-			return Page{}, recordFailure(span, "listing the threads", err)
-		}
+	if err := s.present(ctx, v, subj, pointers(page.Threads)...); err != nil {
+		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	return page, nil
 }
 
 // threadPage is the page of the one thread of the subject's chat that a task reaches in another's conversation, with
 // where the chat's updates stand; empty while the thread isn't the subject's.
-func (s *Service) threadPage(ctx context.Context, span trace.Span, subj Subject, id uuid.UUID) (Page, error) {
+func (s *Service) threadPage(ctx context.Context, span trace.Span, v Viewer, subj Subject, id uuid.UUID) (Page, error) {
 	_, after, err := s.store.Threads(ctx, subj, uuid.Nil, 1)
 	if err != nil {
 		return Page{}, recordFailure(span, "listing the threads", err)
@@ -390,7 +405,7 @@ func (s *Service) threadPage(ctx context.Context, span trace.Span, subj Subject,
 	case err != nil:
 		return Page{}, recordFailure(span, "listing the threads", err)
 	}
-	if err := s.present(ctx, subj, &t); err != nil {
+	if err := s.present(ctx, v, subj, &t); err != nil {
 		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	page.Threads = []Thread{t}
@@ -408,7 +423,7 @@ func (s *Service) Thread(ctx context.Context, v Viewer, subj Subject, id uuid.UU
 	}
 	t, err := s.store.Thread(ctx, subj, id)
 	if err == nil {
-		err = s.present(ctx, subj, &t)
+		err = s.present(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "reading the thread", err)
 }
@@ -481,7 +496,7 @@ func (s *Service) StartThread(ctx context.Context, v Viewer, subj Subject, in Th
 		t, err = s.store.Thread(ctx, subj, id)
 	}
 	if err == nil {
-		err = s.present(ctx, subj, &t)
+		err = s.present(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "starting the thread", err)
 }
@@ -694,7 +709,7 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.U
 		t, err = s.store.Resolve(ctx, v.ID, subj, id, version, resolved)
 	}
 	if err == nil {
-		err = s.present(ctx, subj, &t)
+		err = s.present(ctx, v, subj, &t)
 	}
 	return t, recordFailure(span, "resolving the thread", err)
 }
@@ -827,10 +842,14 @@ func (s *Service) read(ctx context.Context, v Viewer, subj Subject, after int64)
 	if err != nil {
 		return nil, err
 	}
+	threads := make([]*Thread, len(list))
 	for i := range list {
-		if err := s.present(ctx, subj, &list[i].Thread); err != nil {
-			return nil, err
-		}
+		threads[i] = &list[i].Thread
+	}
+	if err := s.present(ctx, v, subj, threads...); err != nil {
+		return nil, err
+	}
+	for i := range list {
 		if m := list[i].Message; m != nil {
 			if err := s.render(ctx, subj, m); err != nil {
 				return nil, err
@@ -895,15 +914,61 @@ func repoOf(subj Subject) uuid.UUID {
 	return uuid.Nil
 }
 
-// present works out whether t is outdated, and renders its messages.
-func (s *Service) present(ctx context.Context, subj Subject, t *Thread) error {
-	if t.Anchor != nil {
-		t.Outdated = cmp.Or(t.ReviewedSHA, t.Anchor.SHA) != subj.Head
+// pointers are the threads of list, to present where they are.
+func pointers(list []Thread) []*Thread {
+	threads := make([]*Thread, len(list))
+	for i := range list {
+		threads[i] = &list[i]
 	}
-	for i := range t.Messages {
-		if err := s.render(ctx, subj, &t.Messages[i]); err != nil {
-			return err
+	return threads
+}
+
+// present works out whether each of threads is outdated and where its lines are now, and renders its messages.
+func (s *Service) present(ctx context.Context, v Viewer, subj Subject, threads ...*Thread) error {
+	if err := s.place(ctx, v, subj, threads); err != nil {
+		return err
+	}
+	for _, t := range threads {
+		if t.Anchor != nil {
+			t.Outdated = cmp.Or(t.ReviewedSHA, t.Anchor.SHA) != subj.Head
 		}
+		for i := range t.Messages {
+			if err := s.render(ctx, subj, &t.Messages[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// place fills in where the lines of a branch's anchored threads are in its diff now, in one call for them all; an
+// installation that runs no Git server places none.
+func (s *Service) place(ctx context.Context, v Viewer, subj Subject, threads []*Thread) error {
+	var anchored []*Thread
+	var anchors []Anchor
+	for _, t := range threads {
+		if t.Anchor != nil {
+			anchored, anchors = append(anchored, t), append(anchors, *t.Anchor)
+		}
+	}
+	if s.lines == nil || subj.Kind() != KindBranch || len(anchors) == 0 {
+		return nil
+	}
+	var positions []*Position
+	var err error
+	if subj.Archived {
+		positions, err = s.lines.ArchivedBranchPositions(ctx, v, subj.RepoID, subj.BranchID, anchors)
+	} else {
+		positions, err = s.lines.BranchPositions(ctx, v, subj.RepoID, subj.Branch, anchors)
+	}
+	if errors.Is(err, code.ErrUnavailable) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("placing the threads' lines: %w", err)
+	}
+	for i, t := range anchored {
+		t.Position = positions[i]
 	}
 	return nil
 }

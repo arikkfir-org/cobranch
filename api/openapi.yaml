@@ -14322,6 +14322,31 @@ components:
           type: integer
           minimum: 1
           description: The last line, at or after startLine.
+    ChatPosition:
+      type: object
+      description: >-
+        Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit,
+        the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit
+        through every push: past the lines added and removed before them, and to the file's new path when it was renamed.
+      required: [side, sha, path, startLine, endLine]
+      properties:
+        side:
+          type: string
+          enum: [head, base]
+          description: The end of the branch's diff the lines are at, head, or base for lines the branch removes.
+        sha:
+          type: string
+          description: The commit at that end, by its full name.
+        path:
+          type: string
+          description: The file's path there, from the repository's root.
+        startLine:
+          type: integer
+          minimum: 1
+        endLine:
+          type: integer
+          minimum: 1
+          description: The last line, at or after startLine.
     ChatThread:
       type: object
       description: One of a branch's chat threads.
@@ -14337,6 +14362,13 @@ components:
           description: >-
             Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit
             the review reviewed, whose diff it may anchor at its base; false without an anchor.
+        position:
+          allOf:
+            - $ref: "#/components/schemas/ChatPosition"
+          description: >-
+            Where its anchor's lines are in the branch's diff now; absent once the branch shows them no longer, removed
+            or rewritten since the anchor's commit or in a commit the repository lost, on the default branch, which has
+            no diff, and without an anchor.
         reviewID:
           type: string
           format: uuid

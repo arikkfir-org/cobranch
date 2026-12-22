@@ -619,6 +619,18 @@ type ChatPage struct {
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
+// Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, and to the file's new path when it was renamed.
+type ChatPosition struct {
+	Side DiffSide `json:"side"`
+	// The commit at that end, by its full name.
+	Sha string `json:"sha"`
+	// The file's path there, from the repository's root.
+	Path      string `json:"path"`
+	StartLine int    `json:"startLine"`
+	// The last line, at or after startLine.
+	EndLine int `json:"endLine"`
+}
+
 // One of a branch's chat threads.
 type ChatThread struct {
 	ID string `json:"id"`
@@ -626,6 +638,8 @@ type ChatThread struct {
 	Anchor *ChatAnchor `json:"anchor,omitempty"`
 	// Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool `json:"outdated"`
+	// Where its anchor's lines are in the branch's diff now; null once the branch shows them no longer, removed or rewritten since the anchor's commit or in a commit the repository lost, on the default branch, which has no diff, and without an anchor.
+	Position *ChatPosition `json:"position,omitempty"`
 	// The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone.
 	ReviewID *string `json:"reviewID,omitempty"`
 	// Who started it; null once they are gone.
@@ -4725,6 +4739,64 @@ func (e *DeliveryTrigger) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeliveryTrigger) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The end of a branch's diff that lines are at.
+type DiffSide string
+
+const (
+	// Its head, where the lines it adds and keeps are.
+	DiffSideHead DiffSide = "HEAD"
+	// Its base, where the lines it removes are.
+	DiffSideBase DiffSide = "BASE"
+)
+
+var AllDiffSide = []DiffSide{
+	DiffSideHead,
+	DiffSideBase,
+}
+
+func (e DiffSide) IsValid() bool {
+	switch e {
+	case DiffSideHead, DiffSideBase:
+		return true
+	}
+	return false
+}
+
+func (e DiffSide) String() string {
+	return string(e)
+}
+
+func (e *DiffSide) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DiffSide(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DiffSide", str)
+	}
+	return nil
+}
+
+func (e DiffSide) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DiffSide) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DiffSide) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

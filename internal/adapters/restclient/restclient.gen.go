@@ -366,6 +366,24 @@ func (e BranchStatus) Valid() bool {
 	}
 }
 
+// Defines values for ChatPositionSide.
+const (
+	Base ChatPositionSide = "base"
+	Head ChatPositionSide = "head"
+)
+
+// Valid indicates whether the value is a known member of the ChatPositionSide enum.
+func (e ChatPositionSide) Valid() bool {
+	switch e {
+	case Base:
+		return true
+	case Head:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChatUpdateKind.
 const (
 	MessageDeleted ChatUpdateKind = "message.deleted"
@@ -1370,6 +1388,25 @@ type ChatMessageInput struct {
 	Id *openapi_types.UUID `json:"id,omitempty"`
 }
 
+// ChatPosition Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, and to the file's new path when it was renamed.
+type ChatPosition struct {
+	// EndLine The last line, at or after startLine.
+	EndLine int `json:"endLine"`
+
+	// Path The file's path there, from the repository's root.
+	Path string `json:"path"`
+
+	// Sha The commit at that end, by its full name.
+	Sha string `json:"sha"`
+
+	// Side The end of the branch's diff the lines are at, head, or base for lines the branch removes.
+	Side      ChatPositionSide `json:"side"`
+	StartLine int              `json:"startLine"`
+}
+
+// ChatPositionSide The end of the branch's diff the lines are at, head, or base for lines the branch removes.
+type ChatPositionSide string
+
 // ChatThread One of a branch's chat threads.
 type ChatThread struct {
 	// Anchor Points a thread at lines startLine to endLine of the file at path of a commit; it stays there when the branch moves on.
@@ -1382,6 +1419,9 @@ type ChatThread struct {
 
 	// Outdated Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool `json:"outdated"`
+
+	// Position Where its anchor's lines are in the branch's diff now; absent once the branch shows them no longer, removed or rewritten since the anchor's commit or in a commit the repository lost, on the default branch, which has no diff, and without an anchor.
+	Position *ChatPosition `json:"position,omitempty"`
 
 	// ResolvedAt When it was resolved; absent while it is open.
 	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`

@@ -244,7 +244,7 @@ applies. The tables below are the tools of the main loops; [the rest](#the-rest-
 
 | Tool | What it does | Needs |
 | --- | --- | --- |
-| `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, its review comments and discussion; one thread, with its messages; one message | `repo.read` |
+| `list_branch_threads`, `get_branch_thread`, `get_branch_message` | A branch's chat, its review comments and discussion; one thread, with its messages; one message. A thread on lines of a file answers its `anchor`, the lines at the commit it was written at, and its `position`, where they are in the branch's diff now ([reviews](reviews.md#where-a-threads-lines-are-now)) | `repo.read` |
 | `start_branch_thread`, `post_branch_message` | Starts a thread, on lines of a file at a commit with `anchor`; replies in one. `askedAgentID` asks one of the organization's agents, whose task answers in the thread | `messages.post` |
 | `resolve_branch_thread` | Resolves a thread, or reopens it | `messages.post`, or `messages.moderate` for another's |
 | `edit_branch_message`, `delete_branch_message` | Changes the caller's own message; deletes one, which keeps its place | `messages.post`, or `messages.moderate` to delete another's |
