@@ -16,7 +16,7 @@ export const paneKeyARIA = (onMac = mac()) => (onMac ? "Meta+J" : "Control+J");
 export function togglePane(e, toggle, pane, setOpen, onMac = mac()) {
   if (e.repeat || !paneKey(e, onMac) || toggle.hidden || !toggle.isConnected) return;
   e.preventDefault();
-  const within = pane.contains(toggle.ownerDocument.activeElement);
+  const within = !pane.hidden && pane.contains(toggle.ownerDocument.activeElement);
   setOpen(pane.hidden);
   if (within) toggle.focus();
 }
