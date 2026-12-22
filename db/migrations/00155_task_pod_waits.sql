@@ -21,14 +21,13 @@ CREATE TRIGGER notify_changes AFTER UPDATE ON agent_task_pods FOR EACH ROW
 -- record_task_stall records event task.stalled, by the task's agent: stalled as its pod has waited long enough, and
 -- resumed once it no longer waits while the task goes on. Only a task that works in a repository says it, and never a
 -- private one: those show only to their assigner and the organization's admins, and events to the repository's readers.
--- It names the task by its number, never its kind, which a kind's guard may keep from a reader (an issue's task). A
--- stop, which forgets what the stopped pod waited for, says nothing: the task waits for an answer, not the cluster.
+-- It names the task by its number, never its kind, which a kind's guard may keep from a reader (an issue's task).
 CREATE FUNCTION record_task_stall() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     t agent_tasks;
 BEGIN
     SELECT * INTO t FROM agent_tasks WHERE id = NEW.task_id;
-    IF t.repo_id IS NULL OR t.private OR t.ended_at IS NOT NULL OR NEW.stopped_at IS NOT NULL THEN
+    IF t.repo_id IS NULL OR t.private OR t.ended_at IS NOT NULL THEN
         RETURN NULL;
     END IF;
     PERFORM record_event(t.org_id, t.repo_id, 'task.stalled',
@@ -44,6 +43,19 @@ $$;
 CREATE TRIGGER record_stall AFTER UPDATE ON agent_task_pods FOR EACH ROW
     WHEN ((OLD.wait_stalled_at IS NULL) <> (NEW.wait_stalled_at IS NULL)) EXECUTE FUNCTION record_task_stall();
 
+-- +goose StatementBegin
+-- forget_task_pod_wait forgets what an ended task's pod waited for, which its end alone says, as 00152 does a run's.
+CREATE FUNCTION forget_task_pod_wait() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE agent_task_pods SET wait_since = NULL, wait_reason = '', wait_error = '', wait_fails_at = NULL, wait_stalled_at = NULL
+    WHERE task_id = NEW.id AND wait_since IS NOT NULL;
+    RETURN NULL;
+END
+$$;
+-- +goose StatementEnd
+CREATE TRIGGER forget_pod_wait AFTER UPDATE OF ended_at ON agent_tasks FOR EACH ROW
+    WHEN (OLD.ended_at IS NULL AND NEW.ended_at IS NOT NULL) EXECUTE FUNCTION forget_task_pod_wait();
+
 ALTER TABLE webhooks DROP CONSTRAINT webhooks_events_check;
 ALTER TABLE webhooks ADD CONSTRAINT webhooks_events_check CHECK (cardinality(events) > 0 AND events <@ ARRAY['push', 'branch.merged',
     'branch.status_changed', 'review.submitted', 'message.posted', 'issue.changed', 'run.ended', 'delivery.ended', 'auto_merge.changed',
@@ -58,6 +70,8 @@ ALTER TABLE webhooks DROP CONSTRAINT webhooks_events_check;
 ALTER TABLE webhooks ADD CONSTRAINT webhooks_events_check CHECK (cardinality(events) > 0 AND events <@ ARRAY['push', 'branch.merged',
     'branch.status_changed', 'review.submitted', 'message.posted', 'issue.changed', 'run.ended', 'delivery.ended', 'auto_merge.changed',
     'run.stalled', 'delivery.stalled']);
+DROP TRIGGER forget_pod_wait ON agent_tasks;
+DROP FUNCTION forget_task_pod_wait();
 DROP TRIGGER record_stall ON agent_task_pods;
 DROP FUNCTION record_task_stall();
 DROP TRIGGER notify_changes ON agent_task_pods;

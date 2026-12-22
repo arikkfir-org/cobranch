@@ -265,11 +265,13 @@ func (q *Queries) MarkTaskRunning(ctx context.Context, id uuid.UUID) (MarkTaskRu
 }
 
 const recordTaskPod = `-- name: RecordTaskPod :exec
-UPDATE agent_task_pods SET attempt = $1, pod_started_at = now(), lease_until = NULL, stopped_at = NULL
+UPDATE agent_task_pods SET attempt = $1, pod_started_at = now(), lease_until = NULL, stopped_at = NULL,
+    wait_since = NULL, wait_reason = '', wait_error = '', wait_fails_at = NULL, wait_stalled_at = NULL
 WHERE task_id = $2
 `
 
-// RecordTaskPod records that a task's pod numbered attempt started now, which ends a stop.
+// RecordTaskPod records that a task's pod numbered attempt started now, which ends a stop. What the pod before waited
+// for is forgotten: each pod says only its own.
 func (q *Queries) RecordTaskPod(ctx context.Context, attempt int32, taskID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, recordTaskPod, attempt, taskID)
 	return err
@@ -285,7 +287,7 @@ RETURNING p.task_id
 
 // StopTaskPod records that the controller stops a waiting task's pod numbered attempt, and answers whether it does: no
 // row when the task no longer waits, its pod stopped already, or a newer pod took attempt's place. A stopped pod waits
-// for nothing: what it waited for is forgotten.
+// for nothing: what it waited for is forgotten, which says it resumed.
 func (q *Queries) StopTaskPod(ctx context.Context, taskID uuid.UUID, attempt int32) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, stopTaskPod, taskID, attempt)
 	var task_id uuid.UUID

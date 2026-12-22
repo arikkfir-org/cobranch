@@ -47,14 +47,16 @@ UPDATE agent_task_pods SET lease_until = @lease_until::timestamptz
 WHERE task_id = @task_id AND attempt = @attempt AND coalesce(lease_until, '-infinity') <= now()
 RETURNING task_id;
 
--- RecordTaskPod records that a task's pod numbered attempt started now, which ends a stop.
+-- RecordTaskPod records that a task's pod numbered attempt started now, which ends a stop. What the pod before waited
+-- for is forgotten: each pod says only its own.
 -- name: RecordTaskPod :exec
-UPDATE agent_task_pods SET attempt = @attempt, pod_started_at = now(), lease_until = NULL, stopped_at = NULL
+UPDATE agent_task_pods SET attempt = @attempt, pod_started_at = now(), lease_until = NULL, stopped_at = NULL,
+    wait_since = NULL, wait_reason = '', wait_error = '', wait_fails_at = NULL, wait_stalled_at = NULL
 WHERE task_id = @task_id;
 
 -- StopTaskPod records that the controller stops a waiting task's pod numbered attempt, and answers whether it does: no
 -- row when the task no longer waits, its pod stopped already, or a newer pod took attempt's place. A stopped pod waits
--- for nothing: what it waited for is forgotten.
+-- for nothing: what it waited for is forgotten, which says it resumed.
 -- name: StopTaskPod :one
 UPDATE agent_task_pods p SET stopped_at = now(), stop_count = p.stop_count + 1,
     wait_since = NULL, wait_reason = '', wait_error = '', wait_fails_at = NULL, wait_stalled_at = NULL

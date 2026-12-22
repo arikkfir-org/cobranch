@@ -250,8 +250,8 @@ func TestTaskPodStoreStopsAWaitingTask(t *testing.T) {
 	if read, err := f.a.Task(ctx, f.acme.ID, task.Number); err != nil || read.StartProblem != nil {
 		t.Errorf("a task whose pod stopped = %+v, %v, want nothing kept of what the pod waited for", read.StartProblem, err)
 	}
-	if got, want := f.taskStalls(t), []string{"stalled #1 on feature: " + jobs.PodUnscheduled}; !slices.Equal(got, want) {
-		t.Errorf("events once its stalled pod stopped = %q, want %q, and no resumed", got, want)
+	if got, want := f.taskStalls(t), []string{"stalled #1 on feature: " + jobs.PodUnscheduled, "resumed #1 on feature: "}; !slices.Equal(got, want) {
+		t.Errorf("events once its stalled pod stopped = %q, want %q", got, want)
 	}
 	if _, _, err := chat.Post(ctx, chats.Poster{ID: f.scout.ID, TaskID: task.ID}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Still here."}); err != nil {
 		t.Fatal(err)
@@ -293,17 +293,19 @@ func TestTaskPodStoreKeepsPodWaits(t *testing.T) {
 	tests := []struct {
 		name               string
 		onFeature, private bool
-		// ends ends the task while its pod waits, rather than the pod starting.
-		ends       bool
+		// end ends the waiting pod: it starts, another replaces it, or the task ends.
+		end        string
 		wantListed string
 		wantEvents []string
 	}{
-		{name: "a task on a branch whose pod starts", onFeature: true, wantListed: "task Scout website",
+		{name: "a task on a branch whose pod starts", onFeature: true, end: "starts", wantListed: "task Scout website",
 			wantEvents: []string{"stalled #1 on feature: " + jobs.PodUnscheduled, "resumed #1 on feature: "}},
-		{name: "a task on a branch that ends", onFeature: true, ends: true, wantListed: "task Scout website",
+		{name: "a task on a branch whose pod another replaces", onFeature: true, end: "replaced", wantListed: "task Scout website",
+			wantEvents: []string{"stalled #1 on feature: " + jobs.PodUnscheduled, "resumed #1 on feature: "}},
+		{name: "a task on a branch that ends", onFeature: true, end: "task ends", wantListed: "task Scout website",
 			wantEvents: []string{"stalled #1 on feature: " + jobs.PodUnscheduled}},
-		{name: "a task in no repository", wantListed: "task Scout "},
-		{name: "a private task", onFeature: true, private: true, wantListed: "task Scout website"},
+		{name: "a task in no repository", end: "starts", wantListed: "task Scout "},
+		{name: "a private task", onFeature: true, private: true, end: "starts", wantListed: "task Scout website"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -313,16 +315,24 @@ func TestTaskPodStoreKeepsPodWaits(t *testing.T) {
 			task := f.running(t, tt.onFeature, tt.private)
 			f.checkPodWaits(t, task, tt.wantListed)
 			var err error
-			if tt.ends {
-				_, err = f.s.Fail(ctx, task.ID, "timed out after 24h0m0s")
-			} else {
+			switch tt.end {
+			case "starts":
 				err = f.s.KeepPodWait(ctx, task.ID, 1, nil)
+			case "replaced":
+				err = f.s.Started(ctx, task.ID, 2)
+			case "task ends":
+				_, err = f.s.Fail(ctx, task.ID, "timed out after 24h0m0s")
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
 			if read, err := f.a.Task(ctx, f.acme.ID, task.Number); err != nil || read.StartProblem != nil || len(f.taskWaits(t)) != 0 {
 				t.Errorf("the task once its pod no longer waits = %+v, %v, want nothing of its pod, and none listed", read.StartProblem, err)
+			}
+			var kept bool
+			if err := f.pool.QueryRow(ctx, `SELECT wait_since IS NOT NULL OR wait_reason <> '' OR wait_error <> '' OR wait_fails_at IS NOT NULL
+				OR wait_stalled_at IS NOT NULL FROM agent_task_pods WHERE task_id = $1`, task.ID).Scan(&kept); err != nil || kept {
+				t.Errorf("the pod's row keeps what it waited for = %t, %v, want it forgotten", kept, err)
 			}
 			if got := f.taskStalls(t); !slices.Equal(got, tt.wantEvents) {
 				t.Errorf("events = %q, want %q", got, tt.wantEvents)
