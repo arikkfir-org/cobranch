@@ -275,6 +275,9 @@ flowchart LR
 | `unchanged` | The apply left it as it was |
 | `pruned` | The delivery deleted it, or found it gone, as the commit holds it no more |
 
+- **A Kubernetes root's apply reads each object just before it applies it,** and compares that read's
+  `resourceVersion` with the answer's. Another writer between the two, a controller's status update, still reads as
+  `configured`; the window is one request.
 - **A Kubernetes root's actions are those of its own apply.** The delivery applies the whole render once more before it
   prunes; that apply records nothing, as it changes nothing the roots' applies didn't.
 - **A Helm root's actions compare manifests,** as Helm says nothing of what an upgrade changed: an object whose
