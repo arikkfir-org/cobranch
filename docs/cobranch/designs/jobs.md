@@ -327,7 +327,7 @@ flowchart TD
 - **Quiet for ten minutes, as a start that fails.** The run's page says what its pod waits for beside when it started, and a root's status says it in its tooltip. After ten minutes (`jobs.StalledAfter`) it is stalled: the Can't start badge and warning, the job's annotation `Can't start yet: <what it waits for>`, and `run.stalled` or `delivery.stalled`, with the root's name. A pod that then starts says `resumed`, and the annotation is In progress again. A job whose timeout is shorter than ten minutes fails first and never stalls.
 - **Operators see it in the same list**, `GET /v1/start-problems` and the Back-office's Can't start page, with the cluster's message as the error.
 - **An image is the one case that may be the commit's.** The sentence doesn't name the image, as the cluster's message, which does, also names its registry's answer; the run's step shows the container that waits.
-- **What it leaves out.** An agent's task pod, and a delivery that an older controller started as one pod for all its roots, wait as before ([ENG-557](https://linear.app/arikkfir/issue/ENG-557)). Forgetting on an end is migration `00152`: a run's or a root's kept start is forgotten when it ends too.
+- **What it leaves out.** An agent's task pod, and a delivery that an older controller started as one pod for all its roots, wait as before ([ENG-557](https://linear.app/arikkfir/issue/ENG-557)). Forgetting on an end is migration `00152`: a run's or a root's kept start is forgotten when it ends too, and a root's when its render comes in and it applies, which says it resumed.
 
 ### In the Console
 

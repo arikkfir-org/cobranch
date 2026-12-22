@@ -454,6 +454,8 @@ func TestDeliveryStoreKeepsRootPodWaits(t *testing.T) {
 		{name: "a pod that starts", move: func(f *deliveryFixture, _, rootID uuid.UUID) error {
 			return f.d.KeepRootPodWait(context.Background(), rootID, nil)
 		}, want: []string{stalled, "delivery.stalled resumed #1 extra: "}},
+		{name: "a root whose render came in, which applies", move: (*deliveryFixture).applyExtra,
+			want: []string{stalled, "delivery.stalled resumed #1 extra: "}},
 		{name: "a root that ends", move: func(f *deliveryFixture, _, rootID uuid.UUID) error {
 			return f.d.EndRoot(context.Background(), rootID, deliverer.RootFailed, "its pod timed out after 10m0s without running")
 		}, want: []string{stalled}},
@@ -487,6 +489,17 @@ func TestDeliveryStoreKeepsRootPodWaits(t *testing.T) {
 			}
 		})
 	}
+}
+
+// applyExtra keeps the render of the delivery's root extra and takes its apply.
+func (f *deliveryFixture) applyExtra(deliveryID, rootID uuid.UUID) error {
+	if err := f.c.KeepRender(context.Background(), deliveryID, "extra", []byte("kind: ConfigMap\n")); err != nil {
+		return fmt.Errorf("KeepRender(): %w", err)
+	}
+	if _, taken, err := f.d.TakeRootApply(context.Background(), rootID, time.Now().Add(time.Hour)); !taken || err != nil {
+		return fmt.Errorf("TakeRootApply() = %t: %w", taken, err)
+	}
+	return nil
 }
 
 // checkRootPodWaits starts rendering delivery d's root extra, keeps what its pod waits for, then stalled, and checks

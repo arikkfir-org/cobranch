@@ -17448,7 +17448,7 @@ components:
             What happened to the issue of an issue.changed event, or to the auto-merge of an auto_merge.changed event: on,
             taken_over by another, queued as its branch joins the merge queue, unqueued as the branch leaves the queue
             with auto-merge still on, or off; or to the run or the delivery of a run.stalled or delivery.stalled event:
-            stalled once the controller has failed to start it for ten minutes, and resumed once it got on after that.
+            stalled once the controller has failed to start it, or the cluster its pod, for ten minutes, and resumed once it got on after that.
           enum: [created, changed, deleted, branch_linked, branch_unlinked, "on", taken_over, queued, unqueued, "off", stalled, resumed]
         push:
           type: object
@@ -17598,10 +17598,10 @@ components:
               description: Present and true when the delivery ran dry, so it applied nothing.
             root:
               type: string
-              description: Of a delivery.stalled event, the root whose start failed; absent when the delivery's own did.
+              description: Of a delivery.stalled event, the root whose start failed or whose pod waits; absent when the delivery's own start failed.
             reason:
               type: string
-              description: Of a delivery.stalled event's stalled delivery or root, the step of its start that failed, in Cobranch's words; absent otherwise.
+              description: Of a delivery.stalled event's stalled delivery or root, the step of its start that failed, or what the root's pod waits for, in Cobranch's words; absent otherwise.
             environment:
               type: object
               required: [id, branch]
