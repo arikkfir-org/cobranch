@@ -25,7 +25,6 @@ import (
 	"helm.sh/helm/v4/pkg/kube"
 	rcommon "helm.sh/helm/v4/pkg/release/common"
 	release "helm.sh/helm/v4/pkg/release/v1"
-	releaseutil "helm.sh/helm/v4/pkg/release/v1/util"
 	"helm.sh/helm/v4/pkg/storage/driver"
 	"k8s.io/client-go/rest"
 
@@ -400,8 +399,8 @@ func reported(refs []cluster.Ref) []code.ReleaseObject {
 
 // Uninstall uninstalls req's release, as `helm uninstall` does, keeping no history and waiting up to req's timeout
 // for what it deletes to be gone, and reports the objects the release held, which the environment no longer holds,
-// those Helm deleted pruned and those it left, as it leaves CRDs and what a resource policy keeps, with no action,
-// but for those another release took, which Helm leaves to it. A release the cluster holds no revision of reports
+// those gone then pruned and those Helm left, as it leaves CRDs and what it doesn't own or a resource policy keeps,
+// with no action, but for those another release took, which Helm leaves to it. A release the cluster holds no revision of reports
 // nothing. A dry request only says what it would delete.
 func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseReport, err error) {
 	ctx, span := tracer.Start(ctx, "helmrelease.Client.Uninstall", attributes(req)...)
@@ -429,45 +428,26 @@ func (c Client) Uninstall(ctx context.Context, req Request) (_ code.ReleaseRepor
 	if err != nil {
 		return code.ReleaseReport{}, fmt.Errorf("reading which of release %s's objects another release took: %w", req.Name, err)
 	}
-	deleted, err := deletedManifests(last.Manifest)
-	if err != nil {
-		return code.ReleaseReport{}, fmt.Errorf("reading which of release %s's objects Helm deletes: %w", req.Name, err)
-	}
-	gone, err := s.cluster.ReleaseObjects(ctx, req.Namespace, deleted...)
-	if err != nil {
-		return code.ReleaseReport{}, fmt.Errorf("listing the objects of release %s Helm deletes: %w", req.Name, err)
-	}
 	refs = slices.DeleteFunc(refs, func(r cluster.Ref) bool { return slices.Contains(taken, r) })
-	for i := range refs {
-		if slices.Contains(gone, refs[i]) {
-			refs[i].Action = code.ActionPruned
-		}
-	}
-	objects := reported(refs)
 	uninstall := action.NewUninstall(s.helm)
 	uninstall.IgnoreNotFound, uninstall.DeletionPropagation = true, "background"
 	uninstall.WaitStrategy, uninstall.Timeout = kube.StatusWatcherStrategy, req.Timeout
 	if _, err := uninstall.Run(req.Name); err != nil {
 		return code.ReleaseReport{}, fmt.Errorf("uninstalling release %s: %w", req.Name, err)
 	}
-	report.Status, report.Objects = string(rcommon.StatusUninstalled), objects
-	return report, nil
-}
-
-// deletedManifests are the manifests of the objects of a release's manifest that Helm's uninstall deletes: all but
-// those a resource policy keeps, as Helm reads it.
-func deletedManifests(manifest string) ([]string, error) {
-	_, files, err := releaseutil.SortManifests(releaseutil.SplitManifests(manifest), nil, releaseutil.UninstallOrder)
+	// What Helm deleted, it waited for: what the cluster no longer holds is pruned, whatever Helm's rules for what it
+	// leaves.
+	gone, err := s.cluster.Gone(ctx, refs)
 	if err != nil {
-		return nil, fmt.Errorf("reading the release's manifest: %w", err)
+		return code.ReleaseReport{}, fmt.Errorf("reading which of release %s's objects its uninstall deleted: %w", req.Name, err)
 	}
-	deleted := make([]string, 0, len(files))
-	for _, f := range files {
-		if f.Head.Metadata == nil || !strings.EqualFold(strings.TrimSpace(f.Head.Metadata.Annotations[kube.ResourcePolicyAnno]), kube.KeepPolicy) {
-			deleted = append(deleted, f.Content)
+	for i := range refs {
+		if slices.Contains(gone, refs[i]) {
+			refs[i].Action = code.ActionPruned
 		}
 	}
-	return deleted, nil
+	report.Status, report.Objects = string(rcommon.StatusUninstalled), reported(refs)
+	return report, nil
 }
 
 // attributes are a request's span attributes: the release it acts on.

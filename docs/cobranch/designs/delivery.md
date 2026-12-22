@@ -288,12 +288,13 @@ flowchart LR
   manifest is the same may still have been put back by Helm where someone changed it live.
 - **A pruned object is listed under the root that applied it,** as the inventory names it, and one applied before roots
   applied apart under `*`. A root the delivery didn't run but pruned the objects of, as its commit dropped it, or a
-  Kubernetes root of a resync, which runs none, gets a row of its own after the others: a Kubernetes root that succeeded without
-  starting, which lists only what it pruned, and whose page says why it has no log.
-- **A Helm root's uninstall lists the objects Helm deleted,** pruned: those of the release's last manifest but what a
-  resource policy keeps, as Helm reads the policy. The CRDs of a chart's `crds/`, which Helm leaves, aren't listed. That
-  covers the release of a root the commit dropped and a teardown's Helm roots; a teardown's Kubernetes roots list
-  nothing yet ([ENG-563](https://linear.app/arikkfir/issue/ENG-563)).
+  Kubernetes root of a resync, which runs none, gets a row of its own after the others: a Kubernetes root that
+  succeeded without starting, which lists only what it pruned, and whose page says why it has no log.
+- **A Helm root's uninstall lists the objects Helm deleted,** pruned: those of its release the cluster no longer holds
+  once Helm is done, as Helm waits for what it deletes to be gone. What Helm leaves isn't listed: the CRDs of a chart's
+  `crds/`, an object with a resource policy and one the release doesn't own. That covers the release of a root the
+  commit dropped and a teardown's Helm roots; a teardown's Kubernetes roots list nothing yet
+  ([ENG-563](https://linear.app/arikkfir/issue/ENG-563)).
 - **A look and a dry delivery record nothing:** neither applies.
 
 `GET /deliveries/{n}/roots` and `Repository.deliveryRoots` answer them as each root's `objects`, and the Console's root
@@ -431,7 +432,7 @@ delivery:
   that the release doesn't hold is pruned.
 - **Removal is Helm's `uninstall`.** Dropping a Helm root from the file uninstalls its release, after every other root
   of the delivery, and so does deleting the branch, in the graph's reverse order. What Helm leaves, Cobranch leaves: CRDs
-  of the chart's `crds/`, objects annotated `helm.sh/resource-policy: keep`, and a namespace `createNamespace` made.
+  of the chart's `crds/`, objects annotated `helm.sh/resource-policy`, whatever its value, and a namespace `createNamespace` made.
   The root lists what Helm deleted, pruned ([What an apply did](#what-an-apply-did)).
 - **What stays Helm's own:** the release's state is Secrets in its namespace, so the environment's identity needs to
   read and write Secrets there; CRDs in `crds/` are installed once and never upgraded, unless the chart templates
