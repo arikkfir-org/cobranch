@@ -253,8 +253,8 @@ flowchart LR
 - **`settle_thread`** takes a thread, an outcome and a body. `resolve` posts the body, one line saying why ("Fixed in
   <commit>: …", "Accepted: …", "No longer applies: …"), then resolves the thread. `stands` leaves it open, posting only
   when the reviewer has something new. `reopen` posts why, then opens a resolved thread again, for a problem the new head
-  brings back. A resolve or a reopen without a body is refused. Its message is named after the call, so a call run again
-  posts nothing more.
+  brings back. A resolve or a reopen without a body is refused. Its message takes the call's key as its ID, and a thread
+  already as the call asks is left so, so a call run again after a restart posts nothing more and succeeds.
 - **The verdict counts what still stands.** `submit_review` waits until every open thread of the reviewer's is settled,
   and the reviewer approves when the threads it leaves open and its new comments hold nothing that must change before
   the merge. It doesn't repeat in a new comment what a thread it left open says.

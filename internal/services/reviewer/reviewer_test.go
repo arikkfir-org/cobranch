@@ -46,10 +46,11 @@ type api struct {
 	inputs      []code.ReviewInput
 	listed      []string
 	// threads are the threads of the branch's chat, newest first; posted and settled record what the reviewer did there.
-	threads   []chats.Thread
-	threadErr error
-	posted    []string
-	settled   []string
+	threads    []chats.Thread
+	threadErr  error
+	posted     []string
+	settled    []string
+	messageIDs []uuid.UUID
 }
 
 func (a *api) Permissions(_ context.Context, org, repo string) ([]string, error) {

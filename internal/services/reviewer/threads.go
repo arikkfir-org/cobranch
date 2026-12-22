@@ -216,8 +216,8 @@ type settleArgs struct {
 	Body    string    `json:"body"`
 }
 
-// Run settles the thread as the call says (harness.Tool): it refuses a thread the agent didn't open, an outcome the
-// thread's state doesn't take, and a resolve or a reopen that doesn't say why.
+// Run settles the thread as the call says (harness.Tool): it refuses a thread the agent didn't open, a resolved one
+// said to stand, and a resolve or a reopen that doesn't say why.
 func (t settleThread) Run(ctx context.Context, c harness.Call) (string, error) {
 	rv := t.rv
 	var a settleArgs
@@ -229,28 +229,30 @@ func (t settleThread) Run(ctx context.Context, c harness.Call) (string, error) {
 		return "", fmt.Errorf("thread %s isn't one %s lists: only the threads you opened on this branch are yours to settle", a.Thread, readThreadsName)
 	}
 	th, body := &rv.threads[i], strings.TrimSpace(a.Body)
-	resolved := th.ResolvedAt != nil
 	switch {
 	case a.Outcome != outcomeResolve && a.Outcome != outcomeReopen && a.Outcome != outcomeStands:
 		return "", fmt.Errorf("outcome is %s, %s or %s", outcomeResolve, outcomeReopen, outcomeStands)
 	case a.Outcome != outcomeStands && body == "":
 		return "", fmt.Errorf("%s needs a body: one line saying why", a.Outcome)
-	case a.Outcome == outcomeReopen && !resolved:
-		return "", fmt.Errorf("thread %s is open: %s leaves it so", a.Thread, outcomeStands)
-	case a.Outcome != outcomeReopen && resolved:
+	case a.Outcome == outcomeStands && th.ResolvedAt != nil:
 		return "", fmt.Errorf("thread %s is resolved: only %s changes that", a.Thread, outcomeReopen)
 	}
 	if body != "" {
-		if err := rv.api.Reply(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch, th.ID, messageID(th.ID, c), body); err != nil {
+		id, err := messageID(c)
+		if err == nil {
+			err = rv.api.Reply(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch, th.ID, id, body)
+		}
+		if err != nil {
 			return "", fmt.Errorf("posting to thread %s: %w", th.ID, err)
 		}
 	}
 	if a.Outcome != outcomeStands {
-		if err := rv.api.Resolve(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch, th.ID, !resolved); err != nil {
+		// A thread already so is left so, as the API leaves it: a call run again after a restart finds its own change.
+		if err := rv.api.Resolve(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch, th.ID, a.Outcome == outcomeResolve); err != nil {
 			return "", fmt.Errorf("settling thread %s: %w", th.ID, err)
 		}
 		th.ResolvedAt = nil
-		if !resolved {
+		if a.Outcome == outcomeResolve {
 			th.ResolvedAt = new(time.Now())
 		}
 	}
@@ -258,11 +260,15 @@ func (t settleThread) Run(ctx context.Context, c harness.Call) (string, error) {
 	return fmt.Sprintf("Thread %s: %s. %d of your open threads are left to settle.", th.ID, a.Outcome, len(rv.unsettled())), nil
 }
 
-// messageID names the message a call posts to a thread, from the call's key, so that the call run again posts nothing
-// more.
-func messageID(thread uuid.UUID, c harness.Call) uuid.UUID {
-	if c.Key == "" {
-		return uuid.New()
+// messageID names the message a call posts to a thread: the call's key, a UUIDv7 as the chat takes from a poster, so
+// that the call run again posts nothing more; a call without one gets a name of its own.
+func messageID(c harness.Call) (uuid.UUID, error) {
+	if id, err := uuid.Parse(c.Key); err == nil && id.Version() == 7 {
+		return id, nil
 	}
-	return uuid.NewSHA1(thread, []byte(c.Key))
+	id, err := uuid.NewV7()
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("naming the message: %w", err)
+	}
+	return id, nil
 }

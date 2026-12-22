@@ -2,6 +2,7 @@ package reviewer_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/harness"
 	"cobranch.dev/internal/services/reviewer"
 )
 
@@ -32,7 +34,14 @@ func (a *api) BranchThreads(_ context.Context, _, _, branch string) ([]chats.Thr
 	return slices.Clone(a.threads), a.threadErr
 }
 
-func (a *api) Reply(_ context.Context, _, _, _ string, thread, _ uuid.UUID, body string) error {
+func (a *api) Reply(_ context.Context, _, _, _ string, thread, id uuid.UUID, body string) error {
+	if id.Version() != 7 {
+		return errors.New("the API answered 400, id.invalid: an ID a poster picks is a UUIDv7")
+	}
+	if slices.Contains(a.messageIDs, id) {
+		return nil
+	}
+	a.messageIDs = append(a.messageIDs, id)
 	a.posted = append(a.posted, thread.String()[35:]+": "+body)
 	return nil
 }
@@ -136,8 +145,6 @@ func TestSettleThread(t *testing.T) {
 		{name: "a resolve that doesn't say why", args: arg(openID, "resolve", " "), wantErr: "resolve needs a body: one line saying why"},
 		{name: "a reopen that doesn't say why", args: arg(resolvedID, "reopen", ""), wantErr: "reopen needs a body"},
 		{name: "another's thread", args: arg(othersID, "resolve", "Accepted: fine."), wantErr: "thread " + othersID.String() + " isn't one read_threads lists"},
-		{name: "an open thread reopened", args: arg(openID, "reopen", "Back."), wantErr: "thread " + openID.String() + " is open"},
-		{name: "a resolved thread resolved", args: arg(resolvedID, "resolve", "Accepted: fine."), wantErr: "thread " + resolvedID.String() + " is resolved"},
 		{name: "a resolved thread that stands", args: arg(resolvedID, "stands", ""), wantErr: "thread " + resolvedID.String() + " is resolved"},
 		{name: "an outcome that isn't one", args: arg(openID, "close", "Done."), wantErr: "outcome is resolve, reopen or stands"},
 		{name: "arguments that aren't an object", args: `[]`, wantErr: "settle_thread takes an object of thread, outcome and body"},
@@ -156,6 +163,43 @@ func TestSettleThread(t *testing.T) {
 			}
 			if !slices.Equal(a.posted, tt.posted) || !slices.Equal(a.settled, tt.resolved) {
 				t.Errorf("posted %v and settled %v, want %v and %v", a.posted, a.settled, tt.posted, tt.resolved)
+			}
+		})
+	}
+}
+
+// TestSettleThreadAgain checks that a call run again after a restart, with its key, finds its own change and succeeds
+// without posting again.
+func TestSettleThreadAgain(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		outcome  string
+		id       uuid.UUID
+		resolved *time.Time
+	}{
+		{outcome: "resolve", id: answeredID, resolved: &created},
+		{outcome: "reopen", id: resolvedID},
+	}
+	for _, tt := range tests {
+		t.Run(tt.outcome, func(t *testing.T) {
+			t.Parallel()
+			a := earlier()
+			call := harness.Call{ID: "c", Name: "settle_thread", Key: uuid.Must(uuid.NewV7()).String(),
+				Arguments: json.RawMessage(fmt.Sprintf(`{"thread":%q,"outcome":%q,"body":"Fixed in cccc: done."}`, tt.id, tt.outcome))}
+			for range 2 {
+				kit, err := reviewer.New(a).Prepare(context.Background(), work())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := kit.Tools[3].Run(context.Background(), call); err != nil {
+					t.Fatalf("settle_thread: %v", err)
+				}
+				// The API's thread is then as the call left it, which the task run again reads.
+				i := slices.IndexFunc(a.threads, func(th chats.Thread) bool { return th.ID == tt.id })
+				a.threads[i].ResolvedAt = tt.resolved
+			}
+			if len(a.posted) != 1 || len(a.settled) != 2 {
+				t.Errorf("posted %v and settled %v, want one message", a.posted, a.settled)
 			}
 		})
 	}
