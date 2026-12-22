@@ -400,8 +400,8 @@ type Store interface {
 	Route(ctx context.Context, tokenHash []byte) (Route, bool, error)
 	// RouteOpen reports whether organization orgID's Helm root rootID still runs, as Route requires of its token's.
 	RouteOpen(ctx context.Context, orgID, rootID uuid.UUID) (bool, error)
-	// MarkRendering marks a queued delivery rendering and its target's annotation In progress; false when it is no
-	// longer queued.
+	// MarkRendering marks a queued delivery rendering and, for a delivery of a commit, its target's annotation In
+	// progress; false when it is no longer queued.
 	MarkRendering(ctx context.Context, deliveryID uuid.UUID) (bool, error)
 	// MarkDeleting marks a queued teardown deleting; false when it is no longer queued.
 	MarkDeleting(ctx context.Context, deliveryID uuid.UUID) (bool, error)
