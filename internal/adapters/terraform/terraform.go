@@ -49,7 +49,7 @@ type Driver struct {
 
 // Do runs what run asks of its roots: a delivery and a look plan each root, in order, and apply the plans that hold
 // changes; a teardown destroys them, last first, each with its workspace. It stops at the first root that fails,
-// reports it failed, and answers why, naming the root.
+// reports it failed, with its plan and how far its apply got when it had one, and answers why, naming the root.
 func (d Driver) Do(ctx context.Context, run delivery.TerraformRun) (err error) {
 	ctx, span := tracer.Start(ctx, "terraform.Driver.Do")
 	defer span.End()
@@ -77,9 +77,10 @@ func (d Driver) Do(ctx context.Context, run delivery.TerraformRun) (err error) {
 	}
 	for _, root := range roots {
 		c := command{driver: d, name: run.Command, workspace: run.Workspace, root: root}
-		if err := each(ctx, c); err != nil {
+		if report, err := each(ctx, c); err != nil {
+			report.Name, report.State = root.Name, code.TerraformFailed
 			// The root's failure is what matters: a report that fails too has nothing to add to it.
-			_ = d.Report(ctx, code.TerraformRootReport{Name: root.Name, State: code.TerraformFailed})
+			_ = d.Report(ctx, report)
 			return fmt.Errorf("root %s: %w", root.Name, err)
 		}
 	}
@@ -88,13 +89,13 @@ func (d Driver) Do(ctx context.Context, run delivery.TerraformRun) (err error) {
 
 // look plans one root in its workspace and reports whether its plan holds changes, which is drift; it applies
 // nothing.
-func (d Driver) look(ctx context.Context, c command) error {
+func (d Driver) look(ctx context.Context, c command) (code.TerraformRootReport, error) {
 	_, _, err := d.plan(ctx, c)
-	return err
+	return code.TerraformRootReport{}, err
 }
 
-// plan plans one root in its workspace and reports the plan: unchanged, or planned with what it would change. It
-// answers the report and the file that holds the plan when it holds changes, and no file otherwise.
+// plan plans one root in its workspace and reports the plan: unchanged, with the root's outputs, or planned with what
+// it would change. It answers the report and the file that holds the plan when it holds changes, and no file otherwise.
 func (d Driver) plan(ctx context.Context, c command) (code.TerraformRootReport, string, error) {
 	if err := c.selectWorkspace(ctx); err != nil {
 		return code.TerraformRootReport{}, "", err
@@ -105,7 +106,7 @@ func (d Driver) plan(ctx context.Context, c command) (code.TerraformRootReport, 
 	case err != nil:
 		return code.TerraformRootReport{}, "", fmt.Errorf("planning: %w", err)
 	case exit == 0:
-		report := code.TerraformRootReport{Name: c.root.Name, State: code.TerraformUnchanged}
+		report := code.TerraformRootReport{Name: c.root.Name, State: code.TerraformUnchanged, Outputs: c.outputs(ctx)}
 		return report, "", wrapIf(d.Report(ctx, report), "reporting its plan")
 	case exit != planChanges:
 		return code.TerraformRootReport{}, "", fmt.Errorf("planning failed: %w", c.exited("plan", exit, said))
@@ -117,44 +118,46 @@ func (d Driver) plan(ctx context.Context, c command) (code.TerraformRootReport, 
 	return report, planFile, wrapIf(d.Report(ctx, report), "reporting its plan")
 }
 
-// deliver plans one root in its workspace and applies the plan when it holds changes, reporting each step.
-func (d Driver) deliver(ctx context.Context, c command) error {
+// deliver plans one root in its workspace and applies the plan when it holds changes, reporting each step, the last
+// with how the apply ended for each resource and the root's outputs. It answers the plan with those results when the
+// apply fails.
+func (d Driver) deliver(ctx context.Context, c command) (code.TerraformRootReport, error) {
 	report, planFile, err := d.plan(ctx, c)
 	if err != nil || planFile == "" {
-		return err
+		return code.TerraformRootReport{}, err
 	}
 	report.State = code.TerraformApplying
 	if err := d.Report(ctx, report); err != nil {
-		return fmt.Errorf("reporting that it applies: %w", err)
+		return report, fmt.Errorf("reporting that it applies: %w", err)
 	}
-	if err := c.succeed(ctx, "apply", "-input=false", planFile); err != nil {
-		return fmt.Errorf("applying: %w", err)
+	if report.Resources, err = c.apply(ctx, planFile, report.Resources); err != nil {
+		return report, fmt.Errorf("applying: %w", err)
 	}
-	report.State = code.TerraformApplied
-	return wrapIf(d.Report(ctx, report), "reporting that it applied")
+	report.State, report.Outputs = code.TerraformApplied, c.outputs(ctx)
+	return report, wrapIf(d.Report(ctx, report), "reporting that it applied")
 }
 
 // destroy destroys what one root manages in its workspace, and then the workspace, unless it is the default one,
 // which Terraform never deletes.
-func (d Driver) destroy(ctx context.Context, c command) error {
+func (d Driver) destroy(ctx context.Context, c command) (code.TerraformRootReport, error) {
 	if err := c.selectWorkspace(ctx); err != nil {
-		return err
+		return code.TerraformRootReport{}, err
 	}
 	if err := d.Report(ctx, code.TerraformRootReport{Name: c.root.Name, State: code.TerraformDestroying}); err != nil {
-		return fmt.Errorf("reporting that it destroys: %w", err)
+		return code.TerraformRootReport{}, fmt.Errorf("reporting that it destroys: %w", err)
 	}
 	if err := c.succeed(ctx, append([]string{"destroy", "-input=false", "-auto-approve"}, c.vars()...)...); err != nil {
-		return fmt.Errorf("destroying: %w", err)
+		return code.TerraformRootReport{}, fmt.Errorf("destroying: %w", err)
 	}
 	if c.workspace != delivery.DefaultWorkspace {
 		if err := c.succeed(ctx, "workspace", "select", delivery.DefaultWorkspace); err != nil {
-			return fmt.Errorf("leaving workspace %s: %w", c.workspace, err)
+			return code.TerraformRootReport{}, fmt.Errorf("leaving workspace %s: %w", c.workspace, err)
 		}
 		if err := c.succeed(ctx, "workspace", "delete", c.workspace); err != nil {
-			return fmt.Errorf("deleting workspace %s: %w", c.workspace, err)
+			return code.TerraformRootReport{}, fmt.Errorf("deleting workspace %s: %w", c.workspace, err)
 		}
 	}
-	return wrapIf(d.Report(ctx, code.TerraformRootReport{Name: c.root.Name, State: code.TerraformDestroyed}), "reporting that it destroyed")
+	return code.TerraformRootReport{}, wrapIf(d.Report(ctx, code.TerraformRootReport{Name: c.root.Name, State: code.TerraformDestroyed}), "reporting that it destroyed")
 }
 
 // command is the Terraform command as one root runs it: in the root's directory, with the root's environment.
@@ -231,13 +234,18 @@ func errorSaid(stderr []byte) string {
 	for line := range strings.Lines(string(jobs.Plain(stderr))) {
 		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "│"))
 		if summary, ok := strings.CutPrefix(line, "Error: "); ok && summary != "" {
-			if runes := []rune(summary); len(runes) > errorSaidRunes {
-				return string(runes[:errorSaidRunes]) + "…"
-			}
-			return summary
+			return shortSaid(summary)
 		}
 	}
 	return ""
+}
+
+// shortSaid is an error's summary as the driver repeats it: its first errorSaidRunes characters.
+func shortSaid(summary string) string {
+	if runes := []rune(summary); len(runes) > errorSaidRunes {
+		return string(runes[:errorSaidRunes]) + "…"
+	}
+	return summary
 }
 
 // run runs the command with args in the root's directory, its standard output going to stdout, and answers its exit

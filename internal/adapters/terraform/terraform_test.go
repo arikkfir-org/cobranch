@@ -1,6 +1,7 @@
 package terraform_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,14 +22,14 @@ import (
 )
 
 // fakeCommand stands in for the Terraform command: it appends the root's directory, its arguments and the variables
-// SECRET and COBRANCH_TOKEN as it got them to $FAKE/log, prints $FAKE/show.json for show, and exits with the code in
+// SECRET and COBRANCH_TOKEN as it got them to $FAKE/log, prints $FAKE/<subcommand>.json when there is one, and exits with the code in
 // $FAKE/<subcommand>.<root directory>.exit, or in $FAKE/<subcommand>.exit, or 0; before it exits with such a code, it
 // writes $FAKE/stderr, when there is one, to its standard error.
 const fakeCommand = `#!/bin/sh
 set -eu
 root="$(basename "$PWD")"
 echo "$root: $* [SECRET=${SECRET:-} TOKEN=${COBRANCH_TOKEN:-} AUTOMATION=${TF_IN_AUTOMATION:-}]" >> "$FAKE/log"
-if [ "$1" = show ]; then cat "$FAKE/show.json"; fi
+if [ -f "$FAKE/$1.json" ]; then cat "$FAKE/$1.json"; fi
 for f in "$FAKE/$1.$root.exit" "$FAKE/$1.exit"; do
   if [ -f "$f" ]; then
     if [ -f "$FAKE/stderr" ]; then cat "$FAKE/stderr" >&2; fi
@@ -87,7 +88,7 @@ func newFixture(t *testing.T, exits map[string]string) *fixture {
 		}
 	}
 	f.command = fakeCommandPath
-	files := map[string]string{"show.json": showJSON}
+	files := map[string]string{"show.json": showJSON, "output.json": "{}"}
 	for name, exit := range exits {
 		files[name+".exit"] = exit
 	}
@@ -153,9 +154,9 @@ func driverCases() []driverCase {
 			wantStates: []string{"network:planned", "network:applying", "network:applied", "dns:unchanged"},
 			wantLog: []string{"network: init -input=false" + networkEnv, "network: workspace select -or-create default" + networkEnv,
 				"network: plan -input=false -detailed-exitcode -out=network.tfplan -var cidr=10.0.0.0/8 -var region=eu" + networkEnv,
-				"network: show -json network.tfplan" + networkEnv, "network: apply -input=false network.tfplan" + networkEnv,
-				"dns: init -input=false" + dnsEnv, "dns: workspace select -or-create default" + dnsEnv,
-				"dns: plan -input=false -detailed-exitcode -out=dns.tfplan" + dnsEnv}},
+				"network: show -json network.tfplan" + networkEnv, "network: apply -json -input=false network.tfplan" + networkEnv,
+				"network: output -json" + networkEnv, "dns: init -input=false" + dnsEnv, "dns: workspace select -or-create default" + dnsEnv,
+				"dns: plan -input=false -detailed-exitcode -out=dns.tfplan" + dnsEnv, "dns: output -json" + dnsEnv}},
 		{name: "a look plans every root and applies none, in the branch's workspace", action: delivery.TerraformLook, workspace: "feature-login",
 			exits:      map[string]string{"plan": "2"},
 			wantStates: []string{"network:planned", "dns:planned"}},
@@ -254,6 +255,84 @@ func TestDriverStopsBeforeApplying(t *testing.T) {
 	}
 	if slices.ContainsFunc(f.log(t), func(line string) bool { return strings.Contains(line, ": apply ") }) {
 		t.Errorf("ran %q, want no apply", f.log(t))
+	}
+}
+
+// applyCase is what the fake command prints for apply and for output, how apply exits, and what the driver must
+// report of root network at the end: its state, each resource as address result error, its outputs as name=value, a
+// sensitive one as name (sensitive), and the end of the error it answers.
+type applyCase struct {
+	name, apply, output, exit  string
+	wantState                  code.TerraformRootState
+	wantResources, wantOutputs []string
+	wantErr                    string
+}
+
+// applyCases are TestDriverSaysHowAnApplyEnded's.
+func applyCases() []applyCase {
+	complete := func(address string) string {
+		return `{"@message":"` + address + `: Creation complete","type":"apply_complete","hook":{"resource":{"addr":"` + address + `"},"action":"create"}}` + "\n"
+	}
+	const quota = `{"@message":"Error: Quota exceeded","type":"diagnostic","diagnostic":{"severity":"error","summary":"Quota exceeded",` +
+		`"detail":"The zone holds\n100 records.","address":"example_record.www"}}` + "\n"
+	return []applyCase{
+		{name: "an apply that succeeds applied every resource, and reads the outputs",
+			apply: complete("example_network.this") + "not an event\n" + complete("example_record.www"),
+			output: `{"url":{"sensitive":false,"value":"https://example.com"},"token":{"sensitive":true,"value":"s3cret"},"ports":{"value":[80, 443]},` +
+				`"long":{"value":"` + strings.Repeat("é", code.MaxTerraformTextBytes) + `"}}`,
+			wantState:     code.TerraformApplied,
+			wantResources: []string{"example_network.this applied ", "example_record.www applied ", "example_disk.data applied "},
+			wantOutputs: []string{"long=" + strings.Repeat("é", code.MaxTerraformTextBytes/2-2) + "…", "ports=[80,443]", "token (sensitive)",
+				"url=https://example.com"}},
+		{name: "an apply that fails says which resource failed, with Terraform's error, and which it never reached", exit: "1",
+			apply: complete("example_network.this") + `{"@message":"failed","type":"apply_errored","hook":{"resource":{"addr":"example_record.www"}}}` +
+				"\n" + quota + `{"type":"diagnostic","diagnostic":{"severity":"error","summary":"Later"}}`,
+			wantState: code.TerraformFailed, wantErr: "/terraform apply exited 1: Quota exceeded",
+			wantResources: []string{"example_network.this applied ", "example_record.www failed Quota exceeded: The zone holds 100 records.",
+				"example_disk.data unreached "}},
+		{name: "a replacement the apply left between its actions failed", exit: "1", apply: complete("example_disk.data"),
+			wantState: code.TerraformFailed, wantErr: "/terraform apply exited 1",
+			wantResources: []string{"example_network.this unreached ", "example_record.www unreached ",
+				"example_disk.data failed The apply stopped between its actions."}},
+	}
+}
+
+// TestDriverSaysHowAnApplyEnded has a root's last report say how its plan's apply ended for each resource, a failed
+// one with its plan's counts, and list the outputs of a root that applied, a sensitive one's value never.
+func TestDriverSaysHowAnApplyEnded(t *testing.T) {
+	t.Parallel()
+	for _, tt := range applyCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			exits := map[string]string{"plan.network": "2"}
+			if tt.exit != "" {
+				exits["apply.network"] = tt.exit
+			}
+			f := newFixture(t, exits)
+			for name, content := range map[string]string{"apply.json": tt.apply, "output.json": cmp.Or(tt.output, "{}")} {
+				if err := os.WriteFile(filepath.Join(f.fake, name), []byte(content), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := f.run(delivery.TerraformDeliver, "default")
+			run.Roots = run.Roots[:1]
+			err := f.driver.Do(context.Background(), run)
+			if (tt.wantErr == "") != (err == nil) || err != nil && !strings.HasSuffix(err.Error(), tt.wantErr) {
+				t.Fatalf("Do() = %v, want it to end with %q", err, tt.wantErr)
+			}
+			last := f.reports[len(f.reports)-1]
+			var resources, outputs []string
+			for _, r := range last.Resources {
+				resources = append(resources, r.Address+" "+string(r.Result)+" "+r.Error)
+			}
+			for _, o := range last.Outputs {
+				outputs = append(outputs, cmp.Or(map[bool]string{true: o.Name + " (sensitive)" + o.Value}[o.Sensitive], o.Name+"="+o.Value))
+			}
+			if last.State != tt.wantState || last.AddCount != 2 || !slices.Equal(resources, tt.wantResources) || !slices.Equal(outputs, tt.wantOutputs) {
+				t.Errorf("reported %s, %d to add, %q and outputs %q, want %s, 2 to add, %q and %q", last.State, last.AddCount, resources, outputs,
+					tt.wantState, tt.wantResources, tt.wantOutputs)
+			}
+		})
 	}
 }
 
