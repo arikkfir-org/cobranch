@@ -28,9 +28,9 @@ export const runStatuses = {
   failed: { word: "Failed", tone: "danger", states: ["failed", "cancelled"] },
 };
 // runStatus is a run's status as Badge/Quiet draws it in a table, its state and why in its tooltip; Can't start, as a
-// warning, for a queued run that can't.
+// warning, for a run that can't.
 export function runStatus(r) {
-  if (cantStart(r)) return h("span", { class: "badge-quiet tone-warning", title: "Queued: " + r.startProblem.reason }, "Can't start");
+  if (cantStart(r)) return h("span", { class: "badge-quiet tone-warning", title: runStates[r.state].word + ": " + r.startProblem.reason }, "Can't start");
   const s = Object.values(runStatuses).find((v) => v.states.includes(r.state));
   return h("span", { class: "badge-quiet tone-" + s.tone, title: runStates[r.state].word + (r.reason ? ": " + capitalized(r.reason) : "") }, s.word);
 }

@@ -36,6 +36,16 @@ test("cantStartText", async (t) => {
     await t.test(c.name, () => assert.equal(cantStartText({ reason, since: since.toISOString(), attemptCount: c.attemptCount,
       retryAt: new Date(now + c.retryIn).toISOString() }, now), "Can't start yet: " + reason + ". " + c.want));
   }
+  const waits = "The cluster has no node for its pod";
+  const pods = [
+    { name: "a pod that waits fails in minutes", retryIn: 14 * minute, want: `Its pod has waited since ${time}, and it fails in 14 minutes if its pod still waits.` },
+    { name: "a pod that waits past its timeout", retryIn: -5 * 1000, want: `Its pod has waited since ${time}, and it fails now if its pod still waits.` },
+    { name: "a pod of a long timeout", retryIn: 150 * minute, want: `Its pod has waited since ${time}, and it fails in 2 hours if its pod still waits.` },
+  ];
+  for (const c of pods) {
+    await t.test(c.name, () => assert.equal(cantStartText({ reason: waits, since: since.toISOString(), attemptCount: 0,
+      retryAt: new Date(now + c.retryIn).toISOString() }, now), "Can't start yet: " + waits + ". " + c.want));
+  }
   await t.test("a start that failed first on another day says its date", () => {
     const before = new Date(2026, 11, 19, 9, 5, 0).toISOString();
     assert.equal(cantStartText({ reason, since: before, attemptCount: 30, retryAt: new Date(now + 60 * minute).toISOString() }, now),

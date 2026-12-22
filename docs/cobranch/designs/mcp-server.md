@@ -380,8 +380,9 @@ The webhook is the product’s and knows nothing of Claude: any system that take
   `issue.changed`, with what changed; `delivery.ended`; `auto_merge.changed`, a branch's [auto-merge](auto-merge.md)
   turned on, taken over, queued or unqueued as the branch joins or leaves the [merge queue](merge-queue.md#apis), or
   off, with why; `run.stalled` and `delivery.stalled`, a queued run, a queued delivery or a delivery's waiting root
-  that Cobranch has failed to start for ten minutes (`action: stalled`, with the step that failed as `reason`, and a
-  root's name as `delivery.root`), and the same once it starts after all (`action: resumed`)
+  that Cobranch has failed to start for ten minutes, or a running run or root whose pod the cluster hasn't started for
+  that long (`action: stalled`, with the step that failed, or what the pod waits for, as `reason`, and a root's name
+  as `delivery.root`), and the same once it starts after all (`action: resumed`)
   ([a start that fails](jobs.md#a-start-that-fails)). An organization's webhook gets its repositories' events too.
 - **The payload is thin:** the event's kind and time, who did it, and the IDs, names and URLs of what it happened to.
   The receiver reads the rest through the API with its own credential. Whoever adds or changes a webhook, or reads its

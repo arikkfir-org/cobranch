@@ -68,7 +68,11 @@ func (s *Service) follow(ctx context.Context, r Running, pod Pod, ok bool) error
 	case elapsed > timeout+lateSlack:
 		return s.end(ctx, r, pod, jobs.StateFailed, "timed out after "+timeout.String()+" without its pod running")
 	}
-	return nil
+	failed, changed := jobs.NextPodWait(pod.Wait, r.PodWait, s.now(), r.StartedAt.Add(timeout+lateSlack))
+	if !changed {
+		return nil
+	}
+	return wrapIf(s.store.KeepPodWait(ctx, r.ID, failed), "keeping what run "+r.ID.String()+"'s pod waits for")
 }
 
 // end keeps the run's pod's steps and logs, ends the run in state with reason unless it ended already, and removes its

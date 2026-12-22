@@ -280,8 +280,9 @@ paths:
         What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a
         time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is
         and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its
-        members read only the step that failed; each entry here has the error itself. One leaves the list once it
-        starts, ends or is cancelled.
+        members read only the step that failed; each entry here has the error itself. A running run's pod, or a
+        running root's, that the cluster took and hasn't started is listed too, with the cluster's own message as its
+        error and no attempts. One leaves the list once it starts, ends or is cancelled.
       parameters:
         - $ref: "#/components/parameters/cursor"
         - $ref: "#/components/parameters/limit"
@@ -815,7 +816,7 @@ components:
           type: string
     StartProblem:
       type: object
-      description: A start the controller tried and failed, and tries again, as an operator reads it.
+      description: A start the controller tried and failed, and tries again, or a running run's or root's pod the cluster hasn't started, as an operator reads it.
       required: [id, subject, organization, repository, number, name, reason, error, since, attemptCount, retryAt, stalled]
       properties:
         id:
@@ -841,24 +842,24 @@ components:
           description: The run's job, the delivery's target, or the root's name.
         reason:
           type: string
-          description: What its organization's members read of it, the step that failed, in Cobranch's words.
+          description: What its organization's members read of it, the step that failed or what its pod waits for, in Cobranch's words.
         error:
           type: string
-          description: The error itself, as the controller logged it, which may name what only the installation knows.
+          description: The error itself, as the controller logged it, or the cluster's own message of a pod that waits; either may name what only the installation knows.
         since:
           type: string
           format: date-time
-          description: When the start first failed, of the failures in a row.
+          description: When the start first failed, of the failures in a row, or when its pod was first seen waiting.
         attemptCount:
           type: integer
-          description: How many times it failed in a row.
+          description: How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
         retryAt:
           type: string
           format: date-time
-          description: When it is tried again.
+          description: When it is tried again, or when a pod that still waits fails its run or root.
         stalled:
           type: boolean
-          description: Whether it has failed for ten minutes, which is when its members' lists and events say so.
+          description: Whether it has failed, or its pod has waited, for ten minutes, which is when its members' lists and events say so.
     User:
       type: object
       description: A user as an administrator sees them.

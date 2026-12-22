@@ -25,20 +25,39 @@ const (
 	CouldNotReachCluster     = "Cobranch couldn't reach the cluster"
 )
 
+// What members read of a pod the cluster took and hasn't started, by what it waits for.
+const (
+	PodUnscheduled     = "The cluster has no node for its pod"
+	PodImageUnpulled   = "The cluster can't pull an image of its pod"
+	PodContainerUnmade = "The cluster can't create a container of its pod"
+	PodWaitsOnCluster  = "Its pod waits for the cluster"
+)
+
 // StartProblem is what a queued run, a queued delivery or a waiting root of a delivery says of its start, which the
-// controller tried and failed, and tries again. Its cause is often the installation's, so it reads the same to
-// everyone who reads its subject; operators read the error itself.
+// controller tried and failed, and tries again, and what a running run or root says of its pod, which the cluster took
+// and hasn't started. Its cause is often the installation's, so it reads the same to everyone who reads its subject;
+// operators read the error itself.
 type StartProblem struct {
-	// Reason names the step that failed, in Cobranch's words: never the cluster's own message.
+	// Reason names the step that failed, or what the pod waits for, in Cobranch's words: never the cluster's own
+	// message.
 	Reason string
-	// Since is when the start first failed, of the failures in a row.
+	// Since is when the start first failed, of the failures in a row, or when its pod was first seen waiting.
 	Since time.Time
-	// AttemptCount counts those failures.
+	// AttemptCount counts those failures; zero for a pod that waits, which the cluster starts by itself.
 	AttemptCount int
-	// RetryAt is when it is tried again.
+	// RetryAt is when it is tried again, or when a pod that still waits fails its run or root.
 	RetryAt time.Time
-	// Stalled is whether it has failed for StalledAfter.
+	// Stalled is whether it has failed, or waited, for StalledAfter.
 	Stalled bool
+}
+
+// PodWait is why the cluster hasn't started a pod it took: no node fits it, an image can't be pulled, a container
+// can't be created.
+type PodWait struct {
+	// Reason is one of Cobranch's sentences above, which members read.
+	Reason string
+	// Message is the cluster's own, which operators read.
+	Message string
 }
 
 // FailedStart is a failed start as a store keeps it: a StartProblem, and the error operators read.
@@ -79,4 +98,20 @@ func NextStart(err error, now time.Time, since *time.Time, attemptCount int) Fai
 		f.RetryAt = stalledAt
 	}
 	return f
+}
+
+// NextPodWait is what to keep of a running run's or root's pod, which waits as wait says (nil when it doesn't), over
+// kept, what is kept of it now (nil for nothing), at now: the failed start to keep, nil to forget it, and whether
+// anything changed. A pod that still waits at endsAt fails what it runs, and one that has waited for StalledAfter is
+// stalled, as a start that kept failing is.
+func NextPodWait(wait *PodWait, kept *StartProblem, now, endsAt time.Time) (*FailedStart, bool) {
+	if wait == nil {
+		return nil, kept != nil
+	}
+	f := FailedStart{Error: wait.Message, StartProblem: StartProblem{Reason: wait.Reason, Since: now, RetryAt: endsAt}}
+	if kept != nil {
+		f.Since = kept.Since
+	}
+	f.Stalled = !now.Before(f.Since.Add(StalledAfter))
+	return &f, kept == nil || kept.Reason != f.Reason || kept.Stalled != f.Stalled
 }

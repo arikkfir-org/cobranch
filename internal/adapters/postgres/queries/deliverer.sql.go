@@ -467,7 +467,7 @@ func (q *Queries) DeliveryRender(ctx context.Context, deliveryID uuid.UUID) ([]b
 const deliveryRoots = `-- name: DeliveryRoots :many
 SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
     coalesce(started_at, now())::timestamptz AS started_at, release_name, release_namespace, timeout_seconds, dropped, report,
-    source_chart, source_repository, source_version, start_failed_at, start_attempt_count, start_retry_at
+    source_chart, source_repository, source_version, start_failed_at, start_attempt_count, start_retry_at, start_stalled_at
 FROM delivery_roots WHERE delivery_id = $1 ORDER BY position
 `
 
@@ -491,6 +491,7 @@ type DeliveryRootsRow struct {
 	StartFailedAt     *time.Time
 	StartAttemptCount int32
 	StartRetryAt      *time.Time
+	StartStalledAt    *time.Time
 }
 
 // DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in and, for
@@ -524,6 +525,7 @@ func (q *Queries) DeliveryRoots(ctx context.Context, deliveryID uuid.UUID) ([]De
 			&i.StartFailedAt,
 			&i.StartAttemptCount,
 			&i.StartRetryAt,
+			&i.StartStalledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1230,6 +1232,38 @@ func (q *Queries) KeepDeliveryLease(ctx context.Context, leaseUntil time.Time, i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const keepDeliveryRootPodWait = `-- name: KeepDeliveryRootPodWait :exec
+UPDATE delivery_roots r SET start_retry_at = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
+    start_attempt_count = 0, start_error = $4,
+    start_stalled_at = CASE WHEN $5::boolean THEN coalesce(r.start_stalled_at, now()) END
+WHERE r.id = $6 AND r.state = 'running'
+  AND EXISTS (SELECT 1 FROM deliveries d WHERE d.id = r.delivery_id AND d.ended_at IS NULL)
+`
+
+type KeepDeliveryRootPodWaitParams struct {
+	RetryAt *time.Time
+	Reason  string
+	Since   *time.Time
+	Error   string
+	Stalled bool
+	ID      uuid.UUID
+}
+
+// KeepDeliveryRootPodWait keeps what a running root's pod waits for, as FailDeliveryRootStart keeps a waiting root's
+// failed start, or forgets it when since is null: its retry_at is when the root fails if its pod still waits. No row
+// when the root no longer runs, or its delivery ended meanwhile.
+func (q *Queries) KeepDeliveryRootPodWait(ctx context.Context, arg KeepDeliveryRootPodWaitParams) error {
+	_, err := q.db.Exec(ctx, keepDeliveryRootPodWait,
+		arg.RetryAt,
+		arg.Reason,
+		arg.Since,
+		arg.Error,
+		arg.Stalled,
+		arg.ID,
+	)
+	return err
 }
 
 const keepRootRender = `-- name: KeepRootRender :execrows

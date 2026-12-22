@@ -440,6 +440,57 @@ func (q *Queries) JobAgent(ctx context.Context, repoID uuid.UUID, name string) (
 	return i, err
 }
 
+const keepRunPodWait = `-- name: KeepRunPodWait :one
+UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2, start_failed_at = $3::timestamptz,
+    start_attempt_count = 0, start_error = $4,
+    start_stalled_at = CASE WHEN $5::boolean THEN coalesce(r.start_stalled_at, now()) END
+FROM jobs j
+WHERE r.id = $6 AND r.state = 'running' AND j.principal_id = r.job_id
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
+`
+
+type KeepRunPodWaitParams struct {
+	RetryAt *time.Time
+	Reason  string
+	Since   *time.Time
+	Error   string
+	Stalled bool
+	ID      uuid.UUID
+}
+
+type KeepRunPodWaitRow struct {
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  uuid.UUID
+	JobID   uuid.UUID
+	Sha     string
+	JobName string
+}
+
+// KeepRunPodWait keeps what a running run's pod waits for, as FailRunStart keeps a queued run's failed start, or
+// forgets it when since is null: its retry_at is when the run fails if its pod still waits. It answers the run's
+// commit and its job's name; no row when the run no longer runs.
+func (q *Queries) KeepRunPodWait(ctx context.Context, arg KeepRunPodWaitParams) (KeepRunPodWaitRow, error) {
+	row := q.db.QueryRow(ctx, keepRunPodWait,
+		arg.RetryAt,
+		arg.Reason,
+		arg.Since,
+		arg.Error,
+		arg.Stalled,
+		arg.ID,
+	)
+	var i KeepRunPodWaitRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.JobID,
+		&i.Sha,
+		&i.JobName,
+	)
+	return i, err
+}
+
 const markRunRunning = `-- name: MarkRunRunning :one
 UPDATE job_runs r SET state = 'running', reason = '', started_at = now(), lease_until = NULL
 FROM jobs j
@@ -570,18 +621,21 @@ func (q *Queries) RunTokenByHash(ctx context.Context, tokenHash []byte) (RunToke
 }
 
 const runningRuns = `-- name: RunningRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NULL AND definition -> 'agent' IS NULL
 ORDER BY started_at
 `
 
 type RunningRunsRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Number     int64
-	StartedAt  *time.Time
-	Definition []byte
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	RepoID         uuid.UUID
+	Number         int64
+	StartedAt      *time.Time
+	Definition     []byte
+	Reason         string
+	StartFailedAt  *time.Time
+	StartStalledAt *time.Time
 }
 
 // RunningRuns lists the runs of pods and scripts that run, with what the controller follows each by.
@@ -601,6 +655,9 @@ func (q *Queries) RunningRuns(ctx context.Context) ([]RunningRunsRow, error) {
 			&i.Number,
 			&i.StartedAt,
 			&i.Definition,
+			&i.Reason,
+			&i.StartFailedAt,
+			&i.StartStalledAt,
 		); err != nil {
 			return nil, err
 		}
@@ -613,18 +670,21 @@ func (q *Queries) RunningRuns(ctx context.Context) ([]RunningRunsRow, error) {
 }
 
 const runningWebhookRuns = `-- name: RunningWebhookRuns :many
-SELECT id, org_id, repo_id, number, started_at, definition FROM job_runs
+SELECT id, org_id, repo_id, number, started_at, definition, reason, start_failed_at, start_stalled_at FROM job_runs
 WHERE state = 'running' AND definition -> 'webhook' IS NOT NULL
 ORDER BY started_at
 `
 
 type RunningWebhookRunsRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Number     int64
-	StartedAt  *time.Time
-	Definition []byte
+	ID             uuid.UUID
+	OrgID          uuid.UUID
+	RepoID         uuid.UUID
+	Number         int64
+	StartedAt      *time.Time
+	Definition     []byte
+	Reason         string
+	StartFailedAt  *time.Time
+	StartStalledAt *time.Time
 }
 
 // RunningWebhookRuns lists the webhook runs that run, waiting for their receivers to report.
@@ -644,6 +704,9 @@ func (q *Queries) RunningWebhookRuns(ctx context.Context) ([]RunningWebhookRunsR
 			&i.Number,
 			&i.StartedAt,
 			&i.Definition,
+			&i.Reason,
+			&i.StartFailedAt,
+			&i.StartStalledAt,
 		); err != nil {
 			return nil, err
 		}
