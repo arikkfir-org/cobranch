@@ -3,7 +3,7 @@
 // asking until it shows again, and its first ask then answers at once with what changed meanwhile.
 
 import { answer } from "./api.js";
-import { pause, untilShown, watchLists as watchRead } from "./listchange.js";
+import { changeSettled, pause, untilShown, watchLists as watchRead } from "./listchange.js";
 import { previewHeaders } from "./preview.js";
 import { config, follows } from "./state.js";
 
@@ -41,7 +41,8 @@ export async function keepingFilter(draw) {
 export const watchLists = (lists, still, signal, options) => watchRead(readTagged, lists, still, signal, options);
 
 // followLists follows the lists a page shows, each a path and the ETag of what the page read, while still answers
-// true, and calls changed once one of them changes, and then stops: a page draws itself again then, reading them
+// true, and calls changed once one of them changes and the burst of changes it came in is over (lib/listchange.js
+// changeSettled), and then stops: a page draws itself again then, reading them
 // again and following them anew. A list the viewer may no longer read stops it too, without changed unless options
 // say a list gone is a change (watchLists), and so does the Console drawing another page, or the page following anew,
 // which abandon the reads in flight. It starts a task later, once the draw that called it has put its elements in the
@@ -50,7 +51,7 @@ export async function followLists(lists, still, onChange, options = {}) {
   const stop = new AbortController();
   follows(stop);
   await new Promise((resolve) => setTimeout(resolve));
-  if (await watchLists(lists, still, stop.signal, options) && still()) onChange();
+  if (await changeSettled(readTagged, lists, still, stop.signal, options) && still()) onChange();
 }
 
 // typed are the kinds of the page's fields that take text, its filter aside.

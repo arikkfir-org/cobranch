@@ -5,6 +5,7 @@
 import { logo } from "./brand.js";
 import { app, h } from "./dom.js";
 import { avatar, icon } from "./icons.js";
+import { replaceKeeping } from "./keepstate.js";
 import { closeMenu, popover } from "./menu.js";
 import { converse, leave, paneElement, paneToggle } from "./pane.js";
 import { previewBanner, previewing } from "./preview.js";
@@ -128,6 +129,8 @@ export function frame({ org, can, part, crumbs, subject, head }) {
   recrumb(crumbs);
   if (shell.signIn) shell.signIn.href = signInHref();
   const main = h("main", { class: "page" });
+  // A page that draws itself again keeps what its viewer did to it (lib/keepstate.js).
+  main.replaceChildren = (...nodes) => replaceKeeping(main, nodes);
   const banner = previewing() && org ? previewBanner(org) : null;
   const header = banner && head ? head.querySelector(".page-header") : null;
   if (header) header.after(banner);

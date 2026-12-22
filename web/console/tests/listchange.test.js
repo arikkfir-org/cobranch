@@ -2,7 +2,7 @@
 // that page: a branch's files ask past the changes of the repository's other branches. Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { followingBranch, listChanged, sameHead, watchLists } from "../public/assets/lib/listchange.js";
+import { changeSettled, followingBranch, listChanged, sameHead, watchLists } from "../public/assets/lib/listchange.js";
 
 globalThis.document = { hidden: false };
 
@@ -70,6 +70,32 @@ test("watchLists", async (t) => {
       assert.equal(changed, c.want);
       assert.deepEqual(askedTags, c.wantAskedTags);
       assert.deepEqual(branches.map((b) => b.name), c.wantNames);
+    });
+  }
+});
+
+test("changeSettled", async (t) => {
+  const changed = { tag: "t1", data: {} };
+  const cases = [
+    { name: "a change is told of once its burst is over", answers: [changed], abortAtMillis: null, want: true },
+    { name: "a wait that the page abandons during the burst tells nothing", answers: [changed], abortAtMillis: 100, want: false },
+    { name: "a list the viewer may no longer read tells nothing, at once", answers: [], denied: true, abortAtMillis: null, want: false, wantMillis: 0 },
+  ];
+  for (const c of cases) {
+    await t.test(c.name, async () => {
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const stop = new AbortController();
+      const read = c.denied ? () => Promise.reject(Object.assign(new Error("forbidden"), { status: 403 })) : served([...c.answers]).read;
+      let answer;
+      const settled = changeSettled(read, [["/branches", "t0"]], () => true, stop.signal, {}, 250).then((a) => { answer = a; });
+      const tick = async (millis) => { for (let i = 0; i < 5; i++) await Promise.resolve(); t.mock.timers.tick(millis); for (let i = 0; i < 5; i++) await Promise.resolve(); };
+      await tick(0);
+      assert.equal(answer, c.wantMillis === 0 ? c.want : undefined, "nothing is told before the burst is over");
+      if (c.abortAtMillis !== null) { await tick(c.abortAtMillis); stop.abort(); }
+      await tick(250);
+      await settled;
+      assert.equal(answer, c.want);
+      t.mock.timers.reset();
     });
   }
 });
