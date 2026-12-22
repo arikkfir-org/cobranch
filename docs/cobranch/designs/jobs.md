@@ -332,7 +332,7 @@ flowchart TD
 
 ### In the Console
 
-Figma's screens are `Run · Queued · Can't start`, `Delivery · Queued · Can't start`, `Repository · Jobs · Can't start`, `Repository · Delivery · Can't start` and `Branch · Jobs · Can't start`, each with its `· Dark`. They use existing components only: Banner Warning and Badge/Quiet Warning. Each pair below is Figma, then the Console at 1440 wide, on a demo repository whose run and delivery have failed to start for 12 minutes; the data differs, the components are the same. The times read in the viewer's locale.
+Figma's screens are `Run · Queued · Can't start`, `Delivery · Queued · Can't start`, `Repository · Jobs · Can't start`, `Repository · Delivery · Can't start`, `Branch · Jobs · Can't start` and `Agent · Task · Can't start`, each with its `· Dark`. They use existing components only: Banner Warning and Badge/Quiet Warning. Each pair below is Figma, then the Console at 1440 wide, on a demo repository whose run and delivery have failed to start for 12 minutes; the data differs, the components are the same. The times read in the viewer's locale.
 
 [![A run's page, light: Figma, then the Console](jobs/cant-start/run-light.png)](jobs/cant-start/run-light.png)
 
@@ -353,6 +353,12 @@ Figma's screens are `Run · Queued · Can't start`, `Delivery · Queued · Can't
 [![A branch's Jobs tab, light: Figma, then the Console](jobs/cant-start/branch-light.png)](jobs/cant-start/branch-light.png)
 
 [![A branch's Jobs tab, dark: Figma, then the Console](jobs/cant-start/branch-dark.png)](jobs/cant-start/branch-dark.png)
+
+An agent's task whose pod has waited for a node for 12 minutes, on a demo agent's task:
+
+[![A task's page, light: Figma, then the Console](jobs/cant-start/task-light.png)](jobs/cant-start/task-light.png)
+
+[![A task's page, dark: Figma, then the Console](jobs/cant-start/task-dark.png)](jobs/cant-start/task-dark.png)
 
 ## The outside-push gate
 

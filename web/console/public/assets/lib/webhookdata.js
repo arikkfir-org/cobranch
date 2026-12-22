@@ -10,7 +10,7 @@ import { icon } from "./icons.js";
 export const eventKinds = [
   ["push", "Push"], ["branch.merged", "Branch merged"], ["branch.status_changed", "Branch status changed"], ["auto_merge.changed", "Auto-merge changed"],
   ["review.submitted", "Review submitted"], ["message.posted", "Message posted"], ["issue.changed", "Issue changed"], ["run.ended", "Run ended"],
-  ["delivery.ended", "Delivery ended"], ["run.stalled", "Run can't start"], ["delivery.stalled", "Delivery can't start"],
+  ["delivery.ended", "Delivery ended"], ["run.stalled", "Run can't start"], ["delivery.stalled", "Delivery can't start"], ["task.stalled", "Task can't start"],
 ];
 export const kindLabels = new Map(eventKinds);
 

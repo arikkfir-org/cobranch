@@ -1,4 +1,4 @@
-// Tests of cantStart and cantStartText in lib/format.js: whether a run, a delivery or a root has failed to start for
+// Tests of cantStart and cantStartText in lib/format.js: whether a run, a delivery, a root or a task has failed to start for
 // ten minutes, and what its warning banner says.
 // Run with `node --test web/console/tests/`.
 import assert from "node:assert/strict";
@@ -16,6 +16,7 @@ test("cantStart", async (t) => {
     { name: "a run with no start problem", of: { state: "queued" }, want: false },
     { name: "a start that failed for less than ten minutes", of: { startProblem: { reason, stalled: false } }, want: false },
     { name: "a start that failed for ten minutes", of: { startProblem: { reason, stalled: true } }, want: true },
+    { name: "a task whose pod waited ten minutes", of: { state: "running", startProblem: { reason: "The cluster has no node for its pod", stalled: true } }, want: true },
   ];
   for (const c of cases) await t.test(c.name, () => assert.equal(cantStart(c.of), c.want));
 });
