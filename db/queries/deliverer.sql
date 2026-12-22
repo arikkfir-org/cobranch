@@ -67,12 +67,14 @@ UPDATE delivery_roots SET start_failed_at = NULL, start_attempt_count = 0, start
 WHERE id = @id AND start_failed_at IS NOT NULL;
 
 -- KeepDeliveryRootPodWait keeps what a running root's pod waits for, as FailDeliveryRootStart keeps a waiting root's
--- failed start, or forgets it when since is null: its retry_at is when the root fails if its pod still waits.
+-- failed start, or forgets it when since is null: its retry_at is when the root fails if its pod still waits. No row
+-- when the root no longer runs, or its delivery ended meanwhile.
 -- name: KeepDeliveryRootPodWait :exec
 UPDATE delivery_roots r SET start_retry_at = sqlc.narg(retry_at)::timestamptz, reason = @reason, start_failed_at = sqlc.narg(since)::timestamptz,
     start_attempt_count = 0, start_error = @error,
     start_stalled_at = CASE WHEN @stalled::boolean THEN coalesce(r.start_stalled_at, now()) END
-WHERE r.id = @id AND r.state = 'running';
+WHERE r.id = @id AND r.state = 'running'
+  AND EXISTS (SELECT 1 FROM deliveries d WHERE d.id = r.delivery_id AND d.ended_at IS NULL);
 
 -- SetDeliveryDryRun marks a claimed delivery dry: it observes its environment's roots and applies nothing.
 -- name: SetDeliveryDryRun :exec

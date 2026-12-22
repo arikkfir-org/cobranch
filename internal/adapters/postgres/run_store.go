@@ -115,6 +115,9 @@ func (s *RunStore) KeepPodWait(ctx context.Context, runID uuid.UUID, failed *job
 		in = code.AnnotationInput{Status: code.AnnotationPending, Summary: "Can't start yet: " + failed.Reason}
 	}
 	return s.db.Everywhere(controllerQueues).Transact(ctx, "keeping what the run's pod waits for", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockRunQueueOfRun(ctx, runID); err != nil {
+			return fmt.Errorf("locking run %s's repository's runs: %w", runID, err)
+		}
 		row, err := q.KeepRunPodWait(ctx, params)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && failed != nil && !failed.Stalled) {
 			return nil

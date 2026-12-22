@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -447,14 +448,20 @@ func TestDeliveryStoreKeepsRootPodWaits(t *testing.T) {
 	stalled := "delivery.stalled stalled #1 extra: " + jobs.PodUnscheduled
 	tests := []struct {
 		name string
-		move func(f *deliveryFixture, rootID uuid.UUID) error
+		move func(f *deliveryFixture, deliveryID, rootID uuid.UUID) error
 		want []string
 	}{
-		{name: "a pod that starts", move: func(f *deliveryFixture, rootID uuid.UUID) error {
+		{name: "a pod that starts", move: func(f *deliveryFixture, _, rootID uuid.UUID) error {
 			return f.d.KeepRootPodWait(context.Background(), rootID, nil)
 		}, want: []string{stalled, "delivery.stalled resumed #1 extra: "}},
-		{name: "a root that ends", move: func(f *deliveryFixture, rootID uuid.UUID) error {
+		{name: "a root that ends", move: func(f *deliveryFixture, _, rootID uuid.UUID) error {
 			return f.d.EndRoot(context.Background(), rootID, deliverer.RootFailed, "its pod timed out after 10m0s without running")
+		}, want: []string{stalled}},
+		{name: "a delivery that ends, which a controller still following its root doesn't undo", move: func(f *deliveryFixture, deliveryID, rootID uuid.UUID) error {
+			if finished, err := f.d.Finish(context.Background(), deliveryID, code.DeliveryCancelled, "a newer push superseded it"); !finished || err != nil {
+				return fmt.Errorf("Finish() = %t: %w", finished, err)
+			}
+			return f.d.KeepRootPodWait(context.Background(), rootID, podWait(time.Now().Add(-time.Hour), true))
 		}, want: []string{stalled}},
 	}
 	for _, tt := range tests {
@@ -468,11 +475,12 @@ func TestDeliveryStoreKeepsRootPodWaits(t *testing.T) {
 				t.Fatalf("MarkRendering() = %t, %v", marked, err)
 			}
 			extra := f.checkRootPodWaits(t, d)
-			if err := tt.move(f, extra.ID); err != nil {
+			if err := tt.move(f, d.ID, extra.ID); err != nil {
 				t.Fatal(err)
 			}
-			if held := f.hold(t, d.ID)["extra"]; held.PodWait != nil || len(f.podWaits(t)) != 0 {
-				t.Errorf("root extra keeps %+v, want nothing of its pod, and none listed", held.PodWait)
+			roots, err := f.c.DeliveryRoots(context.Background(), f.website.ID, 1)
+			if err != nil || len(roots) != 2 || roots[0].StartProblem != nil || roots[1].StartProblem != nil || len(f.podWaits(t)) != 0 {
+				t.Errorf("DeliveryRoots() = %+v, %v, want nothing kept of root extra's pod, and none listed", roots, err)
 			}
 			if got := f.stalls(t); !slices.Equal(got, tt.want) {
 				t.Errorf("events = %q, want %q", got, tt.want)

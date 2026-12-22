@@ -15718,21 +15718,21 @@ components:
       properties:
         reason:
           type: string
-          description: The step that failed, in Cobranch's words, such as "Cobranch couldn't prepare this organization's job namespace"; its subject's reason says the same.
+          description: The step that failed, in Cobranch's words, such as "Cobranch couldn't prepare this organization's job namespace", or what its pod waits for, such as "The cluster has no node for its pod"; its subject's reason says the same.
         since:
           type: string
           format: date-time
-          description: When the start first failed, of the failures in a row.
+          description: When the start first failed, of the failures in a row, or when its pod was first seen waiting.
         attemptCount:
           type: integer
-          description: How many times it failed in a row.
+          description: How many times it failed in a row; 0 for a pod that waits, which the cluster starts by itself.
         retryAt:
           type: string
           format: date-time
-          description: When it is tried again.
+          description: When it is tried again, or when a pod that still waits fails its run or root.
         stalled:
           type: boolean
-          description: Whether it has failed for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start.
+          description: Whether it has failed, or its pod has waited, for ten minutes, which is when event run.stalled or delivery.stalled says so, once, and when a list says it can't start.
     DeliveryRootRelease:
       type: object
       description: >-
@@ -16947,8 +16947,8 @@ components:
         one; run.ended, a run of a job that ended; delivery.ended, a delivery into an environment that ended, a resync
         none; auto_merge.changed, a branch's auto-merge turned on, taken over by another, queued or unqueued as the
         branch joins or leaves the merge queue, or off, with why; run.stalled, a queued run whose start the controller has
-        failed for ten minutes, or that got on after that; delivery.stalled, the same of a queued delivery or a waiting
-        root of one, a resync none.
+        failed for ten minutes, or a running one whose pod the cluster hasn't started for that long, or that got on
+        after that; delivery.stalled, the same of a queued delivery or a root of one, a resync none.
       enum: [push, branch.merged, branch.status_changed, review.submitted, message.posted, issue.changed, run.ended, delivery.ended,
         auto_merge.changed, run.stalled, delivery.stalled]
     WebhookBodyFormat:
@@ -17561,7 +17561,7 @@ components:
               type: string
             reason:
               type: string
-              description: Of a run.stalled event's stalled run, the step of its start that failed, in Cobranch's words; absent otherwise.
+              description: Of a run.stalled event's stalled run, the step of its start that failed, or what its pod waits for, in Cobranch's words; absent otherwise.
             job:
               type: object
               required: [id, name]

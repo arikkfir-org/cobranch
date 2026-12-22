@@ -1228,6 +1228,7 @@ UPDATE delivery_roots r SET start_retry_at = $1::timestamptz, reason = $2, start
     start_attempt_count = 0, start_error = $4,
     start_stalled_at = CASE WHEN $5::boolean THEN coalesce(r.start_stalled_at, now()) END
 WHERE r.id = $6 AND r.state = 'running'
+  AND EXISTS (SELECT 1 FROM deliveries d WHERE d.id = r.delivery_id AND d.ended_at IS NULL)
 `
 
 type KeepDeliveryRootPodWaitParams struct {
@@ -1240,7 +1241,8 @@ type KeepDeliveryRootPodWaitParams struct {
 }
 
 // KeepDeliveryRootPodWait keeps what a running root's pod waits for, as FailDeliveryRootStart keeps a waiting root's
-// failed start, or forgets it when since is null: its retry_at is when the root fails if its pod still waits.
+// failed start, or forgets it when since is null: its retry_at is when the root fails if its pod still waits. No row
+// when the root no longer runs, or its delivery ended meanwhile.
 func (q *Queries) KeepDeliveryRootPodWait(ctx context.Context, arg KeepDeliveryRootPodWaitParams) error {
 	_, err := q.db.Exec(ctx, keepDeliveryRootPodWait,
 		arg.RetryAt,
