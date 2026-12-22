@@ -98,7 +98,7 @@ The skills are written for the Cobranch of the plugin's commit: today, Cobranch 
 
 ## The band, the pane and live events
 
-This works only in sessions on your own computer: in the Mac app's Code tab and in a terminal. In such a session the plugin shows what Cobranch knows of the session's branches, keeps it current from Cobranch's events, and gives Claude a turn when an event needs it. The session's branches are the branch its folder checks out, and each branch Claude pushes from it.
+This works only in sessions on your own computer: in the Mac app's Code tab and in a terminal. In such a session the plugin shows what Cobranch knows of the session's branches, keeps it current from Cobranch's events, and gives Claude a turn when an event needs it. The session's branches are the branch its folder checks out, and each branch Claude pushes from it. A tag Claude pushes from it gets the turns of its deliveries, where an environment delivers tags.
 
 ```text
  website · fix-footer · runs 3/4 ✗ lint · changes requested · 2 threads · not delivered
@@ -121,7 +121,7 @@ This works only in sessions on your own computer: in the Mac app's Code tab and 
   | A delivery failed | Read why, and say what went wrong |
   | A run, a delivery or a delivery's root can't start | Tell you what waits and why. Cobranch has tried for ten minutes and keeps trying; nothing in the branch is at fault, so Claude changes nothing for it |
 
-  A delivery gives a turn when it delivered a commit of one of the session's branches, or of `main` when it carries the merge of one: the delivery of the merge's own commit, or a later one that brings it. A run that passed, a status that changed, an auto-merge someone turned on or off, a delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn: a failed one does, named as what it was. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
+  A delivery gives a turn when it delivered a commit of one of the session's branches, or of `main` when it carries the merge of one: the delivery of the merge's own commit, or a later one that brings it. So does one of a tag Claude pushed, under `tag <name>`. A run that passed, a status that changed, an auto-merge someone turned on or off, a delivery that was cancelled, and a dry run or a teardown that succeeded, give no turn: a failed one does, named as what it was. Events that come within 3 seconds of each other, or while Claude works, come together in one turn once Claude is idle. Claude's own pushes, messages and reviews give it no turn, and neither do those of the other sessions on this computer. A session on another computer, a cloud session, and you in the Console count as someone else.
 
 ```mermaid
 flowchart LR

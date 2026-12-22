@@ -52,6 +52,18 @@ export function eventBranches(event) {
   return [...new Set(names.filter((name) => typeof name === 'string' && name !== ''))]
 }
 
+// pushedTags are the tags a push event created or moved, each { tag, sha }, sha the object the tag is at now.
+export function pushedTags(event) {
+  if (event.kind !== 'push') return []
+  return (event.push?.refs || []).filter((ref) => typeof ref.name === 'string' && ref.name.startsWith('refs/tags/') && ref.new && ref.new !== ZERO_SHA)
+    .map((ref) => ({ tag: ref.name.slice('refs/tags/'.length), sha: ref.new }))
+}
+
+// deliveryTag is the tag a delivery event's delivery runs, for an environment of tags, or ''.
+export function deliveryTag(event) {
+  return ['delivery.ended', 'delivery.stalled'].includes(event.kind) ? event.delivery?.tag || '' : ''
+}
+
 // pushedTo is the commit a push moved branch to: '' when it didn't move it, ZERO_SHA when it deleted it.
 export function pushedTo(event, branch) {
   const ref = (event.push?.refs || []).find((r) => r.name === 'refs/heads/' + branch)

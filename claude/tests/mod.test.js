@@ -213,13 +213,14 @@ function reply(replies, tool, args) {
   return { content: [{ type: "text", text: JSON.stringify(answer) }], isError: false, structuredContent: answer };
 }
 
-// clone answers Git as a clone of acme/website on the installation, on branch fix-footer.
+// clone answers Git as a clone of acme/website on the installation, on branch fix-footer, with tag v1.2.0 at SHA_OWN.
 function clone(argv) {
   const out = (stdout) => ({ exitCode: 0, stdout, stderr: "" });
   switch (argv[1]) {
     case "symbolic-ref": return out("fix-footer\n");
     case "remote": return out("origin\thttps://git.cobranch.example.com/acme/website.git (fetch)\norigin\thttps://git.cobranch.example.com/acme/website.git (push)\n");
     case "for-each-ref": return argv[argv.length - 1] === "refs/heads" ? out(SHA_OWN + "\n") : out("origin\trefs/heads/fix-footer\n");
+    case "rev-parse": return argv[argv.length - 1] === "refs/tags/v1.2.0" ? out(SHA_OWN + "\n") : { exitCode: 1, stdout: "", stderr: "" };
     default: return { exitCode: 1, stdout: "", stderr: "unexpected" };
   }
 }
@@ -797,6 +798,27 @@ test("a delivery that ended gives Claude a turn when it put a session's branch l
     "3. acme/website · fix-footer: Delivery #7 of 2222222 to production succeeded: 2222222 is live there. Say so, and check it works if you can.",
     "4. acme/website · fix-footer: Teardown #13 of production failed. Read why with read_delivery_logs and say what went wrong.",
     "5. acme/website · fix-footer: Dry delivery #14 of 2222222 to production failed, and it carries this branch’s merge. Read why with read_delivery_logs and say what went wrong.",
+  ]);
+});
+
+test("a tag Claude pushed gets the turns of its deliveries, and a tag someone else pushed gets none", async () => {
+  const { s, events } = await following();
+  const tags = (...pairs) => event("push", { push: { refs: pairs.map(([tag, sha]) => ({ name: "refs/tags/" + tag, old: "0".repeat(40), new: sha })) } });
+  events.queue.push(tags(["v1.2.0", SHA_OWN], ["v9.0.0", SHA_THEIRS]));
+  await s.advance(1);
+  assert.deepEqual(s.store.get("session:session-1").tags, [{ org: "acme", repo: "website", tag: "v1.2.0" }]);
+  const release = { branch: undefined };
+  events.queue.push(
+    delivered({ number: 3, kind: "deliver", state: "succeeded", sha: SHA_OWN, tag: "v1.2.0", environment: release }),
+    delivered({ number: 4, kind: "deliver", state: "failed", sha: SHA_THEIRS, tag: "v9.0.0", environment: release }),
+    delivered({ number: 5, kind: "deliver", state: "failed", sha: SHA_OWN, tag: "v1.2.0", environment: release }),
+  );
+  await s.advance(1);
+  await s.advance(3000);
+  assert.equal(s.prompts.length, 1);
+  assert.deepEqual(s.prompts[0].split("\n").filter((line) => /^\d\. /.test(line)), [
+    "1. acme/website · tag v1.2.0: Delivery #3 of 1111111 to production succeeded: 1111111 is live there. Say so, and check it works if you can.",
+    "2. acme/website · tag v1.2.0: Delivery #5 of 1111111 to production failed. Read why with read_delivery_logs and say what went wrong.",
   ]);
 });
 
