@@ -1,7 +1,7 @@
 // A diff, as the Commit and Branch screens draw it: a line counting the files and lines it changes beside the Unified
 // and Split switch, then a card of each file's change (Diff card), its hunks' lines in one column, or the old beside
 // the new, with more of the unchanged lines around them, or the whole file, on its viewer's request. A branch's lists
-// its files first, in a card its viewer can collapse, and draws its chat's open threads under the lines they are on, and its viewer's Viewed marks, which
+// its files first, in a card its viewer can collapse, and draws its chat's threads under the lines they are on, and its viewer's Viewed marks, which
 // fold the files they hold, with how many files they marked and Hide viewed, which hides those files. A commit's lets its viewer collapse each file, and keeps which in this browser. A Markdown
 // file's card shows its lines (Source) or the document rendered, with what changed marked on it (Preview).
 
@@ -46,8 +46,8 @@ const longFile = 500;
 
 // diffView reads the diff at url and answers what shows it: its counts, the layout switch and its files' cards, or
 // why it couldn't be read. With drafting, a reviewer drafts comments on its lines. With chat, a branch's conversation
-// ({ chat, post, moderate } as its subject has them), a card lists its files first, and the conversation's open
-// threads show under the lines they are on. With viewed, the URL of a signed-in viewer's Viewed marks on the branch,
+// ({ chat, post, moderate } as its subject has them), a card lists its files first, and the conversation's
+// threads show under the lines they are on, or at the top of their files. With viewed, the URL of a signed-in viewer's Viewed marks on the branch,
 // each file's card has Viewed, which marks it and folds it, and the counts show how many files are marked, beside Hide
 // viewed. With missing, a diff the API answers 404 for shows what
 // missing answers in place of the failure. With folds, the files its viewer collapsed (lib/folds.js foldedFiles), each
@@ -82,6 +82,7 @@ async function diffParts(url, at, drafting, chat, viewed, missing, folds, whites
   const cards = h("div", { class: "diff-cards" });
   const unread = threads && threads.failed ? banner("warning", null, "The branch's threads on these lines couldn't be read: " + threads.failed.message) : null;
   if (unread) threads = null;
+  if (threads) threads.until(cards);
   const unmarked = marks && marks.failed ? banner("warning", null, "Your Viewed marks couldn't be read: " + marks.failed.message) : null;
   if (unmarked) marks = null;
   // Why a mark didn't change, once one didn't.
@@ -285,12 +286,15 @@ function filesHeader(card) {
   } }, h("h2", { class: "card-title" }, toggle, h("span", { class: "diff-files-title" }, "Files")), side);
 }
 
+// pathsOf are the paths file f's threads name: its own, and for a renamed file its old one.
+const pathsOf = (f) => f.oldPath ? [f.path, f.oldPath] : [f.path];
+
 // threadsBadge counts the review threads on file f (Badge/Threads): open / resolved, after a speech bubble. It is
 // amber while any is open, grey once all are resolved, and hidden while f holds none. It counts again as threads
 // resolve or reopen. A renamed file counts the threads on its old path too. place names where the badge sits, the
 // Files card or the file's own card, so a badge drawn again in its place takes over from the one before it.
 function threadsBadge(f, threads, place) {
-  const paths = f.oldPath ? [f.path, f.oldPath] : [f.path];
+  const paths = pathsOf(f);
   const label = h("span", {});
   const badge = h("span", { role: "img" }, icon("message-square"), label);
   const paint = () => {
@@ -374,13 +378,16 @@ function diffCard(f, i, at, d, drafting, threads, layout, marks, folds, ex, prev
   else if (!f.hunks.length && !notes.length) notes.push(f.status === "renamed" ? "Renamed without changes." : f.status === "added" ? "An empty file, added." : "An empty file.");
   const drafter = drafting ? lineDrafter(f, d, drafting) : null;
   // What shows under a line: the threads on it, then the comments drafted on it.
-  const below = (l) => [...(threads ? threads.under(anchorOf(f, d, l), at) : []), ...(drafter ? drafter.drafted(l) : [])];
+  const below = (l, row) => [...(threads ? threads.under(anchorOf(f, d, l), row) : []), ...(drafter ? drafter.drafted(l) : [])];
+  // The file's threads head its card, and each line drawn takes its own from there.
+  const top = threads ? () => threads.top(pathsOf(f)) : null;
   const rowsOf = (lines) => layout === "split" ? splitRows(lines, drafter, below) : unifiedRows(lines, drafter, below);
-  const { body, problem, fullButton } = f.hunks.length ? hunksView(f, ex, layout, rowsOf) : {};
+  const loose = top ? top() : null;
+  const { body, problem, fullButton } = f.hunks.length ? hunksView(f, ex, layout, rowsOf, top) : {};
   // A file with a Preview keeps its lines apart, so that Preview hides them whole.
   const source = preview ? h("div", { class: "diff-source" }, problem, body) : null;
   const card = h("section", { class: "card diff-card", id: "file-" + (i + 1), "aria-label": f.path }, header, notes.map((n) => h("p", { class: "diff-note" }, n)),
-    source || [problem, body]);
+    loose, source || [problem, body]);
   // Full file shows on every file, so the header's buttons stay in the same places. It is disabled when the change
   // already shows the whole file, or shows no lines.
   const full = fullButton || noFullFileButton(f);
@@ -509,7 +516,7 @@ function previewContent(f, d, documents, comments, toSource) {
 // didn't) and fullButton (Full file, which shows the whole file or the changes alone again, while the file has lines
 // outside its hunks). A hunk's header goes once every line between it and the change above, or the file's start,
 // shows, so the two read as one.
-function hunksView(f, ex, layout, rowsOf) {
+function hunksView(f, ex, layout, rowsOf, fresh) {
   // Why more of the file didn't show, once it didn't.
   const problem = h("p", { class: "diff-note", hidden: true });
   // gapRows are the rows of the gaps that show, the n-th gap's under n, each { row, gutter }; drawn tells whether the
@@ -533,6 +540,7 @@ function hunksView(f, ex, layout, rowsOf) {
   const rows = () => {
     gapRows = [];
     drawn = true;
+    if (fresh) fresh();
     const out = [];
     for (let n = 0; n <= count; n++) {
       const g = ex.gaps[n];
@@ -688,10 +696,12 @@ function changedText(text, ranges) {
 // below(line) beneath it; with drafter, a line takes a comment. A changed line marks what changed from its pair.
 function unifiedRows(lines, drafter, below) {
   const changes = lineChanges(lines);
-  return lines.flatMap((l) => [h("div", { class: "diff-line diff-" + l.kind }, drafter ? drafter.button(l) : null,
-    h("span", { class: "diff-num" }, l.oldLine || ""), h("span", { class: "diff-num" }, l.newLine || ""), h("span", { class: "diff-sign" }, signs[l.kind]),
-    lineText(l, changes.get(l))),
-  ...below(l)]);
+  return lines.flatMap((l) => {
+    const row = h("div", { class: "diff-line diff-" + l.kind }, drafter ? drafter.button(l) : null,
+      h("span", { class: "diff-num" }, l.oldLine || ""), h("span", { class: "diff-num" }, l.newLine || ""), h("span", { class: "diff-sign" }, signs[l.kind]),
+      lineText(l, changes.get(l)));
+    return [row, ...below(l, row)];
+  });
 }
 
 // splitRows are lines with the old beside the new: context on both sides, a changed line (a removed line whose words
@@ -707,8 +717,8 @@ function splitRows(lines, drafter, below) {
     : h("div", { class: "diff-half diff-filler" });
   const row = (old, now) => {
     const changed = !!old && !!now && old.kind === "removed";
-    return [h("div", { class: "diff-split-row" }, half(old, "old", changed), half(now, "new", changed)),
-      ...(old && old.kind === "removed" ? below(old) : []), ...(now ? below(now) : [])];
+    const el = h("div", { class: "diff-split-row" }, half(old, "old", changed), half(now, "new", changed));
+    return [el, ...(old && old.kind === "removed" ? below(old, el) : []), ...(now ? below(now, el) : [])];
   };
   const out = [];
   for (let i = 0; i < lines.length;) {
