@@ -101,7 +101,7 @@ func (a *codeAPI) threads(w http.ResponseWriter, cursor string) {
 		reviewer, dana := &Principal{Id: agentID, DisplayName: "AI reviewer"}, &Principal{Id: uuid.New(), DisplayName: "Dana"}
 		page = []ChatThread{{Id: reviewThreadID, CreatedAt: at, Outdated: true, StartedBy: reviewer, ResolvedAt: &at, ResolvedBy: dana, Version: 3,
 			Anchor:   &ChatAnchor{Sha: reviewedSHA, Path: "b.go", StartLine: 1, EndLine: 2},
-			Position: &ChatPosition{Side: Base, Sha: reviewedSHA, Path: "c.go", StartLine: 3, EndLine: 4}, Messages: &[]ChatMessage{
+			Position: &ChatPosition{Side: Base, Sha: reviewedSHA, Path: "c.go", StartLine: 3, EndLine: 4, Changed: true}, Messages: &[]ChatMessage{
 				{Id: uuid.New(), ThreadID: reviewThreadID, Author: reviewer, Body: "Off by one.", CreatedAt: at},
 				{Id: uuid.New(), ThreadID: reviewThreadID, Author: dana, Body: "Done.", CreatedAt: at, DeletedAt: &at}}}}
 	}
@@ -192,7 +192,7 @@ func TestReviewerSettlesThreads(t *testing.T) {
 	th := threads[1]
 	if th.ID != reviewThreadID || th.StartedBy.ID != agentID || !th.Outdated || th.ResolvedAt == nil || th.ResolvedBy.DisplayName != "Dana" ||
 		*th.Anchor != (code.Anchor{SHA: reviewedSHA, Path: "b.go", StartLine: 1, EndLine: 2}) ||
-		*th.Position != (code.Position{Side: code.SideBase, SHA: reviewedSHA, Path: "c.go", StartLine: 3, EndLine: 4}) || len(th.Messages) != 2 ||
+		*th.Position != (code.Position{Side: code.SideBase, SHA: reviewedSHA, Path: "c.go", StartLine: 3, EndLine: 4, Changed: true}) || len(th.Messages) != 2 ||
 		th.Messages[0].Body != "Off by one." || th.Messages[0].Author.ID != agentID || th.Messages[1].DeletedAt == nil {
 		t.Errorf("the reviewer's thread = %+v", th)
 	}

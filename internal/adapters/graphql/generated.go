@@ -430,6 +430,7 @@ type ComplexityRoot struct {
 	}
 
 	ChatPosition struct {
+		Changed   func(childComplexity int) int
 		EndLine   func(childComplexity int) int
 		Path      func(childComplexity int) int
 		Sha       func(childComplexity int) int
@@ -3985,6 +3986,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ChatPage.UpdatesCursor(childComplexity), true
 
+	case "ChatPosition.changed":
+		if e.ComplexityRoot.ChatPosition.Changed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChatPosition.Changed(childComplexity), true
 	case "ChatPosition.endLine":
 		if e.ComplexityRoot.ChatPosition.EndLine == nil {
 			break
@@ -13020,7 +13027,7 @@ enum DiffSide {
   BASE
 }
 
-"Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, and to the file's new path when it was renamed."
+"Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, to the file's new path when it was renamed, to where a change moved them within the file, and, once rewritten, to the lines that took their place."
 type ChatPosition {
   side: DiffSide!
   "The commit at that end, by its full name."
@@ -13030,6 +13037,8 @@ type ChatPosition {
   startLine: Int!
   "The last line, at or after startLine."
   endLine: Int!
+  "Whether the lines were rewritten since the anchor's commit, so that these are the lines that took their place; false for lines that are as they were, but for the space around their text, wherever they are now."
+  changed: Boolean!
 }
 
 "One of a branch's chat threads."
@@ -17868,6 +17877,8 @@ func (ec *executionContext) childFields_ChatPosition(ctx context.Context, field 
 		return ec.fieldContext_ChatPosition_startLine(ctx, field)
 	case "endLine":
 		return ec.fieldContext_ChatPosition_endLine(ctx, field)
+	case "changed":
+		return ec.fieldContext_ChatPosition_changed(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ChatPosition", field.Name)
 }
@@ -33079,6 +33090,29 @@ func (ec *executionContext) _ChatPosition_endLine(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_ChatPosition_endLine(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ChatPosition", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ChatPosition_changed(ctx context.Context, field graphql.CollectedField, obj *ChatPosition) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChatPosition_changed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Changed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChatPosition_changed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChatPosition", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _ChatThread_id(ctx context.Context, field graphql.CollectedField, obj *ChatThread) (ret graphql.Marshaler) {
@@ -72087,6 +72121,11 @@ func (ec *executionContext) _ChatPosition(ctx context.Context, sel ast.Selection
 			}
 		case "endLine":
 			out.Values[i] = ec._ChatPosition_endLine(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "changed":
+			out.Values[i] = ec._ChatPosition_changed(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

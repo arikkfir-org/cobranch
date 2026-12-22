@@ -155,10 +155,12 @@ func (rv *review) threadText(t chats.Thread) string {
 		switch p := t.Position; {
 		case p != nil && p.Side == code.SideBase:
 			fmt.Fprintf(&b, ", which the branch removes: lines %d to %d of %s at its base", p.StartLine, p.EndLine, p.Path)
+		case p != nil && p.Changed:
+			fmt.Fprintf(&b, ", rewritten since: lines %d to %d of %s at the branch's head took their place", p.StartLine, p.EndLine, p.Path)
 		case p != nil && t.Outdated:
 			fmt.Fprintf(&b, ", now lines %d to %d of %s at the branch's head", p.StartLine, p.EndLine, p.Path)
 		case t.Outdated:
-			fmt.Fprintf(&b, ", which the branch has since removed or rewritten: `git diff %s %s -- %s` in your workspace shows what became of those lines",
+			fmt.Fprintf(&b, ", which the branch has since removed: `git diff %s %s -- %s` in your workspace shows what became of those lines",
 				short(a.SHA), short(rv.task.SHA), a.Path)
 		}
 		b.WriteString(".")

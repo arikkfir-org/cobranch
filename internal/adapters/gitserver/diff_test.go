@@ -459,7 +459,7 @@ func TestInternalDiffRelocatesLines(t *testing.T) {
 			if i < 0 {
 				t.Fatalf("Diff() lists no lines.txt: %v", d.Files)
 			}
-			start, end, ok := d.Files[i].Relocate(tt.start, tt.end)
+			start, end, _, ok := d.Files[i].Relocate(tt.start, tt.end)
 			if d.Files[i].Path != tt.wantPath || ok == tt.gone || start != tt.wantStart || end != tt.wantEnd {
 				t.Errorf("lines %d to %d are at %s %d to %d, %t; want %s %d to %d, %t", tt.start, tt.end, d.Files[i].Path, start, end, ok,
 					tt.wantPath, tt.wantStart, tt.wantEnd, !tt.gone)

@@ -1388,8 +1388,11 @@ type ChatMessageInput struct {
 	Id *openapi_types.UUID `json:"id,omitempty"`
 }
 
-// ChatPosition Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, and to the file's new path when it was renamed.
+// ChatPosition Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, to the file's new path when it was renamed, to where a change moved them within the file, and, once rewritten, to the lines that took their place.
 type ChatPosition struct {
+	// Changed Whether the lines were rewritten since the anchor's commit, so that these are the lines that took their place; false for lines that are as they were, but for the space around their text, wherever they are now.
+	Changed bool `json:"changed"`
+
 	// EndLine The last line, at or after startLine.
 	EndLine int `json:"endLine"`
 

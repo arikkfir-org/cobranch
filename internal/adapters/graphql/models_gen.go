@@ -619,7 +619,7 @@ type ChatPage struct {
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
-// Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, and to the file's new path when it was renamed.
+// Where a thread's lines are in its branch's diff now: lines startLine to endLine of the file at path of a commit, the diff's head, or its base for lines the branch removes. The server follows them from the anchor's commit through every push: past the lines added and removed before them, to the file's new path when it was renamed, to where a change moved them within the file, and, once rewritten, to the lines that took their place.
 type ChatPosition struct {
 	Side DiffSide `json:"side"`
 	// The commit at that end, by its full name.
@@ -629,6 +629,8 @@ type ChatPosition struct {
 	StartLine int    `json:"startLine"`
 	// The last line, at or after startLine.
 	EndLine int `json:"endLine"`
+	// Whether the lines were rewritten since the anchor's commit, so that these are the lines that took their place; false for lines that are as they were, but for the space around their text, wherever they are now.
+	Changed bool `json:"changed"`
 }
 
 // One of a branch's chat threads.
