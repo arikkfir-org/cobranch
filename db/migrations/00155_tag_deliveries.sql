@@ -41,7 +41,7 @@ BEGIN
     PERFORM record_event(NEW.org_id, NEW.repo_id, 'delivery.ended',
         webhook_event(uuidv7(), 'delivery.ended', NEW.ended_at, environment.target_id, NEW.org_id, NEW.repo_id)
         || jsonb_build_object('delivery', jsonb_strip_nulls(jsonb_build_object('id', NEW.id, 'number', NEW.number, 'kind', NEW.kind, 'state', NEW.state,
-            'sha', NEW.sha, 'tag', NEW.tag, 'dryRun', nullif(NEW.dry_run, false), 'environment', jsonb_build_object('id', NEW.environment_id, 'branch', environment.branch),
+            'sha', NEW.sha, 'tag', NEW.tag, 'dryRun', nullif(NEW.dry_run, false), 'environment', jsonb_strip_nulls(jsonb_build_object('id', NEW.environment_id, 'branch', environment.branch)),
             'branches', merged_branches))));
     RETURN NULL;
 END
@@ -69,7 +69,7 @@ BEGIN
         || jsonb_build_object('action', CASE WHEN stalled THEN 'stalled' ELSE 'resumed' END,
             'delivery', jsonb_strip_nulls(jsonb_build_object('id', d.id, 'number', d.number, 'kind', d.kind, 'state', d.state, 'sha', d.sha, 'tag', d.tag,
                 'dryRun', nullif(d.dry_run, false), 'root', root_name, 'reason', nullif(reason, ''),
-                'environment', jsonb_build_object('id', d.environment_id, 'branch', environment.branch), 'branches', merged_branches))));
+                'environment', jsonb_strip_nulls(jsonb_build_object('id', d.environment_id, 'branch', environment.branch)), 'branches', merged_branches))));
 END
 $$;
 -- +goose StatementEnd

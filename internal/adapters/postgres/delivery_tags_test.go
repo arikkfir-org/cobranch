@@ -261,7 +261,8 @@ func (f *deliveryFixture) publishTag(t *testing.T, d deliverer.Delivery) {
 	}
 }
 
-// deliveryEnded is the delivery of the newest delivery.ended event of website.
+// deliveryEnded is the delivery of the newest delivery.ended event of website, whose environment says no field as
+// null: one it lacks is absent, as the API's contract has it.
 func (f *deliveryFixture) deliveryEnded(t *testing.T) webhooks.EventDelivery {
 	t.Helper()
 	var raw []byte
@@ -273,6 +274,19 @@ func (f *deliveryFixture) deliveryEnded(t *testing.T) webhooks.EventDelivery {
 	}
 	if err != nil || event.Delivery == nil {
 		t.Fatalf("delivery.ended = %s, %v", raw, err)
+	}
+	var fields struct {
+		Delivery struct {
+			Environment map[string]any `json:"environment"`
+		} `json:"delivery"`
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range fields.Delivery.Environment {
+		if v == nil {
+			t.Errorf("delivery.ended's environment says %s as null, want it absent", k)
+		}
 	}
 	return *event.Delivery
 }

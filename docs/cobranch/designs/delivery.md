@@ -646,9 +646,9 @@ annotation, since neither delivers a commit.
 - **One at a time per environment.** A controller replica claims a queued delivery `FOR UPDATE SKIP LOCKED` under a
   lease, as runs are claimed, and skips an environment whose delivery is applying. Superseding deletes a rendering
   delivery's pod; an applying one finishes first.
-- **Redeliver, start, pause, resume.** `delivery.run` redelivers an environment's branch head, starts a waiting
+- **Redeliver, start, pause, resume.** `delivery.run` redelivers an environment's branch head, or the tag an environment of tags was last given, starts a waiting
   delivery, and pauses an environment, which then takes no delivery and is not compared with its cluster until resumed; resuming delivers the
-  head. A teardown still runs on a paused environment. A push to a paused environment's branch queues nothing: its
+  head, or that tag. A teardown still runs on a paused environment. A push to a paused environment's branch queues nothing: its
   target's annotation on the commit is Pending, `the environment is paused`, and the environment turns Out of sync.
 - **A commit's jobs come first.** A delivery of a commit starts once every [job](jobs.md) the commit ran succeeded, by
   each job's newest run: it stays queued while one has yet to end, and fails, with nothing rendered or applied, once
@@ -721,7 +721,7 @@ is ready as `kubectl` counts it (a Deployment's ready replicas of those it asks 
 completions) and when its cluster created it, which the Console shows as its Ready and Age.
 
 - **Revision** is the commit of the environment's last successful delivery; **sync** is Synced when the cluster holds
-  the branch's head, and Out of sync while a newer commit waits or a delivery failed, however often a resync re-applies
+  the branch's head, or the commit of an environment of tags' tag, and Out of sync while a newer commit waits or a delivery failed, however often a resync re-applies
   an older revision; a paused environment shows Paused beside it. Its **state** says the same as one of sync, drift,
   error and paused ([reconciliation](delivery-reconciliation.md#the-state-machine)).
 - **Health** follows the kstatus rules Kubernetes' own tools share, so Deployments, StatefulSets, DaemonSets, Jobs,
@@ -944,7 +944,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `POST /deliveries/{n}/bucket-roots` | None | The delivery's own `cbd_…` token, while it publishes its [bucket roots](bucket-delivery.md) |
 
 - **`delivery.run`** is a new permission, held by the built-in roles that hold `jobs.run`.
-- **An environment reads as the Console draws it:** its URL, the roots its branch's head renders in the namespace it keeps (`helm deploy/chart`,
+- **An environment reads as the Console draws it:** its URL, the roots its branch's head, or its tag's commit, renders in the namespace it keeps (`helm deploy/chart`,
   `kustomize deploy/overlays/preview`, or a Helm root's `chart` with its name, repository and version where it isn't the commit's, the version as the file names it, a range included), and its cluster's secret by name for a viewer who holds `secrets.manage` where the
   secret lives, as the list of secrets shows it; others see its ID alone. `/targets` lists `main`'s targets as the file
   declares them, their variables unexpanded, and `/deliveries?kind=deliver&kind=teardown` leaves the resyncs out. A
