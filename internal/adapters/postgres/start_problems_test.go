@@ -325,3 +325,191 @@ func (f *deliveryFixture) checkRootFailsStarts(t *testing.T, d deliverer.Deliver
 		t.Errorf("root extra once started = %+v, want no failed start, and none listed", held)
 	}
 }
+
+// nodesMessage is what a cluster says of a pod no node takes, which names what only the installation knows.
+const nodesMessage = "0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector pool=ci-internal."
+
+// podWait is a pod that has waited for a node since since, as a store keeps it.
+func podWait(since time.Time, stalled bool) *jobs.FailedStart {
+	return &jobs.FailedStart{Error: nodesMessage, StartProblem: jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: since,
+		RetryAt: since.Add(time.Hour), Stalled: stalled}}
+}
+
+// podWaits reads what operators list of the pods that wait in Acme's website: each one's subject, name and whether it
+// is stalled, having checked that it has the cluster's message beside what members read, and no tries.
+func (f *jobsFixture) podWaits(t *testing.T) []string {
+	t.Helper()
+	all, err := NewOrgStore(f.pool).AllStartProblems(context.Background(), admin.Page{Limit: 10000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for _, p := range all {
+		if p.OrgSlug != f.acme.Slug {
+			continue
+		}
+		if p.Error != nodesMessage || p.Reason != jobs.PodUnscheduled || p.AttemptCount != 0 || p.Since.IsZero() || p.RetryAt.IsZero() {
+			t.Errorf("AllStartProblems() has %+v, want a pod that waits with the cluster's message and Cobranch's reason", p)
+		}
+		line := p.Subject + " " + p.Name
+		if p.Stalled {
+			line += " stalled"
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// TestRunStoreKeepsPodWaits keeps what a running run's pod waits for, which members read without the cluster's
+// message and operators with it, says so on the commit and in an event only once it is stalled, and forgets it once
+// the pod starts, which says it resumed, or the run ends, which its end alone says.
+func TestRunStoreKeepsPodWaits(t *testing.T) {
+	t.Parallel()
+	stalled := "run.stalled stalled ci/build: " + jobs.PodUnscheduled
+	tests := []struct {
+		name string
+		move func(f *runFixture, runID uuid.UUID) error
+		want []string
+	}{
+		{name: "a pod that starts", move: func(f *runFixture, runID uuid.UUID) error { return f.r.KeepPodWait(context.Background(), runID, nil) },
+			want: []string{stalled, "run.stalled resumed ci/build: "}},
+		{name: "a run that ends", move: func(f *runFixture, runID uuid.UUID) error {
+			_, err := f.r.Finish(context.Background(), runID, jobs.StateFailed, "timed out after 30m0s without its pod running")
+			return err
+		}, want: []string{stalled}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newRunFixture(t)
+			ctx, repo := context.Background(), f.website.ID
+			f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+				commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
+			run := f.claim(t)
+			if marked, err := f.r.MarkRunning(ctx, run.ID); !marked || err != nil {
+				t.Fatalf("MarkRunning() = %t, %v", marked, err)
+			}
+			f.checkRunPodWaits(t, run.ID)
+			if err := tt.move(f, run.ID); err != nil {
+				t.Fatal(err)
+			}
+			if p := f.runOf(ctx, t, 1).StartProblem; p != nil || len(f.podWaits(t)) != 0 {
+				t.Errorf("the run keeps %+v, want nothing of its pod, and none listed", p)
+			}
+			if got := f.note(t, repo, shaA, "ci/build"); strings.Contains(got, "Can't start") {
+				t.Errorf("annotation once its pod no longer waits = %q, want nothing of it", got)
+			}
+			if got := f.stalls(t); !slices.Equal(got, tt.want) {
+				t.Errorf("events = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// checkRunPodWaits keeps what the pod of website's running run #1 waits for, then stalled, and checks that its
+// members read so, on the run and, once stalled, in its job's annotation, and operators in their list.
+func (f *runFixture) checkRunPodWaits(t *testing.T, runID uuid.UUID) {
+	t.Helper()
+	ctx, since := context.Background(), time.Now().Add(-11*time.Minute).Truncate(time.Microsecond)
+	if err := f.r.KeepPodWait(ctx, runID, podWait(since, false)); err != nil {
+		t.Fatal(err)
+	}
+	read := f.runOf(ctx, t, 1)
+	if p := read.StartProblem; read.State != jobs.StateRunning || p == nil || p.Reason != jobs.PodUnscheduled || !p.Since.Equal(since) ||
+		p.AttemptCount != 0 || p.Stalled || !p.RetryAt.Equal(since.Add(time.Hour)) || strings.Contains(read.Reason, "nodes") {
+		t.Fatalf("a run whose pod waits = %+v with %+v, want it running with what its pod waits for", read, p)
+	}
+	if got := f.note(t, f.website.ID, shaA, "ci/build"); strings.Contains(got, "start") {
+		t.Errorf("annotation of a run whose pod waits = %q, want nothing of it yet", got)
+	}
+	running, err := f.r.Running(ctx)
+	if err != nil || len(running) != 1 || running[0].PodWait == nil || !running[0].PodWait.Since.Equal(since) || running[0].PodWait.Stalled {
+		t.Fatalf("Running() = %+v, %v, want the run with what its pod waits for", running, err)
+	}
+	if err := f.r.KeepPodWait(ctx, runID, podWait(since, true)); err != nil {
+		t.Fatal(err)
+	}
+	if p := f.runOf(ctx, t, 1).StartProblem; p == nil || !p.Stalled {
+		t.Errorf("a run whose pod waited ten minutes = %+v, want it stalled", p)
+	}
+	if got, want := f.note(t, f.website.ID, shaA, "ci/build"), "pending: Can't start yet: "+jobs.PodUnscheduled+" by ci/build"; got != want {
+		t.Errorf("annotation of a stalled run = %q, want %q", got, want)
+	}
+	if got, want := f.podWaits(t), []string{"run ci/build stalled"}; !slices.Equal(got, want) {
+		t.Errorf("operators list %q, want %q", got, want)
+	}
+}
+
+// TestDeliveryStoreKeepsRootPodWaits keeps what a running root's pod waits for, as a run's, and forgets it once the
+// pod starts, which says it resumed, or the root ends, which says nothing.
+func TestDeliveryStoreKeepsRootPodWaits(t *testing.T) {
+	t.Parallel()
+	stalled := "delivery.stalled stalled #1 extra: " + jobs.PodUnscheduled
+	tests := []struct {
+		name string
+		move func(f *deliveryFixture, rootID uuid.UUID) error
+		want []string
+	}{
+		{name: "a pod that starts", move: func(f *deliveryFixture, rootID uuid.UUID) error {
+			return f.d.KeepRootPodWait(context.Background(), rootID, nil)
+		}, want: []string{stalled, "delivery.stalled resumed #1 extra: "}},
+		{name: "a root that ends", move: func(f *deliveryFixture, rootID uuid.UUID) error {
+			return f.d.EndRoot(context.Background(), rootID, deliverer.RootFailed, "its pod timed out after 10m0s without running")
+		}, want: []string{stalled}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeliveryFixture(t)
+			f.push(t, pushOf(f.website.ID, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+				commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", environmentsFile))
+			d := f.claim(t)
+			if marked, err := f.d.MarkRendering(context.Background(), d.ID); !marked || err != nil {
+				t.Fatalf("MarkRendering() = %t, %v", marked, err)
+			}
+			extra := f.checkRootPodWaits(t, d)
+			if err := tt.move(f, extra.ID); err != nil {
+				t.Fatal(err)
+			}
+			if held := f.hold(t, d.ID)["extra"]; held.PodWait != nil || len(f.podWaits(t)) != 0 {
+				t.Errorf("root extra keeps %+v, want nothing of its pod, and none listed", held.PodWait)
+			}
+			if got := f.stalls(t); !slices.Equal(got, tt.want) {
+				t.Errorf("events = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// checkRootPodWaits starts rendering delivery d's root extra, keeps what its pod waits for, then stalled, and checks
+// that the controller, its members and operators read so. It answers the root.
+func (f *deliveryFixture) checkRootPodWaits(t *testing.T, d deliverer.Delivery) deliverer.Root {
+	t.Helper()
+	ctx, since := context.Background(), time.Now().Add(-11*time.Minute).Truncate(time.Microsecond)
+	extra := f.hold(t, d.ID)["extra"]
+	if started, err := f.d.StartRoot(ctx, extra.ID); !started || err != nil {
+		t.Fatalf("StartRoot() = %t, %v", started, err)
+	}
+	for _, stalled := range []bool{false, true} {
+		if err := f.d.KeepRootPodWait(ctx, extra.ID, podWait(since, stalled)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if held := f.hold(t, d.ID)["extra"]; held.State != deliverer.RootRunning || held.PodWait == nil || !held.PodWait.Since.Equal(since) || !held.PodWait.Stalled {
+		t.Fatalf("HoldRoots() has root extra as %+v, want it running with what its pod waits for", held)
+	}
+	roots, err := f.c.DeliveryRoots(ctx, f.website.ID, 1)
+	if err != nil || len(roots) != 2 {
+		t.Fatalf("DeliveryRoots() = %+v, %v", roots, err)
+	}
+	for _, r := range roots {
+		p := r.StartProblem
+		if (r.Name == "extra") != (p != nil) || (p != nil && (p.Reason != jobs.PodUnscheduled || !p.Stalled || p.AttemptCount != 0 || p.RetryAt.IsZero())) {
+			t.Errorf("DeliveryRoots() has root %s with %+v, want only extra's pod waiting, stalled", r.Name, p)
+		}
+	}
+	if got, want := f.podWaits(t), []string{"root extra stalled"}; !slices.Equal(got, want) {
+		t.Errorf("operators list %q, want %q", got, want)
+	}
+	return extra
+}

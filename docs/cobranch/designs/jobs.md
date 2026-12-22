@@ -290,7 +290,7 @@ flowchart TD
 
 - **Once stalled, it says so where people look.** A run's job's annotation turns Pending with `Can't start yet: <the step>`, so the branch's Jobs tab says it. The Console's Jobs table and an environment's card show a Can't start badge, and the run's or the delivery's page a warning with the tries and the next one. Events `run.stalled` and `delivery.stalled` fire once with `action: stalled`, and once more with `action: resumed` if it then starts; a delivery's names its root when one of its roots is what can't start, and, on `main`, the branches whose merges it carries. One that ends instead says only its end, and a resync says neither, as it says no end.
 - **What still waits behind it.** Cobranch doesn't fail the run, so what waits for it keeps waiting. A branch whose required job can't start stays Processing. A merge queue candidate whose run or delivery can't start stays queued until the [merge queue](merge-queue.md)'s own timeout takes it out, as before. A delivery behind a queued one of the same environment waits for it.
-- **What it doesn't cover.** A pod the cluster accepted and then can't schedule is not a failed start: the run is Running, and its timeout ends it ([ENG-540](https://linear.app/arikkfir/issue/ENG-540)). A teardown's roots that can't start are logged as before.
+- **What it doesn't cover.** A pod the cluster accepted and then doesn't start is not a failed start: the run is Running, and says so [as below](#a-pod-the-cluster-doesnt-start). A teardown's roots that can't start are logged as before.
 
 | Kept, on `job_runs`, `deliveries` and `delivery_roots` (migration `00150`) | What it holds |
 | --- | --- |
@@ -302,6 +302,32 @@ flowchart TD
 | `lease_until`, and `start_retry_at` on a root | When it is tried again |
 
 A trigger forgets them all when a run or a delivery leaves Queued, whatever moved it on; a root's are forgotten once its pod starts, or its delivery ends while it still waits.
+
+### A pod the cluster doesn't start
+
+A pod the cluster took can still wait there for good: no node has room for it, one of its images can't be pulled, the kubelet can't create a container. The start succeeded, so the run is Running, and a delivery's root too. It used to say nothing until its timeout failed it ([ENG-540](https://linear.app/arikkfir/issue/ENG-540)). Now the controller reads why the pod waits each time it follows it, and keeps it where a failed start is kept, so everything above shows it.
+
+```mermaid
+flowchart TD
+  P["Running run or root,<br/>its pod pending"] --> L{The controller follows it}
+  L -- "it starts or runs" --> N["Nothing kept, or what was kept is forgotten:<br/>event resumed if it was stalled"]
+  L -- "the cluster says why it waits" --> K["Kept on it: since when,<br/>what it waits for, for members,<br/>the cluster's message, for operators"]
+  K --> L
+  K -- "waiting for 10 min" --> S["Can't start: a warning in the lists,<br/>the annotation and event stalled, once"]
+  K -- "still waiting at its timeout" --> F["Failed, as before"]
+```
+
+| The cluster says | Members read | Operators read |
+| --- | --- | --- |
+| Condition `PodScheduled` is false, reason `Unschedulable` (no node fits, or a volume that never binds) | `The cluster has no node for its pod` | The condition's message |
+| A container waits in `ImagePullBackOff`, `ErrImagePull`, `InvalidImageName` or `ErrImageNeverPull` | `The cluster can't pull an image of its pod` | The container, the reason and the kubelet's message |
+| A container waits in `CreateContainerConfigError`, `CreateContainerError` or `RunContainerError` | `The cluster can't create a container of its pod` | The same |
+
+- **It stays Running.** Nothing is retried: the cluster starts the pod by itself once it can, and the run's or the root's own timeout still fails it. `startProblem` has no attempts (`attemptCount` 0), and its `retryAt` is when that timeout fails it.
+- **Quiet for ten minutes, as a start that fails.** The run's page says what its pod waits for beside when it started, and a root's status says it in its tooltip. After ten minutes (`jobs.StalledAfter`) it is stalled: the Can't start badge and warning, the job's annotation `Can't start yet: <what it waits for>`, and `run.stalled` or `delivery.stalled`, with the root's name. A pod that then starts says `resumed`, and the annotation is In progress again. A job whose timeout is shorter than ten minutes fails first and never stalls.
+- **Operators see it in the same list**, `GET /v1/start-problems` and the Back-office's Can't start page, with the cluster's message as the error.
+- **An image is the one case that may be the commit's.** The sentence doesn't name the image, as the cluster's message, which does, also names its registry's answer; the run's step shows the container that waits.
+- **What it leaves out.** An agent's task pod, and a delivery that an older controller started as one pod for all its roots, wait as before ([ENG-557](https://linear.app/arikkfir/issue/ENG-557)). Forgetting on an end is migration `00152`: a run's or a root's kept start is forgotten when it ends too.
 
 ### In the Console
 

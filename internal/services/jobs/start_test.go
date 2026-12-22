@@ -76,3 +76,45 @@ func TestNextStart(t *testing.T) {
 		})
 	}
 }
+
+func TestNextPodWait(t *testing.T) {
+	now := time.Date(2026, 12, 22, 18, 30, 0, 0, time.UTC)
+	endsAt := now.Add(20 * time.Minute)
+	unscheduled := &jobs.PodWait{Reason: jobs.PodUnscheduled, Message: "0/3 nodes are available: 3 Insufficient cpu."}
+	unpulled := &jobs.PodWait{Reason: jobs.PodImageUnpulled, Message: "main: ImagePullBackOff: Back-off pulling image"}
+	kept := func(reason string, ago time.Duration, stalled bool) *jobs.StartProblem {
+		return &jobs.StartProblem{Reason: reason, Since: now.Add(-ago), Stalled: stalled}
+	}
+	tests := []struct {
+		name        string
+		wait        *jobs.PodWait
+		kept        *jobs.StartProblem
+		want        *jobs.FailedStart
+		wantChanged bool
+	}{
+		{name: "a pod that starts, nothing kept"},
+		{name: "a pod that starts after it waited is forgotten", kept: kept(jobs.PodUnscheduled, time.Minute, false), wantChanged: true},
+		{name: "a pod first seen waiting", wait: unscheduled, wantChanged: true,
+			want: &jobs.FailedStart{Error: unscheduled.Message, StartProblem: jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: now, RetryAt: endsAt}}},
+		{name: "a pod that still waits changes nothing", wait: unscheduled, kept: kept(jobs.PodUnscheduled, time.Minute, false),
+			want: &jobs.FailedStart{Error: unscheduled.Message,
+				StartProblem: jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: now.Add(-time.Minute), RetryAt: endsAt}}},
+		{name: "a pod that waits for something else", wait: unpulled, kept: kept(jobs.PodUnscheduled, time.Minute, false), wantChanged: true,
+			want: &jobs.FailedStart{Error: unpulled.Message,
+				StartProblem: jobs.StartProblem{Reason: jobs.PodImageUnpulled, Since: now.Add(-time.Minute), RetryAt: endsAt}}},
+		{name: "a pod that waited ten minutes is stalled", wait: unscheduled, kept: kept(jobs.PodUnscheduled, 10*time.Minute, false), wantChanged: true,
+			want: &jobs.FailedStart{Error: unscheduled.Message,
+				StartProblem: jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: now.Add(-10 * time.Minute), RetryAt: endsAt, Stalled: true}}},
+		{name: "a stalled pod that still waits changes nothing", wait: unscheduled, kept: kept(jobs.PodUnscheduled, 12*time.Minute, true),
+			want: &jobs.FailedStart{Error: unscheduled.Message,
+				StartProblem: jobs.StartProblem{Reason: jobs.PodUnscheduled, Since: now.Add(-12 * time.Minute), RetryAt: endsAt, Stalled: true}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, changed := jobs.NextPodWait(tt.wait, tt.kept, now, endsAt)
+			if changed != tt.wantChanged || (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Errorf("NextPodWait() = %+v, %t, want %+v, %t", got, changed, tt.want, tt.wantChanged)
+			}
+		})
+	}
+}

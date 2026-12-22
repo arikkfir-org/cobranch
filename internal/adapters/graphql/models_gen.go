@@ -851,7 +851,7 @@ type DeliveryRoot struct {
 	State     DeliveryRootState `json:"state"`
 	// Why it failed or was skipped, or what it waits for; empty otherwise.
 	Reason string `json:"reason"`
-	// Its start, which the controller tried and failed, and tries again, while the root waits; null without one, and once its pod starts.
+	// Its start, which the controller tried and failed, and tries again, while the root waits, or its pod, which the cluster hasn't started, while it runs; null without one.
 	StartProblem *StartProblem `json:"startProblem,omitempty"`
 	StartedAt    *time.Time    `json:"startedAt,omitempty"`
 	EndedAt      *time.Time    `json:"endedAt,omitempty"`
@@ -2932,7 +2932,7 @@ type SignedWebhook struct {
 	SigningSecret string `json:"signingSecret"`
 }
 
-// A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read.
+// A start the controller tried and failed, of a queued run, a queued delivery or a waiting root of a delivery, which stays as it is and is tried again: 15 seconds after it first failed, then twice as long after each failure, up to an hour, for as long as it waits; it never fails for it. Its cause is often the installation's, so it names the step that failed and never what the cluster answered, which operators read. A running run's pod, or a running root's, that the cluster took and hasn't started (no node for it, an image it can't pull, a container it can't create) says so the same way, with attemptCount 0 and retryAt when it fails if its pod still waits.
 type StartProblem struct {
 	// The step that failed, in Cobranch's words; its subject's reason says the same.
 	Reason string `json:"reason"`

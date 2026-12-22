@@ -848,7 +848,7 @@ type ServerInterface interface {
 	// RemoveGitHubApp Forgets the installation's GitHub App, with its private key, unless the settings changed since the caller read them; takes installation.manage. Mirrors on GitHub that used it fail at their next sync, saying so, until an App is set again. Setting one is a change to the settings.
 	// (DELETE /settings/github-app)
 	RemoveGitHubApp(w http.ResponseWriter, r *http.Request, params RemoveGitHubAppParams)
-	// ListStartProblems What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its members read only the step that failed; each entry here has the error itself. One leaves the list once it starts, ends or is cancelled.
+	// ListStartProblems What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its members read only the step that failed; each entry here has the error itself. A running run's pod, or a running root's, that the cluster took and hasn't started is listed too, with the cluster's own message as its error and no attempts. One leaves the list once it starts, ends or is cancelled.
 	// (GET /start-problems)
 	ListStartProblems(w http.ResponseWriter, r *http.Request, params ListStartProblemsParams)
 	// ListUsers The installation's users, newest first, a page at a time; takes installation.users.manage.
@@ -3780,7 +3780,7 @@ type StrictServerInterface interface {
 	// RemoveGitHubApp Forgets the installation's GitHub App, with its private key, unless the settings changed since the caller read them; takes installation.manage. Mirrors on GitHub that used it fail at their next sync, saying so, until an App is set again. Setting one is a change to the settings.
 	// (DELETE /settings/github-app)
 	RemoveGitHubApp(ctx context.Context, request RemoveGitHubAppRequestObject) (RemoveGitHubAppResponseObject, error)
-	// ListStartProblems What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its members read only the step that failed; each entry here has the error itself. One leaves the list once it starts, ends or is cancelled.
+	// ListStartProblems What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its members read only the step that failed; each entry here has the error itself. A running run's pod, or a running root's, that the cluster took and hasn't started is listed too, with the cluster's own message as its error and no attempts. One leaves the list once it starts, ends or is cancelled.
 	// (GET /start-problems)
 	ListStartProblems(ctx context.Context, request ListStartProblemsRequestObject) (ListStartProblemsResponseObject, error)
 	// ListUsers The installation's users, newest first, a page at a time; takes installation.users.manage.
@@ -4528,10 +4528,11 @@ var swaggerSpec = []string{
 	"jI+ZKY2lb03PscCX80YZWcobVeTMcrxcanX4jjpXMHMywl0A5r3WR/RHWsbDwep0bxFBGB037th/32Z3",
 	"mDYuF3b4zZI/+dKI7U1+akA4XvLeoHB/iMMujeC74TNDf98aufsdXL63YB0IApF7q3CdVIliCTlkdN3x",
 	"pgm7YO8a0Qi86A2v+r9CDSj6HPaaS5RYo7Xr148afNQEZ9wv6ZWzR0/BGdcKooh4T1IOC3NR6H0tIYAA",
-	"h7Na+JZ4pbS9gNrUQBqu8KIeRSr6dc9C+bth1bNz6oiSaJEzl762Xlxwb8bgA65dgQMsyRXimbQjNmcC",
-	"1qHx6C24KgQUo/KqCsMmOzXUW2zxKd55a9c+SW0BHfaqK+ryMDWF7/ytnd6fx48EvdNdtsS1lLbyzjhw",
-	"9v98k/fKnNG422atf+htD4Nfn+OWXTWycoxTTUhRCW67pqgUC71aSfAp6PN+r7+52H/XI0xkalKWbz97",
-	"T3vbzn/e1oD0t4lh3ZY+zDgs8gC9wGOvqxpTZWfZCZRO+vn2fwYA",
+	"h7Na+JZ4pbS9gNrUQBqu8KIeRSr6dc9C+bth1bNz6oiSaJEzl762XlxwD4gRrrtT6bha0wf1efc7VofL",
+	"qXPcx6qxMFP8UBCsfsltW3pLIDHow+XQIu/imf49n4OzEtbinpFfQ7OC3pRmvhKWnTH4vmxXfwH7DeFW",
+	"Gs/mTACZNVoGBVeFgFpZXpNiVGenAn2LLT7FK3nt2idpVaDDXm1KXR6mRfGdv5Xn+wMkkKB3umqXuDXT",
+	"FgYax/X+n2/yXpkzGnfb6vYPvWlk8ON43LKrRlaOcSpZKSrBbdcUNVahVysJLg99ffD1Nxf7r6KEiUzN",
+	"GfPtZ+9pb9v5z9sSlf6yM6zb0ncjhzUooBd47HVVY6rsLDuByk4/3/7PAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

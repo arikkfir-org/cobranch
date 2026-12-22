@@ -280,7 +280,7 @@ func (s *CodeStore) DeliveryRoots(ctx context.Context, repoID uuid.UUID, number 
 		root := code.DeliveryRoot{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Kind: code.DeliveryRootKind(r.Kind),
 			DependsOn: r.DependsOn, State: code.DeliveryRootState(r.State), Reason: r.Reason, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
 			Release: release}
-		if root.State == code.RootWaiting {
+		if root.State == code.RootWaiting || root.State == code.RootRunning {
 			// One that ended keeps what its last start failed with, and it is no problem of its any more.
 			root.StartProblem = startProblem(r.Reason, r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt, r.StartStalledAt)
 		}

@@ -235,6 +235,18 @@ func (s store) FailRootStart(_ context.Context, rootID uuid.UUID, failed jobs.Fa
 	return nil
 }
 
+func (s store) KeepRootPodWait(_ context.Context, rootID uuid.UUID, failed *jobs.FailedStart) error {
+	r := s.root(rootID)
+	if failed == nil {
+		r.PodWait = nil
+		s.log("root %s's pod no longer waits", r.Name)
+		return nil
+	}
+	r.PodWait = &failed.StartProblem
+	s.log("root %s's pod waits, stalled %t: %s (%s)", r.Name, failed.Stalled, failed.Reason, failed.Error)
+	return nil
+}
+
 func (s store) ForgetRootStart(_ context.Context, rootID uuid.UUID) error {
 	r := s.root(rootID)
 	r.StartFailedAt, r.StartAttemptCount, r.StartRetryAt = nil, 0, nil

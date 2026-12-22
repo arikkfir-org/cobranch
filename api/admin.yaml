@@ -280,8 +280,9 @@ paths:
         What the controller tried and failed to start and tries again, in every organization, oldest first, a page at a
         time; takes installation.manage. A queued run, a queued delivery or a waiting root of a delivery stays as it is
         and is tried again, 15 seconds after it first failed, then twice as long after each failure, up to an hour. Its
-        members read only the step that failed; each entry here has the error itself. One leaves the list once it
-        starts, ends or is cancelled.
+        members read only the step that failed; each entry here has the error itself. A running run's pod, or a
+        running root's, that the cluster took and hasn't started is listed too, with the cluster's own message as its
+        error and no attempts. One leaves the list once it starts, ends or is cancelled.
       parameters:
         - $ref: "#/components/parameters/cursor"
         - $ref: "#/components/parameters/limit"

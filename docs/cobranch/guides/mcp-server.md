@@ -244,7 +244,7 @@ Where the installation runs the Back-office (`urls.admin` in the chart's values)
 | `admin_list_organizations`, `admin_create_organization`, `admin_enter_organization` | Every organization of the installation; creates one for its first Owner; makes the administrator an Owner of one, recorded with its reason |
 | `admin_get_organization_limits`, `admin_change_organization_limits` | An organization's limits; sets its own, or clears them with `null` |
 | `admin_list_users` | Every user of the installation |
-| `admin_list_start_problems` | What the controller tried and failed to start and tries again, in every organization, each with the error its members don't read |
+| `admin_list_start_problems` | What the controller tried and failed to start and tries again, and the pods the cluster hasn't started, in every organization, each with the error its members don't read |
 | `admin_get_settings`, `admin_change_settings`, `admin_remove_github_app` | The installation's settings, those the chart's values lock among them; changes the others; forgets the GitHub App |
 | `admin_list_identity_providers`, `admin_add_identity_provider`, `admin_get_identity_provider`, `admin_change_identity_provider`, `admin_remove_identity_provider` | The identity providers people sign in with; adds, changes or removes one administrators added |
 | `admin_list_id_token_keys`, `admin_replace_id_token_keys` | The keys that sign jobs' ID tokens; replaces them all with a new one, for a key that leaked |
